@@ -511,7 +511,7 @@ export type UnreportedTests = z.infer<typeof UnreportedTests>;
  * The most mutants an attempt records (ADR 0441): the verdicts it kept from the rounds before it, up
  * to twenty rounds of Brett's proposals, and its own.
  */
-export const MOST_RECORDED_MUTANTS = 20 * MOST_MUTANTS;
+const MOST_RECORDED_MUTANTS = 20 * MOST_MUTANTS;
 
 /** The most of a recorded mutant's file, description, reason or why (ADR 0313). */
 export const MAX_MUTANT_TEXT = 500;
