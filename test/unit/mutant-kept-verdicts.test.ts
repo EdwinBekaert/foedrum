@@ -145,6 +145,7 @@ const run = (options: {
   git: Git;
   mutants?: readonly MutantEdit[];
   blocking?: boolean;
+  testMap?: (commit: string) => MapRead;
 }): Promise<AttemptEnd> => {
   const state = fold(eventsOf(options.earlier));
   const wrapped = mutated({
@@ -153,7 +154,7 @@ const run = (options: {
     mutates: () => true,
     git: options.git,
     clone: () => '/clone',
-    testMap: async () => map,
+    testMap: async (_repo, commit) => (options.testMap ?? (() => map))(commit),
     tree: () => async () => {
       throw new Error('no mutant runs here');
     },
@@ -264,6 +265,38 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
     assert.match(
       only?.verdict.kind === 'notJudged' ? only.verdict.why : '',
       /src\/add\.mjs cannot be read where the round before tested/,
+    );
+  });
+
+  it("names the round, not the batch, when the round's change cannot be read", async () => {
+    const git: Git = async () => ({ code: 128, stdout: '', stderr: 'fatal: bad object\n' });
+    const ended = await run({
+      earlier: [record(1, { kind: 'timedOut' })],
+      git,
+      mutants: [mutantIn('src/other.mjs')],
+    });
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ verdict }) => verdict),
+      [{ kind: 'notJudged', why: 'the change of the round cannot be read: fatal: bad object' }],
+    );
+  });
+
+  it('names where the round before tested, not where the batch started, when its test map cannot be read', async () => {
+    const unreadable: MapRead = { kind: 'unreadable', reason: 'bad JSON' };
+    const ended = await run({
+      earlier: [record(1, { kind: 'timedOut' })],
+      git: gitOf(docs),
+      mutants: [mutantIn('src/other.mjs')],
+      testMap: (commit) => (commit === first ? unreadable : map),
+    });
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ verdict }) => verdict),
+      [
+        {
+          kind: 'notJudged',
+          why: 'the test map of acme/api where the round before tested cannot be read: bad JSON',
+        },
+      ],
     );
   });
 

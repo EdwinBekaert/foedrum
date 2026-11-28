@@ -41,9 +41,15 @@ const ran = (
   stepId: string,
   attempt: number,
   outcome: StepOutcome,
-  options: { commit?: string; route?: 'findings' | 'failed'; from?: string; open?: true } = {},
+  options: {
+    commit?: string;
+    route?: 'findings' | 'failed';
+    from?: string;
+    open?: true;
+    mutants?: MutantRecord[];
+  } = {},
 ): Event[] => {
-  const { commit, route, from, open } = options;
+  const { commit, route, from, open, mutants = [killed] } = options;
   return [
     {
       type: 'step.scheduled',
@@ -63,7 +69,7 @@ const ran = (
             type: 'step.finished',
             ...at(stepId, attempt),
             outcome,
-            ...(stepId === 'brett' ? { mutants: [killed] } : {}),
+            ...(stepId === 'brett' && mutants.length > 0 ? { mutants } : {}),
           } satisfies Event,
         ]),
   ];
@@ -134,9 +140,11 @@ describe('mutantRoundBefore (ADR 0441)', () => {
   });
 
   it("has none after the Gauger's round, which a survivor of the step sent the batch to", () => {
+    // The attempt before reads as a review, so only the route from the step itself rejects it.
+    const reviews: StepOutcome = { kind: 'succeeded', output: { verdict: 'changes' } };
     const round = roundOf(
       [
-        ...ran('brett', 1, succeeded, { commit: first }),
+        ...ran('brett', 1, reviews, { commit: first }),
         ...ran('gauge', 1, succeeded, { route: 'findings', from: 'brett', commit: first }),
         ...ran('implement', 2, succeeded, { commit: first }),
         ...ran('brett', 2, succeeded, { commit: second, open: true }),
@@ -167,11 +175,62 @@ describe('mutantRoundBefore (ADR 0441)', () => {
     const round = roundOf(
       [
         ...ran('brett', 1, succeeded, { commit: first, open: true }),
+        ...taster(),
         ...ran('brett', 2, succeeded, { commit: second, open: true }),
       ],
       2,
     );
     assert.equal(round, undefined);
+  });
+
+  it('has none when the attempt before judged none of its mutants: no line of it was tested', () => {
+    const notJudged: MutantRecord = {
+      ...killed,
+      verdict: { kind: 'notJudged', why: 'the baseline did not run' },
+    };
+    const invalid: MutantRecord = {
+      ...killed,
+      line: 2,
+      verdict: { kind: 'invalid', reason: 'line 2 is not a line the change added' },
+    };
+    const round = roundOf(
+      [
+        ...ran('brett', 1, succeeded, { commit: first, mutants: [notJudged, invalid] }),
+        ...taster(),
+        ...ran('brett', 2, succeeded, { commit: second, open: true }),
+      ],
+      2,
+    );
+    assert.equal(round, undefined);
+  });
+
+  it('names the attempt before when it recorded no mutant, as it proposed none to test', () => {
+    const round = roundOf(
+      [
+        ...ran('brett', 1, succeeded, { commit: first, mutants: [] }),
+        ...taster(),
+        ...ran('brett', 2, succeeded, { commit: second, open: true }),
+      ],
+      2,
+    );
+    assert.deepStrictEqual(round, { attempt: 1, repo: 'acme/api', commit: first, mutants: [] });
+  });
+
+  it('names the attempt before when one of its mutants was judged beside the rest', () => {
+    const survived: MutantRecord = { ...killed, line: 3, verdict: { kind: 'survived' } };
+    const notJudged: MutantRecord = {
+      ...killed,
+      verdict: { kind: 'notJudged', why: 'the baseline did not run' },
+    };
+    const round = roundOf(
+      [
+        ...ran('brett', 1, succeeded, { commit: first, mutants: [notJudged, survived] }),
+        ...taster(),
+        ...ran('brett', 2, succeeded, { commit: second, open: true }),
+      ],
+      2,
+    );
+    assert.equal(round?.attempt, 1);
   });
 
   it('has none when the attempt before recorded no worktree', () => {

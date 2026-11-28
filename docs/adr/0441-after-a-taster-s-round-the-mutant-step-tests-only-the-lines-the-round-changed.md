@@ -1,6 +1,6 @@
 # 0441. After a Taster's round the mutant step tests only the lines the round changed
 
-Date: 2026-11-28 · Status: Accepted · Amends [0366](0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md) (a Taster's round back runs Brett on the lines it changed, not on the whole change) and [0313](0313-the-engine-runs-brett-s-mutants-in-scratch-trees-against-a-fresh-baseline.md) (the engine runs a mutant only on a line the round changed, and a line it left keeps its verdict)
+Date: 2026-11-28 · Status: Accepted · Amends [0311](0311-brett-s-mutants-of-a-target-land-on-lines-the-change-added-in-a-code-area-of-the-test-map.md) (Brett is given the round's change, and a mutant lands on a line the round added), [0366](0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md) (a Taster's round back runs Brett on the lines it changed, not on the whole change) and [0313](0313-the-engine-runs-brett-s-mutants-in-scratch-trees-against-a-fresh-baseline.md) (the engine runs a mutant only on a line the round changed, and a line it left keeps its verdict)
 
 ## Context
 In `deep-brew` the order is green, then the mutant step, then the Taster ([ADR 0366](0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md)).
@@ -13,7 +13,7 @@ The maintainer decided the change on #1187 (2026-11-26).
 - **A Brett attempt after a Taster's round tests only the lines the round changed.**
   The round is the change from the commit the Brett attempt before it tested to its own.
   A Brett attempt has a round before it when the latest earlier attempt of its step succeeded and, between the two on the batch's path, a step other than Brett's own sent the batch back for findings after a review: a Taster's round.
-  A first attempt, and one after the Gauger's round (a survivor sent the batch back, a route from Brett's own step), test the whole change, as before.
+  A first attempt, one after the Gauger's round (a survivor sent the batch back, a route from Brett's own step), and one after an attempt that recorded mutants and judged none of them (every one invalid or not judged, so no line of it was tested) test the whole change, as before.
 - **Brett is given the round's change.** Its `change` input holds the commits and the diff since the commit the Brett attempt before it tested, so it proposes mutants only of the lines the round changed or added.
   The engine checks each mutant against the round's added lines ([ADR 0311](0311-brett-s-mutants-of-a-target-land-on-lines-the-change-added-in-a-code-area-of-the-test-map.md)): a mutant of a line the round left is invalid and never runs.
 - **A line the round left keeps its verdict.**

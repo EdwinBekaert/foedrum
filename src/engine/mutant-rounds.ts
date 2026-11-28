@@ -2,7 +2,7 @@
 // Brett attempt before it tested, and the verdicts that attempt recorded, which a line the round
 // left keeps.
 
-import type { MutantRecord } from '../schemas/events.ts';
+import type { MutantRecord, MutantVerdict } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import type { State } from './fold.ts';
 import { reviewed } from './lens-rounds.ts';
@@ -17,11 +17,28 @@ export interface MutantRound {
   mutants: readonly MutantRecord[];
 }
 
+/** Whether `verdict` judged its mutant, so the line it names is one a later round keeps (ADR 0441). */
+export function judgedMutant(verdict: MutantVerdict): boolean {
+  switch (verdict.kind) {
+    case 'killed':
+    case 'survived':
+    case 'timedOut':
+      return true;
+    case 'invalid':
+    case 'notJudged':
+      return false;
+    default: {
+      const unhandled: never = verdict;
+      throw new Error(`Unhandled verdict ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
 /**
  * The Brett attempt before `ref` when a Taster's round lies between the two on the batch's path:
  * the latest earlier attempt of the step, when it succeeded, with the commit it tested. An attempt
- * the Gauger's round follows (a route from the step itself) or a first one has none: it tests the
- * whole change.
+ * the Gauger's round follows (a route from the step itself), a first one, or one that recorded
+ * mutants and judged none of them has none: it tests the whole change, since no line was tested.
  */
 export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | undefined {
   const batch = state.batches.get(ref.batchId);
@@ -51,7 +68,9 @@ export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | 
     return review?.phase === 'finished' && reviewed(review.outcome);
   });
   const ran = ranIn(step, earlier);
-  if (!tasted || ran === undefined) return undefined;
+  const mutants = earlier.mutants ?? [];
+  const untested = mutants.length > 0 && !mutants.some(({ verdict }) => judgedMutant(verdict));
+  if (!tasted || ran === undefined || untested) return undefined;
   const { repo, commit } = ran.worktree;
-  return { attempt: earlier.attempt, repo, commit, mutants: earlier.mutants ?? [] };
+  return { attempt: earlier.attempt, repo, commit, mutants };
 }

@@ -13,7 +13,7 @@ import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine } from '../engine/base-merge.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import type { State } from '../engine/fold.ts';
-import { type MutantRound, mutantRoundBefore } from '../engine/mutant-rounds.ts';
+import { judgedMutant, type MutantRound, mutantRoundBefore } from '../engine/mutant-rounds.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import { survivorFinding, survivorsOf, survivorText } from '../engine/survivors.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
@@ -160,14 +160,15 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     if (base === undefined) return { why: `the batch has no start in ${repo}` };
     const cwd = clone(repo);
     const diff = await readDiff(git, cwd, { from: base, to: commit }, { signal });
-    if ('error' in diff) return { why: `the change of the batch cannot be read: ${diff.error}` };
+    const of = since === undefined ? 'the batch' : 'the round';
+    if ('error' in diff) return { why: `the change of ${of} cannot be read: ${diff.error}` };
     const [before, after] = [
       await testMap(repo, base, signal),
       await testMap(repo, commit, signal),
     ];
     // Named by where, never by its commit: the event's secret filter leaves a hash out.
     for (const [read, at] of [
-      [before, 'where the batch started'],
+      [before, since === undefined ? 'where the batch started' : 'where the round before tested'],
       [after, "at the attempt's commit"],
     ] as const) {
       if (read.kind === 'unreadable') {
@@ -210,7 +211,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const kept: MutantRecord[] = [];
     for (const record of round.mutants) {
       // Only a verdict that judged the mutant is one a line keeps.
-      if (!['killed', 'survived', 'timedOut'].includes(record.verdict.kind)) continue;
+      if (!judgedMutant(record.verdict)) continue;
       const keptFrom = record.keptFrom ?? round.attempt;
       const touched = change.files.find(
         ({ newPath, oldPath }) => newPath === record.file || oldPath === record.file,
