@@ -126,6 +126,17 @@ describe('laneLabel', () => {
     );
   });
 
+  it('a Brewing batch no step of which has started keeps the lane label foedrum:brewing, though it reads Ready (ADR 0385): regression test', () => {
+    const scheduled = { phase: 'scheduled', attempt: 1, deadlineAt: at } as const;
+    const fresh = batch(
+      { kind: 'brewing' },
+      {
+        steps: new Map([['plan', { id: 'plan', inputs: [], attempts: new Map([[1, scheduled]]) }]]),
+      },
+    );
+    assert.equal(laneLabel(fresh), 'foedrum:brewing');
+  });
+
   it('a plan waiting for its review labels its issue foedrum:awaiting-approval', () => {
     const review = stuck({ kind: 'plan_review', stepId: 'plan', attempt: 1 });
     assert.equal(laneLabel(batch(review)), 'foedrum:awaiting-approval');

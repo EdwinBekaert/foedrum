@@ -11,6 +11,7 @@ import {
   type DriverLock,
   type DriverLockOptions,
   DriverRunningError,
+  driverRuns,
   lockDriver,
   OtherBreweryError,
 } from '../../src/engine/driver-lock.ts';
@@ -183,5 +184,67 @@ describe('lockDriver', () => {
     assert.equal(first.held, false);
     rmSync(holder, { recursive: true });
     assert.equal(lock({ ...cellar, pid: 5151 }).held, true);
+  });
+});
+
+describe('driverRuns: whether any driver holds the work root (#1174)', () => {
+  let dir: TempDir;
+  let workRoot: string;
+  let locks: DriverLock[];
+  const lock = (owner = 'cellar'): DriverLock => {
+    const taken = lockDriver(workRoot, { ...cellar, owner });
+    locks.push(taken);
+    return taken;
+  };
+
+  beforeEach(() => {
+    dir = makeTempDir('driver-runs');
+    workRoot = join(dir.path, 'work');
+    locks = [];
+  });
+  afterEach(() => {
+    for (const taken of locks) taken.release();
+    dir.remove();
+  });
+
+  it('says none runs in a work root no driver ever took', () => {
+    assert.equal(driverRuns(workRoot), false);
+    mkdirSync(workRoot, { recursive: true });
+    assert.equal(driverRuns(workRoot), false);
+  });
+
+  it('says the Cellar runs while it holds its lock, and none once it released it', () => {
+    const cellarLock = lock();
+    assert.equal(driverRuns(workRoot), true);
+    cellarLock.release();
+    assert.equal(driverRuns(workRoot), false);
+  });
+
+  it('says a driver runs when an interactive session holds the only lock', () => {
+    lock('session-7');
+    assert.equal(driverRuns(workRoot), true);
+  });
+
+  it('says a driver runs while one lock is held and another was released', () => {
+    lock('session-7').release();
+    lock('session-8');
+    assert.equal(driverRuns(workRoot), true);
+  });
+
+  it('says none runs when only the files a driver left are there', () => {
+    lock('session-7').release();
+    writeFileSync(join(workRoot, 'drivers', 'notes.txt'), 'not a lock');
+    writeFileSync(join(workRoot, 'drivers', 'cellar.holder.json'), '{"pid":4242}');
+    assert.equal(driverRuns(workRoot), false);
+  });
+
+  it('takes no lock from the driver that holds it, and keeps none after it asked', () => {
+    const first = lock();
+    assert.equal(driverRuns(workRoot), true);
+    assert.equal(first.held, true);
+    assert.throws(() => lock(), DriverRunningError);
+    first.release();
+    assert.equal(driverRuns(workRoot), false);
+    assert.equal(lock().held, true, 'asking left no lock behind');
   });
 });
