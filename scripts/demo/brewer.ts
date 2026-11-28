@@ -1,5 +1,5 @@
-// npm run demo's brewers (ADR 0097, ADR 0139): the Nip fixture's scripted Maltster, Gauger,
-// Cellarman and Finer (test/helpers/nip-fixture.ts), a Taster for each lens step of the demo's parallel group, and
+// npm run demo's brewers (ADR 0097, ADR 0139): the Nip fixture's scripted Maltster, Gauger, the
+// Taster of the Gauger's test (ADR 0463), Cellarman and Finer (test/helpers/nip-fixture.ts), a Taster for each lens step of the demo's parallel group, and
 // the third order's Innkeeper, Brewmaster and plan Tasters (ADR 0232, ADR 0234, ADR 0321), in serve's runner seam, as the E2E test runs them, so the Maltster's, the Gauger's and the Cellarman's attempts
 // commit in their worktrees and no model is asked. In the life that crashes, the Cellar's process is
 // killed once the Gauger's first attempt has committed, before that attempt ends.
@@ -262,7 +262,8 @@ const MUTANTS: Scripted = {
 };
 
 /**
- * The Nip fixture's Maltster (its survey and its map), Gauger and Cellarman, with a Taster for each lens step of the
+ * The Nip fixture's Maltster (its survey and its map), Gauger, the Taster of the Gauger's test (ADR
+ * 0463) and Cellarman, with a Taster for each lens step of the
  * demo's parallel group (ADR 0168), playing a tasting loop (ADR 0193). In round 1 the correctness lens
  * asks for changes with one finding, and the other three approve with a finding of their own, and
  * every finding sends the batch back (ADR 0354). The Cellarman's third attempt fixes correctness's

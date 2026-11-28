@@ -150,7 +150,7 @@ describe('the default Nip', () => {
     assert.equal(started.at(-1), 'open-pull-request');
   });
 
-  it('a recipe that is not test-first runs no survey: regression test', async () => {
+  it("a recipe that is not test-first runs no survey and no Taster of the Gauger's tests", async () => {
     // Nip with testFirst off, as a Brewery's own copy of it may be (ADR 0064).
     const nipText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'nip.jsonc'), 'utf8').replace(
       '"name": "nip",',
