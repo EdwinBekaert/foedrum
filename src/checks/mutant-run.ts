@@ -183,11 +183,15 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     return { modules, files: diff.files, contents };
   };
 
-  /** `end` with each mutant's verdict, or as it was for an attempt that runs none. */
+  /**
+   * `end` with each mutant's verdict, or as it was for an attempt that runs none; each mutant judged
+   * goes into `records` as it is, so a throw keeps what ran.
+   */
   const judge = async (
     { ref, limits }: AttemptStart,
     end: AttemptEnd,
     signal: AbortSignal,
+    records: MutantRecord[],
   ): Promise<AttemptEnd> => {
     if (end.ending.kind !== 'succeeded' || !mutates(ref)) return end;
     const proposed = mutantsOf(end.ending.output);
@@ -280,7 +284,6 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       baseline = await runIn(lastEnd, undefined, { coverage: true });
       budget = Math.max(LEAST_RUN_MS, RUN_FACTOR * (clock().getTime() - started));
     }
-    const records: MutantRecord[] = [];
     for (const each of checked) {
       const { mutant } = each;
       if (signal.aborted) break;
@@ -392,14 +395,19 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     end: AttemptEnd,
     signal: AbortSignal,
   ): Promise<AttemptEnd> => {
+    const records: MutantRecord[] = [];
     try {
-      return await judge(start, end, signal);
+      return await judge(start, end, signal, records);
     } catch (error) {
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       const proposed = end.ending.kind === 'succeeded' ? (mutantsOf(end.ending.output) ?? []) : [];
       if (proposed.length === 0) return end;
       const why = notJudged(`the mutants could not be run: ${messageOf(error)}`);
-      return { ...end, mutants: proposed.map((mutant) => recordOf(mutant, mutant.line, why)) };
+      // Each mutant is recorded in its order: those that ran keep their time (ADR 0436).
+      const mutants = proposed.map((mutant, index) =>
+        recordOf(mutant, mutant.line, why, records[index]?.durationMs),
+      );
+      return { ...end, mutants };
     }
   };
 

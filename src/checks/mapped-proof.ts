@@ -202,7 +202,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       patterns.map(unclearable).find((reason) => reason !== undefined) ??
       (await clearReportPaths(patterns, worktree.path, find, reports.clear));
     if (unclear !== undefined) {
-      return blocked('environment', `the reports of the test map cannot be cleared: ${unclear}`);
+      // The setup ran: its reading, and its time on the receipt (ADR 0436), stays.
+      const end = blocked(
+        'environment',
+        `the reports of the test map cannot be cleared: ${unclear}`,
+      );
+      return before.length === 0 ? end : { ...end, readings: before };
     }
     const reading = readingIn(check, await runCheck(check, worktree, deadlineAt, signal));
     const readings = [...before, reading];
