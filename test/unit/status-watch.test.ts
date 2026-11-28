@@ -226,7 +226,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
         columns(
           [
             rowOf('#11', 'queued', ROUTED),
-            rowOf('#12', 'running', 'implement #1 scheduled'),
+            rowOf('#12', 'ready', 'no step has started yet'),
             rowOf('#13', 'queued', 'waiting for the merge of https://github.com/acme/app/pull/8'),
             rowOf('#14', 'waiting for you', 'look at a failure'),
           ],
@@ -306,7 +306,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.deepEqual(
       frames[0]?.[1],
-      columns([rowOf('#12', 'running', 'review #1 scheduled', '1 attempt / 7 turns')], '')[0],
+      columns([rowOf('#12', 'ready', 'no step has started yet', '1 attempt / 7 turns')], '')[0],
     );
   });
 
@@ -688,6 +688,8 @@ describe('foedrum status --watch: the command layer', () => {
     watch: async () => assert.fail('no watch here'),
     resume: async () => assert.fail('no session to resume'),
     applyEffects: async () => [],
+    driverRuns: () => true,
+    setupProblems: async () => [],
     init: async () => assert.fail('no init here'),
     version: () => assert.fail('no version here'),
     env: {},

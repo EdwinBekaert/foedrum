@@ -1,7 +1,13 @@
 // `foedrum status`: every batch with its issue and state (ADR 0385), and what it is doing or
 // waiting for, and what its attempts took. The lane's words are shared with replay and brew.
 
-import { batchState, type DoneHow, stateWords, waitingWords } from '../engine/batch-state.ts';
+import {
+  batchState,
+  type DoneHow,
+  readyWords,
+  stateWords,
+  waitingWords,
+} from '../engine/batch-state.ts';
 import { calledAs, claimOfOrder, claimOrderOf, orderName } from '../engine/claim-orders.ts';
 import {
   attemptRecipeTypeOf,
@@ -205,6 +211,8 @@ export const describeState = (
   const words = stateWords[now.kind];
   const { lane } = batch;
   switch (now.kind) {
+    case 'ready':
+      return only(words, readyWords);
     case 'running':
     case 'queued': {
       // A split order runs while its sub-orders brew (ADR 0293).

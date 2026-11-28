@@ -125,6 +125,8 @@ describe('foedrum: commands that change state', () => {
     watch: async () => assert.fail('no watch here'),
     resume: async () => assert.fail('no session to resume'),
     applyEffects: async () => [],
+    driverRuns: () => true,
+    setupProblems: async () => [],
     init: async () => assert.fail('no init here'),
     version: () => assert.fail('no version here'),
     env: {},
@@ -1416,6 +1418,140 @@ describe('foedrum: commands that change state', () => {
     });
   });
 
+  describe('when no driver holds the Brewery (#1174)', () => {
+    const idle = { driverRuns: () => false };
+    /** The last line of a command that left a batch nothing runs: `n` is the number to brew. */
+    const nothingRuns = (n: string): string =>
+      `nothing runs it until foedrum serve or foedrum brew ${n}\n`;
+
+    it('retry says on its last line that nothing runs the batch until serve or brew', async () => {
+      assert.deepStrictEqual(
+        await run(['retry', '22'], idle),
+        ok(`#22 brewing: plan #2 scheduled\n${nothingRuns('22')}`),
+      );
+    });
+
+    it('skip says on its last line that nothing runs the batch until serve or brew', async () => {
+      assert.deepStrictEqual(
+        await run(['skip', '22'], idle),
+        ok(`#22 brewing: implement #1 scheduled\n${nothingRuns('22')}`),
+      );
+    });
+
+    it('answer says on its last line that nothing runs the batch until serve or brew', async () => {
+      assert.deepStrictEqual(
+        await run(['answer', '21', 'sqlite', 'no, drop it'], idle),
+        ok(`#21 brewing: plan #2 scheduled\n${nothingRuns('21')}`),
+      );
+    });
+
+    it('recipe says on its last line that nothing runs the batch until serve or brew', async () => {
+      assert.deepStrictEqual(
+        await run(['recipe', '22', 'stout', 'the plan needs an analysis'], idle),
+        ok(`#22 brewing: analyze #1 scheduled\n${nothingRuns('22')}`),
+      );
+    });
+
+    it('recipe says it after the lines of its effects, and after the order it placed', async () => {
+      const applyEffects = async () => ['effects line'];
+      assert.deepStrictEqual(
+        await run(['recipe', '#30', 'pint', 'the plan has one sub-order'], {
+          ...idle,
+          applyEffects,
+        }),
+        ok(`ordered #30\n#30 brewing: plan #1 scheduled\neffects line\n${nothingRuns('30')}`),
+      );
+    });
+
+    it('says nothing of it when a driver holds the Brewery: regression test', async () => {
+      const running = { driverRuns: () => true };
+      assert.deepStrictEqual(
+        await run(['retry', '22'], running),
+        ok('#22 brewing: plan #2 scheduled\n'),
+      );
+      assert.deepStrictEqual(
+        await run(['recipe', '21', 'stout', 'the plan needs an analysis'], running),
+        ok('#21 brewing: analyze #1 scheduled\n'),
+      );
+    });
+
+    it('says nothing of it for a command it refused: regression test', async () => {
+      assert.deepStrictEqual(
+        await run(['retry', '23'], idle),
+        refused('retry', 'batch 23-1 is brewing; retry needs it stuck'),
+      );
+      assert.deepStrictEqual(
+        await run(['recipe', '22', 'porter', 'why not'], idle),
+        refused('recipe', 'the Brewery has no recipe porter'),
+      );
+    });
+  });
+
+  describe("the Brewery's own files, checked before recipe and order record anything (#1174)", () => {
+    const problems = [
+      'models.jsonc: not valid JSON',
+      'foedrum.jsonc: list the GitHub users who may order work under "users" (ADR 0068)',
+    ];
+    const broken = { setupProblems: async () => problems };
+    const refusedWithEach = (command: string): CliResult => ({
+      exitCode: 1,
+      stdout: '',
+      stderr: problems.map((problem) => `foedrum ${command}: ${problem}\n`).join(''),
+    });
+    const noEffects = { applyEffects: async () => assert.fail('nothing was chosen') };
+
+    it('recipe refuses with each problem, for a batch and for an issue it would order, and records nothing', async () => {
+      const before = lastId();
+      assert.deepStrictEqual(
+        await run(['recipe', '22', 'stout', 'the plan needs an analysis'], {
+          ...broken,
+          ...noEffects,
+        }),
+        refusedWithEach('recipe'),
+      );
+      assert.deepStrictEqual(
+        await run(['recipe', '#30', 'pint', 'the plan has one sub-order'], {
+          ...broken,
+          ...noEffects,
+        }),
+        refusedWithEach('recipe'),
+      );
+      assert.equal(lastId(), before);
+    });
+
+    it('order refuses with each problem and records nothing', async () => {
+      const before = lastId();
+      assert.deepStrictEqual(await run(['order', '#30'], broken), refusedWithEach('order'));
+      assert.equal(lastId(), before);
+    });
+
+    it('recipe and order go on when the files pass: regression test', async () => {
+      const passing = { setupProblems: async () => [] };
+      assert.deepStrictEqual(
+        await run(['recipe', '22', 'stout', 'the plan needs an analysis'], passing),
+        ok('#22 brewing: analyze #1 scheduled\n'),
+      );
+      assert.deepStrictEqual(
+        await run(['order', '#30'], passing),
+        ok('#30 ordered: to be routed by 2026-10-15 13:00 UTC\n'),
+      );
+    });
+
+    it('retry and cancel look at no Brewery file: regression test', async () => {
+      const looksAtNothing = {
+        setupProblems: async () => assert.fail('retry and cancel check no Brewery file'),
+      };
+      assert.deepStrictEqual(
+        await run(['retry', '22'], looksAtNothing),
+        ok('#22 brewing: plan #2 scheduled\n'),
+      );
+      assert.deepStrictEqual(
+        await run(['cancel', '23'], looksAtNothing),
+        ok('#23 cancelled: by ada via terminal\n'),
+      );
+    });
+  });
+
   describe('rewind', () => {
     it('takes the batch back to a step with the commit of each repository', async () => {
       assert.deepStrictEqual(
@@ -1554,6 +1690,8 @@ describe('foedrum stuck', () => {
       watch: async () => assert.fail('no watch here'),
       resume: async () => assert.fail('no session to resume'),
       applyEffects: async () => [],
+      driverRuns: () => true,
+      setupProblems: async () => [],
       init: async () => assert.fail('no init here'),
       version: () => assert.fail('no version here'),
       env: {},
@@ -1840,6 +1978,8 @@ describe('foedrum brewers', () => {
       watch: async () => assert.fail('no watch here'),
       resume: async () => assert.fail('no session to resume'),
       applyEffects: async () => [],
+      driverRuns: () => true,
+      setupProblems: async () => [],
       init: async () => assert.fail('no init here'),
       version: () => assert.fail('no version here'),
       env: {},
@@ -1956,6 +2096,8 @@ describe('foedrum lenses (ADR 0221)', () => {
       watch: async () => assert.fail('no watch here'),
       resume: async () => assert.fail('no session to resume'),
       applyEffects: async () => [],
+      driverRuns: () => true,
+      setupProblems: async () => [],
       init: async () => assert.fail('no init here'),
       version: () => assert.fail('no version here'),
       env: {},
@@ -2124,6 +2266,8 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     watch: async () => assert.fail('no watch here'),
     resume: async () => assert.fail('no session to resume'),
     applyEffects: async () => [],
+    driverRuns: () => true,
+    setupProblems: async () => [],
     init: async () => assert.fail('no init here'),
     version: () => assert.fail('no version here'),
     env: {},
@@ -2240,6 +2384,31 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     it('refuses an issue with a live batch before it claims anything', async () => {
       assert.deepStrictEqual(await run(['order', 'web#9']), refused('acme/web#9 is still brewing'));
       assert.equal(reached(), 0);
+    });
+
+    it("refuses with each problem of the Brewery's files before it claims anything, for order and recipe (#1174)", async () => {
+      const before = lastId();
+      const problems = [
+        'models.jsonc: not valid JSON',
+        'foedrum.jsonc: list the GitHub users who may order work under "users" (ADR 0068)',
+      ];
+      const setupProblems = async () => problems;
+      const applyEffects = async () => assert.fail('nothing was chosen');
+      const each = (command: string): CliResult => ({
+        exitCode: 1,
+        stdout: '',
+        stderr: problems.map((problem) => `foedrum ${command}: ${problem}\n`).join(''),
+      });
+      assert.deepStrictEqual(await run(['order', 'web#7'], { setupProblems }), each('order'));
+      assert.deepStrictEqual(
+        await run(['recipe', 'web#7', 'pint', 'the plan has one sub-order'], {
+          setupProblems,
+          applyEffects,
+        }),
+        each('recipe'),
+      );
+      assert.equal(reached(), 0);
+      assert.equal(lastId(), before);
     });
 
     it('refuses an issue whose last release is still due before it claims anything', async () => {
