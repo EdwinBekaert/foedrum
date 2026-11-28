@@ -451,6 +451,7 @@ describe('lifeEndOf', () => {
   });
   const stuck = {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '1-1',
     reason: { kind: 'attempts_exhausted', stepId: 'brew', attempts: 2, lastReason: 'no commit' },
     options: ['retry'],
@@ -464,7 +465,13 @@ describe('lifeEndOf', () => {
     via: 'cli',
     shas: {},
   };
-  const cancelled = { type: 'batch.cancelled', batchId: '1-1', by: 'ann', via: 'cli' };
+  const cancelled = {
+    type: 'batch.cancelled',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '1-1',
+    by: 'ann',
+    via: 'cli',
+  };
   const of = (...events: object[]) => lifeEndOf(events.map((event) => ({ event: event as Event })));
 
   it('goes on while the batch brews, and while the on-tap revision of its comment is not applied', () => {

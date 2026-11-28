@@ -237,7 +237,13 @@ describe('the end of a split order (ADR 0293)', () => {
       ...split(more),
       ...bothMerged,
       ordered('4-1', 4, '1-1'),
-      { type: 'batch.cancelled', batchId: '4-1', by: 'ann', via: 'terminal' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '4-1',
+        by: 'ann',
+        via: 'terminal',
+      },
     ]);
     const lines = await statusLines(state);
     assert.ok(lines.includes('- #4 in acme/cli: done, no pull request yet'), lines.join('\n'));
@@ -255,7 +261,13 @@ describe('the end of a split order (ADR 0293)', () => {
       ...split(more),
       ...bothMerged,
       ordered('4-1', 4, '1-1'),
-      { type: 'batch.cancelled', batchId: '4-1', by: 'ann', via: 'terminal' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '4-1',
+        by: 'ann',
+        via: 'terminal',
+      },
     ]);
     const lines = await statusLines(state);
     assert.ok(
@@ -281,6 +293,7 @@ describe('the end of a split order (ADR 0293)', () => {
       ...libReleased,
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '3-1',
         reason: { kind: 'routing', deadlineAt: routeBy },
         options: ['retry', 'cancel'],
@@ -430,7 +443,13 @@ describe('the end of a split order (ADR 0293)', () => {
       ...split(more),
       ...bothMerged,
       ordered('4-1', 4, '1-1'),
-      { type: 'batch.cancelled', batchId: '4-1', by: 'ann', via: 'terminal' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '4-1',
+        by: 'ann',
+        via: 'terminal',
+      },
       ordered('4-2', 4, '1-1'),
       brewing('4-2'),
     ]);
@@ -443,7 +462,13 @@ describe('the end of a split order (ADR 0293)', () => {
     const state = fold([
       ...split(),
       ...bothMerged,
-      { type: 'batch.cancelled', batchId: '1-1', by: 'ann', via: 'terminal' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '1-1',
+        by: 'ann',
+        via: 'terminal',
+      },
     ]);
     const github = fakeGitHub();
     assert.deepEqual(

@@ -73,6 +73,7 @@ const brewing = (issue: number, stepId: string, at?: string): Event[] => [
 
 const blocked = (issue: number, summary: string): Event => ({
   type: 'batch.stuck',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: `${issue}-1`,
   reason: { kind: 'blocked', stepId: 'review', blockerKind: 'findings', summary },
   options: ['retry', 'cancel'],
@@ -102,6 +103,7 @@ const rowOf = (number: string, state: string, short: string, total = '', age = '
 
 const stalled = (issue: number, lastProgressAt: string): Event => ({
   type: 'batch.stuck',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: `${issue}-1`,
   reason: { kind: 'stalled', stepId: 'implement', lastProgressAt, turnsWithoutProgress: 30 },
   options: ['retry', 'cancel'],
@@ -193,7 +195,13 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
         pullRequests: ['https://github.com/acme/app/pull/7'],
       },
       ordered(16),
-      { type: 'batch.cancelled', batchId: '16-1', by: 'bob', via: 'comment' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '16-1',
+        by: 'bob',
+        via: 'comment',
+      },
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.deepEqual(frames[0], ['No live batches.']);
@@ -225,7 +233,13 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
         pullRequests: ['https://github.com/acme/app/pull/7'],
       },
       ordered(16),
-      { type: 'batch.cancelled', batchId: '16-1', by: 'bob', via: 'comment' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '16-1',
+        by: 'bob',
+        via: 'comment',
+      },
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.deepEqual(frames[0], [
@@ -401,6 +415,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   it('keeps who stopped a batch in its row and where and why on the line under it', async () => {
     const stop: Event = {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       reason: { kind: 'stopped', stepId: 'implement', by: 'ann', via: 'terminal', why: 'lunch' },
       options: ['retry', 'cancel'],

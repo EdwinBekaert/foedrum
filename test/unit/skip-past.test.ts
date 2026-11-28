@@ -597,7 +597,13 @@ describe('which batches have ended, for their status comment', () => {
   });
 
   it('has none due for a cancelled batch whose comment showed it', async () => {
-    const log = logged({ type: 'batch.cancelled', batchId: 'b1', by: 'ada', via: 'terminal' });
+    const log = logged({
+      type: 'batch.cancelled',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: 'b1',
+      by: 'ada',
+      via: 'terminal',
+    });
     await log.written();
     assert.deepEqual(log.due(), []);
   });
@@ -717,6 +723,7 @@ describe('what a skip records in the fold', () => {
       },
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: { kind: 'blocked', stepId, blockerKind: 'environment', summary: 'It failed' },
         options: ['skip'],
@@ -792,6 +799,7 @@ describe('what a skip records in the fold', () => {
       },
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: { kind: 'blocked', stepId: 'x', blockerKind: 'findings', summary: 'It asks' },
         options: ['skip'],
@@ -825,6 +833,7 @@ describe('what a skip records in the fold', () => {
     assert.ok(scheduled && started && finished);
     const stuck: Event = {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: {
         kind: 'pull_request_failed',

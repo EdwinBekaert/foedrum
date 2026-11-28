@@ -587,6 +587,7 @@ describe('worktreeClaims: the start in the order of the events (#309)', () => {
   const failed = { kind: 'failed', retryable: false, reason: 'blocked' } as const;
   const stuck = (stepId: string): Event => ({
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '2-1',
     reason: { kind: 'attempts_exhausted', stepId, attempts: 1, lastReason: 'blocked' },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -834,7 +835,13 @@ describe('worktreeClaims: resumed sessions (ADR 0029)', () => {
       ...started(1, { id: 's1' }),
       finished(1),
       ...started(2, { id: 's2', resumes: 's1', in: 1 }),
-      { type: 'batch.cancelled', batchId: '3-1', by: 'octocat', via: 'terminal' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '3-1',
+        by: 'octocat',
+        via: 'terminal',
+      },
     ]);
     const folders = [{ batchId: '3-1', attempts: ['implement/1'] }];
 

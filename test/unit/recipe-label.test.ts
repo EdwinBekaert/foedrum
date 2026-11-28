@@ -132,7 +132,12 @@ describe('recipeLabelEffects (ADR 0232, ADR 0240)', () => {
   it("labels nothing for a batch that ended, or that is not its issue's latest", () => {
     const effects = recipeLabelEffects({ brewery, host: fakeHost().host });
     const stout = { ...chose({}), recipe: 'stout' } as Event;
-    const cancelled: Event = { type: 'batch.cancelled', batchId: '12-1', ...by };
+    const cancelled: Event = {
+      type: 'batch.cancelled',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '12-1',
+      ...by,
+    };
     // 12-1 ended; 12-2 of the same issue was routed by the label a person put on since.
     const again: Event[] = [
       { type: 'batch.ordered', batchId: '12-2', order: { issue: 12 }, routeBy },

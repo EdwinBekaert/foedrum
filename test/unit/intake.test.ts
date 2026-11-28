@@ -651,6 +651,7 @@ describe('createIntake', () => {
         ...(sentBack === undefined ? [] : [sentBack]),
         {
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '1-1',
           reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: now.toISOString() },
           options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],

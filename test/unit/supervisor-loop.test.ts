@@ -47,6 +47,7 @@ const stuck = (batchId: string, remindAt: number): Event[] => [
   ...brewing(batchId, 60),
   {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId,
     reason: { kind: 'waiting_for_session', stepId: 'plan' },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -274,7 +275,13 @@ describe('createSupervisor', () => {
         // the tick asks for b2's progress.
         progress: {
           progress: () => {
-            append({ type: 'batch.cancelled', batchId: 'b1', by: 'ada', via: 'terminal' });
+            append({
+              type: 'batch.cancelled',
+              at: '2026-10-15T12:00:00.000Z',
+              batchId: 'b1',
+              by: 'ada',
+              via: 'terminal',
+            });
             return undefined;
           },
         },

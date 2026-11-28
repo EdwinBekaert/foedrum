@@ -49,6 +49,7 @@ const finishedStep = (batchId: string, stepId: string, attempt: number): Event =
 });
 const stuck = (batchId: string, remindAt = '2026-10-17T11:00:00Z'): Event => ({
   type: 'batch.stuck',
+  at: '2026-10-15T12:00:00.000Z',
   batchId,
   reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: '2026-10-15T11:00:00Z' },
   options: ['retry'],
@@ -605,7 +606,13 @@ describe('SqliteEventStore in memory', () => {
       ],
       [
         'batch.cancelled',
-        (batchId) => ({ type: 'batch.cancelled', batchId, by: 'octocat', via: 'plugin' }),
+        (batchId) => ({
+          type: 'batch.cancelled',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId,
+          by: 'octocat',
+          via: 'plugin',
+        }),
       ],
     ];
     for (const [type, event] of settling) {

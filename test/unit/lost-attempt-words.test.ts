@@ -101,6 +101,7 @@ describe('a lost attempt in plain words', () => {
   it('foedrum stuck says why a batch whose retries a lost attempt used up is Stuck, in plain words', () => {
     const stuck: Event = Event.parse({
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       reason: {
         kind: 'attempts_exhausted',

@@ -373,12 +373,17 @@ describe('recordOf', () => {
   it('reads a Stuck batch by its reason, and one that never ended as not ended', () => {
     const stuck = event({
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       reason: { kind: 'attempts_exhausted' },
     });
     assert.equal(recordOf([tasted, stuck], 'together-7').ended, 'stuck: attempts_exhausted');
     assert.equal(recordOf([tasted], 'together-7').ended, 'not ended');
-    const cancelled = event({ type: 'batch.cancelled', batchId: '1-1' });
+    const cancelled = event({
+      type: 'batch.cancelled',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '1-1',
+    });
     assert.equal(recordOf([cancelled], 'together-7').ended, 'cancelled');
   });
 
@@ -386,6 +391,7 @@ describe('recordOf', () => {
     const blocked = (summary: string) =>
       event({
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '1-1',
         reason: { kind: 'blocked', stepId: 'implement', blockerKind: 'environment', summary },
       });
@@ -446,6 +452,7 @@ describe('recordOf', () => {
   it('reads the last end of a batch that was resumed after it was Stuck', () => {
     const stuck = event({
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       reason: { kind: 'attempts_exhausted' },
     });

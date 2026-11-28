@@ -47,6 +47,7 @@ const succeeded: Event = {
 };
 const stuck: Event = {
   type: 'batch.stuck',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: 'b1',
   reason: { kind: 'needs_input', stepId: 'plan', questions: [question] },
   options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -59,7 +60,13 @@ const waiting: Event = {
   remindAt,
 };
 const onTap: Event = { type: 'batch.on_tap', batchId: 'b1', pullRequests: [pullRequest] };
-const cancelled: Event = { type: 'batch.cancelled', batchId: 'b1', by: 'octocat', via: 'plugin' };
+const cancelled: Event = {
+  type: 'batch.cancelled',
+  at: '2026-10-15T12:00:00.000Z',
+  batchId: 'b1',
+  by: 'octocat',
+  via: 'plugin',
+};
 const resumed: Event = {
   type: 'batch.resumed',
   batchId: 'b1',
@@ -399,6 +406,7 @@ describe('admit lane rules (ADR 0025)', () => {
   it('refuses the stopped end of an attempt once the batch is Stuck again for another reason (ADR 0302)', () => {
     const stopped: Event = {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: { kind: 'stopped', stepId: 'plan', by: 'octocat', via: 'plugin' },
       options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -531,6 +539,7 @@ function decomposed101(): Event {
 describe('admit routing deadlines (ADR 0032)', () => {
   const routing: Event = {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     reason: { kind: 'routing', deadlineAt: '2026-12-31T00:00:00.000Z' },
     options: ['retry', 'recipe', 'cancel'],
@@ -730,6 +739,7 @@ describe('admit sends a batch on tap back only along its pull request route (ADR
     const stuckOn = (reason: unknown): Event =>
       ({
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason,
         options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -770,6 +780,7 @@ describe('admit sends a batch on tap back only along its pull request route (ADR
     };
     const stuckInFix: Event = {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt },
       options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],

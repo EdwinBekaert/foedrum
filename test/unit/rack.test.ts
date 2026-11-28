@@ -98,7 +98,7 @@ const cancelled = (batchId: string, issue: number, repo?: string): Event[] => [
     order: repo === undefined ? { issue } : { issue, repo },
     routeBy: '2026-12-31T00:00:00.000Z',
   },
-  { type: 'batch.cancelled', batchId, by: 'ada', via: 'terminal' },
+  { type: 'batch.cancelled', at: '2026-10-15T12:00:00.000Z', batchId, by: 'ada', via: 'terminal' },
 ];
 /** A batch on tap with one pull request, merged when `merged`. */
 const opened = (batchId: string, issue: number, merged: boolean): Event[] => [

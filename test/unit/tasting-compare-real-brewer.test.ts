@@ -494,6 +494,7 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
         }),
         event({
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '1-1',
           reason: { kind: 'attempts_exhausted', stepId: 'green' },
         }),
@@ -596,7 +597,12 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
         finished('implement', 1, {
           outcome: { kind: 'failed', retryable: false, reason: 'no out doc' },
         }),
-        event({ type: 'batch.stuck', batchId: '1-1', reason: { kind: 'attempts_exhausted' } }),
+        event({
+          type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '1-1',
+          reason: { kind: 'attempts_exhausted' },
+        }),
       ];
       const { ended, brewer } = brewerRecordOf(lost, OPUS, opusTranscript);
       assert.equal(brewer.commit, undefined);

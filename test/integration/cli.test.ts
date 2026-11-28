@@ -91,7 +91,13 @@ describe('foedrum status on store files', () => {
           ...step,
           outcome: { kind: 'succeeded', output: {} },
         },
-        { type: 'batch.cancelled', batchId: '11-1', by: 'ann', via: 'terminal' },
+        {
+          type: 'batch.cancelled',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '11-1',
+          by: 'ann',
+          via: 'terminal',
+        },
       ] as const) {
         tx.append(event);
       }

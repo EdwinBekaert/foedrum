@@ -966,7 +966,13 @@ describe('foedrum resume (ADR 0126)', () => {
     };
     // Ended, so resume opens a finished attempt rather than taking the batch over.
     const cancelled = (tx: Tx, batchId: string) =>
-      tx.append({ type: 'batch.cancelled', batchId, by: 'ada', via: 'terminal' });
+      tx.append({
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId,
+        by: 'ada',
+        via: 'terminal',
+      });
     beforeEach(() => {
       store.withTransaction((tx) => {
         ordered(tx, '12-1');

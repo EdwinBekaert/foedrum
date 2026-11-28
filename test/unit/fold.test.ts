@@ -160,6 +160,7 @@ describe('fold', () => {
       ordered,
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: { kind: 'routing', deadlineAt: '2026-12-31T00:00:00.000Z' },
         options: ['retry', 'recipe', 'cancel'],
@@ -484,6 +485,7 @@ describe('fold', () => {
 
     const stuck: Event = {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason,
       options: ['answer'],
@@ -511,7 +513,15 @@ describe('fold', () => {
       { kind: 'on_tap', pullRequests: [pullRequest] },
     );
     assert.deepStrictEqual(
-      lanes([{ type: 'batch.cancelled', batchId: 'b1', by: 'octocat', via: 'dashboard' }]),
+      lanes([
+        {
+          type: 'batch.cancelled',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: 'b1',
+          by: 'octocat',
+          via: 'dashboard',
+        },
+      ]),
       { kind: 'cancelled', by: 'octocat', via: 'dashboard' },
     );
   });
@@ -520,6 +530,7 @@ describe('fold', () => {
     const reason: StuckReason = { kind: 'waiting_for_session', stepId: 'plan' };
     const stuck = (remindAt: string): Event => ({
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason,
       options: ['cancel'],
@@ -551,7 +562,13 @@ describe('fold', () => {
         via: 'dashboard',
         shas: {},
       },
-      { type: 'batch.cancelled', batchId: 'b1', by: 'monalisa', via: 'terminal' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        by: 'monalisa',
+        via: 'terminal',
+      },
     ]);
     const { recipe, rewinds, lane } = batch(state);
     assert.deepStrictEqual(
@@ -580,6 +597,7 @@ describe('fold', () => {
       scheduled,
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: { kind: 'waiting_for_session', stepId: 'plan' },
         options: ['rewind'],
@@ -960,6 +978,7 @@ describe('fold', () => {
     const failed = { kind: 'failed', retryable: true, reason: 'tests fail' } as const;
     const stuck: Event = {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: {
         kind: 'attempts_exhausted',
@@ -1558,6 +1577,7 @@ describe('fold of an inconsistent log', () => {
     },
     {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: { kind: 'waiting_for_session', stepId: 'plan' },
       options: ['cancel'],
@@ -1585,7 +1605,13 @@ describe('fold of an inconsistent log', () => {
       shas: {},
     },
     { type: 'batch.on_tap', batchId: 'b1', pullRequests: [pullRequest] },
-    { type: 'batch.cancelled', batchId: 'b1', by: 'octocat', via: 'plugin' },
+    {
+      type: 'batch.cancelled',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: 'b1',
+      by: 'octocat',
+      via: 'plugin',
+    },
     { type: 'pull_request.ended', batchId: 'b1', pullRequest, state: 'merged' },
   ];
   for (const event of batchEvents) {

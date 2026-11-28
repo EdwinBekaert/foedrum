@@ -2616,7 +2616,13 @@ describe('createAttemptPlans: limits', () => {
     it('counts the innkeep worktree of an ended mash batch clean with its out doc', () => {
       const ended: Event[] = [
         ...answered,
-        { type: 'batch.cancelled', batchId: '12-1', by: 'octocat', via: 'terminal' },
+        {
+          type: 'batch.cancelled',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '12-1',
+          by: 'octocat',
+          via: 'terminal',
+        },
       ];
       const { plans } = setup(ended, {}, undefined, mash.brewers);
       const claims = worktreeClaims(fold(ended), [], plans.outDoc);

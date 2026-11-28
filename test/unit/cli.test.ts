@@ -110,6 +110,7 @@ const stuck = (
   reason: Extract<Event, { type: 'batch.stuck' }>['reason'],
 ): Event => ({
   type: 'batch.stuck',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: `${issue}-1`,
   reason,
   options: ['retry', 'cancel'],
@@ -196,6 +197,7 @@ const brewery: Event[] = [
   { type: 'step.scheduled', batchId: '14-1', stepId: 'plan', attempt: 1, deadlineAt: D1 },
   {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '14-1',
     reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: D1 },
     options: ['retry', 'rewind', 'cancel'],
@@ -225,7 +227,13 @@ const brewery: Event[] = [
   ordered(16),
   { type: 'batch.on_tap', batchId: '16-1', pullRequests: ['https://github.com/acme/app/pull/7'] },
   ordered(17),
-  { type: 'batch.cancelled', batchId: '17-1', by: 'bob', via: 'comment' },
+  {
+    type: 'batch.cancelled',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '17-1',
+    by: 'bob',
+    via: 'comment',
+  },
   ordered(18),
   waiting(18, { kind: 'merge', pullRequest: 'https://github.com/acme/app/pull/8' }),
   ordered(19),
@@ -733,7 +741,13 @@ describe('foedrum status', () => {
         attempt: 1,
         outcome: { kind: 'succeeded', output: {} },
       },
-      { type: 'batch.cancelled', batchId: '11-1', by: 'ann', via: 'terminal' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '11-1',
+        by: 'ann',
+        via: 'terminal',
+      },
     ];
 
     it("lists them after the batches, from the claims and git's readings", async () => {

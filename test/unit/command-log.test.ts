@@ -28,6 +28,7 @@ const stuck: Event[] = [
   },
   {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     reason: { kind: 'waiting_for_session', stepId: 'plan' },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -107,7 +108,13 @@ describe('createCommandLog', () => {
         if (!raced) {
           raced = true;
           store.withTransaction((tx) =>
-            tx.append({ type: 'batch.cancelled', batchId: 'b1', by: 'bob', via: 'comment' }),
+            tx.append({
+              type: 'batch.cancelled',
+              at: '2026-10-15T12:00:00.000Z',
+              batchId: 'b1',
+              by: 'bob',
+              via: 'comment',
+            }),
           );
         }
         return store.withTransaction(fn);

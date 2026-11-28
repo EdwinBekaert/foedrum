@@ -83,6 +83,7 @@ const stuck = (batchId: string, remindAt = past): Event[] => [
   ...brewing(batchId, past),
   {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId,
     reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: past },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -240,7 +241,13 @@ describe('planTick: reminders (ADR 0025)', () => {
   it('leaves a batch on tap or cancelled', () => {
     const cancelled: Event[] = [
       ...brewing('b1', past),
-      { type: 'batch.cancelled', batchId: 'b1', by: 'octocat', via: 'plugin' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        by: 'octocat',
+        via: 'plugin',
+      },
     ];
     assert.deepStrictEqual(planTick(input(cancelled, { due: [dueAt('b1')] })).commands, []);
   });
@@ -777,6 +784,7 @@ describe('planTick: a failing check on an open pull request (ADR 0219)', () => {
       checksFinished('b1', secondHead),
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: {
           kind: 'pull_request_failed',

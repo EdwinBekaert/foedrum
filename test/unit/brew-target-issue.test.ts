@@ -953,7 +953,13 @@ describe('runBrew', () => {
             parentBatchId: '1-1',
             routeBy,
           });
-          tx.append({ type: 'batch.cancelled', batchId: '12-1', by: 'ann', via: 'terminal' });
+          tx.append({
+            type: 'batch.cancelled',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId: '12-1',
+            by: 'ann',
+            via: 'terminal',
+          });
         });
         assert.equal(await runBrew(f.setup, shell(behave.succeed()), request), 5);
         assert.equal(
@@ -1000,7 +1006,13 @@ describe('runBrew', () => {
           tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
           tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [url(90)] });
           tx.append({ type: 'batch.ordered', batchId: '12-2', order: { issue: 12 }, routeBy });
-          tx.append({ type: 'batch.cancelled', batchId: '12-2', by: 'ann', via: 'terminal' });
+          tx.append({
+            type: 'batch.cancelled',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId: '12-2',
+            by: 'ann',
+            via: 'terminal',
+          });
         });
         assert.equal(await runBrew(f.setup, shell(behave.succeed()), request), 5);
         assert.equal(

@@ -76,6 +76,7 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
         });
         tx.append({
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '12-1',
           reason: {
             kind: 'attempts_exhausted',
@@ -139,7 +140,13 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
           ...step,
           outcome: { kind: 'succeeded', output: {} },
         },
-        { type: 'batch.cancelled', batchId: '11-1', by: 'ann', via: 'terminal' },
+        {
+          type: 'batch.cancelled',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '11-1',
+          by: 'ann',
+          via: 'terminal',
+        },
       ] as const) {
         tx.append(event);
       }

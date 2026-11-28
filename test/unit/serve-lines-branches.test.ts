@@ -84,6 +84,7 @@ describe('lastingLines of one batch', () => {
     const [line = ''] = between([
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         reason: {
           kind: 'blocked',
