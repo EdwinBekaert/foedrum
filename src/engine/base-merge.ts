@@ -138,17 +138,19 @@ export const baseMergeTarget = (
 /**
  * The route that makes attempt `ref` of `batch` merge the base at its start: a `pull_request`
  * route whose cause is a failing check on the pull request's merged tree (ADR 0226) or its conflict
- * with the base (ADR 0244), of it or of the attempt it retries or answers; never a review's, which
- * names no base (ADR 0382).
+ * with the base (ADR 0244), or a `failed` route whose cause is a check step's conflict with the
+ * base (ADR 0461), of it or of the attempt it retries or answers; never a review's, which names no
+ * base (ADR 0382).
  */
 export const mergeRouteOf = (
   batch: Batch,
   ref: AttemptRef,
-): Extract<ScheduleRoute, { why: 'pull_request' }> | undefined => {
+): Extract<ScheduleRoute, { why: 'pull_request' | 'failed' }> | undefined => {
   const step = batch.steps.get(ref.stepId);
   // A retry, or an answer that starts fresh, starts as the attempt before it did (ADR 0117,
   // ADR 0118).
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
+  if (route?.why === 'failed') return route.cause === undefined ? undefined : route;
   if (route?.why !== 'pull_request') return undefined;
   return route.cause === 'merged_check' || route.cause === 'conflict' ? route : undefined;
 };
@@ -192,7 +194,8 @@ export const unconcludedMerge = async (
 
 /**
  * How the attempt ends when its merge's `result` stops it: blocked on a divergence when it
- * conflicts, since another round would hit the same conflict; `undefined` when the attempt runs.
+ * conflicts, naming the tip it conflicts at, which the step's onFail route may send back for its
+ * fixer to resolve (ADR 0461); `undefined` when the attempt runs.
  */
 export const mergeEnding = (result: unknown, base: string): Ending | undefined => {
   const parsed = MergeResult.safeParse(result);
@@ -203,10 +206,10 @@ export const mergeEnding = (result: unknown, base: string): Ending | undefined =
       reason: 'the ledger holds a merge of the base that is not one the engine records',
     };
   }
-  const { conflicts } = parsed.data;
+  const { conflicts, base: tip } = parsed.data;
   if (conflicts === undefined) return undefined;
   const summary = `conflicts with ${base} in ${conflicts.join(', ')}`;
-  return { kind: 'blocked', blockerKind: 'divergence', summary };
+  return { kind: 'blocked', blockerKind: 'divergence', summary, conflict: { tip } };
 };
 
 /**
