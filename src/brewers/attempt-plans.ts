@@ -19,6 +19,7 @@ import { claimOrderOf } from '../engine/claim-orders.ts';
 import { earlierSectionsInput } from '../engine/earlier-sections.ts';
 import { attemptRecipeOf, type Batch, roundRouteOf, type State } from '../engine/fold.ts';
 import { UNREADABLE_FRONTMATTER, withoutHandover } from '../engine/handover.ts';
+import { mutantRoundBefore } from '../engine/mutant-rounds.ts';
 import type { Approval } from '../engine/order-changes.ts';
 import { planEntryText } from '../engine/plan-comment.ts';
 import type { PlanRepository } from '../engine/plan-touches.ts';
@@ -754,10 +755,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       }
     }
     // A Finer simplifies the change, and Brett mutates it, so each reads it as a Taster of a diff
-    // does (ADR 0166, ADR 0311).
+    // does (ADR 0166, ADR 0311). Brett after a Taster's round reads only the change since the
+    // commit the Brett attempt before it tested (ADR 0441).
+    const mutating = found.brewer.output.schema === MUTANTS;
     const since =
-      diffLens || found.brewer.output.schema === FINING || found.brewer.output.schema === MUTANTS
-        ? start
+      diffLens || found.brewer.output.schema === FINING || mutating
+        ? ((mutating ? mutantRoundBefore(state(), ref)?.commit : undefined) ?? start)
         : undefined;
     let laterRound: LaterRound | undefined;
     if (since !== undefined && own !== undefined) {

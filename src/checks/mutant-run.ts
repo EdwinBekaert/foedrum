@@ -4,13 +4,16 @@
 // mutant in a fresh scratch tree with the mutant's edit, and records each mutant's verdict on the
 // attempt's end. The attempt succeeds whatever the verdicts, unless its step blocks: then a
 // survivor blocks it by findings (ADR 0319). On Node the baseline also records which test files
-// reach each line, and a mutant runs only those, and none when none does (ADR 0431).
+// reach each line, and a mutant runs only those, and none when none does (ADR 0431). After a
+// Taster's round only the lines the round changed are tested, and the other lines keep the verdicts
+// of the Brett attempt before (ADR 0441).
 
 import { join } from 'node:path';
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine } from '../engine/base-merge.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import type { State } from '../engine/fold.ts';
+import { judgedMutant, type MutantRound, mutantRoundBefore } from '../engine/mutant-rounds.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import { survivorFinding, survivorsOf, survivorText } from '../engine/survivors.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
@@ -102,6 +105,30 @@ const blockedBySurvivors = (end: AttemptEnd): AttemptEnd => {
 const gitFailed = (stderr: string, code: number | null): string =>
   lastLine(stderr) ?? `git exited with ${code ?? 'no code'}`;
 
+/**
+ * The line of the new text that line `line` of the old text is, or undefined when the round removed
+ * it (ADR 0441). The lines the round did not add are the old lines it left, in their order: each is
+ * matched, by its trimmed text, to the next old line of that text, so a line the round deleted does
+ * not take the place of an identical one elsewhere.
+ */
+const lineNow = (
+  line: number,
+  oldText: string,
+  newText: string,
+  added: ReadonlySet<number>,
+): number | undefined => {
+  const old = oldText.split('\n').map((each) => each.trim());
+  let from = 0;
+  for (const [index, each] of newText.split('\n').entries()) {
+    if (added.has(index + 1)) continue;
+    const at = old.indexOf(each.trim(), from);
+    if (at === -1) continue;
+    if (at + 1 === line) return index + 1;
+    from = at + 1;
+  }
+  return undefined;
+};
+
 /** What a mutant's change is checked against: the effective map's modules and the changed files. */
 interface Change {
   modules: EffectiveModule[];
@@ -118,33 +145,54 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   // leases hold and no test run reads as a stalled brewer (ADR 0027).
   const judging = new Set<string>();
 
-  /** The batch's change in `repo`, from where it started to `commit`, or why it cannot be read. */
+  /** `file` at `commit` in the clone of `repo`, or why git could not read it. */
+  const blobAt = async (
+    repo: string,
+    commit: string,
+    file: string,
+    signal: AbortSignal,
+  ): Promise<{ content: string } | { error: string }> => {
+    const options = { maxOutputBytes: MAX_FILE_BYTES, timeoutMs: READ_MS, signal };
+    const read = await git(clone(repo), ['cat-file', 'blob', `${commit}:${file}`], options);
+    return read.code === 0
+      ? { content: read.stdout }
+      : { error: gitFailed(read.stderr, read.code) };
+  };
+
+  /**
+   * The change in `repo` to `commit`, or why it cannot be read: the batch's, from where it started,
+   * or a later round's, from `since`, the commit the round before tested (ADR 0441).
+   */
   const changeOf = async (
     batchId: string,
     repo: string,
     commit: string,
     mutants: readonly MutantEdit[],
     signal: AbortSignal,
+    since?: string,
   ): Promise<Change | { why: string }> => {
     const batch = state().batches.get(batchId);
     // Where the batch's change starts: the base it merged on the line to the commit, else its start
     // (ADR 0164, ADR 0452).
     const base =
+      since ??
       (await mergedBaseOnLine(state(), batchId, {
         head: commit,
         isAncestor: isAncestorIn(git, clone(repo), signal),
-      })) ?? batch?.starts?.[repo.toLowerCase()]?.commit;
+      })) ??
+      batch?.starts?.[repo.toLowerCase()]?.commit;
     if (base === undefined) return { why: `the batch has no start in ${repo}` };
     const cwd = clone(repo);
     const diff = await readDiff(git, cwd, { from: base, to: commit }, { signal });
-    if ('error' in diff) return { why: `the change of the batch cannot be read: ${diff.error}` };
+    const of = since === undefined ? 'the batch' : 'the round';
+    if ('error' in diff) return { why: `the change of ${of} cannot be read: ${diff.error}` };
     const [before, after] = [
       await testMap(repo, base, signal),
       await testMap(repo, commit, signal),
     ];
     // Named by where, never by its commit: the event's secret filter leaves a hash out.
     for (const [read, at] of [
-      [before, 'where the batch started'],
+      [before, since === undefined ? 'where the batch started' : 'where the round before tested'],
       [after, "at the attempt's commit"],
     ] as const) {
       if (read.kind === 'unreadable') {
@@ -167,14 +215,48 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         ({ newPath, addedAt = [] }) => newPath === file && addedAt.length > 0,
       );
       if (!changed) continue;
-      const options = { maxOutputBytes: MAX_FILE_BYTES, timeoutMs: READ_MS, signal };
-      const read = await git(cwd, ['cat-file', 'blob', `${commit}:${file}`], options);
-      contents.set(
-        file,
-        read.code === 0 ? { content: read.stdout } : { error: gitFailed(read.stderr, read.code) },
-      );
+      contents.set(file, await blobAt(repo, commit, file, signal));
     }
     return { modules, files: diff.files, contents };
+  };
+
+  /**
+   * The verdicts of the round before that a later round keeps (ADR 0441): each of a file the round
+   * left, or of a line of a file it changed whose text the round did not change, found by its
+   * text, on the line it is on now, with the round that decided it. Or why git could not read a
+   * file the round changed.
+   */
+  const keptOf = async (
+    round: MutantRound,
+    change: Change,
+    commit: string,
+    signal: AbortSignal,
+  ): Promise<MutantRecord[] | { why: string }> => {
+    const kept: MutantRecord[] = [];
+    for (const record of round.mutants) {
+      // Only a verdict that judged the mutant is one a line keeps.
+      if (!judgedMutant(record.verdict)) continue;
+      const keptFrom = record.keptFrom ?? round.attempt;
+      const touched = change.files.find(
+        ({ newPath, oldPath }) => newPath === record.file || oldPath === record.file,
+      );
+      if (touched === undefined) {
+        kept.push({ ...record, keptFrom });
+        continue;
+      }
+      // A file the round deleted or moved holds no line of it.
+      if (touched.newPath !== record.file) continue;
+      const old = await blobAt(round.repo, round.commit, record.file, signal);
+      // Named by where, never by its commit: the event's secret filter leaves a hash out.
+      if ('error' in old) {
+        return { why: `${record.file} cannot be read where the round before tested` };
+      }
+      const now = await blobAt(round.repo, commit, record.file, signal);
+      if ('error' in now) return { why: `${record.file} cannot be read at the attempt's commit` };
+      const line = lineNow(record.line, old.content, now.content, new Set(touched.addedAt));
+      if (line !== undefined) kept.push({ ...record, line, keptFrom });
+    }
+    return kept;
   };
 
   /** `end` with each mutant's verdict, or as it was for an attempt that runs none. */
@@ -184,8 +266,12 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     signal: AbortSignal,
   ): Promise<AttemptEnd> => {
     if (end.ending.kind !== 'succeeded' || !mutates(ref)) return end;
-    const proposed = mutantsOf(end.ending.output);
-    if (proposed === undefined || proposed.length === 0) return end;
+    // An out doc whose mutants cannot be read proposes none, as an empty list does.
+    const proposed = mutantsOf(end.ending.output) ?? [];
+    // After a Taster's round only the lines the round changed are tested, and the other lines keep
+    // the verdicts of the round before (ADR 0441).
+    const round = mutantRoundBefore(state(), ref);
+    if (proposed.length === 0 && round === undefined) return end;
     const attempt = state()
       .batches.get(ref.batchId)
       ?.steps.get(ref.stepId)
@@ -202,10 +288,12 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       return limits.blocking === true ? blockedBySurvivors(judged) : judged;
     };
 
-    const change = await changeOf(ref.batchId, repo, commit, proposed, signal);
-    if ('why' in change) {
-      return ended(proposed.map((mutant) => recordOf(mutant, mutant.line, notJudged(change.why))));
-    }
+    const change = await changeOf(ref.batchId, repo, commit, proposed, signal, round?.commit);
+    const noneJudged = (why: string) =>
+      ended(proposed.map((mutant) => recordOf(mutant, mutant.line, notJudged(why))));
+    if ('why' in change) return noneJudged(change.why);
+    const kept = round === undefined ? [] : await keptOf(round, change, commit, signal);
+    if ('why' in kept) return noneJudged(kept.why);
     // Each mutant checked against the change (ADR 0311): valid ones run, in Brett's order.
     const target = {
       inCode: (path: string) => areaOf(change.modules, path, foldCase)?.area === 'code',
@@ -370,7 +458,18 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         }
       }
     }
-    return ended(records);
+    const result = ended([...kept, ...records]);
+    // A round that added no line of code says so, where the step's summary is shown (ADR 0441).
+    const ofCode = change.files.some(
+      ({ newPath, addedAt = [] }) =>
+        newPath !== undefined && addedAt.length > 0 && target.inCode(newPath),
+    );
+    if (round === undefined || ofCode || result.ending.kind !== 'succeeded') return result;
+    const { output } = result.ending;
+    // Brett's out doc is an object; any other output is left as it is.
+    if (typeof output !== 'object' || output === null || Array.isArray(output)) return result;
+    const summary = `the round changed no line of code: nothing was tested, and the kept verdicts stand`;
+    return { ...result, ending: { ...result.ending, output: { ...output, summary } } };
   };
 
   /**

@@ -4,6 +4,7 @@ import { calledAs } from '../engine/claim-orders.ts';
 import type { StoredEvent } from '../engine/event-store.ts';
 import { type Attempt, type Batch, emptyState, type Pause } from '../engine/fold.ts';
 import { plainReason } from '../engine/supervisor.ts';
+import { keptText } from '../engine/survivors.ts';
 import type { MutantVerdict } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { columns } from './columns.ts';
@@ -123,8 +124,10 @@ export const formatReplay = (
     [...step.attempts.values()].flatMap((attempt) =>
       attempt.phase === 'finished'
         ? (attempt.mutants ?? []).map(
-            ({ file, line, description, verdict }) =>
-              `    ${file}:${line} ${description}: ${verdictOf(verdict)} (${step.id}#${attempt.attempt})`,
+            ({ file, line, description, verdict, keptFrom }) =>
+              `    ${file}:${line} ${description}: ${verdictOf(verdict)}${
+                keptFrom === undefined ? '' : `, ${keptText(keptFrom)}`
+              } (${step.id}#${attempt.attempt})`,
           )
         : [],
     ),

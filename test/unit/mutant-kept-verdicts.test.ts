@@ -1,0 +1,376 @@
+// Which verdicts of the round before a Brett attempt after a Taster's round keeps, and what it does
+// when git cannot read a file it needs to find them (ADR 0441). A fake git, no test run: the
+// attempts here propose no mutant that runs.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { mutated } from '../../src/checks/mutant-run.ts';
+import type { MapRead } from '../../src/checks/test-map.ts';
+import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
+import { fold } from '../../src/engine/fold.ts';
+import type { Event, MutantRecord } from '../../src/schemas/events.ts';
+import { type MutantEdit, MutantsOutDoc } from '../../src/schemas/out-doc.ts';
+import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { attemptAt, DEADLINE_AT, worktreeAt } from '../helpers/brett-round-events.ts';
+
+const deadlineAt = DEADLINE_AT;
+const base = 'a'.repeat(40);
+const first = 'c'.repeat(40);
+const second = 'd'.repeat(40);
+
+const at = attemptAt;
+const worktree = worktreeAt;
+
+/** The batch when Brett's second attempt starts, after a Taster's round that asked for changes. */
+const eventsOf = (mutants: MutantRecord[]): Event[] => [
+  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
+  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' },
+  { type: 'step.scheduled', ...at('implement', 1), deadlineAt },
+  { type: 'step.started', ...at('implement', 1), worktree: worktree('implement', base) },
+  { type: 'step.finished', ...at('implement', 1), outcome: { kind: 'succeeded', output: null } },
+  { type: 'step.scheduled', ...at('brett', 1), deadlineAt },
+  { type: 'step.started', ...at('brett', 1), worktree: worktree('brett', first) },
+  {
+    type: 'step.finished',
+    ...at('brett', 1),
+    outcome: { kind: 'succeeded', output: null },
+    mutants,
+  },
+  { type: 'step.scheduled', ...at('tasting', 1), deadlineAt },
+  { type: 'step.started', ...at('tasting', 1) },
+  {
+    type: 'step.finished',
+    ...at('tasting', 1),
+    outcome: {
+      kind: 'failed',
+      retryable: false,
+      reason: 'blocked (findings): the Taster asks for changes: the clamp is off by one',
+    },
+  },
+  {
+    type: 'step.scheduled',
+    ...at('implement', 2),
+    deadlineAt,
+    route: { from: 'tasting', why: 'findings' },
+  },
+  { type: 'step.started', ...at('implement', 2) },
+  { type: 'step.finished', ...at('implement', 2), outcome: { kind: 'succeeded', output: null } },
+  { type: 'step.scheduled', ...at('brett', 2), deadlineAt },
+  { type: 'step.started', ...at('brett', 2), worktree: worktree('brett', second) },
+];
+
+const map: MapRead = {
+  kind: 'map',
+  map: {
+    derivedFrom: { globs: ['package.json'], paths: ['package.json'] },
+    modules: [
+      {
+        name: 'api',
+        code: ['src/**'],
+        tests: { paths: ['test/**'] },
+        testReport: { format: 'tap', path: 'report.tap' },
+        coverage: 'none',
+      },
+    ],
+  },
+};
+
+const ok = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
+
+/** The round's diff from `first` to `second`, and each file by the `commit:path` it is read at. */
+const gitOf =
+  (round: string, blobs: Readonly<Record<string, string>> = {}): Git =>
+  async (_cwd, args) => {
+    if (args.includes('diff') && args.includes(first) && args.includes(second)) return ok(round);
+    const blob = Object.entries(blobs).find(([place]) => args.includes(place));
+    if (args.includes('cat-file') && blob !== undefined) return ok(blob[1]);
+    return { code: 128, stdout: '', stderr: `fatal: unexpected git ${args.join(' ')}` };
+  };
+
+/** The diff of a round that added `lines` to `path`, after its line `after`. */
+const appended = (path: string, after: number, lines: readonly string[]): string =>
+  [
+    `diff --git a/${path} b/${path}`,
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    `@@ -${after},0 +${after + 1},${lines.length} @@`,
+    ...lines.map((line) => `+${line}`),
+    '',
+  ].join('\n');
+
+/** The diff of a round that deleted `path`, which held `lines`. */
+const deleted = (path: string, lines: readonly string[]): string =>
+  [
+    `diff --git a/${path} b/${path}`,
+    'deleted file mode 100644',
+    `--- a/${path}`,
+    '+++ /dev/null',
+    `@@ -1,${lines.length} +0,0 @@`,
+    ...lines.map((line) => `-${line}`),
+    '',
+  ].join('\n');
+
+const mutantIn = (file: string): MutantEdit => ({
+  file,
+  line: 1,
+  original: 'export const other = 1;',
+  replacement: 'export const other = 2;',
+  description: 'other is two',
+});
+
+/** A Brett that proposes `mutants`, or ends with an `output` that is no out doc. */
+const brett = (mutants: readonly MutantEdit[], output?: null | never[]): BrewerRunner => ({
+  start: () => ({
+    ended: Promise.resolve<AttemptEnd>({
+      ending: {
+        kind: 'succeeded',
+        output:
+          output === undefined
+            ? { status: 'done', summary: 'Mutants', mutants: mutants.map((each) => ({ ...each })) }
+            : output,
+      },
+    }),
+    stop: () => {},
+  }),
+  progress: () => undefined,
+});
+
+const run = (options: {
+  earlier: MutantRecord[];
+  git: Git;
+  mutants?: readonly MutantEdit[];
+  output?: null | never[];
+  blocking?: boolean;
+  testMap?: (commit: string) => MapRead;
+}): Promise<AttemptEnd> => {
+  const state = fold(eventsOf(options.earlier));
+  const wrapped = mutated({
+    runner: brett(options.mutants ?? [], options.output),
+    state: () => state,
+    mutates: () => true,
+    git: options.git,
+    clone: () => '/clone',
+    testMap: async (_repo, commit) => (options.testMap ?? (() => map))(commit),
+    tree: () => async () => {
+      throw new Error('no mutant runs here');
+    },
+    testRun: async () => {
+      throw new Error('no test runs here');
+    },
+    platform: 'linux',
+    clock: () => new Date('2026-11-03T12:00:00.000Z'),
+  });
+  const limits = {
+    outDoc: { file: 'mutants.md', schema: MutantsOutDoc },
+    blocking: options.blocking ?? false,
+  };
+  return wrapped.start({ ref: at('brett', 2), limits }).ended;
+};
+
+const record = (
+  line: number,
+  verdict: MutantRecord['verdict'],
+  file = 'src/add.mjs',
+): MutantRecord => ({ file, line, description: `mutant on line ${line}`, verdict });
+
+const docs = appended('README.md', 1, ['Adds two numbers.']);
+
+describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
+  it('keeps a verdict that judged its mutant, and none that did not', async () => {
+    const earlier = [
+      record(1, { kind: 'timedOut' }),
+      record(2, { kind: 'notJudged', why: 'the baseline did not run' }),
+      record(3, { kind: 'invalid', reason: 'line 3 is not a line the change added' }),
+    ];
+    const ended = await run({ earlier, git: gitOf(docs) });
+    assert.deepStrictEqual(ended.mutants, [{ ...earlier[0], keptFrom: 1 }]);
+  });
+
+  it('drops the verdicts of a file the round deleted, and keeps those of a file it left', async () => {
+    const earlier = [
+      record(1, { kind: 'timedOut' }),
+      record(1, { kind: 'timedOut' }, 'src/other.mjs'),
+    ];
+    const git = gitOf(deleted('src/add.mjs', ['export const add = 1;']));
+    const ended = await run({ earlier, git });
+    assert.deepStrictEqual(ended.mutants, [{ ...earlier[1], keptFrom: 1 }]);
+  });
+
+  it('puts a verdict on the line of its text nearest to where it was, never on a line the round added', async () => {
+    const dup = 'export const dup = 1;';
+    const before = [dup, 'export const p = 1;', 'export const q = 1;', dup, 'export const r = 1;'];
+    // The round added a line of that text at the end, and another line.
+    const after = [...before, dup, 'export const s = 1;'];
+    const earlier = [record(1, { kind: 'timedOut' }), record(4, { kind: 'timedOut' })];
+    const git = gitOf(appended('src/add.mjs', 5, [dup, 'export const s = 1;']), {
+      [`${first}:src/add.mjs`]: `${before.join('\n')}\n`,
+      [`${second}:src/add.mjs`]: `${after.join('\n')}\n`,
+    });
+    const ended = await run({ earlier, git });
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line }) => line),
+      [1, 4],
+    );
+  });
+
+  it('drops the verdict of a line the round deleted, though a line of its text is left elsewhere', async () => {
+    const dup = 'export const dup = 1;';
+    const before = [dup, 'export const p = 1;', 'export const q = 1;', dup];
+    const removal = [
+      'diff --git a/src/add.mjs b/src/add.mjs',
+      '--- a/src/add.mjs',
+      '+++ b/src/add.mjs',
+      '@@ -4 +3,0 @@',
+      `-${dup}`,
+      '',
+    ].join('\n');
+    const git = gitOf(removal, {
+      [`${first}:src/add.mjs`]: `${before.join('\n')}\n`,
+      [`${second}:src/add.mjs`]: `${before.slice(0, 3).join('\n')}\n`,
+    });
+    const earlier = [record(1, { kind: 'timedOut' }), record(4, { kind: 'timedOut' })];
+    const ended = await run({ earlier, git });
+    assert.deepStrictEqual(ended.mutants, [{ ...earlier[0], keptFrom: 1 }]);
+  });
+
+  it('keeps a verdict past a line the diff did not add that the old text lacks', async () => {
+    const dup = 'export const dup = 1;';
+    const p = 'export const p = 1;';
+    const odd = 'export const odd = 1;';
+    const s = 'export const s = 1;';
+    const git = gitOf(appended('src/add.mjs', 4, [s]), {
+      [`${first}:src/add.mjs`]: `${[dup, p, dup].join('\n')}\n`,
+      [`${second}:src/add.mjs`]: `${[dup, p, odd, dup, s].join('\n')}\n`,
+    });
+    const earlier = [record(3, { kind: 'timedOut' })];
+    const ended = await run({ earlier, git });
+    assert.deepStrictEqual(ended.mutants, [{ ...earlier[0], line: 4, keptFrom: 1 }]);
+  });
+
+  it('says in the summary of the attempt that a round with no line of code tested nothing, and not for a round with one', async () => {
+    const earlier = [record(1, { kind: 'timedOut' })];
+    const outputOf = (summary: string) => ({
+      kind: 'succeeded',
+      output: { status: 'done', summary, mutants: [] },
+    });
+    const docsOnly = await run({ earlier, git: gitOf(docs) });
+    assert.deepStrictEqual(
+      docsOnly.ending,
+      outputOf(
+        'the round changed no line of code: nothing was tested, and the kept verdicts stand',
+      ),
+    );
+    // An output that is no out doc has no summary to say it in.
+    for (const output of [null, []]) {
+      const ended = await run({ earlier, git: gitOf(docs), output });
+      assert.deepStrictEqual(ended.ending, { kind: 'succeeded', output });
+    }
+    const code = appended('src/add.mjs', 1, ['export const s = 1;']);
+    const withCode = await run({
+      earlier,
+      git: gitOf(code, {
+        [`${first}:src/add.mjs`]: 'export const add = 1;\n',
+        [`${second}:src/add.mjs`]: 'export const add = 1;\nexport const s = 1;\n',
+      }),
+    });
+    assert.deepStrictEqual(withCode.ending, outputOf('Mutants'));
+  });
+
+  it('keeps a survivor, and so a blocking step stays blocked by it', async () => {
+    const survivor: MutantRecord = {
+      ...record(1, { kind: 'survived' }),
+      original: 'export const add = (a, b) => a + b;',
+      replacement: 'export const add = (a, b) => a - b;',
+    };
+    const ended = await run({ earlier: [survivor], git: gitOf(docs), blocking: true });
+    assert.deepStrictEqual(ended.mutants, [{ ...survivor, keptFrom: 1 }]);
+    const { ending } = ended;
+    assert.ok(ending.kind === 'blocked');
+    assert.match(
+      ending.summary,
+      /the tests let a mutant survive: src\/add\.mjs:1: .*\(kept from round 1\)/,
+    );
+  });
+
+  it('drops a verdict whose line the round moved: its text is on a line the round added', async () => {
+    const dup = 'export const dup = 1;';
+    const moved = [
+      'diff --git a/src/add.mjs b/src/add.mjs',
+      '--- a/src/add.mjs',
+      '+++ b/src/add.mjs',
+      '@@ -1,1 +0,0 @@',
+      `-${dup}`,
+      '@@ -2,0 +2,1 @@',
+      `+${dup}`,
+      '',
+    ].join('\n');
+    const git = gitOf(moved, {
+      [`${first}:src/add.mjs`]: `${dup}\nexport const r = 1;\n`,
+      [`${second}:src/add.mjs`]: `export const r = 1;\n${dup}\n`,
+    });
+    const ended = await run({ earlier: [record(1, { kind: 'timedOut' })], git });
+    assert.deepStrictEqual(ended.mutants, []);
+  });
+
+  it('records a proposed mutant not judged, and keeps nothing, when the file the round changed cannot be read at the commit before', async () => {
+    const earlier = [record(1, { kind: 'timedOut' })];
+    const git = gitOf(appended('src/add.mjs', 1, ['export const s = 1;']), {
+      [`${second}:src/add.mjs`]: 'export const add = 1;\nexport const s = 1;\n',
+    });
+    const ended = await run({ earlier, git, mutants: [mutantIn('src/other.mjs')] });
+    assert.equal(ended.mutants?.length, 1);
+    const [only] = ended.mutants ?? [];
+    assert.equal(only?.verdict.kind, 'notJudged');
+    assert.match(
+      only?.verdict.kind === 'notJudged' ? only.verdict.why : '',
+      /src\/add\.mjs cannot be read where the round before tested/,
+    );
+  });
+
+  it("names the round, not the batch, when the round's change cannot be read", async () => {
+    const git: Git = async () => ({ code: 128, stdout: '', stderr: 'fatal: bad object\n' });
+    const ended = await run({
+      earlier: [record(1, { kind: 'timedOut' })],
+      git,
+      mutants: [mutantIn('src/other.mjs')],
+    });
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ verdict }) => verdict),
+      [{ kind: 'notJudged', why: 'the change of the round cannot be read: fatal: bad object' }],
+    );
+  });
+
+  it('names where the round before tested, not where the batch started, when its test map cannot be read', async () => {
+    const unreadable: MapRead = { kind: 'unreadable', reason: 'bad JSON' };
+    const ended = await run({
+      earlier: [record(1, { kind: 'timedOut' })],
+      git: gitOf(docs),
+      mutants: [mutantIn('src/other.mjs')],
+      testMap: (commit) => (commit === first ? unreadable : map),
+    });
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ verdict }) => verdict),
+      [
+        {
+          kind: 'notJudged',
+          why: 'the test map of acme/api where the round before tested cannot be read: bad JSON',
+        },
+      ],
+    );
+  });
+
+  it('records a proposed mutant not judged, and keeps nothing, when the file the round changed cannot be read at its commit', async () => {
+    const earlier = [record(1, { kind: 'timedOut' })];
+    const git = gitOf(appended('src/add.mjs', 1, ['export const s = 1;']), {
+      [`${first}:src/add.mjs`]: 'export const add = 1;\n',
+    });
+    const ended = await run({ earlier, git, mutants: [mutantIn('src/other.mjs')] });
+    assert.equal(ended.mutants?.length, 1);
+    const [only] = ended.mutants ?? [];
+    assert.equal(only?.verdict.kind, 'notJudged');
+    assert.match(
+      only?.verdict.kind === 'notJudged' ? only.verdict.why : '',
+      /src\/add\.mjs cannot be read at the attempt's commit/,
+    );
+  });
+});

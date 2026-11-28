@@ -19,7 +19,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { TestResult } from '../../src/formats/test-report.ts';
 import { messageOf } from '../../src/platform/errors.ts';
-import { Event, MAX_MUTANT_TEXT } from '../../src/schemas/events.ts';
+import { Event, MAX_MUTANT_TEXT, type MutantRecord } from '../../src/schemas/events.ts';
 import { type MutantEdit, MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
@@ -209,8 +209,11 @@ const setup = ({
   mapAt = map,
   testMap = async () => mapAt,
   blocking = false,
+  attempt = ref,
 }: {
   runner: BrewerRunner;
+  /** The Brett attempt that runs, attempt 1 unless given. */
+  attempt?: AttemptRef;
   mutates?: boolean;
   events?: Event[];
   runs?: (
@@ -274,7 +277,7 @@ const setup = ({
     clock,
   });
   const limits = { outDoc: { file: 'mutants.md', schema: MutantsOutDoc }, blocking };
-  const start = () => wrapped.start({ ref, limits });
+  const start = () => wrapped.start({ ref: attempt, limits });
   const end = () => start().ended;
   return { end, start, wrapped, opened, removed, runDeadlines, scopes };
 };
@@ -1115,5 +1118,412 @@ describe('mutated, round two', () => {
     const ended = await end();
     assert.equal(ended.mutants, undefined);
     assert.deepStrictEqual(opened, []);
+  });
+});
+
+// A Brett attempt after a Taster's round tests only what the round changed (ADR 0441): the round is
+// the change from the commit the Brett attempt before it tested to its own, a mutant on a line the
+// round left keeps its earlier verdict, found by the line's text, and one on a line it changed or
+// added is judged again.
+const head2 = 'd'.repeat(40);
+const head3 = 'e'.repeat(40);
+
+const addLine = 'export const add = (a, b) => a + b;';
+const clampLine = 'export const clamp = (n) => (n > 10 ? 10 : n);';
+const subLine = 'export const sub = (a, b) => a - b;';
+const hugeClampLine = 'export const clamp = (n) => (n > 100 ? 100 : n);';
+
+const at = (stepId: string, attempt: number) => ({ batchId: '12-1', stepId, attempt });
+const brettAt = (attempt: number): AttemptRef => ({ batchId: '12-1', stepId: 'brett', attempt });
+
+/** The file git shows a commit that added `lines` to it. */
+const newFile = (path: string, lines: readonly string[]): string =>
+  [
+    `diff --git a/${path} b/${path}`,
+    'new file mode 100644',
+    '--- /dev/null',
+    `+++ b/${path}`,
+    `@@ -0,0 +1,${lines.length} @@`,
+    ...lines.map((line) => `+${line}`),
+    '',
+  ].join('\n');
+
+/** The change of a commit that put `lines` into `path`, before its line `from`. */
+const insertion = (path: string, from: number, lines: readonly string[]): string =>
+  [
+    `diff --git a/${path} b/${path}`,
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    `@@ -${from - 1},0 +${from},${lines.length} @@`,
+    ...lines.map((line) => `+${line}`),
+    '',
+  ].join('\n');
+
+/** The change of a commit that made line `line` of `path` read `now`, where it read `was`. */
+const rewrite = (path: string, line: number, was: string, now: string): string =>
+  [
+    `diff --git a/${path} b/${path}`,
+    `--- a/${path}`,
+    `+++ b/${path}`,
+    `@@ -${line} +${line} @@`,
+    `-${was}`,
+    `+${now}`,
+    '',
+  ].join('\n');
+
+/** What a round that only added a test and a line of documentation changed. */
+const docsAndTests = [
+  insertion('README.md', 2, ['Adds two numbers.']),
+  newFile('test/add.test.mjs', ["test('adds two numbers', () => {});"]),
+].join('');
+
+/**
+ * The clone's git for a later round: the round's diff from `from` to `to`, the whole change's diff
+ * from the batch's start to `to`, and each file by the `commit:path` it is read at.
+ */
+const laterGit =
+  (options: {
+    from: string;
+    to: string;
+    round: string;
+    whole: string;
+    blobs: Readonly<Record<string, string>>;
+  }): Git =>
+  async (cwd, args) => {
+    assert.equal(cwd, clone);
+    if (args.includes('diff') && args.includes(options.to)) {
+      if (args.includes(options.from)) return ok(options.round);
+      if (args.includes(base)) return ok(options.whole);
+    }
+    const blob = Object.entries(options.blobs).find(([place]) => args.includes(place));
+    if (args.includes('cat-file') && blob !== undefined) return ok(blob[1]);
+    return { code: 128, stdout: '', stderr: `fatal: unexpected git ${args.join(' ')}` };
+  };
+
+/** What the first Brett attempt, at `head`, recorded: a mutant it killed and one that survived. */
+const killedAdd: MutantRecord = {
+  file: 'src/add.mjs',
+  line: 1,
+  description: 'add subtracts',
+  verdict: { kind: 'killed', by: 'adds two numbers' },
+};
+const survivedClamp: MutantRecord = {
+  file: 'src/add.mjs',
+  line: 2,
+  description: 'clamp at ten',
+  original: clampLine,
+  replacement: 'export const clamp = (n) => (n >= 10 ? 10 : n);',
+  verdict: { kind: 'survived' },
+};
+
+/**
+ * `record` as a later round keeps it: on the line it is on now, with the round that decided its
+ * verdict.
+ */
+const kept = (record: MutantRecord, round: number, line = record.line): MutantRecord => ({
+  ...record,
+  line,
+  keptFrom: round,
+});
+
+const byLine = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
+  [...mutants].sort((one, other) => one.line - other.line);
+
+/** The Taster's round that asks for changes and the Cellarman's fix that follows it. */
+const taster = (attempt: number): Event[] => [
+  { type: 'step.scheduled', ...at('tasting', attempt), deadlineAt },
+  { type: 'step.started', ...at('tasting', attempt) },
+  {
+    type: 'step.finished',
+    ...at('tasting', attempt),
+    outcome: {
+      kind: 'failed',
+      retryable: false,
+      reason: 'blocked (findings): the Taster asks for changes: the clamp is off by one',
+    },
+  },
+  {
+    type: 'step.scheduled',
+    ...at('implement', attempt + 1),
+    deadlineAt,
+    route: { from: 'tasting', why: 'findings' },
+  },
+  { type: 'step.started', ...at('implement', attempt + 1) },
+  {
+    type: 'step.finished',
+    ...at('implement', attempt + 1),
+    outcome: { kind: 'succeeded', output: null },
+  },
+];
+
+/** The Gauger's round a surviving mutant sends the batch to, and the Cellarman's code after it. */
+const gauger = (attempt: number): Event[] => [
+  {
+    type: 'step.scheduled',
+    ...at('gauge', attempt),
+    deadlineAt,
+    route: { from: 'brett', why: 'findings' },
+  },
+  { type: 'step.started', ...at('gauge', attempt) },
+  { type: 'step.finished', ...at('gauge', attempt), outcome: { kind: 'succeeded', output: null } },
+  { type: 'step.scheduled', ...at('implement', attempt + 1), deadlineAt },
+  { type: 'step.started', ...at('implement', attempt + 1) },
+  {
+    type: 'step.finished',
+    ...at('implement', attempt + 1),
+    outcome: { kind: 'succeeded', output: null },
+  },
+];
+
+/**
+ * The batch when Brett's attempt after `earlier` starts at `running`: each earlier Brett attempt
+ * finished having tested its commit and recorded its mutants, and what sent the batch back to Brett
+ * after it, a Taster's round or the Gauger's.
+ */
+const batchAt = (
+  earlier: readonly { commit: string; mutants: MutantRecord[] }[],
+  running: string,
+  between: 'taster' | 'gauger' = 'taster',
+): Event[] => [
+  ...eventsOf().slice(0, 5),
+  ...earlier.flatMap(({ commit, mutants }, index): Event[] => {
+    const attempt = index + 1;
+    return [
+      { type: 'step.scheduled', ...at('brett', attempt), deadlineAt },
+      { type: 'step.started', ...at('brett', attempt), worktree: worktree('brett', commit) },
+      {
+        type: 'step.finished',
+        ...at('brett', attempt),
+        // A survivor blocks a blocking step, which the Gauger's round then answers.
+        outcome:
+          between === 'taster'
+            ? { kind: 'succeeded', output: null }
+            : {
+                kind: 'failed',
+                retryable: false,
+                reason: 'blocked (findings): the tests let a mutant survive',
+              },
+        mutants,
+      },
+      ...(between === 'taster' ? taster(attempt) : gauger(attempt)),
+    ];
+  }),
+  { type: 'step.scheduled', ...at('brett', earlier.length + 1), deadlineAt },
+  {
+    type: 'step.started',
+    ...at('brett', earlier.length + 1),
+    worktree: worktree('brett', running),
+  },
+];
+
+/** The code at `head2` of a round that put the `sub` line above the code of round 1. */
+const withSub = `${[subLine, addLine, clampLine].join('\n')}\n`;
+const subRound = (): Git =>
+  laterGit({
+    from: head,
+    to: head2,
+    round: insertion('src/add.mjs', 1, [subLine]),
+    whole: newFile('src/add.mjs', [subLine, addLine, clampLine]),
+    blobs: { [`${head}:src/add.mjs`]: code, [`${head2}:src/add.mjs`]: withSub },
+  });
+
+const subAdds = mutant(subLine, 'export const sub = (a, b) => a + b;', 1, 'sub adds');
+const subAddsKilled = byEdit(
+  new Map([['sub = (a, b) => a + b', { ...baseline, 'adds negatives': 'failed' }]]),
+);
+
+describe('mutated, after a Taster round (ADR 0441)', () => {
+  it('keeps the verdicts of the lines the round left, found by their text, and judges the line it added', async () => {
+    // The round put a line above the two the first round judged: their numbers moved by one.
+    const { end, opened } = setup({
+      attempt: brettAt(2),
+      events: batchAt([{ commit: head, mutants: [killedAdd, survivedClamp] }], head2),
+      runner: brett([subAdds]),
+      clonedGit: subRound(),
+      checkedOut: withSub,
+      runs: subAddsKilled,
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(byLine(ended.mutants), [
+      {
+        file: 'src/add.mjs',
+        line: 1,
+        description: 'sub adds',
+        verdict: { kind: 'killed', by: 'adds negatives' },
+      },
+      kept(killedAdd, 1, 2),
+      kept(survivedClamp, 1, 3),
+    ]);
+    // Only the baseline and the new mutant ran: a kept verdict costs no run.
+    assert.equal(opened.length, 2);
+    assert.equal(
+      opened[1]?.edit?.content,
+      withSub.replace(subLine, 'export const sub = (a, b) => a + b;'),
+    );
+  });
+
+  it('judges again a line whose text the round changed, and drops the verdict the old text had', async () => {
+    const hugeClamp = mutant(
+      hugeClampLine,
+      'export const clamp = (n) => (n >= 100 ? 100 : n);',
+      2,
+      'clamp at a hundred',
+    );
+    const rewritten = `${[addLine, hugeClampLine].join('\n')}\n`;
+    const { end, opened } = setup({
+      attempt: brettAt(2),
+      events: batchAt([{ commit: head, mutants: [killedAdd, survivedClamp] }], head2),
+      runner: brett([hugeClamp]),
+      clonedGit: laterGit({
+        from: head,
+        to: head2,
+        round: rewrite('src/add.mjs', 2, clampLine, hugeClampLine),
+        whole: newFile('src/add.mjs', [addLine, hugeClampLine]),
+        blobs: { [`${head}:src/add.mjs`]: code, [`${head2}:src/add.mjs`]: rewritten },
+      }),
+      checkedOut: rewritten,
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    // The survivor of the old clamp line is not kept: the line is another one now.
+    assert.deepStrictEqual(byLine(ended.mutants), [
+      kept(killedAdd, 1),
+      {
+        file: 'src/add.mjs',
+        line: 2,
+        description: 'clamp at a hundred',
+        original: hugeClampLine,
+        replacement: 'export const clamp = (n) => (n >= 100 ? 100 : n);',
+        verdict: { kind: 'survived' },
+      },
+    ]);
+    assert.equal(opened.length, 2);
+  });
+
+  it('does not block a blocking step for a survivor of a line the round changed, when no mutant of the new line is proposed', async () => {
+    const rewritten = `${[addLine, hugeClampLine].join('\n')}\n`;
+    const { end, opened } = setup({
+      attempt: brettAt(2),
+      events: batchAt([{ commit: head, mutants: [killedAdd, survivedClamp] }], head2),
+      runner: brett([]),
+      clonedGit: laterGit({
+        from: head,
+        to: head2,
+        round: rewrite('src/add.mjs', 2, clampLine, hugeClampLine),
+        whole: newFile('src/add.mjs', [addLine, hugeClampLine]),
+        blobs: { [`${head}:src/add.mjs`]: code, [`${head2}:src/add.mjs`]: rewritten },
+      }),
+      checkedOut: rewritten,
+      blocking: true,
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(ended.mutants, [kept(killedAdd, 1)]);
+    assert.deepStrictEqual(opened, []);
+  });
+
+  it('passes at once with the kept verdicts when the round changed no line of code, and runs nothing', async () => {
+    const { end, opened, runDeadlines } = setup({
+      attempt: brettAt(2),
+      events: batchAt([{ commit: head, mutants: [killedAdd, survivedClamp] }], head2),
+      runner: brett([]),
+      clonedGit: laterGit({
+        from: head,
+        to: head2,
+        round: docsAndTests,
+        whole: `${diff}${docsAndTests}`,
+        blobs: { [`${head}:src/add.mjs`]: code, [`${head2}:src/add.mjs`]: code },
+      }),
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(byLine(ended.mutants), [kept(killedAdd, 1), kept(survivedClamp, 1)]);
+    // Not even the baseline ran.
+    assert.deepStrictEqual(opened, []);
+    assert.deepStrictEqual(runDeadlines, []);
+  });
+
+  it('keeps the round that decided a verdict through the rounds that kept it', async () => {
+    // Round 2 kept the first mutant from round 1 and judged the second itself; round 3 changed docs.
+    const killedClamp: MutantRecord = {
+      file: 'src/add.mjs',
+      line: 2,
+      description: 'clamp at ten',
+      verdict: { kind: 'killed', by: 'clamps big numbers' },
+    };
+    const { end, opened } = setup({
+      attempt: brettAt(3),
+      events: batchAt(
+        [
+          { commit: head, mutants: [killedAdd, survivedClamp] },
+          { commit: head2, mutants: [kept(killedAdd, 1), killedClamp] },
+        ],
+        head3,
+      ),
+      runner: brett([]),
+      clonedGit: laterGit({
+        from: head2,
+        to: head3,
+        round: docsAndTests,
+        whole: `${diff}${docsAndTests}`,
+        blobs: {
+          [`${head2}:src/add.mjs`]: code,
+          [`${head3}:src/add.mjs`]: code,
+        },
+      }),
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(byLine(ended.mutants), [kept(killedAdd, 1), kept(killedClamp, 2)]);
+    assert.deepStrictEqual(opened, []);
+  });
+
+  it('refuses a mutant of a line the round left, which a kept verdict already judged', async () => {
+    const again = mutant(addLine, 'export const add = (a, b) => a - b;', 2, 'add subtracts again');
+    const { end, opened } = setup({
+      attempt: brettAt(2),
+      events: batchAt([{ commit: head, mutants: [killedAdd, survivedClamp] }], head2),
+      runner: brett([again]),
+      clonedGit: subRound(),
+      checkedOut: withSub,
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    const refused = ended.mutants?.find(({ description }) => description === 'add subtracts again');
+    assert.equal(refused?.verdict.kind, 'invalid');
+    assert.equal(refused !== undefined && 'keptFrom' in refused, false);
+    // No valid mutant: not even the baseline ran.
+    assert.deepStrictEqual(opened, []);
+  });
+
+  it('tests the whole change again when the Gauger, not a Taster, sent the batch back to Brett (regression test)', async () => {
+    const { end, opened } = setup({
+      attempt: brettAt(2),
+      events: batchAt([{ commit: head, mutants: [survivedClamp] }], head2, 'gauger'),
+      runner: brett([subtracts, boundary]),
+      clonedGit: laterGit({
+        from: head,
+        to: head2,
+        round: insertion('src/add.mjs', 1, [subLine]),
+        whole: newFile('src/add.mjs', [addLine, clampLine]),
+        blobs: { [`${head2}:src/add.mjs`]: code },
+      }),
+      runs: byEdit(new Map([['a - b', { ...baseline, 'adds two numbers': 'failed' }]])),
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line, verdict }) => [line, verdict]),
+      [
+        [1, { kind: 'killed', by: 'adds two numbers' }],
+        [2, { kind: 'survived' }],
+      ],
+    );
+    assert.equal(
+      ended.mutants?.some((record) => 'keptFrom' in record),
+      false,
+    );
+    assert.equal(opened.length, 3);
   });
 });
