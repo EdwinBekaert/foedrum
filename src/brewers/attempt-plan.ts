@@ -1215,7 +1215,7 @@ function mergedCheckRouteOf(
 }
 
 /** The base branch the latest base check of `pullRequest` names, as the remote names it. */
-export const baseBranchOf = (batch: Batch, pullRequest: string): string =>
+const baseBranchOf = (batch: Batch, pullRequest: string): string =>
   batch.baseChecks?.findLast((each) => each.pullRequest === pullRequest)?.branch ?? 'its base';
 
 /**
