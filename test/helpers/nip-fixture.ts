@@ -105,6 +105,16 @@ export interface Scripted {
  * ADR 0306, ADR 0343), each approving with no finding, which would send the batch back to the
  * Cellarman (ADR 0354): the acceptance lens finds both items of the order's checklist built.
  */
+/** The Taster of the Gauger's tests, which approves the one test the Gauger wrote (#1226). */
+export const NIP_TASTE_TESTS: readonly Scripted[] = [
+  {
+    files: {},
+    message: '',
+    summary: `The test "${NIP_TEST}" calls greet("") and fails against greet.mjs as it is.`,
+    tasting: { verdict: 'approve', findings: [] },
+  },
+];
+
 export const NIP_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
   survey: [
     {
@@ -130,14 +140,7 @@ export const NIP_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
       summary: `Added the test "${NIP_TEST}"; it fails against greet.mjs as it is.`,
     },
   ],
-  'taste-tests': [
-    {
-      files: {},
-      message: '',
-      summary: `The test "${NIP_TEST}" calls greet("") and fails against greet.mjs as it is.`,
-      tasting: { verdict: 'approve', findings: [] },
-    },
-  ],
+  'taste-tests': NIP_TASTE_TESTS,
   implement: [
     {
       files: {
