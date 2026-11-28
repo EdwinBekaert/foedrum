@@ -254,10 +254,16 @@ export type OrderRef = z.infer<typeof OrderRef>;
  * step whose pull request failed its checks on `head` (`onPullRequestFail`, ADR 0219), or on its
  * merged tree with the base at `tip` (`cause: 'merged_check'`, ADR 0226), or conflicts with the
  * base at `tip` (`cause: 'conflict'`, ADR 0244), or got changes asked for in the `reviews` of
- * someone in the Brewery's `users` (`cause: 'review'`, ADR 0382).
+ * someone in the Brewery's `users` (`cause: 'review'`, ADR 0382). A check step's failed route
+ * names the `conflict` of its base merge at `tip` as its cause, when the merge conflicted (ADR 0461).
  */
 export const ScheduleRoute = z.discriminatedUnion('why', [
-  z.strictObject({ from: StepId, why: z.enum(['failed', 'findings']) }),
+  z.strictObject({
+    from: StepId,
+    why: z.literal('failed'),
+    cause: z.strictObject({ kind: z.literal('conflict'), tip: CommitSha }).optional(),
+  }),
+  z.strictObject({ from: StepId, why: z.literal('findings') }),
   z
     .strictObject({
       from: StepId,

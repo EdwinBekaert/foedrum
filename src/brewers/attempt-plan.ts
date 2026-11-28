@@ -978,7 +978,7 @@ export function routeOf(
       case 'review':
         return reviewRouteOf(batch, ref.stepId, route);
       default:
-        return route.cause satisfies never;
+        return route satisfies never;
     }
   }
   const { from, why } = route;
@@ -1001,9 +1001,15 @@ export function routeOf(
             ...missing.map((found) => findingLine(found, 'change')),
           ].join('\n'),
         ];
-  const text = [`Step ${from} ended: ${said}`, ...readings.flatMap(failedReading), ...unfound].join(
-    '\n\n',
-  );
+  // A conflict at the base merge of the step that routed, which this attempt's start merge kept
+  // for it to resolve (ADR 0461).
+  const kept = mergeOf(ref)?.kept;
+  const text = [
+    `Step ${from} ended: ${said}`,
+    ...readings.flatMap(failedReading),
+    ...unfound,
+    ...(kept === undefined ? [] : [keptLines(kept), RESOLVE]),
+  ].join('\n\n');
   const doc = outDocOf(from, routing.attempt);
   // A resumed attempt ran in the worktree of the session it continues (ADR 0117).
   const root = routing.worktree?.path ?? routing.session?.worktree;
@@ -1242,8 +1248,15 @@ function mergedCheckRouteOf(
 }
 
 /** The base branch the latest base check of `pullRequest` names, as the remote names it. */
-export const baseBranchOf = (batch: Batch, pullRequest: string): string =>
+const baseBranchOf = (batch: Batch, pullRequest: string): string =>
   batch.baseChecks?.findLast((each) => each.pullRequest === pullRequest)?.branch ?? 'its base';
+
+/**
+ * The base branch a routed attempt's kept merge merges: its pull request's; a check step's conflict
+ * names none, which the route input words as the base (ADR 0461).
+ */
+export const mergeBranchOf = (batch: Batch, route: ScheduleRoute): string =>
+  route.why === 'pull_request' ? baseBranchOf(batch, route.pullRequest) : 'its base';
 
 /** What a brewer does with a merge its start kept in progress (ADR 0244). */
 const RESOLVE =
