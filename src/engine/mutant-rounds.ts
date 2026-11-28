@@ -19,20 +19,17 @@ export interface MutantRound {
 
 /** Whether `verdict` judged its mutant, so the line it names is one a later round keeps (ADR 0441). */
 export function judgedMutant(verdict: MutantVerdict): boolean {
-  switch (verdict.kind) {
-    case 'killed':
-    case 'survived':
-    case 'timedOut':
-      return true;
-    case 'invalid':
-    case 'notJudged':
-      return false;
-    default: {
-      const unhandled: never = verdict;
-      throw new Error(`Unhandled verdict ${JSON.stringify(unhandled)}`);
-    }
-  }
+  return JUDGED[verdict.kind];
 }
+
+// A record keyed by kind, so a new verdict kind fails the typecheck until it is placed here.
+const JUDGED: Record<MutantVerdict['kind'], boolean> = {
+  killed: true,
+  survived: true,
+  timedOut: true,
+  invalid: false,
+  notJudged: false,
+};
 
 /**
  * The Brett attempt before `ref` when a Taster's round lies between the two on the batch's path:
