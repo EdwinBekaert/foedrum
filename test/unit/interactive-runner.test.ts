@@ -530,7 +530,14 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
       assert.ok(ran !== -1 && ran < calls.indexOf('claude'), calls.join('\n'));
       assert.equal(end.ending.kind, 'succeeded');
       assert.deepEqual(end.readings, [
-        { result: 'exited', setup: true, command: 'npm ci', exitCode: 0, tail: 'added 7 packages' },
+        {
+          result: 'exited',
+          durationMs: 0,
+          setup: true,
+          command: 'npm ci',
+          exitCode: 0,
+          tail: 'added 7 packages',
+        },
       ]);
     });
 
@@ -546,6 +553,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
       assert.deepEqual(end.readings, [
         {
           result: 'exited',
+          durationMs: 0,
           setup: true,
           command: 'npm ci',
           exitCode: 1,
@@ -611,7 +619,14 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
       }).start(attempt).ended;
       assert.equal(end.ending.kind, 'failed');
       assert.deepEqual(end.readings, [
-        { result: 'exited', setup: true, command: 'npm ci', exitCode: 0, tail: 'added 7 packages' },
+        {
+          result: 'exited',
+          durationMs: 0,
+          setup: true,
+          command: 'npm ci',
+          exitCode: 0,
+          tail: 'added 7 packages',
+        },
       ]);
     });
   });
@@ -633,6 +648,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     });
     const passed = {
       result: 'exited',
+      durationMs: 0,
       setup: true,
       command: 'npm ci',
       exitCode: 0,

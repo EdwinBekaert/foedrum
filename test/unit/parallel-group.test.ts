@@ -39,12 +39,14 @@ const scheduled = (stepId: string, attempt = 1, deadlineAt = earlier): Scheduled
 const next = (stepId: string, attempt = 1): Scheduled => scheduled(stepId, attempt, inAnHour);
 const started = (stepId: string, attempt = 1): Event => ({
   type: 'step.started',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: 'b1',
   stepId,
   attempt,
 });
 const finished = (stepId: string, outcome: StepOutcome, attempt = 1): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: 'b1',
   stepId,
   attempt,
@@ -352,6 +354,7 @@ describe("a parallel group's findings, every child's along the group's route (AD
     }) as const;
   const recorded = (stepId: string, why: string): Event => ({
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId,
     attempt: 2,
@@ -385,6 +388,7 @@ describe("a parallel group's findings, every child's along the group's route (AD
     const many = (why: string) => Array.from({ length: 6 }, (_, n) => found(`${why} ${n}`));
     const cut = (stepId: string, why: string, more: number): Event => ({
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       stepId,
       attempt: 2,

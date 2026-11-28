@@ -60,6 +60,8 @@ export interface CheckRun {
   killed?: 'timed-out' | 'stopped' | 'too-much-output';
   /** The signal that ended it when the runner did not send it. */
   signal?: string;
+  /** How long it ran: the engine's own work in the step (ADR 0436). */
+  durationMs?: number;
 }
 
 /** The line `command` runs on `platform`: its override there, else `run`. */

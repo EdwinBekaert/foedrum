@@ -1598,7 +1598,10 @@ describe('openDriver', () => {
         orderNip();
         for (const stepId of ['implement', 'green', 'open']) {
           const ref = { batchId: 'b1', stepId, attempt: 1 };
-          accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+          accept({
+            kind: 'record',
+            event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+          });
           if (stepId === 'open') {
             const push = { branch: 'foedrum/b1/acme.app', commit: HEAD, from: 'start' };
             for (const [effect, result] of [
@@ -1664,10 +1667,10 @@ describe('openDriver', () => {
       it('merges again at the start of a retry of the fix', async () => {
         sentBack('merged_check');
         const { merge, calls } = fakeMerge();
-        append({ type: 'step.started', ...fix });
+        append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...fix });
         const reason = 'the brewer broke';
         const outcome = { kind: 'failed', retryable: true, reason } as const;
-        append({ type: 'step.finished', ...fix, outcome });
+        append({ type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...fix, outcome });
         append({ type: 'step.scheduled', ...fix, attempt: 3, deadlineAt: later, retry: true });
         const { driver, hand } = await drive(merge);
         const retry = { ...fix, attempt: 3 };
@@ -1680,7 +1683,7 @@ describe('openDriver', () => {
         sentBack('merged_check');
         const { merge, calls } = fakeMerge();
         // The fix asked a question and recorded no session to resume: its answer starts fresh.
-        append({ type: 'step.started', ...fix });
+        append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...fix });
         const question = {
           q: 'Keep the v1 endpoint?',
           options: ['keep', 'remove'],
@@ -1688,7 +1691,7 @@ describe('openDriver', () => {
           whyBlocking: 'Removing it breaks the mobile app',
         };
         const outcome = { kind: 'needs_input' as const, questions: [question] };
-        append({ type: 'step.finished', ...fix, outcome });
+        append({ type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...fix, outcome });
         append({ type: 'step.scheduled', ...fix, attempt: 3, deadlineAt: later, answered: true });
         const { driver, hand } = await drive(merge);
         const answered = { ...fix, attempt: 3 };
@@ -2593,6 +2596,7 @@ describe('openDriver', () => {
           .flatMap(({ event }) => (event.type === 'step.finished' ? [event] : []));
         assert.deepStrictEqual(finished.at(-1), {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           ...plan('b1', 2),
           outcome: {
             kind: 'failed',
@@ -3023,7 +3027,11 @@ describe('openDriver', () => {
     /** b1 with a succeeded plan#1, held by `owner` when given. */
     const succeededPlan = (owner?: string) => {
       order('b1');
-      const started = { type: 'step.started', ...plan('b1') } as const;
+      const started = {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...plan('b1'),
+      } as const;
       intake.issue({ kind: 'record', event: started }, now);
       intake.issue({ kind: 'finish', ...plan('b1'), ending: succeeded }, now);
       if (owner !== undefined) holdFor(owner, 'b1');
@@ -3234,10 +3242,22 @@ describe('openDriver', () => {
       }
       for (const stepId of ['plan', 'implement']) {
         const ref = { batchId: 'b1', stepId, attempt: 1 };
-        intake.issue({ kind: 'record', event: { type: 'step.started', ...ref } }, now);
+        intake.issue(
+          {
+            kind: 'record',
+            event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+          },
+          now,
+        );
         intake.issue({ kind: 'finish', ...ref, ending: succeeded }, now);
       }
-      intake.issue({ kind: 'record', event: { type: 'step.started', ...plan('b2') } }, now);
+      intake.issue(
+        {
+          kind: 'record',
+          event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan('b2') },
+        },
+        now,
+      );
       intake.issue({ kind: 'finish', ...plan('b2'), ending: succeeded }, now);
       const driver = await open({ effects: { due: commentsDue, target: flaky } });
       await driver.applyEffects();
@@ -3279,7 +3299,13 @@ describe('openDriver', () => {
       const twoSucceeded = (): void => {
         for (const batchId of ['b1', 'b2']) {
           order(batchId);
-          intake.issue({ kind: 'record', event: { type: 'step.started', ...plan(batchId) } }, now);
+          intake.issue(
+            {
+              kind: 'record',
+              event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan(batchId) },
+            },
+            now,
+          );
           intake.issue({ kind: 'finish', ...plan(batchId), ending: succeeded }, now);
           holdFor('cellar', batchId);
         }
@@ -3465,7 +3491,13 @@ describe('openDriver', () => {
           source: 'label',
         } as const;
         intake.issue(route, now);
-        intake.issue({ kind: 'record', event: { type: 'step.started', ...plan(batchId) } }, now);
+        intake.issue(
+          {
+            kind: 'record',
+            event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan(batchId) },
+          },
+          now,
+        );
         intake.issue({ kind: 'finish', ...plan(batchId), ending: succeeded }, now);
       }
       const host = fakeHost();

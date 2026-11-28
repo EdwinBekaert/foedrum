@@ -37,7 +37,7 @@ const brewing = (batchId: string, deadline: number, recipe = 'pint'): Event[] =>
   ordered(batchId),
   { type: 'batch.recipe_chosen', batchId, recipe, reason: 'feature label', source: 'label' },
   { type: 'step.scheduled', batchId, stepId: 'plan', attempt: 1, deadlineAt: iso(deadline) },
-  { type: 'step.started', batchId, stepId: 'plan', attempt: 1 },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId: 'plan', attempt: 1 },
 ];
 const conditioning = (batchId: string, remindAt: number): Event[] => [
   ordered(batchId),
@@ -218,6 +218,8 @@ describe('createSupervisor', () => {
       const step = batchOf(store, 'b1').steps.get('plan');
       assert.deepStrictEqual(step?.attempts.get(1), {
         phase: 'finished',
+        finishedAt: iso(5),
+        startedAt: '2026-10-15T12:00:00.000Z',
         attempt: 1,
         deadlineAt: iso(60),
         recipe: 'pint',

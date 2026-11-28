@@ -186,7 +186,9 @@ describe('tailOf', () => {
     const output = `🍺${'x'.repeat(MAX_TAIL_LENGTH - 1)}`;
     const tail = tailOf(output);
     assert.equal(tail, 'x'.repeat(MAX_TAIL_LENGTH - 1));
-    assert.ok(GravityReading.safeParse({ result: 'unstarted', command: 'a', tail }).success);
+    assert.ok(
+      GravityReading.safeParse({ result: 'unstarted', durationMs: 0, command: 'a', tail }).success,
+    );
   });
 
   it('never starts with half a character at either end of the low surrogates', () => {
@@ -206,8 +208,11 @@ describe('readingOf', () => {
   };
 
   it('reads the exit code and the tail of the output', () => {
-    assert.deepEqual(readingOf(test, { exitCode: 1, output: `${'x'.repeat(5000)}not ok 1` }), {
+    // How long it ran, the engine's own work in the step (ADR 0436).
+    const run = { durationMs: 4_000, exitCode: 1, output: `${'x'.repeat(5000)}not ok 1` };
+    assert.deepEqual(readingOf(test, run), {
       result: 'exited',
+      durationMs: 4_000,
       check: 'test',
       command: 'npm test',
       exitCode: 1,
@@ -217,8 +222,9 @@ describe('readingOf', () => {
 
   it('says a run of testChanged ran the changed tests only (ADR 0242)', () => {
     const changed = { ...test, changed: true, command: 'vitest run --changed abc' } as const;
-    assert.deepEqual(readingOf(changed, { exitCode: 0, output: '' }), {
+    assert.deepEqual(readingOf(changed, { durationMs: 0, exitCode: 0, output: '' }), {
       result: 'exited',
+      durationMs: 0,
       check: 'test',
       changed: true,
       command: 'vitest run --changed abc',
@@ -228,15 +234,23 @@ describe('readingOf', () => {
   });
 
   it('records a run of testChanged as changed, and only as true, in a reading the event store takes (ADR 0242)', () => {
-    const reading = { result: 'exited', check: 'test', command: 'vitest', exitCode: 0, tail: '' };
+    const reading = {
+      result: 'exited',
+      durationMs: 0,
+      check: 'test',
+      command: 'vitest',
+      exitCode: 0,
+      tail: '',
+    };
     assert.equal(GravityReading.safeParse({ ...reading, changed: true }).success, true);
     assert.equal(GravityReading.safeParse({ ...reading, changed: false }).success, false);
   });
 
   it('reads a literal command without a check name', () => {
     const e2e = { kind: 'run', command: 'make e2e' } as const;
-    assert.deepEqual(readingOf(e2e, { exitCode: 0, output: '' }), {
+    assert.deepEqual(readingOf(e2e, { durationMs: 0, exitCode: 0, output: '' }), {
       result: 'exited',
+      durationMs: 0,
       command: 'make e2e',
       exitCode: 0,
       tail: '',
@@ -245,20 +259,30 @@ describe('readingOf', () => {
 
   it('reads why the runner killed the tree', () => {
     for (const killed of ['timed-out', 'stopped', 'too-much-output'] as const) {
-      assert.deepEqual(readingOf(test, { exitCode: null, output: 'ok 1\n', killed }), {
-        result: 'killed',
-        check: 'test',
-        command: 'npm test',
-        killed,
-        tail: 'ok 1\n',
-      });
+      assert.deepEqual(
+        readingOf(test, { durationMs: 0, exitCode: null, output: 'ok 1\n', killed }),
+        {
+          result: 'killed',
+          durationMs: 0,
+          check: 'test',
+          command: 'npm test',
+          killed,
+          tail: 'ok 1\n',
+        },
+      );
     }
   });
 
   it('reads a check that a signal ended as such, not as one that could not start', () => {
-    const run = { exitCode: null, output: 'ok 1\nSegmentation fault\n', signal: 'SIGSEGV' };
+    const run = {
+      durationMs: 0,
+      exitCode: null,
+      output: 'ok 1\nSegmentation fault\n',
+      signal: 'SIGSEGV',
+    };
     assert.deepEqual(readingOf(test, run), {
       result: 'signaled',
+      durationMs: 0,
       check: 'test',
       command: 'npm test',
       signal: 'SIGSEGV',
@@ -267,12 +291,16 @@ describe('readingOf', () => {
   });
 
   it('reads a command that could not start, with the reason in the tail', () => {
-    assert.deepEqual(readingOf(test, { exitCode: null, output: 'spawn /bin/sh ENOENT' }), {
-      result: 'unstarted',
-      check: 'test',
-      command: 'npm test',
-      tail: 'spawn /bin/sh ENOENT',
-    });
+    assert.deepEqual(
+      readingOf(test, { durationMs: 0, exitCode: null, output: 'spawn /bin/sh ENOENT' }),
+      {
+        result: 'unstarted',
+        durationMs: 0,
+        check: 'test',
+        command: 'npm test',
+        tail: 'spawn /bin/sh ENOENT',
+      },
+    );
   });
 
   // The output is untrusted: a check runs code a brewer may have written (ADR 0069).
@@ -286,7 +314,7 @@ describe('readingOf', () => {
       'ok 3',
       '',
     ].join('\n');
-    const reading = readingOf(test, { exitCode: 1, output });
+    const reading = readingOf(test, { durationMs: 0, exitCode: 1, output });
     assert.equal(
       reading.result === 'exited' && reading.tail,
       [
@@ -305,7 +333,7 @@ describe('readingOf', () => {
 
   it('leaves out a 40-character hash too: the engine cannot tell a commit from a key', () => {
     const output = `ok 1\nHEAD is ${'0123456789abcdef'.repeat(2)}01234567\nok 2\n`;
-    const reading = readingOf(test, { exitCode: 0, output });
+    const reading = readingOf(test, { durationMs: 0, exitCode: 0, output });
     assert.equal(
       reading.result === 'exited' && reading.tail,
       'ok 1\n[left out: a line that looks like a secret (long hexadecimal string)]\nok 2\n',
@@ -319,7 +347,7 @@ describe('readingOf', () => {
     const t0 = cpuTimeMs();
     // A loaded machine takes the CPU away for a while (#147, ADR 0070).
     descheduled(250);
-    const reading = readingOf(test, { exitCode: 1, output });
+    const reading = readingOf(test, { durationMs: 0, exitCode: 1, output });
     const used = cpuTimeMs() - t0;
     // The filter takes a few ms; one that reads a long line in full takes seconds.
     assert.ok(used < 200, `used ${Math.round(used)} ms of CPU time`);
@@ -333,7 +361,7 @@ describe('readingOf', () => {
   it('leaves a secret out before it bounds the tail, so no part of it is kept', () => {
     const token = `ghp_${'A1b2'.repeat(9)}`;
     const output = `${token}\n${'x'.repeat(MAX_TAIL_LENGTH - 20)}`;
-    const reading = readingOf(test, { exitCode: null, output });
+    const reading = readingOf(test, { durationMs: 0, exitCode: null, output });
     assert.ok(reading.result === 'unstarted');
     assert.ok(!reading.tail.includes(token.slice(-12)), reading.tail.slice(0, 60));
     assert.ok(reading.tail.length <= MAX_TAIL_LENGTH);
@@ -344,11 +372,11 @@ describe('passed', () => {
   it('lets a skip and a clean exit pass, and nothing else', () => {
     const ran = { check: 'test', command: 'npm test', tail: '' } as const;
     assert.equal(passed({ result: 'skipped', check: 'lint' }), true);
-    assert.equal(passed({ result: 'exited', ...ran, exitCode: 0 }), true);
-    assert.equal(passed({ result: 'exited', ...ran, exitCode: 1 }), false);
-    assert.equal(passed({ result: 'exited', ...ran, exitCode: -1 }), false);
-    assert.equal(passed({ result: 'killed', ...ran, killed: 'timed-out' }), false);
-    assert.equal(passed({ result: 'unstarted', ...ran }), false);
+    assert.equal(passed({ result: 'exited', durationMs: 0, ...ran, exitCode: 0 }), true);
+    assert.equal(passed({ result: 'exited', durationMs: 0, ...ran, exitCode: 1 }), false);
+    assert.equal(passed({ result: 'exited', durationMs: 0, ...ran, exitCode: -1 }), false);
+    assert.equal(passed({ result: 'killed', durationMs: 0, ...ran, killed: 'timed-out' }), false);
+    assert.equal(passed({ result: 'unstarted', durationMs: 0, ...ran }), false);
   });
 });
 
@@ -356,6 +384,7 @@ describe('settleReadings', () => {
   const ran = { check: 'test', command: 'npm test', tail: 'not ok 1\n' } as const;
   const lintPassed = {
     result: 'exited',
+    durationMs: 0,
     check: 'lint',
     command: 'npm run lint',
     exitCode: 0,
@@ -370,12 +399,21 @@ describe('settleReadings', () => {
   });
 
   it('fails without a retry when a check failed: the same tree would fail again', () => {
-    assert.deepEqual(settleReadings([lintPassed, { result: 'exited', ...ran, exitCode: 2 }]), {
-      kind: 'failed',
-      retryable: false,
-      reason: 'the check "test" (npm test) failed with exit code 2',
-    });
-    const e2e = { result: 'exited', command: 'make e2e', exitCode: 1, tail: '' } as const;
+    assert.deepEqual(
+      settleReadings([lintPassed, { result: 'exited', durationMs: 0, ...ran, exitCode: 2 }]),
+      {
+        kind: 'failed',
+        retryable: false,
+        reason: 'the check "test" (npm test) failed with exit code 2',
+      },
+    );
+    const e2e = {
+      result: 'exited',
+      durationMs: 0,
+      command: 'make e2e',
+      exitCode: 1,
+      tail: '',
+    } as const;
     assert.deepEqual(settleReadings([e2e]), {
       kind: 'failed',
       retryable: false,
@@ -388,7 +426,7 @@ describe('settleReadings', () => {
     const name = (letter: string) => `${letter} ${'x'.repeat(190)}`;
     const failing = { tests: [name('a'), name('b'), name('c'), name('d')], more: 6 };
     const ending = settleReadings([
-      { result: 'exited', check: 'test', command, exitCode: 1, tail: '', failing },
+      { result: 'exited', durationMs: 0, check: 'test', command, exitCode: 1, tail: '', failing },
     ]);
     const reason = ending.kind === 'failed' ? ending.reason : assert.fail();
     // The command cut to 80 characters, and the names to 300, after the count.
@@ -402,7 +440,15 @@ describe('settleReadings', () => {
     // 200 + ', ' + 98 characters: the names' budget to the character.
     const failing = { tests: ['a'.repeat(200), 'b'.repeat(98), 'c'], more: 0 };
     const ending = settleReadings([
-      { result: 'exited', check: 'test', command: 'npm test', exitCode: 1, tail: '', failing },
+      {
+        result: 'exited',
+        durationMs: 0,
+        check: 'test',
+        command: 'npm test',
+        exitCode: 1,
+        tail: '',
+        failing,
+      },
     ]);
     const reason = ending.kind === 'failed' ? ending.reason : assert.fail();
     assert.equal(
@@ -412,15 +458,18 @@ describe('settleReadings', () => {
   });
 
   it("fails without a retry when a check ran past the step's deadline", () => {
-    assert.deepEqual(settleReadings([{ result: 'killed', ...ran, killed: 'timed-out' }]), {
-      kind: 'failed',
-      retryable: false,
-      reason: 'the check "test" (npm test) did not finish by the step\'s deadline',
-    });
+    assert.deepEqual(
+      settleReadings([{ result: 'killed', durationMs: 0, ...ran, killed: 'timed-out' }]),
+      {
+        kind: 'failed',
+        retryable: false,
+        reason: 'the check "test" (npm test) did not finish by the step\'s deadline',
+      },
+    );
   });
 
   it('fails without a retry when a signal ended a check that ran: it goes along onFail', () => {
-    const signaled = { result: 'signaled', ...ran, signal: 'SIGABRT' } as const;
+    const signaled = { result: 'signaled', durationMs: 0, ...ran, signal: 'SIGABRT' } as const;
     assert.equal(passed(signaled), false);
     assert.deepEqual(settleReadings([signaled]), {
       kind: 'failed',
@@ -430,18 +479,29 @@ describe('settleReadings', () => {
   });
 
   it('is cancelled when the engine stopped it', () => {
-    assert.deepEqual(settleReadings([{ result: 'killed', ...ran, killed: 'stopped' }]), {
-      kind: 'cancelled',
-    });
+    assert.deepEqual(
+      settleReadings([{ result: 'killed', durationMs: 0, ...ran, killed: 'stopped' }]),
+      {
+        kind: 'cancelled',
+      },
+    );
   });
 
   it('is blocked by its environment when a check wrote too much or could not start', () => {
-    assert.deepEqual(settleReadings([{ result: 'killed', ...ran, killed: 'too-much-output' }]), {
-      kind: 'blocked',
-      blockerKind: 'environment',
-      summary: 'the check "test" (npm test) wrote more output than the process runner\'s limit',
-    });
-    const unstarted = { result: 'unstarted', ...ran, tail: 'cmd.exe\nspawn ENOENT\n\n' } as const;
+    assert.deepEqual(
+      settleReadings([{ result: 'killed', durationMs: 0, ...ran, killed: 'too-much-output' }]),
+      {
+        kind: 'blocked',
+        blockerKind: 'environment',
+        summary: 'the check "test" (npm test) wrote more output than the process runner\'s limit',
+      },
+    );
+    const unstarted = {
+      result: 'unstarted',
+      durationMs: 0,
+      ...ran,
+      tail: 'cmd.exe\nspawn ENOENT\n\n',
+    } as const;
     assert.deepEqual(settleReadings([unstarted]), {
       kind: 'blocked',
       blockerKind: 'environment',
@@ -458,6 +518,7 @@ describe('settleReadings', () => {
 describe('withFailing (#779)', () => {
   const exited = (exitCode: number): GravityReading => ({
     result: 'exited',
+    durationMs: 0,
     check: 'test',
     command: 'npm test',
     exitCode,
@@ -498,6 +559,7 @@ describe('withFailing (#779)', () => {
   it('names no failing test of a reading that did not exit: regression test', () => {
     const killed: GravityReading = {
       result: 'killed',
+      durationMs: 0,
       check: 'test',
       command: 'npm test',
       killed: 'timed-out',

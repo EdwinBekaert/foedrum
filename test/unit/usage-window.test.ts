@@ -63,7 +63,10 @@ describe('the usage window (ADR 0206)', () => {
     return found;
   };
   const start = (batchId: string, stepId = 'plan', attempt = 1) =>
-    accept({ kind: 'record', event: { type: 'step.started', batchId, stepId, attempt } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
+    });
   /** Ends `batchId`'s attempt with a usage limit whose window reopens at `reopen`. */
   const hit = (batchId: string, attempt = 1, reopen = at(230), stepId = 'plan') =>
     accept({
@@ -84,6 +87,7 @@ describe('the usage window (ADR 0206)', () => {
       assert.deepStrictEqual(events, [
         {
           type: 'step.finished',
+          at: t0.toISOString(),
           batchId: 'b12',
           stepId: 'plan',
           attempt: 1,

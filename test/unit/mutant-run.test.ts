@@ -328,7 +328,12 @@ describe('mutated', () => {
   it('a store without mutants folds as today (regression test)', () => {
     const state = fold([
       ...eventsOf(),
-      { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        outcome: { kind: 'succeeded', output: null },
+      },
     ]);
     const attempt = state.batches.get('12-1')?.steps.get('brett')?.attempts.get(1);
     assert.equal(attempt?.phase, 'finished');
@@ -524,6 +529,7 @@ describe('mutated, judging mutants', () => {
         kind: 'ran',
         reading: {
           result: 'killed',
+          durationMs: 0,
           check: 'test',
           command: 'npm test',
           killed: 'timed-out',
@@ -560,6 +566,7 @@ describe('mutated, judging mutants', () => {
             kind: 'ran',
             reading: {
               result: 'killed',
+              durationMs: 0,
               check: 'test',
               command: 'npm test',
               killed: 'timed-out',
@@ -809,6 +816,7 @@ describe('mutated, a mutant runs the test files that reach its line (ADR 0431)',
         original: 'export const clamp = (n) => (n > 10 ? 10 : n);',
         replacement: 'export const clamp = (n) => (n >= 10 ? 10 : n);',
         verdict: { kind: 'survived' },
+        durationMs: 0,
       },
     ]);
     // Only the baseline's tree was opened and run.
@@ -905,6 +913,7 @@ describe('mutated, its edges', () => {
     kind: 'ran',
     reading: {
       result: 'signaled',
+      durationMs: 0,
       check: 'test',
       command: 'npm test',
       signal: 'SIGSEGV',
@@ -992,7 +1001,7 @@ describe('mutated, its edges', () => {
   it("a Brewery order's attempt with checkouts and no worktree runs no mutant (regression test)", async () => {
     const events = eventsOf().map((event) =>
       event.type === 'step.started' && event.stepId === 'brett'
-        ? { type: 'step.started' as const, ...ref }
+        ? { type: 'step.started' as const, ...ref, at: event.at }
         : event,
     );
     const end: AttemptEnd = {
