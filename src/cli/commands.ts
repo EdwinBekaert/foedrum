@@ -978,7 +978,10 @@ export const commands: readonly RegisteredCommand[] = [
           return {
             kind: 'answer',
             ...issued(batch),
-            answers: asked.map((q, i) => ({ q, answer: answers[i] ?? '' })),
+            // One answer to each question: the check above leaves no question without one.
+            answers: asked.flatMap((q, i) =>
+              answers.slice(i, i + 1).map((answer) => ({ q, answer })),
+            ),
           };
         },
         true,
