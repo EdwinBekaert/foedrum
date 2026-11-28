@@ -608,6 +608,54 @@ describe("a step's engine work in the receipts (ADR 0436)", () => {
     ]);
   });
 
+  // Review of #1257: a brewer's own other readings, a lockfile refreshed after it (ADR 0412), are its
+  // checks, after its session's line.
+  it("shows a brewer's lockfile refresh as its checks, after its session's line", () => {
+    const refreshed = batch({
+      orderedAt: at,
+      steps: new Map([
+        step(
+          'implement',
+          finished(1, {
+            readings: [
+              setupReading(45_000),
+              exitedReading({
+                lockfile: 'package-lock.json',
+                command: 'npm install',
+                durationMs: 9_000,
+              }),
+            ],
+            receipt: receipt(),
+          }),
+        ),
+      ]),
+      path: [{ stepId: 'implement', attempt: 1 }],
+    });
+    assert.deepEqual(receiptLinesOf(refreshed).slice(0, 3), [
+      '- `implement #1 setup` · 45s',
+      '- `implement #1` · 2m 38s · 31 turns',
+      '- `implement #1 checks` · 9s',
+    ]);
+  });
+
+  // Review of #1257: the 30 lines (ADR 0172) count the engine's lines too, and the total follows.
+  it('shows at most 30 lines of sessions and engine work, counts the rest, and ends with the total', () => {
+    const many = Array.from({ length: 16 }, (_, i) =>
+      finished(i + 1, { readings: [setupReading(1_000)], receipt: receipt() }),
+    );
+    const capped = batch({
+      steps: new Map([step('brew', ...many)]),
+      path: many.map(({ attempt }) => ({ stepId: 'brew', attempt })),
+    });
+    const lines = renderStatus(capped, ['brew']).split('\n');
+    const from = lines.indexOf('**Receipts**');
+    const shown = lines.slice(from + 1, from + 31);
+    assert.equal(shown.filter((line) => /^- `brew #\d+ setup` · /.test(line)).length, 15);
+    assert.equal(shown.filter((line) => /^- `brew #\d+` · /.test(line)).length, 15);
+    assert.equal(lines[from + 31], '- and 2 more');
+    assert.match(lines[from + 32] ?? '', /^- \*\*Total\*\* · 16 attempts · /);
+  });
+
   // A check the repository has none of never ran: nothing took time, so nothing is shown.
   it('shows no receipt for a check step whose checks all skipped (regression test)', () => {
     const skipped = batch({
