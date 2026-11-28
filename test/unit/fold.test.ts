@@ -622,6 +622,7 @@ describe('fold', () => {
       scheduled,
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: { kind: 'waiting_for_session', stepId: 'plan' },
         options: ['rewind'],

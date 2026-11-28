@@ -23,6 +23,7 @@ const rewound = [
 const lost = { kind: 'failed', reason: 'deadline', retryable: true } as const;
 const finished = (number: number): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: '12-1',
   stepId: 'implement',
   attempt: number,
@@ -30,6 +31,7 @@ const finished = (number: number): Event => ({
 });
 const started = (number: number): Event => ({
   type: 'step.started',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: '12-1',
   stepId: 'implement',
   attempt: number,

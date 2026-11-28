@@ -1422,6 +1422,7 @@ describe('decide rewind: only from Stuck (ADR 0025)', () => {
       started(stepId),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId,
         attempt: 1,

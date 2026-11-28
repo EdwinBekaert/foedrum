@@ -3801,7 +3801,12 @@ describe('createAttemptPlans: the attempt a rewind scheduled (ADR 0470)', () => 
   const rewoundAt = (text?: string): Event[] => [
     ...ordered,
     started,
-    { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      ...ref,
+      outcome: { kind: 'succeeded', output: null },
+    },
     {
       type: 'batch.rewound',
       batchId: '12-1',
@@ -3814,6 +3819,7 @@ describe('createAttemptPlans: the attempt a rewind scheduled (ADR 0470)', () => 
     { type: 'step.scheduled', ...second, deadlineAt },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...second,
       session: { id: sessionId, worktree: own },
       worktree: {

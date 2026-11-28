@@ -20,8 +20,13 @@ const attempt = (stepId: string, number: number): Event[] => {
   const ref = { batchId: '12-1', stepId, attempt: number };
   return [
     { type: 'step.scheduled', ...ref, deadlineAt },
-    { type: 'step.started', ...ref },
-    { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      ...ref,
+      outcome: { kind: 'succeeded', output: null },
+    },
   ];
 };
 
@@ -77,9 +82,16 @@ describe('rewindNoteOf (ADR 0470)', () => {
       [
         ...ran,
         ...rewound('implement', 2, first),
-        { type: 'step.started', batchId: '12-1', stepId: 'implement', attempt: 2 },
+        {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '12-1',
+          stepId: 'implement',
+          attempt: 2,
+        },
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '12-1',
           stepId: 'implement',
           attempt: 2,
