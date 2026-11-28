@@ -11,6 +11,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import type { MergeResult } from '../../src/schemas/store.ts';
+import { attemptEvents } from '../helpers/attempt-events.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 
 const deadlineAt = '2026-10-22T13:00:00.000Z';
@@ -70,33 +71,7 @@ const ordered = (recipe: string): Event[] => [
   { type: 'batch.recipe_chosen', batchId: '12-1', recipe, reason: 'label', source: 'label' },
 ];
 
-/** The attempt of `stepId` scheduled, and started and finished unless `finished` is false. */
-const attempt = (
-  stepId: string,
-  number: number,
-  route?: ScheduleRoute,
-  finished = true,
-): Event[] => {
-  const ref = { batchId: '12-1', stepId, attempt: number };
-  const worktree = {
-    repo: 'acme/web',
-    path: join('/work', `${stepId}-${number}`),
-    branch: 'foedrum/12-1/web',
-    commit: 'c'.repeat(40),
-  };
-  const scheduled: Event = {
-    type: 'step.scheduled',
-    ...ref,
-    deadlineAt,
-    ...(route === undefined ? {} : { route }),
-  };
-  if (!finished) return [scheduled];
-  return [
-    scheduled,
-    { type: 'step.started', ...ref, worktree },
-    { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
-  ];
-};
+const attempt = attemptEvents;
 
 const batchOf = (recipe: string, events: readonly Event[]) => {
   const found = fold([...ordered(recipe), ...events]).batches.get('12-1');
