@@ -148,7 +148,13 @@ describe('the state branch with real git', () => {
       attempt: 1,
       deadlineAt: at(30),
     });
-    await record(a, { type: 'step.started', batchId: 'b1', stepId: 'plan', attempt: 1 });
+    await record(a, {
+      type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: 'b1',
+      stepId: 'plan',
+      attempt: 1,
+    });
     // Kept before its step.finished, as keepOutDocs does (ADR 0103).
     a.store.withTransaction((tx) =>
       tx.keepOutDoc({
@@ -160,6 +166,7 @@ describe('the state branch with real git', () => {
     );
     await record(a, {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       stepId: 'plan',
       attempt: 1,

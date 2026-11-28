@@ -104,7 +104,13 @@ describe('the limits of a pass (ADR 0217)', () => {
   const onTap = (batchId: string): void => {
     accept({
       kind: 'record',
-      event: { type: 'step.started', batchId, stepId: 'plan', attempt: 1 },
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId,
+        stepId: 'plan',
+        attempt: 1,
+      },
     });
     accept({ kind: 'finish', batchId, stepId: 'plan', attempt: 1, ending: succeeded });
   };
@@ -389,7 +395,13 @@ describe('the limits of a pass (ADR 0217)', () => {
       brewing(2, 'half');
       accept({
         kind: 'record',
-        event: { type: 'step.started', batchId: '2-1', stepId: 'plan', attempt: 1 },
+        event: {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '2-1',
+          stepId: 'plan',
+          attempt: 1,
+        },
       });
       accept({ kind: 'stop', order: { issue: 2 }, by: 'alice', via: 'terminal' });
       accept({ kind: 'order', batchId: '3-1', order: { issue: 3 } });

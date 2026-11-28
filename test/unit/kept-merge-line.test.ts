@@ -17,13 +17,18 @@ const concluded: Event[] = [
   { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt },
   { type: 'batch.recipe_chosen', batchId: 'b1', recipe: 'nip', reason: 'label', source: 'label' },
   { type: 'step.scheduled', ...ref, deadlineAt },
-  { type: 'step.started', ...ref },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
   {
     type: 'effect.applied',
     key: effectKey.encode(baseMergeKey(ref)),
     result: { base, kept: { files: [{ path: 'a.ts', status: 'both modified' }], more: 0 } },
   },
-  { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+  {
+    type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
+    ...ref,
+    outcome: { kind: 'succeeded', output: null },
+  },
 ];
 
 describe('mergedBaseOnLine of a kept merge (ADR 0452)', () => {

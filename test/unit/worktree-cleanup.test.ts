@@ -31,7 +31,12 @@ const onTap = (batchId: string): Event => ({
   batchId,
   pullRequests: [pullRequest],
 });
-const cancelled = (batchId: string): Event => ({ type: 'batch.cancelled', batchId, ...by });
+const cancelled = (batchId: string): Event => ({
+  type: 'batch.cancelled',
+  at: '2026-10-15T12:00:00.000Z',
+  batchId,
+  ...by,
+});
 
 // b-live is Ordered, b-tap on tap, b-off cancelled.
 const state: State = fold([

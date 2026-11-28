@@ -116,7 +116,10 @@ describe('checkBases', () => {
     accept({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
     for (const [n, stepId] of (recipe === 'again' ? ['plan', 'green'] : ['plan']).entries()) {
       const ref = { batchId, stepId, attempt: 1 };
-      accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+      accept({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      });
       // The base its check merged before the push (ADR 0164).
       const base = merges[n];
       if (base !== undefined) ledger({ ...ref, effect: 'merge_base' }, { base });
@@ -635,6 +638,7 @@ describe('checkBases', () => {
       } as Parameters<CommandLog['issue']>[0]);
     const failing: GravityReading = {
       result: 'exited',
+      durationMs: 0,
       check: 'test',
       command: 'npm test',
       exitCode: 1,
@@ -669,7 +673,14 @@ describe('checkBases', () => {
     it('shows a setup that failed on the merged tree, and why checks did not run', () => {
       onTap();
       checked(tip1, {
-        failed: { result: 'exited', setup: true, command: 'npm ci', exitCode: 2, tail: '' },
+        failed: {
+          result: 'exited',
+          durationMs: 0,
+          setup: true,
+          command: 'npm ci',
+          exitCode: 2,
+          tail: '',
+        },
       });
       assert.deepStrictEqual(baseCheckLines(log.state(), batch()), [
         `- <${pullRequest}> fails on the merged tree with \`main\` at \`cccccccc\`: the setup "npm ci" failed with exit code 2`,
@@ -687,14 +698,17 @@ describe('checkBases', () => {
     it('says how each kind of reading failed on the merged tree, a literal command by its line', () => {
       const ran = { check: 'test', command: 'npm test', tail: '' } as const;
       const cases: [GravityReading, string][] = [
-        [{ result: 'signaled', ...ran, signal: 'SIGSEGV' }, 'was ended by SIGSEGV'],
-        [{ result: 'unstarted', ...ran }, 'could not start'],
-        [{ result: 'killed', ...ran, killed: 'timed-out' }, 'did not finish by its deadline'],
+        [{ result: 'signaled', durationMs: 0, ...ran, signal: 'SIGSEGV' }, 'was ended by SIGSEGV'],
+        [{ result: 'unstarted', durationMs: 0, ...ran }, 'could not start'],
         [
-          { result: 'killed', ...ran, killed: 'too-much-output' },
+          { result: 'killed', durationMs: 0, ...ran, killed: 'timed-out' },
+          'did not finish by its deadline',
+        ],
+        [
+          { result: 'killed', durationMs: 0, ...ran, killed: 'too-much-output' },
           "wrote more output than the process runner's limit",
         ],
-        [{ result: 'killed', ...ran, killed: 'stopped' }, 'was stopped'],
+        [{ result: 'killed', durationMs: 0, ...ran, killed: 'stopped' }, 'was stopped'],
       ];
       onTap();
       for (const [n, [reading, how]] of cases.entries()) {
@@ -704,7 +718,9 @@ describe('checkBases', () => {
           new RegExp(`: the check "test" ${how.replace(/[.()]/g, '\\$&')}$`),
         );
       }
-      checked(tip1, { failed: { result: 'exited', command: 'make e2e', exitCode: 2, tail: '' } });
+      checked(tip1, {
+        failed: { result: 'exited', durationMs: 0, command: 'make e2e', exitCode: 2, tail: '' },
+      });
       assert.match(
         baseCheckLines(log.state(), batch())[0] ?? '',
         /: the check "make e2e" failed with exit code 2$/,
@@ -714,7 +730,9 @@ describe('checkBases', () => {
     it('shows a literal command of exactly 80 characters whole: regression test', () => {
       const command = `make ${'e'.repeat(75)}`;
       onTap();
-      checked(tip1, { failed: { result: 'exited', command, exitCode: 2, tail: '' } });
+      checked(tip1, {
+        failed: { result: 'exited', durationMs: 0, command, exitCode: 2, tail: '' },
+      });
       assert.ok(
         baseCheckLines(log.state(), batch())[0]?.endsWith(
           `: the check "${command}" failed with exit code 2`,
@@ -726,7 +744,9 @@ describe('checkBases', () => {
     it('cuts a long literal command to 80 characters, so how it ended still shows: regression test', () => {
       const command = `make ${'e2e-'.repeat(30)}`;
       onTap();
-      checked(tip1, { failed: { result: 'exited', command, exitCode: 2, tail: '' } });
+      checked(tip1, {
+        failed: { result: 'exited', durationMs: 0, command, exitCode: 2, tail: '' },
+      });
       assert.ok(
         baseCheckLines(log.state(), batch())[0]?.endsWith(
           `: the check "${command.slice(0, 79)}…" failed with exit code 2`,
@@ -824,6 +844,7 @@ describe('checkBases', () => {
         } as Parameters<CommandLog['issue']>[0]);
       const test: GravityReading = {
         result: 'exited',
+        durationMs: 0,
         check: 'test',
         command: 'npm test',
         exitCode: 1,
@@ -1025,6 +1046,7 @@ describe('checkBases', () => {
     const head2 = 'f'.repeat(40);
     const failing: GravityReading = {
       result: 'exited',
+      durationMs: 0,
       check: 'test',
       command: 'npm test',
       exitCode: 1,
@@ -1070,7 +1092,10 @@ describe('checkBases', () => {
       take({ kind: 'route', batchId: 'web-7', recipe: 'fixed', reason: 'label', source: 'label' });
       for (const stepId of ['plan', open]) {
         const ref = { batchId: 'web-7', stepId, attempt: 1 };
-        take({ kind: 'record', event: { type: 'step.started', ...ref } });
+        take({
+          kind: 'record',
+          event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        });
         if (stepId === open) {
           record(pushKey('web-7'), pushedAt(head));
           record(pullRequestKey('web-7'), pullRequest);
@@ -1105,13 +1130,19 @@ describe('checkBases', () => {
      */
     const fixRoundTo = (next: string, merged?: string): void => {
       const planRef = { batchId: 'web-7', stepId: 'plan', attempt: 2 };
-      take({ kind: 'record', event: { type: 'step.started', ...planRef } });
+      take({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...planRef },
+      });
       if (merged !== undefined) {
         record({ ...planRef, effect: 'merge_base' }, { base: merged, merged: 'b'.repeat(40) });
       }
       take({ kind: 'finish', ...planRef, ending: succeeded });
       const openRef = { batchId: 'web-7', stepId: open, attempt: 2 };
-      take({ kind: 'record', event: { type: 'step.started', ...openRef } });
+      take({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...openRef },
+      });
       record(pushKey('web-7', 2), pushedAt(next));
       take({ kind: 'finish', ...openRef, ending: succeeded });
     };

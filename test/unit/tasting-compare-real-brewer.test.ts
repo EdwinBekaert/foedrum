@@ -132,10 +132,18 @@ const HEAD = {
 /** An event of a run's store, with only the fields the record reads. */
 const event = (fields: Record<string, unknown>) => ({ event: fields as unknown as Event });
 const started = (stepId: string, attempt: number, more: Record<string, unknown> = {}) =>
-  event({ type: 'step.started', batchId: '1-1', stepId, attempt, ...more });
+  event({
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '1-1',
+    stepId,
+    attempt,
+    ...more,
+  });
 const finished = (stepId: string, attempt: number, more: Record<string, unknown> = {}) =>
   event({
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '1-1',
     stepId,
     attempt,
@@ -154,6 +162,7 @@ const usage = (input: number) => ({
 });
 const exited = (check: string, exitCode: number) => ({
   result: 'exited',
+  durationMs: 0,
   check,
   command: `npm run ${check}`,
   exitCode,
@@ -485,6 +494,7 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
         }),
         event({
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '1-1',
           reason: { kind: 'attempts_exhausted', stepId: 'green' },
         }),
@@ -587,7 +597,12 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
         finished('implement', 1, {
           outcome: { kind: 'failed', retryable: false, reason: 'no out doc' },
         }),
-        event({ type: 'batch.stuck', batchId: '1-1', reason: { kind: 'attempts_exhausted' } }),
+        event({
+          type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '1-1',
+          reason: { kind: 'attempts_exhausted' },
+        }),
       ];
       const { ended, brewer } = brewerRecordOf(lost, OPUS, opusTranscript);
       assert.equal(brewer.commit, undefined);
@@ -727,12 +742,26 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
 
     it("records each reading of the last green attempt by what ended it, the setup's by its name", () => {
       const readings = [
-        { result: 'exited', setup: true, command: 'npm ci', exitCode: 0, tail: '' },
+        { result: 'exited', durationMs: 0, setup: true, command: 'npm ci', exitCode: 0, tail: '' },
         { result: 'skipped', check: 'build' },
-        { result: 'unstarted', check: 'typecheck', command: 'npm run typecheck', tail: '' },
-        { result: 'signaled', check: 'lint', command: 'npm run lint', signal: 'SIGKILL', tail: '' },
+        {
+          result: 'unstarted',
+          durationMs: 0,
+          check: 'typecheck',
+          command: 'npm run typecheck',
+          tail: '',
+        },
+        {
+          result: 'signaled',
+          durationMs: 0,
+          check: 'lint',
+          command: 'npm run lint',
+          signal: 'SIGKILL',
+          tail: '',
+        },
         {
           result: 'killed',
+          durationMs: 0,
           check: 'test',
           command: 'npm run check',
           killed: 'timed-out',

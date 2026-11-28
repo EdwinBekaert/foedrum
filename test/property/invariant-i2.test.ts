@@ -62,6 +62,7 @@ it('I2 with resumed attempts: each live lease claims the worktree it runs in and
             { type: 'step.scheduled', ...ref, deadlineAt: at },
             {
               type: 'step.started',
+              at: '2026-10-15T12:00:00.000Z',
               ...ref,
               session: {
                 id,
@@ -86,7 +87,7 @@ it('I2 with resumed attempts: each live lease claims the worktree it runs in and
             runsIn.set(key, worktree);
           } else {
             const outcome = { kind: 'failed', retryable: true, reason: 'crash' } as const;
-            events.push({ type: 'step.finished', ...ref, outcome });
+            events.push({ type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...ref, outcome });
           }
         }
       }

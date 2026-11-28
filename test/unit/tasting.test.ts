@@ -346,6 +346,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'implement',
       attempt: 1,
@@ -353,6 +354,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'implement',
       attempt: 1,
@@ -364,6 +366,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-23T13:00:00.000Z' },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       session: {
         id: '0f8fad5b-d9cb-469f-a165-70867728950e',
@@ -655,7 +658,12 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     const green = { batchId: '12-1', stepId: 'green', attempt: 1 };
     const checked: Event[] = [
       { type: 'step.scheduled', ...green, deadlineAt: '2026-10-23T13:00:00.000Z' },
-      { type: 'step.started', ...green, worktree: worktree('green-1', base) },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...green,
+        worktree: worktree('green-1', base),
+      },
       {
         type: 'effect.applied',
         key: '["12-1","green",1,"merge_base"]',
@@ -663,6 +671,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...green,
         outcome: {
           kind: 'succeeded',
@@ -693,7 +702,12 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     const green = { batchId: '12-1', stepId: 'green', attempt: 1 };
     const failed: Event[] = [
       { type: 'step.scheduled', ...green, deadlineAt: '2026-10-23T13:00:00.000Z' },
-      { type: 'step.started', ...green, worktree: worktree('green-1', base) },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...green,
+        worktree: worktree('green-1', base),
+      },
       {
         type: 'effect.applied',
         key: '["12-1","green",1,"merge_base"]',
@@ -701,6 +715,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...green,
         outcome: { kind: 'failed', retryable: true, reason: 'the check "test" failed' },
       },
@@ -734,8 +749,18 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     };
     const gauged: Event[] = [
       { type: 'step.scheduled', ...gauge, deadlineAt: '2026-10-23T13:00:00.000Z' },
-      { type: 'step.started', ...gauge, worktree: worktree('gauge-1', base) },
-      { type: 'step.finished', ...gauge, outcome: { kind: 'succeeded', output } },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...gauge,
+        worktree: worktree('gauge-1', base),
+      },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...gauge,
+        outcome: { kind: 'succeeded', output },
+      },
     ];
     const { plan } = await planTaster(answers, room, gauged);
     const { prompt } = await plan;
@@ -759,8 +784,18 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     };
     const named = await planTaster(answers, room, [
       { type: 'step.scheduled', ...gauge, deadlineAt: '2026-10-23T13:00:00.000Z' },
-      { type: 'step.started', ...gauge, worktree: worktree('gauge-1', base) },
-      { type: 'step.finished', ...gauge, outcome: { kind: 'succeeded', output } },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...gauge,
+        worktree: worktree('gauge-1', base),
+      },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...gauge,
+        outcome: { kind: 'succeeded', output },
+      },
     ]);
     assert.match((await named.plan).prompt, /\n- returns once merged\n\nTheir diff:\n/);
   });

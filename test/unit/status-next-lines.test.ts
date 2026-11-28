@@ -12,6 +12,8 @@ const recipeSteps = ['implement', 'green', 'taste'];
 const finished = (attempt: number, fields: Partial<Attempt> = {}): Attempt =>
   ({
     phase: 'finished',
+    finishedAt: '2026-10-15T12:00:00.000Z',
+    startedAt: '2026-10-15T12:00:00.000Z',
     attempt,
     deadlineAt: at,
     outcome: {
@@ -96,7 +98,12 @@ describe('renderStatus: what follows a failed check says nothing the route did n
           remindAt: at,
         },
         steps: new Map([
-          step('green', finished(1), { phase: 'started', attempt: 2, deadlineAt: at }),
+          step('green', finished(1), {
+            phase: 'started',
+            startedAt: '2026-10-15T12:00:00.000Z',
+            attempt: 2,
+            deadlineAt: at,
+          }),
         ]),
       }),
       recipeSteps,

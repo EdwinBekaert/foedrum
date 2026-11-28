@@ -70,7 +70,7 @@ const scheduled = (batchId: string, stepId: string, attempt: number): Event => (
 });
 const started = (batchId: string, stepId: string, attempt: number): Event[] => [
   scheduled(batchId, stepId, attempt),
-  { type: 'step.started', batchId, stepId, attempt },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
 ];
 const finished = (
   batchId: string,
@@ -82,6 +82,7 @@ const finished = (
   ...started(batchId, stepId, attempt),
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId,
     stepId,
     attempt,
@@ -117,6 +118,7 @@ const events: Event[] = [
   ),
   {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     reason: { kind: 'needs_input', stepId: 'implement', questions: [question] },
     options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -137,6 +139,7 @@ const events: Event[] = [
   }),
   {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b4',
     reason: {
       kind: 'blocked',
@@ -152,6 +155,7 @@ const events: Event[] = [
   scheduled('b5', 'implement', 1),
   {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b5',
     reason: { kind: 'deadline_passed', stepId: 'implement', deadlineAt },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -161,6 +165,7 @@ const events: Event[] = [
   ...ordered('b6', 6),
   {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b6',
     reason: { kind: 'routing', deadlineAt },
     options: ['retry', 'recipe', 'cancel'],
@@ -259,6 +264,7 @@ describe('brewerReport', () => {
         ),
         {
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: 'b8',
           reason: {
             kind: 'attempts_exhausted',
@@ -300,6 +306,7 @@ describe('brewerReport', () => {
       ...finished('b9', 'plan', 1, { kind: 'succeeded', output: {} }),
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b9',
         reason: { kind: 'routing', deadlineAt },
         options: ['retry', 'recipe', 'cancel'],
@@ -370,6 +377,7 @@ describe('brewerReport', () => {
       ...finished('b1', 'test', 1, { kind: 'failed', retryable: true, reason: 'tests fail' }),
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: {
           kind: 'attempts_exhausted',
@@ -403,6 +411,7 @@ describe('brewerReport', () => {
       ...started('b7', 'plan', 1),
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b7',
         reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt },
         options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],

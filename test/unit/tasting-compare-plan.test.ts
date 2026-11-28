@@ -455,6 +455,7 @@ describe('scoring a plan run', () => {
       const finished = (stepId: string, output: unknown) => ({
         event: {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           stepId,
           attempt: 1,
           outcome: { kind: 'succeeded', output },
@@ -465,7 +466,11 @@ describe('scoring a plan run', () => {
       const tasters = Object.entries(scriptedPlanTastings(setup, plantedKey())).map(
         ([stepId, turns]) => finished(stepId, turns[0]?.tasting),
       );
-      const stuck = { type: 'batch.stuck', reason: { kind: 'plan_review' } } as unknown as Event;
+      const stuck = {
+        type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
+        reason: { kind: 'plan_review' },
+      } as unknown as Event;
       return [finished('plan', {}), ...tasters, { event: stuck }];
     };
     const scripted = (setup: PlanSetupName, number = 1): PlanRunRecord => ({

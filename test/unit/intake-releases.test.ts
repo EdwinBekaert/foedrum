@@ -459,7 +459,16 @@ describe('the intake records the releases a release blocker waits on (ADR 0223)'
       [...code, ordered('2-1', 2, '1-1'), onTap('2-1', pr(5)), ended('2-1', pr(5), 'merged')],
       blocked,
       [...blocked, ended('2-1', pr(5), 'closed')],
-      [...waiting, { type: 'batch.cancelled', batchId: '1-1', by: 'ada', via: 'terminal' }],
+      [
+        ...waiting,
+        {
+          type: 'batch.cancelled',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '1-1',
+          by: 'ada',
+          via: 'terminal',
+        },
+      ],
     ];
     for (const events of cases) {
       store.close();

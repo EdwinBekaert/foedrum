@@ -228,6 +228,7 @@ const eventsOf = (stepId: string, mapped: boolean): Event[] => {
       { type: 'step.scheduled', ...ref, deadlineAt: '2026-11-14T13:00:00.000Z' },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: sessionId, worktree: path },
         worktree: {
@@ -252,6 +253,7 @@ const eventsOf = (stepId: string, mapped: boolean): Event[] => {
           ...started('map', mapRoot),
           {
             type: 'step.finished',
+            at: '2026-10-15T12:00:00.000Z',
             batchId: '12-1',
             stepId: 'map',
             attempt: 1,
@@ -319,6 +321,7 @@ const startedMap = (): Event[] => [
   },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'map',
     attempt: 1,

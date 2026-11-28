@@ -67,7 +67,10 @@ describe('pause and continue (ADR 0202)', () => {
     return found;
   };
   const start = (batchId: string, stepId = 'plan', attempt = 1) =>
-    accept({ kind: 'record', event: { type: 'step.started', batchId, stepId, attempt } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
+    });
   const deadlineOf = (batchId: string, stepId: string, attempt: number): string | undefined => {
     const attempt_ = batch(batchId).steps.get(stepId)?.attempts.get(attempt);
     return attempt_?.deadlineAt;
@@ -451,6 +454,7 @@ describe('pause and continue (ADR 0202)', () => {
       });
       assert.deepStrictEqual(events[0], {
         type: 'step.finished',
+        at: at(10).toISOString(),
         batchId: 'b12',
         stepId: 'plan',
         attempt: 1,
@@ -479,6 +483,7 @@ describe('pause and continue (ADR 0202)', () => {
       });
       assert.deepStrictEqual(finished, {
         type: 'step.finished',
+        at: at(10).toISOString(),
         batchId: 'b12',
         stepId: 'plan',
         attempt: 1,

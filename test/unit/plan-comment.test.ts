@@ -727,6 +727,7 @@ describe('planEntryText (ADR 0290)', () => {
     },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '7-1',
       stepId: 'plan',
       attempt,
@@ -739,6 +740,7 @@ describe('planEntryText (ADR 0290)', () => {
     },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '7-1',
       stepId: 'plan',
       attempt,
@@ -887,7 +889,10 @@ describe('planEffects (ADR 0233)', () => {
   /** Runs `stepId` of `batchId` once, ending as `ending`. */
   const step = (stepId: string, ending: Ending, batchId = '7-1'): void => {
     const ref = { batchId, stepId, attempt: 1 };
-    issue({ kind: 'record', event: { type: 'step.started', ...ref } });
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     issue({ kind: 'finish', ...ref, ending });
   };
   const revision = (n: number, batchId = '7-1') =>
@@ -969,7 +974,13 @@ describe('planEffects (ADR 0233)', () => {
     const question = { q: 'Two?', options: ['one', 'two'], recommended: 'two', whyBlocking: 'cut' };
     issue({
       kind: 'record',
-      event: { type: 'step.started', batchId: '7-1', stepId: 'plan', attempt: 1 },
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '7-1',
+        stepId: 'plan',
+        attempt: 1,
+      },
     });
     issue({
       kind: 'finish',
@@ -1204,11 +1215,17 @@ describe('planEffects (ADR 0233)', () => {
     drivers.push(driver);
     order();
     const first = { batchId: '7-1', stepId: 'plan', attempt: 1 };
-    issue({ kind: 'record', event: { type: 'step.started', ...first } });
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...first },
+    });
     const lost: Ending = { kind: 'failed', retryable: true, reason: 'the session ended' };
     issue({ kind: 'finish', ...first, ending: lost });
     const retried = { ...first, attempt: 2 };
-    issue({ kind: 'record', event: { type: 'step.started', ...retried } });
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...retried },
+    });
     issue({ kind: 'finish', ...retried, ending: planned(three) });
     await driver.applyEffects();
     const link = `\n\nFull plan: [7-1/plan-2.md](<${stateBranchUrl}/batches/7-1/plan-2.md>)\n\n`;
@@ -1223,6 +1240,7 @@ describe('reviewNotes (ADR 0318)', () => {
     { type: 'step.scheduled', batchId: '7-1', stepId, attempt, deadlineAt },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '7-1',
       stepId,
       attempt,
@@ -1235,6 +1253,7 @@ describe('reviewNotes (ADR 0318)', () => {
     },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '7-1',
       stepId,
       attempt,

@@ -432,6 +432,8 @@ describe('loadRecipes: an onBlocked route and its rounds (ADR 0064)', () => {
               i + 1,
               {
                 phase: 'finished',
+                finishedAt: '2026-10-15T12:00:00.000Z',
+                startedAt: '2026-10-15T12:00:00.000Z',
                 attempt: i + 1,
                 deadlineAt: D,
                 outcome: { kind: 'succeeded', output: null },
@@ -789,6 +791,8 @@ describe('loadRecipes: check steps, the gravity readings (ADR 0069)', () => {
   });
   const finished = (outcome: Finished['outcome'], route?: Finished['route']): Finished => ({
     phase: 'finished',
+    finishedAt: '2026-10-15T12:00:00.000Z',
+    startedAt: '2026-10-15T12:00:00.000Z',
     deadlineAt: D,
     outcome,
     ...(route === undefined ? {} : { route }),
@@ -1926,6 +1930,8 @@ describe('loadRecipes: a step a person chooses at gate 1 (ADR 0286, #589)', () =
               i + 1,
               {
                 phase: 'finished',
+                finishedAt: '2026-10-15T12:00:00.000Z',
+                startedAt: '2026-10-15T12:00:00.000Z',
                 attempt: i + 1,
                 deadlineAt: D,
                 outcome:
@@ -2001,6 +2007,8 @@ describe('loadRecipes: a plan step counts its attempts since its latest plan (AD
               i + 1,
               {
                 phase: 'finished',
+                finishedAt: '2026-10-15T12:00:00.000Z',
+                startedAt: '2026-10-15T12:00:00.000Z',
                 attempt: i + 1,
                 deadlineAt: D,
                 outcome:
@@ -2152,6 +2160,8 @@ describe('loadRecipes: onPullRequestFail (ADR 0219)', () => {
               i + 1,
               {
                 phase: 'finished',
+                finishedAt: '2026-10-15T12:00:00.000Z',
+                startedAt: '2026-10-15T12:00:00.000Z',
                 attempt: i + 1,
                 deadlineAt: D,
                 outcome: { kind: 'succeeded', output: null },
@@ -2209,7 +2219,14 @@ describe('loadRecipes: onPullRequestFail (ADR 0219)', () => {
             attempts: new Map(
               outcomes.map((outcome, i): [number, Attempt] => [
                 i + 1,
-                { phase: 'finished', attempt: i + 1, deadlineAt: D, outcome },
+                {
+                  phase: 'finished',
+                  finishedAt: '2026-10-15T12:00:00.000Z',
+                  startedAt: '2026-10-15T12:00:00.000Z',
+                  attempt: i + 1,
+                  deadlineAt: D,
+                  outcome,
+                },
               ]),
             ),
           },
@@ -2583,6 +2600,8 @@ describe("loadRecipes: a Taster's findings always have a route, onFindings (ADR 
         i + 1,
         {
           phase: 'finished',
+          finishedAt: '2026-10-15T12:00:00.000Z',
+          startedAt: '2026-10-15T12:00:00.000Z',
           attempt: i + 1,
           deadlineAt: D,
           outcome: { kind: 'succeeded', output: null },
@@ -2622,6 +2641,8 @@ describe("loadRecipes: a Taster's findings always have a route, onFindings (ADR 
       n,
       {
         phase: 'finished',
+        finishedAt: '2026-10-15T12:00:00.000Z',
+        startedAt: '2026-10-15T12:00:00.000Z',
         attempt: n,
         deadlineAt: D,
         outcome: { kind: 'succeeded', output: null },

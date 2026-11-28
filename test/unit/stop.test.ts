@@ -77,7 +77,10 @@ describe('stop (ADR 0205)', () => {
     return found;
   };
   const start = (batchId: string, stepId = 'plan', attempt = 1) =>
-    accept({ kind: 'record', event: { type: 'step.started', batchId, stepId, attempt } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
+    });
   const decompose = () => {
     accept({
       kind: 'record',
@@ -99,6 +102,7 @@ describe('stop (ADR 0205)', () => {
     assert.deepStrictEqual(events, [
       {
         type: 'batch.stuck',
+        at: t0.toISOString(),
         batchId: 'b12',
         reason: { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal', why: 'wrong way' },
         options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -218,6 +222,7 @@ describe('stop (ADR 0205)', () => {
         kind: 'record',
         event: {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: 'b12',
           stepId: 'plan',
           attempt: 1,
@@ -247,6 +252,7 @@ describe('stop (ADR 0205)', () => {
         events: [
           {
             type: 'step.finished',
+            at: t0.toISOString(),
             batchId: 'b12',
             stepId: 'plan',
             attempt: 1,
@@ -350,6 +356,7 @@ describe('stop (ADR 0205)', () => {
         admit(log.state(), [
           {
             type: 'step.finished',
+            at: '2026-10-15T12:00:00.000Z',
             batchId: 'b12',
             stepId: 'plan',
             attempt,
@@ -471,6 +478,7 @@ describe('stop (ADR 0205)', () => {
           events: [
             {
               type: 'step.finished',
+              at: t0.toISOString(),
               batchId: 'b12',
               stepId: 'plan',
               attempt: 1,
@@ -512,6 +520,7 @@ describe('stop (ADR 0205)', () => {
         const decision = admit(log.state(), [
           {
             type: 'step.finished',
+            at: '2026-10-15T12:00:00.000Z',
             batchId: 'b12',
             stepId: 'plan',
             attempt: 1,

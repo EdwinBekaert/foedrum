@@ -18,15 +18,17 @@ const replayOf = (second: MutantRecord[]): string => {
       line: 1,
       description: 'add subtracts',
       verdict: { kind: 'killed', by: 'adds two numbers' },
+      durationMs: 0,
     },
   ];
   const events: Event[] = [
     { type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy: deadlineAt },
     ...[1, 2].flatMap((attempt): Event[] => [
       { type: 'step.scheduled', ...at(attempt), deadlineAt },
-      { type: 'step.started', ...at(attempt) },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at(attempt) },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...at(attempt),
         outcome: { kind: 'succeeded', output: null },
         mutants: attempt === 1 ? first : second,
@@ -49,6 +51,7 @@ describe('foedrum replay, a Brett attempt that kept verdicts (ADR 0441)', () => 
         line: 2,
         description: 'add subtracts',
         verdict: { kind: 'killed', by: 'adds two numbers' },
+        durationMs: 0,
         keptFrom: 1,
       },
       {
@@ -58,6 +61,7 @@ describe('foedrum replay, a Brett attempt that kept verdicts (ADR 0441)', () => 
         original: 'export const sub = (a, b) => a - b;',
         replacement: 'export const sub = (a, b) => a + b;',
         verdict: { kind: 'survived' },
+        durationMs: 0,
       },
     ]);
     assert.match(

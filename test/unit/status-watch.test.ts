@@ -13,7 +13,7 @@ import { fold, type State } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { StatusCommand } from '../../src/schemas/commands.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, Receipt, Usage } from '../../src/schemas/events.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 
 const T0 = Date.parse('2026-10-25T10:00:00.000Z');
@@ -41,19 +41,27 @@ const scheduled = (issue: number, stepId: string, attempt = 1): Event => ({
   deadlineAt: DEADLINE,
 });
 
-const started = (issue: number, stepId: string, attempt = 1): Event => ({
+const started = (issue: number, stepId: string, attempt = 1, at = iso(T0)): Event => ({
   type: 'step.started',
   batchId: `${issue}-1`,
   stepId,
   attempt,
+  at,
 });
 
-const finished = (issue: number, stepId: string, attempt = 1): Event => ({
+const finished = (
+  issue: number,
+  stepId: string,
+  attempt = 1,
+  more: { at?: string; receipt?: Receipt; usage?: Usage } = {},
+): Event => ({
   type: 'step.finished',
   batchId: `${issue}-1`,
   stepId,
   attempt,
+  at: iso(T0),
   outcome: { kind: 'succeeded', output: {} },
+  ...more,
 });
 
 /** A batch that brews `stepId` now: ordered at `at`, if it says so, and the attempt started. */
@@ -65,6 +73,7 @@ const brewing = (issue: number, stepId: string, at?: string): Event[] => [
 
 const blocked = (issue: number, summary: string): Event => ({
   type: 'batch.stuck',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: `${issue}-1`,
   reason: { kind: 'blocked', stepId: 'review', blockerKind: 'findings', summary },
   options: ['retry', 'cancel'],
@@ -94,6 +103,7 @@ const rowOf = (number: string, state: string, short: string, total = '', age = '
 
 const stalled = (issue: number, lastProgressAt: string): Event => ({
   type: 'batch.stuck',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: `${issue}-1`,
   reason: { kind: 'stalled', stepId: 'implement', lastProgressAt, turnsWithoutProgress: 30 },
   options: ['retry', 'cancel'],
@@ -185,7 +195,13 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
         pullRequests: ['https://github.com/acme/app/pull/7'],
       },
       ordered(16),
-      { type: 'batch.cancelled', batchId: '16-1', by: 'bob', via: 'comment' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '16-1',
+        by: 'bob',
+        via: 'comment',
+      },
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.deepEqual(frames[0], ['No live batches.']);
@@ -217,7 +233,13 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
         pullRequests: ['https://github.com/acme/app/pull/7'],
       },
       ordered(16),
-      { type: 'batch.cancelled', batchId: '16-1', by: 'bob', via: 'comment' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '16-1',
+        by: 'bob',
+        via: 'comment',
+      },
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.deepEqual(frames[0], [
@@ -295,6 +317,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
       ...brewing(12, 'implement'),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'implement',
         attempt: 1,
@@ -307,6 +330,37 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     assert.deepEqual(
       frames[0]?.[1],
       columns([rowOf('#12', 'ready', 'no step has started yet', '1 attempt / 7 turns')], '')[0],
+    );
+  });
+
+  // ADR 0436: the board's cell keeps the total short, with its wall time and without the splits the
+  // status comment gives.
+  it("keeps the total's wall time and tokens short in its cell", async () => {
+    const receipt = {
+      complete: true,
+      turns: 7,
+      durationMs: 60_000,
+      edits: 0,
+      toolErrors: 0,
+      denied: [],
+    };
+    const usage = {
+      inputTokens: 2,
+      outputTokens: 4,
+      cacheReadTokens: 1670,
+      cacheWriteTokens: 2452,
+    };
+    const events: Event[] = [
+      ordered(12, iso(T0 - 600_000)),
+      scheduled(12, 'implement'),
+      started(12, 'implement', 1, iso(T0 - 540_000)),
+      finished(12, 'implement', 1, { at: iso(T0 - 300_000), receipt, usage }),
+      scheduled(12, 'review'),
+    ];
+    const { frames } = await watched({ states: [stateOf(events)] });
+    assert.match(
+      frames[0]?.[1] ?? '',
+      / 1 attempt \/ 5m 0s wall \/ 7 turns \/ 4\.13k tokens +10m 0s$/,
     );
   });
 
@@ -361,6 +415,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   it('keeps who stopped a batch in its row and where and why on the line under it', async () => {
     const stop: Event = {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       reason: { kind: 'stopped', stepId: 'implement', by: 'ann', via: 'terminal', why: 'lunch' },
       options: ['retry', 'cancel'],

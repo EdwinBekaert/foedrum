@@ -25,6 +25,7 @@ const events: Event[] = [
   {
     type: 'step.started',
     ...ref,
+    at: now.toISOString(),
     worktree: {
       repo: 'acme/api',
       path: worktree,
@@ -134,12 +135,60 @@ describe('createCheckRunner: the repository setup (ADR 0140)', () => {
           result: 'exited',
           setup: true,
           command: 'npm ci',
+          durationMs: 0,
           exitCode: 0,
           tail: 'added 7 packages\n',
         },
-        { result: 'exited', check: 'test', command: 'npm test', exitCode: 0, tail: 'ok 1\n' },
+        {
+          result: 'exited',
+          check: 'test',
+          command: 'npm test',
+          durationMs: 0,
+          exitCode: 0,
+          tail: 'ok 1\n',
+        },
       ],
     });
+  });
+
+  // ADR 0436: the setup is the engine's own work in the step, and has its time as a check has.
+  it('records how long the setup and then the check took, each from the clock around its run', async () => {
+    const took = [45_000, 240_000];
+    const seen: { calls?: readonly string[] } = {};
+    const { calls, started } = run({
+      clock: () =>
+        new Date(
+          now.getTime() +
+            took.slice(0, seen.calls?.length ?? 0).reduce((sum, each) => sum + each, 0),
+        ),
+    });
+    seen.calls = calls;
+    const end = await started.ended;
+    assert.deepEqual(calls, ['setup npm ci', 'check npm test']);
+    assert.deepEqual(
+      end.readings?.map((reading) => [
+        'setup' in reading && reading.setup,
+        'durationMs' in reading ? reading.durationMs : undefined,
+      ]),
+      [
+        [true, 45_000],
+        [false, 240_000],
+      ],
+    );
+  });
+
+  it('records the time of a setup that failed, which ends the attempt', async () => {
+    const seen: { calls?: readonly string[] } = {};
+    const { calls, started } = run({
+      script: { exitCode: 1, output: 'npm ERR! missing package-lock.json\n' },
+      clock: () => new Date(now.getTime() + 12_000 * (seen.calls?.length ?? 0)),
+    });
+    seen.calls = calls;
+    const end = await started.ended;
+    assert.deepEqual(calls, ['setup npm ci']);
+    assert.equal(end.readings?.length, 1);
+    const [reading] = end.readings ?? [];
+    assert.equal(reading !== undefined && 'durationMs' in reading && reading.durationMs, 12_000);
   });
 
   it("gives it what is left until ten seconds before the step's deadline when that is sooner", async () => {
@@ -215,6 +264,7 @@ describe('createCheckRunner: the repository setup (ADR 0140)', () => {
           result: 'exited',
           setup: true,
           command: 'npm ci',
+          durationMs: 0,
           exitCode: 1,
           tail: 'npm ERR! missing package-lock.json\n',
         },

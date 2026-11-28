@@ -156,6 +156,8 @@ describe('worktreeClaims: the task tree no push recorded (ADR 0084)', () => {
     outcome: Outcome = { kind: 'succeeded', output: {} },
   ): Attempt => ({
     phase: 'finished',
+    finishedAt: '2026-10-15T12:00:00.000Z',
+    startedAt: '2026-10-15T12:00:00.000Z',
     attempt,
     deadlineAt: '2026-10-15T00:00:00.000Z',
     worktree: {
@@ -561,6 +563,7 @@ describe('worktreeClaims: the start in the order of the events (#309)', () => {
     { type: 'step.scheduled', batchId: '2-1', stepId, attempt, deadlineAt: at },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '2-1',
       stepId,
       attempt,
@@ -571,12 +574,20 @@ describe('worktreeClaims: the start in the order of the events (#309)', () => {
         commit,
       },
     },
-    { type: 'step.finished', batchId: '2-1', stepId, attempt, outcome },
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '2-1',
+      stepId,
+      attempt,
+      outcome,
+    },
   ];
   const succeeded = { kind: 'succeeded', output: {} } as const;
   const failed = { kind: 'failed', retryable: false, reason: 'blocked' } as const;
   const stuck = (stepId: string): Event => ({
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '2-1',
     reason: { kind: 'attempts_exhausted', stepId, attempts: 1, lastReason: 'blocked' },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -693,6 +704,7 @@ describe('worktreeClaims: resumed sessions (ADR 0029)', () => {
       { type: 'step.scheduled', batchId: '3-1', stepId: 'implement', attempt, deadlineAt: at },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '3-1',
         stepId: 'implement',
         attempt,
@@ -716,6 +728,7 @@ describe('worktreeClaims: resumed sessions (ADR 0029)', () => {
   };
   const finished = (attempt: number): Event => ({
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '3-1',
     stepId: 'implement',
     attempt,
@@ -822,7 +835,13 @@ describe('worktreeClaims: resumed sessions (ADR 0029)', () => {
       ...started(1, { id: 's1' }),
       finished(1),
       ...started(2, { id: 's2', resumes: 's1', in: 1 }),
-      { type: 'batch.cancelled', batchId: '3-1', by: 'octocat', via: 'terminal' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '3-1',
+        by: 'octocat',
+        via: 'terminal',
+      },
     ]);
     const folders = [{ batchId: '3-1', attempts: ['implement/1'] }];
 

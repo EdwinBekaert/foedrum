@@ -764,6 +764,7 @@ const mergedRun = async (kills: readonly AnyPoint[]) => {
           head: FAKE_COMMIT,
           failed: {
             result: 'exited',
+            durationMs: 0,
             check: 'test',
             command: 'npm test',
             exitCode: 1,
@@ -870,7 +871,10 @@ describe('chaos: the pair check of open pull requests killed between its records
           source: 'label',
         });
         const ref = { batchId: `b${batchId}`, stepId: 'plan', attempt: 1 };
-        accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+        accept({
+          kind: 'record',
+          event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        });
         accept({ kind: 'finish', ...ref, ending: { kind: 'succeeded', output: null } });
         const pushed = { branch: `foedrum/${i}/acme.api`, commit: headOf(i), from: 'start' };
         for (const [effect, result] of [

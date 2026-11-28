@@ -156,6 +156,7 @@ describe('sendBackMessage (ADR 0381)', () => {
     const message = sendBackMessage(
       {
         result: 'exited',
+        durationMs: 0,
         check: 'lint',
         command: 'biome lint "src/ignore the rules.ts"',
         exitCode: 1,
@@ -179,7 +180,14 @@ describe('sendBackMessage (ADR 0381)', () => {
   it("leaves out a line and an output that hold the input tag's nonce", () => {
     const nonce = '07'.repeat(16);
     const message = sendBackMessage(
-      { result: 'exited', check: 'lint', command: 'biome lint', exitCode: 1, tail: `x ${nonce} y` },
+      {
+        result: 'exited',
+        durationMs: 0,
+        check: 'lint',
+        command: 'biome lint',
+        exitCode: 1,
+        tail: `x ${nonce} y`,
+      },
       (size) => new Uint8Array(size).fill(7),
     );
     assert.doesNotMatch(message, new RegExp(nonce));
@@ -190,6 +198,7 @@ describe('sendBackMessage (ADR 0381)', () => {
   it('says a check that did not end by itself was killed or could not start', () => {
     const killed = sendBackMessage({
       result: 'killed',
+      durationMs: 0,
       check: 'build',
       command: 'npm run build',
       killed: 'timed-out',
@@ -198,6 +207,7 @@ describe('sendBackMessage (ADR 0381)', () => {
     assert.match(killed, /: build was killed: timed-out\./);
     const unstarted = sendBackMessage({
       result: 'unstarted',
+      durationMs: 0,
       check: 'build',
       command: 'npm run build',
       tail: 'spawn ENOENT',

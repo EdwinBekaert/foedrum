@@ -102,12 +102,14 @@ const scheduled = (
 });
 const started = (stepId: string, attempt = 1): Event => ({
   type: 'step.started',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: 'b1',
   stepId,
   attempt,
 });
 const failed = (stepId: string, attempt: number): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: 'b1',
   stepId,
   attempt,
@@ -127,6 +129,7 @@ const brewing = (stepId = 'plan', attempt = 1, recipe = 'pint'): Event[] => [
 ];
 const stuckEvent = (reason: StuckReason, options: readonly StuckOption[] = all): Event => ({
   type: 'batch.stuck',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: 'b1',
   reason,
   options: [...options],
@@ -146,6 +149,7 @@ const onTap: Event[] = [
   ...brewing(),
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId: 'plan',
     attempt: 1,
@@ -155,7 +159,13 @@ const onTap: Event[] = [
 ];
 const cancelled: Event[] = [
   ...brewing(),
-  { type: 'batch.cancelled', batchId: 'b1', by: 'octocat', via: 'plugin' },
+  {
+    type: 'batch.cancelled',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: 'b1',
+    by: 'octocat',
+    via: 'plugin',
+  },
 ];
 /** A log that leaves batch b1 in each lane. */
 const lanes: Record<Lane['kind'], Event[]> = {
@@ -190,6 +200,7 @@ const stuckOn = (
   reason,
   options: [...options],
   remindAt: inTwoDays,
+  at: atNow,
 });
 const next = (stepId: string, attempt = 1) => scheduled(stepId, attempt, inAnHour);
 /** An attempt scheduled because the one before it failed: a retry (ADR 0117). */
@@ -416,6 +427,7 @@ describe('decide finish', () => {
     batchId: 'b1',
     stepId,
     attempt,
+    at: atNow,
     outcome,
     ...(findings === undefined ? {} : { findings }),
   });
@@ -436,10 +448,36 @@ describe('decide finish', () => {
     });
   });
 
+  // ADR 0436: the event says when the engine decided the attempt ended, by the clock it was given.
+  // Review of #1257: an attempt a Stuck stops never finishes, so the Stuck says when it came.
+  it('records when the batch went Stuck, by the time the engine decided it', () => {
+    const later = new Date('2026-10-15T12:34:56.000Z');
+    const failed = { kind: 'failed', retryable: false, reason: 'boom' } as const;
+    const decision = decide(fold(brewing()), finish(failed), { ...context, now: later });
+    const stuckEvent = decision.kind === 'accepted' ? decision.events.at(-1) : undefined;
+    assert.equal(stuckEvent?.type, 'batch.stuck');
+    assert.equal(stuckEvent?.type === 'batch.stuck' && stuckEvent.at, '2026-10-15T12:34:56.000Z');
+  });
+
+  it('records when the attempt ended, by the time the engine decided it', () => {
+    const later = new Date('2026-10-15T12:34:56.000Z');
+    const decision = decide(fold(brewing()), finish(succeeded), { ...context, now: later });
+    const [event] = decision.kind === 'accepted' ? decision.events : [];
+    assert.equal(event?.type, 'step.finished');
+    assert.equal(event?.type === 'step.finished' && event.at, '2026-10-15T12:34:56.000Z');
+  });
+
   it('records the gravity readings of a check attempt (ADR 0069)', () => {
     const readings = [
       { result: 'skipped', check: 'lint' },
-      { result: 'exited', check: 'test', command: 'npm test', exitCode: 1, tail: 'not ok 1' },
+      {
+        result: 'exited',
+        durationMs: 0,
+        check: 'test',
+        command: 'npm test',
+        exitCode: 1,
+        tail: 'not ok 1',
+      },
     ] as const;
     const decision = decide(fold(brewing()), { ...finish(final), readings } as Command, context);
     assert.deepStrictEqual(decision.kind === 'accepted' && decision.events[0], {
@@ -684,6 +722,7 @@ describe('decide expire: brewing → Stuck (invariant I5)', () => {
   it('refuses the latest attempt of a step once it finished', () => {
     const succeeded: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       stepId: 'plan',
       attempt: 1,
@@ -745,6 +784,7 @@ describe('decide lose: a lost attempt is retried (ADR 0027)', () => {
     'the attempt was lost: the lease of runner-1 expired at 2026-10-15T11:59:00.000Z';
   const lost = (stepId = 'plan', attempt = 1): Event => ({
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId,
     attempt,
@@ -919,7 +959,12 @@ describe('decide remind (ADR 0025)', () => {
   it('sets the next reminder of a Stuck batch, keeping its reason and options', () => {
     const events = [
       ...brewing(),
-      { ...stuckEvent(needsInput, ['answer', 'cancel']), remindAt: '2026-10-15T11:00:00.000Z' },
+      // Made Stuck earlier than now: the reminder records its own time (ADR 0436).
+      {
+        ...stuckEvent(needsInput, ['answer', 'cancel']),
+        remindAt: '2026-10-15T11:00:00.000Z',
+        at: '2026-10-15T10:00:00.000Z',
+      },
     ];
     accepts(events, remind, [stuckOn(needsInput, ['answer', 'cancel'])]);
   });
@@ -1045,6 +1090,7 @@ describe('decide retry and answer: the step a human names, never skipped (ADR 00
       started('plan'),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId: 'plan',
         attempt: 1,
@@ -1065,7 +1111,7 @@ describe('decide retry and answer: the step a human names, never skipped (ADR 00
     assert.deepStrictEqual(decide(fold(skippedImplement), finish, context), {
       kind: 'accepted',
       events: [
-        { type: 'step.finished', batchId: 'b1', stepId: 'green', attempt: 1, outcome },
+        { type: 'step.finished', batchId: 'b1', stepId: 'green', attempt: 1, at: atNow, outcome },
         stuckOn({
           kind: 'blocked',
           stepId: 'green',
@@ -1376,6 +1422,7 @@ describe('decide rewind: only from Stuck (ADR 0025)', () => {
       started(stepId),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId,
         attempt: 1,
@@ -1551,14 +1598,22 @@ describe('decide cancel', () => {
 
   for (const lane of ['ordered', 'brewing', 'conditioning', 'stuck'] as const) {
     it(`cancels a batch that is ${lane}`, () => {
-      accepts(lanes[lane], cancel, [{ type: 'batch.cancelled', batchId: 'b1', ...by }]);
+      accepts(lanes[lane], cancel, [{ type: 'batch.cancelled', batchId: 'b1', ...by, at: atNow }]);
     });
   }
 
   it('cancels a Stuck batch that does not list cancel', () => {
     accepts(stuck(needsInput, ['answer']), cancel, [
-      { type: 'batch.cancelled', batchId: 'b1', ...by },
+      { type: 'batch.cancelled', batchId: 'b1', ...by, at: atNow },
     ]);
+  });
+
+  // Review of #1257: an attempt a cancel stops never finishes, so the cancel says when it came.
+  it('records when the batch was cancelled, by the time the engine decided it', () => {
+    const later = new Date('2026-10-15T12:34:56.000Z');
+    const decision = decide(fold(lanes.brewing), cancel, { ...context, now: later });
+    const [event] = decision.kind === 'accepted' ? decision.events : [];
+    assert.equal(event?.type === 'batch.cancelled' && event.at, '2026-10-15T12:34:56.000Z');
   });
 
   for (const [lane, events] of otherLanes('ordered', 'brewing', 'conditioning', 'stuck')) {
@@ -1668,7 +1723,11 @@ describe('decide order_again: a person orders an issue again (ADR 0105)', () => 
         routeBy: inAnHour,
       } as const;
       refuses(
-        [...lanes.on_tap, later, { type: 'batch.cancelled', batchId: 'b2', ...from }],
+        [
+          ...lanes.on_tap,
+          later,
+          { type: 'batch.cancelled', at: '2026-10-15T12:00:00.000Z', batchId: 'b2', ...from },
+        ],
         again('b3', { issue: 100 }),
         /no recorded end, https:\S+: foedrum serve reads it if it ended; otherwise close it first$/,
       );
@@ -1757,7 +1816,13 @@ describe('decide order_again: a person orders an issue again (ADR 0105)', () => 
     };
     const webCancelled: Event[] = [
       webOrdered,
-      { type: 'batch.cancelled', batchId: 'web-7', by: 'octocat', via: 'plugin' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'web-7',
+        by: 'octocat',
+        via: 'plugin',
+      },
     ];
     const applied = (...effects: string[]): Event[] =>
       effects.map((effect) => ({
@@ -1862,9 +1927,16 @@ describe('decide order_again: a person orders an issue again (ADR 0105)', () => 
           attempt: 1,
           deadlineAt: inAnHour,
         },
-        { type: 'step.started', batchId: 'web-7', stepId: 'patch', attempt: 1 },
+        {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: 'web-7',
+          stepId: 'patch',
+          attempt: 1,
+        },
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: 'web-7',
           stepId: 'patch',
           attempt: 1,
@@ -1900,8 +1972,13 @@ describe('decide order_again: a person orders an issue again (ADR 0105)', () => 
           source: 'label',
         },
         { type: 'step.scheduled', ...ref, deadlineAt: inAnHour },
-        { type: 'step.started', ...ref },
-        { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        {
+          type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
+          ...ref,
+          outcome: { kind: 'succeeded', output: null },
+        },
         { type: 'batch.on_tap', batchId: 'web-7', pullRequests: [pullRequest] },
         { type: 'pull_request.ended', batchId: 'web-7', pullRequest, state: 'merged' },
         ...applied('order.issue'),
@@ -1963,6 +2040,7 @@ describe('decide: a step its recipe file no longer has (review of #151)', () => 
     batchId: 'b1',
     stepId: 'plan',
     attempt: 1,
+    at: atNow,
     outcome,
   });
   const decided = (command: Command) => decide(fold(brewing()), command, renamed);
@@ -2025,7 +2103,14 @@ describe('decide: the recipe files are done with no pull request (ADR 0053, #148
       {
         kind: 'accepted',
         events: [
-          { type: 'step.finished', batchId: 'b1', stepId: 'plan', attempt: 1, outcome: succeeded },
+          {
+            type: 'step.finished',
+            batchId: 'b1',
+            stepId: 'plan',
+            attempt: 1,
+            at: atNow,
+            outcome: succeeded,
+          },
           { type: 'batch.on_tap', batchId: 'b1', pullRequests: [] },
         ],
       },
@@ -2064,7 +2149,14 @@ describe('decide: the recipe files are done with no pull request (ADR 0053, #148
       {
         kind: 'accepted',
         events: [
-          { type: 'step.finished', batchId: 'b1', stepId: 'plan', attempt: 2, outcome: succeeded },
+          {
+            type: 'step.finished',
+            batchId: 'b1',
+            stepId: 'plan',
+            attempt: 2,
+            at: atNow,
+            outcome: succeeded,
+          },
           stuckOn({ kind: 'plan_review', stepId: 'plan', attempt: 2 }, [
             'approve',
             'lauter',
@@ -2080,6 +2172,7 @@ describe('decide: the recipe files are done with no pull request (ADR 0053, #148
   it('plans again in an attempt of its own on retry, not as a retry of the plan that succeeded (#658)', () => {
     const planned: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       stepId: 'plan',
       attempt: 2,
@@ -2114,6 +2207,7 @@ describe('decide: the recipe files are done with no pull request (ADR 0053, #148
     });
     const planned: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       stepId: 'plan',
       attempt: 1,
@@ -2153,6 +2247,7 @@ describe('decide: the recipe files are done with no pull request (ADR 0053, #148
   it('keeps a recorded batch on tap with a plan on tap: regression test (#658)', () => {
     const planned: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       stepId: 'plan',
       attempt: 1,
@@ -2239,7 +2334,14 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
   const done = (stepId: string, attempt = 1): Event[] => [
     scheduled(stepId, attempt),
     started(stepId, attempt),
-    { type: 'step.finished', batchId: 'b1', stepId, attempt, outcome: succeeded },
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: 'b1',
+      stepId,
+      attempt,
+      outcome: succeeded,
+    },
   ];
   const finding = (n: number) =>
     ({
@@ -2265,6 +2367,7 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
   // With the Taster's findings, which a later report counts (ADR 0221).
   const recorded = (attempt: number): Event => ({
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId: 'implement',
     attempt,
@@ -2291,7 +2394,14 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
       recorded(1),
       { ...scheduled('gauge', 2), route: findings },
       started('gauge', 2),
-      { type: 'step.finished', batchId: 'b1', stepId: 'gauge', attempt: 2, outcome: succeeded },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'gauge',
+        attempt: 2,
+        outcome: succeeded,
+      },
       scheduled('implement', 2),
       started('implement', 2),
     ];
@@ -2320,7 +2430,14 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
     recorded(1),
     { ...scheduled('gauge', 2), route: findings },
     started('gauge', 2),
-    { type: 'step.finished', batchId: 'b1', stepId: 'gauge', attempt: 2, outcome: succeeded },
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: 'b1',
+      stepId: 'gauge',
+      attempt: 2,
+      outcome: succeeded,
+    },
     scheduled('implement', 2),
     started('implement', 2),
   ];
@@ -2346,7 +2463,14 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
       recorded(attempt - 1),
       { ...scheduled('gauge', attempt), route: findings },
       started('gauge', attempt),
-      { type: 'step.finished', batchId: 'b1', stepId: 'gauge', attempt, outcome: succeeded },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'gauge',
+        attempt,
+        outcome: succeeded,
+      },
       scheduled('implement', attempt),
       started('implement', attempt),
     ];
@@ -2391,7 +2515,14 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
       recorded(1),
       { ...scheduled('gauge', 2), route: findings },
       started('gauge', 2),
-      { type: 'step.finished', batchId: 'b1', stepId: 'gauge', attempt: 2, outcome: succeeded },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'gauge',
+        attempt: 2,
+        outcome: succeeded,
+      },
       scheduled('implement', 2),
       started('implement', 2),
     ] satisfies Event[];
@@ -2547,7 +2678,14 @@ describe('decide: a when that is false skips its step (ADR 0064)', () => {
     assert.deepStrictEqual(decided(atPlan, { ...finish, ending: succeeded }), {
       kind: 'accepted',
       events: [
-        { type: 'step.finished', batchId: 'b1', stepId: 'plan', attempt: 1, outcome: succeeded },
+        {
+          type: 'step.finished',
+          batchId: 'b1',
+          stepId: 'plan',
+          attempt: 1,
+          at: atNow,
+          outcome: succeeded,
+        },
         skipped('tidy'),
         { type: 'batch.on_tap', batchId: 'b1', pullRequests: [] },
       ],
@@ -2636,6 +2774,7 @@ describe('decide: on tap with the pull request of the openPullRequest step (ADR 
     batchId: 'b1',
     stepId: open,
     attempt: 1,
+    at: atNow,
     outcome: { kind: 'succeeded', output: { pullRequest: opened } },
   };
 
@@ -2670,6 +2809,7 @@ describe('decide: on tap with the pull request of the openPullRequest step (ADR 
           batchId: 'b1',
           stepId: 'plan',
           attempt: 1,
+          at: atNow,
           outcome: { kind: 'succeeded', output: null },
         },
         { type: 'step.skipped', batchId: 'b1', stepId: open, when },
@@ -2740,6 +2880,7 @@ describe('decide: an interactive step waits for a session (ADR 0222)', () => {
         batchId: 'b1',
         stepId: 'lauter',
         attempt: 1,
+        at: atNow,
         outcome: { kind: 'failed', retryable: true, reason: 'no out doc' },
       },
       waiting,
@@ -2948,6 +3089,7 @@ describe('decide: a failing check on the open pull request sends the batch back 
       events: [
         {
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           reason: stuckOnChecks,
           options: [...withoutAnswer],
@@ -2979,6 +3121,7 @@ describe('decide: a failing check on the open pull request sends the batch back 
     ...secondFailed,
     {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: stuckOnChecks,
       options: [...withoutAnswer],
@@ -3019,7 +3162,7 @@ describe('decide: a failing check on the open pull request sends the batch back 
     const cancel = { kind: 'cancel', batchId: 'b1', ...by } as const;
     assert.deepStrictEqual(decide(fold(stuckEvents), cancel, ale(1)), {
       kind: 'accepted',
-      events: [{ type: 'batch.cancelled', batchId: 'b1', ...by }],
+      events: [{ type: 'batch.cancelled', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', ...by }],
     });
   });
 
@@ -3058,6 +3201,7 @@ describe('decide: a failing check on the open pull request sends the batch back 
       events: [
         {
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           reason: {
             kind: 'pull_request_failed',
@@ -3173,6 +3317,7 @@ describe('decide: a failing check on the merged tree sends the batch back (ADR 0
       events: [
         {
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           reason: stuckOnMerged,
           options: [...withoutAnswer],
@@ -3186,6 +3331,7 @@ describe('decide: a failing check on the merged tree sends the batch back (ADR 0
     ...secondFailed,
     {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: stuckOnMerged,
       options: [...withoutAnswer],
@@ -3228,7 +3374,7 @@ describe('decide: a failing check on the merged tree sends the batch back (ADR 0
     const cancel = { kind: 'cancel', batchId: 'b1', ...by } as const;
     assert.deepStrictEqual(decide(fold(stuckEvents), cancel, ale(1)), {
       kind: 'accepted',
-      events: [{ type: 'batch.cancelled', batchId: 'b1', ...by }],
+      events: [{ type: 'batch.cancelled', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', ...by }],
     });
   });
 });
@@ -3310,6 +3456,7 @@ describe('decide: a conflict with the moved base sends the batch back (ADR 0244)
   it('makes the batch Stuck naming the files once its rounds are used, and retry sends it back with the cause', () => {
     const stuckEvent: Event = {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: stuck,
       options: [...withoutAnswer],
@@ -3374,6 +3521,7 @@ describe('decide: a plan step planned again from review counts each round (ADR 0
     started('plan', attempt),
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       stepId: 'plan',
       attempt,
@@ -3427,6 +3575,7 @@ describe('decide: approve signs off a plan (ADR 0281, #588)', () => {
     createHash('sha256').update(JSON.stringify(output)).digest('hex').slice(0, 16);
   const planned = (attempt: number, output: unknown): Event => ({
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId: 'plan',
     attempt,
@@ -3600,7 +3749,7 @@ describe('decide: approve signs off a plan (ADR 0281, #588)', () => {
 
   it('cancels a batch that waits for a review of its plan: regression test (#588)', () => {
     accepts(waiting(), { kind: 'cancel', batchId: 'b1', ...by }, [
-      { type: 'batch.cancelled', batchId: 'b1', ...by },
+      { type: 'batch.cancelled', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', ...by },
     ]);
   });
 
@@ -3652,7 +3801,14 @@ describe('decide: lauter corrects a plan in a session at gate 1 (ADR 0286, #589)
   /** Batch b1 of `mash`, its plan #1 waiting Stuck for its review. */
   const waiting = (): Event[] => [
     ...brewing('plan', 1, 'mash'),
-    { type: 'step.finished', batchId: 'b1', stepId: 'plan', attempt: 1, outcome: done(plan) },
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: 'b1',
+      stepId: 'plan',
+      attempt: 1,
+      outcome: done(plan),
+    },
     review('plan', 1),
   ];
   const lauter = { kind: 'lauter', batchId: 'b1', ...by } as const;
@@ -3680,7 +3836,14 @@ describe('decide: lauter corrects a plan in a session at gate 1 (ADR 0286, #589)
       { type: 'batch.resumed', batchId: 'b1', ...by, action: 'lauter' } as const,
       next('fix', 1),
       started('fix', 1),
-      { type: 'step.finished', batchId: 'b1', stepId: 'fix', attempt: 1, outcome: done(plan) },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'fix',
+        attempt: 1,
+        outcome: done(plan),
+      },
       review('fix', 1),
     ] satisfies Event[];
     assert.deepStrictEqual(decide(fold(again), lauter, mash), {
@@ -3740,7 +3903,14 @@ describe('decide: lauter corrects a plan in a session at gate 1 (ADR 0286, #589)
       { type: 'batch.resumed', batchId: 'b1', ...by, action: 'lauter' } as const,
       next('fix', 1),
       started('fix', 1),
-      { type: 'step.finished', batchId: 'b1', stepId: 'fix', attempt: 1, outcome: done(plan) },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'fix',
+        attempt: 1,
+        outcome: done(plan),
+      },
       review('fix', 1),
     ] satisfies Event[];
     assert.deepStrictEqual(decide(fold(corrected), { kind: 'retry', batchId: 'b1', ...by }, mash), {
@@ -3779,7 +3949,14 @@ describe('decide: lauter corrects a plan in a session at gate 1 (ADR 0286, #589)
       chosen('mash'),
       next('fix', 1),
       started('fix', 1),
-      { type: 'step.finished', batchId: 'b1', stepId: 'fix', attempt: 1, outcome: done(plan) },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'fix',
+        attempt: 1,
+        outcome: done(plan),
+      },
       review('fix', 1),
     ] satisfies Event[];
     assert.deepStrictEqual(
@@ -3794,7 +3971,14 @@ describe('decide: lauter corrects a plan in a session at gate 1 (ADR 0286, #589)
       { type: 'batch.resumed', batchId: 'b1', ...by, action: 'lauter' } as const,
       next('fix', 1),
       started('fix', 1),
-      { type: 'step.finished', batchId: 'b1', stepId: 'fix', attempt: 1, outcome: done(plan) },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'fix',
+        attempt: 1,
+        outcome: done(plan),
+      },
       review('fix', 1),
       { type: 'batch.resumed', batchId: 'b1', ...by, action: 'retry' } as const,
       next('plan', 2),
@@ -3832,6 +4016,7 @@ describe('rack (ADR 0383)', () => {
     batchId: 'b1',
     stepId: 'approval',
     attempt: 1,
+    at: atNow,
     outcome: { kind: 'succeeded', output: {} },
   };
   const review: StuckReason = { kind: 'plan_review', stepId: 'approval', attempt: 1 };

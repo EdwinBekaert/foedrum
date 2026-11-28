@@ -137,6 +137,7 @@ const event = (fields: Record<string, unknown>) => ({ event: fields as unknown a
 const tasted = (stepId: string, output: Record<string, unknown>) => [
   event({
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '1-1',
     stepId,
     attempt: 1,
@@ -144,6 +145,7 @@ const tasted = (stepId: string, output: Record<string, unknown>) => [
   }),
   event({
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '1-1',
     stepId,
     attempt: 1,
@@ -484,6 +486,7 @@ describe('tasting-compare --real', () => {
     it('an attempt that failed by itself stops nothing, though its transcript says nothing', () => {
       const failed = event({
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '1-1',
         stepId: 'security',
         attempt: 1,
@@ -625,6 +628,7 @@ describe('tasting-compare --real', () => {
     it('an earlier failure of the attempt stays its reason', () => {
       const failed = event({
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '1-1',
         stepId: 'security',
         attempt: 1,
@@ -672,6 +676,7 @@ describe('tasting-compare --real', () => {
       const started = (stepId: string, attempt: number, id: string, worktree: string) =>
         event({
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '1-1',
           stepId,
           attempt,
@@ -680,6 +685,7 @@ describe('tasting-compare --real', () => {
       const ended = (stepId: string, attempt: number) =>
         event({
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '1-1',
           stepId,
           attempt,
@@ -719,6 +725,7 @@ describe('tasting-compare --real', () => {
     it('reads how the batch ended, and only the Tasters', () => {
       const implement = event({
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '1-1',
         stepId: 'implement',
         attempt: 1,

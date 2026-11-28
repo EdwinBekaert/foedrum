@@ -33,6 +33,7 @@ const events: Event[] = [
   { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
@@ -40,6 +41,7 @@ const events: Event[] = [
   },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
@@ -48,6 +50,7 @@ const events: Event[] = [
   { type: 'step.scheduled', ...ref, deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     ...ref,
     worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/1', commit: tip },
   },
@@ -975,6 +978,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
     );
     const finished: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       staleMap,
@@ -1092,6 +1096,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
     const staleMap = { repo: 'acme/api', kept: 'repo' as const, paths: named, more: 0 };
     const finished: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'failed', retryable: false, reason: 'red' },
       staleMap,
@@ -1105,16 +1110,27 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
       { type: 'step.scheduled', ...ref, attempt: 2, deadlineAt, retry: true },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/2', commit: tip },
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         outcome: { kind: 'succeeded', output: null },
-        readings: [{ result: 'exited', check: 'test', command: 'npm test', exitCode: 0, tail: '' }],
+        readings: [
+          {
+            result: 'exited',
+            durationMs: 0,
+            check: 'test',
+            command: 'npm test',
+            exitCode: 0,
+            tail: '',
+          },
+        ],
       },
     ];
     const fresh = fold([...events, finished, ...again]).batches.get('12-1') ?? assert.fail();
@@ -1147,6 +1163,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
   it('keeps the stale line past a later attempt that ran no tests: regression test', () => {
     const finished: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'failed', retryable: false, reason: 'red' },
       staleMap: { repo: 'acme/api', kept: 'repo', paths: named, more: 0 },
@@ -1155,18 +1172,21 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
       { type: 'step.scheduled', ...ref, attempt: 2, deadlineAt, retry: true },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/2', commit: tip },
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         outcome: { kind: 'succeeded', output: null },
         readings: [
           {
             result: 'exited',
+            durationMs: 0,
             check: 'typecheck',
             command: 'npm run typecheck',
             exitCode: 0,
@@ -1215,6 +1235,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
   it('keeps the stale line past a later run whose tests failed, which judged no map', () => {
     const finished: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       staleMap: { repo: 'acme/api', kept: 'repo', paths: named, more: 0 },
@@ -1223,16 +1244,27 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
       { type: 'step.scheduled', ...ref, attempt: 2, deadlineAt, retry: true },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/2', commit: tip },
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         outcome: { kind: 'failed', retryable: false, reason: 'tests failed' },
-        readings: [{ result: 'exited', check: 'test', command: 'npm test', exitCode: 1, tail: '' }],
+        readings: [
+          {
+            result: 'exited',
+            durationMs: 0,
+            check: 'test',
+            command: 'npm test',
+            exitCode: 1,
+            tail: '',
+          },
+        ],
       },
     ];
     const batch = fold([...events, finished, ...failing]).batches.get('12-1') ?? assert.fail();
@@ -1243,6 +1275,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
   it("keeps one repository's stale line when a run in another repository finds its own map fresh", () => {
     const finished: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'failed', retryable: false, reason: 'red' },
       staleMap: { repo: 'acme/api', kept: 'repo', paths: named, more: 0 },
@@ -1252,16 +1285,27 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
       { type: 'step.scheduled', ...ref, attempt: 2, deadlineAt, retry: true },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         worktree: { repo: 'acme/web', path: web, branch: 'foedrum/12-1/green/2', commit: tip },
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         outcome: { kind: 'succeeded', output: null },
-        readings: [{ result: 'exited', check: 'test', command: 'npm test', exitCode: 0, tail: '' }],
+        readings: [
+          {
+            result: 'exited',
+            durationMs: 0,
+            check: 'test',
+            command: 'npm test',
+            exitCode: 0,
+            tail: '',
+          },
+        ],
       },
     ];
     const batch = fold([...events, finished, ...elsewhere]).batches.get('12-1') ?? assert.fail();

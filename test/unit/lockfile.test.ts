@@ -111,6 +111,7 @@ describe('refreshLockfiles', () => {
       readings: [
         {
           result: 'exited',
+          durationMs: 0,
           lockfile: 'web/package-lock.json',
           command: NPM_REFRESH,
           exitCode: 0,
@@ -202,6 +203,7 @@ describe('refreshLockfiles', () => {
       readings: [
         {
           result: 'exited',
+          durationMs: 0,
           lockfile: 'package-lock.json',
           command: NPM_REFRESH,
           unsandboxed: true,
@@ -263,6 +265,7 @@ describe('settleReadings: a lockfile refresh (ADR 0412)', () => {
       settleReadings([
         {
           result: 'exited',
+          durationMs: 0,
           lockfile: 'web/package-lock.json',
           command: NPM_REFRESH,
           exitCode: 1,
@@ -282,6 +285,7 @@ describe('settleReadings: a lockfile refresh (ADR 0412)', () => {
       settleReadings([
         {
           result: 'unstarted',
+          durationMs: 0,
           lockfile: 'package-lock.json',
           command: NPM_REFRESH,
           tail: 'no bwrap',
@@ -300,6 +304,7 @@ describe('settleReadings: a lockfile refresh (ADR 0412)', () => {
       settleReadings([
         {
           result: 'killed',
+          durationMs: 0,
           lockfile: 'package-lock.json',
           command: NPM_REFRESH,
           killed: 'stopped',

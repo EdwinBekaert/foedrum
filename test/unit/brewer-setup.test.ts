@@ -45,6 +45,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
   assert.ok(loaded.valid);
   const started: Event = {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     ...ref,
     session: { id: sessionId, worktree },
     worktree: {
@@ -217,6 +218,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
       ...fresh,
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
         claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
@@ -224,6 +226,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
       { type: 'step.scheduled', ...second, deadlineAt, retry: true },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...second,
         session: { id: sessionId, resumes: sessionId, worktree },
       },
@@ -348,7 +351,14 @@ describe('claudeBrewerRunner: the setup before claude (ADR 0163)', () => {
     return { runner, order, setups };
   };
   const passed = [
-    { result: 'exited', setup: true, command: 'npm ci', exitCode: 0, tail: 'added 7 packages' },
+    {
+      result: 'exited',
+      durationMs: 0,
+      setup: true,
+      command: 'npm ci',
+      exitCode: 0,
+      tail: 'added 7 packages',
+    },
   ];
 
   it("runs the setup in the worktree before claude starts, through the setup's runner, and records its reading", async () => {
@@ -363,7 +373,14 @@ describe('claudeBrewerRunner: the setup before claude (ADR 0163)', () => {
     assert.equal(call?.options.jobObject, true);
     assert.equal(end.ending.kind, 'succeeded');
     assert.deepEqual(end.readings, [
-      { result: 'exited', setup: true, command: 'npm ci', exitCode: 0, tail: 'added 7 packages' },
+      {
+        result: 'exited',
+        durationMs: 0,
+        setup: true,
+        command: 'npm ci',
+        exitCode: 0,
+        tail: 'added 7 packages',
+      },
     ]);
   });
 
@@ -389,6 +406,7 @@ describe('claudeBrewerRunner: the setup before claude (ADR 0163)', () => {
     assert.deepEqual(end.readings, [
       {
         result: 'exited',
+        durationMs: 0,
         setup: true,
         command: 'npm ci',
         exitCode: 1,
@@ -439,7 +457,7 @@ describe('claudeBrewerRunner: the setup before claude (ADR 0163)', () => {
       summary: `the setup "npm ci" could not start: ${why}`,
     });
     assert.deepEqual(end.readings, [
-      { result: 'unstarted', setup: true, command: 'npm ci', tail: why },
+      { result: 'unstarted', durationMs: 0, setup: true, command: 'npm ci', tail: why },
     ]);
   });
 

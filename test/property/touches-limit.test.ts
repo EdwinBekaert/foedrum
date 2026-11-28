@@ -193,6 +193,7 @@ it('a pass never brews two sub-orders whose touches overlap, and starts every on
           if (!random.chance(0.5)) continue;
           const event = {
             type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
             batchId: `${number}-1`,
             stepId: 'plan',
             attempt: 1,

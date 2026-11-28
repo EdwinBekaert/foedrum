@@ -8,6 +8,7 @@ import { Event, type MutantRecord } from '../../src/schemas/events.ts';
 const finished = (mutants: readonly MutantRecord[]) =>
   Event.safeParse({
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'brett',
     attempt: 3,
@@ -21,6 +22,7 @@ const recordsOf = (count: number): MutantRecord[] =>
     line: index + 1,
     description: `mutant on line ${index + 1}`,
     verdict: { kind: 'survived' },
+    durationMs: 0,
     keptFrom: 1,
   }));
 

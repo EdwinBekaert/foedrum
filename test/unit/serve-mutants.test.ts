@@ -248,6 +248,7 @@ describe('runServe: a Brett step (ADR 0313)', () => {
         line: 1,
         description: 'add subtracts',
         verdict: { kind: 'killed', by: 'adds two numbers' },
+        durationMs: 0,
       },
       {
         file: 'src/add.mjs',
@@ -256,12 +257,14 @@ describe('runServe: a Brett step (ADR 0313)', () => {
         original: 'export const clamp = (n) => (n > 10 ? 10 : n);',
         replacement: 'export const clamp = (n) => (n >= 10 ? 10 : n);',
         verdict: { kind: 'survived' },
+        durationMs: 0,
       },
       {
         file: 'src/add.mjs',
         line: 1,
         description: 'add a third',
         verdict: { kind: 'invalid', reason: 'the replacement adds c' },
+        durationMs: 0,
       },
     ]);
     // The baseline and the two valid mutants each ran in a tree of their own.

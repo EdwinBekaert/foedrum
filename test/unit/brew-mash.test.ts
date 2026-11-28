@@ -502,9 +502,16 @@ describe('runBrew', () => {
             attempt: 1,
             deadlineAt: at,
           });
-          tx.append({ type: 'step.started', batchId: '12-1', stepId: 'brew', attempt: 1 });
+          tx.append({
+            type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId: '12-1',
+            stepId: 'brew',
+            attempt: 1,
+          });
           tx.append({
             type: 'batch.stuck',
+            at: '2026-10-15T12:00:00.000Z',
             batchId: '12-1',
             reason: { kind: 'waiting_for_session', stepId: 'brew' },
             options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -653,7 +660,13 @@ describe('runBrew', () => {
       it('foedrum mash --override plans an order again whose sub-order was cancelled: regression test', async () => {
         planned([30], (tx) => {
           subOrdered(tx, 30);
-          tx.append({ type: 'batch.cancelled', batchId: '30-1', by: 'ann', via: 'terminal' });
+          tx.append({
+            type: 'batch.cancelled',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId: '30-1',
+            by: 'ann',
+            via: 'terminal',
+          });
         });
         const asks = steps(12, blocked);
         assert.equal(await runBrew(mashSetup(), asks, override(12)), 4, f.lines.join('\n'));
@@ -717,9 +730,16 @@ describe('runBrew', () => {
             attempt: 1,
             deadlineAt: routeBy,
           });
-          tx.append({ type: 'step.started', batchId: '12-1', stepId: 'brew', attempt: 1 });
+          tx.append({
+            type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId: '12-1',
+            stepId: 'brew',
+            attempt: 1,
+          });
           tx.append({
             type: 'batch.stuck',
+            at: '2026-10-15T12:00:00.000Z',
             batchId: '12-1',
             reason: {
               kind: 'order_changed',
@@ -762,9 +782,16 @@ describe('runBrew', () => {
             attempt: 1,
             deadlineAt: routeBy,
           });
-          tx.append({ type: 'step.started', batchId: '12-1', stepId: 'brew', attempt: 1 });
+          tx.append({
+            type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId: '12-1',
+            stepId: 'brew',
+            attempt: 1,
+          });
           tx.append({
             type: 'batch.stuck',
+            at: '2026-10-15T12:00:00.000Z',
             batchId: '12-1',
             reason: { kind: 'waiting_for_session', stepId: 'brew' },
             options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],

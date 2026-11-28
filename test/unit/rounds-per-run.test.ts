@@ -144,7 +144,10 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
     const attempt = latest(stepId);
     assert.equal(attempt?.phase, 'scheduled', `${stepId} is scheduled`);
     const ref = { batchId, stepId, attempt: attempt.attempt };
-    accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     accept({ kind: 'finish', ...ref, ending });
   };
   const routed = (recipe: string): void => {
@@ -383,7 +386,10 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
       const attempt = latest('open');
       assert.equal(attempt?.phase, 'scheduled', 'open is scheduled');
       const ref = { batchId, stepId: 'open', attempt: attempt.attempt };
-      accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+      accept({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      });
       const pushed: PushResult = { branch: 'foedrum/web-7/acme.web', commit: head, from: 'start' };
       if (round !== undefined) ledger(pushKey(batchId, round), pushed);
       if (round === 1) ledger(pullRequestKey(batchId), url);

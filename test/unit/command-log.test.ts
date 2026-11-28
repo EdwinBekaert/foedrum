@@ -19,9 +19,16 @@ const stuck: Event[] = [
   { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: iso(60) },
   { type: 'batch.recipe_chosen', batchId: 'b1', recipe: 'pint', reason: 'label', source: 'label' },
   { type: 'step.scheduled', batchId: 'b1', stepId: 'plan', attempt: 1, deadlineAt: iso(60) },
-  { type: 'step.started', batchId: 'b1', stepId: 'plan', attempt: 1 },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: 'b1',
+    stepId: 'plan',
+    attempt: 1,
+  },
   {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     reason: { kind: 'waiting_for_session', stepId: 'plan' },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -101,7 +108,13 @@ describe('createCommandLog', () => {
         if (!raced) {
           raced = true;
           store.withTransaction((tx) =>
-            tx.append({ type: 'batch.cancelled', batchId: 'b1', by: 'bob', via: 'comment' }),
+            tx.append({
+              type: 'batch.cancelled',
+              at: '2026-10-15T12:00:00.000Z',
+              batchId: 'b1',
+              by: 'bob',
+              via: 'comment',
+            }),
           );
         }
         return store.withTransaction(fn);

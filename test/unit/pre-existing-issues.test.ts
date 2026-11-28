@@ -206,7 +206,10 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     const attempt = Math.max(...(attempts?.keys() ?? []));
     assert.equal(attempts?.get(attempt)?.phase, 'scheduled', `${stepId} is scheduled`);
     const ref = { batchId, stepId, attempt };
-    accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     accept({ kind: 'finish', ...ref, ending });
   };
   /**

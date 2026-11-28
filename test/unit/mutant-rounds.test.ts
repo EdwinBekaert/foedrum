@@ -26,6 +26,7 @@ const killed: MutantRecord = {
   line: 1,
   description: 'add subtracts',
   verdict: { kind: 'killed', by: 'adds two numbers' },
+  durationMs: 0,
 };
 
 /** An attempt that ran (test/helpers/brett-round-events.ts); a Brett attempt judged `killed`. */

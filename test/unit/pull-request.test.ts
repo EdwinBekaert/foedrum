@@ -49,9 +49,10 @@ const ran = (stepId: string, attempt: number, output?: Output): Event[] => [
     attempt,
     deadlineAt: '2026-10-15T13:00:00.000Z',
   },
-  { type: 'step.started', batchId: '12-1', stepId, attempt },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId: '12-1', stepId, attempt },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId,
     attempt,
@@ -201,12 +202,14 @@ describe("stepReports and the body: Brett's survivors (ADR 0319)", () => {
     original: 'return n > 10 ? 10 : n;',
     replacement: 'return n >= 10 ? 10 : n;',
     verdict: { kind: 'survived' },
+    durationMs: 0,
   };
   const killed: MutantRecord = {
     file: 'src/clamp.ts',
     line: 2,
     description: 'clamp at zero',
     verdict: { kind: 'killed', by: 'clamps big numbers' },
+    durationMs: 0,
   };
   const proposed = { ...outDoc('Two mutants'), mutants: [] };
   const mutated = fold([
@@ -215,6 +218,7 @@ describe("stepReports and the body: Brett's survivors (ADR 0319)", () => {
     ...ran('mutants', 1).slice(0, 2),
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'mutants',
       attempt: 1,
@@ -270,6 +274,7 @@ describe("stepReports and the body: Brett's survivors (ADR 0319)", () => {
       line: 4,
       description: 'clamp at one',
       verdict: { kind: 'killed', by: 'clamps small numbers' },
+      durationMs: 0,
     };
     const reports = [
       {
@@ -496,6 +501,7 @@ describe('brewLog (ADR 0167)', () => {
   const question = { q: 'Which?', options: ['a', 'b'], recommended: 'a', whyBlocking: 'x' };
   const asked: Event = {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'plan',
     attempt: 1,
@@ -508,6 +514,7 @@ describe('brewLog (ADR 0167)', () => {
     ...ran('red', 1).slice(0, 2),
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'red',
       attempt: 1,
@@ -554,6 +561,7 @@ describe('brewLog (ADR 0167)', () => {
   it('gives an attempt that was cancelled, and one the batch abandoned when it got Stuck (review of #450)', () => {
     const cancelled: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'implement',
       attempt: 1,
@@ -561,6 +569,7 @@ describe('brewLog (ADR 0167)', () => {
     };
     const stuck: Event = {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       reason: { kind: 'needs_input', stepId: 'implement', questions: [question] },
       options: ['answer', 'cancel'],
@@ -1931,6 +1940,7 @@ describe('the pull request body of a parallel group that ran in part (ADR 0357)'
   const tasted = (summary: string) => ({ ...outDoc(summary), verdict: 'approve', findings: [] });
   const blocked: Event = {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'security',
     attempt: 1,

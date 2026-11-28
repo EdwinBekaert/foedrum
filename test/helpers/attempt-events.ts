@@ -32,7 +32,12 @@ export const attemptEvents = (
   if (!finished) return [scheduled];
   return [
     scheduled,
-    { type: 'step.started', ...ref, worktree },
-    { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref, worktree },
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      ...ref,
+      outcome: { kind: 'succeeded', output: null },
+    },
   ];
 };

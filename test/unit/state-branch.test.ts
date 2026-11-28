@@ -42,12 +42,14 @@ const started = (batchId: string, stepId = 'plan', attempt = 1): Event => ({
   batchId,
   stepId,
   attempt,
+  at: '2026-10-15T12:00:00.000Z',
 });
 const finished = (batchId: string, stepId = 'plan', attempt = 1): Event => ({
   type: 'step.finished',
   batchId,
   stepId,
   attempt,
+  at: '2026-10-15T12:05:00.000Z',
   outcome: { kind: 'succeeded', output: null },
 });
 const released: Event = {
@@ -113,6 +115,7 @@ describe('logPathOf', () => {
     'batch.stuck': [
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: { kind: 'waiting_for_session', stepId: 'plan' },
         options: ['cancel'],
@@ -281,7 +284,13 @@ describe('logPathOf', () => {
       'batches/b1/events.jsonl',
     ],
     'batch.cancelled': [
-      { type: 'batch.cancelled', batchId: 'b1', by: 'octocat', via: 'plugin' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        by: 'octocat',
+        via: 'plugin',
+      },
       'batches/b1/events.jsonl',
     ],
     'order.approved': [
@@ -785,6 +794,7 @@ describe('isStepBoundary', () => {
   it('is a boundary when the lane kind changes', () => {
     const stuck: Event = {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: { kind: 'waiting_for_session', stepId: 'plan' },
       options: ['cancel'],
@@ -792,7 +802,13 @@ describe('isStepBoundary', () => {
     };
     assert.equal(boundary(stuck), true);
     assert.equal(
-      boundary({ type: 'batch.cancelled', batchId: 'b1', by: 'octocat', via: 'plugin' }),
+      boundary({
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        by: 'octocat',
+        via: 'plugin',
+      }),
       true,
     );
     // The first schedule moves an ordered batch to brewing.

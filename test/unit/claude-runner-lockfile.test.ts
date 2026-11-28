@@ -192,6 +192,7 @@ const setup = (
 
 const reading = {
   result: 'exited',
+  durationMs: 0,
   lockfile: 'web/package-lock.json',
   command: NPM_REFRESH,
   exitCode: 0,

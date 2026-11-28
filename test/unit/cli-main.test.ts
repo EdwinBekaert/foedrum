@@ -142,6 +142,7 @@ describe('foedrum status and replay on store files', () => {
   });
 
   it('changes a store with a command that changes state, recorded as the user from the terminal', async () => {
+    const before = Date.now();
     mkdirSync(join(brewery.path, '.foedrum'));
     const writer = openSqliteEventStore(store);
     writer.withTransaction((tx) =>
@@ -158,16 +159,22 @@ describe('foedrum status and replay on store files', () => {
     assert.equal(exitCode, 0);
     assert.equal(stdout, `#12 cancelled: by ${userInfo().username} via terminal\n`);
     const reader = openSqliteEventStore(store, { readOnly: true });
-    assert.deepEqual(reader.eventsAfter(1)[0]?.event, {
+    const recorded = reader.eventsAfter(1)[0]?.event;
+    assert.equal(recorded?.type, 'batch.cancelled');
+    const { at, ...cancelled } = recorded?.type === 'batch.cancelled' ? recorded : { at: '' };
+    assert.deepEqual(cancelled, {
       type: 'batch.cancelled',
       batchId: '12-1',
       by: userInfo().username,
       via: 'terminal',
     });
+    // Stamped by the command's own clock, the wall clock: only a lower bound reads it (ADR 0075).
+    assert.ok(Date.parse(at) >= before, at);
     reader.close();
   });
 
   it('records a command that changes state as the user the caller gives, not the account', async () => {
+    const before = Date.now();
     mkdirSync(join(brewery.path, '.foedrum'));
     const writer = openSqliteEventStore(store);
     writer.withTransaction((tx) =>
@@ -189,12 +196,17 @@ describe('foedrum status and replay on store files', () => {
     assert.equal(exitCode, 0);
     assert.equal(stdout, `#12 cancelled: by ${user} via terminal\n`);
     const reader = openSqliteEventStore(store, { readOnly: true });
-    assert.deepEqual(reader.eventsAfter(1)[0]?.event, {
+    const recorded = reader.eventsAfter(1)[0]?.event;
+    assert.equal(recorded?.type, 'batch.cancelled');
+    const { at, ...cancelled } = recorded?.type === 'batch.cancelled' ? recorded : { at: '' };
+    assert.deepEqual(cancelled, {
       type: 'batch.cancelled',
       batchId: '12-1',
       by: user,
       via: 'terminal',
     });
+    // Stamped by the command's own clock, the wall clock: only a lower bound reads it (ADR 0075).
+    assert.ok(Date.parse(at) >= before, at);
     reader.close();
   });
 
@@ -331,6 +343,7 @@ describe("foedrum with the Brewery's recipe files (ADR 0053)", () => {
       });
       tx.append({
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         reason: {
           kind: 'attempts_exhausted',
@@ -434,7 +447,13 @@ describe('foedrum order through cliFromCheckout (ADR 0105)', () => {
         order: { issue: 7, repo: 'acme/web' },
         routeBy: '2026-10-15T13:00:00.000Z',
       });
-      tx.append({ type: 'batch.cancelled', batchId, by: 'ann', via: 'comment' });
+      tx.append({
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId,
+        by: 'ann',
+        via: 'comment',
+      });
       for (const effect of ['release.label', 'release.comment', 'release.ref']) {
         tx.append({
           type: 'effect.applied',

@@ -56,6 +56,8 @@ describe('attemptStart (ADR 0358)', () => {
   const done = (stepId: string, attempt: number, more: Partial<Attempt> = {}): Attempt =>
     ({
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt,
       deadlineAt: '2026-11-08T12:00:00.000Z',
       worktree: worktree(stepId, attempt),
@@ -147,6 +149,8 @@ describe('attemptStart of a resumed success (ADR 0358, ADR 0117)', () => {
     const session = { id: 's1', worktree: 'work/gauge/1' };
     const first = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: '2026-11-08T12:00:00.000Z',
       session,
@@ -160,6 +164,8 @@ describe('attemptStart of a resumed success (ADR 0358, ADR 0117)', () => {
     } as const;
     const resumed = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 2,
       deadlineAt: '2026-11-08T12:00:00.000Z',
       session: { id: 's1', resumes: 's1', worktree: 'work/gauge/1' },

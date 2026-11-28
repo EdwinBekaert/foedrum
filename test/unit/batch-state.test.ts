@@ -56,9 +56,16 @@ const stateBlockOf = (
     ).split('\n\n')[1] ?? ''
   ).split('\n');
 const scheduled = (attempt: number): Attempt => ({ phase: 'scheduled', attempt, deadlineAt: at });
-const started = (attempt: number): Attempt => ({ phase: 'started', attempt, deadlineAt: at });
+const started = (attempt: number): Attempt => ({
+  phase: 'started',
+  startedAt: '2026-10-15T12:00:00.000Z',
+  attempt,
+  deadlineAt: at,
+});
 const failedAttempt = (attempt: number): Attempt => ({
   phase: 'finished',
+  finishedAt: '2026-10-15T12:00:00.000Z',
+  startedAt: '2026-10-15T12:00:00.000Z',
   attempt,
   deadlineAt: at,
   outcome: { kind: 'failed', retryable: true, reason: 'tests fail' },
@@ -100,6 +107,8 @@ describe('the state a person reads a batch as (ADR 0385)', () => {
                 1,
                 {
                   phase: 'finished',
+                  finishedAt: '2026-10-15T12:00:00.000Z',
+                  startedAt: '2026-10-15T12:00:00.000Z',
                   attempt: 1,
                   deadlineAt: at,
                   outcome: { kind: 'succeeded', output: { gate: 'human' } },

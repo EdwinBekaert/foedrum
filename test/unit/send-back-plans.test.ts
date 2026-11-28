@@ -51,6 +51,7 @@ const started = (stepId: string, commit: string): Event[] => [
   { type: 'step.scheduled', ...at(stepId), deadlineAt: deadlineAt(stepId) },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     ...at(stepId),
     session: { id: sessions[stepId] ?? '', worktree: worktree(stepId, commit).path },
     worktree: worktree(stepId, commit),
@@ -68,6 +69,7 @@ const ordered: Event[] = [
   ...started('map', gaugeStart),
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     ...at('map'),
     outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Mapped', assumptions: [] } },
   },
@@ -76,6 +78,7 @@ const gauged: Event[] = [
   ...started('gauge', gaugeStart),
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     ...at('gauge'),
     outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Red', tests: ['adds'] } },
   },

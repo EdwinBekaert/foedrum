@@ -331,6 +331,7 @@ describe('ladderLifeEnd', () => {
   });
   const stuck = (batchId: string): object => ({
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId,
     reason: {
       kind: 'attempts_exhausted',
@@ -343,6 +344,7 @@ describe('ladderLifeEnd', () => {
   /** The planned batch Stuck with its plan ready for review (ADR 0275). */
   const reviewing = {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: PLANNED,
     reason: { kind: 'plan_review', stepId: 'plan', attempt: 1 },
     options: ['approve'],
@@ -365,7 +367,13 @@ describe('ladderLifeEnd', () => {
       order: { issue: 2 },
       routeBy: '2026-10-17T13:00:00.000Z',
     };
-    const cancelled = { type: 'batch.cancelled', batchId: '2-1', by: 'ann', via: 'terminal' };
+    const cancelled = {
+      type: 'batch.cancelled',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '2-1',
+      by: 'ann',
+      via: 'terminal',
+    };
     assert.deepStrictEqual(
       ladderLifeEnd(
         'lib',
@@ -414,7 +422,13 @@ describe('ladderLifeEnd', () => {
   it('fails a life at once when a sub-order is Stuck or cancelled', () => {
     const planned = [ordered(PLANNED), onTap(PLANNED), ordered('2-1', PLANNED)];
     assert.equal(of('lib', ...planned, stuck('2-1')), 'failed');
-    const cancelled = { type: 'batch.cancelled', batchId: '2-1', by: 'ann', via: 'cli' };
+    const cancelled = {
+      type: 'batch.cancelled',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '2-1',
+      by: 'ann',
+      via: 'cli',
+    };
     assert.equal(of('web', ...planned, cancelled), 'failed');
   });
 

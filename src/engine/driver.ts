@@ -680,10 +680,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    */
   const startAttempt = async (ref: AttemptRef, key: string): Promise<boolean> => {
     // An interactive step's session opens now: a person's wait, which the status shows (ADR 0222).
-    const since = interactiveOf(log.state(), recipes, ref)
-      ? { interactiveSince: clock().toISOString() }
-      : {};
-    const started = { type: 'step.started', ...ref, ...since } as const;
+    const at = clock().toISOString();
+    const since = interactiveOf(log.state(), recipes, ref) ? { interactiveSince: at } : {};
+    const started = { type: 'step.started', ...ref, at, ...since } as const;
     if (worktrees.length === 0) {
       return recordStart(started, (tx) => leaseAttempt(tx, key));
     }
@@ -998,7 +997,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    * actions to run it, the attempt is blocked on its environment at once.
    */
   const startAction = (ref: AttemptRef, action: RecipeAction): boolean => {
-    if (!recordStart({ type: 'step.started', ...ref })) return false;
+    if (!recordStart({ type: 'step.started', ...ref, at: clock().toISOString() })) return false;
     // A gate does nothing but let the batch wait for a person's approve (ADR 0383).
     if (action === 'gate') {
       issue({ kind: 'finish', ...ref, ending: { kind: 'succeeded', output: { ...GATE_OUTPUT } } });

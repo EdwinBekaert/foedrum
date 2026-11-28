@@ -4,8 +4,10 @@ import { formatReplay } from '../../src/cli/replay.ts';
 import { fold } from '../../src/engine/fold.ts';
 import {
   Event,
+  GravityReading,
   MAX_HEAD_CHECK_URL_LENGTH,
   MAX_HEAD_CHECKS,
+  MutantRecord,
   PullRequestUrl,
   pullRequestOf,
   ScheduleRoute,
@@ -61,12 +63,20 @@ const valid: Record<Event['type'], Event> = {
     stepId: 'gauge',
     when: 'recipe.testFirst',
   },
-  'step.started': { type: 'step.started', batchId: 'b1', stepId: 'brew', attempt: 1, session },
+  'step.started': {
+    type: 'step.started',
+    batchId: 'b1',
+    stepId: 'brew',
+    attempt: 1,
+    at: '2026-11-19T09:00:30.000Z',
+    session,
+  },
   'step.finished': {
     type: 'step.finished',
     batchId: 'b1',
     stepId: 'brew',
     attempt: 1,
+    at: '2026-11-19T09:05:00.000Z',
     outcome: { kind: 'succeeded', output: null },
     usage: { inputTokens: 1200, outputTokens: 300, cacheReadTokens: 9000, cacheWriteTokens: 400 },
   },
@@ -84,6 +94,7 @@ const valid: Record<Event['type'], Event> = {
     reason: { kind: 'needs_input', stepId: 'brew', questions: [question] },
     options: ['answer', 'skip', 'cancel'],
     remindAt: '2026-10-17T10:00:00Z',
+    at: '2026-10-16T10:00:00.000Z',
   },
   'batch.resumed': {
     type: 'batch.resumed',
@@ -156,7 +167,13 @@ const valid: Record<Event['type'], Event> = {
     via: 'plugin',
     at: '2026-10-15T12:00:00.000Z',
   },
-  'batch.cancelled': { type: 'batch.cancelled', batchId: 'b1', by: 'octocat', via: 'comment' },
+  'batch.cancelled': {
+    type: 'batch.cancelled',
+    batchId: 'b1',
+    by: 'octocat',
+    via: 'comment',
+    at: '2026-10-16T10:00:00.000Z',
+  },
   'order.approved': {
     type: 'order.approved',
     batchId: 'b1',
@@ -342,12 +359,19 @@ describe('Event', () => {
       order: { issue: 100 },
       routeBy: '2026-12-31T00:00:00.000Z',
     });
-    accepts(Event, { type: 'step.started', batchId: 'b1', stepId: 'gauge', attempt: 1 });
+    accepts(Event, {
+      type: 'step.started',
+      batchId: 'b1',
+      stepId: 'gauge',
+      attempt: 1,
+      at: '2026-11-19T09:00:30.000Z',
+    });
     accepts(Event, {
       type: 'step.finished',
       batchId: 'b1',
       stepId: 'brew',
       attempt: 2,
+      at: '2026-11-19T09:05:00.000Z',
       outcome: { kind: 'cancelled' },
     });
   });
@@ -372,29 +396,74 @@ describe('Event', () => {
       outcome: { kind: 'failed', retryable: false, reason: 'the check "test" failed' },
       readings: [
         { result: 'skipped', check: 'typecheck' },
-        { result: 'exited', check: 'lint', command: 'npm run lint', exitCode: 0, tail: '' },
-        { result: 'exited', check: 'test', command: 'npm test', exitCode: 1, tail },
+        {
+          result: 'exited',
+          check: 'lint',
+          command: 'npm run lint',
+          durationMs: 3_000,
+          exitCode: 0,
+          tail: '',
+        },
+        {
+          result: 'exited',
+          check: 'test',
+          command: 'npm test',
+          durationMs: 240_000,
+          exitCode: 1,
+          tail,
+        },
       ],
     });
     // A Brewery's literal command has no check name; Windows exit codes are unsigned.
     accepts(Event, {
       ...valid['step.finished'],
-      readings: [{ result: 'exited', command: 'make e2e', exitCode: 3221225477, tail: 'boom' }],
+      readings: [
+        {
+          result: 'exited',
+          command: 'make e2e',
+          durationMs: 1_500,
+          exitCode: 3221225477,
+          tail: 'boom',
+        },
+      ],
     });
     for (const killed of ['timed-out', 'stopped', 'too-much-output'] as const) {
       accepts(Event, {
         ...valid['step.finished'],
-        readings: [{ result: 'killed', check: 'test', command: 'npm test', killed, tail: '' }],
+        readings: [
+          {
+            result: 'killed',
+            check: 'test',
+            command: 'npm test',
+            durationMs: 1_800_000,
+            killed,
+            tail: '',
+          },
+        ],
       });
     }
     accepts(Event, {
       ...valid['step.finished'],
-      readings: [{ result: 'unstarted', check: 'build', command: 'cargo build', tail: 'ENOENT' }],
+      readings: [
+        {
+          result: 'unstarted',
+          check: 'build',
+          command: 'cargo build',
+          durationMs: 0,
+          tail: 'ENOENT',
+        },
+      ],
     });
   });
 
   it('accepts the reading of a check that a signal ended, and only with the signal', () => {
-    const signaled = { result: 'signaled', check: 'test', command: 'node --test', tail: 'ok 1\n' };
+    const signaled = {
+      result: 'signaled',
+      check: 'test',
+      command: 'node --test',
+      durationMs: 9_000,
+      tail: 'ok 1\n',
+    };
     accepts(Event, { ...valid['step.finished'], readings: [{ ...signaled, signal: 'SIGSEGV' }] });
     rejects(Event, { ...valid['step.finished'], readings: [signaled] });
     rejects(Event, { ...valid['step.finished'], readings: [{ ...signaled, signal: '' }] });
@@ -402,7 +471,15 @@ describe('Event', () => {
 
   it('rejects gravity readings that are empty, unbounded or not of a check', () => {
     const finished = (readings: unknown) => ({ ...valid['step.finished'], readings });
-    const exited = { result: 'exited', check: 'test', command: 'npm test', exitCode: 1, tail: '' };
+    const exited = {
+      result: 'exited',
+      check: 'test',
+      command: 'npm test',
+      durationMs: 4_000,
+      exitCode: 1,
+      tail: '',
+    };
+    accepts(Event, finished([exited]));
     rejects(Event, finished([]));
     rejects(Event, finished([{ ...exited, tail: 'x'.repeat(4001) }]));
     rejects(Event, finished([{ ...exited, check: 'e2e' }]));
@@ -410,7 +487,7 @@ describe('Event', () => {
     rejects(Event, finished([{ ...exited, exitCode: 1.5 }]));
     rejects(Event, finished([{ result: 'skipped' }]));
     rejects(Event, finished([{ result: 'passed', check: 'test' }]));
-    rejects(Event, finished([{ ...exited, result: 'killed', killed: 'crashed' }]));
+    rejects(Event, finished([{ ...exited, result: 'killed', durationMs: 0, killed: 'crashed' }]));
   });
 
   it('bounds the checks on a head and refuses a link that is not https (ADR 0213)', () => {
@@ -837,6 +914,95 @@ describe("step.finished's claude (ADR 0116)", () => {
   it('rejects an unknown field', () => rejects(Event, finished({ ...claude, sessionId: 's1' })));
 });
 
+// The engine's own work in a step has a time beside the model session's (ADR 0436, ADR 0172): the
+// step's events say when they happened, each reading and each mutant run how long it took.
+describe("step.started's and step.finished's time (ADR 0436)", () => {
+  // Review of #1257: a batch Stuck or cancelled while an attempt ran ends its wall time there.
+  for (const type of ['batch.stuck', 'batch.cancelled'] as const) {
+    it(`${type} says when it happened, and no event reads without it`, () => {
+      accepts(Event, { ...valid[type], at: '2026-11-19T09:05:00.000Z' });
+      rejects(Event, without(valid[type], 'at'));
+      rejects(Event, { ...valid[type], at: 'yesterday' });
+    });
+  }
+  for (const type of ['step.started', 'step.finished'] as const) {
+    it(`${type} says when it happened, and no event reads without it`, () => {
+      accepts(Event, { ...valid[type], at: '2026-11-19T09:05:00.000Z' });
+      rejects(Event, without(valid[type], 'at'));
+      rejects(Event, { ...valid[type], at: 'yesterday' });
+      rejects(Event, { ...valid[type], at: 1_763_543_100_000 });
+    });
+  }
+});
+
+describe("a gravity reading's duration (ADR 0436)", () => {
+  const ranBy = {
+    exited: { exitCode: 0 },
+    killed: { killed: 'timed-out' },
+    signaled: { signal: 'SIGSEGV' },
+    unstarted: {},
+  } as const;
+  const reading = (result: keyof typeof ranBy, more: object = {}) => ({
+    result,
+    check: 'test',
+    command: 'npm test',
+    tail: '',
+    ...ranBy[result],
+    ...more,
+  });
+
+  for (const result of Object.keys(ranBy) as (keyof typeof ranBy)[]) {
+    it(`the ${result} reading says how long its run took, in whole milliseconds`, () => {
+      accepts(GravityReading, reading(result, { durationMs: 4_000 }));
+      accepts(GravityReading, reading(result, { durationMs: 0 }));
+      rejects(GravityReading, reading(result));
+      rejects(GravityReading, reading(result, { durationMs: -1 }));
+      rejects(GravityReading, reading(result, { durationMs: 1.5 }));
+    });
+  }
+
+  it("a repository's setup reading says how long the setup took", () => {
+    const setup = { ...reading('exited', { durationMs: 45_000 }), setup: true, check: undefined };
+    accepts(GravityReading, setup);
+    rejects(GravityReading, without(setup, 'durationMs'));
+  });
+
+  // A check the repository has none of never ran: there is no time to record.
+  it('a skipped reading has no duration (regression test)', () => {
+    accepts(GravityReading, { result: 'skipped', check: 'typecheck' });
+    rejects(GravityReading, { result: 'skipped', check: 'typecheck', durationMs: 0 });
+  });
+
+  it('a step.finished with a reading that has no duration is refused', () => {
+    const exited = reading('exited', { durationMs: 4_000 });
+    accepts(Event, { ...valid['step.finished'], readings: [exited] });
+    rejects(Event, { ...valid['step.finished'], readings: [without(exited, 'durationMs')] });
+  });
+});
+
+describe("a mutant record's duration (ADR 0436)", () => {
+  const mutant = {
+    file: 'src/add.mjs',
+    line: 1,
+    description: 'add subtracts',
+    verdict: { kind: 'killed', by: 'adds two numbers' },
+    durationMs: 30_000,
+  };
+
+  it('says how long its run took, in whole milliseconds, and a record without it is refused', () => {
+    accepts(MutantRecord, mutant);
+    accepts(MutantRecord, { ...mutant, durationMs: 0 });
+    rejects(MutantRecord, without(mutant, 'durationMs'));
+    rejects(MutantRecord, { ...mutant, durationMs: -1 });
+    rejects(MutantRecord, { ...mutant, durationMs: 0.5 });
+  });
+
+  it('is kept by a step.finished that holds the mutants', () => {
+    accepts(Event, { ...valid['step.finished'], mutants: [mutant] });
+    rejects(Event, { ...valid['step.finished'], mutants: [without(mutant, 'durationMs')] });
+  });
+});
+
 // An event recorded before ADR 0181 holds claude's cost: it still reads, without it.
 describe("step.finished's receipt from before ADR 0181", () => {
   const tokens = { inputTokens: 2, outputTokens: 4, cacheReadTokens: 1670, cacheWriteTokens: 2452 };
@@ -883,7 +1049,13 @@ describe('WorktreeRef', () => {
     branch: 'foedrum/b1/plan/1',
     commit: 'a'.repeat(40),
   };
-  const started = { type: 'step.started', batchId: 'b1', stepId: 'plan', attempt: 1 };
+  const started = {
+    type: 'step.started',
+    batchId: 'b1',
+    stepId: 'plan',
+    attempt: 1,
+    at: '2026-11-19T09:00:30.000Z',
+  };
 
   it('is accepted in step.started', () => accepts(Event, { ...started, worktree }));
   it('rejects an unknown field', () =>

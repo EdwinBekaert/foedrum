@@ -51,7 +51,10 @@ describe('combineEffects: one source that cannot be read', () => {
     accept({ kind: 'order', batchId, order: { issue: 1 } });
     accept({ kind: 'route', batchId, recipe: 'pint', reason: 'label', source: 'label' });
     const ref = { batchId, stepId: 'plan', attempt: 1 };
-    accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     accept({ kind: 'finish', ...ref, ending: succeeded });
     assert.equal(log.state().batches.get(batchId)?.lane.kind, 'on_tap');
   });
@@ -219,7 +222,10 @@ describe('combineEffects: one source that cannot be read', () => {
       assert.equal(log.issue(command, now).kind, 'accepted', JSON.stringify(command));
     accept({ kind: 'order', batchId, order: { issue: 2 } });
     accept({ kind: 'route', batchId, recipe: 'acting', reason: 'label', source: 'label' });
-    accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     // An end that needs no pull request in the ledger: this test is about when it is recorded.
     const ending: Ending = { kind: 'failed', retryable: false, reason: 'nothing to push' };
     const actions = {

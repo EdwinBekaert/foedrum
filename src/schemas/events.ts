@@ -397,6 +397,8 @@ const ran = {
   lockfile: NonEmpty.optional(),
   command: NonEmpty,
   unsandboxed: z.literal(true).optional(),
+  // How long its run took, the engine's own work in the step (ADR 0436).
+  durationMs: Count,
 };
 
 /** What one check of a check step did (ADR 0069). */
@@ -552,6 +554,8 @@ export const MutantRecord = z.strictObject({
   // A verdict a later round kept (ADR 0441): the round, as the attempt number of the Brett step,
   // that decided it; absent on a verdict the attempt's own round decided.
   keptFrom: z.int().positive().optional(),
+  // How long its test run took, 0 for a mutant that never ran (ADR 0436).
+  durationMs: Count,
 });
 export type MutantRecord = z.infer<typeof MutantRecord>;
 
@@ -898,6 +902,8 @@ export const Event = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('step.started'),
     ...step,
+    // When the engine started the attempt, by the driver's clock (ADR 0436).
+    at: Timestamp,
     session: SessionRef.optional(),
     worktree: WorktreeRef.optional(),
     checkouts: z.array(CheckoutRef).min(2).optional(),
@@ -909,6 +915,8 @@ export const Event = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('step.finished'),
     ...step,
+    // When the engine decided the attempt ended, by its clock (ADR 0436).
+    at: Timestamp,
     outcome: StepOutcome,
     usage: Usage.optional(),
     readings: z.array(GravityReading).min(1).optional(),
@@ -959,6 +967,9 @@ export const Event = z.discriminatedUnion('type', [
       .refine((options) => new Set(options).size === options.length, 'Must be unique'),
     // A Stuck batch waits for a human, never silently: the reminder is its deadline (ADR 0025).
     remindAt: Timestamp,
+    // When decide made it Stuck or reminded of it, by its clock: an attempt it stopped ends there
+    // (ADR 0436).
+    at: Timestamp,
   }),
   z.strictObject({
     type: z.literal('batch.resumed'),
@@ -1035,6 +1046,8 @@ export const Event = z.discriminatedUnion('type', [
     batchId: BatchId,
     by: NonEmpty,
     via: Surface,
+    // When decide recorded the cancel, by its clock: an attempt it stopped ends there (ADR 0436).
+    at: Timestamp,
   }),
   // A person's "continue" approved the batch's claimed issue as it was up to `upTo` (ADR 0368):
   // a change after it asks again. An older Foedrum cannot read this event.

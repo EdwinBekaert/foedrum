@@ -38,7 +38,7 @@ const pushing: Event[] = [
   { type: 'batch.ordered', batchId: 'b1', order: { issue: 12 }, routeBy: '2026-12-31T00:00:00Z' },
   { type: 'batch.recipe_chosen', batchId: 'b1', recipe: 'ale', reason: 'label', source: 'label' },
   { type: 'step.scheduled', ...step, deadlineAt: '2026-11-17T13:00:00.000Z' },
-  { type: 'step.started', ...step },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step },
 ];
 /** Twelve findings, out of order across two commits, with and without a line. */
 const twelve: ScanFinding[] = [
@@ -78,6 +78,7 @@ const reason: Extract<StuckReason, { kind: 'push_refused' }> = {
 };
 const refusedPush: Event = {
   type: 'batch.stuck',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: 'b1',
   reason,
   options: ['answer', 'cancel'],
@@ -122,7 +123,7 @@ describe('decide: a refused push waits as push_refused (ADR 0418)', () => {
     const decision = decide(stuck(), answer({ q: PUSH_REFUSED_QUESTION, answer: 'stop' }), context);
     assert.deepStrictEqual(decision, {
       kind: 'accepted',
-      events: [{ type: 'batch.cancelled', batchId: 'b1', ...by }],
+      events: [{ type: 'batch.cancelled', at: now.toISOString(), batchId: 'b1', ...by }],
     });
   });
 
@@ -320,9 +321,10 @@ describe('a refused push a person allowed, as people see it (ADR 0420)', () => {
         ordered as Event,
         chosen as Event,
         { type: 'step.scheduled', ...implement, deadlineAt: '2026-11-17T13:00:00.000Z' },
-        { type: 'step.started', ...implement },
+        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...implement },
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           ...implement,
           outcome: {
             kind: 'succeeded',

@@ -48,6 +48,7 @@ export const ran = (
     },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...attemptAt(stepId, attempt),
       ...(commit === undefined ? {} : { worktree: worktreeAt(stepId, commit) }),
     },
@@ -56,6 +57,7 @@ export const ran = (
       : [
           {
             type: 'step.finished',
+            at: '2026-10-15T12:00:00.000Z',
             ...attemptAt(stepId, attempt),
             outcome,
             ...(stepId === 'brett' && mutants.length > 0 ? { mutants } : {}),

@@ -122,10 +122,18 @@ const ORDER: FlightOrder = readOrder('post-slugs', {
 /** An event of a run's store, with only the fields the record reads. */
 const event = (fields: Record<string, unknown>) => ({ event: fields as unknown as Event });
 const started = (stepId: string, attempt: number, more: Record<string, unknown> = {}) =>
-  event({ type: 'step.started', batchId: '1-1', stepId, attempt, ...more });
+  event({
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '1-1',
+    stepId,
+    attempt,
+    ...more,
+  });
 const finished = (stepId: string, attempt: number, more: Record<string, unknown> = {}) =>
   event({
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '1-1',
     stepId,
     attempt,

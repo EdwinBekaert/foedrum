@@ -26,20 +26,37 @@ const eventsOf = (mutants: MutantRecord[]): Event[] => [
   { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
   { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' },
   { type: 'step.scheduled', ...at('implement', 1), deadlineAt },
-  { type: 'step.started', ...at('implement', 1), worktree: worktree('implement', base) },
-  { type: 'step.finished', ...at('implement', 1), outcome: { kind: 'succeeded', output: null } },
-  { type: 'step.scheduled', ...at('brett', 1), deadlineAt },
-  { type: 'step.started', ...at('brett', 1), worktree: worktree('brett', first) },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    ...at('implement', 1),
+    worktree: worktree('implement', base),
+  },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
+    ...at('implement', 1),
+    outcome: { kind: 'succeeded', output: null },
+  },
+  { type: 'step.scheduled', ...at('brett', 1), deadlineAt },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    ...at('brett', 1),
+    worktree: worktree('brett', first),
+  },
+  {
+    type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     ...at('brett', 1),
     outcome: { kind: 'succeeded', output: null },
     mutants,
   },
   { type: 'step.scheduled', ...at('tasting', 1), deadlineAt },
-  { type: 'step.started', ...at('tasting', 1) },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('tasting', 1) },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     ...at('tasting', 1),
     outcome: {
       kind: 'failed',
@@ -53,10 +70,20 @@ const eventsOf = (mutants: MutantRecord[]): Event[] => [
     deadlineAt,
     route: { from: 'tasting', why: 'findings' },
   },
-  { type: 'step.started', ...at('implement', 2) },
-  { type: 'step.finished', ...at('implement', 2), outcome: { kind: 'succeeded', output: null } },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('implement', 2) },
+  {
+    type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
+    ...at('implement', 2),
+    outcome: { kind: 'succeeded', output: null },
+  },
   { type: 'step.scheduled', ...at('brett', 2), deadlineAt },
-  { type: 'step.started', ...at('brett', 2), worktree: worktree('brett', second) },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    ...at('brett', 2),
+    worktree: worktree('brett', second),
+  },
 ];
 
 const map: MapRead = {
@@ -171,7 +198,13 @@ const record = (
   line: number,
   verdict: MutantRecord['verdict'],
   file = 'src/add.mjs',
-): MutantRecord => ({ file, line, description: `mutant on line ${line}`, verdict });
+): MutantRecord => ({
+  file,
+  line,
+  description: `mutant on line ${line}`,
+  verdict,
+  durationMs: 0,
+});
 
 const docs = appended('README.md', 1, ['Adds two numbers.']);
 
@@ -184,6 +217,17 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
     ];
     const ended = await run({ earlier, git: gitOf(docs) });
     assert.deepStrictEqual(ended.mutants, [{ ...earlier[0], keptFrom: 1 }]);
+  });
+
+  // Review of #1257: a kept verdict ran in the round before, whose receipt has its time; this
+  // attempt never ran it (ADR 0436).
+  it('records no time for a kept verdict, whatever its run took in the round before', async () => {
+    const earlier = [{ ...record(1, { kind: 'timedOut' }), durationMs: 30_000 }];
+    const ended = await run({ earlier, git: gitOf(docs) });
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line, keptFrom, durationMs }) => [line, keptFrom, durationMs]),
+      [[1, 1, 0]],
+    );
   });
 
   it('drops the verdicts of a file the round deleted, and keeps those of a file it left', async () => {

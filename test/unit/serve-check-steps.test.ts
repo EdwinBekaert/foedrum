@@ -240,6 +240,7 @@ describe('runServe', () => {
       assert.equal(check?.tip, 'e'.repeat(40));
       assert.deepStrictEqual(check?.failed, {
         result: 'exited',
+        durationMs: 0,
         check: 'test',
         command: 'npm test',
         ...(process.platform === 'win32' ? { unsandboxed: true } : {}),
@@ -629,6 +630,7 @@ describe('runServe', () => {
       assert.deepStrictEqual(finished, [
         {
           type: 'step.finished',
+          at: t0.toISOString(),
           batchId: '13-1',
           stepId: 'green',
           attempt: 1,
@@ -636,6 +638,7 @@ describe('runServe', () => {
           readings: [
             {
               result: 'exited',
+              durationMs: 0,
               check: 'test',
               command: 'npm test',
               // serve's check runner reads this process's platform (ADR 0076).

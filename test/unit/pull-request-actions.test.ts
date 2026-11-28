@@ -134,6 +134,7 @@ const brewed: Event[] = [
   },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
@@ -146,6 +147,7 @@ const brewed: Event[] = [
   },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
@@ -163,7 +165,13 @@ const opening: Event[] = [
     attempt: 1,
     deadlineAt: '2026-10-15T14:00:00.000Z',
   },
-  { type: 'step.started', batchId: '12-1', stepId: 'open-pull-request', attempt: 1 },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '12-1',
+    stepId: 'open-pull-request',
+    attempt: 1,
+  },
 ];
 const applied = (key: string, result: unknown): Event => ({ type: 'effect.applied', key, result });
 
@@ -372,9 +380,16 @@ describe('pullRequestActions: the pull request', () => {
         attempt: 1,
         deadlineAt: '2026-10-15T13:00:00.000Z',
       },
-      { type: 'step.started', batchId: '1-1', stepId: 'plan', attempt: 1 },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '1-1',
+        stepId: 'plan',
+        attempt: 1,
+      },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '1-1',
         stepId: 'plan',
         attempt: 1,
@@ -480,9 +495,16 @@ describe('pullRequestActions: the pull request', () => {
         attempt: 1,
         deadlineAt: '2026-10-15T13:00:00.000Z',
       },
-      { type: 'step.started', batchId: '12-1', stepId: 'taste', attempt: 1 },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '12-1',
+        stepId: 'taste',
+        attempt: 1,
+      },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'taste',
         attempt: 1,
@@ -550,9 +572,16 @@ describe('pullRequestActions: the pull request', () => {
         attempt: 1,
         deadlineAt: '2026-10-15T13:30:00.000Z',
       },
-      { type: 'step.started', batchId: '12-1', stepId: 'taste', attempt: 1 },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '12-1',
+        stepId: 'taste',
+        attempt: 1,
+      },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'taste',
         attempt: 1,
@@ -822,6 +851,7 @@ describe('pullRequestActions: the secret scan before the push (ADR 0079)', () =>
       started,
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'implement',
         attempt: 1,
@@ -835,6 +865,7 @@ describe('pullRequestActions: the secret scan before the push (ADR 0079)', () =>
       { type: 'step.scheduled', ...retry, deadlineAt: '2026-10-15T13:00:00.000Z', retry: true },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...retry,
         worktree: {
           repo: 'acme/api',
@@ -968,6 +999,7 @@ describe('pullRequestActions: the push of a commit a person allowed (ADR 0420)',
       applied(push, { branch, commit: tip, from, refused: found }),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...action,
         outcome: { kind: 'failed', retryable: false, reason: 'the push was refused' },
       },
@@ -981,7 +1013,7 @@ describe('pullRequestActions: the push of a commit a person allowed (ADR 0420)',
         via: 'terminal',
       },
       { type: 'step.scheduled', ...again, deadlineAt: '2026-10-15T15:00:00.000Z' },
-      { type: 'step.started', ...again },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...again },
       ...ledger,
     ]);
 
@@ -1662,6 +1694,7 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
     applied(open, url),
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'open-pull-request',
       attempt: 1,
@@ -1680,6 +1713,7 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
     },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'implement',
       attempt: 2,
@@ -1692,6 +1726,7 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
     },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'implement',
       attempt: 2,
@@ -1707,7 +1742,13 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
       attempt: 2,
       deadlineAt: '2026-10-15T16:00:00.000Z',
     },
-    { type: 'step.started', batchId: '12-1', stepId: 'open-pull-request', attempt: 2 },
+    {
+      type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '12-1',
+      stepId: 'open-pull-request',
+      attempt: 2,
+    },
   ];
   const second = fold([...onTap, ...round]);
   const withRemote = (remote: Record<string, string>) =>
@@ -1739,7 +1780,7 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
         via: 'terminal',
       },
       { type: 'step.scheduled', ...action3, deadlineAt: '2026-10-15T17:00:00.000Z' },
-      { type: 'step.started', ...action3 },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...action3 },
     ];
     const allowed2 = effectKey.encode({ batchId: '12-1', effect: 'push.2.allowed' });
     const state = fold(allowedAgain);

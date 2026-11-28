@@ -74,7 +74,12 @@ const notJudged = (why: string): MutantVerdict => ({
  * A mutant as the event keeps it: its texts on one line, cut, a secret left out, and a survivor's
  * edit with it, which the pull request shows (ADR 0319).
  */
-const recordOf = (mutant: MutantEdit, line: number, verdict: MutantVerdict): MutantRecord => ({
+const recordOf = (
+  mutant: MutantEdit,
+  line: number,
+  verdict: MutantVerdict,
+  durationMs = 0,
+): MutantRecord => ({
   file: keptName(mutant.file, MAX_MUTANT_TEXT),
   line,
   description: keptName(mutant.description, MAX_MUTANT_TEXT),
@@ -85,6 +90,7 @@ const recordOf = (mutant: MutantEdit, line: number, verdict: MutantVerdict): Mut
       }
     : {}),
   verdict,
+  durationMs,
 });
 
 /**
@@ -240,8 +246,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const touched = change.files.find(
         ({ newPath, oldPath }) => newPath === record.file || oldPath === record.file,
       );
+      // Its run was the round before's, whose receipt has its time: this attempt ran none (ADR 0436).
       if (touched === undefined) {
-        kept.push({ ...record, keptFrom });
+        kept.push({ ...record, keptFrom, durationMs: 0 });
         continue;
       }
       // A file the round deleted or moved holds no line of it.
@@ -254,16 +261,22 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const now = await blobAt(round.repo, commit, record.file, signal);
       if ('error' in now) return { why: `${record.file} cannot be read at the attempt's commit` };
       const line = lineNow(record.line, old.content, now.content, new Set(touched.addedAt));
-      if (line !== undefined) kept.push({ ...record, line, keptFrom });
+      if (line !== undefined) kept.push({ ...record, line, keptFrom, durationMs: 0 });
     }
     return kept;
   };
 
-  /** `end` with each mutant's verdict, or as it was for an attempt that runs none. */
+  /**
+   * `end` with each mutant's verdict, or as it was for an attempt that runs none; each mutant judged
+   * goes into `records` as it is, and each run's time into `ranFor` by its mutant's place as soon as
+   * the run ends, so a throw keeps what ran.
+   */
   const judge = async (
     { ref, limits }: AttemptStart,
     end: AttemptEnd,
     signal: AbortSignal,
+    records: MutantRecord[],
+    ranFor: number[],
   ): Promise<AttemptEnd> => {
     if (end.ending.kind !== 'succeeded' || !mutates(ref)) return end;
     // An out doc whose mutants cannot be read proposes none, as an empty list does.
@@ -362,7 +375,6 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       baseline = await runIn(lastEnd, undefined, { coverage: true });
       budget = Math.max(LEAST_RUN_MS, RUN_FACTOR * (clock().getTime() - started));
     }
-    const records: MutantRecord[] = [];
     for (const each of checked) {
       const { mutant } = each;
       if (signal.aborted) break;
@@ -376,8 +388,11 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         records.push(recordOf(mutant, mutant.line, { kind: 'invalid', reason }));
         continue;
       }
+      // Its place among the mutants, one record each: its run's time goes there, none for a mutant
+      // never run (ADR 0436).
+      const place = records.length;
       const record = (judged: MutantVerdict) =>
-        records.push(recordOf(mutant, verdict.line, judged));
+        records.push(recordOf(mutant, verdict.line, judged, ranFor[place]));
       if (baseline === undefined) {
         record(notJudged("the step's deadline came before the baseline could run"));
         continue;
@@ -420,6 +435,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         }
       }
       const run = await runIn(until, { file: mutant.file, rewrite }, scope);
+      ranFor[place] = Math.max(0, clock().getTime() - now);
       if (run.kind === 'unrun') {
         record(notJudged(run.why));
         continue;
@@ -482,14 +498,20 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     end: AttemptEnd,
     signal: AbortSignal,
   ): Promise<AttemptEnd> => {
+    const records: MutantRecord[] = [];
+    const ranFor: number[] = [];
     try {
-      return await judge(start, end, signal);
+      return await judge(start, end, signal, records, ranFor);
     } catch (error) {
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       const proposed = end.ending.kind === 'succeeded' ? (mutantsOf(end.ending.output) ?? []) : [];
       if (proposed.length === 0) return end;
       const why = notJudged(`the mutants could not be run: ${messageOf(error)}`);
-      return { ...end, mutants: proposed.map((mutant) => recordOf(mutant, mutant.line, why)) };
+      // Each mutant is recorded in its order: those that ran keep their time (ADR 0436).
+      const mutants = proposed.map((mutant, index) =>
+        recordOf(mutant, mutant.line, why, ranFor[index]),
+      );
+      return { ...end, mutants };
     }
   };
 

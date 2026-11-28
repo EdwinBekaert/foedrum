@@ -172,6 +172,7 @@ describe("the route input of a failed check's attempt, where its start merge kep
     { type: 'step.scheduled', batchId: '12-1', stepId: 'green', attempt: 1, deadlineAt },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'green',
       attempt: 1,
@@ -184,6 +185,7 @@ describe("the route input of a failed check's attempt, where its start merge kep
     },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'green',
       attempt: 1,
@@ -252,6 +254,7 @@ describe('a routed attempt a Stuck abandoned before it started (#1223, ADR 0461)
     ...attempt('implement', 2, failed, false),
     {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       reason: {
         kind: 'blocked',
@@ -280,6 +283,7 @@ describe('a routed attempt a Stuck abandoned before it started (#1223, ADR 0461)
 describe('a routed attempt a Stuck abandoned, by the route that scheduled it (#1223, ADR 0461)', () => {
   const stuck: Event = {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     reason: {
       kind: 'blocked',
@@ -307,6 +311,7 @@ describe('a routed attempt a Stuck abandoned, by the route that scheduled it (#1
             batchId: '12-1',
             stepId: 'implement',
             attempt: number,
+            at: '2026-10-15T12:00:00.000Z',
             worktree: {
               repo: 'acme/web',
               path: join('/work', `implement-${number}`),

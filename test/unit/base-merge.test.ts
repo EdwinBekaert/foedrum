@@ -38,13 +38,13 @@ const attempt = (
     deadlineAt,
     ...(attempt === 1 ? {} : { retry: true }),
   },
-  { type: 'step.started', ...ref(attempt), ...started },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref(attempt), ...started },
   {
     type: 'effect.applied',
     key: effectKey.encode(baseMergeKey(ref(attempt))),
     result: result as null,
   },
-  { type: 'step.finished', ...ref(attempt), outcome },
+  { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...ref(attempt), outcome },
 ];
 const ordered: Event[] = [
   { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt },
@@ -91,7 +91,7 @@ describe('mergedBase', () => {
     const merged = { base: tip, merged: 'c'.repeat(40) };
     const running: Event[] = [
       { type: 'step.scheduled', ...ref(1), deadlineAt },
-      { type: 'step.started', ...ref(1) },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref(1) },
       { type: 'effect.applied', key: effectKey.encode(baseMergeKey(ref(1))), result: merged },
     ];
     assert.equal(mergedBase(fold([...ordered, ...running]), 'b1'), tip);

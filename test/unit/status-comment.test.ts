@@ -50,17 +50,26 @@ const pr = 'https://github.com/alice/web/pull/12';
 
 const done = (attempt: number, assumptions: string[] = []): Attempt => ({
   phase: 'finished',
+  finishedAt: '2026-10-15T12:00:00.000Z',
+  startedAt: '2026-10-15T12:00:00.000Z',
   attempt,
   deadlineAt: at,
   outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', assumptions } },
 });
 const failed = (attempt: number, reason: string): Attempt => ({
   phase: 'finished',
+  finishedAt: '2026-10-15T12:00:00.000Z',
+  startedAt: '2026-10-15T12:00:00.000Z',
   attempt,
   deadlineAt: at,
   outcome: { kind: 'failed', retryable: true, reason },
 });
-const running = (attempt: number): Attempt => ({ phase: 'started', attempt, deadlineAt: at });
+const running = (attempt: number): Attempt => ({
+  phase: 'started',
+  startedAt: '2026-10-15T12:00:00.000Z',
+  attempt,
+  deadlineAt: at,
+});
 const step = (id: string, ...attempts: Attempt[]): [string, Step] => [
   id,
   { id, attempts: new Map(attempts.map((each) => [each.attempt, each])), inputs: [] },
@@ -198,6 +207,8 @@ describe('renderStatus', () => {
   it('says a running attempt resumed after the turn budget, and only then', () => {
     const overran: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -210,6 +221,7 @@ describe('renderStatus', () => {
     const id = '0f8fad5b-d9cb-469f-a165-708677289500';
     const resumed: Attempt = {
       phase: 'started',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 2,
       deadlineAt: at,
       session: { id, resumes: id, worktree: 'work/7-1/brew/1' },
@@ -229,6 +241,7 @@ describe('renderStatus', () => {
   it("says since when an interactive step's session is open, as the wait it is (ADR 0222)", () => {
     const open: Attempt = {
       phase: 'started',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 2,
       deadlineAt: at,
       interactiveSince: '2026-10-18T09:30:00.000Z',
@@ -337,6 +350,8 @@ describe('renderStatus', () => {
   it('marks a running, a stopped and an asking attempt on the path (#406)', () => {
     const asked: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -344,7 +359,13 @@ describe('renderStatus', () => {
         questions: [{ q: 'Which?', options: ['a', 'b'], recommended: 'a', whyBlocking: 'x' }],
       },
     };
-    const stopped: Attempt = { phase: 'started', attempt: 1, deadlineAt: at, abandoned: true };
+    const stopped: Attempt = {
+      phase: 'started',
+      startedAt: '2026-10-15T12:00:00.000Z',
+      attempt: 1,
+      deadlineAt: at,
+      abandoned: true,
+    };
     const text = renderStatus(
       batch({
         steps: new Map([step('plan', asked), step('brew', stopped), step('taste', running(1))]),
@@ -389,6 +410,8 @@ describe('renderStatus', () => {
   const which = { q: 'Which?', options: ['a', 'b'], recommended: 'a', whyBlocking: 'x' };
   const asking = (attempt: number): Attempt => ({
     phase: 'finished',
+    finishedAt: '2026-10-15T12:00:00.000Z',
+    startedAt: '2026-10-15T12:00:00.000Z',
     attempt,
     deadlineAt: at,
     outcome: { kind: 'needs_input', questions: [which] },
@@ -688,7 +711,15 @@ describe('renderStatus', () => {
           steps: new Map([
             step(
               'green',
-              { phase: 'finished', attempt: 1, deadlineAt: at, outcome, readings: [reading] },
+              {
+                phase: 'finished',
+                finishedAt: '2026-10-15T12:00:00.000Z',
+                startedAt: '2026-10-15T12:00:00.000Z',
+                attempt: 1,
+                deadlineAt: at,
+                outcome,
+                readings: [reading],
+              },
               running(2),
             ),
           ]),
@@ -705,6 +736,7 @@ describe('renderStatus', () => {
   it("a failed check step's Path clause gives its failing count", () => {
     const reading: GravityReading = {
       result: 'exited',
+      durationMs: 0,
       check: 'test',
       command: 'npm test',
       exitCode: 1,
@@ -720,6 +752,7 @@ describe('renderStatus', () => {
   it("a literal command's failing count on the path is cut at a word within 48 characters: regression test", () => {
     const reading: GravityReading = {
       result: 'exited',
+      durationMs: 0,
       // A ': ' in the command, where a reason's first clause would end.
       command: 'node --test --test-name-pattern="a: b" test/unit/a-long-file.test.ts',
       exitCode: 1,
@@ -735,6 +768,7 @@ describe('renderStatus', () => {
   it("a failed attempt whose reason is not its readings' keeps its own clause on the path: regression test", () => {
     const reading: GravityReading = {
       result: 'exited',
+      durationMs: 0,
       check: 'test',
       command: 'npm test',
       exitCode: 1,
@@ -1048,6 +1082,8 @@ describe('renderStatus', () => {
   it('marks a step whose latest attempt asked for input, was stopped, or was abandoned', () => {
     const asked: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -1057,11 +1093,19 @@ describe('renderStatus', () => {
     };
     const stopped: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: { kind: 'cancelled' },
     };
-    const abandoned: Attempt = { phase: 'started', attempt: 2, deadlineAt: at, abandoned: true };
+    const abandoned: Attempt = {
+      phase: 'started',
+      startedAt: '2026-10-15T12:00:00.000Z',
+      attempt: 2,
+      deadlineAt: at,
+      abandoned: true,
+    };
     const text = renderStatus(
       batch({
         steps: new Map([step('plan', asked), step('brew', stopped), step('taste', abandoned)]),
@@ -1168,6 +1212,8 @@ describe('renderStatus', () => {
     };
     const planned: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -1312,6 +1358,8 @@ describe('renderStatus', () => {
           step('plan', done(1, ['old guess']), done(2, ['Port 8080 is free'])),
           step('brew', {
             phase: 'finished',
+            finishedAt: '2026-10-15T12:00:00.000Z',
+            startedAt: '2026-10-15T12:00:00.000Z',
             attempt: 1,
             deadlineAt: at,
             outcome: { kind: 'succeeded', output: 'no out doc' },
@@ -1327,6 +1375,8 @@ describe('renderStatus', () => {
   it("lists a step's new tests and regression tests under Tests, at most 10 of each (ADR 0170)", () => {
     const gauged = (tests: string[], regressionTests: string[]): Attempt => ({
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -1390,6 +1440,8 @@ describe('renderStatus', () => {
     });
     const tasted = (findings: ReturnType<typeof finding>[]): Attempt => ({
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -1436,6 +1488,8 @@ describe('renderStatus', () => {
   it("says beside a Taster's finding that its line does not exist in the reviewed code (ADR 0421)", () => {
     const tasted: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -1471,6 +1525,8 @@ describe('renderStatus', () => {
   it("lists a Finer's changes under Simplifications, ten per step, or why it changed nothing (ADR 0166)", () => {
     const fined = (fields: Record<string, unknown>): Attempt => ({
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -1512,6 +1568,8 @@ describe('renderStatus', () => {
   it("the status comment lists a Brett step's confirmed survivors", () => {
     const mutated: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -1526,18 +1584,21 @@ describe('renderStatus', () => {
           original: 'return n > 10 ? 10 : n;',
           replacement: 'return n >= 10 ? 10 : n;',
           verdict: { kind: 'survived' },
+          durationMs: 0,
         },
         {
           file: 'src/clamp.ts',
           line: 3,
           description: 'clamp at zero',
           verdict: { kind: 'killed', by: 'clamps big numbers' },
+          durationMs: 0,
         },
         {
           file: 'src/clamp.ts',
           line: 2,
           description: 'drop the check',
           verdict: { kind: 'notJudged', why: 'the baseline did not run' },
+          durationMs: 0,
         },
         {
           file: 'src/clamp.ts',
@@ -1546,6 +1607,7 @@ describe('renderStatus', () => {
           original: `const key = '${token}';`,
           replacement: '',
           verdict: { kind: 'survived' },
+          durationMs: 0,
         },
       ],
     };
@@ -1564,6 +1626,8 @@ describe('renderStatus', () => {
   it("lists a survivor recorded without its edit, after the Tasters' findings (regression test)", () => {
     const tasted: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -1580,6 +1644,8 @@ describe('renderStatus', () => {
     // A store from before ADR 0319 kept no survivor's edit.
     const mutated: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -1592,6 +1658,7 @@ describe('renderStatus', () => {
           line: 3,
           description: 'clamp at ten',
           verdict: { kind: 'survived' },
+          durationMs: 0,
         },
       ],
     };
@@ -1611,6 +1678,8 @@ describe('renderStatus', () => {
   it('lists no survivor of a Brett step whose latest attempt was blocked by them (regression test)', () => {
     const blocked: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -1626,6 +1695,7 @@ describe('renderStatus', () => {
           original: 'return n > 10 ? 10 : n;',
           replacement: 'return n >= 10 ? 10 : n;',
           verdict: { kind: 'survived' },
+          durationMs: 0,
         },
       ],
     };
@@ -1646,6 +1716,8 @@ describe('renderStatus', () => {
     };
     const fined: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: { kind: 'succeeded', output },
@@ -1663,6 +1735,8 @@ describe('renderStatus', () => {
   it("shows no Taster's findings from an earlier round when its latest attempt did not succeed (ADR 0161)", () => {
     const approved: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -1686,6 +1760,8 @@ describe('renderStatus', () => {
   /** A Taster's attempt that approved, with `riskLeft` when it is given. */
   const risky = (attempt: number, riskLeft?: string[]): Attempt => ({
     phase: 'finished',
+    finishedAt: '2026-10-15T12:00:00.000Z',
+    startedAt: '2026-10-15T12:00:00.000Z',
     attempt,
     deadlineAt: at,
     outcome: {
@@ -1788,6 +1864,8 @@ describe('renderStatus: out doc text that looks like a secret (#235)', () => {
     ];
     const tasted: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -1820,6 +1898,8 @@ describe('renderStatus: out doc text that looks like a secret (#235)', () => {
   it("leaves out a Taster's risk left that looks like a secret, naming the step (ADR 0214)", () => {
     const tasted: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: {
@@ -2039,14 +2119,23 @@ describe('statusEffects', () => {
     issue({ kind: 'route', batchId: '7-1', recipe: 'nip', reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: { type: 'step.started', batchId: '7-1', stepId: 'plan', attempt: 1 },
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '7-1',
+        stepId: 'plan',
+        attempt: 1,
+      },
     });
   };
   /** Finishes both steps of 7-1, so it goes on tap. */
   const finish = (): void => {
     issue({ kind: 'finish', batchId: '7-1', stepId: 'plan', attempt: 1, ending: succeeded });
     const brewing = { batchId: '7-1', stepId: 'brew', attempt: 1 };
-    issue({ kind: 'record', event: { type: 'step.started', ...brewing } });
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...brewing },
+    });
     issue({ kind: 'finish', ...brewing, ending: succeeded });
   };
   const later = (ms: number): void => {
@@ -2421,7 +2510,13 @@ describe('statusEffects', () => {
     issue({ kind: 'finish', batchId: '7-1', stepId: 'plan', attempt: 1, ending: succeeded });
     issue({
       kind: 'record',
-      event: { type: 'step.started', batchId: '7-1', stepId: 'brew', attempt: 1 },
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '7-1',
+        stepId: 'brew',
+        attempt: 1,
+      },
     });
     later(minute - 1);
     await driver.tick();
@@ -2496,7 +2591,13 @@ describe('statusEffects', () => {
     issue({ kind: 'route', batchId: 'web-7', recipe: 'nip', reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: { type: 'step.started', batchId: 'web-7', stepId: 'plan', attempt: 1 },
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'web-7',
+        stepId: 'plan',
+        attempt: 1,
+      },
     });
     later(minute);
     await driver.tick();
@@ -2520,7 +2621,13 @@ describe('statusEffects', () => {
     issue({ kind: 'route', batchId: 'web-7', recipe: 'nip', reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: { type: 'step.started', batchId: 'web-7', stepId: 'plan', attempt: 1 },
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'web-7',
+        stepId: 'plan',
+        attempt: 1,
+      },
     });
     issue({
       kind: 'finish',
@@ -2594,7 +2701,12 @@ describe('statusEffects', () => {
     const worktree = { repo: 'alice/web', path: '/work/brew/1', branch: 'foedrum/brew/1' };
     issue({
       kind: 'record',
-      event: { type: 'step.started', ...brewing, worktree: { ...worktree, commit: sha } },
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...brewing,
+        worktree: { ...worktree, commit: sha },
+      },
     });
     const summary = `the brewer made no commit since ${sha}`;
     issue({
@@ -3041,6 +3153,8 @@ describe("renderStatus and statusEffects: a link to the plan's out doc (#659)", 
   const planOutput = { status: 'done', summary: 'Planned', subOrders: [subOrder] };
   const planned = (attempt: number, assumptions: string[]): Attempt => ({
     phase: 'finished',
+    finishedAt: '2026-10-15T12:00:00.000Z',
+    startedAt: '2026-10-15T12:00:00.000Z',
     attempt,
     deadlineAt: at,
     outcome: { kind: 'succeeded', output: { ...planOutput, assumptions } },
@@ -3129,7 +3243,10 @@ describe("renderStatus and statusEffects: a link to the plan's out doc (#659)", 
       const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
       issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
       issue({ kind: 'route', batchId: '7-1', recipe: 'nip', reason: 'label', source: 'label' });
-      issue({ kind: 'record', event: { type: 'step.started', ...ref } });
+      issue({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      });
       const output = { ...planOutput, assumptions: ['Kept the flag'] };
       issue({ kind: 'finish', ...ref, ending: { kind: 'succeeded', output } });
       const driver = await openDriver({
@@ -3184,6 +3301,8 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
   };
   const planned = (attempt: number, assumptions: string[]): Attempt => ({
     phase: 'finished',
+    finishedAt: '2026-10-15T12:00:00.000Z',
+    startedAt: '2026-10-15T12:00:00.000Z',
     attempt,
     deadlineAt: at,
     outcome: {
@@ -3389,6 +3508,8 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
     // A check step and the red proof end with no output, and keep no out doc (ADR 0069).
     const checked: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: { kind: 'succeeded', output: null },
@@ -3407,6 +3528,8 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
     // The driver ends an action's attempt with what it did, never an out doc (ADR 0071).
     const opened: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: { kind: 'succeeded', output: { pullRequest: pr } },
@@ -3457,6 +3580,8 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
   it("the status comment names each step's report in plain words (ADR 0386)", () => {
     const checked: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: { kind: 'succeeded', output: null },
@@ -3492,6 +3617,8 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
   it("a human gate's Stuck line asks for a go, not a plan's review (ADR 0383)", () => {
     const gate: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: { kind: 'succeeded', output: { gate: 'human' } },
@@ -3507,6 +3634,7 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
   it("the status comment shows a session's open time without milliseconds or a T (ADR 0386)", () => {
     const session: Attempt = {
       phase: 'started',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       interactiveSince: '2026-11-12T13:36:00.098Z',
@@ -3698,6 +3826,8 @@ describe('the Next line of a status comment that waits on the person (#777)', ()
     };
     const gate: Attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 1,
       deadlineAt: at,
       outcome: { kind: 'succeeded', output: { gate: 'human' } },
@@ -3755,6 +3885,8 @@ describe('the Next line of a status comment that waits on the person (#777)', ()
               1,
               {
                 phase: 'finished',
+                finishedAt: '2026-10-15T12:00:00.000Z',
+                startedAt: '2026-10-15T12:00:00.000Z',
                 attempt: 1,
                 deadlineAt: at,
                 outcome: { kind: 'succeeded', output: { gate: 'human' } },
@@ -3860,6 +3992,8 @@ describe('renderStatus: a parallel group that ran in part after a round back (AD
   const approved = (attempt: number, fields: Partial<Attempt> = {}): Attempt =>
     ({
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt,
       deadlineAt: at,
       outcome: {
@@ -3870,6 +4004,8 @@ describe('renderStatus: a parallel group that ran in part after a round back (AD
     }) as Attempt;
   const blockedByFindings: Attempt = {
     phase: 'finished',
+    finishedAt: '2026-10-15T12:00:00.000Z',
+    startedAt: '2026-10-15T12:00:00.000Z',
     attempt: 1,
     deadlineAt: at,
     outcome: {
@@ -4076,6 +4212,7 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
   const testFailed = 'the check "test" failed with exit code 1';
   const reading = (check: 'lint' | 'test' | 'typecheck', exitCode: number): GravityReading => ({
     result: 'exited',
+    durationMs: 0,
     check,
     command: `npm run ${check}`,
     exitCode,
@@ -4088,6 +4225,8 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
     readings?: readonly GravityReading[],
   ): Attempt => ({
     phase: 'finished',
+    finishedAt: '2026-10-15T12:00:00.000Z',
+    startedAt: '2026-10-15T12:00:00.000Z',
     attempt,
     deadlineAt: at,
     outcome: { kind: 'failed', retryable: true, reason },
@@ -4106,6 +4245,7 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
       steps: new Map([
         step('implement', done(1), {
           phase: 'started',
+          startedAt: '2026-10-15T12:00:00.000Z',
           attempt: 2,
           deadlineAt: at,
           route: { from: 'green', why: 'failed' },
@@ -4252,6 +4392,7 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
     it("does not list the repository's setup as a passed check", () => {
       const setup: GravityReading = {
         result: 'exited',
+        durationMs: 0,
         setup: true,
         command: 'npm ci',
         exitCode: 0,
@@ -4382,6 +4523,8 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
     it('says what a handover is, and for one note that it is a proposal', () => {
       const handed: Attempt = {
         phase: 'finished',
+        finishedAt: '2026-10-15T12:00:00.000Z',
+        startedAt: '2026-10-15T12:00:00.000Z',
         attempt: 1,
         deadlineAt: at,
         outcome: {
@@ -4404,6 +4547,8 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
     it('says notes in the plural, and that they are proposals', () => {
       const handed: Attempt = {
         phase: 'finished',
+        finishedAt: '2026-10-15T12:00:00.000Z',
+        startedAt: '2026-10-15T12:00:00.000Z',
         attempt: 1,
         deadlineAt: at,
         outcome: {

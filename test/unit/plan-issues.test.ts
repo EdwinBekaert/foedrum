@@ -173,7 +173,10 @@ describe('planIssueEffects (ADR 0285)', () => {
     issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
     issue({ kind: 'route', batchId: '7-1', recipe: 'pale', reason: 'label', source: 'label' });
     const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
-    issue({ kind: 'record', event: { type: 'step.started', ...ref } });
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     issue({ kind: 'finish', ...ref, ending: planned(three) });
     issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
     assert.equal(log.state().batches.get('7-1')?.lane.kind, 'on_tap');
@@ -318,7 +321,10 @@ describe('planIssueEffects (ADR 0285)', () => {
       issue({ kind: 'order', batchId, order });
       issue({ kind: 'route', batchId, recipe: 'pale', reason: 'label', source: 'label' });
       const ref = { batchId, stepId: 'plan', attempt: 1 };
-      issue({ kind: 'record', event: { type: 'step.started', ...ref } });
+      issue({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      });
       issue({ kind: 'finish', ...ref, ending: planned(three) });
       issue({ kind: 'approve', batchId, by: 'grace', via: 'terminal' });
     };
@@ -349,7 +355,10 @@ describe('planIssueEffects (ADR 0285)', () => {
     issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
     issue({ kind: 'route', batchId: '7-1', recipe: 'pale', reason: 'label', source: 'label' });
     const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
-    issue({ kind: 'record', event: { type: 'step.started', ...ref } });
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     issue({ kind: 'finish', ...ref, ending: planned(secret) });
     issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
     const isOpen = (method: string, path: string) =>
@@ -388,7 +397,10 @@ describe('planIssueEffects (ADR 0285)', () => {
     issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
     issue({ kind: 'route', batchId: '7-1', recipe: 'pale', reason: 'label', source: 'label' });
     const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
-    issue({ kind: 'record', event: { type: 'step.started', ...ref } });
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     issue({ kind: 'finish', ...ref, ending: planned(off) });
     issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
     await (await open()).applyEffects();
@@ -414,7 +426,10 @@ describe('planIssueEffects (ADR 0285)', () => {
     issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
     issue({ kind: 'route', batchId: '7-1', recipe: 'pale', reason: 'label', source: 'label' });
     const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
-    issue({ kind: 'record', event: { type: 'step.started', ...ref } });
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     issue({ kind: 'finish', ...ref, ending: planned(twice) });
     issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
     const driver = await open();
@@ -434,12 +449,18 @@ describe('planIssueEffects (ADR 0285)', () => {
     issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
     issue({ kind: 'route', batchId: '7-1', recipe: 'pale', reason: 'label', source: 'label' });
     const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
-    issue({ kind: 'record', event: { type: 'step.started', ...ref } });
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     issue({ kind: 'finish', ...ref, ending: planned(three) });
     issue({ kind: 'order', batchId: '5-1', order: { issue: 5 } });
     issue({ kind: 'route', batchId: '5-1', recipe: 'half', reason: 'label', source: 'label' });
     const build = { batchId: '5-1', stepId: 'build', attempt: 1 };
-    issue({ kind: 'record', event: { type: 'step.started', ...build } });
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...build },
+    });
     issue({
       kind: 'finish',
       ...build,

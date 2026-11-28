@@ -144,7 +144,13 @@ describe('two ready sub-orders whose touches overlap (#566)', () => {
   const onTap = (batchId: string): void => {
     accept({
       kind: 'record',
-      event: { type: 'step.started', batchId, stepId: 'plan', attempt: 1 },
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId,
+        stepId: 'plan',
+        attempt: 1,
+      },
     });
     accept({ kind: 'finish', batchId, stepId: 'plan', attempt: 1, ending: succeeded });
   };

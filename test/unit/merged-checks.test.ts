@@ -46,6 +46,7 @@ const succeeded: Ending = {
 };
 const failing: GravityReading = {
   result: 'exited',
+  durationMs: 0,
   check: 'typecheck',
   command: 'npm run typecheck',
   exitCode: 2,
@@ -91,7 +92,10 @@ describe('createMergedChecks', () => {
     accept({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
     for (const stepId of recipe === 'plain' ? ['plan'] : ['plan', 'green']) {
       const ref = { batchId, stepId, attempt: 1 };
-      accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+      accept({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      });
       accept({ kind: 'finish', ...ref, ending: succeeded });
     }
     const pushed: PushResult = { branch: `foedrum/${batchId}`, commit: head, from: 'start' };

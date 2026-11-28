@@ -27,6 +27,7 @@ const ordered: Event[] = [
 const started: Event = {
   type: 'step.started',
   ...ref,
+  at: now.toISOString(),
   worktree: {
     repo: 'acme/api',
     path: worktree,
@@ -139,11 +140,62 @@ describe('createCheckRunner', () => {
     }
     assert.deepEqual(end, {
       ending: { kind: 'succeeded', output: null },
+      // The clock stands still: each run took no time (ADR 0436).
       readings: [
-        { result: 'exited', check: 'lint', command: 'npm run lint', exitCode: 0, tail: '' },
-        { result: 'exited', check: 'test', command: 'npm test', exitCode: 0, tail: 'ok 1\n' },
+        {
+          result: 'exited',
+          check: 'lint',
+          command: 'npm run lint',
+          durationMs: 0,
+          exitCode: 0,
+          tail: '',
+        },
+        {
+          result: 'exited',
+          check: 'test',
+          command: 'npm test',
+          durationMs: 0,
+          exitCode: 0,
+          tail: 'ok 1\n',
+        },
       ],
     });
+  });
+
+  // ADR 0436: a check is the engine's own work in the step, and a reading says how long it took.
+  it('records how long each check took, by the clock before and after its run', async () => {
+    // The clock moves on with every run: the first check takes three seconds, the next four minutes.
+    const took = [3_000, 240_000];
+    const ran: { calls?: readonly unknown[] } = {};
+    const { calls, runner } = setup({
+      checks: ['lint', 'test'],
+      clock: () =>
+        new Date(
+          now.getTime() +
+            took.slice(0, ran.calls?.length ?? 0).reduce((sum, each) => sum + each, 0),
+        ),
+    });
+    ran.calls = calls;
+    const end = await runner.start({ ref, limits }).ended;
+    assert.deepEqual(
+      end.readings?.map((reading) => ('durationMs' in reading ? reading.durationMs : undefined)),
+      [3_000, 240_000],
+    );
+  });
+
+  it('records the time of a check that failed, the one that ends the step', async () => {
+    const ran: { calls?: readonly unknown[] } = {};
+    const { calls, runner } = setup({
+      checks: ['typecheck', 'test', 'lint'],
+      scripts: { 'npm test': { exitCode: 1, output: 'not ok 1\n' } },
+      clock: () => new Date(now.getTime() + 7_000 * (ran.calls?.length ?? 0)),
+    });
+    ran.calls = calls;
+    const end = await runner.start({ ref, limits }).ended;
+    assert.deepEqual(
+      end.readings?.map((reading) => ('durationMs' in reading ? reading.durationMs : undefined)),
+      [7_000, 7_000],
+    );
   });
 
   it('stops at the first check that fails, and fails the step without a retry', async () => {
@@ -165,6 +217,7 @@ describe('createCheckRunner', () => {
       result: 'exited',
       check: 'test',
       command: 'npm test',
+      durationMs: 0,
       exitCode: 1,
       tail: 'not ok 1\n',
     });
@@ -179,6 +232,7 @@ describe('createCheckRunner', () => {
       { type: 'step.scheduled', ...gauge, deadlineAt },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...gauge,
         worktree: { repo: 'acme/api', path: 'g', branch: 'foedrum/12-1/gauge/1', commit: start },
       },
@@ -201,6 +255,7 @@ describe('createCheckRunner', () => {
       check: 'test',
       changed: true,
       command: changed,
+      durationMs: 0,
       exitCode: 0,
       tail: '',
     });
@@ -263,6 +318,7 @@ describe('createCheckRunner', () => {
         result: 'exited',
         check: 'lint',
         command: 'npm run lint',
+        durationMs: 0,
         unsandboxed: true,
         exitCode: 0,
         tail: '',
@@ -271,6 +327,7 @@ describe('createCheckRunner', () => {
         result: 'exited',
         check: 'test',
         command: 'npm test',
+        durationMs: 0,
         unsandboxed: true,
         exitCode: 1,
         tail: 'not ok 1\n',
@@ -350,7 +407,14 @@ describe('createCheckRunner', () => {
     assert.deepEqual(end, {
       ending: { kind: 'cancelled' },
       readings: [
-        { result: 'killed', check: 'test', command: 'npm test', killed: 'stopped', tail: 'ok 1\n' },
+        {
+          result: 'killed',
+          check: 'test',
+          command: 'npm test',
+          durationMs: 0,
+          killed: 'stopped',
+          tail: 'ok 1\n',
+        },
       ],
     });
   });
@@ -368,7 +432,7 @@ describe('createCheckRunner', () => {
 
   it('is blocked by its environment, running nothing, when the attempt has no worktree', async () => {
     const { calls, runner } = setup({
-      events: [...ordered, { type: 'step.started', ...ref }],
+      events: [...ordered, { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref }],
     });
     const end = await runner.start({ ref, limits }).ended;
     assert.deepEqual(calls, []);

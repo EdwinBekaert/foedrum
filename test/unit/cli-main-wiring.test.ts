@@ -76,6 +76,7 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
         });
         tx.append({
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '12-1',
           reason: {
             kind: 'attempts_exhausted',
@@ -124,6 +125,7 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
         { type: 'step.scheduled', ...step, deadlineAt: '2026-12-31T00:00:00.000Z' },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...step,
           worktree: {
             repo: 'acme/web',
@@ -132,8 +134,19 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
             commit: 'a'.repeat(40),
           },
         },
-        { type: 'step.finished', ...step, outcome: { kind: 'succeeded', output: {} } },
-        { type: 'batch.cancelled', batchId: '11-1', by: 'ann', via: 'terminal' },
+        {
+          type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
+          ...step,
+          outcome: { kind: 'succeeded', output: {} },
+        },
+        {
+          type: 'batch.cancelled',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '11-1',
+          by: 'ann',
+          via: 'terminal',
+        },
       ] as const) {
         tx.append(event);
       }

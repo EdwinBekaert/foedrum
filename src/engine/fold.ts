@@ -102,6 +102,8 @@ export type Attempt =
       phase: 'started';
       attempt: number;
       deadlineAt: string;
+      /** When the engine started it, as its step.started said (ADR 0436). */
+      startedAt: string;
       route?: ScheduleRoute;
       /** Scheduled because the attempt before it failed (ADR 0117). */
       retry?: true;
@@ -127,6 +129,9 @@ export type Attempt =
       phase: 'finished';
       attempt: number;
       deadlineAt: string;
+      /** When the engine started and ended it, as its two events said (ADR 0436). */
+      startedAt: string;
+      finishedAt: string;
       route?: ScheduleRoute;
       /** Scheduled because the attempt before it failed (ADR 0117). */
       retry?: true;
@@ -346,6 +351,11 @@ export interface Batch {
   decomposed?: true;
   /** When it was ordered (ADR 0179); absent for an order that did not record it. */
   orderedAt?: string;
+  /**
+   * When it last went Stuck, was reminded of it or was cancelled (ADR 0436): an attempt it stopped
+   * never finishes.
+   */
+  stoppedAt?: string;
   /** Who ordered it by hand (ADR 0105), which approves its issue as it was then (ADR 0368). */
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue (ADR 0368); absent before one. */
@@ -829,6 +839,7 @@ function apply(state: State, event: Event): State {
         return {
           ...current,
           phase: 'started',
+          startedAt: event.at,
           ...(event.session === undefined ? {} : { session: event.session }),
           ...(event.worktree === undefined ? {} : { worktree: event.worktree }),
           ...(event.checkouts === undefined ? {} : { checkouts: event.checkouts }),
@@ -856,6 +867,7 @@ function apply(state: State, event: Event): State {
         return {
           ...unfinished,
           phase: 'finished',
+          finishedAt: event.at,
           outcome: event.outcome,
           ...(event.usage === undefined ? {} : { usage: event.usage }),
           ...(event.readings === undefined ? {} : { readings: event.readings }),
@@ -914,6 +926,7 @@ function apply(state: State, event: Event): State {
             ...(stopped.length === 0 ? {} : { stopped }),
           },
           steps: abandon(batch.steps, reason.kind === 'stopped'),
+          stoppedAt: event.at,
         };
       });
     }
@@ -1085,7 +1098,11 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'batch.cancelled':
-      return setLane(state, event.batchId, { kind: 'cancelled', by: event.by, via: event.via });
+      return updateBatch(
+        setLane(state, event.batchId, { kind: 'cancelled', by: event.by, via: event.via }),
+        event.batchId,
+        (batch) => ({ ...batch, stoppedAt: event.at }),
+      );
     case 'pull_request.ended': {
       const { batchId, pullRequest, state: end } = event;
       const ended = updateBatch(state, batchId, (batch) => {

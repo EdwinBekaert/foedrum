@@ -144,9 +144,10 @@ describe('doctorFromCheckout: the models brewer attempts reported (ADR 0419)', (
             source: 'label',
           });
           tx.append({ type: 'step.scheduled', ...ref, deadlineAt: '2026-11-29T12:00:00.000Z' });
-          tx.append({ type: 'step.started', ...ref });
+          tx.append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref });
           tx.append({
             type: 'step.finished',
+            at: '2026-10-15T12:00:00.000Z',
             ...ref,
             outcome: { kind: 'succeeded', output: null },
             claude: { version: '2.1.301', model: 'claude-opus-5-6' },

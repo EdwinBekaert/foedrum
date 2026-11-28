@@ -24,6 +24,7 @@ export const baseTip = 'e'.repeat(40);
 /** The first reading that did not pass on a merged tree (ADR 0203). */
 export const mergedFailure: GravityReading = {
   result: 'exited',
+  durationMs: 0,
   check: 'test',
   command: 'npm test',
   exitCode: 1,
@@ -75,9 +76,10 @@ const step = (
   attempt: number,
   output: unknown = null,
 ): Event[] => [
-  { type: 'step.started', batchId, stepId, attempt },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId,
     stepId,
     attempt,

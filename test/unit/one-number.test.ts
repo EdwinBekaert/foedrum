@@ -75,7 +75,13 @@ describe('one number per piece of work (ADR 0329)', () => {
     issue({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: { type: 'step.started', batchId, stepId: 'plan', attempt: 1 },
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId,
+        stepId: 'plan',
+        attempt: 1,
+      },
     });
   };
   const failed = { kind: 'failed', retryable: true, reason: 'tests fail' } as const;

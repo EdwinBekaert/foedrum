@@ -400,6 +400,11 @@
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
         },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
         "session": {
           "type": "object",
           "properties": {
@@ -491,7 +496,8 @@
         "type",
         "batchId",
         "stepId",
-        "attempt"
+        "attempt",
+        "at"
       ],
       "additionalProperties": false
     },
@@ -514,6 +520,11 @@
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
         },
         "outcome": {
           "oneOf": [
@@ -727,6 +738,11 @@
                     "type": "boolean",
                     "const": true
                   },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
                   "exitCode": {
                     "type": "integer",
                     "minimum": -9007199254740991,
@@ -765,6 +781,7 @@
                 "required": [
                   "result",
                   "command",
+                  "durationMs",
                   "exitCode",
                   "tail"
                 ],
@@ -807,6 +824,11 @@
                     "type": "boolean",
                     "const": true
                   },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
                   "killed": {
                     "type": "string",
                     "enum": [
@@ -823,6 +845,7 @@
                 "required": [
                   "result",
                   "command",
+                  "durationMs",
                   "killed",
                   "tail"
                 ],
@@ -865,6 +888,11 @@
                     "type": "boolean",
                     "const": true
                   },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
                   "signal": {
                     "type": "string",
                     "pattern": "\\S"
@@ -877,6 +905,7 @@
                 "required": [
                   "result",
                   "command",
+                  "durationMs",
                   "signal",
                   "tail"
                 ],
@@ -919,6 +948,11 @@
                     "type": "boolean",
                     "const": true
                   },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
                   "tail": {
                     "type": "string",
                     "maxLength": 4000
@@ -927,6 +961,7 @@
                 "required": [
                   "result",
                   "command",
+                  "durationMs",
                   "tail"
                 ],
                 "additionalProperties": false
@@ -1507,13 +1542,19 @@
                 "type": "integer",
                 "exclusiveMinimum": 0,
                 "maximum": 9007199254740991
+              },
+              "durationMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": [
               "file",
               "line",
               "description",
-              "verdict"
+              "verdict",
+              "durationMs"
             ],
             "additionalProperties": false
           }
@@ -1524,6 +1565,7 @@
         "batchId",
         "stepId",
         "attempt",
+        "at",
         "outcome"
       ],
       "additionalProperties": false
@@ -2362,6 +2404,11 @@
           "type": "string",
           "format": "date-time",
           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
         }
       },
       "required": [
@@ -2369,7 +2416,8 @@
         "batchId",
         "reason",
         "options",
-        "remindAt"
+        "remindAt",
+        "at"
       ],
       "additionalProperties": false
     },
@@ -3178,13 +3226,19 @@
             "comment",
             "dashboard"
           ]
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
         }
       },
       "required": [
         "type",
         "batchId",
         "by",
-        "via"
+        "via",
+        "at"
       ],
       "additionalProperties": false
     },
@@ -3521,6 +3575,11 @@
                   "type": "boolean",
                   "const": true
                 },
+                "durationMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
                 "exitCode": {
                   "type": "integer",
                   "minimum": -9007199254740991,
@@ -3559,6 +3618,7 @@
               "required": [
                 "result",
                 "command",
+                "durationMs",
                 "exitCode",
                 "tail"
               ],
@@ -3601,6 +3661,11 @@
                   "type": "boolean",
                   "const": true
                 },
+                "durationMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
                 "killed": {
                   "type": "string",
                   "enum": [
@@ -3617,6 +3682,7 @@
               "required": [
                 "result",
                 "command",
+                "durationMs",
                 "killed",
                 "tail"
               ],
@@ -3659,6 +3725,11 @@
                   "type": "boolean",
                   "const": true
                 },
+                "durationMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
                 "signal": {
                   "type": "string",
                   "pattern": "\\S"
@@ -3671,6 +3742,7 @@
               "required": [
                 "result",
                 "command",
+                "durationMs",
                 "signal",
                 "tail"
               ],
@@ -3713,6 +3785,11 @@
                   "type": "boolean",
                   "const": true
                 },
+                "durationMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
                 "tail": {
                   "type": "string",
                   "maxLength": 4000
@@ -3721,6 +3798,7 @@
               "required": [
                 "result",
                 "command",
+                "durationMs",
                 "tail"
               ],
               "additionalProperties": false

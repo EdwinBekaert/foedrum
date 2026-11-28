@@ -38,6 +38,7 @@ const gauged: Event[] = [
   { type: 'step.scheduled', batchId: '12-1', stepId: 'gauge', attempt: 1, deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'gauge',
     attempt: 1,
@@ -50,6 +51,7 @@ const gauged: Event[] = [
   },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'gauge',
     attempt: 1,
@@ -60,6 +62,7 @@ const redStarted: Event[] = [
   { type: 'step.scheduled', ...ref, deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     ...ref,
     worktree: {
       repo: 'acme/api',
@@ -377,6 +380,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       { type: 'step.scheduled', batchId: '12-1', stepId: 'gauge', attempt: 2, deadlineAt },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'gauge',
         attempt: 2,
@@ -389,6 +393,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'gauge',
         attempt: 2,
@@ -417,14 +422,26 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       { ...started, session },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...gauge(1),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
         claude,
       },
       { type: 'step.scheduled', ...gauge(2), deadlineAt, retry: true },
       // No worktree of its own: it ran in gauge#1's (ADR 0029).
-      { type: 'step.started', ...gauge(2), session: { ...session, resumes: session.id } },
-      { type: 'step.finished', ...gauge(2), outcome: { kind: 'succeeded', output: null }, claude },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...gauge(2),
+        session: { ...session, resumes: session.id },
+      },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...gauge(2),
+        outcome: { kind: 'succeeded', output: null },
+        claude,
+      },
     ];
     const { order, run } = setup({ ...onMap(), events: [...ordered, ...resumed, ...redStarted] });
     await run();
@@ -892,6 +909,19 @@ describe('createCheckRunner: the red proof reads every module of the test map (A
     assert.ok(!held.order.some((line) => line.startsWith('exec')), held.order.join('\n'));
   });
 
+  // Review of #1257: the setup ran before the reports could not be cleared; its reading, and so its
+  // time on the receipt (ADR 0436), stays on the blocked end.
+  it('keeps the setup reading when a report cannot be cleared after the setup ran', async () => {
+    const maps = { [gaugeStart]: mapOf(web), [tip]: mapOf(web) };
+    const held = setup({ ...wrote, maps, clearFails: 'it is held open', prepare: 'npm ci' });
+    const end = await held.run();
+    assert.equal(end.ending.kind, 'blocked');
+    assert.deepEqual(
+      end.readings?.map((reading) => ('setup' in reading ? reading.command : undefined)),
+      ['npm ci'],
+    );
+  });
+
   it("fails when a module's report cannot be read or is not in its format", async () => {
     const maps = { [gaugeStart]: mapOf(web), [tip]: mapOf(web) };
     const unread = setup({
@@ -1119,6 +1149,7 @@ describe('createCheckRunner: the red reading names its failing tests (#779)', ()
         result: 'exited',
         check: 'test',
         command: 'npm test',
+        durationMs: 0,
         exitCode: 1,
         tail: '',
         failing: {
@@ -1174,7 +1205,14 @@ describe('createCheckRunner: the red reading names its failing tests (#779)', ()
   it('a red reading that exited 0 names no failing test, though its report has one: regression test', async () => {
     const end = await setup({ ...onMap(), test: { exitCode: 0, stdout: '' } }).run();
     assert.deepEqual(end.readings, [
-      { result: 'exited', check: 'test', command: 'npm test', exitCode: 0, tail: '' },
+      {
+        result: 'exited',
+        check: 'test',
+        command: 'npm test',
+        durationMs: 0,
+        exitCode: 0,
+        tail: '',
+      },
     ]);
   });
 });

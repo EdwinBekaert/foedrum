@@ -45,7 +45,7 @@ const ordered = (batchId: string, issue: number, parentBatchId?: string): Event[
 ];
 const at = (batchId: string, stepId: string): Event[] => [
   { type: 'step.scheduled', batchId, stepId, attempt: 1, deadlineAt: '2026-11-12T13:00:00.000Z' },
-  { type: 'step.started', batchId, stepId, attempt: 1 },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt: 1 },
 ];
 /**
  * A batch on tap with no pull request: a rack batch, finished once its issue is closed, whose close
@@ -69,8 +69,13 @@ const ranOnTap = (batchId: string, issue: number, ago: number): Event[] => {
   return [
     ...before,
     { type: 'step.scheduled', ...ref, deadlineAt },
-    { type: 'step.started', ...ref },
-    { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      ...ref,
+      outcome: { kind: 'succeeded', output: null },
+    },
     ...onTap(batchId, issue).slice(before.length),
   ];
 };
@@ -93,7 +98,7 @@ const cancelled = (batchId: string, issue: number, repo?: string): Event[] => [
     order: repo === undefined ? { issue } : { issue, repo },
     routeBy: '2026-12-31T00:00:00.000Z',
   },
-  { type: 'batch.cancelled', batchId, by: 'ada', via: 'terminal' },
+  { type: 'batch.cancelled', at: '2026-10-15T12:00:00.000Z', batchId, by: 'ada', via: 'terminal' },
 ];
 /** A batch on tap with one pull request, merged when `merged`. */
 const opened = (batchId: string, issue: number, merged: boolean): Event[] => [
@@ -245,8 +250,13 @@ describe('rack (ADR 0383)', () => {
       const deadlineAt = new Date(now.getTime() - ago).toISOString();
       return [
         { type: 'step.scheduled', ...ref, deadlineAt },
-        { type: 'step.started', ...ref },
-        { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        {
+          type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
+          ...ref,
+          outcome: { kind: 'succeeded', output: null },
+        },
       ];
     };
     const before = ordered('6-1', 6);

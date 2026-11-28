@@ -293,7 +293,9 @@ describe('an order whose issue changed after its approval (ADR 0368)', () => {
       .eventsAfter(0)
       .map(({ event }) => event)
       .filter((event) => event.type === 'batch.cancelled');
-    assert.deepStrictEqual(cancelled, [{ type: 'batch.cancelled', batchId, ...by }]);
+    assert.deepStrictEqual(cancelled, [
+      { type: 'batch.cancelled', at: t0.toISOString(), batchId, ...by },
+    ]);
     await driver.tick();
     assert.deepStrictEqual(started, []);
   });

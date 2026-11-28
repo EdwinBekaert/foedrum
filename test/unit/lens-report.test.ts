@@ -110,9 +110,10 @@ const attempt = (
     deadlineAt,
     ...(ran.from === undefined ? {} : { route: { from: ran.from, why: 'findings' } }),
   },
-  { type: 'step.started', batchId, stepId, attempt: n },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt: n },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId,
     stepId,
     attempt: n,

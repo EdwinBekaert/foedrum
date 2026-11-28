@@ -37,6 +37,7 @@ const events: Event[] = [
   { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
@@ -44,13 +45,19 @@ const events: Event[] = [
   },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
     outcome: { kind: 'succeeded', output: null },
   },
   { type: 'step.scheduled', ...ref, deadlineAt },
-  { type: 'step.started', ...ref, worktree: worktree('brett', head) },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    ...ref,
+    worktree: worktree('brett', head),
+  },
 ];
 
 const lines = [
@@ -86,6 +93,7 @@ const clamps: MutantEdit = {
 
 const exited = {
   result: 'exited',
+  durationMs: 0,
   check: 'test',
   command: 'npm test',
   exitCode: 0,

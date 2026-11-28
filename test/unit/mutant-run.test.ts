@@ -49,6 +49,7 @@ const eventsOf = (brettDeadline = deadlineAt): Event[] => [
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
+    at: t0.toISOString(),
     worktree: worktree('implement', base),
   },
   {
@@ -56,10 +57,11 @@ const eventsOf = (brettDeadline = deadlineAt): Event[] => [
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
+    at: t0.toISOString(),
     outcome: { kind: 'succeeded', output: null },
   },
   { type: 'step.scheduled', ...ref, deadlineAt: brettDeadline },
-  { type: 'step.started', ...ref, worktree: worktree('brett', head) },
+  { type: 'step.started', ...ref, at: t0.toISOString(), worktree: worktree('brett', head) },
 ];
 
 /** The code the change added, at `head`. */
@@ -179,7 +181,14 @@ const report = (outcomes: Outcomes): MappedReport => ({
 });
 
 const exited = (exitCode: number) =>
-  ({ result: 'exited', check: 'test', command: 'npm test', exitCode, tail: '' }) as const;
+  ({
+    result: 'exited',
+    check: 'test',
+    command: 'npm test',
+    durationMs: 0,
+    exitCode,
+    tail: '',
+  }) as const;
 
 /** What a run reads: its tests, as they came out. */
 const ran = (outcomes: Outcomes): TestRunEnd => ({
@@ -322,7 +331,12 @@ describe('mutated', () => {
   it('a store without mutants folds as today (regression test)', () => {
     const state = fold([
       ...eventsOf(),
-      { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        outcome: { kind: 'succeeded', output: null },
+      },
     ]);
     const attempt = state.batches.get('12-1')?.steps.get('brett')?.attempts.get(1);
     assert.equal(attempt?.phase, 'finished');
@@ -353,6 +367,8 @@ describe('mutated, judging mutants', () => {
         line: 1,
         description: 'add subtracts',
         verdict: { kind: 'killed', by: 'adds two numbers' },
+        // The clock stands still: its run took no time (ADR 0436).
+        durationMs: 0,
       },
     ]);
   });
@@ -369,6 +385,7 @@ describe('mutated, judging mutants', () => {
         original: 'export const clamp = (n) => (n > 10 ? 10 : n);',
         replacement: 'export const clamp = (n) => (n >= 10 ? 10 : n);',
         verdict: { kind: 'survived' },
+        durationMs: 0,
       },
     ]);
     // The mutant's tree holds the file as the mutant left it.
@@ -396,6 +413,7 @@ describe('mutated, judging mutants', () => {
         line: 1,
         description: 'add a third',
         verdict: { kind: 'invalid', reason: reason.ok ? '' : reason.reason },
+        durationMs: 0,
       },
     ]);
     // No valid mutant: not even the baseline runs.
@@ -448,6 +466,136 @@ describe('mutated, judging mutants', () => {
     );
   });
 
+  // ADR 0436: each mutant's run is the engine's own work in Brett's step, and its record says how
+  // long it took; a mutant that was never run took no time, whatever the clock did meanwhile.
+  it("a mutant's record says how long its run took, and an invalid mutant's none", async () => {
+    let now = t0.getTime();
+    const runs = (edit: Edited | undefined): TestRunEnd => {
+      // The baseline takes a minute, the subtracting mutant twenty seconds, the clamping one 45.
+      now += edit === undefined ? 60_000 : edit.content.includes('a - b') ? 20_000 : 45_000;
+      return ran(baseline);
+    };
+    const { end } = setup({
+      runner: brett([subtracts, adds, boundary]),
+      runs,
+      clock: () => new Date(now),
+    });
+    const ended = await end();
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line, verdict, durationMs }) => [line, verdict.kind, durationMs]),
+      [
+        [1, 'survived', 20_000],
+        [1, 'invalid', 0],
+        [2, 'survived', 45_000],
+      ],
+    );
+  });
+
+  // Review of #1257: a throw records every mutant not judged, so a blocking step blocks nothing
+  // (ADR 0319), and keeps the time of each that ran (ADR 0436).
+  it('keeps the time of each mutant that ran when judging throws, every mutant not judged', async () => {
+    let now = t0.getTime();
+    let runsSeen = 0;
+    let readsAfter = 0;
+    const runs = (edit: Edited | undefined): TestRunEnd => {
+      runsSeen += 1;
+      now += edit === undefined ? 60_000 : 20_000;
+      return ran(baseline);
+    };
+    // The clock fails as the second mutant is about to run, after the first one's time is read.
+    const clock = (): Date => {
+      if (runsSeen >= 2) readsAfter += 1;
+      if (readsAfter > 1) throw new Error('the clock stopped');
+      return new Date(now);
+    };
+    const { end } = setup({ runner: brett([subtracts, boundary]), runs, clock });
+    const ended = await end();
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line, verdict, durationMs }) => [line, verdict.kind, durationMs]),
+      [
+        [1, 'notJudged', 20_000],
+        [2, 'notJudged', 0],
+      ],
+    );
+  });
+
+  // Review of #1257: each time goes with its own mutant, also after one that never ran.
+  it('keeps the time of the mutant that ran, after an invalid one, when judging throws', async () => {
+    let now = t0.getTime();
+    let runsSeen = 0;
+    let readsAfter = 0;
+    const runs = (edit: Edited | undefined): TestRunEnd => {
+      runsSeen += 1;
+      now += edit === undefined ? 60_000 : 20_000;
+      return ran(baseline);
+    };
+    // The clock fails as the third mutant is about to run, after the second one's time is read.
+    const clock = (): Date => {
+      if (runsSeen >= 2) readsAfter += 1;
+      if (readsAfter > 1) throw new Error('the clock stopped');
+      return new Date(now);
+    };
+    const { end } = setup({ runner: brett([adds, subtracts, boundary]), runs, clock });
+    const ended = await end();
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line, verdict, durationMs }) => [line, verdict.kind, durationMs]),
+      [
+        [1, 'notJudged', 0],
+        [1, 'notJudged', 20_000],
+        [2, 'notJudged', 0],
+      ],
+    );
+  });
+
+  // Review of #1257: a throw while a mutant's finished run is judged keeps that run's time too.
+  it('keeps the time of a mutant whose run ended when judging its run throws', async () => {
+    let now = t0.getTime();
+    const runs = (edit: Edited | undefined): TestRunEnd => {
+      if (edit === undefined) {
+        now += 60_000;
+        return ran(baseline);
+      }
+      now += 20_000;
+      // Reports the judge cannot read: it throws once the run has ended.
+      return { kind: 'ran', reading: exited(0), reports: null as unknown as MappedReport[] };
+    };
+    const { end } = setup({ runner: brett([subtracts]), runs, clock: () => new Date(now) });
+    const ended = await end();
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line, verdict, durationMs }) => [line, verdict.kind, durationMs]),
+      [[1, 'notJudged', 20_000]],
+    );
+  });
+
+  it('a mutant that timed out says how long it ran, up to its own deadline', async () => {
+    let now = t0.getTime();
+    const runs = (edit: Edited | undefined, runDeadline: string): TestRunEnd => {
+      if (edit === undefined) {
+        now += 60_000;
+        return ran(baseline);
+      }
+      now = Date.parse(runDeadline);
+      return {
+        kind: 'ran',
+        reading: {
+          result: 'killed',
+          check: 'test',
+          command: 'npm test',
+          // Not the clock's: the record's time is the clock's, from its run's start.
+          durationMs: 1,
+          killed: 'timed-out',
+          tail: '',
+        },
+        reports: [],
+      };
+    };
+    const { end } = setup({ runner: brett([loops]), runs, clock: () => new Date(now) });
+    const [looped] = (await end()).mutants ?? [];
+    assert.equal(looped?.verdict.kind, 'timedOut');
+    // Three baselines, from the end of the baseline's run.
+    assert.equal(looped?.durationMs, 180_000);
+  });
+
   it('a mutant whose run passes three times the baseline time times out, which kills it', async () => {
     let now = t0.getTime();
     const runs = (edit: Edited | undefined, runDeadline: string): TestRunEnd => {
@@ -461,6 +609,7 @@ describe('mutated, judging mutants', () => {
         kind: 'ran',
         reading: {
           result: 'killed',
+          durationMs: 0,
           check: 'test',
           command: 'npm test',
           killed: 'timed-out',
@@ -497,6 +646,7 @@ describe('mutated, judging mutants', () => {
             kind: 'ran',
             reading: {
               result: 'killed',
+              durationMs: 0,
               check: 'test',
               command: 'npm test',
               killed: 'timed-out',
@@ -746,11 +896,29 @@ describe('mutated, a mutant runs the test files that reach its line (ADR 0431)',
         original: 'export const clamp = (n) => (n > 10 ? 10 : n);',
         replacement: 'export const clamp = (n) => (n >= 10 ? 10 : n);',
         verdict: { kind: 'survived' },
+        durationMs: 0,
       },
     ]);
     // Only the baseline's tree was opened and run.
     assert.equal(opened.length, 1);
     assert.equal(scopes.length, 1);
+  });
+
+  // Review of #1257: a mutant never run records no time, though the clock moved on meanwhile.
+  it('a mutant no test file reached records no time while the clock moves on', async () => {
+    let now = t0.getTime();
+    const lonely = scopedRuns(covering({ 'test/unit/add.test.ts': [1] }));
+    const { end } = setup({
+      runner: brett([boundary]),
+      runs: (edit, until, scope) => {
+        now += 60_000;
+        return lonely(edit, until, scope);
+      },
+      clock: () => new Date(now),
+    });
+    const [unreached] = (await end()).mutants ?? [];
+    assert.equal(unreached?.verdict.kind, 'survived');
+    assert.equal(unreached?.durationMs, 0);
   });
 
   it('a survivor no test file reached still blocks a blocking step', async () => {
@@ -842,6 +1010,7 @@ describe('mutated, its edges', () => {
     kind: 'ran',
     reading: {
       result: 'signaled',
+      durationMs: 0,
       check: 'test',
       command: 'npm test',
       signal: 'SIGSEGV',
@@ -929,7 +1098,7 @@ describe('mutated, its edges', () => {
   it("a Brewery order's attempt with checkouts and no worktree runs no mutant (regression test)", async () => {
     const events = eventsOf().map((event) =>
       event.type === 'step.started' && event.stepId === 'brett'
-        ? { type: 'step.started' as const, ...ref }
+        ? { type: 'step.started' as const, ...ref, at: event.at }
         : event,
     );
     const end: AttemptEnd = {
@@ -1066,6 +1235,7 @@ describe('mutated, round two', () => {
     const finished = Event.safeParse({
       type: 'step.finished',
       ...ref,
+      at: t0.toISOString(),
       outcome: { kind: 'succeeded', output: null },
       mutants: ended.mutants,
     });
@@ -1206,6 +1376,7 @@ const killedAdd: MutantRecord = {
   line: 1,
   description: 'add subtracts',
   verdict: { kind: 'killed', by: 'adds two numbers' },
+  durationMs: 0,
 };
 const survivedClamp: MutantRecord = {
   file: 'src/add.mjs',
@@ -1214,6 +1385,7 @@ const survivedClamp: MutantRecord = {
   original: clampLine,
   replacement: 'export const clamp = (n) => (n >= 10 ? 10 : n);',
   verdict: { kind: 'survived' },
+  durationMs: 0,
 };
 
 /**
@@ -1232,9 +1404,10 @@ const byLine = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
 /** The Taster's round that asks for changes and the Cellarman's fix that follows it. */
 const taster = (attempt: number): Event[] => [
   { type: 'step.scheduled', ...at('tasting', attempt), deadlineAt },
-  { type: 'step.started', ...at('tasting', attempt) },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('tasting', attempt) },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     ...at('tasting', attempt),
     outcome: {
       kind: 'failed',
@@ -1248,9 +1421,10 @@ const taster = (attempt: number): Event[] => [
     deadlineAt,
     route: { from: 'tasting', why: 'findings' },
   },
-  { type: 'step.started', ...at('implement', attempt + 1) },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('implement', attempt + 1) },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     ...at('implement', attempt + 1),
     outcome: { kind: 'succeeded', output: null },
   },
@@ -1264,12 +1438,18 @@ const gauger = (attempt: number): Event[] => [
     deadlineAt,
     route: { from: 'brett', why: 'findings' },
   },
-  { type: 'step.started', ...at('gauge', attempt) },
-  { type: 'step.finished', ...at('gauge', attempt), outcome: { kind: 'succeeded', output: null } },
-  { type: 'step.scheduled', ...at('implement', attempt + 1), deadlineAt },
-  { type: 'step.started', ...at('implement', attempt + 1) },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('gauge', attempt) },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
+    ...at('gauge', attempt),
+    outcome: { kind: 'succeeded', output: null },
+  },
+  { type: 'step.scheduled', ...at('implement', attempt + 1), deadlineAt },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('implement', attempt + 1) },
+  {
+    type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     ...at('implement', attempt + 1),
     outcome: { kind: 'succeeded', output: null },
   },
@@ -1290,10 +1470,16 @@ const batchAt = (
     const attempt = index + 1;
     return [
       { type: 'step.scheduled', ...at('brett', attempt), deadlineAt },
-      { type: 'step.started', ...at('brett', attempt), worktree: worktree('brett', commit) },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...at('brett', attempt),
+        worktree: worktree('brett', commit),
+      },
       {
         type: 'step.finished',
         ...at('brett', attempt),
+        at: '2026-10-15T12:00:00.000Z',
         // A survivor blocks a blocking step, which the Gauger's round then answers.
         outcome:
           between === 'taster'
@@ -1311,6 +1497,7 @@ const batchAt = (
   { type: 'step.scheduled', ...at('brett', earlier.length + 1), deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     ...at('brett', earlier.length + 1),
     worktree: worktree('brett', running),
   },
@@ -1351,6 +1538,7 @@ describe('mutated, after a Taster round (ADR 0441)', () => {
         line: 1,
         description: 'sub adds',
         verdict: { kind: 'killed', by: 'adds negatives' },
+        durationMs: 0,
       },
       kept(killedAdd, 1, 2),
       kept(survivedClamp, 1, 3),
@@ -1396,6 +1584,7 @@ describe('mutated, after a Taster round (ADR 0441)', () => {
         original: hugeClampLine,
         replacement: 'export const clamp = (n) => (n >= 100 ? 100 : n);',
         verdict: { kind: 'survived' },
+        durationMs: 0,
       },
     ]);
     assert.equal(opened.length, 2);
@@ -1451,6 +1640,7 @@ describe('mutated, after a Taster round (ADR 0441)', () => {
       line: 2,
       description: 'clamp at ten',
       verdict: { kind: 'killed', by: 'clamps big numbers' },
+      durationMs: 0,
     };
     const { end, opened } = setup({
       attempt: brettAt(3),

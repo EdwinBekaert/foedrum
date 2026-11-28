@@ -29,12 +29,18 @@ const events = (kept: number, more: number, ...retries: number[]): Event[] => [
   { type: 'batch.ordered', batchId, order: { issue: 12 }, routeBy: deadlineAt },
   { type: 'batch.recipe_chosen', batchId, recipe: 'pale', reason: 'label', source: 'label' },
   { type: 'step.scheduled', ...brew(1), deadlineAt },
-  { type: 'step.started', ...brew(1) },
-  { type: 'step.finished', ...brew(1), outcome: { kind: 'succeeded', output: null } },
-  { type: 'step.scheduled', batchId, stepId: 'taste', attempt: 1, deadlineAt },
-  { type: 'step.started', batchId, stepId: 'taste', attempt: 1 },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...brew(1) },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
+    ...brew(1),
+    outcome: { kind: 'succeeded', output: null },
+  },
+  { type: 'step.scheduled', batchId, stepId: 'taste', attempt: 1, deadlineAt },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId: 'taste', attempt: 1 },
+  {
+    type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId,
     stepId: 'taste',
     attempt: 1,
@@ -50,10 +56,11 @@ const events = (kept: number, more: number, ...retries: number[]): Event[] => [
     deadlineAt,
     route: { from: 'taste', why: 'findings' },
   },
-  { type: 'step.started', ...brew(2) },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...brew(2) },
   ...retries.flatMap((attempt): Event[] => [
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...brew(attempt - 1),
       outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
     },
@@ -99,9 +106,10 @@ describe('findingsRouteOf (#1181, ADR 0435)', () => {
       const other = { batchId, stepId: 'other', attempt: 1 };
       const round: Event[] = [
         { type: 'step.scheduled', ...other, deadlineAt },
-        { type: 'step.started', ...other },
+        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...other },
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           ...other,
           outcome: blockedBy,
           findings: { kept: [found('src/b.ts', 2)], more },

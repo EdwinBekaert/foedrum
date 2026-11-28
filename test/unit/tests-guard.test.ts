@@ -38,6 +38,7 @@ const gauged: Event[] = [
   { type: 'step.scheduled', batchId: '12-1', stepId: 'gauge', attempt: 1, deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'gauge',
     attempt: 1,
@@ -45,6 +46,7 @@ const gauged: Event[] = [
   },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'gauge',
     attempt: 1,
@@ -53,7 +55,12 @@ const gauged: Event[] = [
 ];
 const implementing: Event[] = [
   { type: 'step.scheduled', ...ref, deadlineAt },
-  { type: 'step.started', ...ref, worktree: worktree('implement', implementStart) },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    ...ref,
+    worktree: worktree('implement', implementStart),
+  },
 ];
 
 const gaugeDiff = [
@@ -240,14 +247,22 @@ describe('guardTests (ADR 0078)', () => {
         { type: 'step.scheduled', ...at(1), deadlineAt },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...at(1),
           session: session(stepId),
           worktree: worktree(stepId, start),
         },
-        { type: 'step.finished', ...at(1), outcome: crashed, claude },
+        {
+          type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
+          ...at(1),
+          outcome: crashed,
+          claude,
+        },
         { type: 'step.scheduled', ...at(2), deadlineAt, retry: true },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...at(2),
           session: { ...session(stepId), resumes: `${stepId}-session` },
         },
@@ -258,6 +273,7 @@ describe('guardTests (ADR 0078)', () => {
       ...resumedOnce('gauge', gaugeStart),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'gauge',
         attempt: 2,
@@ -641,7 +657,12 @@ describe('guardTests: regression tests', () => {
       ...ordered,
       ...gauged,
       { type: 'step.scheduled', ...fine, deadlineAt },
-      { type: 'step.started', ...fine, worktree: worktree('fine', fineStart) },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...fine,
+        worktree: worktree('fine', fineStart),
+      },
     ];
     const { runner, calls } = setup({ events, maps: { [gaugeStart]: mapOf('test/**') } });
     const end = await runner.start({ ref: fine, limits: defaultLimits }).ended;
@@ -903,15 +924,28 @@ describe('guardTests after a start merge that kept a conflict (ADR 0358, ADR 024
     const session = { id: 'implement-session', worktree: join(root, 'implement', '1') };
     const resumed: Event[] = [
       { type: 'step.scheduled', ...ref, deadlineAt },
-      { type: 'step.started', ...ref, session, worktree: worktree('implement', implementStart) },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        session,
+        worktree: worktree('implement', implementStart),
+      },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
         claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
       },
       { type: 'step.scheduled', ...ref, attempt: 2, deadlineAt, retry: true },
-      { type: 'step.started', ...ref, attempt: 2, session: { ...session, resumes: session.id } },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        attempt: 2,
+        session: { ...session, resumes: session.id },
+      },
       {
         type: 'effect.applied',
         key: effectKey.encode(baseMergeKey({ ...ref, attempt: 2 })),

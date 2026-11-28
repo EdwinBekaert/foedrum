@@ -25,6 +25,7 @@ const events: Event[] = [
   { type: 'step.scheduled', ...ref, deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     ...ref,
     worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/survey/1', commit: base },
   },
@@ -167,11 +168,23 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
     const tip = 'c'.repeat(40);
     const back: Event[] = [
       ...events,
-      { type: 'step.finished', ...ref, outcome: proposed.ending as never },
-      { type: 'step.scheduled', batchId: '12-1', stepId: 'survey-check', attempt: 1, deadlineAt },
-      { type: 'step.started', batchId: '12-1', stepId: 'survey-check', attempt: 1 },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        outcome: proposed.ending as never,
+      },
+      { type: 'step.scheduled', batchId: '12-1', stepId: 'survey-check', attempt: 1, deadlineAt },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '12-1',
+        stepId: 'survey-check',
+        attempt: 1,
+      },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'survey-check',
         attempt: 1,
@@ -186,6 +199,7 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
       },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         worktree: {
@@ -207,11 +221,23 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
     const tip = 'c'.repeat(40);
     const retried: Event[] = [
       ...events,
-      { type: 'step.finished', ...ref, outcome: proposed.ending as never },
-      { type: 'step.scheduled', batchId: '12-1', stepId: 'survey-check', attempt: 1, deadlineAt },
-      { type: 'step.started', batchId: '12-1', stepId: 'survey-check', attempt: 1 },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        outcome: proposed.ending as never,
+      },
+      { type: 'step.scheduled', batchId: '12-1', stepId: 'survey-check', attempt: 1, deadlineAt },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '12-1',
+        stepId: 'survey-check',
+        attempt: 1,
+      },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'survey-check',
         attempt: 1,
@@ -226,6 +252,7 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
       },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         worktree: {
@@ -237,6 +264,7 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         outcome: { kind: 'failed', retryable: true, reason: 'the guard testMapOnly: …' },
@@ -244,6 +272,7 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
       { type: 'step.scheduled', ...ref, attempt: 3, deadlineAt, retry: true },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 3,
         worktree: {

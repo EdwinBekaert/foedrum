@@ -70,7 +70,7 @@ describe('mutated, an out doc without mutants (ADR 0441)', () => {
           source: 'label',
         },
         { type: 'step.scheduled', ...at, deadlineAt },
-        { type: 'step.started', ...at, worktree },
+        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at, worktree },
       ]);
       // A call is recorded before it is refused: a refusal alone ends the same, since a run that
       // throws keeps the attempt's own end when it has no mutants.

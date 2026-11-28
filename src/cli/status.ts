@@ -318,14 +318,15 @@ export const statusRow = (
     const paused = pause === undefined ? [] : [`paused ${pauseLine(pause)}`];
     const owner = interactive.get(batch.id);
     const by = owner === undefined ? [] : [`brewed interactively by ${owner}`];
-    // What its attempts took, summed (ADR 0172), in ASCII: a pipe on Windows decodes the output
-    // with its code page.
-    const total = totalParts(batch).join(' / ');
+    // What its attempts took, summed and named the batch's, apart from its current step
+    // (ADR 0436), in ASCII: a pipe on Windows decodes the output with its code page.
+    const parts = totalParts(batch, at);
+    const total = parts.length === 0 ? [] : [`batch total: ${parts.join(' / ')}`];
     return [
       batch.id,
       orderName(state, batch),
       now,
-      [detail, ...failing, ...paused, ...by, total].filter((part) => part !== '').join('; '),
+      [detail, ...failing, ...paused, ...by, ...total].filter((part) => part !== '').join('; '),
     ];
   } catch (error) {
     return [batch.id, issueOf(batch), batch.lane.kind, unreadable(batch, error, at)];
@@ -348,7 +349,8 @@ export const boardRow = (
     const pause = pauseOf(state, batch);
     const paused = pause === undefined ? [] : [`paused ${pauseLine(pause)}`];
     const rest = [message, ...failing, ...paused].filter((part) => part !== '').join('; ');
-    return { cells: [now, short, totalParts(batch).join(' / ')], message: rest };
+    // The total short, without its splits, so the columns stay in view (ADR 0436).
+    return { cells: [now, short, totalParts(batch, at, true).join(' / ')], message: rest };
   } catch (error) {
     return { cells: [batch.lane.kind, '', ''], message: unreadable(batch, error, at) };
   }

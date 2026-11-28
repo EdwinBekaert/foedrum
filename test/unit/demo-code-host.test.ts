@@ -202,7 +202,10 @@ describe('the demo code host', () => {
     const ref = { batchId: '1-1', stepId: 'plan', attempt: 1 };
     accept({ kind: 'order', batchId: '1-1', order: { issue: ORDER.number, repo: TARGET } });
     accept({ kind: 'route', batchId: '1-1', recipe: 'half', reason: 'label', source: 'label' });
-    accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     accept({
       kind: 'finish',
       ...ref,

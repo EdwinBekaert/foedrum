@@ -58,6 +58,7 @@ const scheduled = (batchId: string, deadlineAt = ahead, attempt = 1): Event => (
 });
 const started = (batchId: string, attempt = 1): Event => ({
   type: 'step.started',
+  at: '2026-10-15T12:00:00.000Z',
   batchId,
   stepId: 'plan',
   attempt,
@@ -82,6 +83,7 @@ const stuck = (batchId: string, remindAt = past): Event[] => [
   ...brewing(batchId, past),
   {
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId,
     reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: past },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -160,13 +162,20 @@ describe('planTick: deadlines (invariant I5)', () => {
       started('b1'),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId: 'plan',
         attempt: 1,
         outcome: { kind: 'succeeded', output: null },
       },
       { type: 'step.scheduled', batchId: 'b1', stepId: 'implement', attempt: 1, deadlineAt: past },
-      { type: 'step.started', batchId: 'b1', stepId: 'implement', attempt: 1 },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'implement',
+        attempt: 1,
+      },
     ];
     const lease = leaseOf(plan('b1'));
     const tick = planTick(input(events, { due: [dueAt('b1')], expiredLeases: [lease] }));
@@ -180,7 +189,13 @@ describe('planTick: deadlines (invariant I5)', () => {
     const events: Event[] = [
       ...brewing('b1', '2026-10-15T10:30:00.000Z'),
       { type: 'step.scheduled', batchId: 'b1', stepId: 'implement', attempt: 1, deadlineAt: past },
-      { type: 'step.started', batchId: 'b1', stepId: 'implement', attempt: 1 },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'implement',
+        attempt: 1,
+      },
     ];
     const tick = planTick(input(events, { due: [dueAt('b1', '2026-10-15T10:30:00.000Z')] }));
     assert.deepStrictEqual(tick.commands, [expire('b1')]);
@@ -226,7 +241,13 @@ describe('planTick: reminders (ADR 0025)', () => {
   it('leaves a batch on tap or cancelled', () => {
     const cancelled: Event[] = [
       ...brewing('b1', past),
-      { type: 'batch.cancelled', batchId: 'b1', by: 'octocat', via: 'plugin' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        by: 'octocat',
+        via: 'plugin',
+      },
     ];
     assert.deepStrictEqual(planTick(input(cancelled, { due: [dueAt('b1')] })).commands, []);
   });
@@ -255,7 +276,7 @@ describe('planTick: expired leases (ADR 0027)', () => {
     // Two children of a parallel group, both started, both of a run that was killed.
     const child = (stepId: string): Event[] => [
       { type: 'step.scheduled', batchId: 'b1', stepId, attempt: 1, deadlineAt: ahead },
-      { type: 'step.started', batchId: 'b1', stepId, attempt: 1 },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', stepId, attempt: 1 },
     ];
     const events = [ordered('b1'), chosen('b1', 'flight'), ...child('security'), ...child('style')];
     const security = leaseOf({ batchId: 'b1', stepId: 'security', attempt: 1 });
@@ -283,6 +304,7 @@ describe('planTick: expired leases (ADR 0027)', () => {
       ...brewing('b1'),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId: 'plan',
         attempt: 1,
@@ -762,6 +784,7 @@ describe('planTick: a failing check on an open pull request (ADR 0219)', () => {
       checksFinished('b1', secondHead),
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: {
           kind: 'pull_request_failed',

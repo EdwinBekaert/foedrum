@@ -215,6 +215,7 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       };
       return {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: batch.id,
         stepId,
         attempt: step.attempt,
@@ -229,6 +230,7 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       const usage = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 1 };
       return {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: batch.id,
         stepId,
         attempt: step.attempt,
@@ -257,6 +259,7 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       const options = allOptions.filter(() => random.chance(0.5));
       return {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: found[0].id,
         reason: stuckReason(found[1]),
         options: options.length === 0 ? ['cancel'] : options,
@@ -358,6 +361,7 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       batch.open = false;
       return {
         type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: batch.id,
         by: 'octocat',
         via: random.pick(surfaces),

@@ -323,6 +323,7 @@ describe('readySubOrders', () => {
     assert.deepStrictEqual(ready(...base, paused), [sub(5, 6)]);
     const cancelled: Event = {
       type: 'batch.cancelled',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '5-1',
       by: 'ada',
       via: 'terminal',
@@ -333,6 +334,7 @@ describe('readySubOrders', () => {
   it('leaves out the sub-orders of an order stopped while a batch of it is still Stuck (ADR 0205)', () => {
     const stuck = (batchId: string, kind: 'stopped' | 'routing'): Event => ({
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId,
       reason:
         kind === 'stopped'
@@ -402,6 +404,7 @@ describe('releaseWaits (ADR 0223)', () => {
   it('passes over a cancelled order, and reads a paused one', () => {
     const cancelled: Event = {
       type: 'batch.cancelled',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       by: 'ada',
       via: 'terminal',

@@ -128,8 +128,8 @@ const batchWith = (stepId: string, outcomes: readonly StepOutcome[]) => {
     const ref = { batchId: 'b1', stepId, attempt: i + 1 };
     return [
       { type: 'step.scheduled', ...ref, deadlineAt: at },
-      { type: 'step.started', ...ref },
-      { type: 'step.finished', ...ref, outcome },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...ref, outcome },
     ];
   });
   const ordered: Event = { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: at };

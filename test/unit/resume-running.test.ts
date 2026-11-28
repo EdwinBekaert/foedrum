@@ -86,6 +86,7 @@ describe('runResumeRunning (ADR 0127)', () => {
       kind: 'record',
       event: {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...brew1,
         session: { id: session, worktree: path },
         worktree: { repo: 'acme/web', path, branch: 'foedrum/12-1/brew/1', commit: FAKE_COMMIT },

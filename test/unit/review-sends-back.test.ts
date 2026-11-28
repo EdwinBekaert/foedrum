@@ -90,19 +90,21 @@ const round = (
   head = secondHead,
 ): Event[] => [
   { type: 'step.scheduled', batchId: 'b1', stepId: 'plan', attempt, deadlineAt, route },
-  { type: 'step.started', batchId: 'b1', stepId: 'plan', attempt },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', stepId: 'plan', attempt },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId: 'plan',
     attempt,
     outcome: { kind: 'succeeded', output: null },
   },
   { type: 'step.scheduled', batchId: 'b1', stepId: OPEN, attempt, deadlineAt },
-  { type: 'step.started', batchId: 'b1', stepId: OPEN, attempt },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', stepId: OPEN, attempt },
   pushed('b1', head, attempt),
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId: OPEN,
     attempt,

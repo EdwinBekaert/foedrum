@@ -10,7 +10,6 @@ import { MAX_REPORT_BYTES } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
-import type { ExecResult } from '../platform/processes.ts';
 import { realPath } from '../platform/real-path.ts';
 import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
 import type { GaugeReport } from '../schemas/out-doc.ts';
@@ -29,6 +28,7 @@ import {
 import { coveragePath, type ModuleReports, type ReportFiles } from './module-reports.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import { judgeMapped, type MappedReport, needsTestMap } from './red-proof.ts';
+import type { TimedRun } from './setup.ts';
 import { readDiff, stepCommits, stepTests } from './step-commits.ts';
 import {
   clearReportPaths,
@@ -65,14 +65,14 @@ export interface MappedProofOptions
   /** Where the batch's change in the worktree's repository starts (ADR 0164, ADR 0452). */
   baseOf: (batch: Batch, worktree: WorktreeRef) => Promise<string | undefined>;
   /** What one run of `check` read on this platform (ADR 0076). */
-  readingIn: (check: Extract<PlannedCheck, { kind: 'run' }>, result: ExecResult) => GravityReading;
+  readingIn: (check: Extract<PlannedCheck, { kind: 'run' }>, result: TimedRun) => GravityReading;
   /** Runs one check in the worktree through the checks' process runner, its sandbox (ADR 0076). */
   runCheck: (
     check: Extract<PlannedCheck, { kind: 'run' }>,
     worktree: TreeIn,
     deadlineAt: string,
     signal: AbortSignal,
-  ) => Promise<ExecResult>;
+  ) => Promise<TimedRun>;
   /** The repository's setup running, or undefined when it has none. */
   prepare: (
     worktree: TreeIn,
@@ -202,7 +202,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       patterns.map(unclearable).find((reason) => reason !== undefined) ??
       (await clearReportPaths(patterns, worktree.path, find, reports.clear));
     if (unclear !== undefined) {
-      return blocked('environment', `the reports of the test map cannot be cleared: ${unclear}`);
+      // The setup ran: its reading, and its time on the receipt (ADR 0436), stays.
+      const end = blocked(
+        'environment',
+        `the reports of the test map cannot be cleared: ${unclear}`,
+      );
+      return before.length === 0 ? end : { ...end, readings: before };
     }
     const reading = readingIn(check, await runCheck(check, worktree, deadlineAt, signal));
     const readings = [...before, reading];

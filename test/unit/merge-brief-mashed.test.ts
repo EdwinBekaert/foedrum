@@ -179,7 +179,10 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
       commit === undefined
         ? {}
         : { worktree: { repo: 'acme/web', path: `/w/${stepId}`, branch: stepId, commit } };
-    accept({ kind: 'record', event: { type: 'step.started', ...ref, ...worktree } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref, ...worktree },
+    });
     accept({
       kind: 'finish',
       ...ref,
@@ -230,7 +233,16 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
       ...(size === undefined ? {} : { size }),
     };
     const attempt = 1;
-    accept({ kind: 'record', event: { type: 'step.started', batchId, stepId: 'open', attempt } });
+    accept({
+      kind: 'record',
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId,
+        stepId: 'open',
+        attempt,
+      },
+    });
     ledger(pushKey(batchId, 1), pushed);
     ledger(pullRequestKey(batchId), url);
     accept({ kind: 'finish', batchId, stepId: 'open', attempt, ending: done });

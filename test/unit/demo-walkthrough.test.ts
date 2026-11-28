@@ -186,9 +186,15 @@ describe('commentMarkdown', () => {
 
 describe('lostAttemptLine', () => {
   const ref = { batchId: '1-1', stepId: 'brew' };
-  const started = (attempt: number) => ({ type: 'step.started', ...ref, attempt });
+  const started = (attempt: number) => ({
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    ...ref,
+    attempt,
+  });
   const lost = {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     ...ref,
     attempt: 1,
     outcome: {

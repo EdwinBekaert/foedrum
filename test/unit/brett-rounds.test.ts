@@ -68,6 +68,7 @@ const SESSION = ['0f8fad5b', 'd9cb', '469f', 'a165', '70867728950e'].join('-');
 
 const started = (stepId: string, attempt: number, commit: string): Event => ({
   type: 'step.started',
+  at: '2026-10-15T12:00:00.000Z',
   ...at(stepId, attempt),
   session: { id: SESSION, worktree: join('/work', `${stepId}-${attempt}`) },
   worktree: worktree(`${stepId}-${attempt}`, commit),
@@ -75,12 +76,14 @@ const started = (stepId: string, attempt: number, commit: string): Event => ({
 
 const succeeded = (stepId: string, attempt: number): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   ...at(stepId, attempt),
   outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', assumptions: [] } },
 });
 
 const blockedByFindings = (stepId: string, attempt: number, reason: string): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   ...at(stepId, attempt),
   outcome: { kind: 'failed', retryable: false, reason: `blocked (findings): ${reason}` },
 });

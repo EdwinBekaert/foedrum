@@ -533,7 +533,10 @@ describe('runServe', () => {
         source: 'label',
       });
       const innkeep = { batchId: '12-1', stepId: 'innkeep', attempt: 1 };
-      accept({ kind: 'record', event: { type: 'step.started', ...innkeep } });
+      accept({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...innkeep },
+      });
       accept({
         kind: 'finish',
         ...innkeep,
@@ -1077,7 +1080,10 @@ Plan the order in {order}.
     accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
     accept({ kind: 'route', batchId: '12-1', recipe: 'mash', reason: 'label', source: 'label' });
     const ref = { batchId: '12-1', stepId: 'plan', attempt: 1 };
-    accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     const subOrder = {
       id: 'json-flag',
       title: 'A --json flag',

@@ -554,7 +554,10 @@ describe('createIntake', () => {
       accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
       accept({ kind: 'route', batchId: 'web-7', recipe: 'half', reason: 'label', source: 'label' });
       const ref = { batchId: 'web-7', stepId: 'plan', attempt: 1 };
-      accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+      accept({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      });
       accept({ kind: 'finish', ...ref, ending: succeeded });
     };
     const ends = () => log.state().batches.get('web-7')?.pullRequestEnds;
@@ -602,7 +605,10 @@ describe('createIntake', () => {
       accept({ kind: 'order', batchId: '1-1', order: { issue: 1 } });
       accept({ kind: 'route', batchId: '1-1', recipe: 'half', reason: 'label', source: 'label' });
       const ref = { batchId: '1-1', stepId: 'plan', attempt: 1 };
-      accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+      accept({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      });
       accept({ kind: 'finish', ...ref, ending: succeeded });
       const { tracker } = fakeTracker({ [web]: [], [api]: [] }, { [pullRequest]: 'merged' });
       const before = log.state();
@@ -645,6 +651,7 @@ describe('createIntake', () => {
         ...(sentBack === undefined ? [] : [sentBack]),
         {
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '1-1',
           reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: now.toISOString() },
           options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -1270,7 +1277,10 @@ describe('freeCapacity', () => {
       accept({ kind: 'wait', batchId: '3-1', on: { kind: 'sibling', batchId: '1-1' } });
       accept({ kind: 'route', batchId: '4-1', recipe: 'half', reason: 'label', source: 'label' });
       const ref = { batchId: '4-1', stepId: 'plan', attempt: 1 };
-      accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+      accept({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      });
       accept({ kind: 'finish', ...ref, ending: succeeded });
       accept({ kind: 'route', batchId: '5-1', recipe: 'half', reason: 'label', source: 'label' });
       const lanes = [...log.state().batches.values()].map(({ lane }) => lane.kind);

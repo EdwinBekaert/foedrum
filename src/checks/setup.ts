@@ -62,17 +62,25 @@ export interface LineRun {
   belowNormal?: boolean;
 }
 
+/** What one command line's run ended with, and how long it took by `LineRun`'s clock. */
+export type TimedRun = ExecResult & { durationMs: number };
+
 /**
  * Runs one command line through the platform shell, on Windows in a Job Object, killed before the
  * attempt's deadline, at `timeoutMs` when that is sooner, or at the stop.
  */
-export function runLine(through: ExecProcess, command: string, run: LineRun): Promise<ExecResult> {
+export async function runLine(
+  through: ExecProcess,
+  command: string,
+  run: LineRun,
+): Promise<TimedRun> {
   const { cwd, env, deadlineAt, now, signal, timeoutMs = Infinity, maxOutputBytes } = run;
   // The process runner kills the tree before the step's deadline, also when no tick comes:
   // early enough that the kill's grace ends and the reading is recorded before a tick expires
   // the attempt and loses it.
-  const left = Date.parse(deadlineAt) - now().getTime();
-  return through(command, [], {
+  const start = now().getTime();
+  const left = Date.parse(deadlineAt) - start;
+  const result = await through(command, [], {
     cwd,
     env,
     timeoutMs: Math.max(1, Math.min(timeoutMs, left - KILL_MARGIN_MS)),
@@ -82,6 +90,8 @@ export function runLine(through: ExecProcess, command: string, run: LineRun): Pr
     ...(run.belowNormal ? { belowNormal: true } : {}),
     ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }),
   });
+  // The engine's own work in the step, its time on the receipt (ADR 0436).
+  return { ...result, durationMs: Math.max(0, now().getTime() - start) };
 }
 
 /** A repository's setup as it runs on a platform. */
@@ -109,7 +119,7 @@ export function setupRunOf(found: RepositorySetup, platform: NodeJS.Platform): S
  */
 export function readingOn(
   check: Extract<PlannedCheck, { kind: 'run' }>,
-  result: ExecResult,
+  result: TimedRun,
   unsandboxed: boolean,
 ): GravityReading {
   const reading = readingOf(check, result);

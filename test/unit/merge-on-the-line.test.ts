@@ -91,6 +91,7 @@ const started = (stepId: string, commit: string): Event[] => {
     { type: 'step.scheduled', ...at(stepId), deadlineAt: '2026-10-18T12:30:00.000Z' },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...at(stepId),
       session: { id: sessions[stepId] ?? '', worktree: worktree.path },
       worktree,
@@ -99,6 +100,7 @@ const started = (stepId: string, commit: string): Event[] => {
 };
 const finished = (stepId: string, output: object): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   ...at(stepId),
   outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', ...output } },
 });

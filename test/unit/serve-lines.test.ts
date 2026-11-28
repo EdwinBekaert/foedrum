@@ -28,7 +28,7 @@ const chosen = (batchId: string): Event => ({
 /** A step's attempt that is scheduled and started: it runs. */
 const running = (batchId: string, stepId: string, attempt = 1): Event[] => [
   { type: 'step.scheduled', batchId, stepId, attempt, deadlineAt: at },
-  { type: 'step.started', batchId, stepId, attempt },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
 ];
 const succeeded = (
   batchId: string,
@@ -37,6 +37,7 @@ const succeeded = (
   more: Partial<Extract<Event, { type: 'step.finished' }>> = {},
 ): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   batchId,
   stepId,
   attempt,
@@ -49,6 +50,7 @@ const stuck = (
   options: Extract<Event, { type: 'batch.stuck' }>['options'] = ['retry', 'cancel'],
 ): Event => ({
   type: 'batch.stuck',
+  at: '2026-10-15T12:00:00.000Z',
   batchId,
   reason: {
     kind: 'blocked',
@@ -118,6 +120,7 @@ describe('lastingLines', () => {
     it('says a failed attempt failed', () => {
       const failed: Event = {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'brew',
         attempt: 1,
