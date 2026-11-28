@@ -108,7 +108,13 @@ const brewed = async (scripts: Record<string, Behaviour[]>) => {
   });
   const driver = await openDriver({
     store,
-    runner: fakeBrewerRunner((attempt) => scripts[attempt.ref.stepId]?.shift() ?? done),
+    // The test-design Taster between red and implement (ADR 0463) approves in every round unless a
+    // test scripts it; any other step without a script just succeeds.
+    runner: fakeBrewerRunner(
+      (attempt) =>
+        scripts[attempt.ref.stepId]?.shift() ??
+        (attempt.ref.stepId === 'taste-tests' ? approve : done),
+    ),
     worktrees: [{ repo: 'acme/api', base: 'origin/main', manager: fakeWorktrees() }],
     recipes,
     limits: ({ stepId }) => {
