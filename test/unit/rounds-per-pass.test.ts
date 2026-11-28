@@ -301,3 +301,81 @@ describe('a routed attempt a Stuck abandoned before it started (#1223, ADR 0461)
     assert.equal(brewed?.loopBack(batch, 'green', 'failed'), 'implement');
   });
 });
+
+describe('a routed attempt a Stuck abandoned, by the route that scheduled it (#1223, ADR 0461)', () => {
+  const stuck: Event = {
+    type: 'batch.stuck',
+    batchId: '12-1',
+    reason: {
+      kind: 'blocked',
+      stepId: 'implement',
+      blockerKind: 'environment',
+      summary: 'the worktree could not be made',
+    },
+    options: ['retry', 'cancel'],
+    remindAt: deadlineAt,
+  };
+  const retry: Event = {
+    type: 'batch.resumed',
+    batchId: '12-1',
+    by: 'ada',
+    via: 'terminal',
+    action: 'retry',
+  };
+  /** Attempt `number` of implement, scheduled by `route` and abandoned by a Stuck, started or not. */
+  const abandoned = (number: number, route: ScheduleRoute, started: boolean): Event[] => [
+    ...attempt('implement', number, route, false),
+    ...(started
+      ? [
+          {
+            type: 'step.started' as const,
+            batchId: '12-1',
+            stepId: 'implement',
+            attempt: number,
+            worktree: {
+              repo: 'acme/web',
+              path: join('/work', `implement-${number}`),
+              branch: 'foedrum/12-1/web',
+              commit: 'c'.repeat(40),
+            },
+          },
+        ]
+      : []),
+    stuck,
+    retry,
+  ];
+
+  it("counts one that started in its pass's rounds", () => {
+    const failed: ScheduleRoute = { from: 'green', why: 'failed' };
+    const batch = batchOf('checked', [
+      ...attempt('implement', 1),
+      ...attempt('green', 1),
+      ...abandoned(2, failed, true),
+      ...attempt('implement', 3, failed),
+    ]);
+    assert.equal(recipes.find('checked')?.rounds(batch, 'green', 'failed'), 2);
+  });
+
+  it("counts one that did not start in a Taster's per-run rounds", () => {
+    const findings: ScheduleRoute = { from: 'taste', why: 'findings' };
+    const batch = batchOf('tasted', [
+      ...attempt('implement', 1),
+      ...attempt('taste', 1),
+      ...abandoned(2, findings, false),
+      ...attempt('implement', 3, findings),
+      ...attempt('taste', 2),
+    ]);
+    assert.equal(recipes.find('tasted')?.rounds(batch, 'taste', 'findings'), 2);
+  });
+
+  it("counts one that did not start in its pull request's rounds over the batch's life", () => {
+    const fix: ScheduleRoute = { from: 'open', why: 'pull_request', pullRequest, head };
+    const batch = batchOf('tasted', [
+      ...attempt('implement', 1),
+      ...attempt('taste', 1),
+      ...abandoned(2, fix, false),
+      ...attempt('implement', 3, fix),
+    ]);
+    assert.equal(recipes.find('tasted')?.rounds(batch, 'open', 'pull_request'), 2);
+  });
+});

@@ -748,8 +748,11 @@ function lineRecipe(
         from.includes(attempt.route.from) &&
         attempt.route.why === why &&
         attempt.attempt >= first &&
-        // One a Stuck abandoned before it started is no round: it is on no pass (ADR 0461).
+        // In a pass, one a Stuck abandoned before it started is no round: it is on no pass
+        // (ADR 0461). A per-run or a life count keeps it, as ADR 0369 counts it. The phase check
+        // only narrows the type: a finished attempt has no `abandoned`.
         !(
+          route.perPass &&
           attempt.phase !== 'finished' &&
           attempt.abandoned === true &&
           !onPath(batch, route.goto, attempt.attempt)

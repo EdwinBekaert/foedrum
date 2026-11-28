@@ -881,8 +881,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     const batch = log.state().batches.get(ref.batchId);
     const name = batch?.recipe?.name;
     if (batch === undefined || name === undefined) return true;
-    // Also at the start of a fix its pull request sent back, its conflict kept for the brewer: the
-    // failure, or the conflict, is only there (ADR 0226, ADR 0244).
+    // Also at the start of a fix its pull request sent back, or a check's conflict did, its
+    // conflict kept for the brewer: the failure, or the conflict, is only there (ADR 0226, ADR
+    // 0244, ADR 0461).
     const keep = routedMerge(batch, ref);
     const merges = recipes.find(name)?.mergesBase(ref.stepId) === true || keep;
     if (!merges) return true;
