@@ -17,11 +17,12 @@ The maintainer decided the change on #1187 (2026-11-26).
 - **Brett is given the round's change.** Its `change` input holds the commits and the diff since the commit the Brett attempt before it tested, so it proposes mutants only of the lines the round changed or added.
   The engine checks each mutant against the round's added lines ([ADR 0311](0311-brett-s-mutants-of-a-target-land-on-lines-the-change-added-in-a-code-area-of-the-test-map.md)): a mutant of a line the round left is invalid and never runs.
 - **A line the round left keeps its verdict.**
-  A killed, survived or timed-out mutant of the round before is matched by its file and the text of its line (leading and trailing blanks ignored), not its number: the line of that text the round did not add that lies nearest to where the verdict was.
-  A verdict whose line text is gone, changed or only added elsewhere is dropped, and so is one of a file the round deleted or moved; a mutant Brett proposes on a changed line is judged and records its own verdict.
+  A killed, survived or timed-out mutant of the round before is matched by its file and the text of its line (leading and trailing blanks ignored), not its number: the lines the round did not add are the old lines it left, matched in order by their text, so a line the round deleted never takes the place of an identical line elsewhere in the file.
+  A verdict whose line the round deleted, changed or moved is dropped, and so is one of a file the round deleted or moved; a mutant Brett proposes on a changed line is judged and records its own verdict.
   A verdict that did not judge its mutant (invalid, not judged) is not kept.
   The attempt records the kept verdicts beside its own, on the line each is on now, and a kept survivor still blocks a blocking step.
 - **A round that changed no line of code** (only tests or docs, say) has no valid mutant: no baseline and no mutant runs, and the step passes at once with the kept verdicts.
+  The attempt's own summary then says so: `the round changed no line of code: nothing was tested, and the kept verdicts stand`, which the pull request's step report shows.
 - **A kept verdict shows as kept, with the round that decided it,** wherever the step's verdicts are shown: a record has `keptFrom`, the attempt number of the Brett attempt that decided the verdict, kept unchanged through the rounds that keep it and absent on a verdict the attempt decided itself.
   A survivor reads `(kept from round 1)` after its text, the counts read `(2 kept from round 1)`, and `foedrum replay` says `kept from round 1` after the verdict.
 - **An attempt records at most `MOST_RECORDED_MUTANTS` mutants** (100, twenty rounds of Brett's five), since it holds the kept verdicts of the rounds before it.

@@ -105,6 +105,30 @@ const blockedBySurvivors = (end: AttemptEnd): AttemptEnd => {
 const gitFailed = (stderr: string, code: number | null): string =>
   lastLine(stderr) ?? `git exited with ${code ?? 'no code'}`;
 
+/**
+ * The line of the new text that line `line` of the old text is, or undefined when the round removed
+ * it (ADR 0441). The lines the round did not add are the old lines it left, in their order: each is
+ * matched, by its trimmed text, to the next old line of that text, so a line the round deleted does
+ * not take the place of an identical one elsewhere.
+ */
+const lineNow = (
+  line: number,
+  oldText: string,
+  newText: string,
+  added: ReadonlySet<number>,
+): number | undefined => {
+  const old = oldText.split('\n').map((each) => each.trim());
+  let from = 0;
+  for (const [index, each] of newText.split('\n').entries()) {
+    if (added.has(index + 1)) continue;
+    const at = old.indexOf(each.trim(), from);
+    if (at === -1) continue;
+    if (at + 1 === line) return index + 1;
+    from = at + 1;
+  }
+  return undefined;
+};
+
 /** What a mutant's change is checked against: the effective map's modules and the changed files. */
 interface Change {
   modules: EffectiveModule[];
@@ -229,15 +253,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       }
       const now = await blobAt(round.repo, commit, record.file, signal);
       if ('error' in now) return { why: `${record.file} cannot be read at the attempt's commit` };
-      const text = old.content.split('\n')[record.line - 1]?.trim();
-      const added = new Set(touched.addedAt);
-      // The line of that text the round did not add that is nearest to where it was.
-      const [line] = now.content
-        .split('\n')
-        .flatMap((each, index) =>
-          each.trim() === text && !added.has(index + 1) ? [index + 1] : [],
-        )
-        .sort((one, other) => Math.abs(one - record.line) - Math.abs(other - record.line));
+      const line = lineNow(record.line, old.content, now.content, new Set(touched.addedAt));
       if (line !== undefined) kept.push({ ...record, line, keptFrom });
     }
     return kept;
@@ -442,7 +458,18 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         }
       }
     }
-    return ended([...kept, ...records]);
+    const result = ended([...kept, ...records]);
+    // A round that added no line of code says so, where the step's summary is shown (ADR 0441).
+    const ofCode = change.files.some(
+      ({ newPath, addedAt = [] }) =>
+        newPath !== undefined && addedAt.length > 0 && target.inCode(newPath),
+    );
+    if (round === undefined || ofCode || result.ending.kind !== 'succeeded') return result;
+    const { output } = result.ending;
+    // Brett's out doc is an object; any other output is left as it is.
+    if (typeof output !== 'object' || output === null || Array.isArray(output)) return result;
+    const summary = `the round changed no line of code: nothing was tested, and the kept verdicts stand`;
+    return { ...result, ending: { ...result.ending, output: { ...output, summary } } };
   };
 
   /**

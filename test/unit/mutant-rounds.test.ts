@@ -7,20 +7,12 @@ import { fold } from '../../src/engine/fold.ts';
 import { mutantRoundBefore } from '../../src/engine/mutant-rounds.ts';
 import type { Event, MutantRecord } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { attemptAt, ran as attemptRan, DEADLINE_AT } from '../helpers/brett-round-events.ts';
 
-const deadlineAt = '2026-11-03T12:20:00.000Z';
 const first = 'c'.repeat(40);
 const second = 'd'.repeat(40);
 
-const at = (stepId: string, attempt: number) => ({ batchId: '12-1', stepId, attempt });
-const ref = (attempt: number) => at('brett', attempt);
-
-const worktree = (stepId: string, commit: string) => ({
-  repo: 'acme/api',
-  path: `/work/${stepId}`,
-  branch: `foedrum/12-1/${stepId}`,
-  commit,
-});
+const ref = (attempt: number) => attemptAt('brett', attempt);
 
 const succeeded: StepOutcome = { kind: 'succeeded', output: null };
 const asksChanges: StepOutcome = {
@@ -36,47 +28,16 @@ const killed: MutantRecord = {
   verdict: { kind: 'killed', by: 'adds two numbers' },
 };
 
-/** An attempt of `stepId` that ran, in a worktree at `commit` when given, and ended `outcome`. */
+/** An attempt that ran (test/helpers/brett-round-events.ts); a Brett attempt judged `killed`. */
 const ran = (
   stepId: string,
   attempt: number,
   outcome: StepOutcome,
-  options: {
-    commit?: string;
-    route?: 'findings' | 'failed';
-    from?: string;
-    open?: true;
-    mutants?: MutantRecord[];
-  } = {},
-): Event[] => {
-  const { commit, route, from, open, mutants = [killed] } = options;
-  return [
-    {
-      type: 'step.scheduled',
-      ...at(stepId, attempt),
-      deadlineAt,
-      ...(route === undefined || from === undefined ? {} : { route: { from, why: route } }),
-    },
-    {
-      type: 'step.started',
-      ...at(stepId, attempt),
-      ...(commit === undefined ? {} : { worktree: worktree(stepId, commit) }),
-    },
-    ...(open === true
-      ? []
-      : [
-          {
-            type: 'step.finished',
-            ...at(stepId, attempt),
-            outcome,
-            ...(stepId === 'brett' && mutants.length > 0 ? { mutants } : {}),
-          } satisfies Event,
-        ]),
-  ];
-};
+  options: Parameters<typeof attemptRan>[3] = {},
+): Event[] => attemptRan(stepId, attempt, outcome, { mutants: [killed], ...options });
 
 const start: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
+  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: DEADLINE_AT },
   { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' },
   ...ran('implement', 1, succeeded, { commit: 'a'.repeat(40) }),
 ];

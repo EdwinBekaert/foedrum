@@ -11,20 +11,15 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event, MutantRecord } from '../../src/schemas/events.ts';
 import { type MutantEdit, MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { attemptAt, DEADLINE_AT, worktreeAt } from '../helpers/brett-round-events.ts';
 
-const deadlineAt = '2026-11-03T12:20:00.000Z';
+const deadlineAt = DEADLINE_AT;
 const base = 'a'.repeat(40);
 const first = 'c'.repeat(40);
 const second = 'd'.repeat(40);
 
-const at = (stepId: string, attempt: number) => ({ batchId: '12-1', stepId, attempt });
-
-const worktree = (stepId: string, commit: string) => ({
-  repo: 'acme/api',
-  path: `/work/${stepId}`,
-  branch: `foedrum/12-1/${stepId}`,
-  commit,
-});
+const at = attemptAt;
+const worktree = worktreeAt;
 
 /** The batch when Brett's second attempt starts, after a Taster's round that asked for changes. */
 const eventsOf = (mutants: MutantRecord[]): Event[] => [
@@ -123,16 +118,16 @@ const mutantIn = (file: string): MutantEdit => ({
   description: 'other is two',
 });
 
-const brett = (mutants: readonly MutantEdit[]): BrewerRunner => ({
+/** A Brett that proposes `mutants`, or ends with an `output` that is no out doc. */
+const brett = (mutants: readonly MutantEdit[], output?: null | never[]): BrewerRunner => ({
   start: () => ({
     ended: Promise.resolve<AttemptEnd>({
       ending: {
         kind: 'succeeded',
-        output: {
-          status: 'done',
-          summary: 'Mutants',
-          mutants: mutants.map((each) => ({ ...each })),
-        },
+        output:
+          output === undefined
+            ? { status: 'done', summary: 'Mutants', mutants: mutants.map((each) => ({ ...each })) }
+            : output,
       },
     }),
     stop: () => {},
@@ -144,12 +139,13 @@ const run = (options: {
   earlier: MutantRecord[];
   git: Git;
   mutants?: readonly MutantEdit[];
+  output?: null | never[];
   blocking?: boolean;
   testMap?: (commit: string) => MapRead;
 }): Promise<AttemptEnd> => {
   const state = fold(eventsOf(options.earlier));
   const wrapped = mutated({
-    runner: brett(options.mutants ?? []),
+    runner: brett(options.mutants ?? [], options.output),
     state: () => state,
     mutates: () => true,
     git: options.git,
@@ -215,6 +211,69 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
       ended.mutants?.map(({ line }) => line),
       [1, 4],
     );
+  });
+
+  it('drops the verdict of a line the round deleted, though a line of its text is left elsewhere', async () => {
+    const dup = 'export const dup = 1;';
+    const before = [dup, 'export const p = 1;', 'export const q = 1;', dup];
+    const removal = [
+      'diff --git a/src/add.mjs b/src/add.mjs',
+      '--- a/src/add.mjs',
+      '+++ b/src/add.mjs',
+      '@@ -4 +3,0 @@',
+      `-${dup}`,
+      '',
+    ].join('\n');
+    const git = gitOf(removal, {
+      [`${first}:src/add.mjs`]: `${before.join('\n')}\n`,
+      [`${second}:src/add.mjs`]: `${before.slice(0, 3).join('\n')}\n`,
+    });
+    const earlier = [record(1, { kind: 'timedOut' }), record(4, { kind: 'timedOut' })];
+    const ended = await run({ earlier, git });
+    assert.deepStrictEqual(ended.mutants, [{ ...earlier[0], keptFrom: 1 }]);
+  });
+
+  it('keeps a verdict past a line the diff did not add that the old text lacks', async () => {
+    const dup = 'export const dup = 1;';
+    const p = 'export const p = 1;';
+    const odd = 'export const odd = 1;';
+    const s = 'export const s = 1;';
+    const git = gitOf(appended('src/add.mjs', 4, [s]), {
+      [`${first}:src/add.mjs`]: `${[dup, p, dup].join('\n')}\n`,
+      [`${second}:src/add.mjs`]: `${[dup, p, odd, dup, s].join('\n')}\n`,
+    });
+    const earlier = [record(3, { kind: 'timedOut' })];
+    const ended = await run({ earlier, git });
+    assert.deepStrictEqual(ended.mutants, [{ ...earlier[0], line: 4, keptFrom: 1 }]);
+  });
+
+  it('says in the summary of the attempt that a round with no line of code tested nothing, and not for a round with one', async () => {
+    const earlier = [record(1, { kind: 'timedOut' })];
+    const outputOf = (summary: string) => ({
+      kind: 'succeeded',
+      output: { status: 'done', summary, mutants: [] },
+    });
+    const docsOnly = await run({ earlier, git: gitOf(docs) });
+    assert.deepStrictEqual(
+      docsOnly.ending,
+      outputOf(
+        'the round changed no line of code: nothing was tested, and the kept verdicts stand',
+      ),
+    );
+    // An output that is no out doc has no summary to say it in.
+    for (const output of [null, []]) {
+      const ended = await run({ earlier, git: gitOf(docs), output });
+      assert.deepStrictEqual(ended.ending, { kind: 'succeeded', output });
+    }
+    const code = appended('src/add.mjs', 1, ['export const s = 1;']);
+    const withCode = await run({
+      earlier,
+      git: gitOf(code, {
+        [`${first}:src/add.mjs`]: 'export const add = 1;\n',
+        [`${second}:src/add.mjs`]: 'export const add = 1;\nexport const s = 1;\n',
+      }),
+    });
+    assert.deepStrictEqual(withCode.ending, outputOf('Mutants'));
   });
 
   it('keeps a survivor, and so a blocking step stays blocked by it', async () => {
