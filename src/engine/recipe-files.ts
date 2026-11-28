@@ -706,6 +706,8 @@ function lineRecipe(
     );
     return found < 0 ? Infinity : found;
   };
+  const onPath = (batch: Batch, stepId: string, attempt: number): boolean =>
+    Number.isFinite(startedAt(batch, stepId, attempt));
   // Where the current pass through step `id` began on the batch's path: at the latest attempt, of
   // `id` or of a step before it, that the route of a later step scheduled and that started, or
   // before the path's start; an attempt that never started, one an earlier Stuck abandoned, is not
@@ -746,6 +748,12 @@ function lineRecipe(
         from.includes(attempt.route.from) &&
         attempt.route.why === why &&
         attempt.attempt >= first &&
+        // One a Stuck abandoned before it started is no round: it is on no pass (ADR 0461).
+        !(
+          attempt.phase !== 'finished' &&
+          attempt.abandoned === true &&
+          !onPath(batch, route.goto, attempt.attempt)
+        ) &&
         startedAt(batch, route.goto, attempt.attempt) > since,
     ).length;
   };

@@ -262,3 +262,42 @@ describe("the base branch a routed attempt's kept merge names (#1223, ADR 0461)"
     assert.equal(mergeBranchOf(batch, route), 'its base');
   });
 });
+
+describe('a routed attempt a Stuck abandoned before it started (#1223, ADR 0461)', () => {
+  const brewed = recipes.find('brewed');
+  const failed: ScheduleRoute = { from: 'green', why: 'failed' };
+  const mutants: ScheduleRoute = { from: 'mutants', why: 'findings' };
+  // Green #1 failed and scheduled implement#2, which a Stuck abandoned before it started; the
+  // person's retry scheduled implement#3, which answered it. Mutants then sent the batch back to
+  // the Gauger, a later pass through green.
+  const events: Event[] = [
+    ...attempt('gauge', 1),
+    ...attempt('implement', 1),
+    ...attempt('green', 1),
+    ...attempt('implement', 2, failed, false),
+    {
+      type: 'batch.stuck',
+      batchId: '12-1',
+      reason: {
+        kind: 'blocked',
+        stepId: 'implement',
+        blockerKind: 'environment',
+        summary: 'the worktree could not be made',
+      },
+      options: ['retry', 'cancel'],
+      remindAt: deadlineAt,
+    },
+    { type: 'batch.resumed', batchId: '12-1', by: 'ada', via: 'terminal', action: 'retry' },
+    ...attempt('implement', 3, failed),
+    ...attempt('green', 2),
+    ...attempt('mutants', 1),
+    ...attempt('gauge', 2, mutants),
+    ...attempt('implement', 4),
+  ];
+
+  it('counts it in no later pass, so the later pass keeps its round', () => {
+    const batch = batchOf('brewed', events);
+    assert.equal(brewed?.rounds(batch, 'green', 'failed'), 0);
+    assert.equal(brewed?.loopBack(batch, 'green', 'failed'), 'implement');
+  });
+});
