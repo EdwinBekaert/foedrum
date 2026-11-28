@@ -4,50 +4,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { rewindNoteOf } from '../../src/brewers/attempt-plan.ts';
-import { fold, roundStartOf } from '../../src/engine/fold.ts';
+import { roundStartOf } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { attemptOf as attempt, batchOf, deadlineAt, rewoundTo } from '../helpers/rewind-events.ts';
 
-const deadlineAt = '2026-10-22T13:00:00.000Z';
 const note = 'Handle the empty list first';
-
-const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'label', source: 'label' },
-];
-
-/** An attempt of `stepId` that ends as `outcome`, scheduled as a retry or an answer when it is. */
-const attempt = (
-  stepId: string,
-  number: number,
-  how: { retry?: true; answered?: true } = {},
-  outcome: Extract<Event, { type: 'step.finished' }>['outcome'] = {
-    kind: 'succeeded',
-    output: null,
-  },
-): Event[] => {
-  const ref = { batchId: '12-1', stepId, attempt: number };
-  return [
-    { type: 'step.scheduled', ...ref, deadlineAt, ...how },
-    { type: 'step.started', ...ref },
-    { type: 'step.finished', ...ref, outcome },
-  ];
-};
-
-const rewoundTo = (stepId: string, withNote = true): Event => ({
-  type: 'batch.rewound',
-  batchId: '12-1',
-  toStepId: stepId,
-  by: 'octocat',
-  via: 'terminal',
-  shas: { 'acme/api': 'a'.repeat(40) },
-  ...(withNote ? { note } : {}),
-});
-
-const batchOf = (events: readonly Event[]) => {
-  const batch = fold([...ordered, ...events]).batches.get('12-1');
-  assert.ok(batch !== undefined);
-  return batch;
-};
 
 const noteAt = (events: readonly Event[], stepId: string, number: number) =>
   rewindNoteOf(batchOf(events), { batchId: '12-1', stepId, attempt: number })?.text;
@@ -56,7 +17,7 @@ const noteAt = (events: readonly Event[], stepId: string, number: number) =>
 const rewound = [
   ...attempt('plan', 1),
   ...attempt('implement', 1),
-  rewoundTo('implement'),
+  rewoundTo('implement', note),
   { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 2, deadlineAt } as Event,
 ];
 const lost = { kind: 'failed', reason: 'deadline', retryable: true } as const;
@@ -135,7 +96,7 @@ describe('the attempts that get the note of a rewind (ADR 0470)', () => {
       ...rewound,
       started(2),
       finished(2),
-      rewoundTo('implement', false),
+      rewoundTo('implement'),
       ...attempt('implement', 3),
     ];
     assert.equal(noteAt(events, 'implement', 3), undefined);
