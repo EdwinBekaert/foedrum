@@ -145,8 +145,12 @@ export const engineParts = (line: EngineLine): string[] =>
 /** `78k`, `1.26M`, `4`: an amount of tokens without the word. */
 const amount = (n: number): string => tokens(n).replace(/ tokens?$/, '');
 
-/** Whether an attempt of `batch` runs now. */
+/**
+ * Whether an attempt of `batch` runs now: only while it brews, since a cancel abandons no attempt
+ * and an ended batch's wall time stops at its last time.
+ */
 const running = (batch: Batch): boolean =>
+  batch.lane.kind === 'brewing' &&
   [...batch.steps.values()].some((step) =>
     [...step.attempts.values()].some(
       (attempt) => attempt.phase === 'started' && attempt.abandoned !== true,
