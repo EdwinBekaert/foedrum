@@ -15,7 +15,7 @@ On 2026-11-27 the Foedrum Brewery's batch for #1204 showed it: the Taster found 
 ## Consequences
 - A wrong test is changed by the brewer who wrote it, before any code stands on it.
 - One more Taster run in each batch of both recipes, on one lens and a diff of tests only.
-- **Migration:** none.
+- **Migration:** none for the defaults. A Brewery that keeps its own `nip.jsonc` or `deep-brew.jsonc` replaces the default of that name ([defaults](../design/recipes/defaults.md)) and so gets no `taste-tests` step: it adds the step by hand, between `red` and `implement`, or goes without.
 
 ## Alternatives considered
 - **Review the tests in the final Taster only (as before):** the finding arrives after the code, where only a round to the Gauger can act on it.

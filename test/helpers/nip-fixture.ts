@@ -96,16 +96,7 @@ export interface Scripted {
   doc?: Record<string, unknown>;
 }
 
-/**
- * What each attempt of a step commits, by step id and then in the order the runner starts that
- * step's attempts in a batch (ADR 0139): the Maltster's test map, its map of the code, which
- * commits nothing (ADR 0395), the Gauger's failing test,
- * the Cellarman's fix that forgets the `!` (the check reads it red), then the one that does not,
- * the Finer after each with nothing to simplify, and Nip's four Tasters side by side (ADR 0197,
- * ADR 0306, ADR 0343), each approving with no finding, which would send the batch back to the
- * Cellarman (ADR 0354): the acceptance lens finds both items of the order's checklist built.
- */
-/** The Taster of the Gauger's tests, which approves the one test the Gauger wrote (#1226). */
+/** The Taster of the Gauger's tests, which approves the one test the Gauger wrote (ADR 0463). */
 export const NIP_TASTE_TESTS: readonly Scripted[] = [
   {
     files: {},
@@ -115,6 +106,16 @@ export const NIP_TASTE_TESTS: readonly Scripted[] = [
   },
 ];
 
+/**
+ * What each attempt of a step commits, by step id and then in the order the runner starts that
+ * step's attempts in a batch (ADR 0139): the Maltster's test map, its map of the code, which
+ * commits nothing (ADR 0395), the Gauger's failing test, the Taster of that test, which approves
+ * it and commits nothing (ADR 0463),
+ * the Cellarman's fix that forgets the `!` (the check reads it red), then the one that does not,
+ * the Finer after each with nothing to simplify, and Nip's four Tasters side by side (ADR 0197,
+ * ADR 0306, ADR 0343), each approving with no finding, which would send the batch back to the
+ * Cellarman (ADR 0354): the acceptance lens finds both items of the order's checklist built.
+ */
 export const NIP_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
   survey: [
     {
