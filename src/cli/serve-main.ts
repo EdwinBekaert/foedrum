@@ -50,7 +50,7 @@ const setupFilesIn = (cwd: string): ServeInputs['files'] => ({
 /**
  * The problems of the Brewery's own files in the checkout `cwd`, as serve's setup finds them, and
  * none of this machine's: `foedrum recipe` and `foedrum order` refuse by them before they record
- * anything, with no gh login needed (#1174).
+ * anything, with no gh login needed (ADR 0429).
  */
 export const setupProblemsIn = (cwd: string): string[] =>
   setupFileProblems({ root: cwd, files: setupFilesIn(cwd) });

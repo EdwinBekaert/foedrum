@@ -4,8 +4,10 @@
 //
 // On macOS and Linux the lock is an fcntl lock, which belongs to the process, not to the file
 // handle: closing any handle to the file drops every lock the process holds on it. So nothing in
-// Foedrum may open drivers/*.lock except lockDriver; another open and close in the same process,
-// even a read, would free the lock while the driver still runs.
+// Foedrum may open drivers/*.lock except lockDriver and driverRuns, and both only through
+// takeFileLock, whose SQLite connection keeps the lock of the process when another connection of it
+// closes (ADR 0429, amending ADR 0037); any other open and close in the same process, even a read,
+// would free the lock while the driver still runs.
 
 import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -131,7 +133,8 @@ export const driverRuns = (workRoot: string): boolean => {
     if (errorCode(error) === 'ENOENT') return false;
     throw error;
   }
-  // The lock files go through takeFileLock, as the header says: a lock it takes is let go at once.
+  // The lock files go through takeFileLock, as the header says (ADR 0429): a lock it takes is let
+  // go at once.
   return names
     .filter((name) => name.endsWith('.lock'))
     .some((name) => {

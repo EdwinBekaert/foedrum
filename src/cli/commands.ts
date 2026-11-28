@@ -236,7 +236,7 @@ const issuedBy =
 // Issues the human command `build` makes from the folded state (or the reason it makes none)
 // through the command log, so it is decided against the latest events (ADR 0025), and says where
 // the batch is now, and with `saysIdle` that nothing runs it when no driver holds the Brewery
-// (#1174). `state` folds the latest events each time, for a build that waits on the code host.
+// (ADR 0429). `state` folds the latest events each time, for a build that waits on the code host.
 // Never creates a store.
 const changeBrewery = async (
   command: string,
@@ -264,7 +264,7 @@ const changeBrewery = async (
     }
     if (decision.kind === 'refused') return failed(command, decision.reason);
     const idle =
-      saysIdle && !context.driverRuns() ? nothingRuns(calledOf(log.state(), human.batchId)) : '';
+      saysIdle && noDriverRuns(context) ? nothingRuns(calledOf(log.state(), human.batchId)) : '';
     return done(`${laneLine(log.state(), human.batchId)}\n${idle}`);
   });
 
@@ -273,8 +273,21 @@ const calledOf = (state: State, batchId: string): string =>
   calledAs(state, foldedBatch(state, batchId));
 
 /**
+ * Whether no driver holds the Brewery. It only decides a line of text, after the command recorded
+ * its change, so a check that fails says no driver is known to be missing and leaves the line out
+ * (ADR 0429).
+ */
+const noDriverRuns = (context: CliContext): boolean => {
+  try {
+    return !context.driverRuns();
+  } catch {
+    return false;
+  }
+};
+
+/**
  * The last line of a command that left the batch `called` to a driver that does not run: nothing
- * runs it until serve or brew does (#1174).
+ * runs it until serve or brew does (ADR 0429).
  */
 const nothingRuns = (called: string): string =>
   `nothing runs it until foedrum serve or foedrum brew ${called}\n`;
@@ -1030,7 +1043,7 @@ export const commands: readonly RegisteredCommand[] = [
         }
         const aliased = aliasedTarget(target, context);
         if (aliased !== undefined && 'refused' in aliased) return failed('recipe', aliased.refused);
-        // Before anything is ordered, claimed or recorded (#1174).
+        // Before anything is ordered, claimed or recorded (ADR 0429).
         const unready = await setupRefusal('recipe', context);
         if (unready !== undefined) return unready;
         return writeBrewery('recipe', context, async (log) => {
@@ -1088,8 +1101,8 @@ export const commands: readonly RegisteredCommand[] = [
       if (chosen === undefined) return result;
       const said = await context.applyEffects(chosen.batchId);
       const more = said.map((line) => `${line}\n`).join('');
-      // Its effects are applied first, so the line that nothing runs the batch comes last (#1174).
-      const idle = context.driverRuns() ? '' : nothingRuns(chosen.called);
+      // Its effects are applied first, so the line that nothing runs the batch comes last (ADR 0429).
+      const idle = noDriverRuns(context) ? nothingRuns(chosen.called) : '';
       return { ...result, stdout: `${result.stdout}${more}${idle}` };
     },
   }),
@@ -1242,7 +1255,7 @@ export const commands: readonly RegisteredCommand[] = [
     handler: async ({ issue: target }, context) => {
       const aliased = aliasedTarget(target, context);
       if (aliased !== undefined && 'refused' in aliased) return failed('order', aliased.refused);
-      // Before anything is claimed or recorded (#1174).
+      // Before anything is claimed or recorded (ADR 0429).
       const unready = await setupRefusal('order', context);
       if (unready !== undefined) return unready;
       return changeBrewery('order', context, (state, issued) => {
