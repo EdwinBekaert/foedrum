@@ -959,7 +959,12 @@ describe('decide remind (ADR 0025)', () => {
   it('sets the next reminder of a Stuck batch, keeping its reason and options', () => {
     const events = [
       ...brewing(),
-      { ...stuckEvent(needsInput, ['answer', 'cancel']), remindAt: '2026-10-15T11:00:00.000Z' },
+      // Made Stuck earlier than now: the reminder records its own time (ADR 0436).
+      {
+        ...stuckEvent(needsInput, ['answer', 'cancel']),
+        remindAt: '2026-10-15T11:00:00.000Z',
+        at: '2026-10-15T10:00:00.000Z',
+      },
     ];
     accepts(events, remind, [stuckOn(needsInput, ['answer', 'cancel'])]);
   });
