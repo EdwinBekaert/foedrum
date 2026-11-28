@@ -28,3 +28,7 @@ When code recognises a documented text form, every constraint of that form (one 
 ## refusal-test-checks-reason-and-path (semantic)
 
 A test that a schema refuses a value checks the path of the issue it expects, and shows the same input without that value accepted, never only that the parse failed.
+
+## test-shapes-come-from-a-shared-builder (semantic)
+
+When a test writes out a shape the code defines (an event, a recipe step, a Brewery configuration, an out doc), it builds it with a builder in `test/helpers/`, adding one there if none exists, as soon as a second test file needs the same shape. A builder takes defaults the schema accepts and only the fields the test cares about. A test never keeps a private copy of a builder in its own file.
