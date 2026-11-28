@@ -1,6 +1,6 @@
 # 0436. The engine's own work gets receipts, and the receipts end with the batch's total
 
-Date: 2026-11-28 · Status: Accepted · Amends [0172](0172-an-attempt-s-receipt-from-its-stream.md) (a receipt is no longer only a model session's: the engine's own work in a step gets one too, and the batch's total is wall time from the order, split, and tokens by kind) and [0181](0181-receipts-show-no-cost.md) (the batch's total in `foedrum status` reads `batch total:` and its new parts)
+Date: 2026-11-28 · Status: Accepted · Amends [0172](0172-an-attempt-s-receipt-from-its-stream.md) (a receipt is no longer only a model session's: the engine's own work in a step gets one too, and the batch's total is wall time from the order, split, and tokens by kind) [0181](0181-receipts-show-no-cost.md) (the batch's total in `foedrum status` reads `batch total:` and its new parts) and [0475](0475-the-watch-board-leads-with-the-brewery-issue-s-number-and-puts-a-batch-s-message-on-a-line-under-its-row.md) (the board's attempts cell shows the wall time)
 
 ## Context
 ADR 0172 gives an attempt a receipt only when its claude stream was read. The engine's own work in a step had no time anywhere. A check step's readings carry none, Brett's mutant records carry none, and neither `step.started` nor `step.finished` says when it happened.
@@ -28,6 +28,6 @@ The total had a second problem. The status comment's Receipts list had no total 
 
 ## Consequences
 - The event format changes at once, with no optional field kept for older events (before the first publish, M7). The store parses every event it holds when it opens, and an event without `at` or `durationMs` no longer reads.
-  **By hand in an existing Brewery:** before it upgrades, let its live batches end, or cancel them. The event log it wrote before this version cannot be read by this one: the store (`.foedrum/index.db`) and the state branch it is rebuilt from both hold events without these fields. So the Brewery migrates its log by hand at the upgrade. `foedrum doctor` cannot name this, since it would have to read the log that no longer reads.
+  **By hand in an existing Brewery:** before it upgrades, let its live batches end, or cancel them, so no batch is left half brewed in a log this version cannot carry on. The event log it wrote before this version cannot be read by this one: the store (`.foedrum/index.db`) and the state branch it is rebuilt from both hold events without these fields. So the Brewery migrates its log by hand at the upgrade. `foedrum doctor` shows it only on its `Tasting:` line, `the event log cannot be read`, with the first event that fails (ADR 0438); it names no step to take.
 - The tests write `at` and `durationMs` into their literal events and readings. One mechanical commit adds them to the older tests; #1249 will move those tests onto shared builders.
 - Brett's baseline run, the attempt worktrees and pushes stay outside the engine's share until a record holds their time; a mutant's own scratch tree is inside it.
