@@ -92,6 +92,7 @@ const accepts = (events: Event[], command: Command, expected: Event[], within = 
 const stuckOn = (reason: StuckReason, options: StuckOption[]) =>
   ({
     type: 'batch.stuck',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     reason,
     options,

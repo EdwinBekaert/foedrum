@@ -129,6 +129,7 @@ const brewing = (stepId = 'plan', attempt = 1, recipe = 'pint'): Event[] => [
 ];
 const stuckEvent = (reason: StuckReason, options: readonly StuckOption[] = all): Event => ({
   type: 'batch.stuck',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: 'b1',
   reason,
   options: [...options],
@@ -158,7 +159,13 @@ const onTap: Event[] = [
 ];
 const cancelled: Event[] = [
   ...brewing(),
-  { type: 'batch.cancelled', batchId: 'b1', by: 'octocat', via: 'plugin' },
+  {
+    type: 'batch.cancelled',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: 'b1',
+    by: 'octocat',
+    via: 'plugin',
+  },
 ];
 /** A log that leaves batch b1 in each lane. */
 const lanes: Record<Lane['kind'], Event[]> = {
@@ -1625,7 +1632,11 @@ describe('decide order_again: a person orders an issue again (ADR 0105)', () => 
         routeBy: inAnHour,
       } as const;
       refuses(
-        [...lanes.on_tap, later, { type: 'batch.cancelled', batchId: 'b2', ...from }],
+        [
+          ...lanes.on_tap,
+          later,
+          { type: 'batch.cancelled', at: '2026-10-15T12:00:00.000Z', batchId: 'b2', ...from },
+        ],
         again('b3', { issue: 100 }),
         /no recorded end, https:\S+: foedrum serve reads it if it ended; otherwise close it first$/,
       );
@@ -1714,7 +1725,13 @@ describe('decide order_again: a person orders an issue again (ADR 0105)', () => 
     };
     const webCancelled: Event[] = [
       webOrdered,
-      { type: 'batch.cancelled', batchId: 'web-7', by: 'octocat', via: 'plugin' },
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'web-7',
+        by: 'octocat',
+        via: 'plugin',
+      },
     ];
     const applied = (...effects: string[]): Event[] =>
       effects.map((effect) => ({
@@ -2981,6 +2998,7 @@ describe('decide: a failing check on the open pull request sends the batch back 
       events: [
         {
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           reason: stuckOnChecks,
           options: [...withoutAnswer],
@@ -3012,6 +3030,7 @@ describe('decide: a failing check on the open pull request sends the batch back 
     ...secondFailed,
     {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: stuckOnChecks,
       options: [...withoutAnswer],
@@ -3052,7 +3071,7 @@ describe('decide: a failing check on the open pull request sends the batch back 
     const cancel = { kind: 'cancel', batchId: 'b1', ...by } as const;
     assert.deepStrictEqual(decide(fold(stuckEvents), cancel, ale(1)), {
       kind: 'accepted',
-      events: [{ type: 'batch.cancelled', batchId: 'b1', ...by }],
+      events: [{ type: 'batch.cancelled', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', ...by }],
     });
   });
 
@@ -3091,6 +3110,7 @@ describe('decide: a failing check on the open pull request sends the batch back 
       events: [
         {
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           reason: {
             kind: 'pull_request_failed',
@@ -3206,6 +3226,7 @@ describe('decide: a failing check on the merged tree sends the batch back (ADR 0
       events: [
         {
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           reason: stuckOnMerged,
           options: [...withoutAnswer],
@@ -3219,6 +3240,7 @@ describe('decide: a failing check on the merged tree sends the batch back (ADR 0
     ...secondFailed,
     {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: stuckOnMerged,
       options: [...withoutAnswer],
@@ -3261,7 +3283,7 @@ describe('decide: a failing check on the merged tree sends the batch back (ADR 0
     const cancel = { kind: 'cancel', batchId: 'b1', ...by } as const;
     assert.deepStrictEqual(decide(fold(stuckEvents), cancel, ale(1)), {
       kind: 'accepted',
-      events: [{ type: 'batch.cancelled', batchId: 'b1', ...by }],
+      events: [{ type: 'batch.cancelled', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', ...by }],
     });
   });
 });
@@ -3343,6 +3365,7 @@ describe('decide: a conflict with the moved base sends the batch back (ADR 0244)
   it('makes the batch Stuck naming the files once its rounds are used, and retry sends it back with the cause', () => {
     const stuckEvent: Event = {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: stuck,
       options: [...withoutAnswer],
@@ -3635,7 +3658,7 @@ describe('decide: approve signs off a plan (ADR 0281, #588)', () => {
 
   it('cancels a batch that waits for a review of its plan: regression test (#588)', () => {
     accepts(waiting(), { kind: 'cancel', batchId: 'b1', ...by }, [
-      { type: 'batch.cancelled', batchId: 'b1', ...by },
+      { type: 'batch.cancelled', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', ...by },
     ]);
   });
 

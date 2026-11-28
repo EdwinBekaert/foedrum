@@ -531,7 +531,13 @@ describe('foedrum: commands that change state', () => {
         ok('#23 cancelled: by ada via terminal\n'),
       );
       assert.deepStrictEqual(appended(1), [
-        { type: 'batch.cancelled', batchId: '23-1', by: 'ada', via: 'terminal' },
+        {
+          type: 'batch.cancelled',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '23-1',
+          by: 'ada',
+          via: 'terminal',
+        },
       ]);
       assert.deepStrictEqual(
         await run(['cancel', '23']),
@@ -981,6 +987,7 @@ describe('foedrum: commands that change state', () => {
       assert.deepStrictEqual(appended(1), [
         {
           type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '23-1',
           reason: { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal', why: 'lunch' },
           options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -1059,7 +1066,13 @@ describe('foedrum: commands that change state', () => {
         ok('#23 cancelled: by ada via plugin\n'),
       );
       assert.deepStrictEqual(appended(1), [
-        { type: 'batch.cancelled', batchId: '23-1', by: 'ada', via: 'plugin' },
+        {
+          type: 'batch.cancelled',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '23-1',
+          by: 'ada',
+          via: 'plugin',
+        },
       ]);
     });
 
@@ -1224,6 +1237,7 @@ describe('foedrum: commands that change state', () => {
       assert.equal((await run(['answer', '27', 'stop'])).exitCode, 0);
       assert.deepStrictEqual(appended(1)[0], {
         type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
         batchId,
         by: 'ada',
         via: 'terminal',
@@ -1770,6 +1784,7 @@ describe('foedrum stuck', () => {
       ordered(21),
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '21-1',
         reason: { kind: 'needs_input', stepId: 'plan', questions },
         options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
@@ -1778,6 +1793,7 @@ describe('foedrum stuck', () => {
       ordered(25),
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '25-1',
         reason: { kind: 'routing', deadlineAt: iso(60) },
         options: ['retry', 'recipe', 'cancel'],
@@ -1815,6 +1831,7 @@ describe('foedrum stuck', () => {
       },
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '13-1',
         reason: { kind: 'plan_review', stepId: 'approval', attempt: 1 },
         options: ['approve', 'retry', 'recipe', 'cancel'],
@@ -1838,6 +1855,7 @@ describe('foedrum stuck', () => {
   it('lists a batch whose plan is ready for review, with what to do next by hand (#658)', async () => {
     append(ordered(12), {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       reason: { kind: 'plan_review', stepId: 'plan', attempt: 2 },
       options: ['retry', 'recipe', 'cancel'],
@@ -1871,6 +1889,7 @@ describe('foedrum stuck', () => {
       },
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         reason: {
           kind: 'blocked',
@@ -1889,6 +1908,7 @@ describe('foedrum stuck', () => {
       ordered(13),
       {
         type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '13-1',
         reason: {
           kind: 'blocked',
@@ -1923,6 +1943,7 @@ describe('foedrum stuck', () => {
     const token = ['ghp', 'A1b2'.repeat(9)].join('_');
     append(ordered(11), {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '11-1',
       reason: {
         kind: 'blocked',
@@ -1971,6 +1992,7 @@ describe('foedrum stuck', () => {
   it('lists a findings blocker without rounds as it always did, with no step-back', async () => {
     append(ordered(11), {
       type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '11-1',
       reason: {
         kind: 'blocked',

@@ -78,6 +78,7 @@ const reason: Extract<StuckReason, { kind: 'push_refused' }> = {
 };
 const refusedPush: Event = {
   type: 'batch.stuck',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: 'b1',
   reason,
   options: ['answer', 'cancel'],
@@ -122,7 +123,7 @@ describe('decide: a refused push waits as push_refused (ADR 0418)', () => {
     const decision = decide(stuck(), answer({ q: PUSH_REFUSED_QUESTION, answer: 'stop' }), context);
     assert.deepStrictEqual(decision, {
       kind: 'accepted',
-      events: [{ type: 'batch.cancelled', batchId: 'b1', ...by }],
+      events: [{ type: 'batch.cancelled', at: now.toISOString(), batchId: 'b1', ...by }],
     });
   });
 

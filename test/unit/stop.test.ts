@@ -102,6 +102,7 @@ describe('stop (ADR 0205)', () => {
     assert.deepStrictEqual(events, [
       {
         type: 'batch.stuck',
+        at: t0.toISOString(),
         batchId: 'b12',
         reason: { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal', why: 'wrong way' },
         options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
