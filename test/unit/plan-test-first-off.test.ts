@@ -185,10 +185,16 @@ describe("a plan entry's testFirst false is what its sub-order's batch does (ADR
     const recorded = decision.kind === 'accepted' ? decision.events : [];
     assert.deepStrictEqual(
       recorded.flatMap((event) => ('stepId' in event ? [`${event.type} ${event.stepId}`] : [])),
-      ['step.finished map', 'step.skipped gauge', 'step.skipped red', 'step.scheduled implement'],
+      [
+        'step.finished map',
+        'step.skipped gauge',
+        'step.skipped red',
+        'step.skipped taste-tests',
+        'step.scheduled implement',
+      ],
     );
     const text = renderStatus(fold([...events, ...recorded]).batches.get('12-1') ?? assert.fail());
-    for (const stepId of ['gauge', 'red']) {
+    for (const stepId of ['gauge', 'red', 'taste-tests']) {
       const line = text.split('\n').find((each) => each.includes(`\`${stepId}\``)) ?? '';
       assert.match(
         line,

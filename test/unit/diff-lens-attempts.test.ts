@@ -68,6 +68,7 @@ const nipUpToTasting = (rounds: number): Record<string, readonly Behaviour[]> =>
     map: [done],
     gauge: [done],
     red: [done],
+    'taste-tests': [approves],
     implement: each,
     fine: each,
     green: each,

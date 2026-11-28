@@ -252,6 +252,8 @@ describe('npm run demo', () => {
       'gauge#1 failed',
       'gauge#2 succeeded',
       'red#1 succeeded',
+      // The test-design Taster reads the Gauger's test before the code is written (ADR 0463).
+      'taste-tests#1 succeeded',
       'implement#1 succeeded',
       'fine#1 succeeded',
       'green#1 failed',

@@ -137,6 +137,7 @@ describe('the default Nip', () => {
       map: [done],
       gauge: [done],
       red: [done],
+      'taste-tests': [done],
       implement: [done],
       fine: [done],
       green: [done],
@@ -184,7 +185,8 @@ describe('the default Nip', () => {
       const events = [...brewing.events()];
       assert.deepEqual(
         events.flatMap((event) => (event.type === 'step.skipped' ? [event.stepId] : [])),
-        ['survey', 'survey-check', 'gauge', 'red'],
+        // The test-design Taster reads the Gauger's tests, so it is skipped with them.
+        ['survey', 'survey-check', 'gauge', 'red', 'taste-tests'],
       );
       assert.deepEqual(
         events.flatMap((event) => (event.type === 'step.started' ? [event.stepId] : [])),
@@ -213,6 +215,7 @@ describe('the default Nip', () => {
       map: [done],
       gauge: [done, done],
       red: [done, done],
+      'taste-tests': [done, done],
       implement: [behave.blocked('findings', 'The test expects the wrong slug'), done],
       fine: [done, done],
       green: [done],
@@ -228,9 +231,11 @@ describe('the default Nip', () => {
       'map',
       'gauge',
       'red',
+      'taste-tests',
       'implement',
       'gauge',
       'red',
+      'taste-tests',
       'implement',
       'fine',
       'green',
@@ -250,6 +255,7 @@ describe('the default Nip', () => {
       map: [done],
       gauge: [done],
       red: [done],
+      'taste-tests': [done],
       implement: [done, done],
       fine: [done, done],
       green: [behave.fail(false), done],
@@ -265,6 +271,7 @@ describe('the default Nip', () => {
       'map',
       'gauge',
       'red',
+      'taste-tests',
       'implement',
       'fine',
       'green',
@@ -297,6 +304,7 @@ describe('the default Nip', () => {
         map: [done],
         gauge: [done],
         red: [done],
+        'taste-tests': [done],
         implement: [done, done],
         fine: [done, done],
         green: [behave.read([failing]), done],
@@ -373,6 +381,7 @@ describe('the default Nip', () => {
       map: [done],
       gauge: [done, done],
       red: [behave.fail(false), done],
+      'taste-tests': [done],
       implement: [done],
       fine: [done, done],
       green: [done],
@@ -390,6 +399,7 @@ describe('the default Nip', () => {
       'red',
       'gauge',
       'red',
+      'taste-tests',
       'implement',
       'fine',
       'green',
@@ -446,6 +456,7 @@ describe('the default Nip', () => {
       'map',
       'gauge',
       'red',
+      'taste-tests',
       'implement',
       'fine',
       'green',
@@ -517,6 +528,113 @@ describe('the default Nip', () => {
     assert.equal(nip.routesTo('design-conformance', 'findings'), 'implement');
   });
 
+  it("a Taster reads the Gauger's tests through the test-design lens after the red proof and before Cellarman (ADR 0463)", () => {
+    const { brewers, recipes } = valid(loadRecipes(noFiles));
+    const nip = recipes.find('nip');
+    const steps = nip?.steps ?? [];
+    assert.equal(steps.indexOf('taste-tests'), steps.indexOf('red') + 1, steps.join(', '));
+    assert.equal(steps.indexOf('implement'), steps.indexOf('taste-tests') + 1, steps.join(', '));
+    const tests = brewers.find('nip', 'taste-tests');
+    assert.equal(tests?.brewer.name, 'taster');
+    assert.deepEqual([...(tests?.lenses?.keys() ?? [])], ['diff/test-design']);
+    assert.equal(tests?.blocking, true);
+    // A step of its own, not a parallel group.
+    assert.equal(nip?.children('taste-tests'), undefined);
+  });
+
+  it("the four Tasters after green are still the taste group's children, none through the test-design lens: regression test", () => {
+    const { brewers, recipes } = valid(loadRecipes(noFiles));
+    const children = recipes.find('nip')?.children('taste') ?? [];
+    assert.deepEqual(children, ['correctness', 'acceptance', 'security', 'design-conformance']);
+    for (const child of children) {
+      assert.equal(brewers.find('nip', child)?.lenses?.has('diff/test-design'), false, child);
+    }
+  });
+
+  it("sends the test-design Taster's findings back to the Gauger, twice at most (ADR 0463)", () => {
+    const nip = valid(loadRecipes(noFiles)).recipes.find('nip') ?? assert.fail('no recipe nip');
+    assert.ok(nip.steps.includes('taste-tests'), nip.steps.join(', '));
+    assert.equal(nip.routesTo('taste-tests', 'findings'), 'gauge');
+    assert.equal(nip.maxRounds('taste-tests', 'findings'), 2);
+  });
+
+  it("has the Gauger write its tests again when the test-design Taster's findings send the batch back, and Cellarman only after it approves (ADR 0463)", async () => {
+    const done = behave.succeed();
+    const events = await brewNipEvents({
+      survey: [done],
+      'survey-check': [done],
+      map: [done],
+      gauge: [done, done],
+      red: [done, done],
+      'taste-tests': [behave.blocked('findings', 'The test passes against a stub'), done],
+      implement: [done],
+      fine: [done],
+      green: [done],
+      correctness: [done],
+      acceptance: [done],
+      security: [done],
+      'design-conformance': [done],
+      'open-pull-request': [done],
+    });
+    const started = events.flatMap((event) =>
+      event.type === 'step.started' ? [event.stepId] : [],
+    );
+    assert.deepEqual(started, [
+      'survey',
+      'survey-check',
+      'map',
+      'gauge',
+      'red',
+      'taste-tests',
+      'gauge',
+      'red',
+      'taste-tests',
+      'implement',
+      'fine',
+      'green',
+      'correctness',
+      'acceptance',
+      'security',
+      'design-conformance',
+      'open-pull-request',
+    ]);
+    const routes = events.flatMap((event) =>
+      event.type === 'step.scheduled' && event.route !== undefined
+        ? [`${event.stepId}#${event.attempt} from ${event.route.from}`]
+        : [],
+    );
+    assert.deepEqual(routes, ['gauge#2 from taste-tests']);
+  });
+
+  it('nip goes no further when the test-design Taster still has findings after two rounds back to the Gauger (ADR 0463)', async () => {
+    const done = behave.succeed();
+    const wrong = behave.blocked('findings', 'The test passes against a stub');
+    const events = await brewNipEvents({
+      survey: [done],
+      'survey-check': [done],
+      map: [done],
+      gauge: [done, done, done],
+      red: [done, done, done],
+      'taste-tests': [wrong, wrong, wrong, done],
+      // What a run that went on to the code would play, so it ends in the assertions below.
+      implement: [done],
+      fine: [done],
+      green: [done],
+      correctness: [done],
+      acceptance: [done],
+      security: [done],
+      'design-conformance': [done],
+      'open-pull-request': [done],
+    });
+    const started = events.flatMap((event) =>
+      event.type === 'step.started' ? [event.stepId] : [],
+    );
+    assert.equal(started.filter((step) => step === 'taste-tests').length, 3, started.join(', '));
+    assert.equal(started.filter((step) => step === 'gauge').length, 3, started.join(', '));
+    assert.ok(!started.includes('implement'), started.join(', '));
+    assert.equal(fold(events).batches.get('b1')?.lane.kind, 'stuck');
+  });
+
   it("nip's four Tasters start side by side and take one place of the Brewery's concurrency (ADR 0343)", async () => {
     const done = behave.succeed();
     const events = await brewNipEvents({
@@ -525,6 +643,7 @@ describe('the default Nip', () => {
       map: [done],
       gauge: [done],
       red: [done],
+      'taste-tests': [done],
       implement: [done],
       fine: [done],
       green: [done],
@@ -586,6 +705,7 @@ describe('the default Nip', () => {
                 'map',
                 'gauge',
                 'red',
+                'taste-tests',
                 'implement',
                 'fine',
                 'green',
@@ -786,6 +906,7 @@ describe('the default Nip', () => {
       map: [done],
       gauge: [done],
       red: [done],
+      'taste-tests': [done],
       implement: [done, done],
       fine: [done, done],
       green: [done, done],
@@ -801,6 +922,7 @@ describe('the default Nip', () => {
       'map',
       'gauge',
       'red',
+      'taste-tests',
       'implement',
       'fine',
       'green',
@@ -826,6 +948,7 @@ describe('the default Nip', () => {
       map: [done],
       gauge: [done],
       red: [done],
+      'taste-tests': [done],
       implement: [done, done, done],
       fine: [done, done, done],
       green: [done, done, done],
@@ -875,6 +998,7 @@ describe('the default Nip', () => {
       map: [done],
       gauge: [done],
       red: [done],
+      'taste-tests': [approves],
     };
 
     it('sends a batch whose design conformance alone approves with a minor finding back to Cellarman, then tastes again', async () => {
@@ -894,7 +1018,7 @@ describe('the default Nip', () => {
       );
       // Correctness every round, and the Taster that had findings; acceptance and security keep
       // their approval (ADR 0357).
-      assert.deepEqual(startedOf(events).slice(5), [
+      assert.deepEqual(startedOf(events).slice(6), [
         ...BACK,
         ...ROUND,
         ...BACK,
@@ -1024,6 +1148,7 @@ describe('the default Nip', () => {
               'map',
               'gauge',
               'red',
+              'taste-tests',
               'implement',
               'fine',
               'green',
@@ -1058,6 +1183,7 @@ describe('the default Nip', () => {
         'map',
         'gauge',
         'red',
+        'taste-tests',
         'implement',
         'fine',
         'green',
@@ -1188,6 +1314,7 @@ describe('the default Cellarman', () => {
         map: [done],
         gauge: [done, done],
         red: [done, done],
+        'taste-tests': [done, done],
         implement: [behave.writes(blocked), done],
         fine: [done],
         green: [done],
@@ -1256,7 +1383,7 @@ describe('the default Cellarman', () => {
         event.type === 'step.started' ? [event.stepId] : [],
       );
       // An out doc the Cellarman's schema refused would retry implement instead of going to gauge.
-      assert.deepEqual(started.slice(3, 7), ['gauge', 'red', 'implement', 'gauge']);
+      assert.deepEqual(started.slice(3, 8), ['gauge', 'red', 'taste-tests', 'implement', 'gauge']);
       assert.equal(told.length, 2);
       assert.deepEqual(told[1]?.source, {
         kind: 'route',
@@ -1713,6 +1840,7 @@ describe("the default Nip's round back to the Cellarman carries every Taster's f
         map: [done],
         gauge: [done],
         red: [done],
+        'taste-tests': [tasted([]).behaviour],
         implement: [done, { kind: 'settle', facts: { ...facts, outDoc: fixed } }],
         fine: [done, done],
         green: [done, done],

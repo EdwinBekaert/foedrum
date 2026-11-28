@@ -9,7 +9,12 @@ import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import type { Git } from '../../src/workspace/git.ts';
-import { NIP_SCRIPT, type Scripted, scriptedNip } from '../../test/helpers/nip-fixture.ts';
+import {
+  NIP_SCRIPT,
+  NIP_TASTE_TESTS,
+  type Scripted,
+  scriptedNip,
+} from '../../test/helpers/nip-fixture.ts';
 import { FIX_MESSAGE, IDENTITY, type Life, MASH_ORDER, RECIPE, TARGET } from './core.ts';
 
 export interface DemoBrewersOptions {
@@ -268,6 +273,7 @@ export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
   survey: NIP_SCRIPT.survey ?? [],
   map: NIP_SCRIPT.map ?? [],
   gauge: NIP_SCRIPT.gauge ?? [],
+  'taste-tests': NIP_TASTE_TESTS,
   implement: [...(NIP_SCRIPT.implement ?? []), FIX_SPACES],
   fine: [...(NIP_SCRIPT.fine ?? []), ...(NIP_SCRIPT.fine ?? []).slice(0, 1)],
   correctness: [

@@ -96,10 +96,21 @@ export interface Scripted {
   doc?: Record<string, unknown>;
 }
 
+/** The Taster of the Gauger's tests, which approves the one test the Gauger wrote (ADR 0463). */
+export const NIP_TASTE_TESTS: readonly Scripted[] = [
+  {
+    files: {},
+    message: '',
+    summary: `The test "${NIP_TEST}" calls greet("") and fails against greet.mjs as it is.`,
+    tasting: { verdict: 'approve', findings: [] },
+  },
+];
+
 /**
  * What each attempt of a step commits, by step id and then in the order the runner starts that
  * step's attempts in a batch (ADR 0139): the Maltster's test map, its map of the code, which
- * commits nothing (ADR 0395), the Gauger's failing test,
+ * commits nothing (ADR 0395), the Gauger's failing test, the Taster of that test, which approves
+ * it and commits nothing (ADR 0463),
  * the Cellarman's fix that forgets the `!` (the check reads it red), then the one that does not,
  * the Finer after each with nothing to simplify, and Nip's four Tasters side by side (ADR 0197,
  * ADR 0306, ADR 0343), each approving with no finding, which would send the batch back to the
@@ -130,6 +141,7 @@ export const NIP_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
       summary: `Added the test "${NIP_TEST}"; it fails against greet.mjs as it is.`,
     },
   ],
+  'taste-tests': NIP_TASTE_TESTS,
   implement: [
     {
       files: {
