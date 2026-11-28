@@ -888,7 +888,7 @@ describe("routeOf: a conflict at a check step's base merge (#1223)", () => {
     );
   const kept: MergeResult = { base: newer, kept: { files, more: 3 } };
 
-  it('names each file the kept merge left unmerged with its status, and the rest by count', () => {
+  it("names each file the kept merge of green's conflict left unmerged, with its status, and the rest by count", () => {
     const text = plannedWith(kept)?.text ?? '';
     assert.ok(
       text.includes(
