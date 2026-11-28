@@ -350,6 +350,27 @@ describe("a batch's receipts", () => {
     assert.equal(totalParts(stuck, new Date(later(7_200_000)))[1], totalParts(stuck)[1]);
   });
 
+  // Review of #1257: a Stuck that a retry ended is no end once a later attempt finished after it.
+  it('counts the wall time to an attempt that finished after an earlier Stuck', () => {
+    const resumed = batch({
+      orderedAt: at,
+      lane: { kind: 'on_tap', pullRequests: [] },
+      stoppedAt: later(600_000),
+      steps: new Map([
+        step(
+          'plan',
+          finished(1, { finishedAt: later(90_000), receipt: receipt({ durationMs: 60_000 }) }),
+          finished(2, { finishedAt: later(1_500_000), receipt: receipt({ durationMs: 60_000 }) }),
+        ),
+      ]),
+      path: [
+        { stepId: 'plan', attempt: 1 },
+        { stepId: 'plan', attempt: 2 },
+      ],
+    });
+    assert.equal(totalParts(resumed)[1], '25m 0s wall (brewers 2m 0s, engine 0s)');
+  });
+
   // Review of #1257: a cancel leaves an attempt that ran started (the fold abandons none), and the
   // batch has ended: its wall time stops at its last attempt's time, however late it is asked.
   it('counts the wall time of a cancelled batch to its last time, though an attempt stayed started', () => {

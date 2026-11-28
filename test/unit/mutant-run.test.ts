@@ -516,6 +516,34 @@ describe('mutated, judging mutants', () => {
     );
   });
 
+  // Review of #1257: each time goes with its own mutant, also after one that never ran.
+  it('keeps the time of the mutant that ran, after an invalid one, when judging throws', async () => {
+    let now = t0.getTime();
+    let runsSeen = 0;
+    let readsAfter = 0;
+    const runs = (edit: Edited | undefined): TestRunEnd => {
+      runsSeen += 1;
+      now += edit === undefined ? 60_000 : 20_000;
+      return ran(baseline);
+    };
+    // The clock fails as the third mutant is about to run, after the second one's time is read.
+    const clock = (): Date => {
+      if (runsSeen >= 2) readsAfter += 1;
+      if (readsAfter > 1) throw new Error('the clock stopped');
+      return new Date(now);
+    };
+    const { end } = setup({ runner: brett([adds, subtracts, boundary]), runs, clock });
+    const ended = await end();
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line, verdict, durationMs }) => [line, verdict.kind, durationMs]),
+      [
+        [1, 'notJudged', 0],
+        [1, 'notJudged', 20_000],
+        [2, 'notJudged', 0],
+      ],
+    );
+  });
+
   // Review of #1257: a throw while a mutant's finished run is judged keeps that run's time too.
   it('keeps the time of a mutant whose run ended when judging its run throws', async () => {
     let now = t0.getTime();
