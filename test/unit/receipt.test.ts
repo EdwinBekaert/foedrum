@@ -270,6 +270,28 @@ describe("a batch's receipts", () => {
     assert.equal(parts[1], '1m 30s wall (brewers 1m 0s, engine 0s)');
   });
 
+  // Review of #1257: a cancel leaves an attempt that ran started (the fold abandons none), and the
+  // batch has ended: its wall time stops at its last attempt's time, however late it is asked.
+  it('counts the wall time of a cancelled batch to its last time, though an attempt stayed started', () => {
+    const cancelled = batch({
+      orderedAt: at,
+      lane: { kind: 'cancelled', by: 'someone', via: 'terminal' },
+      steps: new Map([
+        step(
+          'plan',
+          finished(1, { finishedAt: later(90_000), receipt: receipt({ durationMs: 60_000 }) }),
+          { phase: 'started', attempt: 2, deadlineAt: at, startedAt: later(120_000) },
+        ),
+      ]),
+      path: [
+        { stepId: 'plan', attempt: 1 },
+        { stepId: 'plan', attempt: 2 },
+      ],
+    });
+    const parts = totalParts(cancelled, new Date(later(7_200_000)));
+    assert.equal(parts[1], '2m 0s wall (brewers 1m 0s, engine 0s)');
+  });
+
   it('writes the tokens of each kind as small and large amounts, and a kind with none as 0', () => {
     const small = batch({
       steps: new Map([
