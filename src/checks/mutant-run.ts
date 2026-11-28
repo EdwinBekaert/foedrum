@@ -229,7 +229,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const now = await blobAt(round.repo, commit, record.file, signal);
       if ('error' in now) return { why: `${record.file} cannot be read at the attempt's commit` };
       const text = old.content.split('\n')[record.line - 1]?.trim();
-      const added = new Set(touched.addedAt ?? []);
+      const added = new Set(touched.addedAt);
       // The line of that text the round did not add that is nearest to where it was.
       const [line] = now.content
         .split('\n')

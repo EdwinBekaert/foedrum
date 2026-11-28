@@ -122,6 +122,10 @@ describe('mutantRoundBefore (ADR 0441)', () => {
     assert.equal(roundOf(ran('brett', 1, succeeded, { commit: first, open: true }), 1), undefined);
   });
 
+  it('has none for a batch the state does not hold', () => {
+    assert.equal(mutantRoundBefore(fold([]), ref(2)), undefined);
+  });
+
   it('has none for an attempt that is on no path', () => {
     assert.equal(
       roundOf([...ran('brett', 1, succeeded, { commit: first }), ...taster()], 2),
