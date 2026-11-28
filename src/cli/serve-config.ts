@@ -292,10 +292,10 @@ export const attemptClone = (
 };
 
 /**
- * The state branch's worktree, `<workRoot>/state`, from the text of foedrum.jsonc and
- * .foedrum/local.jsonc; undefined when they do not read (ADR 0383).
+ * The Brewery's work root, from the text of foedrum.jsonc and .foedrum/local.jsonc; undefined when
+ * they do not read.
  */
-export const stateWorktreeOf = (
+export const workRootOfFiles = (
   files: { config: string | undefined; local: string | undefined },
   home: string,
 ): string | undefined => {
@@ -303,7 +303,19 @@ export const stateWorktreeOf = (
   const config = read('foedrum.jsonc', files.config, BreweryConfig, undefined, problems);
   const local = read('.foedrum/local.jsonc', files.local ?? '{}', LocalConfig, undefined, problems);
   if (config?.brewery === undefined || local === undefined) return undefined;
-  return stateWorktreePath(workRootOf(local, home, config.brewery));
+  return workRootOf(local, home, config.brewery);
+};
+
+/**
+ * The state branch's worktree, `<workRoot>/state`, from the text of foedrum.jsonc and
+ * .foedrum/local.jsonc; undefined when they do not read (ADR 0383).
+ */
+export const stateWorktreeOf = (
+  files: { config: string | undefined; local: string | undefined },
+  home: string,
+): string | undefined => {
+  const workRoot = workRootOfFiles(files, home);
+  return workRoot === undefined ? undefined : stateWorktreePath(workRoot);
 };
 
 /**
@@ -357,9 +369,8 @@ export const breweryFileProblems = (
   return models;
 };
 
-/** Everything serve sets up, or one line per problem, all of them at once. */
-export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
-  const { root, home, platform, env, files, diagnosis } = inputs;
+/** What the Brewery's own files give serve's setup, and the problems they have, all at once. */
+const readSetupFiles = ({ root, files }: Pick<ServeInputs, 'root' | 'files'>) => {
   const problems: string[] = [];
   const notFound = `not found in ${root}`;
   const config = read(
@@ -405,6 +416,21 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       };
     },
   );
+  return { problems, config, local, loaded, models, repositories };
+};
+
+/**
+ * The problems of the Brewery's own files that `serveSetup` finds, one line each and all at once,
+ * without what doctor finds of this machine, gh's login among it: `recipe` and `order` refuse by
+ * these before they record anything, so an order can still be placed offline.
+ */
+export const setupFileProblems = (inputs: Pick<ServeInputs, 'root' | 'files'>): string[] =>
+  readSetupFiles(inputs).problems;
+
+/** Everything serve sets up, or one line per problem, all of them at once. */
+export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
+  const { root, home, platform, env, files, diagnosis } = inputs;
+  const { problems, config, local, loaded, models, repositories } = readSetupFiles(inputs);
 
   for (const { required, what, fix } of diagnosis.problems) {
     if (required) problems.push(`${what}: ${fix}`);

@@ -195,9 +195,15 @@ describe('the end of a split order (ADR 0293)', () => {
 
   it('rolls up a sub-order with no pull request by its lane', async () => {
     const lines = await statusLines(fold([...split(), ...libReleased]));
-    assert.ok(lines.includes('- #3 in acme/web: running, no pull request yet'), lines.join('\n'));
+    assert.ok(lines.includes('- #3 in acme/web: ready, no pull request yet'), lines.join('\n'));
     assert.ok(!lines.some((line) => line.startsWith('🍻 **Done**')), lines.join('\n'));
     assert.ok(!lines.some((line) => line.startsWith('Keeps the order open')), lines.join('\n'));
+  });
+
+  it('rolls up a sub-order whose step has started as running (ADR 0385): regression test', async () => {
+    const started: Event = { type: 'step.started', batchId: '3-1', stepId: 'build', attempt: 1 };
+    const lines = await statusLines(fold([...split(), ...libReleased, started]));
+    assert.ok(lines.includes('- #3 in acme/web: running, no pull request yet'), lines.join('\n'));
   });
 
   it("closes the order's issue with a comment once its last sub-order's pull request merges", async () => {
@@ -410,7 +416,7 @@ describe('the end of a split order (ADR 0293)', () => {
     assert.ok(lines.includes('Keeps the order open: #4 (needs refinement)'), lines.join('\n'));
   });
 
-  it("rolls up a sub-order ordered again by its latest batch's lane (regression test)", async () => {
+  it("rolls up a sub-order ordered again by its latest batch's lane", async () => {
     const more = [{ issue: 4, entry: entry('cli', 'acme/cli') }];
     const state = fold([
       ...split(more),
@@ -421,7 +427,7 @@ describe('the end of a split order (ADR 0293)', () => {
       brewing('4-2'),
     ]);
     const lines = await statusLines(state);
-    assert.ok(lines.includes('- #4 in acme/cli: running, no pull request yet'), lines.join('\n'));
+    assert.ok(lines.includes('- #4 in acme/cli: ready, no pull request yet'), lines.join('\n'));
     assert.ok(!lines.some((line) => line.startsWith('Keeps the order open')), lines.join('\n'));
   });
 
