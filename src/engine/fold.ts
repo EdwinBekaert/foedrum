@@ -907,6 +907,7 @@ function apply(state: State, event: Event): State {
             ...(stopped.length === 0 ? {} : { stopped }),
           },
           steps: abandon(batch.steps, reason.kind === 'stopped'),
+          stoppedAt: event.at,
         };
       });
     }
@@ -1074,7 +1075,11 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'batch.cancelled':
-      return setLane(state, event.batchId, { kind: 'cancelled', by: event.by, via: event.via });
+      return updateBatch(
+        setLane(state, event.batchId, { kind: 'cancelled', by: event.by, via: event.via }),
+        event.batchId,
+        (batch) => ({ ...batch, stoppedAt: event.at }),
+      );
     case 'pull_request.ended': {
       const { batchId, pullRequest, state: end } = event;
       const ended = updateBatch(state, batchId, (batch) => {

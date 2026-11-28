@@ -608,7 +608,13 @@ function run(draft: Draft, command: Command): Event[] {
     case 'cancel': {
       const { batchId, by, via } = command;
       requireLane(draft.batch(batchId), 'cancel', nonTerminal);
-      draft.push({ type: 'batch.cancelled', batchId, by, via });
+      draft.push({
+        type: 'batch.cancelled',
+        batchId,
+        by,
+        via,
+        at: draft.context.now.toISOString(),
+      });
       break;
     }
     case 'order_again': {
@@ -1214,7 +1220,13 @@ function continueOrStop(
       return;
     }
     case 'stop':
-      draft.push({ type: 'batch.cancelled', batchId, by, via });
+      draft.push({
+        type: 'batch.cancelled',
+        batchId,
+        by,
+        via,
+        at: draft.context.now.toISOString(),
+      });
       return;
     default:
       throw new Refusal(`answer continue or stop, not "${only.answer}"`);
@@ -1246,7 +1258,13 @@ function allowOrStop(
       return;
     }
     case 'stop':
-      draft.push({ type: 'batch.cancelled', batchId, by, via });
+      draft.push({
+        type: 'batch.cancelled',
+        batchId,
+        by,
+        via,
+        at: draft.context.now.toISOString(),
+      });
       return;
     default:
       throw new Refusal(`answer allow "<why>" or stop, not "${only.answer}"`);
@@ -1276,6 +1294,7 @@ function remind(draft: Draft, batchId: string): void {
         reason: lane.reason,
         options: [...lane.options],
         remindAt,
+        at: draft.context.now.toISOString(),
       });
       return;
     case 'ordered':
@@ -1705,6 +1724,7 @@ function stick(draft: Draft, batchId: string, reason: StuckReason): void {
     reason,
     options: stuckOptions(reason),
     remindAt: draft.after(draft.context.reminderMs),
+    at: draft.context.now.toISOString(),
   });
 }
 

@@ -2378,7 +2378,8 @@
         "batchId",
         "reason",
         "options",
-        "remindAt"
+        "remindAt",
+        "at"
       ],
       "additionalProperties": false
     },
@@ -3194,7 +3195,8 @@
         "type",
         "batchId",
         "by",
-        "via"
+        "via",
+        "at"
       ],
       "additionalProperties": false
     },

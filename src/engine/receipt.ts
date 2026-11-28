@@ -157,7 +157,10 @@ const running = (batch: Batch): boolean =>
     ),
   );
 
-/** The latest time an attempt of `batch` started or ended at, as its events said (ADR 0436). */
+/**
+ * The latest time an attempt of `batch` started or ended at, or the batch last went Stuck or was
+ * cancelled, which ends an attempt that never finishes, as its events said (ADR 0436).
+ */
 const lastTime = (batch: Batch): number | undefined => {
   const times = [...batch.steps.values()].flatMap((step) =>
     [...step.attempts.values()].flatMap((attempt) => {
@@ -166,6 +169,7 @@ const lastTime = (batch: Batch): number | undefined => {
       return [];
     }),
   );
+  if (batch.stoppedAt !== undefined) times.push(Date.parse(batch.stoppedAt));
   return times.length === 0 ? undefined : Math.max(...times);
 };
 
