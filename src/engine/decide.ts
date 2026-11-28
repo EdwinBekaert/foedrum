@@ -135,6 +135,8 @@ export type Ending =
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end (ADR 0418). */
       refused?: PushRefusal;
+      /** The tip of the base a check step's base merge conflicted with: its route's cause (ADR 0461). */
+      conflict?: { tip: string };
     };
 
 /** Events the engine records as they happen; they decide nothing about a batch's lane. */
@@ -821,8 +823,19 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       stick(draft, batchId, { kind: 'needs_input', stepId, questions: ending.questions });
       return;
     case 'blocked': {
-      const { blockerKind, summary } = ending;
+      const { blockerKind, summary, conflict } = ending;
       const blocked: StuckReason = { kind: 'blocked', stepId, blockerKind, summary };
+      // A conflict at a check's base merge goes back along its onFail route, while the pass has a
+      // round left, for the step it goes back to to resolve (ADR 0461).
+      const resolve = conflict === undefined ? undefined : recipe.loopBack(batch, stepId, 'failed');
+      if (conflict !== undefined && resolve !== undefined) {
+        goBack(draft, batchId, resolve, {
+          from: stepId,
+          why: 'failed',
+          cause: { kind: 'conflict', tip: conflict.tip },
+        });
+        return;
+      }
       switch (blockerKind) {
         case 'findings': {
           // The next round, until the route's rounds are used up (brewers-and-recipes §2).
