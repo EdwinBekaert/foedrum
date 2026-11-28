@@ -615,7 +615,7 @@ function run(draft: Draft, command: Command): Event[] {
         batchId,
         by,
         via,
-        at: draft.context.now.toISOString(),
+        at: draft.after(0),
       });
       break;
     }
@@ -779,7 +779,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     batchId,
     stepId,
     attempt,
-    at: draft.context.now.toISOString(),
+    at: draft.after(0),
     outcome,
     ...(usage === undefined ? {} : { usage }),
     ...(readings === undefined ? {} : { readings: [...readings] }),
@@ -1124,7 +1124,7 @@ function lose(draft: Draft, command: Extract<Command, { kind: 'lose' }>): void {
     batchId,
     stepId,
     attempt,
-    at: draft.context.now.toISOString(),
+    at: draft.after(0),
     outcome: { kind: 'failed', retryable: true, reason },
   });
   retryOrStick(draft, batchId, stepId, true, reason, false);
@@ -1238,7 +1238,7 @@ function continueOrStop(
         batchId,
         by,
         via,
-        at: draft.context.now.toISOString(),
+        at: draft.after(0),
       });
       return;
     default:
@@ -1276,7 +1276,7 @@ function allowOrStop(
         batchId,
         by,
         via,
-        at: draft.context.now.toISOString(),
+        at: draft.after(0),
       });
       return;
     default:
@@ -1307,7 +1307,7 @@ function remind(draft: Draft, batchId: string): void {
         reason: lane.reason,
         options: [...lane.options],
         remindAt,
-        at: draft.context.now.toISOString(),
+        at: draft.after(0),
       });
       return;
     case 'ordered':
@@ -1737,7 +1737,7 @@ function stick(draft: Draft, batchId: string, reason: StuckReason): void {
     reason,
     options: stuckOptions(reason),
     remindAt: draft.after(draft.context.reminderMs),
-    at: draft.context.now.toISOString(),
+    at: draft.after(0),
   });
 }
 
