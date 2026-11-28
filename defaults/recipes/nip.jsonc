@@ -3,7 +3,9 @@
 // repository's test map when it has none or a stale one, checked against one run of its tests
 // (ADR 0282, ADR 0298), and maps the code the order touches, read-only (ADR 0395); then the Gauger
 // commits failing tests,
-// the red proof shows they fail for the missing behaviour, Cellarman makes them pass, the Finer
+// the red proof shows they fail for the missing behaviour, a Taster through the test-design lens
+// reads those tests before any code is written, and sends its findings back to the Gauger
+// (ADR 0463), Cellarman makes them pass, the Finer
 // simplifies the change (ADR 0166), the checks read the result, four Tasters review the change side
 // by side, through the correctness, acceptance, security and design conformance lenses (ADR 0168,
 // ADR 0197, ADR 0306, ADR 0343), every finding of theirs sends the batch back to Cellarman
@@ -56,6 +58,18 @@
       "of": "gauge",
       "when": "recipe.testFirst",
       "onFail": { "goto": "gauge", "maxRounds": 1 }
+    },
+    {
+      // A Taster through the test-design lens on the Gauger's tests alone, before any code is
+      // written against them: every finding goes back to the Gauger, two rounds in each run, then
+      // the batch is Stuck with the findings still open (ADR 0354, ADR 0369, ADR 0463).
+      "id": "taste-tests",
+      "brewer": "taster",
+      "model": "standard",
+      "effort": "moderate",
+      "lens": "diff/test-design",
+      "when": "recipe.testFirst",
+      "onFindings": { "goto": "gauge", "maxRounds": 2 }
     },
     {
       "id": "implement",
