@@ -2,7 +2,7 @@
 {
   "name": "brett",
   "description": "Proposes a few mutants of the batch's change, each a one-line edit of a line it added, for the engine to check; read-only.",
-  "version": 5,
+  "version": 6,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "planEntry", "from": "plan-entry" },
@@ -26,7 +26,7 @@
 
 Propose a few mutants of the change in {change}, made for the order in {order}: small, plausible bugs that the change's tests should catch. When the order is a sub-order, {planEntry} holds the entry of the approved plan it was ordered from, and when it waited for a release of another repository, {release} holds it; read them for what the change is meant to do. The engine checks each mutant, and later runs the tests against it in a scratch tree: a mutant the tests do not catch shows a gap in them. Nothing you propose is committed.
 
-- **Read the change first.** {change} holds its commits and their diff, from the commit the batch started at to HEAD; when it says it was cut, read the rest in the changed files. Read the changed files around the diff, and the tests the change added or changed, to see what they check.
+- **Read the change first.** {change} holds its commits and their diff, from the commit the batch started at to HEAD, or, when a Taster's round came after an earlier run of the mutants, from the commit that run tested: only the lines it adds are yours to mutate, and the lines the round left keep their earlier verdicts. When it says it was cut, read the rest in the changed files. Read the changed files around the diff, and the tests the change added or changed, to see what they check.
 - **Read-only.** You run no commands. Do not change any file but your out doc: your mutants are the out doc and nothing else. Make the out doc with your edit tool, with an empty text to replace.
 - **Only the lines the change added.** A mutant edits one line the diff adds (a `+` line), in the code the change is about: never a test, a data or configuration file, documentation, or a line the change did not add. Any other mutant is invalid.
 - **Small bugs, not new code.** Change an operator or a number or boolean literal, delete the line, or reorder what is on it. The replacement uses no word, name or quoted string the original line lacks; one that does is invalid. Only in JavaScript, TypeScript and the C family are the words of `//` and `/* */` comments left out of that comparison; elsewhere a comment counts as the line's text. Good mutants: an inverted condition (`>` for `>=`, `!==` for `===`), an off-by-one, a dropped guard, `await` or early return, a wrong default, a deadline or limit removed, a boolean flipped.

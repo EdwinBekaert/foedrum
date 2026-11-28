@@ -21,9 +21,17 @@ const plantedText = (
     told(description),
   ].join(': ');
 
-/** A survivor where it is, its edit and the bug it plants, each text told by `told`. */
+/** How a verdict a later round kept is marked, with the round that decided it (ADR 0441). */
+export const keptText = (keptFrom: number): string => `kept from round ${keptFrom}`;
+
+/**
+ * A survivor where it is, its edit and the bug it plants, each text told by `told`; a kept one
+ * with the round that decided it (ADR 0441).
+ */
 export const survivorText = (survivor: MutantRecord, told: Told = (text) => text): string =>
-  `${told(survivor.file)}:${survivor.line}: ${plantedText(survivor, told)}`;
+  `${told(survivor.file)}:${survivor.line}: ${plantedText(survivor, told)}${
+    survivor.keptFrom === undefined ? '' : ` (${keptText(survivor.keptFrom)})`
+  }`;
 
 const verdictWords: Readonly<Record<MutantVerdict['kind'], string>> = {
   survived: 'survived',
@@ -33,13 +41,24 @@ const verdictWords: Readonly<Record<MutantVerdict['kind'], string>> = {
   notJudged: 'not judged',
 };
 
-/** How many mutants there were, and had each verdict, those none had left out: `2 mutants: 1 survived, 1 killed`. */
+/**
+ * How many mutants there were, and had each verdict, those none had left out, and how many of
+ * them a later round kept, by the round that decided each (ADR 0441):
+ * `3 mutants: 1 survived, 2 killed (2 kept from round 1)`.
+ */
 const mutantCounts = (mutants: readonly MutantRecord[]): string => {
   const counts = Object.entries(verdictWords).flatMap(([kind, words]) => {
     const count = mutants.filter(({ verdict }) => verdict.kind === kind).length;
     return count === 0 ? [] : [`${count} ${words}`];
   });
-  return `${mutants.length} mutant${mutants.length === 1 ? '' : 's'}: ${counts.join(', ')}`;
+  const rounds = [...new Set(mutants.flatMap(({ keptFrom }) => keptFrom ?? []))].sort(
+    (one, other) => one - other,
+  );
+  const kept = rounds.map(
+    (round) => `${mutants.filter(({ keptFrom }) => keptFrom === round).length} ${keptText(round)}`,
+  );
+  const total = `${mutants.length} mutant${mutants.length === 1 ? '' : 's'}: ${counts.join(', ')}`;
+  return kept.length === 0 ? total : `${total} (${kept.join(', ')})`;
 };
 
 /**
