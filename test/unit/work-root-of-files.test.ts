@@ -1,5 +1,6 @@
 // The work root and the state branch's worktree, found from the text of foedrum.jsonc and
-// .foedrum/local.jsonc, which `foedrum retry` and `order` read to find the drivers' locks (#1174).
+// .foedrum/local.jsonc, which `foedrum recipe`, `retry`, `skip` and `answer` read to find the
+// drivers' locks (#1174, ADR 0429).
 
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
