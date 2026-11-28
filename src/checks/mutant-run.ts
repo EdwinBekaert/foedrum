@@ -185,13 +185,15 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
 
   /**
    * `end` with each mutant's verdict, or as it was for an attempt that runs none; each mutant judged
-   * goes into `records` as it is, so a throw keeps what ran.
+   * goes into `records` as it is, and each run's time into `ranFor` by its mutant's place as soon as
+   * the run ends, so a throw keeps what ran.
    */
   const judge = async (
     { ref, limits }: AttemptStart,
     end: AttemptEnd,
     signal: AbortSignal,
     records: MutantRecord[],
+    ranFor: number[],
   ): Promise<AttemptEnd> => {
     if (end.ending.kind !== 'succeeded' || !mutates(ref)) return end;
     const proposed = mutantsOf(end.ending.output);
@@ -297,10 +299,11 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         records.push(recordOf(mutant, mutant.line, { kind: 'invalid', reason }));
         continue;
       }
-      // How long its run took, the engine's own work in the step: none for a mutant never run (ADR 0436).
-      let ranFor = 0;
+      // Its place among the mutants, one record each: its run's time goes there, none for a mutant
+      // never run (ADR 0436).
+      const place = records.length;
       const record = (judged: MutantVerdict) =>
-        records.push(recordOf(mutant, verdict.line, judged, ranFor));
+        records.push(recordOf(mutant, verdict.line, judged, ranFor[place]));
       if (baseline === undefined) {
         record(notJudged("the step's deadline came before the baseline could run"));
         continue;
@@ -343,7 +346,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         }
       }
       const run = await runIn(until, { file: mutant.file, rewrite }, scope);
-      ranFor = Math.max(0, clock().getTime() - now);
+      ranFor[place] = Math.max(0, clock().getTime() - now);
       if (run.kind === 'unrun') {
         record(notJudged(run.why));
         continue;
@@ -396,8 +399,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     signal: AbortSignal,
   ): Promise<AttemptEnd> => {
     const records: MutantRecord[] = [];
+    const ranFor: number[] = [];
     try {
-      return await judge(start, end, signal, records);
+      return await judge(start, end, signal, records, ranFor);
     } catch (error) {
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       const proposed = end.ending.kind === 'succeeded' ? (mutantsOf(end.ending.output) ?? []) : [];
@@ -405,7 +409,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const why = notJudged(`the mutants could not be run: ${messageOf(error)}`);
       // Each mutant is recorded in its order: those that ran keep their time (ADR 0436).
       const mutants = proposed.map((mutant, index) =>
-        recordOf(mutant, mutant.line, why, records[index]?.durationMs),
+        recordOf(mutant, mutant.line, why, ranFor[index]),
       );
       return { ...end, mutants };
     }
