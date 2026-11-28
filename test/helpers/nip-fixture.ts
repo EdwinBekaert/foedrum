@@ -130,6 +130,14 @@ export const NIP_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
       summary: `Added the test "${NIP_TEST}"; it fails against greet.mjs as it is.`,
     },
   ],
+  'taste-tests': [
+    {
+      files: {},
+      message: '',
+      summary: `The test "${NIP_TEST}" calls greet("") and fails against greet.mjs as it is.`,
+      tasting: { verdict: 'approve', findings: [] },
+    },
+  ],
   implement: [
     {
       files: {

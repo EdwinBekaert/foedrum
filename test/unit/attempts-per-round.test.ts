@@ -101,6 +101,7 @@ const nip = (rounds: number): Record<string, readonly Behaviour[]> => {
     map: [done],
     gauge: [done],
     red: [done],
+    'taste-tests': [approves],
     implement: each(done),
     fine: each(done),
     green: each(done),
@@ -178,6 +179,7 @@ describe('a brewer step counts its attempts since its latest that delivered (ADR
       ...nip(1),
       gauge: [done, fails, done],
       red: [done, done],
+      'taste-tests': [approves, approves],
       implement: [behave.blocked('findings', 'The test expects the wrong slug'), done],
       correctness: [approves],
     });

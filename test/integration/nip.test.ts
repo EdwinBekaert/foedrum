@@ -225,6 +225,8 @@ const assertBrewed = async ({ output, events, api, run }: Brewed, scratch: strin
       'map#1 succeeded',
       'gauge#1 succeeded',
       'red#1 succeeded',
+      // The test-design Taster reads the Gauger's test before the code is written (ADR 0463).
+      'taste-tests#1 succeeded',
       'implement#1 succeeded',
       'fine#1 succeeded',
       'green#1 failed',
@@ -402,11 +404,14 @@ describe('the Nip recipe end to end with the real claude', {
       if (body.includes('# Maltster')) return brew('survey', 1, 'survey.md');
       if (body.includes('# Gauger')) return [probe, ...brew('gauge', 1, 'gauge.md')];
       if (body.includes('# Taster')) {
-        // Nip's four Tasters, told apart by the lens in their prompt (ADR 0197, ADR 0306, ADR 0343).
-        const lens = body.includes('# Lens: design conformance')
-          ? 'design-conformance'
-          : (['acceptance', 'security'].find((each) => body.includes(`# Lens: ${each}`)) ??
-            'correctness');
+        // Nip's four Tasters and the one of the Gauger's tests, told apart by the lens in their
+        // prompt (ADR 0197, ADR 0306, ADR 0343, ADR 0463).
+        const lens = body.includes('# Lens: test design')
+          ? 'taste-tests'
+          : body.includes('# Lens: design conformance')
+            ? 'design-conformance'
+            : (['acceptance', 'security'].find((each) => body.includes(`# Lens: ${each}`)) ??
+              'correctness');
         const [scripted] = NIP_SCRIPT[lens] ?? [];
         assert.ok(scripted !== undefined);
         const content = scriptedOutDoc(scripted);
