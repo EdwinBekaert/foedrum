@@ -4,7 +4,7 @@
 // (#879): these pin the recipe's shape, and walk a survivor round through the driver.
 
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { attemptLimits } from '../../src/brewers/attempt-plan.ts';
@@ -16,7 +16,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { type LoadedRecipes, loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Recipe, RouteWhy } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { defaultLimits } from '../helpers/brewing.ts';
+import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
@@ -46,6 +46,7 @@ describe('the default deep-brew', () => {
       'map',
       'gauge',
       'red',
+      'taste-tests',
       'implement',
       'fine',
       'green',
@@ -53,7 +54,9 @@ describe('the default deep-brew', () => {
       'taste',
       'open-pull-request',
     ]);
-    // Every step but the tasting and Brett's is Nip's: its brewer, its checks and its routes.
+    // Every step but the final tasting and Brett's is Nip's: its brewer, its checks and its routes,
+    // the test-design Taster of the Gauger's tests among them (ADR 0463).
+    assert.ok(nip.steps.includes('taste-tests'), nip.steps.join(', '));
     const tasting = new Set(['taste', ...(nip.children('taste') ?? [])]);
     const shared = nip.steps.filter((id) => !tasting.has(id));
     assert.deepEqual(
@@ -98,6 +101,178 @@ describe('the default deep-brew', () => {
     assert.equal(deep.maxRounds('taste', 'findings'), 2);
   });
 
+  it("deep-brew's Taster reads the Gauger's tests through the test-design lens after the red proof and before Cellarman (ADR 0463)", () => {
+    const { brewers } = loaded();
+    const deep = found('deep-brew');
+    const steps = deep.steps;
+    assert.equal(steps.indexOf('taste-tests'), steps.indexOf('red') + 1, steps.join(', '));
+    assert.equal(steps.indexOf('implement'), steps.indexOf('taste-tests') + 1, steps.join(', '));
+    const tests = brewers.find('deep-brew', 'taste-tests') ?? assert.fail('no taste-tests step');
+    assert.equal(tests.brewer.name, 'taster');
+    assert.deepEqual([...(tests.lenses?.keys() ?? [])], ['diff/test-design']);
+    assert.equal(tests.blocking, true);
+    assert.equal(deep.children('taste-tests'), undefined, 'one step, not a parallel group');
+  });
+
+  it("deep-brew's test-design findings go back to the Gauger, two rounds (ADR 0463)", () => {
+    const deep = found('deep-brew');
+    assert.ok(deep.steps.includes('taste-tests'), deep.steps.join(', '));
+    assert.equal(deep.routesTo('taste-tests', 'findings'), 'gauge');
+    assert.equal(deep.maxRounds('taste-tests', 'findings'), 2);
+  });
+
+  it('the final taste step still runs the test-design lens, for the tests Cellarman adds: regression test', () => {
+    const taste = loaded().brewers.find('deep-brew', 'taste') ?? assert.fail('no taste step');
+    assert.ok(taste.together?.includes('diff/test-design'), [...(taste.together ?? [])].join(', '));
+    assert.equal(taste.together?.length, 7);
+  });
+
+  it("deep-brew's test-design Taster skips with the Gauger when the recipe is not test-first (ADR 0463)", async () => {
+    const text = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'deep-brew.jsonc'), 'utf8').replace(
+      '"name": "deep-brew",',
+      '"name": "deep-brew", "testFirst": false,',
+    );
+    const result = loadRecipes({
+      ...noFiles,
+      recipes: [{ path: 'recipes/deep-brew.jsonc', text }],
+    });
+    assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
+    const done = behave.succeed();
+    const store = openSqliteEventStore(':memory:');
+    try {
+      const brewing = createBrewing({
+        store,
+        runner: fakeBrewerRunner({
+          map: [done],
+          implement: [done],
+          fine: [done],
+          green: [done],
+          mutants: [done],
+          taste: [done],
+          'open-pull-request': [done],
+        }),
+        recipes: result.recipes,
+        clock: () => new Date('2026-11-10T12:00:00.000Z'),
+      });
+      assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
+      const route = { kind: 'route', batchId: 'b1', recipe: 'deep-brew', reason: 'label' } as const;
+      assert.ok(brewing.command({ ...route, source: 'label' }));
+      await brewing.drive();
+      const events = [...brewing.events()];
+      assert.deepEqual(
+        events.flatMap((event) => (event.type === 'step.skipped' ? [event.stepId] : [])),
+        ['survey', 'survey-check', 'gauge', 'red', 'taste-tests'],
+      );
+    } finally {
+      store.close();
+    }
+  });
+
+  it("sends the test-design Taster's findings back to the Gauger, and starts Cellarman only on tests it approves (ADR 0463)", async () => {
+    const done = behave.succeed();
+    const wrong = behave.blocked('findings', 'The test passes against a stub that returns false');
+    const twice = (): Behaviour[] => [done, done];
+    const store = openSqliteEventStore(':memory:');
+    try {
+      const brewing = createBrewing({
+        store,
+        runner: fakeBrewerRunner({
+          survey: [done],
+          'survey-check': [done],
+          map: [done],
+          gauge: twice(),
+          red: twice(),
+          'taste-tests': [wrong, done],
+          implement: [done],
+          fine: [done],
+          green: [done],
+          mutants: [done],
+          taste: [done],
+          'open-pull-request': [done],
+        }),
+        recipes: loaded().recipes,
+        clock: () => new Date('2026-11-10T12:00:00.000Z'),
+      });
+      assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
+      const route = { kind: 'route', batchId: 'b1', recipe: 'deep-brew', reason: 'label' } as const;
+      assert.ok(brewing.command({ ...route, source: 'label' }));
+      await brewing.drive();
+      const events = [...brewing.events()];
+      assert.deepEqual(
+        events.flatMap((event) => (event.type === 'step.started' ? [event.stepId] : [])),
+        [
+          'survey',
+          'survey-check',
+          'map',
+          'gauge',
+          'red',
+          'taste-tests',
+          'gauge',
+          'red',
+          'taste-tests',
+          'implement',
+          'fine',
+          'green',
+          'mutants',
+          'taste',
+          'open-pull-request',
+        ],
+      );
+      assert.deepEqual(
+        events.flatMap((event) =>
+          event.type === 'step.scheduled' && event.route !== undefined
+            ? [`${event.stepId}#${event.attempt} from ${event.route.from}`]
+            : [],
+        ),
+        ['gauge#2 from taste-tests'],
+      );
+    } finally {
+      store.close();
+    }
+  });
+
+  it('deep-brew goes no further when the test-design Taster still has findings after two rounds back to the Gauger (ADR 0463)', async () => {
+    const done = behave.succeed();
+    const wrong = behave.blocked('findings', 'The test passes against a stub that returns false');
+    const store = openSqliteEventStore(':memory:');
+    try {
+      const brewing = createBrewing({
+        store,
+        runner: fakeBrewerRunner({
+          survey: [done],
+          'survey-check': [done],
+          map: [done],
+          gauge: [done, done, done],
+          red: [done, done, done],
+          'taste-tests': [wrong, wrong, wrong, done],
+          // What a run that went on to the code would play, so it ends in the assertions below.
+          implement: [done],
+          fine: [done],
+          green: [done],
+          mutants: [done],
+          taste: [done],
+          'open-pull-request': [done],
+        }),
+        recipes: loaded().recipes,
+        clock: () => new Date('2026-11-10T12:00:00.000Z'),
+      });
+      assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
+      const route = { kind: 'route', batchId: 'b1', recipe: 'deep-brew', reason: 'label' } as const;
+      assert.ok(brewing.command({ ...route, source: 'label' }));
+      await brewing.drive();
+      const events = [...brewing.events()];
+      const started = events.flatMap((event) =>
+        event.type === 'step.started' ? [event.stepId] : [],
+      );
+      assert.equal(started.filter((step) => step === 'taste-tests').length, 3, started.join(', '));
+      assert.equal(started.filter((step) => step === 'gauge').length, 3, started.join(', '));
+      assert.ok(!started.includes('implement'), started.join(', '));
+      assert.equal(fold(events).batches.get('b1')?.lane.kind, 'stuck');
+    } finally {
+      store.close();
+    }
+  });
+
   it("deep-brew's Brett step blocks and its survivors go back to the Gauger, two rounds", () => {
     const { brewers } = loaded();
     const deep = found('deep-brew');
@@ -131,6 +306,7 @@ describe('the default deep-brew', () => {
       map: [done],
       gauge: twice(),
       red: twice(),
+      'taste-tests': twice(),
       implement: twice(),
       fine: twice(),
       green: twice(),
@@ -162,12 +338,14 @@ describe('the default deep-brew', () => {
     const creates = manager.calls.flatMap((call) =>
       call.kind === 'create' ? [`${call.ref.stepId}#${call.ref.attempt} ${call.base}`] : [],
     );
-    assert.deepEqual(creates.slice(8), [
+    assert.deepEqual(creates.slice(9), [
       'mutants#1 refs/heads/foedrum/b1/green/1',
       // Not at the code: the tests that catch the survivor come before it (ADR 0358).
       'gauge#2 refs/heads/foedrum/b1/gauge/1',
       'red#2 refs/heads/foedrum/b1/gauge/2',
-      'implement#2 refs/heads/foedrum/b1/red/2',
+      // The Taster of the new tests reads them again before the code is written (ADR 0463).
+      'taste-tests#2 refs/heads/foedrum/b1/red/2',
+      'implement#2 refs/heads/foedrum/b1/taste-tests/2',
       'fine#2 refs/heads/foedrum/b1/implement/2',
       'green#2 refs/heads/foedrum/b1/fine/2',
       'mutants#2 refs/heads/foedrum/b1/green/2',
@@ -235,6 +413,23 @@ describe("the default Gauger on a Brett step's route (ADR 0366)", () => {
           /catch/i.test(sentence),
       ),
       survivors.join('\n') || 'the Gauger says nothing of surviving mutants',
+    );
+  });
+});
+
+describe("the default Gauger on a test-design Taster's route (ADR 0463)", () => {
+  it('says the findings in {route} of a Taster are about its own tests, which it changes', () => {
+    const gauge = loaded().brewers.find('nip', 'gauge') ?? assert.fail('no gauge step');
+    const sentences = gauge.instructions.split(/(?<=\.)\s+/);
+    const tasters = sentences.filter((sentence) => /Taster/.test(sentence));
+    assert.ok(
+      tasters.some(
+        (sentence) =>
+          /\{route\}/.test(sentence) &&
+          /your (own )?tests/i.test(sentence) &&
+          /(change|fix|update|rewrite)/i.test(sentence),
+      ),
+      tasters.join('\n') || 'the Gauger says nothing of a Taster that reads its tests',
     );
   });
 });

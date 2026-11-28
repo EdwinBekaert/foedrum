@@ -424,6 +424,7 @@ describe('the Flight (ADR 0409)', () => {
         'map',
         'security',
         'survey',
+        'taste-tests',
       ]);
     });
   });

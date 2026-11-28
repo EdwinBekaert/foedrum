@@ -1,11 +1,12 @@
 // Deep-brew, the build stage of the full recipe, for a change that can reach a lot, whatever its
 // size (ADR 0366): Nip's steps from the Maltster's survey to green (ADR 0017, ADR 0166, ADR 0298),
-// then a blocking Brett step whose surviving mutants go back to the Gauger, who adds the tests that
-// catch them before the code is written again (ADR 0319, ADR 0358), then one Taster on the strong
-// level through all seven diff lenses together (ADR 0220), every finding of it going back to
-// Cellarman (ADR 0354), and the pull request. Brett comes before the Taster, so a survivor round,
-// which writes the code again from the red proof's tip, never throws away a Taster's fixes
-// (ADR 0366).
+// with a Taster through the test-design lens on the Gauger's tests before the code, whose findings
+// go back to the Gauger (ADR 0463), then a blocking Brett step whose surviving mutants go back to
+// the Gauger, who adds the tests that catch them before the code is written again (ADR 0319,
+// ADR 0358), then one Taster on the strong level through all seven diff lenses together
+// (ADR 0220), every finding of it going back to Cellarman (ADR 0354), and the pull request. Brett
+// comes before the Taster, so a survivor round, which writes the code again from the red proof's
+// tip, never throws away a Taster's fixes (ADR 0366).
 {
   "$schema": "../../schemas/recipe.json",
   "name": "deep-brew",
@@ -51,6 +52,18 @@
       "of": "gauge",
       "when": "recipe.testFirst",
       "onFail": { "goto": "gauge", "maxRounds": 1 }
+    },
+    {
+      // A Taster through the test-design lens on the Gauger's tests alone, before any code is
+      // written against them: every finding goes back to the Gauger, two rounds in each run, then
+      // the batch is Stuck with the findings still open (ADR 0354, ADR 0369, ADR 0463).
+      "id": "taste-tests",
+      "brewer": "taster",
+      "model": "standard",
+      "effort": "moderate",
+      "lens": "diff/test-design",
+      "when": "recipe.testFirst",
+      "onFindings": { "goto": "gauge", "maxRounds": 2 }
     },
     {
       "id": "implement",
