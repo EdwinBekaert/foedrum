@@ -160,7 +160,10 @@ describe('a batch that keeps failing (ADR 0335)', () => {
   /** Orders `batchId` and brews it on tap, with no driver's attempt. */
   const onTap = (batchId: string): void => {
     order(batchId, 'merging');
-    accept({ kind: 'record', event: { type: 'step.started', ...plan(batchId) } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan(batchId) },
+    });
     accept({ kind: 'finish', ...plan(batchId), ending: succeeded });
     assert.equal(intake.state().batches.get(batchId)?.lane.kind, 'on_tap');
   };
@@ -390,7 +393,10 @@ describe('a batch that keeps failing (ADR 0335)', () => {
   describe('a reading and an effect that fail together', () => {
     it('names the reading on its Stuck, though the effect failed last', async () => {
       order('b1', 'bad');
-      accept({ kind: 'record', event: { type: 'step.started', ...plan('b1') } });
+      accept({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan('b1') },
+      });
       accept({ kind: 'finish', ...plan('b1'), ending: succeeded });
       refused.add('b1');
       effectMessage = 'host down';
@@ -409,7 +415,10 @@ describe('a batch that keeps failing (ADR 0335)', () => {
   describe('while a takeover holds its effects back', () => {
     it('records no recovery of effects it never tried', async () => {
       order('b1');
-      accept({ kind: 'record', event: { type: 'step.started', ...plan('b1') } });
+      accept({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan('b1') },
+      });
       accept({ kind: 'finish', ...plan('b1'), ending: succeeded });
       refused.add('b1');
       const driver = await open();
@@ -708,6 +717,7 @@ describe('a batch that keeps failing (ADR 0335)', () => {
       order('b1', 'bad');
       const event = {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...plan('b1'),
         interactiveSince: t0.toISOString(),
       } as const;
@@ -804,7 +814,10 @@ describe('a batch that keeps failing (ADR 0335)', () => {
     /** b1 past its first step, brewing its second, with plan's comment due. */
     const brewingWithAnEffectDue = async (): Promise<Driver> => {
       order('b1');
-      accept({ kind: 'record', event: { type: 'step.started', ...plan('b1') } });
+      accept({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan('b1') },
+      });
       accept({ kind: 'finish', ...plan('b1'), ending: succeeded });
       assert.equal(batchOf('b1')?.lane.kind, 'brewing');
       return open();
@@ -952,7 +965,10 @@ describe('a batch that keeps failing (ADR 0335)', () => {
     /** `batchId` on `bad`, started, and its lease run out: deciding its loss reads the recipe. */
     const lostOnBad = (batchId: string): void => {
       order(batchId, 'bad');
-      accept({ kind: 'record', event: { type: 'step.started', ...plan(batchId) } });
+      accept({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan(batchId) },
+      });
       store.withTransaction((tx) =>
         tx.putLease({
           attemptKey: attemptKey.encode(plan(batchId)),
@@ -989,7 +1005,10 @@ describe('a batch that keeps failing (ADR 0335)', () => {
 
     it("says a supervisor's command that keeps throwing once", async () => {
       order('b1', 'bad');
-      accept({ kind: 'record', event: { type: 'step.started', ...plan('b1') } });
+      accept({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan('b1') },
+      });
       store.withTransaction((tx) =>
         tx.putLease({
           attemptKey: attemptKey.encode(plan('b1')),

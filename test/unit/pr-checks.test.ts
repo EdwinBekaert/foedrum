@@ -122,7 +122,10 @@ describe('recordChecks', () => {
     accept({ kind: 'order', batchId, order: { issue, repo: web } });
     accept({ kind: 'route', batchId, recipe: 'half', reason: 'label', source: 'label' });
     const ref = { batchId, stepId: 'plan', attempt: 1 };
-    accept({ kind: 'record', event: { type: 'step.started', ...ref } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     accept({ kind: 'finish', ...ref, ending: succeeded });
     const pushed: PushResult = { branch: 'foedrum/x/acme.web', commit: head, from: 'start' };
     ledger(pushKey(batchId), pushed);

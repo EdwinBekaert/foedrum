@@ -690,7 +690,7 @@ describe('runBrew', () => {
           });
           const taste = { batchId: '12-1', stepId: 'taste', attempt: 1 };
           tx.append({ type: 'step.scheduled', ...taste, deadlineAt });
-          tx.append({ type: 'step.started', ...taste });
+          tx.append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...taste });
           const verdict = {
             status: 'done',
             summary: 'Tasted',
@@ -698,11 +698,16 @@ describe('runBrew', () => {
             verdict: 'approve',
           };
           const output = { ...verdict, findings: [finding] };
-          tx.append({ type: 'step.finished', ...taste, outcome: { kind: 'succeeded', output } });
+          tx.append({
+            type: 'step.finished',
+            at: '2026-10-15T12:00:00.000Z',
+            ...taste,
+            outcome: { kind: 'succeeded', output },
+          });
           const fix = { batchId: '12-1', stepId: 'implement', attempt: 1 };
           const route = { from: 'taste', why: 'findings' } as const;
           tx.append({ type: 'step.scheduled', ...fix, deadlineAt, route });
-          tx.append({ type: 'step.started', ...fix });
+          tx.append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...fix });
           const left = { file: 'src/old.ts', line: 9, disposition: 'pre-existing', why: 'On main' };
           const done = {
             status: 'done',
@@ -712,6 +717,7 @@ describe('runBrew', () => {
           };
           tx.append({
             type: 'step.finished',
+            at: '2026-10-15T12:00:00.000Z',
             ...fix,
             outcome: { kind: 'succeeded', output: done },
           });

@@ -38,6 +38,7 @@ const gauged: Event[] = [
   { type: 'step.scheduled', batchId: '12-1', stepId: 'gauge', attempt: 1, deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'gauge',
     attempt: 1,
@@ -50,6 +51,7 @@ const gauged: Event[] = [
   },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'gauge',
     attempt: 1,
@@ -60,6 +62,7 @@ const redStarted: Event[] = [
   { type: 'step.scheduled', ...ref, deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     ...ref,
     worktree: {
       repo: 'acme/api',
@@ -377,6 +380,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       { type: 'step.scheduled', batchId: '12-1', stepId: 'gauge', attempt: 2, deadlineAt },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'gauge',
         attempt: 2,
@@ -389,6 +393,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'gauge',
         attempt: 2,
@@ -417,14 +422,26 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       { ...started, session },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...gauge(1),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
         claude,
       },
       { type: 'step.scheduled', ...gauge(2), deadlineAt, retry: true },
       // No worktree of its own: it ran in gauge#1's (ADR 0029).
-      { type: 'step.started', ...gauge(2), session: { ...session, resumes: session.id } },
-      { type: 'step.finished', ...gauge(2), outcome: { kind: 'succeeded', output: null }, claude },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...gauge(2),
+        session: { ...session, resumes: session.id },
+      },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...gauge(2),
+        outcome: { kind: 'succeeded', output: null },
+        claude,
+      },
     ];
     const { order, run } = setup({ ...onMap(), events: [...ordered, ...resumed, ...redStarted] });
     await run();

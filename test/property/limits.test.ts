@@ -97,7 +97,13 @@ it('a pass orders and routes within every limit, and every entry within them whi
           accept({ kind: 'record', event });
         }
         if (lane === 'on_tap') {
-          const event = { type: 'step.started', batchId, stepId: 'plan', attempt: 1 } as const;
+          const event = {
+            type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId,
+            stepId: 'plan',
+            attempt: 1,
+          } as const;
           accept({ kind: 'record', event });
           accept({ kind: 'finish', batchId, stepId: 'plan', attempt: 1, ending: succeeded });
         }

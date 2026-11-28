@@ -340,6 +340,7 @@ describe('tasting-compare --real --brewer taster (ADR 0402)', () => {
         {
           event: {
             type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
             batchId: '1-1',
             stepId: 'together',
             attempt: 1,
@@ -349,6 +350,7 @@ describe('tasting-compare --real --brewer taster (ADR 0402)', () => {
         {
           event: {
             type: 'step.finished',
+            at: '2026-10-15T12:00:00.000Z',
             batchId: '1-1',
             stepId: 'together',
             attempt: 1,

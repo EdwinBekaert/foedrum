@@ -44,9 +44,16 @@ const done = (...subOrders: unknown[]) => ({
 const planned = (plan: unknown): Event[] => [
   { type: 'batch.ordered', batchId: '7-1', order: { issue: 7 }, routeBy: at },
   { type: 'step.scheduled', batchId: '7-1', stepId: 'plan', attempt: 1, deadlineAt: at },
-  { type: 'step.started', batchId: '7-1', stepId: 'plan', attempt: 1 },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '7-1',
+    stepId: 'plan',
+    attempt: 1,
+  },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '7-1',
     stepId: 'plan',
     attempt: 1,
@@ -102,6 +109,7 @@ const promptOf = async (stepId: string, plan: unknown): Promise<string> => {
     { type: 'step.scheduled', ...ref, deadlineAt: at },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: path },
       worktree: {

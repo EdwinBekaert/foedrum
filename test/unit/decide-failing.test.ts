@@ -65,7 +65,7 @@ const onTap = (): State => {
   return after([
     ordered,
     routed('stout'),
-    { kind: 'record', event: { type: 'step.started', ...ref } },
+    { kind: 'record', event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref } },
     { kind: 'finish', ...ref, ending },
   ]);
 };
@@ -114,6 +114,7 @@ describe('mark_failing', () => {
       [
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           stepId: 'plan',
           attempt: 1,

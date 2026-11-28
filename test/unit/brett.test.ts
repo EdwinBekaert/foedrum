@@ -112,6 +112,7 @@ describe('the default Brett (defaults/brewers/brett.md)', () => {
       },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'implement',
         attempt: 1,
@@ -119,6 +120,7 @@ describe('the default Brett (defaults/brewers/brett.md)', () => {
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'implement',
         attempt: 1,
@@ -130,6 +132,7 @@ describe('the default Brett (defaults/brewers/brett.md)', () => {
       { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-24T13:00:00.000Z' },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: {
           id: '0f8fad5b-d9cb-469f-a165-70867728950e',

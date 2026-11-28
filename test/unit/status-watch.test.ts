@@ -303,6 +303,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
       ...brewing(12, 'implement'),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'implement',
         attempt: 1,

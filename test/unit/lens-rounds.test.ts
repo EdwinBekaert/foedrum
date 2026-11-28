@@ -26,6 +26,7 @@ const attempt = (
     { type: 'step.scheduled', ...ref, deadlineAt, ...(route === undefined ? {} : { route }) },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       worktree: {
         repo: 'acme/api',
@@ -34,7 +35,7 @@ const attempt = (
         commit: 'c'.repeat(40),
       },
     },
-    { type: 'step.finished', ...ref, outcome },
+    { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...ref, outcome },
   ];
 };
 

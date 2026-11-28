@@ -349,6 +349,7 @@ describe('recordOf', () => {
   const event = (fields: Record<string, unknown>) => ({ event: fields as unknown as Event });
   const tasted = event({
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '1-1',
     stepId: 'taste',
     attempt: 1,
@@ -396,6 +397,7 @@ describe('recordOf', () => {
     const blocked = (more: number) =>
       event({
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '1-1',
         stepId: 'taste',
         attempt: 1,

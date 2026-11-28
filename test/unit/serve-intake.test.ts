@@ -124,7 +124,9 @@ describe('runServe', () => {
         assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
       issued({ kind: 'order', batchId: '13-1', order: { issue: 13 } });
       issued({ kind: 'route', batchId: '13-1', recipe: 'rack', reason: 'l', source: 'label' });
-      f.store.withTransaction((tx) => tx.append({ type: 'step.started', ...at }));
+      f.store.withTransaction((tx) =>
+        tx.append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at }),
+      );
       const ending = { kind: 'succeeded', output: { ...GATE_OUTPUT } } as const;
       log.issue({ kind: 'finish', ...at, ending }, t0);
       log.issue({ kind: 'approve', batchId: '13-1', by: 'ann', via: 'terminal' }, t0);

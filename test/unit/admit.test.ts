@@ -38,9 +38,10 @@ const chosen: Event = {
 };
 const attempt = { batchId: 'b1', stepId: 'plan', attempt: 1 };
 const scheduled: Event = { type: 'step.scheduled', ...attempt, deadlineAt };
-const started: Event = { type: 'step.started', ...attempt };
+const started: Event = { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...attempt };
 const succeeded: Event = {
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   ...attempt,
   outcome: { kind: 'succeeded', output: null },
 };
@@ -405,6 +406,7 @@ describe('admit lane rules (ADR 0025)', () => {
     };
     const end: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...attempt,
       outcome: { kind: 'cancelled' },
       stopped: true,

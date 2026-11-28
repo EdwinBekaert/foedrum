@@ -156,13 +156,21 @@ const failed = (name: string): HeadCheck => ({ name, kind: 'check_run', conclusi
 const build = 'https://github.com/acme/web/actions/runs/1';
 const redReading: GravityReading = {
   result: 'exited',
+  durationMs: 0,
   check: 'test',
   command: 'npm test',
   exitCode: 1,
   tail: '1 failing',
 };
 const greenReadings: GravityReading[] = [
-  { result: 'exited', check: 'build', command: 'npm run build', exitCode: 0, tail: '' },
+  {
+    result: 'exited',
+    durationMs: 0,
+    check: 'build',
+    command: 'npm run build',
+    exitCode: 0,
+    tail: '',
+  },
   { result: 'skipped', check: 'format' },
 ];
 
@@ -246,7 +254,10 @@ describe('the merge brief (ADR 0225)', () => {
       commit === undefined
         ? {}
         : { worktree: { repo: 'acme/web', path: `/w/${stepId}`, branch: stepId, commit } };
-    accept({ kind: 'record', event: { type: 'step.started', ...ref, ...worktree } });
+    accept({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref, ...worktree },
+    });
     accept({
       kind: 'finish',
       ...ref,
@@ -275,7 +286,16 @@ describe('the merge brief (ADR 0225)', () => {
     };
     const attempts = log.state().batches.get(batchId)?.steps.get(OPEN)?.attempts;
     const attempt = Math.max(...(attempts?.keys() ?? []));
-    accept({ kind: 'record', event: { type: 'step.started', batchId, stepId: OPEN, attempt } });
+    accept({
+      kind: 'record',
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId,
+        stepId: OPEN,
+        attempt,
+      },
+    });
     ledger(pushKey(batchId, round), pushed);
     if (round === 1) ledger(pullRequestKey(batchId), url);
     accept({ kind: 'finish', batchId, stepId: OPEN, attempt, ending: done });
@@ -1373,12 +1393,14 @@ describe('the merge brief (ADR 0225)', () => {
             original: 'return n > 10 ? 10 : n;',
             replacement: 'return n >= 10 ? 10 : n;',
             verdict: { kind: 'survived' },
+            durationMs: 0,
           },
           {
             file: 'src/clamp.ts',
             line: 2,
             description: 'clamp at zero',
             verdict: { kind: 'killed', by: 'clamps big numbers' },
+            durationMs: 0,
           },
         ],
       });

@@ -160,7 +160,7 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
   };
   /** Records the start of `ref` as a driver before this one would have. */
   const startedBefore = (ref: AttemptRef): void => {
-    const event = { type: 'step.started', ...ref } as const;
+    const event = { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref } as const;
     assert.equal(intake.issue({ kind: 'record', event }, now).kind, 'accepted');
   };
 

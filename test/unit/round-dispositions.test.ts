@@ -225,6 +225,7 @@ const scheduled = (stepId: string, attempt: number, more: object = {}): Event =>
 
 const started = (stepId: string, attempt: number): Event => ({
   type: 'step.started',
+  at: '2026-10-15T12:00:00.000Z',
   ...at(stepId, attempt),
   session: { id: SESSION, worktree: join('/work', `${stepId}-${attempt}`) },
   worktree: {
@@ -237,6 +238,7 @@ const started = (stepId: string, attempt: number): Event => ({
 
 const succeeded = (stepId: string, attempt: number, more: object = {}): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   ...at(stepId, attempt),
   outcome: {
     kind: 'succeeded',
@@ -247,6 +249,7 @@ const succeeded = (stepId: string, attempt: number, more: object = {}): Event =>
 /** The end of a round blocked by findings, with the findings its event records, when it does. */
 const blockedByFindings = (attempt: number, kept?: readonly TastingFinding[], more = 0): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   ...at('tasting', attempt),
   outcome: {
     kind: 'failed',
@@ -407,6 +410,7 @@ describe('a later tasting round gets the earlier findings with their disposition
       started('implement', 2),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...at('implement', 2),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
       },
@@ -592,6 +596,7 @@ describe('which attempts give a round its findings and dispositions (review of #
       { type: 'step.skipped', batchId: '12-1', stepId: 'gauge', when: 'false' },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...at('implement', 1),
         outcome: {
           kind: 'failed',
@@ -616,6 +621,7 @@ describe('which attempts give a round its findings and dispositions (review of #
       started('implement', 2),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...at('implement', 2),
         outcome: {
           kind: 'needs_input',
@@ -646,6 +652,7 @@ describe('which attempts give a round its findings and dispositions (review of #
       ...ROUND_ONE,
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 1),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
       },

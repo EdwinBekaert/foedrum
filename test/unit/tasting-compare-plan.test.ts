@@ -455,6 +455,7 @@ describe('scoring a plan run', () => {
       const finished = (stepId: string, output: unknown) => ({
         event: {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           stepId,
           attempt: 1,
           outcome: { kind: 'succeeded', output },

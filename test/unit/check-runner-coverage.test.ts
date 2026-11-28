@@ -49,6 +49,7 @@ const events: Event[] = [
   { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
@@ -56,6 +57,7 @@ const events: Event[] = [
   },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
@@ -64,6 +66,7 @@ const events: Event[] = [
   { type: 'step.scheduled', ...ref, deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     ...ref,
     worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/1', commit: tip },
   },
@@ -405,6 +408,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
     assert.deepEqual(end.coverage, { unmeasured: ['legacy'] });
     const finished: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       ...(end.coverage === undefined ? {} : { coverage: end.coverage }),
@@ -740,6 +744,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
   it("shows the files not loaded under the check step's line: regression test", () => {
     const finished: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       coverage: { notLoaded: { files: ['src/types.ts'], more: 2 } },
@@ -755,6 +760,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
   it('shows the files outside every code area of a passed check as information, not as a finding', () => {
     const finished: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       coverage: { outside: { files: ['fixtures/rates.json'], more: 1 } },
@@ -771,6 +777,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
   it('shows the files outside every code area of a failed check under their own words, after the failure', () => {
     const finished: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: {
         kind: 'failed',
@@ -799,6 +806,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
     assert.deepEqual(end.coverage?.outside?.files, [long.slice(0, 1000), '(a name of blanks)']);
     const finished = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: end.ending,
       coverage: end.coverage,
@@ -895,6 +903,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
   it("shows the coverage lines of the check step's latest finished attempt only: regression test", () => {
     const first: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'failed', retryable: true, reason: 'the check "test" (npm test) failed' },
       coverage: { notLoaded: { files: ['src/types.ts'], more: 0 } },
@@ -904,10 +913,16 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
       { type: 'step.scheduled', ...again, deadlineAt },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...again,
         worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/2', commit: tip },
       },
-      { type: 'step.finished', ...again, outcome: { kind: 'succeeded', output: null } },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...again,
+        outcome: { kind: 'succeeded', output: null },
+      },
     ];
     const batch = fold([...events, first, ...later]).batches.get('12-1') ?? assert.fail();
     const text = renderStatus(batch, ['implement', 'green']);
@@ -918,6 +933,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
   it("shows a code file with no executable lines in any report under the check step's line (ADR 0288)", () => {
     const finished: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       coverage: { noLines: { files: ['src/Calc/IShape.cs'], more: 0 } },
@@ -934,6 +950,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
     const token = ['ghp', 'A1b2'.repeat(9)].join('_');
     const finished: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       coverage: { notLoaded: { files: [`src/${token}.ts`], more: 0 } },

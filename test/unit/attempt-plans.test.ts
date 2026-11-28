@@ -70,6 +70,7 @@ const ordered: Event[] = [
 ];
 const started: Event = {
   type: 'step.started',
+  at: '2026-10-15T12:00:00.000Z',
   ...ref,
   // The session the driver chose for the attempt (ADR 0116).
   session: { id: sessionId, worktree },
@@ -323,10 +324,16 @@ describe('createAttemptPlans: plan', () => {
     const events: Event[] = [
       ...ordered,
       started,
-      { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        outcome: { kind: 'succeeded', output: null },
+      },
       { type: 'step.scheduled', ...taste, deadlineAt },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...taste,
         worktree: {
           repo: 'acme/api',
@@ -337,6 +344,7 @@ describe('createAttemptPlans: plan', () => {
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...taste,
         outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): Too bitter' },
       },
@@ -406,6 +414,7 @@ describe('createAttemptPlans: plan', () => {
         { type: 'step.scheduled', ...at, deadlineAt },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...at,
           worktree: {
             repo: 'acme/api',
@@ -414,7 +423,7 @@ describe('createAttemptPlans: plan', () => {
             commit: 'c'.repeat(40),
           },
         },
-        { type: 'step.finished', ...at, outcome, ...more } as Event,
+        { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...at, outcome, ...more } as Event,
       ];
     };
     const advice = {
@@ -427,7 +436,12 @@ describe('createAttemptPlans: plan', () => {
     const events: Event[] = [
       ...ordered,
       started,
-      { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        outcome: { kind: 'succeeded', output: null },
+      },
       ...taster('correctness', {
         kind: 'failed',
         retryable: false,
@@ -519,8 +533,8 @@ describe('createAttemptPlans: plan', () => {
       const worktree = { repo: 'acme/api', path, branch: `b/${stepId}`, commit: 'c'.repeat(40) };
       return [
         { type: 'step.scheduled', ...at, deadlineAt },
-        { type: 'step.started', ...at, worktree },
-        { type: 'step.finished', ...at, outcome },
+        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at, worktree },
+        { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...at, outcome },
       ];
     };
     const blocked = {
@@ -541,7 +555,12 @@ describe('createAttemptPlans: plan', () => {
     const events: Event[] = [
       ...ordered,
       started,
-      { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        outcome: { kind: 'succeeded', output: null },
+      },
       ...taster('correctness', blocked),
       ...taster('review', approved),
       ...taster('security', blocked),
@@ -568,10 +587,16 @@ describe('createAttemptPlans: plan', () => {
     const events: Event[] = [
       ...ordered,
       started,
-      { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        outcome: { kind: 'succeeded', output: null },
+      },
       { type: 'step.scheduled', ...green, deadlineAt },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...green,
         worktree: {
           repo: 'acme/api',
@@ -582,6 +607,7 @@ describe('createAttemptPlans: plan', () => {
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...green,
         outcome: {
           kind: 'failed',
@@ -591,6 +617,7 @@ describe('createAttemptPlans: plan', () => {
         readings: [
           {
             result: 'exited',
+            durationMs: 0,
             check: 'test',
             command: 'npm test',
             exitCode: 1,
@@ -620,6 +647,7 @@ describe('createAttemptPlans: plan', () => {
       started,
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason, secrets: true },
       },
@@ -692,6 +720,7 @@ describe('createAttemptPlans: plan', () => {
         },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '7-1',
           stepId: 'plan',
           attempt,
@@ -704,6 +733,7 @@ describe('createAttemptPlans: plan', () => {
         },
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '7-1',
           stepId: 'plan',
           attempt,
@@ -875,6 +905,7 @@ describe('createAttemptPlans: plan', () => {
         { type: 'step.scheduled', ...run, deadlineAt },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...run,
           worktree: {
             repo: 'acme/api',
@@ -883,14 +914,21 @@ describe('createAttemptPlans: plan', () => {
             commit,
           },
         },
-        { type: 'step.finished', ...run, ...ending },
+        { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...run, ...ending },
       ];
     };
     const passing: CheckEnding = {
       outcome: { kind: 'succeeded', output: null },
       readings: [
-        { result: 'exited', setup: true, command: 'npm ci', exitCode: 0, tail: '' },
-        { result: 'exited', check: 'test', command: 'npm test', exitCode: 0, tail: '' },
+        { result: 'exited', durationMs: 0, setup: true, command: 'npm ci', exitCode: 0, tail: '' },
+        {
+          result: 'exited',
+          durationMs: 0,
+          check: 'test',
+          command: 'npm test',
+          exitCode: 0,
+          tail: '',
+        },
         { result: 'skipped', check: 'format' },
       ],
     };
@@ -899,6 +937,7 @@ describe('createAttemptPlans: plan', () => {
       readings: [
         {
           result: 'exited',
+          durationMs: 0,
           check: 'test',
           command: 'npm test',
           exitCode: 1,
@@ -1003,6 +1042,7 @@ describe('createAttemptPlans: plan', () => {
     const second = { ...ref, attempt: 2 };
     const finishedFirst: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: {
         kind: 'succeeded',
@@ -1023,6 +1063,7 @@ describe('createAttemptPlans: plan', () => {
       { type: 'step.scheduled', ...second, deadlineAt: '2026-10-17T13:00:00.000Z' },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...second,
         session: { id: sessionId, worktree: join('/work', 'brew-2') },
         worktree: {
@@ -1049,6 +1090,7 @@ describe('createAttemptPlans: plan', () => {
       const third = { ...ref, attempt: 3 };
       const finishedSecond: Event = {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...second,
         outcome: {
           kind: 'succeeded',
@@ -1067,6 +1109,7 @@ describe('createAttemptPlans: plan', () => {
         { type: 'step.scheduled', ...third, deadlineAt: '2026-10-17T13:00:00.000Z' },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...third,
           session: { id: sessionId, worktree: join('/work', 'brew-3') },
           worktree: {
@@ -1431,6 +1474,7 @@ describe('createAttemptPlans: plan', () => {
       started,
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'invalid out doc: summary: Required' },
       },
@@ -1451,12 +1495,14 @@ describe('createAttemptPlans: plan', () => {
     const recreated = join('/work', 'brew-1-again');
     const failed: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
       claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
     };
     const resumed: Event = {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...second,
       // Where the driver recreated the worktree, which need not be where it was made.
       session: { id: sessionId, resumes: sessionId, worktree: recreated },
@@ -1623,6 +1669,7 @@ describe('createAttemptPlans: plan', () => {
       // A fresh retry, in a worktree of its own.
       const fresh: Event = {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...second,
         session: { id: sessionId, worktree: recreated },
         worktree: {
@@ -1669,6 +1716,7 @@ describe('createAttemptPlans: plan', () => {
       it('that starts fresh is told what sent it back', async () => {
         const fresh: Event = {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...second,
           session: { id: sessionId, worktree: recreated },
           worktree: {
@@ -1735,6 +1783,7 @@ describe('createAttemptPlans: plan', () => {
     const question = { options: ['a', 'b'], recommended: 'a', whyBlocking: 'It decides' };
     const asked: Event = {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'needs_input', questions: [{ q: 'Which flag?', ...question }] },
       claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
@@ -1752,6 +1801,7 @@ describe('createAttemptPlans: plan', () => {
         // brew#2 got claude's init, then crashed: its retry resumes the same session.
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           ...second,
           outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
           claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
@@ -1759,6 +1809,7 @@ describe('createAttemptPlans: plan', () => {
         { type: 'step.scheduled', ...third, deadlineAt, retry: true },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...third,
           session: { id: sessionId, resumes: sessionId, worktree: recreated },
         },
@@ -1782,6 +1833,7 @@ describe('createAttemptPlans: plan', () => {
         { type: 'step.scheduled', ...second, deadlineAt, answered: true },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...second,
           session: {
             id: sessionId,
@@ -1849,10 +1901,16 @@ describe('createAttemptPlans: plan', () => {
         { type: 'step.scheduled', ...second, deadlineAt, answered: true },
         resumed,
         // It ended before claude's init: no report, so its retry starts fresh (ADR 0117).
-        { type: 'step.finished', ...second, outcome: { kind: 'failed', retryable: true, reason } },
+        {
+          type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
+          ...second,
+          outcome: { kind: 'failed', retryable: true, reason },
+        },
         { type: 'step.scheduled', ...third, deadlineAt, retry: true },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...third,
           session: {
             id: sessionId,
@@ -1908,7 +1966,10 @@ describe('createAttemptPlans: plan', () => {
   });
 
   it('throws when the attempt has no worktree', async () => {
-    const { plans } = setup([...ordered, { type: 'step.started', ...ref }]);
+    const { plans } = setup([
+      ...ordered,
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    ]);
     await assert.rejects(plans.plan(start), /attempt brew#1 of batch 12-1 has no worktree/);
   });
 
@@ -2072,6 +2133,7 @@ describe('createAttemptPlans: plan', () => {
       const folder = join('/work', 'brewery-orders', '12-1', 'brew', '1');
       const inFolder: Event = {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: sessionId, worktree: folder },
         checkouts: [
@@ -2095,6 +2157,7 @@ describe('createAttemptPlans: plan', () => {
       const folder = join('/work', 'brewery-orders', '12-1', 'brew', '1');
       const event: Event = {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: sessionId, worktree: folder },
         checkouts: [
@@ -2161,6 +2224,7 @@ describe('createAttemptPlans: plan', () => {
       const folder = join('/work', 'brewery-orders', '12-1', 'brew', '1');
       const inFolder: Event = {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: sessionId, worktree: folder },
         checkouts: [
@@ -2305,6 +2369,7 @@ describe('createAttemptPlans: limits', () => {
       started,
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
         claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
@@ -2312,6 +2377,7 @@ describe('createAttemptPlans: limits', () => {
       { type: 'step.scheduled', ...second, deadlineAt: '2026-10-17T13:00:00.000Z', retry: true },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...second,
         session: { id: sessionId, resumes: sessionId, worktree },
       },
@@ -2352,6 +2418,7 @@ describe('createAttemptPlans: limits', () => {
         { type: 'step.scheduled', ...at, deadlineAt },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...at,
           worktree: {
             repo: 'acme/api',
@@ -2360,7 +2427,7 @@ describe('createAttemptPlans: limits', () => {
             commit: 'c'.repeat(40),
           },
         },
-        { type: 'step.finished', ...at, outcome, ...more } as Event,
+        { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...at, outcome, ...more } as Event,
       ];
     };
     const blockedBy = (reason: string): StepOutcome => ({
@@ -2398,7 +2465,12 @@ describe('createAttemptPlans: limits', () => {
       const events: Event[] = [
         ...ordered,
         started,
-        { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+        {
+          type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
+          ...ref,
+          outcome: { kind: 'succeeded', output: null },
+        },
         ...tasted('taste', blockedBy('the Taster asks for changes: Too bitter'), {
           findings: {
             kept: [found('src/a.ts', 3), found(undefined, undefined, 'No tests')],
@@ -2429,7 +2501,12 @@ describe('createAttemptPlans: limits', () => {
       const events: Event[] = [
         ...ordered,
         started,
-        { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+        {
+          type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
+          ...ref,
+          outcome: { kind: 'succeeded', output: null },
+        },
         ...tasted('correctness', blockedBy('the Taster asks for changes: No deadline'), {
           findings: { kept: [found('src/a.ts', 3)], more: 0 },
         }),
@@ -2629,6 +2706,7 @@ describe('createAttemptPlans: a batch that switched recipes (#786)', () => {
   });
   const startedAt = (at: typeof ref, path: string): Event => ({
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     ...at,
     session: { id: sessionId, worktree: path },
     worktree: {
@@ -2643,7 +2721,12 @@ describe('createAttemptPlans: a batch that switched recipes (#786)', () => {
     chosen('first'),
     { type: 'step.scheduled', ...review, deadlineAt },
     startedAt(review, reviewTree),
-    { type: 'step.finished', ...review, outcome: { kind: 'succeeded', output: null } },
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      ...review,
+      outcome: { kind: 'succeeded', output: null },
+    },
   ];
 
   it("a step input reads the out doc its attempt's brewer wrote after the batch switched recipes", async () => {
@@ -2678,7 +2761,12 @@ describe('createAttemptPlans: a batch that switched recipes (#786)', () => {
       chosen('second'),
       { type: 'step.scheduled', ...review, deadlineAt },
       startedAt(review, reviewTree),
-      { type: 'step.finished', ...review, outcome: { kind: 'succeeded', output: null } },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...review,
+        outcome: { kind: 'succeeded', output: null },
+      },
       { type: 'step.scheduled', ...implement, deadlineAt },
       startedAt(implement, worktree),
     ];
@@ -2694,7 +2782,12 @@ describe('createAttemptPlans: a batch that switched recipes (#786)', () => {
       { type: 'step.scheduled', ...review, deadlineAt },
       chosen('second'),
       startedAt(review, reviewTree),
-      { type: 'step.finished', ...review, outcome: { kind: 'succeeded', output: null } },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...review,
+        outcome: { kind: 'succeeded', output: null },
+      },
       { type: 'step.scheduled', ...implement, deadlineAt },
       startedAt(implement, worktree),
     ];
@@ -2716,7 +2809,12 @@ describe('createAttemptPlans: a batch that switched recipes (#786)', () => {
       chosen('second'),
       { type: 'step.scheduled', ...review2, deadlineAt },
       startedAt(review2, review2Tree),
-      { type: 'step.finished', ...review2, outcome: { kind: 'succeeded', output: null } },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...review2,
+        outcome: { kind: 'succeeded', output: null },
+      },
       { type: 'step.scheduled', ...implement, deadlineAt },
       startedAt(implement, worktree),
     ];
@@ -2846,6 +2944,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
       { type: 'step.scheduled', ...at, deadlineAt },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...at,
         session: { id: sessionId, worktree: path },
         worktree: {
@@ -2857,6 +2956,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...at,
         outcome: { kind: 'succeeded', output: plannedBy(attempt, title) },
       },
@@ -2878,6 +2978,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
   const tasteTree = join('/work', 'taste-1');
   const inTree: Event = {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     ...taste,
     session: { id: sessionId, worktree: tasteTree },
     worktree: {
@@ -2967,6 +3068,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
     const folder = join('/work', 'brewery-orders', '12-1', 'taste', '1');
     const inFolder: Event = {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...taste,
       session: { id: sessionId, worktree: folder },
       checkouts: [
@@ -3181,6 +3283,7 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
       { ...inTree, ...plan3 },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...plan3,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
       },
@@ -3204,6 +3307,7 @@ describe('createAttemptPlans: a recorded test name (ADR 0342)', () => {
   const red = { batchId: '12-1', stepId: 'red', attempt: 1 };
   const reading = {
     result: 'exited',
+    durationMs: 0,
     check: 'test',
     command: 'npm test',
     exitCode: 1,
@@ -3214,11 +3318,13 @@ describe('createAttemptPlans: a recorded test name (ADR 0342)', () => {
     { type: 'step.scheduled', ...red, deadlineAt },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...red,
       worktree: { repo: 'acme/api', path: join('/work', 'red'), branch: 'red', commit },
     },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...red,
       outcome: { kind: 'failed', retryable: false, reason: 'the reason of the route' },
       readings: [reading as GravityReading],
@@ -3326,6 +3432,7 @@ describe("the repository's testChanged line for the Gauger and the Cellarman (AD
     { type: 'step.scheduled', ...ref, stepId: 'map', deadlineAt: '2026-10-17T13:00:00.000Z' },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       stepId: 'map',
       session: { id: sessionId, worktree },
@@ -3517,6 +3624,7 @@ describe("a step input after the batch's worktrees were cleaned (ADR 0465)", () 
     { type: 'step.scheduled', ...at(stepId, attempt), deadlineAt },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...at(stepId, attempt),
       session: { id: sessionId, worktree: treeOf(stepId, attempt) },
       worktree: {
@@ -3528,6 +3636,7 @@ describe("a step input after the batch's worktrees were cleaned (ADR 0465)", () 
     },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...at(stepId, attempt),
       outcome: { kind: 'succeeded', output: null },
     },
@@ -3554,6 +3663,7 @@ describe("a step input after the batch's worktrees were cleaned (ADR 0465)", () 
     },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...at('implement', 2),
       session: { id: sessionId, worktree: treeOf('implement', 2) },
       worktree: {

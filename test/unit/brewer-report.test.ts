@@ -70,7 +70,7 @@ const scheduled = (batchId: string, stepId: string, attempt: number): Event => (
 });
 const started = (batchId: string, stepId: string, attempt: number): Event[] => [
   scheduled(batchId, stepId, attempt),
-  { type: 'step.started', batchId, stepId, attempt },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
 ];
 const finished = (
   batchId: string,
@@ -82,6 +82,7 @@ const finished = (
   ...started(batchId, stepId, attempt),
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId,
     stepId,
     attempt,

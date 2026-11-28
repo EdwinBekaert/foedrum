@@ -257,6 +257,8 @@ describe('readKeptBranches', () => {
     const worktree = { repo: 'acme/app', path: '/work/brew/2', branch, commit: TIP };
     const attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 2,
       deadlineAt: '2026-10-15T00:00:00.000Z',
       worktree,
@@ -285,6 +287,8 @@ describe('readKeptBranches', () => {
     const worktree = { repo: 'acme/lib', path: '/work/brew/2', branch, commit: TIP };
     const attempt = {
       phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
       attempt: 2,
       deadlineAt: '2026-10-15T00:00:00.000Z',
       worktree,

@@ -156,6 +156,8 @@ describe('worktreeClaims: the task tree no push recorded (ADR 0084)', () => {
     outcome: Outcome = { kind: 'succeeded', output: {} },
   ): Attempt => ({
     phase: 'finished',
+    finishedAt: '2026-10-15T12:00:00.000Z',
+    startedAt: '2026-10-15T12:00:00.000Z',
     attempt,
     deadlineAt: '2026-10-15T00:00:00.000Z',
     worktree: {
@@ -561,6 +563,7 @@ describe('worktreeClaims: the start in the order of the events (#309)', () => {
     { type: 'step.scheduled', batchId: '2-1', stepId, attempt, deadlineAt: at },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '2-1',
       stepId,
       attempt,
@@ -571,7 +574,14 @@ describe('worktreeClaims: the start in the order of the events (#309)', () => {
         commit,
       },
     },
-    { type: 'step.finished', batchId: '2-1', stepId, attempt, outcome },
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '2-1',
+      stepId,
+      attempt,
+      outcome,
+    },
   ];
   const succeeded = { kind: 'succeeded', output: {} } as const;
   const failed = { kind: 'failed', retryable: false, reason: 'blocked' } as const;
@@ -693,6 +703,7 @@ describe('worktreeClaims: resumed sessions (ADR 0029)', () => {
       { type: 'step.scheduled', batchId: '3-1', stepId: 'implement', attempt, deadlineAt: at },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '3-1',
         stepId: 'implement',
         attempt,
@@ -716,6 +727,7 @@ describe('worktreeClaims: resumed sessions (ADR 0029)', () => {
   };
   const finished = (attempt: number): Event => ({
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '3-1',
     stepId: 'implement',
     attempt,

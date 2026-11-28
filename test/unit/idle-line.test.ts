@@ -30,7 +30,13 @@ describe('the line that nothing runs the batch', () => {
       issue({ kind: 'route', batchId, recipe: 'pint', reason: 'label', source: 'label' });
       issue({
         kind: 'record',
-        event: { type: 'step.started', batchId, stepId: 'plan', attempt: 1 },
+        event: {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId,
+          stepId: 'plan',
+          attempt: 1,
+        },
       });
     }
     issue({

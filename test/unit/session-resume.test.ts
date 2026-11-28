@@ -31,11 +31,12 @@ const fresh = (n: number, outcome: StepOutcome = crashed, retry = n > 1): Event[
   { type: 'step.scheduled', ...plan(n), deadlineAt, ...(retry ? { retry: true } : {}) },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     ...plan(n),
     session: { id: id(n), worktree: worktree(n).path },
     worktree: worktree(n),
   },
-  { type: 'step.finished', ...plan(n), outcome, claude },
+  { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(n), outcome, claude },
 ];
 const scheduled = (n: number, retry = true): Event => ({
   type: 'step.scheduled',
@@ -103,8 +104,8 @@ describe('resumeOf', () => {
   it('has nothing to resume when the attempt before it ran no session, as a check step', () => {
     const noSession: Event[] = [
       { type: 'step.scheduled', ...plan(1), deadlineAt },
-      { type: 'step.started', ...plan(1), worktree: worktree(1) },
-      { type: 'step.finished', ...plan(1), outcome: crashed },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan(1), worktree: worktree(1) },
+      { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(1), outcome: crashed },
       scheduled(2),
     ];
     assert.equal(resumeOf(batchOf(noSession), plan(2)), undefined);
@@ -142,8 +143,19 @@ describe('resumeOf', () => {
   it('starts fresh when no attempt of the session it would resume has a worktree', () => {
     const resumedOnly: Event[] = [
       { type: 'step.scheduled', ...plan(1), deadlineAt },
-      { type: 'step.started', ...plan(1), session: { id: id(1), resumes: id(1), worktree: 'w' } },
-      { type: 'step.finished', ...plan(1), outcome: crashed, claude },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...plan(1),
+        session: { id: id(1), resumes: id(1), worktree: 'w' },
+      },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...plan(1),
+        outcome: crashed,
+        claude,
+      },
       scheduled(2),
     ];
     assert.deepStrictEqual(resumeOf(batchOf(resumedOnly), plan(2)), {
@@ -160,7 +172,12 @@ describe('ranIn', () => {
       ...fresh(1),
       ...fresh(2),
       scheduled(3),
-      { type: 'step.started', ...plan(3), session: { id: id(2), resumes: id(2), worktree: 'w' } },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...plan(3),
+        session: { id: id(2), resumes: id(2), worktree: 'w' },
+      },
     ]);
     const step = batch.steps.get('plan');
     assert.ok(step !== undefined);

@@ -98,6 +98,7 @@ const run = async ({
     { type: 'step.scheduled', batchId: '1-1', stepId: 'gauge', attempt: 1, deadlineAt },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'gauge',
       attempt: 1,
@@ -105,6 +106,7 @@ const run = async ({
     },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'gauge',
       attempt: 1,
@@ -113,6 +115,7 @@ const run = async ({
     { type: 'step.scheduled', ...ref, deadlineAt },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       worktree: { repo: 'acme/api', path: tree, branch: 'check', commit: tip },
     },

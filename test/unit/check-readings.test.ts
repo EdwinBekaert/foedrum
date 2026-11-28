@@ -14,6 +14,7 @@ const deadlineAt = '2026-10-17T13:00:00.000Z';
 const head = 'c'.repeat(40);
 const passed: GravityReading = {
   result: 'exited',
+  durationMs: 0,
   check: 'test',
   command: 'npm test',
   exitCode: 0,
@@ -26,6 +27,7 @@ const failed: GravityReading = {
 };
 const setup: GravityReading = {
   result: 'exited',
+  durationMs: 0,
   setup: true,
   command: 'npm ci',
   exitCode: 0,
@@ -60,8 +62,14 @@ const run = (
         };
   return [
     { type: 'step.scheduled', ...ref, deadlineAt },
-    { type: 'step.started', ...ref, ...worktree },
-    { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null }, readings },
+    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref, ...worktree },
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      ...ref,
+      outcome: { kind: 'succeeded', output: null },
+      readings,
+    },
   ];
 };
 

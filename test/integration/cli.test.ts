@@ -76,6 +76,7 @@ describe('foedrum status on store files', () => {
         { type: 'step.scheduled', ...step, deadlineAt: '2026-12-31T00:00:00.000Z' },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...step,
           worktree: {
             repo: 'acme/web',
@@ -84,7 +85,12 @@ describe('foedrum status on store files', () => {
             commit: start,
           },
         },
-        { type: 'step.finished', ...step, outcome: { kind: 'succeeded', output: {} } },
+        {
+          type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
+          ...step,
+          outcome: { kind: 'succeeded', output: {} },
+        },
         { type: 'batch.cancelled', batchId: '11-1', by: 'ann', via: 'terminal' },
       ] as const) {
         tx.append(event);

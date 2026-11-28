@@ -19,9 +19,10 @@ const ordered: Event = {
 
 const ran = (attempt: number, kind: 'succeeded' | 'failed'): Event[] => [
   { type: 'step.scheduled', ...at(attempt), deadlineAt },
-  { type: 'step.started', ...at(attempt) },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at(attempt) },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     ...at(attempt),
     outcome:
       kind === 'succeeded'

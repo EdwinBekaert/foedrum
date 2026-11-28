@@ -80,7 +80,10 @@ describe('breweryCloseEffects', () => {
     issue({ kind: 'order', batchId, order: ordered });
     issue({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
     const ref = { batchId, stepId: 'plan', attempt: 1 };
-    issue({ kind: 'record', event: { type: 'step.started', ...ref } });
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     issue({ kind: 'finish', ...ref, ending: succeeded });
   };
   const ended = (pullRequest: string, state: 'merged' | 'closed', batchId = '12-1'): void =>

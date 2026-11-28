@@ -197,6 +197,8 @@ describe('laneLabel', () => {
               1,
               {
                 phase: 'finished',
+                finishedAt: '2026-10-15T12:00:00.000Z',
+                startedAt: '2026-10-15T12:00:00.000Z',
                 attempt: 1,
                 deadlineAt: at,
                 outcome: { kind: 'succeeded', output: { gate: 'human' } },
@@ -273,7 +275,13 @@ describe('laneLabelEffects', () => {
     issue({ kind: 'route', batchId: '7-1', recipe: 'nip', reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: { type: 'step.started', batchId: '7-1', stepId: 'plan', attempt: 1 },
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '7-1',
+        stepId: 'plan',
+        attempt: 1,
+      },
     });
   };
   const finish = (): void =>
@@ -433,7 +441,13 @@ describe('laneLabelEffects', () => {
       issue({ kind: 'route', batchId: 'web-3', recipe: 'nip', reason: 'label', source: 'label' });
       issue({
         kind: 'record',
-        event: { type: 'step.started', batchId: 'web-3', stepId: 'plan', attempt: 1 },
+        event: {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: 'web-3',
+          stepId: 'plan',
+          attempt: 1,
+        },
       });
       await driver.tick();
       assert.deepEqual(labels.of(brewery, 20), ['foedrum:brewing']);
@@ -499,9 +513,16 @@ describe('the lane label of a split order, through its effects (ADR 0293, ADR 03
       source: 'label',
     },
     { type: 'step.scheduled', batchId: '1-1', stepId: 'plan', attempt: 1, deadlineAt: routeBy },
-    { type: 'step.started', batchId: '1-1', stepId: 'plan', attempt: 1 },
+    {
+      type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '1-1',
+      stepId: 'plan',
+      attempt: 1,
+    },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'plan',
       attempt: 1,

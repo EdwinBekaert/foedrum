@@ -480,7 +480,7 @@ describe('Event', () => {
     rejects(Event, finished([{ ...exited, exitCode: 1.5 }]));
     rejects(Event, finished([{ result: 'skipped' }]));
     rejects(Event, finished([{ result: 'passed', check: 'test' }]));
-    rejects(Event, finished([{ ...exited, result: 'killed', killed: 'crashed' }]));
+    rejects(Event, finished([{ ...exited, result: 'killed', durationMs: 0, killed: 'crashed' }]));
   });
 
   it('bounds the checks on a head and refuses a link that is not https (ADR 0213)', () => {

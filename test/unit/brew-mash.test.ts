@@ -502,7 +502,13 @@ describe('runBrew', () => {
             attempt: 1,
             deadlineAt: at,
           });
-          tx.append({ type: 'step.started', batchId: '12-1', stepId: 'brew', attempt: 1 });
+          tx.append({
+            type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId: '12-1',
+            stepId: 'brew',
+            attempt: 1,
+          });
           tx.append({
             type: 'batch.stuck',
             batchId: '12-1',
@@ -717,7 +723,13 @@ describe('runBrew', () => {
             attempt: 1,
             deadlineAt: routeBy,
           });
-          tx.append({ type: 'step.started', batchId: '12-1', stepId: 'brew', attempt: 1 });
+          tx.append({
+            type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId: '12-1',
+            stepId: 'brew',
+            attempt: 1,
+          });
           tx.append({
             type: 'batch.stuck',
             batchId: '12-1',
@@ -762,7 +774,13 @@ describe('runBrew', () => {
             attempt: 1,
             deadlineAt: routeBy,
           });
-          tx.append({ type: 'step.started', batchId: '12-1', stepId: 'brew', attempt: 1 });
+          tx.append({
+            type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId: '12-1',
+            stepId: 'brew',
+            attempt: 1,
+          });
           tx.append({
             type: 'batch.stuck',
             batchId: '12-1',

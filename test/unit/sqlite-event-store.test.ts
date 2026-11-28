@@ -41,6 +41,7 @@ const keptDoc = (more: Partial<KeptOutDoc> = {}): KeptOutDoc => ({
 });
 const finishedStep = (batchId: string, stepId: string, attempt: number): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   batchId,
   stepId,
   attempt,

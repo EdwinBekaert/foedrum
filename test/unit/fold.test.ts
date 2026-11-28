@@ -913,12 +913,20 @@ describe('fold', () => {
       { type: 'step.scheduled', batchId: 'b1', stepId, attempt, deadlineAt },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId,
         attempt,
         ...(withWorktree ? { worktree: worktree(stepId, attempt) } : {}),
       },
-      { type: 'step.finished', batchId: 'b1', stepId, attempt, outcome },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId,
+        attempt,
+        outcome,
+      },
     ];
     const succeeded = { kind: 'succeeded', output: null } as const;
     const failed = { kind: 'failed', retryable: true, reason: 'tests fail' } as const;
@@ -991,25 +999,41 @@ describe('fold', () => {
         },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           stepId: 'plan',
           attempt: 2,
           session: { id, resumes: id, worktree: own.path },
         },
-        { type: 'step.finished', batchId: 'b1', stepId: 'plan', attempt: 2, outcome: succeeded },
+        {
+          type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: 'b1',
+          stepId: 'plan',
+          attempt: 2,
+          outcome: succeeded,
+        },
       ];
       const state = fold([
         ordered,
         { type: 'step.scheduled', batchId: 'b1', stepId: 'plan', attempt: 1, deadlineAt },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           stepId: 'plan',
           attempt: 1,
           session: { id, worktree: own.path },
           worktree: own,
         },
-        { type: 'step.finished', batchId: 'b1', stepId: 'plan', attempt: 1, outcome: failed },
+        {
+          type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: 'b1',
+          stepId: 'plan',
+          attempt: 1,
+          outcome: failed,
+        },
         ...resumed,
       ]);
       assert.deepStrictEqual(batch(state).taskTree, {
@@ -1033,6 +1057,7 @@ describe('fold', () => {
       { type: 'step.scheduled', batchId: 'b1', stepId, attempt, deadlineAt },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId,
         attempt,
@@ -1043,7 +1068,14 @@ describe('fold', () => {
           commit,
         },
       },
-      { type: 'step.finished', batchId: 'b1', stepId, attempt, outcome },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId,
+        attempt,
+        outcome,
+      },
     ];
     const succeeded = { kind: 'succeeded', output: null } as const;
     const failed = { kind: 'failed', retryable: true, reason: 'tests fail' } as const;
@@ -1094,7 +1126,7 @@ describe('fold', () => {
   it('keeps the attempts of a batch in the order they started, across its steps (#406)', () => {
     const run = (stepId: string, attempt: number): Event[] => [
       { type: 'step.scheduled', batchId: 'b1', stepId, attempt, deadlineAt },
-      { type: 'step.started', batchId: 'b1', stepId, attempt },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', stepId, attempt },
     ];
     assert.equal(batch(fold([ordered, scheduled])).path, undefined);
     const state = fold([ordered, ...run('gauge', 1), ...run('red', 1), ...run('gauge', 2)]);
@@ -1115,7 +1147,14 @@ describe('fold', () => {
     const state = fold([
       ordered,
       scheduled,
-      { type: 'step.started', batchId: 'b1', stepId: 'plan', attempt: 1, worktree },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 1,
+        worktree,
+      },
     ]);
     assert.deepStrictEqual(batch(state).path, [{ stepId: 'plan', attempt: 1 }]);
   });
@@ -1204,9 +1243,16 @@ describe('fold: a batch taken over (ADR 0124)', () => {
 });
 
 describe('fold of an inconsistent log', () => {
-  const started: Event = { type: 'step.started', batchId: 'b1', stepId: 'plan', attempt: 1 };
+  const started: Event = {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: 'b1',
+    stepId: 'plan',
+    attempt: 1,
+  };
   const finished: Event = {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId: 'plan',
     attempt: 1,

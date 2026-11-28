@@ -19,9 +19,10 @@ const ordered: Event = {
 
 const succeededWith = (fields: Record<string, unknown>): Event[] => [
   { type: 'step.scheduled', ...ref, deadlineAt },
-  { type: 'step.started', ...ref },
+  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     ...ref,
     outcome: {
       kind: 'succeeded',

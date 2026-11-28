@@ -86,6 +86,7 @@ const attempt = (batchId: string, n: number, more: object = {}): Event[] => {
     { type: 'step.scheduled', ...ref, deadlineAt },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       session: { id: sessionId, worktree, ...more },
       worktree: {
@@ -296,6 +297,7 @@ describe('the order input holds the comments', () => {
     events.push(
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'brew',
         attempt: 1,
@@ -418,6 +420,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
   ) =>
     ({
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId,
       stepId: 'brew',
       attempt: n,
@@ -431,6 +434,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
       { type: 'step.scheduled', ...ref, deadlineAt, retry: true, ...more },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: sessionId, resumes: sessionId, worktree },
       },
@@ -578,6 +582,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
       { type: 'step.scheduled', ...ref, deadlineAt },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: other, worktree },
         worktree: {
@@ -591,6 +596,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
       { type: 'step.scheduled', ...ref, attempt: 3, deadlineAt, retry: true },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 3,
         session: { id: other, resumes: other, worktree },
@@ -719,6 +725,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
       },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'brew',
         attempt: 2,
@@ -879,6 +886,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
       kind: 'record',
       event: {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...first,
         session: { id: sessionId, worktree },
         worktree: {
@@ -906,6 +914,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
       kind: 'record',
       event: {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...second,
         session: { id: sessionId, resumes: sessionId, worktree },
       },
@@ -1103,6 +1112,7 @@ describe("a label-approved order's comments are those made before its approval (
       ...claimed,
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'web-7',
         stepId: 'brew',
         attempt: 1,
@@ -1119,6 +1129,7 @@ describe("a label-approved order's comments are those made before its approval (
       },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'web-7',
         stepId: 'brew',
         attempt: 2,
@@ -1144,6 +1155,7 @@ describe("a label-approved order's comments are those made before its approval (
       ...claimed,
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'web-7',
         stepId: 'brew',
         attempt: 1,
@@ -1161,6 +1173,7 @@ describe("a label-approved order's comments are those made before its approval (
       },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: 'web-7',
         stepId: 'brew',
         attempt: 2,

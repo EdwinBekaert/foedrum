@@ -31,9 +31,10 @@ const run = (stepId: string, attempt: number, fields?: Record<string, unknown>):
   const ref = { batchId: '12-1', stepId, attempt };
   return [
     { type: 'step.scheduled', ...ref, deadlineAt },
-    { type: 'step.started', ...ref },
+    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome:
         fields === undefined

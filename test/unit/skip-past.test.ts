@@ -240,7 +240,14 @@ describe('what a pull request says of a step a skip went past', () => {
 
   it('says a skipped failing check did not pass', async () => {
     const failing = behave.read([
-      { result: 'exited', check: 'test', command: 'npm test', exitCode: 1, tail: '1 failing' },
+      {
+        result: 'exited',
+        durationMs: 0,
+        check: 'test',
+        command: 'npm test',
+        exitCode: 1,
+        tail: '1 failing',
+      },
     ]);
     const batch = await brewed({
       implement: [cellar],
@@ -642,9 +649,10 @@ describe('which batches have ended, for their status comment', () => {
     const handedOver = (...more: Event[]) =>
       logged(
         { type: 'step.scheduled', ...step, deadlineAt: routeBy },
-        { type: 'step.started', ...step },
+        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step },
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           ...step,
           outcome: {
             kind: 'succeeded',
@@ -694,9 +702,10 @@ describe('what a skip records in the fold', () => {
     const step = { batchId: 'b1', stepId, attempt: 1 };
     return [
       { type: 'step.scheduled', ...step, deadlineAt: routeBy },
-      { type: 'step.started', ...step },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...step,
         outcome: { kind: 'failed', retryable: false, reason: 'It failed' },
       },
@@ -746,9 +755,10 @@ describe('what a skip records in the fold', () => {
       ordered,
       chosen('a'),
       { type: 'step.scheduled', ...step, attempt: 1, deadlineAt: routeBy },
-      { type: 'step.started', ...step, attempt: 1 },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step, attempt: 1 },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...step,
         attempt: 1,
         outcome: { kind: 'succeeded', output: done },
@@ -760,13 +770,15 @@ describe('what a skip records in the fold', () => {
             replacement: 'b',
             description: 'A stale mutant',
             verdict: { kind: 'survived' },
+            durationMs: 0,
           },
         ],
       },
       { type: 'step.scheduled', ...step, attempt: 2, deadlineAt: routeBy },
-      { type: 'step.started', ...step, attempt: 2 },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step, attempt: 2 },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...step,
         attempt: 2,
         outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): It asks' },

@@ -40,6 +40,7 @@ const attempt = (
   },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId,
     attempt: number,
@@ -50,7 +51,14 @@ const attempt = (
       commit,
     },
   },
-  { type: 'step.finished', batchId: '12-1', stepId, attempt: number, outcome },
+  {
+    type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '12-1',
+    stepId,
+    attempt: number,
+    outcome,
+  },
 ];
 
 const proposed = { status: 'done', summary: 'Proposed the test map', map: 'new' };
@@ -71,6 +79,7 @@ const checking = (number: number): Event[] => [
   { type: 'step.scheduled', batchId: '12-1', stepId: 'survey-check', attempt: number, deadlineAt },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'survey-check',
     attempt: number,

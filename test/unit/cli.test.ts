@@ -136,25 +136,45 @@ const brewery: Event[] = [
     source: 'label',
   },
   { type: 'step.scheduled', batchId: '12-1', stepId: 'plan', attempt: 1, deadlineAt: D1 },
-  { type: 'step.started', batchId: '12-1', stepId: 'plan', attempt: 1 },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '12-1',
+    stepId: 'plan',
+    attempt: 1,
+  },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'plan',
     attempt: 1,
     outcome: { kind: 'failed', retryable: true, reason: 'the out doc is missing' },
   },
   { type: 'step.scheduled', batchId: '12-1', stepId: 'plan', attempt: 2, deadlineAt: D1 },
-  { type: 'step.started', batchId: '12-1', stepId: 'plan', attempt: 2 },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '12-1',
+    stepId: 'plan',
+    attempt: 2,
+  },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'plan',
     attempt: 2,
     outcome: { kind: 'succeeded', output: {} },
   },
   { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt: D2 },
-  { type: 'step.started', batchId: '12-1', stepId: 'implement', attempt: 1 },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '12-1',
+    stepId: 'implement',
+    attempt: 1,
+  },
   {
     type: 'effect.applied',
     key: JSON.stringify(['12-1', 'implement', 1, 'push']),
@@ -237,7 +257,13 @@ const brewery: Event[] = [
 // The fold refuses it: an attempt that was never scheduled starts.
 const invalidLog: Event[] = [
   ordered(11),
-  { type: 'step.started', batchId: '11-1', stepId: 'plan', attempt: 1 },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '11-1',
+    stepId: 'plan',
+    attempt: 1,
+  },
 ];
 
 describe('foedrum: the command line', () => {
@@ -550,9 +576,16 @@ describe('foedrum status', () => {
     const events: Event[] = [
       ordered(11),
       { type: 'step.scheduled', batchId: '11-1', stepId: 'plan', attempt: 1, deadlineAt: D1 },
-      { type: 'step.started', batchId: '11-1', stepId: 'plan', attempt: 1 },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '11-1',
+        stepId: 'plan',
+        attempt: 1,
+      },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '11-1',
         stepId: 'plan',
         attempt: 1,
@@ -681,6 +714,7 @@ describe('foedrum status', () => {
       { type: 'step.scheduled', batchId: '11-1', stepId: 'brew', attempt: 1, deadlineAt: D1 },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '11-1',
         stepId: 'brew',
         attempt: 1,
@@ -693,6 +727,7 @@ describe('foedrum status', () => {
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '11-1',
         stepId: 'brew',
         attempt: 1,
@@ -793,9 +828,10 @@ describe('foedrum status <order> (ADR 0295)', () => {
     usage?: [number, number, number, number],
   ): Event[] => [
     { type: 'step.scheduled', batchId, stepId, attempt: n, deadlineAt: D1 },
-    { type: 'step.started', batchId, stepId, attempt: n },
+    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt: n },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId,
       stepId,
       attempt: n,
@@ -1326,8 +1362,8 @@ describe('foedrum replay', () => {
     const step = { batchId: '11-1', stepId: 'plan' };
     const finished = (attempt: number, outcome: StepOutcome): Event[] => [
       { type: 'step.scheduled', ...step, attempt, deadlineAt: D1 },
-      { type: 'step.started', ...step, attempt },
-      { type: 'step.finished', ...step, attempt, outcome },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step, attempt },
+      { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...step, attempt, outcome },
     ];
     const question = {
       q: 'Which?',

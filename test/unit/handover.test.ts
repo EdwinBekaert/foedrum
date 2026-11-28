@@ -259,6 +259,7 @@ describe('an unaccepted proposal and later prompts', () => {
   const brew = { batchId: '12-1', stepId: 'brew', attempt: 1 };
   const inTree = (at: typeof gauge, path: string): Event => ({
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     ...at,
     session: { id: sessionId, worktree: path },
     worktree: {
@@ -275,6 +276,7 @@ describe('an unaccepted proposal and later prompts', () => {
     inTree(gauge, gaugeTree),
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...gauge,
       outcome: { kind: 'succeeded', output: done },
       handover: [LESSON],
@@ -392,7 +394,12 @@ describe('an unaccepted proposal and later prompts', () => {
       },
       { type: 'step.scheduled', ...plan, deadlineAt },
       inTree(plan, planTree),
-      { type: 'step.finished', ...plan, outcome: { kind: 'succeeded', output: planned } },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...plan,
+        outcome: { kind: 'succeeded', output: planned },
+      },
       { type: 'step.scheduled', ...taste, deadlineAt },
       inTree(taste, join('/work', 'taste-1')),
     ];
@@ -466,6 +473,7 @@ describe('an unaccepted proposal and later prompts', () => {
       inTree(retried, join('/work', 'gauge-2')),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...retried,
         outcome: { kind: 'succeeded', output: done },
         handover: ['Another', 'And another'],
@@ -483,9 +491,10 @@ describe('an unaccepted proposal and later prompts', () => {
 describe('handoversOf', () => {
   const finished = (stepId: string, attempt: number, handover?: string[]): Event[] => [
     { type: 'step.scheduled', batchId: '12-1', stepId, attempt, deadlineAt },
-    { type: 'step.started', batchId: '12-1', stepId, attempt },
+    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId: '12-1', stepId, attempt },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId,
       attempt,

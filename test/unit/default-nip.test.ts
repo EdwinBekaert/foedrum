@@ -59,6 +59,7 @@ const mapped = (batchId: string): Event[] => {
     { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-21T13:00:00.000Z' },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       session: { id: '7c9e6679-7425-40de-944b-e07fc1f90ae7', worktree: path },
       worktree: {
@@ -70,6 +71,7 @@ const mapped = (batchId: string): Event[] => {
     },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: {
         kind: 'succeeded',
@@ -283,6 +285,7 @@ describe('the default Nip', () => {
       const done = behave.succeed();
       const failing: GravityReading = {
         result: 'exited',
+        durationMs: 0,
         check: 'test',
         command: 'npm test',
         exitCode: 1,
@@ -664,7 +667,13 @@ describe('the default Nip', () => {
       assert.deepEqual(scheduled(log.accept({ kind: 'retry', ...person })), [
         'design-conformance#1',
       ]);
-      log.add({ type: 'step.started', batchId: 'b1', stepId: 'design-conformance', attempt: 1 });
+      log.add({
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'design-conformance',
+        attempt: 1,
+      });
       assert.deepEqual(scheduled(log.accept(finish('design-conformance'))), [
         'open-pull-request#1',
       ]);
@@ -693,7 +702,13 @@ describe('the default Nip', () => {
       assert.deepEqual(scheduled(log.accept({ kind: 'retry', ...person })), [
         'design-conformance#1',
       ]);
-      log.add({ type: 'step.started', batchId: 'b1', stepId: 'design-conformance', attempt: 1 });
+      log.add({
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'design-conformance',
+        attempt: 1,
+      });
       assert.deepEqual(scheduled(log.accept(finish('design-conformance'))), ['implement#2']);
     });
 
@@ -1303,6 +1318,7 @@ describe('the default Gauger', () => {
       { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-21T13:00:00.000Z' },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: join('/work', 'gauge-1') },
         worktree: {
@@ -1384,9 +1400,16 @@ describe("a sub-order's plan entry in the default brewers' prompts (ADR 0290)", 
       attempt: 1,
       deadlineAt: '2026-10-21T13:00:00.000Z',
     },
-    { type: 'step.started', batchId: '7-1', stepId: 'plan', attempt: 1 },
+    {
+      type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '7-1',
+      stepId: 'plan',
+      attempt: 1,
+    },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '7-1',
       stepId: 'plan',
       attempt: 1,
@@ -1432,6 +1455,7 @@ describe("a sub-order's plan entry in the default brewers' prompts (ADR 0290)", 
       { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-21T13:00:00.000Z' },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: sessionId, worktree: path },
         worktree: {
@@ -1574,6 +1598,7 @@ describe("the release a sub-order waited for in the default brewers' prompts (AD
       { type: 'step.scheduled', ...ref, deadlineAt: routeBy },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: sessionId, worktree: path },
         worktree: {

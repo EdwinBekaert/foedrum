@@ -89,7 +89,10 @@ describe('claimEffects', () => {
     order();
     issue({ kind: 'route', batchId: 'web-7', recipe: 'half', reason: 'label', source: 'label' });
     const ref = { batchId: 'web-7', stepId: 'plan', attempt: 1 };
-    issue({ kind: 'record', event: { type: 'step.started', ...ref } });
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
     issue({ kind: 'finish', ...ref, ending: succeeded });
   };
   const ended = (pullRequest: string, state: 'merged' | 'closed'): void =>

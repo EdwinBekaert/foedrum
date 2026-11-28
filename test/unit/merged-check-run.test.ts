@@ -106,7 +106,14 @@ describe('mergedCheckRun', () => {
     const stopped: AttemptEnd = {
       ending: { kind: 'cancelled' },
       readings: [
-        { result: 'killed', check: 'test', command: 'npm test', killed: 'stopped', tail: '' },
+        {
+          result: 'killed',
+          durationMs: 0,
+          check: 'test',
+          command: 'npm test',
+          killed: 'stopped',
+          tail: '',
+        },
       ],
     };
     const stop = new AbortController();
@@ -120,6 +127,7 @@ describe('mergedCheckRun', () => {
   it('ends failed with the first reading that did not pass', async () => {
     const failing = {
       result: 'exited',
+      durationMs: 0,
       check: 'test',
       command: 'npm test',
       exitCode: 1,

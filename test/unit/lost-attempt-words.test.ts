@@ -24,9 +24,16 @@ const lostEvents = (reason: string): Event[] =>
       attempt: 1,
       deadlineAt: '2026-10-31T15:00:00Z',
     },
-    { type: 'step.started', batchId: '1-1', stepId: 'gauge', attempt: 1 },
+    {
+      type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '1-1',
+      stepId: 'gauge',
+      attempt: 1,
+    },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'gauge',
       attempt: 1,
@@ -39,7 +46,13 @@ const lostEvents = (reason: string): Event[] =>
       attempt: 2,
       deadlineAt: '2026-10-31T16:00:00Z',
     },
-    { type: 'step.started', batchId: '1-1', stepId: 'gauge', attempt: 2 },
+    {
+      type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '1-1',
+      stepId: 'gauge',
+      attempt: 2,
+    },
   ].map((event) => Event.parse(event));
 
 const replayOf = (reason: string): string => {

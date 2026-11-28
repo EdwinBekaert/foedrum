@@ -41,9 +41,15 @@ const attempt = (
   const ref = { batchId: '12-1', stepId, attempt: number };
   return [
     { type: 'step.scheduled', ...ref, deadlineAt, ...(route === undefined ? {} : { route }) },
-    { type: 'step.started', ...ref, worktree: worktreeOf(`${stepId}-${number}`) },
+    {
+      type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
+      ...ref,
+      worktree: worktreeOf(`${stepId}-${number}`),
+    },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       ...finished,
@@ -57,6 +63,7 @@ const routed = (stepId: string, number: number, from: string, why: 'failed' | 'f
 
 const failedTest = (tail: string): Extract<GravityReading, { result: 'exited' }> => ({
   result: 'exited',
+  durationMs: 0,
   check: 'test',
   command: 'npm test',
   exitCode: 1,
@@ -69,7 +76,14 @@ const greenFailed = (tail: string): Partial<Extract<Event, { type: 'step.finishe
     reason: 'the check "test" (npm test) failed with exit code 1',
   },
   readings: [
-    { result: 'exited', check: 'build', command: 'npm run build', exitCode: 0, tail: 'built' },
+    {
+      result: 'exited',
+      durationMs: 0,
+      check: 'build',
+      command: 'npm run build',
+      exitCode: 0,
+      tail: 'built',
+    },
     failedTest(tail),
   ],
 });
@@ -163,9 +177,23 @@ describe('routeOf', () => {
   it('says how each check that did not pass ended, with its tail, and leaves out a skipped one', () => {
     const readings: GravityReading[] = [
       { result: 'skipped', check: 'lint' },
-      { result: 'signaled', check: 'build', command: 'make', signal: 'SIGSEGV', tail: 'core' },
-      { result: 'killed', check: 'test', command: 'npm test', killed: 'timed-out', tail: 'slow' },
-      { result: 'unstarted', command: 'gradle check', tail: 'gradle: not found' },
+      {
+        result: 'signaled',
+        durationMs: 0,
+        check: 'build',
+        command: 'make',
+        signal: 'SIGSEGV',
+        tail: 'core',
+      },
+      {
+        result: 'killed',
+        durationMs: 0,
+        check: 'test',
+        command: 'npm test',
+        killed: 'timed-out',
+        tail: 'slow',
+      },
+      { result: 'unstarted', durationMs: 0, command: 'gradle check', tail: 'gradle: not found' },
     ];
     const route = planned(
       [
@@ -259,9 +287,10 @@ describe('routeOf', () => {
       [
         ...attempt('gauge', 1),
         { type: 'step.scheduled', ...ref, deadlineAt },
-        { type: 'step.started', ...ref },
+        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           ...ref,
           outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): Wrong' },
         },
@@ -331,8 +360,13 @@ describe('routeOf', () => {
       [
         ...blockedGauge,
         { type: 'step.scheduled', ...third, deadlineAt, retry: true },
-        { type: 'step.started', ...third, worktree: worktreeOf('gauge-3') },
-        { type: 'step.finished', ...third, ...failedOnce },
+        {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          ...third,
+          worktree: worktreeOf('gauge-3'),
+        },
+        { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...third, ...failedOnce },
         { type: 'step.scheduled', ...third, attempt: 4, deadlineAt, retry: true },
       ],
       'gauge',
@@ -391,19 +425,27 @@ describe('routeOf', () => {
         { type: 'step.scheduled', ...first, deadlineAt },
         {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           ...first,
           session: { id, worktree: ran },
           worktree: worktreeOf('implement-1'),
         },
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           ...first,
           outcome: { kind: 'failed', retryable: true, reason: 'crashed' },
         },
         { type: 'step.scheduled', ...second, deadlineAt, retry: true },
-        { type: 'step.started', ...second, session: { id, resumes: id, worktree: ran } },
+        {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          ...second,
+          session: { id, resumes: id, worktree: ran },
+        },
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           ...second,
           outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): Wrong slug' },
         },
@@ -612,6 +654,7 @@ describe('routeOf: a pull request that fails its checks on the merged tree (ADR 
   const open = 'open-pull-request';
   const reading: GravityReading = {
     result: 'exited',
+    durationMs: 0,
     check: 'test',
     command: 'npm test',
     exitCode: 1,
@@ -781,9 +824,16 @@ describe('routeOf: a pull request that conflicts with the moved base (ADR 0244)'
     const merge = { base: newer, kept: { files: files.slice(0, 1), more: 0 } };
     const retried: Event[] = [
       sentBack,
-      { type: 'step.started', batchId: '12-1', stepId: 'implement', attempt: 2 },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '12-1',
+        stepId: 'implement',
+        attempt: 2,
+      },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'implement',
         attempt: 2,
@@ -812,7 +862,14 @@ describe('routeOf: a pull request that conflicts with the moved base (ADR 0244)'
     const failed: Event = {
       ...checked,
       conflicts: undefined,
-      failed: { result: 'exited', check: 'test', command: 'npm test', exitCode: 1, tail: 'not ok' },
+      failed: {
+        result: 'exited',
+        durationMs: 0,
+        check: 'test',
+        command: 'npm test',
+        exitCode: 1,
+        tail: 'not ok',
+      },
     } as Event;
     const merged = { ...sentBack, route: { ...route, cause: 'merged_check' } } as Event;
     const got = routeOf(
@@ -1063,6 +1120,7 @@ describe("routeOf: every finding of a parallel group's round (#938, ADR 0349)", 
         ...routed('implement', 2, 'correctness', 'findings'),
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '12-1',
           stepId: 'implement',
           attempt: 2,
@@ -1195,6 +1253,7 @@ describe("routeOf: every finding of a parallel group's round (#938, ADR 0349)", 
         ...routed('implement', 2, 'correctness', 'findings'),
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '12-1',
           stepId: 'implement',
           attempt: 2,

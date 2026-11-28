@@ -43,9 +43,16 @@ const done = (...subOrders: unknown[]) => ({
 const planned = (plan: unknown): Event[] => [
   { type: 'batch.ordered', batchId: '7-1', order: { issue: 7 }, routeBy: at },
   { type: 'step.scheduled', batchId: '7-1', stepId: 'plan', attempt: 1, deadlineAt: at },
-  { type: 'step.started', batchId: '7-1', stepId: 'plan', attempt: 1 },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '7-1',
+    stepId: 'plan',
+    attempt: 1,
+  },
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '7-1',
     stepId: 'plan',
     attempt: 1,
@@ -83,9 +90,16 @@ const plannedAgain = (plan?: unknown): Event[] => [
   ...(plan === undefined
     ? []
     : [
-        { type: 'step.started', batchId: '7-1', stepId: 'plan', attempt: 2 } as const,
+        {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '7-1',
+          stepId: 'plan',
+          attempt: 2,
+        } as const,
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '7-1',
           stepId: 'plan',
           attempt: 2,
@@ -153,7 +167,11 @@ describe("a plan entry's testFirst false is what its sub-order's batch does (ADR
     const map = { batchId: '12-1', stepId: 'map', attempt: 1 };
     const route = routed(ordering);
     assert.equal(route.steps.at(-1), 'step.scheduled map');
-    const events: Event[] = [...ordering, ...route.recorded, { type: 'step.started', ...map }];
+    const events: Event[] = [
+      ...ordering,
+      ...route.recorded,
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...map },
+    ];
     const decision = decide(
       fold(events),
       {

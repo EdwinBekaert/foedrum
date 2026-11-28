@@ -96,6 +96,7 @@ const events: Event[] = [
     },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'malt',
       attempt,
@@ -103,6 +104,7 @@ const events: Event[] = [
     },
     {
       type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'malt',
       attempt,
@@ -121,6 +123,7 @@ const events: Event[] = [
   },
   {
     type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'brew',
     attempt: 1,
@@ -675,6 +678,7 @@ describe("changeStart: where a Taster's change starts (ADR 0161)", () => {
       },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'malt',
         attempt: 1,
@@ -847,6 +851,7 @@ describe('inputsOf', () => {
       },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'plan',
         attempt: 1,
@@ -854,6 +859,7 @@ describe('inputsOf', () => {
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'plan',
         attempt: 1,
@@ -911,8 +917,18 @@ describe('inputsOf', () => {
     const planned: Event[] = [
       ...events,
       { type: 'step.scheduled', ...plan2, deadlineAt: '2026-10-17T13:00:00.000Z' },
-      { type: 'step.started', ...plan2, worktree: worktreeOf('plan-2') },
-      { type: 'step.finished', ...plan2, outcome: { kind: 'succeeded', output: plan } },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...plan2,
+        worktree: worktreeOf('plan-2'),
+      },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...plan2,
+        outcome: { kind: 'succeeded', output: plan },
+      },
     ];
     const found = fold(planned).batches.get('12-1');
     assert.ok(found !== undefined);
@@ -1097,6 +1113,7 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
       },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'malt',
         attempt: 3,
@@ -1104,6 +1121,7 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'malt',
         attempt: 3,
@@ -1136,6 +1154,7 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
       // No worktree of its own: it ran in malt#2's.
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'malt',
         attempt: 3,
@@ -1143,6 +1162,7 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
       },
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'malt',
         attempt: 3,
@@ -1732,8 +1752,8 @@ describe('scanRetryOf: why a retry after the secret scan runs (ADR 0187)', () =>
     const events: Event[] = [
       { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt },
       { type: 'step.scheduled', ...first, deadlineAt },
-      { type: 'step.started', ...first },
-      { type: 'step.finished', ...first, outcome },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...first },
+      { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...first, outcome },
       { type: 'step.scheduled', ...second, deadlineAt, ...(retry ? { retry: true } : {}) },
     ];
     const batch = fold(events).batches.get('b1');
@@ -1778,8 +1798,8 @@ describe('retryInputOf: why a retry after a failed attempt runs (ADR 0248)', () 
     const events: Event[] = [
       { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt },
       { type: 'step.scheduled', ...first, deadlineAt },
-      { type: 'step.started', ...first },
-      { type: 'step.finished', ...first, outcome },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...first },
+      { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...first, outcome },
       { type: 'step.scheduled', ...second, deadlineAt, ...(retry ? { retry: true } : {}) },
     ];
     const batch = fold(events).batches.get('b1');

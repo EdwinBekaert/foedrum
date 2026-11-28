@@ -22,10 +22,17 @@ const setup: Event[] = [
     source: 'label',
   },
   { type: 'step.scheduled', batchId: '12-1', stepId: 'brew', attempt: 1, deadlineAt: at },
-  { type: 'step.started', batchId: '12-1', stepId: 'brew', attempt: 1 },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '12-1',
+    stepId: 'brew',
+    attempt: 1,
+  },
 ];
 const finished = (more: Partial<Extract<Event, { type: 'step.finished' }>>): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: '12-1',
   stepId: 'brew',
   attempt: 1,

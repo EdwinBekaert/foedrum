@@ -601,6 +601,7 @@ describe('refusalCommit: where the start refusal reads the map (ADR 0297)', () =
     { type: 'step.scheduled', ...at(stepId, attempt), deadlineAt },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       ...at(stepId, attempt),
       worktree: {
         repo,
@@ -612,6 +613,7 @@ describe('refusalCommit: where the start refusal reads the map (ADR 0297)', () =
   ];
   const refused: Event = {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     ...at('gauge', 1),
     outcome: { kind: 'failed', retryable: false, reason: 'needs a test map' },
   };
@@ -631,7 +633,12 @@ describe('refusalCommit: where the start refusal reads the map (ADR 0297)', () =
   it('a batch with a succeeded attempt is not refused for a missing map: the red proof and the guard name it', () => {
     const batch = batchOf([
       ...started('gauge', 1, base),
-      { type: 'step.finished', ...at('gauge', 1), outcome: { kind: 'succeeded', output: null } },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...at('gauge', 1),
+        outcome: { kind: 'succeeded', output: null },
+      },
       ...started('red', 1, tip, 'Acme/Web'),
     ]);
     assert.equal(refusalCommit(batch, at('red', 1), 'acme/web'), undefined);
@@ -643,7 +650,7 @@ describe('refusalCommit: where the start refusal reads the map (ADR 0297)', () =
       ...started('gauge', 1, base),
       refused,
       { type: 'step.scheduled', ...at('gauge', 2), deadlineAt, retry: true },
-      { type: 'step.started', ...at('gauge', 2) },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at('gauge', 2) },
     ]);
     assert.equal(refusalCommit(batch, at('gauge', 2), 'acme/web'), base);
   });

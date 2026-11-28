@@ -58,6 +58,7 @@ const at = (stepId: string, attempt: number) => ({ batchId: '12-1', stepId, atte
 
 const started = (stepId: string, attempt: number, commit: string): Event => ({
   type: 'step.started',
+  at: '2026-10-15T12:00:00.000Z',
   ...at(stepId, attempt),
   session: { id: SESSION, worktree: join('/work', `${stepId}-${attempt}`) },
   worktree: worktree(`${stepId}-${attempt}`, commit),
@@ -65,12 +66,14 @@ const started = (stepId: string, attempt: number, commit: string): Event => ({
 
 const succeeded = (stepId: string, attempt: number): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   ...at(stepId, attempt),
   outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', assumptions: [] } },
 });
 
 const blockedByFindings = (attempt: number): Event => ({
   type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
   ...at('tasting', attempt),
   outcome: {
     kind: 'failed',
@@ -312,6 +315,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
       started('tasting', 2, between),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 2),
         outcome: { kind: 'failed', retryable: false, reason: 'claude crashed' },
       },
@@ -328,12 +332,14 @@ describe('a later tasting round (#500, ADR 0190)', () => {
       ...ROUND_TWO,
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 2),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
       },
       { type: 'step.scheduled', ...at('tasting', 3), deadlineAt: DEADLINE, retry: true },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 3),
         session: {
           id: 'b4b8a9a4-3f4e-4c2a-9a63-6f4f0c3c5d10',
@@ -352,12 +358,14 @@ describe('a later tasting round (#500, ADR 0190)', () => {
       ...ROUND_ONE,
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 1),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
       },
       { type: 'step.scheduled', ...at('tasting', 2), deadlineAt: DEADLINE, retry: true },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 2),
         session: {
           id: 'b4b8a9a4-3f4e-4c2a-9a63-6f4f0c3c5d10',
@@ -375,7 +383,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
     // Round 1 recorded no worktree of its own and resumed no session: nothing names its commit.
     const lost = ROUND_TWO.map((event) =>
       event.type === 'step.started' && event.stepId === 'tasting' && event.attempt === 1
-        ? { type: 'step.started' as const, ...at('tasting', 1) }
+        ? { type: 'step.started' as const, ...at('tasting', 1), at: event.at }
         : event,
     );
     const { prompt, calls } = await planRound(lost, 2);
@@ -476,7 +484,12 @@ describe('a later tasting round (#500, ADR 0190)', () => {
     // Round 1 approved; a later check's onFail route went back to implement, past it.
     const events: Event[] = [
       ...ROUND_ONE,
-      { type: 'step.finished', ...at('tasting', 1), outcome: approved },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...at('tasting', 1),
+        outcome: approved,
+      },
       {
         type: 'step.scheduled',
         ...at('implement', 2),
@@ -542,6 +555,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
       ...ROUND_TWO,
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 2),
         outcome: {
           kind: 'needs_input',
@@ -558,6 +572,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
       { type: 'step.scheduled', ...at('tasting', 3), deadlineAt: DEADLINE, answered: true },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 3),
         session: {
           id: 'b4b8a9a4-3f4e-4c2a-9a63-6f4f0c3c5d10',

@@ -68,6 +68,7 @@ describe("the guard and the red proof read git in the clone, not the attempt's w
     { type: 'step.scheduled', batchId: '12-1', stepId, attempt: 1, deadlineAt },
     {
       type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId,
       attempt: 1,
@@ -108,6 +109,7 @@ describe("the guard and the red proof read git in the clone, not the attempt's w
       ...started('gauge', gauge, start),
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'gauge',
         attempt: 1,

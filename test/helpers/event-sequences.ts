@@ -215,6 +215,7 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       };
       return {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: batch.id,
         stepId,
         attempt: step.attempt,
@@ -229,6 +230,7 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       const usage = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 1 };
       return {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: batch.id,
         stepId,
         attempt: step.attempt,

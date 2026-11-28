@@ -72,7 +72,13 @@ describe('foedrum: commands that change state', () => {
       issue({ kind: 'route', batchId, recipe: 'pint', reason: 'label', source: 'label' });
       issue({
         kind: 'record',
-        event: { type: 'step.started', batchId, stepId: 'plan', attempt: 1 },
+        event: {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId,
+          stepId: 'plan',
+          attempt: 1,
+        },
       });
     }
     const plan1 = { stepId: 'plan', attempt: 1 } as const;
@@ -176,7 +182,13 @@ describe('foedrum: commands that change state', () => {
     issue({ kind: 'route', batchId, recipe: 'mash', reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: { type: 'step.started', batchId, stepId: 'plan', attempt: 1 },
+      event: {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId,
+        stepId: 'plan',
+        attempt: 1,
+      },
     });
     issue({
       kind: 'finish',
@@ -362,7 +374,13 @@ describe('foedrum: commands that change state', () => {
     const broken = openSqliteEventStore(':memory:');
     broken.withTransaction((tx) => {
       tx.append({ type: 'batch.ordered', batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) });
-      tx.append({ type: 'step.started', batchId: '11-1', stepId: 'plan', attempt: 1 });
+      tx.append({
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '11-1',
+        stepId: 'plan',
+        attempt: 1,
+      });
     });
     const cases: [string[], EventStore, number][] = [
       [['retry', '23'], store, 1],
@@ -840,7 +858,13 @@ describe('foedrum: commands that change state', () => {
       accept({ kind: 'route', batchId: '27-1', recipe: 'pint', reason: 'label', source: 'label' });
       accept({
         kind: 'record',
-        event: { type: 'step.started', batchId: '23-1', stepId: 'plan', attempt: 2 },
+        event: {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '23-1',
+          stepId: 'plan',
+          attempt: 2,
+        },
       });
       accept({
         kind: 'finish',
@@ -868,7 +892,13 @@ describe('foedrum: commands that change state', () => {
       accept(
         {
           kind: 'record',
-          event: { type: 'step.started', batchId: '23-1', stepId: 'plan', attempt: 2 },
+          event: {
+            type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId: '23-1',
+            stepId: 'plan',
+            attempt: 2,
+          },
         },
         t0,
       );
@@ -1155,7 +1185,16 @@ describe('foedrum: commands that change state', () => {
       for (const command of [
         { kind: 'order', batchId, order: { issue: 27 } },
         { kind: 'route', batchId, recipe: 'pint', reason: 'label', source: 'label' },
-        { kind: 'record', event: { type: 'step.started', batchId, stepId: 'plan', attempt: 1 } },
+        {
+          kind: 'record',
+          event: {
+            type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId,
+            stepId: 'plan',
+            attempt: 1,
+          },
+        },
         {
           kind: 'finish',
           batchId,
@@ -1197,7 +1236,16 @@ describe('foedrum: commands that change state', () => {
       for (const command of [
         { kind: 'order', batchId, order: { issue: 28 } },
         { kind: 'route', batchId, recipe: 'pint', reason: 'label', source: 'label' },
-        { kind: 'record', event: { type: 'step.started', batchId, stepId: 'plan', attempt: 1 } },
+        {
+          kind: 'record',
+          event: {
+            type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
+            batchId,
+            stepId: 'plan',
+            attempt: 1,
+          },
+        },
         {
           kind: 'finish',
           batchId,
@@ -1758,8 +1806,13 @@ describe('foedrum stuck', () => {
     append(
       ordered(13),
       { type: 'step.scheduled', ...at, deadlineAt: iso(60) },
-      { type: 'step.started', ...at },
-      { type: 'step.finished', ...at, outcome: { kind: 'succeeded', output: { gate: 'human' } } },
+      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...at,
+        outcome: { kind: 'succeeded', output: { gate: 'human' } },
+      },
       {
         type: 'batch.stuck',
         batchId: '13-1',
@@ -1812,6 +1865,7 @@ describe('foedrum stuck', () => {
       { type: 'step.scheduled', ...step, deadlineAt: iso(60) },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...step,
         worktree: { repo: 'acme/api', path: 'w', branch: 'b', commit },
       },
@@ -2004,9 +2058,16 @@ describe('foedrum brewers', () => {
           attempt: 1,
           deadlineAt: iso(60),
         },
-        { type: 'step.started', batchId: '11-1', stepId: 'plan', attempt: 1 },
+        {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '11-1',
+          stepId: 'plan',
+          attempt: 1,
+        },
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '11-1',
           stepId: 'plan',
           attempt: 1,
@@ -2122,9 +2183,16 @@ describe('foedrum lenses (ADR 0221)', () => {
           attempt: 1,
           deadlineAt: iso(60),
         },
-        { type: 'step.started', batchId: '11-1', stepId: 'correctness', attempt: 1 },
+        {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '11-1',
+          stepId: 'correctness',
+          attempt: 1,
+        },
         {
           type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '11-1',
           stepId: 'correctness',
           attempt: 1,
@@ -2574,7 +2642,10 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
       issue({ kind: 'route', batchId: '31-1', recipe: 'pint', reason: 'label', source: 'label' });
       for (const stepId of ['plan', 'implement']) {
         const step = { batchId: '31-1', stepId, attempt: 1 } as const;
-        issue({ kind: 'record', event: { type: 'step.started', ...step } });
+        issue({
+          kind: 'record',
+          event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step },
+        });
         issue({ kind: 'finish', ...step, ending: { kind: 'succeeded', output: {} } });
       }
       assert.equal(log.state().batches.get('31-1')?.lane.kind, 'on_tap');

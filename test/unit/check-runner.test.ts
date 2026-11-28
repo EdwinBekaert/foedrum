@@ -232,6 +232,7 @@ describe('createCheckRunner', () => {
       { type: 'step.scheduled', ...gauge, deadlineAt },
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...gauge,
         worktree: { repo: 'acme/api', path: 'g', branch: 'foedrum/12-1/gauge/1', commit: start },
       },
@@ -431,7 +432,7 @@ describe('createCheckRunner', () => {
 
   it('is blocked by its environment, running nothing, when the attempt has no worktree', async () => {
     const { calls, runner } = setup({
-      events: [...ordered, { type: 'step.started', ...ref }],
+      events: [...ordered, { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref }],
     });
     const end = await runner.start({ ref, limits }).ended;
     assert.deepEqual(calls, []);

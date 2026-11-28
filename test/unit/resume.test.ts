@@ -131,6 +131,7 @@ describe('foedrum resume (ADR 0126)', () => {
         kind: 'record',
         event: {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           batchId,
           stepId,
           attempt: 1,
@@ -259,6 +260,7 @@ describe('foedrum resume (ADR 0126)', () => {
         kind: 'record',
         event: {
           type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
           batchId: '30-1',
           stepId: 'plan',
           attempt: 1,
@@ -529,7 +531,13 @@ describe('foedrum resume (ADR 0126)', () => {
       issue({ kind: 'route', batchId: '29-1', recipe: 'pint', reason: 'label', source: 'label' });
       issue({
         kind: 'record',
-        event: { type: 'step.started', batchId: '29-1', stepId: 'plan', attempt: 1 },
+        event: {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '29-1',
+          stepId: 'plan',
+          attempt: 1,
+        },
       });
       assert.deepEqual(
         await resumeOf('29-1', undefined, takes),
@@ -557,6 +565,7 @@ describe('foedrum resume (ADR 0126)', () => {
             kind: 'record',
             event: {
               type: 'step.started',
+              at: '2026-10-15T12:00:00.000Z',
               batchId: '30-1',
               stepId,
               attempt: 1,
@@ -602,6 +611,7 @@ describe('foedrum resume (ADR 0126)', () => {
             kind: 'record',
             event: {
               type: 'step.started',
+              at: '2026-10-15T12:00:00.000Z',
               batchId,
               stepId,
               attempt: 1,
@@ -638,6 +648,7 @@ describe('foedrum resume (ADR 0126)', () => {
           kind: 'record',
           event: {
             type: 'step.started',
+            at: '2026-10-15T12:00:00.000Z',
             batchId,
             stepId: 'plan',
             attempt: 1,
@@ -741,6 +752,7 @@ describe('foedrum resume (ADR 0126)', () => {
             kind: 'record',
             event: {
               type: 'step.started',
+              at: '2026-10-15T12:00:00.000Z',
               batchId: '31-1',
               stepId,
               attempt: 1,
@@ -935,6 +947,7 @@ describe('foedrum resume (ADR 0126)', () => {
       const at = pathOf(ref);
       tx.append({
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: session, worktree: at },
         worktree: {
@@ -944,7 +957,12 @@ describe('foedrum resume (ADR 0126)', () => {
           commit: commit('c'),
         },
       });
-      tx.append({ type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } });
+      tx.append({
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        outcome: { kind: 'succeeded', output: null },
+      });
     };
     // Ended, so resume opens a finished attempt rather than taking the batch over.
     const cancelled = (tx: Tx, batchId: string) =>

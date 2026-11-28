@@ -61,6 +61,7 @@ const scheduled = (stepId: string, attempt = 1): Event => ({
 });
 const startedAt = (stepId: string, commit: string): Event => ({
   type: 'step.started',
+  at: '2026-10-15T12:00:00.000Z',
   batchId: '12-1',
   stepId,
   attempt: 1,
@@ -89,6 +90,7 @@ const after = (done: string, next: string): Event[] => [
   startedAt(done, base),
   {
     type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: done,
     attempt: 1,
@@ -325,6 +327,7 @@ describe('createAttemptPlans: house yeast (#434, ADR 0169)', () => {
       ...tasting,
       {
         type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'correctness',
         attempt: 1,
@@ -333,6 +336,7 @@ describe('createAttemptPlans: house yeast (#434, ADR 0169)', () => {
       scheduled('correctness', 2),
       {
         type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'correctness',
         attempt: 2,
