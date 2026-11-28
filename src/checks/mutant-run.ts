@@ -246,8 +246,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const touched = change.files.find(
         ({ newPath, oldPath }) => newPath === record.file || oldPath === record.file,
       );
+      // Its run was the round before's, whose receipt has its time: this attempt ran none (ADR 0436).
       if (touched === undefined) {
-        kept.push({ ...record, keptFrom });
+        kept.push({ ...record, keptFrom, durationMs: 0 });
         continue;
       }
       // A file the round deleted or moved holds no line of it.
@@ -260,7 +261,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const now = await blobAt(round.repo, commit, record.file, signal);
       if ('error' in now) return { why: `${record.file} cannot be read at the attempt's commit` };
       const line = lineNow(record.line, old.content, now.content, new Set(touched.addedAt));
-      if (line !== undefined) kept.push({ ...record, line, keptFrom });
+      if (line !== undefined) kept.push({ ...record, line, keptFrom, durationMs: 0 });
     }
     return kept;
   };
