@@ -610,9 +610,25 @@ export function answersOf(
  * The note of the rewind that scheduled attempt `ref`, as one input of its own, after the route's
  * (ADR 0470); none for an attempt no rewind scheduled, or a rewind that gave no note.
  */
-export function rewindNoteOf(_batch: Batch, _ref: AttemptRef): PromptInput | undefined {
-  throw new Error('not implemented');
+export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
+  const { stepId, attempt } = ref;
+  const rewind = batch.rewinds.at(-1);
+  // The first attempt of the run the rewind began: a retry or a later route has its own input.
+  if (rewind?.note === undefined || rewind.toStepId !== stepId) return undefined;
+  if (batch.runStarts?.[stepId] !== attempt) return undefined;
+  // A person's words, read for secrets line by line as a route's are (ADR 0128).
+  const text = rewind.note
+    .split(/\r?\n/)
+    .map((line) => (findSecrets(line, () => false).length > 0 ? leftOutLine : line))
+    .join('\n');
+  return {
+    name: 'rewind',
+    source: { kind: 'rewind', step: stepId },
+    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'route input'),
+  };
 }
+
+const leftOutLine = '[left out: a line that looks like a secret]';
 
 /**
  * Where the change a Taster's step that reviews a diff is given starts (ADR 0161): the commit

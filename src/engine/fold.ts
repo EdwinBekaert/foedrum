@@ -1021,13 +1021,16 @@ function apply(state: State, event: Event): State {
       return { ...state, systemMap: put(state.systemMap, repo.toLowerCase(), { commit, entry }) };
     }
     case 'batch.rewound': {
-      const { batchId, toStepId, by, via, shas } = event;
+      const { batchId, toStepId, by, via, shas, note } = event;
       return updateBatch(withoutItsFailingMark(state, batchId), batchId, (batch) => {
         stepOf(batch, toStepId);
         return {
           ...batch,
           lane: { kind: 'brewing' },
-          rewinds: [...batch.rewinds, { toStepId, by, via, shas }],
+          rewinds: [
+            ...batch.rewinds,
+            { toStepId, by, via, shas, ...(note === undefined ? {} : { note }) },
+          ],
           taskTree: { kind: 'rewound', shas },
           // A rewind runs the change again from its step, as a recipe choice does (ADR 0357).
           ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),

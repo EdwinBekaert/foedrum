@@ -358,6 +358,8 @@ interface LineStep {
   action?: RecipeAction;
   /** How old what a delete action removes is, in milliseconds (ADR 0383). */
   olderThan?: number;
+  /** A check step, a red proof too (ADR 0069). */
+  isCheck?: true;
   /** A check step that expects its checks to pass: not a red proof (ADR 0164). */
   passes?: true;
   /** A red proof's: the step whose tests it proves red (ADR 0078). */
@@ -730,9 +732,7 @@ function lineRecipe(
     choosesRecipe: (id) => byId.get(id)?.chooses === true,
     chosen: (option) => steps.find((entry) => entry.chosenBy === option)?.id,
     action: (id) => at(id).action,
-    check: () => {
-      throw new Error('not implemented');
-    },
+    check: (id) => at(id).isCheck === true,
     olderThan: (id) => at(id).olderThan,
     mergesBase: (id) => id === merges,
     proven: (id) => id === proves,
@@ -916,6 +916,7 @@ function checkLine(step: CheckStep): StepLoad {
     round: readingRound,
     mayRetry: checkMayRetry,
     route: onFail === undefined ? undefined : { why: 'failed', ...onFail },
+    isCheck: true,
     ...(step.expect === 'fail' ? { proves: step.of } : { passes: true as const }),
   };
   const checks = Array.isArray(step.check) ? step.check : [step.check];

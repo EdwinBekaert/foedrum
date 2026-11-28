@@ -1377,9 +1377,12 @@ function chooseRecipe(
  * there and the batch's deadlines replaced by its reminder.
  */
 function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): void {
-  const { batchId, by, via, toStepId, shas } = command;
+  const { batchId, by, via, toStepId, shas, note } = command;
   const batch = draft.batch(batchId);
   stuckLane(batch, 'rewind');
+  if (note !== undefined && !/\S/.test(note)) {
+    throw new Refusal('rewind --note takes text: the note is blank (ADR 0470)');
+  }
   // A step of an earlier recipe: the current one could not tell its deadline or what follows it.
   if (batch.recipe !== undefined && !recipeOf(draft, batch).has(toStepId)) {
     throw new Refusal(`recipe ${batch.recipe.name} has no step ${toStepId}`);
@@ -1390,7 +1393,26 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
       `step ${toStepId} is a parallel group: rewind to one of its children, which runs the whole group again (ADR 0168)`,
     );
   }
-  draft.push({ type: 'batch.rewound', batchId, toStepId, by, via, shas: { ...shas } });
+  // A check step or an action has no brewer to give a note to (ADR 0470).
+  if (
+    note !== undefined &&
+    batch.recipe !== undefined &&
+    (recipeOf(draft, batch).check(toStepId) ||
+      recipeOf(draft, batch).action(toStepId) !== undefined)
+  ) {
+    throw new Refusal(
+      `step ${toStepId} is a check step or an action, which no brewer runs: rewind to it without --note, or to a brewer step with it (ADR 0470)`,
+    );
+  }
+  draft.push({
+    type: 'batch.rewound',
+    batchId,
+    toStepId,
+    by,
+    via,
+    shas: { ...shas },
+    ...(note === undefined ? {} : { note }),
+  });
   // A rewind to a child runs its whole group again: the tree its children read changed (ADR 0168).
   const group = recipeOf(draft, batch).group(toStepId);
   const children = group === undefined ? undefined : recipeOf(draft, batch).children(group);

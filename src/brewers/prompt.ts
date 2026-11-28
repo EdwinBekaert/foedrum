@@ -171,7 +171,7 @@ function describeSource(source: InputSource): string {
     case 'send-back':
       return 'the line of the check that failed when your session ended, and the end of what it printed';
     case 'rewind':
-      throw new Error('not implemented');
+      return `why step ${source.step} runs again: a person rewound the batch to it, with this note`;
     default: {
       const never: never = source;
       throw new Error(`Unknown input source ${JSON.stringify(never)}`);

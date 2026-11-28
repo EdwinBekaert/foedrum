@@ -71,6 +71,7 @@ import {
   type Resumed,
   type Reviewed,
   retryInputOf,
+  rewindNoteOf,
   roundBefore,
   routeInput,
   routeOf,
@@ -809,6 +810,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           : laterRead(files.read(outDoc.path, MAX_INPUT_BYTES, outDoc.root));
       inputs.push(routeInput(route, read));
     }
+    // What a person wants from the step they rewound the batch to (ADR 0470).
+    const rewound = rewindNoteOf(batch, ref);
+    if (rewound !== undefined) inputs.push(rewound);
     // Its commits are gone: it writes what the scan named another way (ADR 0187).
     const scanned = scanRetryOf(batch, ref);
     if (scanned !== undefined) inputs.push(scanned);
