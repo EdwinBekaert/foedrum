@@ -957,7 +957,8 @@ export const Event = z.discriminatedUnion('type', [
       .refine((options) => new Set(options).size === options.length, 'Must be unique'),
     // A Stuck batch waits for a human, never silently: the reminder is its deadline (ADR 0025).
     remindAt: Timestamp,
-    // When decide made it Stuck, by its clock: an attempt it stopped ends there (ADR 0436).
+    // When decide made it Stuck or reminded of it, by its clock: an attempt it stopped ends there
+    // (ADR 0436).
     at: Timestamp,
   }),
   z.strictObject({

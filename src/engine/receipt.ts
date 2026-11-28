@@ -175,8 +175,8 @@ const lastTime = (batch: Batch): number | undefined => {
 
 /**
  * How long `batch` has taken: from its order to `now` while an attempt runs, else to the last time
- * an attempt started or ended at, so a text without `now` changes only when an event comes; none
- * for a batch whose order has no time.
+ * an attempt started or ended at, or its last Stuck, reminder or cancel when that is later, so a text
+ * without `now` changes only when an event comes; none for a batch whose order has no time.
  */
 const wallMs = (batch: Batch, now: Date | undefined): number | undefined => {
   if (batch.orderedAt === undefined) return undefined;
