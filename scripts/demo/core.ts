@@ -58,7 +58,8 @@ const LENS_STEPS = [
 ] as const;
 
 /**
- * The recipe: Nip's steps from `defaults/recipes/nip.jsonc`, with its taste group of four lens
+ * The recipe: Nip's steps from `defaults/recipes/nip.jsonc`, the test-design Taster of the Gauger's
+ * tests before Cellarman among them (ADR 0463), with its taste group of four lens
  * steps, correctness, acceptance, security and design conformance (ADR 0197, ADR 0306, ADR 0343),
  * swapped for the demo's own four, correctness, security, test design and design conformance, whose
  * findings go back to implement once (ADR 0193, ADR 0354), where Nip's go back twice at most. After the group, an advisory Brett step mutates the change: a parallel group
@@ -105,6 +106,15 @@ export const recipeText = (): string =>
           of: 'gauge',
           when: 'recipe.testFirst',
           onFail: { goto: 'gauge', maxRounds: 1 },
+        },
+        {
+          id: 'taste-tests',
+          brewer: 'taster',
+          model: 'standard',
+          effort: 'larger',
+          lens: 'diff/test-design',
+          when: 'recipe.testFirst',
+          onFindings: { goto: 'gauge', maxRounds: 2 },
         },
         {
           id: 'implement',

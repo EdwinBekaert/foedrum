@@ -268,6 +268,7 @@ export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
   survey: NIP_SCRIPT.survey ?? [],
   map: NIP_SCRIPT.map ?? [],
   gauge: NIP_SCRIPT.gauge ?? [],
+  'taste-tests': NIP_SCRIPT['taste-tests'] ?? [],
   implement: [...(NIP_SCRIPT.implement ?? []), FIX_SPACES],
   fine: [...(NIP_SCRIPT.fine ?? []), ...(NIP_SCRIPT.fine ?? []).slice(0, 1)],
   correctness: [
