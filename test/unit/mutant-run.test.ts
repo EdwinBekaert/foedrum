@@ -516,6 +516,26 @@ describe('mutated, judging mutants', () => {
     );
   });
 
+  // Review of #1257: a throw while a mutant's finished run is judged keeps that run's time too.
+  it('keeps the time of a mutant whose run ended when judging its run throws', async () => {
+    let now = t0.getTime();
+    const runs = (edit: Edited | undefined): TestRunEnd => {
+      if (edit === undefined) {
+        now += 60_000;
+        return ran(baseline);
+      }
+      now += 20_000;
+      // Reports the judge cannot read: it throws once the run has ended.
+      return { kind: 'ran', reading: exited(0), reports: null as unknown as MappedReport[] };
+    };
+    const { end } = setup({ runner: brett([subtracts]), runs, clock: () => new Date(now) });
+    const ended = await end();
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line, verdict, durationMs }) => [line, verdict.kind, durationMs]),
+      [[1, 'notJudged', 20_000]],
+    );
+  });
+
   it('a mutant that timed out says how long it ran, up to its own deadline', async () => {
     let now = t0.getTime();
     const runs = (edit: Edited | undefined, runDeadline: string): TestRunEnd => {
