@@ -249,8 +249,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     signal: AbortSignal,
   ): Promise<AttemptEnd> => {
     if (end.ending.kind !== 'succeeded' || !mutates(ref)) return end;
-    const proposed = mutantsOf(end.ending.output);
-    if (proposed === undefined) return end;
+    // An out doc whose mutants cannot be read proposes none, as an empty list does.
+    const proposed = mutantsOf(end.ending.output) ?? [];
     // After a Taster's round only the lines the round changed are tested, and the other lines keep
     // the verdicts of the round before (ADR 0441).
     const round = mutantRoundBefore(state(), ref);
