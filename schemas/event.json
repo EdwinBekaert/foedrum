@@ -3161,6 +3161,10 @@
             "type": "string",
             "pattern": "^[0-9a-f]{40}$"
           }
+        },
+        "note": {
+          "type": "string",
+          "pattern": "\\S"
         }
       },
       "required": [

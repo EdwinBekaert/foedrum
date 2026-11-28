@@ -88,6 +88,8 @@ export interface Recipe {
   chosen(option: ChosenOption): string | undefined;
   /** The action `stepId` is, which the engine runs itself; `undefined` for any other step. */
   action(stepId: string): RecipeAction | undefined;
+  /** Whether `stepId` is a check step, whose checks the engine runs (ADR 0069). */
+  check(stepId: string): boolean;
   /** How old, in milliseconds, what the delete action `stepId` removes is (ADR 0383). */
   olderThan(stepId: string): number | undefined;
   /**

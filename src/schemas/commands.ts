@@ -185,6 +185,8 @@ export const RewindCommand = z.strictObject({
       (commits) => new Set(commits.map(([repo]) => repo.toLowerCase())).size === commits.length,
       'Must name each repository once',
     ),
+  // What the person wants from the step, for its next attempt (ADR 0470).
+  note: NonEmpty.optional(),
 });
 export type RewindCommand = z.infer<typeof RewindCommand>;
 

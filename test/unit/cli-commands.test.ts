@@ -1630,6 +1630,57 @@ describe('foedrum: commands that change state', () => {
       });
     });
 
+    it('records --note on the rewind, as the person typed it (ADR 0470)', async () => {
+      const note = 'The Taster found the empty list unhandled; fix it before anything else';
+      assert.deepStrictEqual(
+        await run(['rewind', '22', 'plan', `acme/app=${SHA}`, '--note', note]),
+        ok('#22 brewing: plan #2 scheduled\n'),
+      );
+      assert.deepStrictEqual(appended(2)[0], {
+        type: 'batch.rewound',
+        batchId: '22-1',
+        toStepId: 'plan',
+        by: 'ada',
+        via: 'terminal',
+        shas: { 'acme/app': SHA },
+        note,
+      });
+    });
+
+    it('takes --note before the commits too (ADR 0470)', async () => {
+      assert.deepStrictEqual(
+        await run([
+          'rewind',
+          '22',
+          'plan',
+          '--note',
+          'start from the order again',
+          `acme/app=${SHA}`,
+        ]),
+        ok('#22 brewing: plan #2 scheduled\n'),
+      );
+      assert.deepStrictEqual(appended(2)[0], {
+        type: 'batch.rewound',
+        batchId: '22-1',
+        toStepId: 'plan',
+        by: 'ada',
+        via: 'terminal',
+        shas: { 'acme/app': SHA },
+        note: 'start from the order again',
+      });
+    });
+
+    it('refuses a blank --note as a command line error (ADR 0470)', async () => {
+      assert.deepStrictEqual(
+        await run(['rewind', '22', 'plan', `acme/app=${SHA}`, '--note', ' ']),
+        {
+          exitCode: 2,
+          stdout: '',
+          stderr: 'foedrum rewind: invalid <note> " ": Must not be empty\n',
+        },
+      );
+    });
+
     it('refuses a commit that names no repository or no full sha, as a command line error', async () => {
       const invalid = (value: string) => ({
         exitCode: 2,

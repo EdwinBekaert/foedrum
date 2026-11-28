@@ -428,6 +428,14 @@ describe('admit lane rules (ADR 0025)', () => {
     refused(lanes.stuck, { ...rewound, shas: {} }, /rewind needs the commit of each repository/);
   });
 
+  it('admits a rewind that carries its note (ADR 0470)', () => {
+    const noted = { ...rewound, note: 'Plan again, and keep the v1 endpoint' };
+    assert.deepStrictEqual(admit(fold(lanes.stuck), [noted]), {
+      kind: 'accepted',
+      events: [noted],
+    });
+  });
+
   it('accepts a release, and an effect of an attempt, whatever the lanes', () => {
     const release: Event = {
       type: 'release.observed',

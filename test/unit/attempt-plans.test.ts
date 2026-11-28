@@ -3791,3 +3791,57 @@ describe("a step input after the batch's worktrees were cleaned (ADR 0465)", () 
     );
   });
 });
+
+describe('createAttemptPlans: the attempt a rewind scheduled (ADR 0470)', () => {
+  const deadlineAt = '2026-10-17T13:00:00.000Z';
+  const second = { ...ref, attempt: 2 };
+  const own = join('/work', 'brew-2');
+  const note = 'The Taster found the empty list unhandled; fix it before anything else';
+  /** brew#1 ended, then a person rewound the batch to brew, with `text` for it when given. */
+  const rewoundAt = (text?: string): Event[] => [
+    ...ordered,
+    started,
+    { type: 'step.finished', ...ref, outcome: { kind: 'succeeded', output: null } },
+    {
+      type: 'batch.rewound',
+      batchId: '12-1',
+      toStepId: 'brew',
+      by: 'octocat',
+      via: 'terminal',
+      shas: { 'acme/api': 'a'.repeat(40) },
+      ...(text === undefined ? {} : { note: text }),
+    } as Event,
+    { type: 'step.scheduled', ...second, deadlineAt },
+    {
+      type: 'step.started',
+      ...second,
+      session: { id: sessionId, worktree: own },
+      worktree: {
+        repo: 'acme/api',
+        path: own,
+        branch: 'foedrum/12-1/brew/2',
+        commit: 'c'.repeat(40),
+      },
+    },
+  ];
+
+  it("gives the rewound step's brewer the note as an input of its own, tagged as data", async () => {
+    const { plans } = setup(rewoundAt(note));
+    const { prompt } = await plans.plan({ ...start, ref: second });
+    const tags = prompt.match(/<untrusted-input-[0-9a-f]+ [^>]*name="rewind">/g) ?? [];
+    assert.equal(tags.length, 1, prompt);
+    assert.match(
+      prompt,
+      /name="rewind">\n[\s\S]*The Taster found the empty list unhandled;[\s\S]*\n</,
+    );
+    // The brewer's own inputs come as they always do.
+    assert.match(prompt, /name="order">\nAdd a --json flag\.\n/);
+  });
+
+  it('gives a rewind with no note no input of its own: regression test', async () => {
+    const { plans } = setup(rewoundAt());
+    const { prompt } = await plans.plan({ ...start, ref: second });
+    assert.match(prompt, /name="order">\nAdd a --json flag\.\n/);
+    assert.doesNotMatch(prompt, /name="rewind"/);
+  });
+});

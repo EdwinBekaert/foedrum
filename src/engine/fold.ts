@@ -247,12 +247,21 @@ export const attemptBefore = (step: Step, n: number): Attempt | undefined =>
  * The route that scheduled the round attempt `n` of `step` is in: its own, or for a retry, or an
  * answer, that of the attempt it retries or answers, which it starts as (ADR 0117, ADR 0118).
  */
-export const roundRouteOf = (step: Step, n: number): ScheduleRoute | undefined => {
-  let attempt = step.attempts.get(n);
+export const roundRouteOf = (step: Step, n: number): ScheduleRoute | undefined =>
+  step.attempts.get(roundStartOf(step, n))?.route;
+
+/**
+ * The number of the attempt that started the round attempt `n` of `step` is in: `n` itself, or
+ * for a retry, or an answer, that of the attempt it retries or answers (ADR 0117, ADR 0118).
+ */
+export const roundStartOf = (step: Step, n: number): number => {
+  let start = n;
+  let attempt = step.attempts.get(start);
   while (attempt?.retry === true || attempt?.answered === true) {
-    attempt = step.attempts.get(attempt.attempt - 1);
+    start -= 1;
+    attempt = step.attempts.get(start);
   }
-  return attempt?.route;
+  return start;
 };
 
 /**
@@ -279,6 +288,8 @@ export interface Rewind {
   by: string;
   via: Surface;
   shas: Readonly<Record<string, string>>;
+  /** What the person wants from the step, when the rewind gave a note (ADR 0470). */
+  note?: string;
 }
 
 /** What a driver's passes failed on, in which it failed last, and since when (ADR 0335). */
@@ -401,6 +412,11 @@ export interface Batch {
    * started, which is on no path, still falls in its own run (ADR 0369); absent while neither was.
    */
   runStarts?: Readonly<Record<string, number>>;
+  /**
+   * The attempt its latest rewind scheduled, which the rewind's note is for (ADR 0470): a recipe
+   * choice after it resets `runStarts`, not this; absent while it has not been rewound.
+   */
+  rewindAttempt?: { stepId: string; attempt: number };
   /**
    * How its open pull requests merged with their base, each check in the order it was recorded
    * (ADR 0198); absent while none was.
@@ -1032,17 +1048,21 @@ function apply(state: State, event: Event): State {
       return { ...state, systemMap: put(state.systemMap, repo.toLowerCase(), { commit, entry }) };
     }
     case 'batch.rewound': {
-      const { batchId, toStepId, by, via, shas } = event;
+      const { batchId, toStepId, by, via, shas, note } = event;
       return updateBatch(withoutItsFailingMark(state, batchId), batchId, (batch) => {
-        stepOf(batch, toStepId);
+        const attempt = nextAttemptOf(stepOf(batch, toStepId));
         return {
           ...batch,
           lane: { kind: 'brewing' },
-          rewinds: [...batch.rewinds, { toStepId, by, via, shas }],
+          rewinds: [
+            ...batch.rewinds,
+            { toStepId, by, via, shas, ...(note === undefined ? {} : { note }) },
+          ],
           taskTree: { kind: 'rewound', shas },
           // A rewind runs the change again from its step, as a recipe choice does (ADR 0357).
           ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
           runStarts: runStartsOf(batch),
+          rewindAttempt: { stepId: toStepId, attempt },
         };
       });
     }
@@ -1412,9 +1432,10 @@ function unfinished(steps: ReadonlyMap<string, Step>): StoppedAttempt[] {
 
 /** The first attempt number of each of `batch`'s steps in a run that begins now (ADR 0369). */
 const runStartsOf = (batch: Batch): Record<string, number> =>
-  Object.fromEntries(
-    [...batch.steps].map(([id, step]) => [id, Math.max(0, ...step.attempts.keys()) + 1]),
-  );
+  Object.fromEntries([...batch.steps].map(([id, step]) => [id, nextAttemptOf(step)]));
+
+/** The number the next attempt of `step` gets: one above its highest. */
+const nextAttemptOf = (step: Step): number => Math.max(0, ...step.attempts.keys()) + 1;
 
 /**
  * Marks every attempt that has not finished as abandoned, and as `stopped` when a person's stop

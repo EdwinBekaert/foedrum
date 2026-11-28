@@ -609,6 +609,29 @@ describe('fold', () => {
     assert.deepStrictEqual(batch(state).lane, { kind: 'brewing' });
   });
 
+  it("keeps a rewind's note with it, for the step's next attempt (ADR 0470)", () => {
+    const rewind = {
+      toStepId: 'plan',
+      by: 'octocat',
+      via: 'terminal',
+      shas: { 'acme/api': 'a'.repeat(40) },
+      note: 'Plan again, and keep the v1 endpoint',
+    } as const;
+    const state = fold([
+      ordered,
+      scheduled,
+      {
+        type: 'batch.stuck',
+        batchId: 'b1',
+        reason: { kind: 'waiting_for_session', stepId: 'plan' },
+        options: ['rewind'],
+        remindAt: deadlineAt,
+      },
+      { type: 'batch.rewound', batchId: 'b1', ...rewind } as Event,
+    ]);
+    assert.deepStrictEqual(batch(state).rewinds, [rewind]);
+  });
+
   it('records the breakdown of an order into sub-orders, one repository each', () => {
     const dependencies = [{ subOrder: 102, blockedBy: 101, kind: 'release' }] as const;
     const state = fold([

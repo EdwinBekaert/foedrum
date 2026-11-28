@@ -125,6 +125,7 @@ export const fakeRecipe = ({
     choosesRecipe: (stepId) => chooses.includes(stepId),
     chosen: (option) => chosen[option],
     action: (stepId) => actions[stepId],
+    check: (stepId) => checks.includes(stepId),
     olderThan: (stepId) => olderThan[stepId],
     mergesBase: (stepId) => merges.includes(stepId),
     proven: (stepId) => stepId === proven,
