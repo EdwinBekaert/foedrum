@@ -1021,6 +1021,8 @@ export const Event = z.discriminatedUnion('type', [
     by: NonEmpty,
     via: Surface,
     shas: z.record(Repo, CommitSha),
+    // What the person wants from the step, given to its next attempt as an input (ADR 0470).
+    note: NonEmpty.optional(),
   }),
   z.strictObject({
     type: z.literal('batch.on_tap'),

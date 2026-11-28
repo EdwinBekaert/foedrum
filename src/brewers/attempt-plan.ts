@@ -16,6 +16,7 @@ import {
   type Batch,
   blockedBy,
   roundRouteOf,
+  roundStartOf,
   type State,
 } from '../engine/fold.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
@@ -605,6 +606,38 @@ export function answersOf(
   const text = answers.map(({ q, answer }) => `Q: ${q}\nA: ${answer}`).join('\n\n');
   return { name: 'answers', source: { kind: 'answers', step: stepId }, text };
 }
+
+/**
+ * The note of the rewind that scheduled the round attempt `ref` is in, as one input of its own,
+ * after the route's (ADR 0470); none for an attempt of another round or step, or a rewind that gave
+ * no note. A fresh retry or answer of the attempt gets it too, as it gets a route's (ADR 0325).
+ */
+export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
+  const { stepId, attempt } = ref;
+  const rewind = batch.rewinds.at(-1);
+  const scheduled = batch.rewindAttempt;
+  const step = batch.steps.get(stepId);
+  if (
+    rewind?.note === undefined ||
+    scheduled?.stepId !== stepId ||
+    step === undefined ||
+    roundStartOf(step, attempt) !== scheduled.attempt
+  ) {
+    return undefined;
+  }
+  // A person's words, read for secrets line by line (ADR 0470).
+  const text = rewind.note
+    .split(/\r?\n/)
+    .map((line) => (findSecrets(line, () => false).length > 0 ? leftOutLine : line))
+    .join('\n');
+  return {
+    name: 'rewind',
+    source: { kind: 'rewind', step: stepId },
+    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'route input'),
+  };
+}
+
+const leftOutLine = '[left out: a line that looks like a secret]';
 
 /**
  * Where the change a Taster's step that reviews a diff is given starts (ADR 0161): the commit

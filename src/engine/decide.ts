@@ -101,8 +101,16 @@ export type HumanCommand =
   /** `why`: the reason given with `allow` to a refused push (ADR 0420). */
   | ({ kind: 'answer'; answers: readonly Answer[]; why?: string } & Issuer)
   | ({ kind: 'recipe'; recipe: string; reason: string } & Issuer)
-  /** `shas`: the commit of each repository at `toStepId`, by `owner/name`. */
-  | ({ kind: 'rewind'; toStepId: string; shas: Readonly<Record<string, string>> } & Issuer)
+  /**
+   * `shas`: the commit of each repository at `toStepId`, by `owner/name`; `note`: what the person
+   * wants from the step (ADR 0470).
+   */
+  | ({
+      kind: 'rewind';
+      toStepId: string;
+      shas: Readonly<Record<string, string>>;
+      note?: string;
+    } & Issuer)
   | ({ kind: 'cancel' } & Issuer)
   /** A person's sign-off of the plan a batch Stuck as `plan_review` waits with (ADR 0281). */
   | ({ kind: 'approve' } & Issuer)
@@ -1382,9 +1390,12 @@ function chooseRecipe(
  * there and the batch's deadlines replaced by its reminder.
  */
 function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): void {
-  const { batchId, by, via, toStepId, shas } = command;
+  const { batchId, by, via, toStepId, shas, note } = command;
   const batch = draft.batch(batchId);
   stuckLane(batch, 'rewind');
+  if (note !== undefined && !/\S/.test(note)) {
+    throw new Refusal('rewind --note takes text: the note is blank (ADR 0470)');
+  }
   // A step of an earlier recipe: the current one could not tell its deadline or what follows it.
   if (batch.recipe !== undefined && !recipeOf(draft, batch).has(toStepId)) {
     throw new Refusal(`recipe ${batch.recipe.name} has no step ${toStepId}`);
@@ -1395,10 +1406,25 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
       `step ${toStepId} is a parallel group: rewind to one of its children, which runs the whole group again (ADR 0168)`,
     );
   }
-  draft.push({ type: 'batch.rewound', batchId, toStepId, by, via, shas: { ...shas } });
+  // A check step or an action has no brewer to give a note to (ADR 0470).
+  const recipe = recipeOf(draft, batch);
+  if (note !== undefined && (recipe.check(toStepId) || recipe.action(toStepId) !== undefined)) {
+    throw new Refusal(
+      `step ${toStepId} is a check step or an action, which no brewer runs: rewind to it without --note, or to a brewer step with it (ADR 0470)`,
+    );
+  }
+  draft.push({
+    type: 'batch.rewound',
+    batchId,
+    toStepId,
+    by,
+    via,
+    shas: { ...shas },
+    ...(note === undefined ? {} : { note }),
+  });
   // A rewind to a child runs its whole group again: the tree its children read changed (ADR 0168).
-  const group = recipeOf(draft, batch).group(toStepId);
-  const children = group === undefined ? undefined : recipeOf(draft, batch).children(group);
+  const group = recipe.group(toStepId);
+  const children = group === undefined ? undefined : recipe.children(group);
   for (const stepId of children ?? [toStepId]) schedule(draft, batchId, stepId);
 }
 

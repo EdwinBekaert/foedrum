@@ -614,6 +614,18 @@ describe('loadRecipes: a test-first recipe needs a red proof (ADR 0028, ADR 0064
     assert.equal(result.checks.redProof('elsewhere'), undefined);
   });
 
+  it('tells a check step from a brewer step and an action (ADR 0470)', () => {
+    const result = loadRecipes(withWriters(opened('pale', testFirst)));
+    assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));
+    const pale = result.recipes.find('pale');
+    assert.deepEqual(
+      ['plan', 'gauge', 'red', 'implement', 'green', 'open-pull-request'].map((id) =>
+        pale?.check(id),
+      ),
+      [false, false, true, false, true, false],
+    );
+  });
+
   it('runs a step whose when is a bare recipe.testFirst in a test-first recipe (review of #184)', () => {
     const result = loadRecipes(withWriters(opened('pale', testFirst)));
     assert.ok(result.valid, result.valid ? '' : result.problems.join('\n'));

@@ -1112,14 +1112,16 @@ export const commands: readonly RegisteredCommand[] = [
     changesState: true,
     positionals: ['issue', 'step'],
     rest: 'commits',
+    options: { note: 'text' },
     terminalOnly: STUCK_DECISION,
     schema: RewindCommand,
-    handler: async ({ issue, step, commits }, context) =>
+    handler: async ({ issue, step, commits, note }, context) =>
       changeBatch('rewind', issue, context, (batch, issued) => ({
         kind: 'rewind',
         ...issued(batch),
         toStepId: step,
         shas: Object.fromEntries(commits),
+        ...(note === undefined ? {} : { note }),
       })),
   }),
   define({
