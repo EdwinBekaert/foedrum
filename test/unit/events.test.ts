@@ -4,6 +4,7 @@ import { formatReplay } from '../../src/cli/replay.ts';
 import { fold } from '../../src/engine/fold.ts';
 import {
   Event,
+  GravityReading,
   MAX_HEAD_CHECK_URL_LENGTH,
   MAX_HEAD_CHECKS,
   PullRequestUrl,
@@ -831,6 +832,14 @@ describe("step.finished's claude (ADR 0116)", () => {
     });
   }
   it('rejects an unknown field', () => rejects(Event, finished({ ...claude, sessionId: 's1' })));
+});
+
+describe("a gravity reading's duration (ADR 0436)", () => {
+  // A check the repository has none of never ran: there is no time to record.
+  it('a skipped reading has no duration (regression test)', () => {
+    accepts(GravityReading, { result: 'skipped', check: 'typecheck' });
+    rejects(GravityReading, { result: 'skipped', check: 'typecheck', durationMs: 0 });
+  });
 });
 
 // An event recorded before ADR 0181 holds claude's cost: it still reads, without it.

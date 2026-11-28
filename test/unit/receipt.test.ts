@@ -312,3 +312,26 @@ describe("a batch's receipts", () => {
     assert.doesNotMatch(formatStatus(state), /\$|est\./);
   });
 });
+
+describe("a step's engine work in the receipts (ADR 0436)", () => {
+  // A check the repository has none of never ran: nothing took time, so nothing is shown.
+  it('shows no receipt for a check step whose checks all skipped (regression test)', () => {
+    const skipped = batch({
+      steps: new Map([
+        step(
+          'green',
+          finished(1, {
+            readings: [
+              { result: 'skipped', check: 'build' },
+              { result: 'skipped', check: 'format' },
+            ],
+          }),
+        ),
+      ]),
+      path: [{ stepId: 'green', attempt: 1 }],
+    });
+    const text = renderStatus(skipped, ['green']);
+    assert.doesNotMatch(text, /Receipts/);
+    assert.deepEqual(totalParts(skipped), []);
+  });
+});
