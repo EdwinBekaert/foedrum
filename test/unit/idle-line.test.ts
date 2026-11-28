@@ -65,7 +65,9 @@ describe('the line that nothing runs the batch', () => {
       watch: async () => assert.fail('no watch here'),
       resume: async () => assert.fail('no session to resume'),
       applyEffects: async () => [],
-      driverRuns: () => assert.fail('driverRuns is set by each test'),
+      // No driver runs, so the idle line shows in the output of a test that forgot its own: a throw
+      // here would be caught by the command, which leaves the line out (ADR 0429).
+      driverRuns: () => false,
       setupProblems: async () => [],
       init: async () => assert.fail('no init here'),
       version: () => assert.fail('no version here'),
