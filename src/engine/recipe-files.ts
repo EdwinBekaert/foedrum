@@ -707,8 +707,9 @@ function lineRecipe(
     return found < 0 ? Infinity : found;
   };
   // Where the current pass through step `id` began on the batch's path: at the latest attempt, of
-  // `id` or of a step before it, that the route of a later step scheduled in the batch's latest
-  // run, or before the path's start (ADR 0461).
+  // `id` or of a step before it, that the route of a later step scheduled and that started, or
+  // before the path's start; an attempt that never started, one an earlier Stuck abandoned, is not
+  // on the path and starts no pass (ADR 0461).
   const passStart = (batch: Batch, id: string): number => {
     const { index } = at(id);
     return Math.max(
@@ -718,12 +719,10 @@ function lineRecipe(
           ? []
           : attemptsOf(batch, entry.id)
               .filter(
-                ({ route, attempt }) =>
-                  route !== undefined &&
-                  (byId.get(route.from)?.index ?? -1) > index &&
-                  attempt >= (batch.runStarts?.[entry.id] ?? 0),
+                ({ route }) => route !== undefined && (byId.get(route.from)?.index ?? -1) > index,
               )
-              .map(({ attempt }) => startedAt(batch, entry.id, attempt)),
+              .map(({ attempt }) => startedAt(batch, entry.id, attempt))
+              .filter(Number.isFinite),
       ),
     );
   };

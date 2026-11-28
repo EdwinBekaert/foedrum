@@ -5,11 +5,12 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { mergeBranchOf } from '../../src/brewers/attempt-plan.ts';
+import { mergeBranchOf, routeOf } from '../../src/brewers/attempt-plan.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
+import type { MergeResult } from '../../src/schemas/store.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 
 const deadlineAt = '2026-10-22T13:00:00.000Z';
@@ -128,6 +129,75 @@ describe("an onBlocked route's rounds per pass (#1223, ADR 0461)", () => {
   it("counts none of an earlier pass's once the pull request's fix brought the batch back", () => {
     const batch = batchOf('brewed', [...firstPass, ...attempt('implement', 2, fix)]);
     assert.equal(brewed?.rounds(batch, 'mutants', 'findings'), 0);
+  });
+});
+
+describe('a pass begun by an attempt that never started (#1223, ADR 0461)', () => {
+  const brewed = recipes.find('brewed');
+  const failed: ScheduleRoute = { from: 'green', why: 'failed' };
+  const fix: ScheduleRoute = { from: 'open', why: 'pull_request', pullRequest, head };
+  // The pull request's fix scheduled implement#2, which never started (a Stuck abandoned it);
+  // implement#3 answered it.
+  const events = [
+    ...attempt('gauge', 1),
+    ...attempt('implement', 1),
+    ...attempt('green', 1),
+    ...attempt('implement', 2, fix, false),
+    ...attempt('implement', 3, fix),
+    ...attempt('green', 2),
+    ...attempt('implement', 4, failed),
+  ];
+
+  it('begins the pass at the attempt of the fix that started, never at the one that did not', () => {
+    const batch = batchOf('brewed', events);
+    assert.equal(brewed?.rounds(batch, 'green', 'failed'), 1);
+    assert.equal(brewed?.loopBack(batch, 'green', 'failed'), undefined);
+  });
+});
+
+describe("the route input of a failed check's attempt, where its start merge kept nothing (#1223)", () => {
+  const failed: ScheduleRoute = { from: 'green', why: 'failed' };
+  const events: Event[] = [
+    ...attempt('implement', 1),
+    { type: 'step.scheduled', batchId: '12-1', stepId: 'green', attempt: 1, deadlineAt },
+    {
+      type: 'step.started',
+      batchId: '12-1',
+      stepId: 'green',
+      attempt: 1,
+      worktree: {
+        repo: 'acme/web',
+        path: join('/work', 'green-1'),
+        branch: 'foedrum/12-1/web',
+        commit: 'c'.repeat(40),
+      },
+    },
+    {
+      type: 'step.finished',
+      batchId: '12-1',
+      stepId: 'green',
+      attempt: 1,
+      outcome: { kind: 'failed', retryable: false, reason: 'npm test exited 1' },
+    },
+    ...attempt('implement', 2, failed, false),
+  ];
+  const planned = (merge: MergeResult | undefined) =>
+    routeOf(
+      batchOf('checked', events),
+      { batchId: '12-1', stepId: 'implement', attempt: 2 },
+      () => undefined,
+      () => merge,
+    );
+
+  it('does not tell the brewer to resolve a merge', () => {
+    const text = planned(undefined)?.text ?? '';
+    assert.match(text, /Step green ended: npm test exited 1/);
+    assert.doesNotMatch(text, /Resolve each file|git add|never abort/);
+  });
+
+  it('tells it to, once the start merge kept a conflict', () => {
+    const text = planned({ base: tip, kept: { files: [], more: 0 } })?.text ?? '';
+    assert.match(text, /Resolve each file/);
   });
 });
 
