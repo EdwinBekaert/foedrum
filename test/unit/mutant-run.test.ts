@@ -488,6 +488,33 @@ describe('mutated, judging mutants', () => {
     );
   });
 
+  // Review of #1257: a throw records every mutant not judged, so a blocking step blocks nothing
+  // (ADR 0319), and keeps the time of each that ran (ADR 0436).
+  it('keeps the time of each mutant that ran when judging throws, every mutant not judged', async () => {
+    let now = t0.getTime();
+    let runsSeen = 0;
+    let readsAfter = 0;
+    const runs = (edit: Edited | undefined): TestRunEnd => {
+      runsSeen += 1;
+      now += edit === undefined ? 60_000 : 20_000;
+      return ran(baseline);
+    };
+    // The clock fails as the second mutant is about to run, after the first one's time is read.
+    const clock = (): Date => {
+      if (runsSeen >= 2 && (readsAfter += 1) > 1) throw new Error('the clock stopped');
+      return new Date(now);
+    };
+    const { end } = setup({ runner: brett([subtracts, boundary]), runs, clock });
+    const ended = await end();
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line, verdict, durationMs }) => [line, verdict.kind, durationMs]),
+      [
+        [1, 'notJudged', 20_000],
+        [2, 'notJudged', 0],
+      ],
+    );
+  });
+
   it('a mutant that timed out says how long it ran, up to its own deadline', async () => {
     let now = t0.getTime();
     const runs = (edit: Edited | undefined, runDeadline: string): TestRunEnd => {

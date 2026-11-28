@@ -909,6 +909,19 @@ describe('createCheckRunner: the red proof reads every module of the test map (A
     assert.ok(!held.order.some((line) => line.startsWith('exec')), held.order.join('\n'));
   });
 
+  // Review of #1257: the setup ran before the reports could not be cleared; its reading, and so its
+  // time on the receipt (ADR 0436), stays on the blocked end.
+  it('keeps the setup reading when a report cannot be cleared after the setup ran', async () => {
+    const maps = { [gaugeStart]: mapOf(web), [tip]: mapOf(web) };
+    const held = setup({ ...wrote, maps, clearFails: 'it is held open', prepare: 'npm ci' });
+    const end = await held.run();
+    assert.equal(end.ending.kind, 'blocked');
+    assert.deepEqual(
+      end.readings?.map((reading) => ('setup' in reading ? reading.command : undefined)),
+      ['npm ci'],
+    );
+  });
+
   it("fails when a module's report cannot be read or is not in its format", async () => {
     const maps = { [gaugeStart]: mapOf(web), [tip]: mapOf(web) };
     const unread = setup({
