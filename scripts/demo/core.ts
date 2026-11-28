@@ -111,7 +111,7 @@ export const recipeText = (): string =>
           id: 'taste-tests',
           brewer: 'taster',
           model: 'standard',
-          effort: 'larger',
+          effort: 'moderate',
           lens: 'diff/test-design',
           when: 'recipe.testFirst',
           onFindings: { goto: 'gauge', maxRounds: 2 },

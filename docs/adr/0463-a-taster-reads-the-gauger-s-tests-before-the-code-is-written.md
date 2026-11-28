@@ -7,7 +7,7 @@ Deep-brew and Nip write the tests first (`gauge`, proven by `red`), then the cod
 On 2026-11-27 the Foedrum Brewery's batch for #1204 showed it: the Taster found that the merge-base fakes of the tests guard, the mutants and the Taster ignore the head they are asked about; the finding stayed open through both rounds and the pull request merged with it.
 
 ## Decision
-- Deep-brew and Nip run a step `taste-tests` between `red` and `implement`: a Taster through `diff/test-design` alone, on the commits of the Gauger, with the Gauger's own model level and effort (`standard`, `larger`). It runs only when the recipe is test-first, as the Gauger does.
+- Deep-brew and Nip run a step `taste-tests` between `red` and `implement`: a Taster through `diff/test-design` alone, on the commits of the Gauger, at the model level `standard` and the Taster's own `moderate` effort, as every Taster step but Nip's three keeps it. It runs only when the recipe is test-first, as the Gauger does.
 - Its findings go back to the Gauger (`onFindings`), twice at most in each run, then the batch is Stuck with them open (ADR 0354, ADR 0369). The red proof runs again on the Gauger's new commit, and Cellarman starts only on tests the Taster approved.
 - The final Taster of Deep-brew keeps `diff/test-design`, for the tests Cellarman adds. Nip's four Tasters after green stay as they are.
 - The Gauger's prompt says that findings in `{route}` from this Taster are about its own tests.
