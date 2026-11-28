@@ -5,6 +5,7 @@ import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
+import { driverRuns } from '../engine/driver-lock.ts';
 import { emptyState, fold } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
@@ -31,6 +32,7 @@ import {
   readBreweryConfig,
   stateWorktreeOf,
   storePath,
+  workRootOfFiles,
 } from './serve-config.ts';
 
 /**
@@ -53,6 +55,10 @@ export const cliFromCheckout = async (
     const file = join(cwd, ...path);
     return existsSync(file) ? readFileSync(file, 'utf8') : undefined;
   };
+  const configFiles = () => ({
+    config: readText('foedrum.jsonc'),
+    local: readText('.foedrum', 'local.jsonc'),
+  });
   // Never creates or changes a store (ADR 0030): a read in the wrong folder says so instead of
   // making an empty one, and an older Cellar's store is not migrated under it.
   const openStore = (path: string) =>
@@ -81,20 +87,12 @@ export const cliFromCheckout = async (
           .version,
       // Through the engine's git, in each repository's clone as serve finds it (ADR 0092).
       readKeptBranches: (state, unpushed) => {
-        const files = {
-          config: readText('foedrum.jsonc'),
-          local: readText('.foedrum', 'local.jsonc'),
-        };
-        const cloneOf = (repo: string) => attemptClone(files, homedir(), repo);
+        const cloneOf = (repo: string) => attemptClone(configFiles(), homedir(), repo);
         return readKeptBranches(state, unpushed, { git: runGit, cloneOf });
       },
       config: () => readBreweryConfig(readText('foedrum.jsonc'), cwd),
       archived: () => {
-        const files = {
-          config: readText('foedrum.jsonc'),
-          local: readText('.foedrum', 'local.jsonc'),
-        };
-        const worktree = stateWorktreeOf(files, homedir());
+        const worktree = stateWorktreeOf(configFiles(), homedir());
         return worktree === undefined ? new Set() : archivedIds(worktree);
       },
       // gh's own login, never a token (ADR 0073), through the runner a test gives.
@@ -156,6 +154,13 @@ export const cliFromCheckout = async (
       // Loaded only for recipe, once its choice is recorded: serve's setup and shell (ADR 0355).
       applyEffects: async (batchId) =>
         (await import('./apply-effects-main.ts')).applyEffectsFromCheckout(cwd, batchId, options),
+      // The Brewery's work root, where serve and brew hold their locks (ADR 0037).
+      driverRuns: () => {
+        const workRoot = workRootOfFiles(configFiles(), homedir());
+        return workRoot !== undefined && driverRuns(workRoot);
+      },
+      // Loaded only for recipe and order: serve's reading of the Brewery's files, not its tools.
+      setupProblems: async () => (await import('./serve-main.ts')).setupProblemsIn(cwd),
       // Loaded only for init: the terminal's questions and the Brewery's files.
       init: async (input) => (await import('./init-main.ts')).initFromCheckout(cwd, options, input),
       env: process.env,

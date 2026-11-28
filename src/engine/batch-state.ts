@@ -1,8 +1,9 @@
-// What a person reads a batch as (ADR 0385): one of four states, worked out here from its lane and
-// shown alike by the status comment, the plan comment, `foedrum status` and `foedrum stuck`. The
-// lanes stay the engine's; each surface writes its own few words after the state's.
+// What a person reads a batch as (ADR 0385, ADR 0429): one of five states, worked out here from its
+// lane and attempts and shown alike by the status comment, the plan comment, `foedrum status` and
+// `foedrum stuck`. The lanes stay the engine's; each surface writes its own few words after the
+// state's.
 
-import type { Batch } from './fold.ts';
+import { type Batch, runningAttempt } from './fold.ts';
 import { orderEnd, type SubOrderRow } from './order-end.ts';
 import { atGate, planApproval } from './plan-applied.ts';
 
@@ -26,6 +27,8 @@ export type DoneHow =
   | { kind: 'no_pull_request' };
 
 export type BatchState =
+  /** Brewing, with attempts scheduled and none started: nothing runs it yet (ADR 0429). */
+  | { kind: 'ready' }
   | { kind: 'running'; subOrders?: readonly number[] }
   | { kind: 'queued' }
   | { kind: 'waiting'; for: WaitingFor }
@@ -33,11 +36,15 @@ export type BatchState =
 
 /** The state's own words, as `foedrum status` writes them; the comments capitalise the first. */
 export const stateWords: Record<BatchState['kind'], string> = {
+  ready: 'ready',
   running: 'running',
   queued: 'queued',
   waiting: 'waiting for you',
   done: 'done',
 };
+
+/** What every surface says after a Ready batch's state (ADR 0429). */
+export const readyWords = 'no step has started yet';
 
 /** `batch`'s state, with `rows`, its order's sub-orders in merge order once it is split. */
 export const batchState = (batch: Batch, rows: readonly SubOrderRow[] = []): BatchState => {
@@ -46,8 +53,12 @@ export const batchState = (batch: Batch, rows: readonly SubOrderRow[] = []): Bat
     case 'ordered':
     case 'conditioning':
       return { kind: 'queued' };
-    case 'brewing':
-      return { kind: 'running' };
+    case 'brewing': {
+      // Between steps, with no attempt under way, a batch still runs (ADR 0429).
+      const underWay = [...batch.steps.values()].flatMap((step) => runningAttempt(step) ?? []);
+      const unstarted = underWay.every(({ phase }) => phase === 'scheduled');
+      return underWay.length > 0 && unstarted ? { kind: 'ready' } : { kind: 'running' };
+    }
     case 'stuck':
       return { kind: 'waiting', for: stuckFor(batch, lane.reason) };
     case 'on_tap': {

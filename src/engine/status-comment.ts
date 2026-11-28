@@ -21,6 +21,7 @@ import {
   type BatchState,
   batchState,
   type DoneHow,
+  readyWords,
   stateWords,
   waitingWords,
 } from './batch-state.ts';
@@ -665,7 +666,7 @@ const laneText = (
     case 'ordered':
       return [`📥 ${head}: waiting for a recipe`];
     case 'brewing':
-      return [`🍺 ${head}`];
+      return [state.kind === 'ready' ? `🍺 ${head}: ${readyWords}` : `🍺 ${head}`];
     case 'conditioning':
       return [`⏳ ${head}: waiting for ${waitText(lane.on)}`];
     case 'stuck': {
@@ -711,7 +712,8 @@ const laneText = (
         }
         case 'done':
           return [`🍻 ${head}: ${doneWords(state.how)}`];
-        // batchState never queues an on-tap batch: shown as it would be, never thrown.
+        // batchState never queues or readies an on-tap batch: shown as it would be, never thrown.
+        case 'ready':
         case 'queued':
           return [`📥 ${head}`];
         default:

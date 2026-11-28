@@ -11,6 +11,7 @@ import {
   type ServeInputs,
   type ServeSetup,
   serveSetup,
+  setupFileProblems,
 } from '../../src/cli/serve-config.ts';
 import { brewerForcedEnv } from '../../src/engine/brewer-env.ts';
 import type { BreweryFile } from '../../src/engine/recipe-files.ts';
@@ -401,6 +402,84 @@ describe('serveSetup', () => {
         'foedrum.jsonc: list the GitHub users who may order work under "users" (ADR 0068)',
       ]);
     }
+  });
+});
+
+describe("setupFileProblems: the Brewery's own files, as foedrum recipe and foedrum order check them (#1174)", () => {
+  /** doctor's diagnosis of a machine where gh has no login for the Brewery's host. */
+  const noLogin = () => {
+    const facts = linux();
+    facts.github = {
+      ...loggedIn('github.com'),
+      login: ran(
+        '',
+        'You are not logged into any GitHub hosts. To log in, run: gh auth login\n',
+        1,
+      ),
+    };
+    return diagnose(facts);
+  };
+
+  it('finds nothing in files that pass', () => {
+    assert.deepStrictEqual(setupFileProblems(inputs()), []);
+  });
+
+  it('finds nothing wrong without a gh login, so an order can be placed offline', () => {
+    assert.deepStrictEqual(setupFileProblems(inputs({ diagnosis: noLogin() })), []);
+    // The same machine refuses serve, which does need the login.
+    assert.equal(serveSetup(inputs({ diagnosis: noLogin() })).kind, 'refused');
+  });
+
+  it('refuses a models.jsonc that does not pass, with its line', () => {
+    const problems = setupFileProblems(
+      inputs({
+        files: { ...inputs().files, models: '{ "claude": { "models": { "Light": "x" } } }' },
+      }),
+    );
+    assert.equal(problems.length, 1);
+    assert.match(problems[0] ?? '', /^models\.jsonc: /);
+  });
+
+  it('refuses a brewer whose model level models.jsonc does not have, as serve does', () => {
+    assert.deepStrictEqual(
+      setupFileProblems(inputs({ files: { ...inputs().files, models: models('strong') } })),
+      [
+        'recipes/stout.jsonc: step "brew" of the brewer "cellarman" names the level "light", which models.jsonc has no claude model for',
+        'recipes/porter.jsonc: step "brew" of the brewer "cellarman" names the level "light", which models.jsonc has no claude model for',
+      ],
+    );
+  });
+
+  it('refuses a foedrum.jsonc that is not there and a local.jsonc that does not read, all at once', () => {
+    const problems = setupFileProblems(
+      inputs({ files: { ...inputs().files, config: undefined, local: '{' } }),
+    );
+    assert.equal(problems.length, 2);
+    assert.equal(
+      problems[0],
+      `foedrum.jsonc: not found in ${root}; run foedrum serve in the Brewery's checkout`,
+    );
+    assert.match(problems[1] ?? '', /^\.foedrum\/local\.jsonc: /);
+  });
+
+  it('refuses a local repository without its clone', () => {
+    assert.deepStrictEqual(
+      setupFileProblems(inputs({ files: { ...inputs().files, local: '{}' } })),
+      [
+        '.foedrum/local.jsonc: acme/web has the source local, so name its clone in "clones" (ADR 0063)',
+      ],
+    );
+  });
+
+  it('names only the files when the files and the login are both wrong', () => {
+    const problems = setupFileProblems(
+      inputs({
+        diagnosis: noLogin(),
+        files: { ...inputs().files, models: '{' },
+      }),
+    );
+    assert.equal(problems.length, 1);
+    assert.match(problems[0] ?? '', /^models\.jsonc: /);
   });
 });
 
