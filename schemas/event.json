@@ -1355,7 +1355,7 @@
         },
         "mutants": {
           "minItems": 1,
-          "maxItems": 5,
+          "maxItems": 100,
           "type": "array",
           "items": {
             "type": "object",

@@ -507,6 +507,12 @@ export const UnreportedTests = z.strictObject({
 });
 export type UnreportedTests = z.infer<typeof UnreportedTests>;
 
+/**
+ * The most mutants an attempt records (ADR 0441): the verdicts it kept from the rounds before it, up
+ * to twenty rounds of Brett's proposals, and its own.
+ */
+export const MOST_RECORDED_MUTANTS = 20 * MOST_MUTANTS;
+
 /** The most of a recorded mutant's file, description, reason or why (ADR 0313). */
 export const MAX_MUTANT_TEXT = 500;
 
@@ -925,8 +931,9 @@ export const Event = z.discriminatedUnion('type', [
     coverage: CoverageListing.optional(),
     // A check step's: the tests the Gauger named that its run's reports hold under no name (ADR 0342).
     unreported: UnreportedTests.optional(),
-    // A Brett attempt's mutants, each with what the engine's runs found (ADR 0313).
-    mutants: z.array(MutantRecord).min(1).max(MOST_MUTANTS).optional(),
+    // A Brett attempt's mutants, each with what the engine's runs found (ADR 0313), and the verdicts
+    // an earlier round's it kept (ADR 0441).
+    mutants: z.array(MutantRecord).min(1).max(MOST_RECORDED_MUTANTS).optional(),
   }),
   z.strictObject({
     type: z.literal('input.received'),
