@@ -502,7 +502,8 @@ describe('mutated, judging mutants', () => {
           result: 'killed',
           check: 'test',
           command: 'npm test',
-          durationMs: 180_000,
+          // Not the clock's: the record's time is the clock's, from its run's start.
+          durationMs: 1,
           killed: 'timed-out',
           tail: '',
         },
