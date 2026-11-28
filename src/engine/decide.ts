@@ -1407,13 +1407,11 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
     );
   }
   // A check step or an action has no brewer to give a note to (ADR 0470).
-  if (note !== undefined) {
-    const recipe = recipeOf(draft, batch);
-    if (recipe.check(toStepId) || recipe.action(toStepId) !== undefined) {
-      throw new Refusal(
-        `step ${toStepId} is a check step or an action, which no brewer runs: rewind to it without --note, or to a brewer step with it (ADR 0470)`,
-      );
-    }
+  const recipe = recipeOf(draft, batch);
+  if (note !== undefined && (recipe.check(toStepId) || recipe.action(toStepId) !== undefined)) {
+    throw new Refusal(
+      `step ${toStepId} is a check step or an action, which no brewer runs: rewind to it without --note, or to a brewer step with it (ADR 0470)`,
+    );
   }
   draft.push({
     type: 'batch.rewound',
@@ -1425,8 +1423,8 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
     ...(note === undefined ? {} : { note }),
   });
   // A rewind to a child runs its whole group again: the tree its children read changed (ADR 0168).
-  const group = recipeOf(draft, batch).group(toStepId);
-  const children = group === undefined ? undefined : recipeOf(draft, batch).children(group);
+  const group = recipe.group(toStepId);
+  const children = group === undefined ? undefined : recipe.children(group);
   for (const stepId of children ?? [toStepId]) schedule(draft, batchId, stepId);
 }
 
