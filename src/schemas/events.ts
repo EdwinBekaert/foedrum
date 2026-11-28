@@ -537,6 +537,9 @@ export const MutantRecord = z.strictObject({
   original: z.string().max(MAX_MUTANT_TEXT).optional(),
   replacement: z.string().max(MAX_MUTANT_TEXT).optional(),
   verdict: MutantVerdict,
+  // A verdict a later round kept (ADR 0441): the round, as the attempt number of the Brett step,
+  // that decided it; absent on a verdict the attempt's own round decided.
+  keptFrom: z.int().positive().optional(),
 });
 export type MutantRecord = z.infer<typeof MutantRecord>;
 

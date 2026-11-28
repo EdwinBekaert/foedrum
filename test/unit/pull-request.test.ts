@@ -263,6 +263,66 @@ describe("stepReports and the body: Brett's survivors (ADR 0319)", () => {
     );
     assert.doesNotMatch(body, /ghp|A1b2/);
   });
+
+  it('shows a kept verdict as kept, with the round that decided it, on a survivor and in the counts (ADR 0441)', () => {
+    const decided: MutantRecord = {
+      file: 'src/clamp.ts',
+      line: 4,
+      description: 'clamp at one',
+      verdict: { kind: 'killed', by: 'clamps small numbers' },
+    };
+    const reports = [
+      {
+        stepId: 'mutants',
+        summary: 'Three mutants',
+        assumptions: [],
+        mutants: [{ ...survived, keptFrom: 1 }, { ...killed, keptFrom: 1 }, decided],
+      },
+    ];
+    const closes = { repo: 'acme/brewery', issue: 12 };
+    const { body } = pullRequestText({ title: 'Clamp at ten', closes, reports });
+    assert.ok(
+      body.includes(
+        [
+          'mutants: Three mutants',
+          '  survived: src/clamp.ts:3: - return n > 10 ? 10 : n; / + return n >= 10 ? 10 : n;: clamp at ten (kept from round 1)',
+          '  3 mutants: 1 survived, 2 killed (2 kept from round 1)',
+          '```',
+        ].join('\n'),
+      ),
+      body,
+    );
+  });
+
+  it('counts the kept verdicts by the round that decided each (ADR 0441)', () => {
+    const reports = [
+      {
+        stepId: 'mutants',
+        summary: 'Two mutants',
+        assumptions: [],
+        mutants: [
+          { ...killed, keptFrom: 1 },
+          { ...killed, line: 5, keptFrom: 2 },
+        ],
+      },
+    ];
+    const closes = { repo: 'acme/brewery', issue: 12 };
+    const { body } = pullRequestText({ title: 'Clamp at ten', closes, reports });
+    assert.ok(
+      body.includes('  2 mutants: 2 killed (1 kept from round 1, 1 kept from round 2)\n```'),
+      body,
+    );
+  });
+
+  it('shows a verdict the step decided itself as before, with no mention of a round (regression test)', () => {
+    const reports = [
+      { stepId: 'mutants', summary: 'Two mutants', assumptions: [], mutants: [survived, killed] },
+    ];
+    const closes = { repo: 'acme/brewery', issue: 12 };
+    const { body } = pullRequestText({ title: 'Clamp at ten', closes, reports });
+    assert.ok(body.includes('  2 mutants: 1 survived, 1 killed\n```'), body);
+    assert.doesNotMatch(body, /kept from/);
+  });
 });
 
 describe('stepReports and the body: the pre-existing findings to file (#501, ADR 0191)', () => {

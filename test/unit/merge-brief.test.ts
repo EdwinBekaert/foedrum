@@ -1392,6 +1392,32 @@ describe('the merge brief (ADR 0225)', () => {
       assert.doesNotMatch(body, /clamp at zero/);
     });
 
+    it("the merge brief's risk left shows a kept survivor as kept, with the round that decided it (ADR 0441)", async () => {
+      order('mutated');
+      run('implement');
+      run('mutants', done, {
+        commit: head,
+        mutants: [
+          {
+            file: 'src/clamp.ts',
+            line: 3,
+            description: 'clamp at ten',
+            original: 'return n > 10 ? 10 : n;',
+            replacement: 'return n >= 10 ? 10 : n;',
+            verdict: { kind: 'survived' },
+            keptFrom: 1,
+          },
+        ],
+      });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(
+        body,
+        /\*\*Risk left\*\*\n- `mutants`: survived: src\/clamp\.ts:3: - return n &gt; 10 \? 10 : n; \/ \+ return n &gt;= 10 \? 10 : n;: clamp at ten \(kept from round 1\)$/m,
+      );
+    });
+
     it("the merge brief's risk left says which named tests the test run reports under no name (ADR 0342)", async () => {
       order('bare');
       run('implement', done, { unreported: { tests: ['adds', 'subtracts'], more: 3 } });
