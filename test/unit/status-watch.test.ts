@@ -218,7 +218,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
       ...columns(
         [
           rowOf('queued', ROUTED, '11-1', '#11'),
-          rowOf('running', 'implement #1 scheduled', '12-1', '#12'),
+          rowOf('ready', 'no step has started yet', '12-1', '#12'),
           rowOf(
             'queued',
             `waiting for the merge of https://github.com/acme/app/pull/8; reminder 2026-10-27 09:00 UTC`,
@@ -591,6 +591,8 @@ describe('foedrum status --watch: the command layer', () => {
     watch: async () => assert.fail('no watch here'),
     resume: async () => assert.fail('no session to resume'),
     applyEffects: async () => [],
+    driverRuns: () => true,
+    setupProblems: async () => [],
     init: async () => assert.fail('no init here'),
     version: () => assert.fail('no version here'),
     env: {},

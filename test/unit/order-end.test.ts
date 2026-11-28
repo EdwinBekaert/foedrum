@@ -195,9 +195,15 @@ describe('the end of a split order (ADR 0293)', () => {
 
   it('rolls up a sub-order with no pull request by its lane', async () => {
     const lines = await statusLines(fold([...split(), ...libReleased]));
-    assert.ok(lines.includes('- #3 in acme/web: running, no pull request yet'), lines.join('\n'));
+    assert.ok(lines.includes('- #3 in acme/web: ready, no pull request yet'), lines.join('\n'));
     assert.ok(!lines.some((line) => line.startsWith('🍻 **Done**')), lines.join('\n'));
     assert.ok(!lines.some((line) => line.startsWith('Keeps the order open')), lines.join('\n'));
+  });
+
+  it('rolls up a sub-order whose step has started as running (ADR 0385): regression test', async () => {
+    const started: Event = { type: 'step.started', batchId: '3-1', stepId: 'build', attempt: 1 };
+    const lines = await statusLines(fold([...split(), ...libReleased, started]));
+    assert.ok(lines.includes('- #3 in acme/web: running, no pull request yet'), lines.join('\n'));
   });
 
   it("closes the order's issue with a comment once its last sub-order's pull request merges", async () => {

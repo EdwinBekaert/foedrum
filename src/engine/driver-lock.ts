@@ -120,6 +120,14 @@ const holderOf = (path: string): DriverHolder | undefined => {
 };
 
 /**
+ * Whether a driver of any owner holds its lock in the work root now: the Cellar, or an interactive
+ * session. It takes no lock for longer than its own look, and waits for none.
+ */
+export const driverRuns = (_workRoot: string): boolean => {
+  throw new Error('not implemented');
+};
+
+/**
  * Takes the lock of driver `owner` of `brewery` on the work root, creating the work root when
  * missing. Throws `OtherBreweryError` when the work root is another Brewery's, and
  * `DriverRunningError` when a live process holds the driver's lock. A lock whose process died is

@@ -122,6 +122,8 @@ export const doctorHere = async (
     watch: notForDoctor('watch'),
     resume: notForDoctor('resume'),
     applyEffects: notForDoctor('effects'),
+    driverRuns: notForDoctor('driver lock'),
+    setupProblems: notForDoctor('setup'),
     init: notForDoctor('init'),
     version: notForDoctor('version'),
     env: {},

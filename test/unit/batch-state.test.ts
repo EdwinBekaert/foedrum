@@ -1,10 +1,17 @@
-// What a person reads a batch as (ADR 0385): running, waiting for you, queued or done, the same in
-// `foedrum status` and the status comment.
+// What a person reads a batch as (ADR 0385): ready, running, waiting for you, queued or done, the
+// same in `foedrum status` and the status comment.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { statusRow } from '../../src/cli/status.ts';
-import { type Batch, emptyState, type Lane, type State } from '../../src/engine/fold.ts';
+import { describeLane, statusRow } from '../../src/cli/status.ts';
+import {
+  type Attempt,
+  type Batch,
+  emptyState,
+  type Lane,
+  type State,
+  type Step,
+} from '../../src/engine/fold.ts';
 import type { SubOrderRow } from '../../src/engine/order-end.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 
@@ -48,6 +55,21 @@ const stateBlockOf = (
       rows,
     ).split('\n\n')[1] ?? ''
   ).split('\n');
+const scheduled = (attempt: number): Attempt => ({ phase: 'scheduled', attempt, deadlineAt: at });
+const started = (attempt: number): Attempt => ({ phase: 'started', attempt, deadlineAt: at });
+const failedAttempt = (attempt: number): Attempt => ({
+  phase: 'finished',
+  attempt,
+  deadlineAt: at,
+  outcome: { kind: 'failed', retryable: true, reason: 'tests fail' },
+});
+const stepOf = (id: string, ...attempts: Attempt[]): [string, Step] => [
+  id,
+  { id, inputs: [], attempts: new Map(attempts.map((each) => [each.attempt, each])) },
+];
+/** A Brewing batch with `steps`, each by its attempts. */
+const brewingWith = (...steps: [string, Step][]): Batch =>
+  batch({ kind: 'brewing' }, { steps: new Map(steps) });
 const planReview: Lane = {
   kind: 'stuck',
   reason: { kind: 'plan_review', stepId: 'plan', attempt: 1 },
@@ -125,24 +147,83 @@ describe('the state a person reads a batch as (ADR 0385)', () => {
   });
 
   it('the status comment and foedrum status show the same state for a batch', () => {
-    const lanes: Batch[] = [
-      batch({ kind: 'ordered', routeBy: at }),
-      batch({ kind: 'brewing' }),
-      batch({ kind: 'conditioning', on: { kind: 'sibling', batchId: '2-1' }, remindAt: at }),
-      batch(planReview),
-      batch({ kind: 'on_tap', pullRequests: [lib] }),
-      batch({ kind: 'on_tap', pullRequests: [lib] }, { pullRequestEnds: { [lib]: 'closed' } }),
-      batch({ kind: 'cancelled', by: 'ann', via: 'terminal' }),
+    const lanes: [Batch, string][] = [
+      [batch({ kind: 'ordered', routeBy: at }), 'queued'],
+      [batch({ kind: 'brewing' }), 'running'],
+      [brewingWith(stepOf('plan', started(1))), 'running'],
+      [brewingWith(stepOf('plan', scheduled(1))), 'ready'],
+      [
+        batch({ kind: 'conditioning', on: { kind: 'sibling', batchId: '2-1' }, remindAt: at }),
+        'queued',
+      ],
+      [batch(planReview), 'waiting for you'],
+      [batch({ kind: 'on_tap', pullRequests: [lib] }), 'waiting for you'],
+      [
+        batch({ kind: 'on_tap', pullRequests: [lib] }, { pullRequestEnds: { [lib]: 'closed' } }),
+        'done',
+      ],
+      [batch({ kind: 'cancelled', by: 'ann', via: 'terminal' }), 'done'],
     ];
-    const words = ['running', 'waiting for you', 'queued', 'done'];
-    for (const one of lanes) {
+    for (const [one, words] of lanes) {
       const [shown] = statusOf(one);
       const head = stateBlockOf(one)[0]
         ?.match(/\*\*(.+?)\*\*/)?.[1]
         ?.toLowerCase();
-      assert.ok(words.includes(shown ?? ''), `${one.lane.kind}: ${shown}`);
+      assert.equal(shown, words, one.lane.kind);
       assert.equal(head, shown, one.lane.kind);
     }
+  });
+
+  it('a Brewing batch none of whose attempts has started reads ready in foedrum status', () => {
+    const fresh = brewingWith(stepOf('implement', scheduled(1)));
+    assert.deepEqual(statusOf(fresh), ['ready', 'no step has started yet']);
+  });
+
+  it('the status comment says Ready: no step has started yet for it, and not Running', () => {
+    const fresh = brewingWith(stepOf('implement', scheduled(1)));
+    const block = stateBlockOf(fresh);
+    assert.match(block[0] ?? '', /^\S+ \*\*Ready\*\*: no step has started yet$/);
+    assert.doesNotMatch(block.join('\n'), /Running/);
+  });
+
+  it('a step retried with no driver running reads ready though its earlier attempt started', () => {
+    const retried = brewingWith(stepOf('implement', failedAttempt(1), scheduled(2)));
+    assert.equal(statusOf(retried)[0], 'ready');
+    assert.match(stateBlockOf(retried)[0] ?? '', /^\S+ \*\*Ready\*\*: no step has started yet$/);
+  });
+
+  it('a batch with several steps scheduled and none started reads ready', () => {
+    const two = brewingWith(stepOf('implement', scheduled(1)), stepOf('review', scheduled(1)));
+    assert.equal(statusOf(two)[0], 'ready');
+  });
+
+  it('a Brewing batch with an attempt started reads running, as before: regression test', () => {
+    const brewing = brewingWith(stepOf('implement', started(1)));
+    assert.deepEqual(statusOf(brewing), ['running', 'implement #1 started']);
+    assert.equal(stateBlockOf(brewing)[0], '🍺 **Running**');
+  });
+
+  it('a retried step whose new attempt started reads running: regression test', () => {
+    const retried = brewingWith(stepOf('implement', failedAttempt(1), started(2)));
+    assert.deepEqual(statusOf(retried), ['running', 'implement #2 started']);
+  });
+
+  it('a Brewing batch with one attempt started and another only scheduled reads running: regression test', () => {
+    const parallel = brewingWith(stepOf('implement', started(1)), stepOf('review', scheduled(1)));
+    assert.deepEqual(statusOf(parallel), ['running', 'implement #1 started, review #1 scheduled']);
+  });
+
+  it('a Brewing batch between steps, with no attempt under way, reads running, as before: regression test', () => {
+    const between = brewingWith(stepOf('implement', failedAttempt(1)));
+    assert.deepEqual(statusOf(between), ['running', 'between steps']);
+  });
+
+  it('a Ready batch is still in the brewing lane in foedrum status: regression test', () => {
+    const fresh = brewingWith(stepOf('implement', scheduled(1)));
+    assert.deepEqual(describeLane(fresh, '#1'), {
+      lane: 'brewing',
+      detail: 'implement #1 scheduled',
+    });
   });
 
   it("a running split order names its sub-orders' rows before the plan's sub-issues: regression test", () => {

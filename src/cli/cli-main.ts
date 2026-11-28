@@ -156,6 +156,12 @@ export const cliFromCheckout = async (
       // Loaded only for recipe, once its choice is recorded: serve's setup and shell (ADR 0355).
       applyEffects: async (batchId) =>
         (await import('./apply-effects-main.ts')).applyEffectsFromCheckout(cwd, batchId, options),
+      driverRuns: () => {
+        throw new Error('not implemented');
+      },
+      setupProblems: async () => {
+        throw new Error('not implemented');
+      },
       // Loaded only for init: the terminal's questions and the Brewery's files.
       init: async (input) => (await import('./init-main.ts')).initFromCheckout(cwd, options, input),
       env: process.env,

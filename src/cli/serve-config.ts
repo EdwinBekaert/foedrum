@@ -357,6 +357,15 @@ export const breweryFileProblems = (
   return models;
 };
 
+/**
+ * The problems of the Brewery's own files that `serveSetup` finds, one line each and all at once,
+ * without what doctor finds of this machine, gh's login among it: `recipe` and `order` refuse by
+ * these before they record anything, so an order can still be placed offline.
+ */
+export const setupFileProblems = (_inputs: ServeInputs): string[] => {
+  throw new Error('not implemented');
+};
+
 /** Everything serve sets up, or one line per problem, all of them at once. */
 export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   const { root, home, platform, env, files, diagnosis } = inputs;

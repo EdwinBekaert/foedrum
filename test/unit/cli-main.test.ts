@@ -417,7 +417,8 @@ describe('foedrum order through cliFromCheckout (ADR 0105)', () => {
   });
   afterEach(() => removeTree(brewery.path));
 
-  const intake = { alias: 'web', intake: { labels: ['foedrum'] } };
+  // Managed, so the Brewery's files name no clone that a check of them would miss (#1174).
+  const intake = { alias: 'web', intake: { labels: ['foedrum'] }, source: 'managed' };
   const order = (exec: ExecProcess) =>
     cliFromCheckout(['order', 'web#7'], brewery.path, { exec, resolve: madeUpPath });
 
@@ -503,5 +504,60 @@ describe('foedrum order through cliFromCheckout (ADR 0105)', () => {
     assert.match(invalid.stderr, /^foedrum order: foedrum\.jsonc: .*brewery.*\n$/);
     assert.equal(invalid.stderr.split('\n').length, 2, invalid.stderr);
     assert.deepStrictEqual(gh.calls, []);
+  });
+});
+
+describe("foedrum order and recipe check the Brewery's own files first (#1174)", () => {
+  let brewery: TempDir;
+  let store: string;
+  beforeEach(() => {
+    brewery = makeTempDir('cli-setup');
+    store = join(brewery.path, '.foedrum', 'index.db');
+    writeFileSync(
+      join(brewery.path, 'foedrum.jsonc'),
+      config({}, { alias: 'web', intake: { labels: ['foedrum'] }, source: 'managed' }),
+    );
+    mkdirSync(join(brewery.path, '.foedrum'));
+    openSqliteEventStore(store).close();
+  });
+  afterEach(() => removeTree(brewery.path));
+
+  // The machine has no gh login for github.com, which the Brewery's host is: serve would refuse it.
+  const foedrum = (...args: string[]) => foedrumIn(brewery.path, args);
+  const recorded = (): number => {
+    const reader = openSqliteEventStore(store, { readOnly: true });
+    const last = reader.lastEventId();
+    reader.close();
+    return last;
+  };
+
+  it('order refuses a models.jsonc that does not read, with its line, and records nothing', async () => {
+    writeFileSync(join(brewery.path, 'models.jsonc'), '{');
+    const refused = await foedrum('order', '12');
+    assert.equal(refused.exitCode, 1);
+    assert.equal(refused.stdout, '');
+    assert.match(refused.stderr, /^foedrum order: models\.jsonc: [^\n]+\n$/);
+    assert.equal(recorded(), 0);
+  });
+
+  it('recipe refuses a models.jsonc that does not read, with its line, and records nothing', async () => {
+    writeFileSync(join(brewery.path, 'models.jsonc'), '{');
+    const refused = await foedrum('recipe', '12', 'nip', 'the plan has one sub-order');
+    assert.equal(refused.exitCode, 1);
+    assert.equal(refused.stdout, '');
+    assert.match(refused.stderr, /^foedrum recipe: models\.jsonc: [^\n]+\n$/);
+    assert.equal(recorded(), 0);
+  });
+
+  it('order places an order on a machine with no gh login and no other tool, when the files pass: regression test', async () => {
+    const placed = await foedrum('order', '12');
+    assert.deepEqual(
+      { exitCode: placed.exitCode, stderr: placed.stderr },
+      { exitCode: 0, stderr: '' },
+    );
+    const reader = openSqliteEventStore(store, { readOnly: true });
+    const event = reader.eventsAfter(0).at(-1)?.event;
+    reader.close();
+    assert.equal(event?.type === 'batch.ordered' && event.batchId, '12-1');
   });
 });

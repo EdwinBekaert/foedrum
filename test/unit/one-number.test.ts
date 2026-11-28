@@ -133,6 +133,8 @@ describe('one number per piece of work (ADR 0329)', () => {
     watch: async () => assert.fail('no watch here'),
     resume: async () => assert.fail('no session to resume'),
     applyEffects: async () => [],
+    driverRuns: () => true,
+    setupProblems: async () => [],
     init: async () => assert.fail('no init here'),
     version: () => assert.fail('no version here'),
     env: {},
