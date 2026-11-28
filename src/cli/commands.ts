@@ -235,8 +235,9 @@ const issuedBy =
 
 // Issues the human command `build` makes from the folded state (or the reason it makes none)
 // through the command log, so it is decided against the latest events (ADR 0025), and says where
-// the batch is now. `state` folds the latest events each time, for a build that waits on the code
-// host. Never creates a store.
+// the batch is now, and with `saysIdle` that nothing runs it when no driver holds the Brewery
+// (#1174). `state` folds the latest events each time, for a build that waits on the code host.
+// Never creates a store.
 const changeBrewery = async (
   command: string,
   context: CliContext,
@@ -244,6 +245,7 @@ const changeBrewery = async (
     state: () => State,
     issued: Issued,
   ) => HumanCommand | { refused: string } | Promise<HumanCommand | { refused: string }>,
+  saysIdle = false,
 ): Promise<CliResult> =>
   writeBrewery(command, context, async (log) => {
     const human = await build(() => log.state(), issuedBy(context));
@@ -261,8 +263,21 @@ const changeBrewery = async (
       );
     }
     if (decision.kind === 'refused') return failed(command, decision.reason);
-    return done(`${laneLine(log.state(), human.batchId)}\n`);
+    const idle =
+      saysIdle && !context.driverRuns() ? nothingRuns(calledOf(log.state(), human.batchId)) : '';
+    return done(`${laneLine(log.state(), human.batchId)}\n${idle}`);
   });
+
+/** What `foedrum brew` takes for the batch `batchId`: its issue, as `calledAs` names it. */
+const calledOf = (state: State, batchId: string): string =>
+  calledAs(state, foldedBatch(state, batchId));
+
+/**
+ * The last line of a command that left the batch `called` to a driver that does not run: nothing
+ * runs it until serve or brew does (#1174).
+ */
+const nothingRuns = (called: string): string =>
+  `nothing runs it until foedrum serve or foedrum brew ${called}\n`;
 
 /** Where the batch `batchId` is now, as a command that changed it says. */
 const laneLine = (state: State, batchId: string): string => {
@@ -407,11 +422,31 @@ const changeBatch = (
     issued: Issued,
     state: () => State,
   ) => HumanCommand | { refused: string },
+  saysIdle = false,
 ): Promise<CliResult> =>
-  changeBrewery(command, context, (state, issued) => {
-    const batchId = batchNamed(state(), target, command, context);
-    return typeof batchId === 'string' ? build(batchId, issued, state) : batchId;
-  });
+  changeBrewery(
+    command,
+    context,
+    (state, issued) => {
+      const batchId = batchNamed(state(), target, command, context);
+      return typeof batchId === 'string' ? build(batchId, issued, state) : batchId;
+    },
+    saysIdle,
+  );
+
+/** The refusal of `command` with each problem of the Brewery's own files, none when they pass. */
+const setupRefusal = async (
+  command: string,
+  context: CliContext,
+): Promise<CliResult | undefined> => {
+  const problems = await context.setupProblems();
+  if (problems.length === 0) return undefined;
+  return {
+    exitCode: 1,
+    stdout: '',
+    stderr: problems.map((p) => `foedrum ${command}: ${p}\n`).join(''),
+  };
+};
 
 /**
  * The ordering of `target` that needs no store: a target issue's, read from foedrum.jsonc before
@@ -881,10 +916,13 @@ export const commands: readonly RegisteredCommand[] = [
     terminalOnly: STUCK_DECISION,
     schema: RetryCommand,
     handler: async ({ issue }, context) =>
-      changeBatch('retry', issue, context, (batch, issued) => ({
-        kind: 'retry',
-        ...issued(batch),
-      })),
+      changeBatch(
+        'retry',
+        issue,
+        context,
+        (batch, issued) => ({ kind: 'retry', ...issued(batch) }),
+        true,
+      ),
   }),
   define({
     name: 'skip',
@@ -894,7 +932,13 @@ export const commands: readonly RegisteredCommand[] = [
     terminalOnly: STUCK_DECISION,
     schema: SkipCommand,
     handler: async ({ issue }, context) =>
-      changeBatch('skip', issue, context, (batch, issued) => ({ kind: 'skip', ...issued(batch) })),
+      changeBatch(
+        'skip',
+        issue,
+        context,
+        (batch, issued) => ({ kind: 'skip', ...issued(batch) }),
+        true,
+      ),
   }),
   define({
     name: 'answer',
@@ -904,35 +948,41 @@ export const commands: readonly RegisteredCommand[] = [
     rest: 'answers',
     schema: AnswerCommand,
     handler: async ({ issue, answers }, context) =>
-      changeBatch('answer', issue, context, (batch, issued, state) => {
-        const asked = questionsOf(state(), batch);
-        // The words after allow are its reason, which the engine checks (ADR 0420).
-        const [first, ...reason] = answers;
-        if (asked[0] === PUSH_REFUSED_QUESTION && first === 'allow') {
+      changeBatch(
+        'answer',
+        issue,
+        context,
+        (batch, issued, state) => {
+          const asked = questionsOf(state(), batch);
+          // The words after allow are its reason, which the engine checks (ADR 0420).
+          const [first, ...reason] = answers;
+          if (asked[0] === PUSH_REFUSED_QUESTION && first === 'allow') {
+            return {
+              kind: 'answer',
+              ...issued(batch),
+              answers: [{ q: PUSH_REFUSED_QUESTION, answer: first }],
+              why: reason.join(' '),
+            };
+          }
+          // Only the reason of an allow may hold a blank word, which the schema let through.
+          if (answers.some((answer) => !NonEmpty.safeParse(answer).success)) {
+            return { refused: 'an answer must not be empty' };
+          }
+          // A batch that asks nothing is decide's to refuse, with its reason.
+          if (asked.length > 0 && answers.length !== asked.length) {
+            const questions = asked.length === 1 ? '1 question' : `${asked.length} questions`;
+            return {
+              refused: `${saidAs(state(), foldedBatch(state(), batch))} asked ${questions}; give one answer to each, in order`,
+            };
+          }
           return {
             kind: 'answer',
             ...issued(batch),
-            answers: [{ q: PUSH_REFUSED_QUESTION, answer: first }],
-            why: reason.join(' '),
+            answers: asked.map((q, i) => ({ q, answer: answers[i] ?? '' })),
           };
-        }
-        // Only the reason of an allow may hold a blank word, which the schema let through.
-        if (answers.some((answer) => !NonEmpty.safeParse(answer).success)) {
-          return { refused: 'an answer must not be empty' };
-        }
-        // A batch that asks nothing is decide's to refuse, with its reason.
-        if (asked.length > 0 && answers.length !== asked.length) {
-          const questions = asked.length === 1 ? '1 question' : `${asked.length} questions`;
-          return {
-            refused: `${saidAs(state(), foldedBatch(state(), batch))} asked ${questions}; give one answer to each, in order`,
-          };
-        }
-        return {
-          kind: 'answer',
-          ...issued(batch),
-          answers: asked.map((q, i) => ({ q, answer: answers[i] ?? '' })),
-        };
-      }),
+        },
+        true,
+      ),
   }),
   define({
     name: 'approve',
@@ -968,7 +1018,7 @@ export const commands: readonly RegisteredCommand[] = [
     handler: async ({ target, recipe, reason }, context) => {
       // The batch a person chose the recipe of: its effects are applied once the store is closed,
       // so its recipe label and its status comment show before the command returns (ADR 0355).
-      let chosen: string | undefined;
+      let chosen: { batchId: string; called: string } | undefined;
       const choose = async (): Promise<CliResult> => {
         if (typeof target === 'string') {
           return changeBrewery('recipe', context, (state) =>
@@ -977,6 +1027,9 @@ export const commands: readonly RegisteredCommand[] = [
         }
         const aliased = aliasedTarget(target, context);
         if (aliased !== undefined && 'refused' in aliased) return failed('recipe', aliased.refused);
+        // Before anything is ordered, claimed or recorded (#1174).
+        const unready = await setupRefusal('recipe', context);
+        if (unready !== undefined) return unready;
         return writeBrewery('recipe', context, async (log) => {
           const { now } = context;
           const issued = issuedBy(context);
@@ -1024,15 +1077,17 @@ export const commands: readonly RegisteredCommand[] = [
             return lines.length === 0 ? refused : { ...refused, stdout: `${lines.join('\n')}\n` };
           }
           lines.push(laneLine(log.state(), batchId));
-          chosen = batchId;
+          chosen = { batchId, called: calledOf(log.state(), batchId) };
           return done(`${lines.join('\n')}\n`);
         });
       };
       const result = await choose();
       if (chosen === undefined) return result;
-      const said = await context.applyEffects(chosen);
+      const said = await context.applyEffects(chosen.batchId);
       const more = said.map((line) => `${line}\n`).join('');
-      return { ...result, stdout: `${result.stdout}${more}` };
+      // Its effects are applied first, so the line that nothing runs the batch comes last (#1174).
+      const idle = context.driverRuns() ? '' : nothingRuns(chosen.called);
+      return { ...result, stdout: `${result.stdout}${more}${idle}` };
     },
   }),
   define({
@@ -1184,6 +1239,9 @@ export const commands: readonly RegisteredCommand[] = [
     handler: async ({ issue: target }, context) => {
       const aliased = aliasedTarget(target, context);
       if (aliased !== undefined && 'refused' in aliased) return failed('order', aliased.refused);
+      // Before anything is claimed or recorded (#1174).
+      const unready = await setupRefusal('order', context);
+      if (unready !== undefined) return unready;
       return changeBrewery('order', context, (state, issued) => {
         // A Brewery issue's own batches need neither foedrum.jsonc nor GitHub.
         const ordering = orderingOf(state(), target, aliased, 'order', context);

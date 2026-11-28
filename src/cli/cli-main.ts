@@ -5,6 +5,7 @@ import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
+import { driverRuns } from '../engine/driver-lock.ts';
 import { emptyState, fold } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
@@ -31,6 +32,7 @@ import {
   readBreweryConfig,
   stateWorktreeOf,
   storePath,
+  workRootOfFiles,
 } from './serve-config.ts';
 
 /**
@@ -156,12 +158,16 @@ export const cliFromCheckout = async (
       // Loaded only for recipe, once its choice is recorded: serve's setup and shell (ADR 0355).
       applyEffects: async (batchId) =>
         (await import('./apply-effects-main.ts')).applyEffectsFromCheckout(cwd, batchId, options),
+      // The Brewery's work root, where serve and brew hold their locks (ADR 0037).
       driverRuns: () => {
-        throw new Error('not implemented');
+        const workRoot = workRootOfFiles(
+          { config: readText('foedrum.jsonc'), local: readText('.foedrum', 'local.jsonc') },
+          homedir(),
+        );
+        return workRoot !== undefined && driverRuns(workRoot);
       },
-      setupProblems: async () => {
-        throw new Error('not implemented');
-      },
+      // Loaded only for recipe and order: serve's reading of the Brewery's files, not its tools.
+      setupProblems: async () => (await import('./serve-main.ts')).setupProblemsIn(cwd),
       // Loaded only for init: the terminal's questions and the Brewery's files.
       init: async (input) => (await import('./init-main.ts')).initFromCheckout(cwd, options, input),
       env: process.env,

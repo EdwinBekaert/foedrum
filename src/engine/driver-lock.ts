@@ -7,7 +7,7 @@
 // Foedrum may open drivers/*.lock except lockDriver; another open and close in the same process,
 // even a read, would free the lock while the driver still runs.
 
-import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { errorCode } from '../platform/errors.ts';
 import { takeFileLock } from '../platform/file-lock.ts';
@@ -123,8 +123,22 @@ const holderOf = (path: string): DriverHolder | undefined => {
  * Whether a driver of any owner holds its lock in the work root now: the Cellar, or an interactive
  * session. It takes no lock for longer than its own look, and waits for none.
  */
-export const driverRuns = (_workRoot: string): boolean => {
-  throw new Error('not implemented');
+export const driverRuns = (workRoot: string): boolean => {
+  let names: string[];
+  try {
+    names = readdirSync(join(workRoot, 'drivers'));
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return false;
+    throw error;
+  }
+  // The lock files go through takeFileLock, as the header says: a lock it takes is let go at once.
+  return names
+    .filter((name) => name.endsWith('.lock'))
+    .some((name) => {
+      const taken = takeFileLock(join(workRoot, 'drivers', name), 0);
+      taken?.release();
+      return taken === undefined;
+    });
 };
 
 /**

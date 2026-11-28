@@ -17,7 +17,13 @@ import { type DoctorShell, gatherDoctorFacts } from './doctor-facts.ts';
 import { liveTerminal, type TerminalStream } from './live-terminal.ts';
 import type { CliResult } from './run.ts';
 import { runServe } from './serve.ts';
-import { type ServeSetup, type ServeSetupResult, serveSetup } from './serve-config.ts';
+import {
+  type ServeInputs,
+  type ServeSetup,
+  type ServeSetupResult,
+  serveSetup,
+  setupFileProblems,
+} from './serve-config.ts';
 import {
   listenWhileServing,
   type ServeShellOptions,
@@ -31,6 +37,24 @@ const readIfThere = (path: string): string | undefined =>
 /** How serve and brew find their starting facts: default the real runner and PATH. */
 export type StartOptions = Partial<Pick<DoctorShell, 'exec' | 'resolve'>>;
 
+/** The text of the Brewery's files in the checkout `cwd`, as serve's setup reads them. */
+const setupFilesIn = (cwd: string): ServeInputs['files'] => ({
+  config: readIfThere(join(cwd, 'foedrum.jsonc')),
+  local: readIfThere(join(cwd, '.foedrum', 'local.jsonc')),
+  models: readIfThere(join(cwd, 'models.jsonc')),
+  brewery: readBreweryFiles(cwd),
+  houseYeast: readHouseYeast(cwd),
+  testMaps: readTestMaps(cwd),
+});
+
+/**
+ * The problems of the Brewery's own files in the checkout `cwd`, as serve's setup finds them, and
+ * none of this machine's: `foedrum recipe` and `foedrum order` refuse by them before they record
+ * anything, with no gh login needed (#1174).
+ */
+export const setupProblemsIn = (cwd: string): string[] =>
+  setupFileProblems({ root: cwd, files: setupFilesIn(cwd) });
+
 /**
  * Serve's setup of the Brewery checkout `cwd` (ADR 0063, ADR 0123), or its problems. Its starting
  * facts, gh's login among them, come through `exec` and `resolve`, default the real runner and
@@ -41,7 +65,7 @@ export const serveSetupIn = async (
   options?: StartOptions,
 ): Promise<ServeSetupResult> => {
   const { exec = execProcess, resolve = resolveExecutable } = options ?? {};
-  const config = readIfThere(join(cwd, 'foedrum.jsonc'));
+  const files = setupFilesIn(cwd);
   // Doctor's tools, isolation and gh's login only: serve reads and checks the Brewery's files
   // itself, and refuses on a required problem, such as no gh login for its host (ADR 0073).
   const facts = await gatherDoctorFacts({
@@ -52,21 +76,14 @@ export const serveSetupIn = async (
     node: process.versions.node,
     execPath: process.execPath,
     cwd,
-    githubHost: githubHostOfConfig(config),
+    githubHost: githubHostOfConfig(files.config),
   });
   return serveSetup({
     root: cwd,
     home: homedir(),
     platform: process.platform,
     env: process.env,
-    files: {
-      config,
-      local: readIfThere(join(cwd, '.foedrum', 'local.jsonc')),
-      models: readIfThere(join(cwd, 'models.jsonc')),
-      brewery: readBreweryFiles(cwd),
-      houseYeast: readHouseYeast(cwd),
-      testMaps: readTestMaps(cwd),
-    },
+    files,
     diagnosis: diagnose(facts),
   });
 };

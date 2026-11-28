@@ -56,7 +56,7 @@ Foedrum borrows its vocabulary from Belgian brewing. A *foeder* is the large oak
 
 **Ordered → Brewing → Conditioning ⏳ → Stuck 🔔 → On tap**
 
-The lanes are the engine's. A person reads a batch as one of four states, on every surface that shows one: **Running**, **Waiting for you** (and what for), **Queued** or **Done** (and how) ([what a person reads a batch as](design/humans/states.md), [ADR 0385](adr/0385-a-person-reads-a-batch-as-one-of-four-states.md)).
+The lanes are the engine's. A person reads a batch as one of five states, on every surface that shows one: **Ready** (Brewing, no step started), **Running**, **Waiting for you** (and what for), **Queued** or **Done** (and how) ([what a person reads a batch as](design/humans/states.md), [ADR 0385](adr/0385-a-person-reads-a-batch-as-one-of-four-states.md), [ADR 0429](adr/0429-a-brewing-batch-no-step-of-which-has-started-reads-as-ready-and-recipe-and-order-check-the-brewery-s-files-first.md)).
 
 ## Default brewers
 
