@@ -1388,7 +1388,7 @@
         },
         "mutants": {
           "minItems": 1,
-          "maxItems": 5,
+          "maxItems": 100,
           "type": "array",
           "items": {
             "type": "object",
@@ -1502,6 +1502,11 @@
                     "additionalProperties": false
                   }
                 ]
+              },
+              "keptFrom": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": [
