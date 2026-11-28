@@ -94,6 +94,7 @@ const valid: Record<Event['type'], Event> = {
     reason: { kind: 'needs_input', stepId: 'brew', questions: [question] },
     options: ['answer', 'skip', 'cancel'],
     remindAt: '2026-10-17T10:00:00Z',
+    at: '2026-10-16T10:00:00.000Z',
   },
   'batch.resumed': {
     type: 'batch.resumed',
@@ -166,7 +167,13 @@ const valid: Record<Event['type'], Event> = {
     via: 'plugin',
     at: '2026-10-15T12:00:00.000Z',
   },
-  'batch.cancelled': { type: 'batch.cancelled', batchId: 'b1', by: 'octocat', via: 'comment' },
+  'batch.cancelled': {
+    type: 'batch.cancelled',
+    batchId: 'b1',
+    by: 'octocat',
+    via: 'comment',
+    at: '2026-10-16T10:00:00.000Z',
+  },
   'order.approved': {
     type: 'order.approved',
     batchId: 'b1',
@@ -906,6 +913,14 @@ describe("step.finished's claude (ADR 0116)", () => {
 // The engine's own work in a step has a time beside the model session's (ADR 0436, ADR 0172): the
 // step's events say when they happened, each reading and each mutant run how long it took.
 describe("step.started's and step.finished's time (ADR 0436)", () => {
+  // Review of #1257: a batch Stuck or cancelled while an attempt ran ends its wall time there.
+  for (const type of ['batch.stuck', 'batch.cancelled'] as const) {
+    it(`${type} says when it happened, and no event reads without it`, () => {
+      accepts(Event, { ...valid[type], at: '2026-11-19T09:05:00.000Z' });
+      rejects(Event, without(valid[type], 'at'));
+      rejects(Event, { ...valid[type], at: 'yesterday' });
+    });
+  }
   for (const type of ['step.started', 'step.finished'] as const) {
     it(`${type} says when it happened, and no event reads without it`, () => {
       accepts(Event, { ...valid[type], at: '2026-11-19T09:05:00.000Z' });

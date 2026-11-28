@@ -391,6 +391,34 @@ describe('fold', () => {
     assert.equal(two?.phase === 'started' && two.startedAt, later);
   });
 
+  // Review of #1257: a batch Stuck or cancelled while an attempt ran stopped then, and its
+  // attempt never finishes; the batch keeps the latest such time (ADR 0436).
+  it('keeps when its batch last went Stuck or was cancelled (ADR 0436)', () => {
+    const base = { batchId: 'b1', stepId: 'plan', attempt: 1 };
+    const stuckAt = '2026-10-15T09:20:00.000Z';
+    const cancelledAt = '2026-10-15T10:00:00.000Z';
+    const reason = { kind: 'deadline_passed', stepId: 'plan', deadlineAt } as const;
+    const stuck: Event = {
+      type: 'batch.stuck',
+      batchId: 'b1',
+      reason,
+      options: ['retry', 'cancel'],
+      remindAt: '2026-10-16T09:20:00.000Z',
+      at: stuckAt,
+    };
+    const running = [ordered, scheduled, { type: 'step.started', ...base, at: startedAt } as const];
+    assert.equal(batch(fold([...running, stuck])).stoppedAt, stuckAt);
+    const cancelled: Event = {
+      type: 'batch.cancelled',
+      batchId: 'b1',
+      by: 'octocat',
+      via: 'terminal',
+      at: cancelledAt,
+    };
+    assert.equal(batch(fold([...running, stuck, cancelled])).stoppedAt, cancelledAt);
+    assert.equal(batch(fold(running)).stoppedAt, undefined);
+  });
+
   it('keeps the gravity readings a check attempt finished with (ADR 0069)', () => {
     const base = { batchId: 'b1', stepId: 'plan', attempt: 1 };
     const outcome = {

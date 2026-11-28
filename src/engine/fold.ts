@@ -340,6 +340,8 @@ export interface Batch {
   decomposed?: true;
   /** When it was ordered (ADR 0179); absent for an order that did not record it. */
   orderedAt?: string;
+  /** When it last went Stuck or was cancelled (ADR 0436): an attempt it stopped never finishes. */
+  stoppedAt?: string;
   /** Who ordered it by hand (ADR 0105), which approves its issue as it was then (ADR 0368). */
   orderedBy?: string;
   /** Up to when a person's "continue" approved its claimed issue (ADR 0368); absent before one. */

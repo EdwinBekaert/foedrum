@@ -951,6 +951,8 @@ export const Event = z.discriminatedUnion('type', [
       .refine((options) => new Set(options).size === options.length, 'Must be unique'),
     // A Stuck batch waits for a human, never silently: the reminder is its deadline (ADR 0025).
     remindAt: Timestamp,
+    // When decide made it Stuck, by its clock: an attempt it stopped ends there (ADR 0436).
+    at: Timestamp.optional(),
   }),
   z.strictObject({
     type: z.literal('batch.resumed'),
@@ -1025,6 +1027,8 @@ export const Event = z.discriminatedUnion('type', [
     batchId: BatchId,
     by: NonEmpty,
     via: Surface,
+    // When decide recorded the cancel, by its clock: an attempt it stopped ends there (ADR 0436).
+    at: Timestamp.optional(),
   }),
   // A person's "continue" approved the batch's claimed issue as it was up to `upTo` (ADR 0368):
   // a change after it asks again. An older Foedrum cannot read this event.

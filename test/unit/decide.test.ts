@@ -193,6 +193,7 @@ const stuckOn = (
   reason,
   options: [...options],
   remindAt: inTwoDays,
+  at: atNow,
 });
 const next = (stepId: string, attempt = 1) => scheduled(stepId, attempt, inAnHour);
 /** An attempt scheduled because the one before it failed: a retry (ADR 0117). */
@@ -441,6 +442,16 @@ describe('decide finish', () => {
   });
 
   // ADR 0436: the event says when the engine decided the attempt ended, by the clock it was given.
+  // Review of #1257: an attempt a Stuck stops never finishes, so the Stuck says when it came.
+  it('records when the batch went Stuck, by the time the engine decided it', () => {
+    const later = new Date('2026-10-15T12:34:56.000Z');
+    const failed = { kind: 'failed', retryable: false, reason: 'boom' } as const;
+    const decision = decide(fold(brewing()), finish(failed), { ...context, now: later });
+    const stuckEvent = decision.kind === 'accepted' ? decision.events.at(-1) : undefined;
+    assert.equal(stuckEvent?.type, 'batch.stuck');
+    assert.equal(stuckEvent?.type === 'batch.stuck' && stuckEvent.at, '2026-10-15T12:34:56.000Z');
+  });
+
   it('records when the attempt ended, by the time the engine decided it', () => {
     const later = new Date('2026-10-15T12:34:56.000Z');
     const decision = decide(fold(brewing()), finish(succeeded), { ...context, now: later });
@@ -1489,14 +1500,22 @@ describe('decide cancel', () => {
 
   for (const lane of ['ordered', 'brewing', 'conditioning', 'stuck'] as const) {
     it(`cancels a batch that is ${lane}`, () => {
-      accepts(lanes[lane], cancel, [{ type: 'batch.cancelled', batchId: 'b1', ...by }]);
+      accepts(lanes[lane], cancel, [{ type: 'batch.cancelled', batchId: 'b1', ...by, at: atNow }]);
     });
   }
 
   it('cancels a Stuck batch that does not list cancel', () => {
     accepts(stuck(needsInput, ['answer']), cancel, [
-      { type: 'batch.cancelled', batchId: 'b1', ...by },
+      { type: 'batch.cancelled', batchId: 'b1', ...by, at: atNow },
     ]);
+  });
+
+  // Review of #1257: an attempt a cancel stops never finishes, so the cancel says when it came.
+  it('records when the batch was cancelled, by the time the engine decided it', () => {
+    const later = new Date('2026-10-15T12:34:56.000Z');
+    const decision = decide(fold(lanes.brewing), cancel, { ...context, now: later });
+    const [event] = decision.kind === 'accepted' ? decision.events : [];
+    assert.equal(event?.type === 'batch.cancelled' && event.at, '2026-10-15T12:34:56.000Z');
   });
 
   for (const [lane, events] of otherLanes('ordered', 'brewing', 'conditioning', 'stuck')) {

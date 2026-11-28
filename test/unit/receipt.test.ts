@@ -316,6 +316,40 @@ describe("a batch's receipts", () => {
     assert.equal(parts[1], '2m 0s wall (brewers 1m 0s, engine 0s)');
   });
 
+  // Review of #1257: a Stuck abandons the attempt that ran, which never finishes; the wall time ends
+  // when the batch went Stuck, not at that attempt's start.
+  it('counts the wall time of a batch Stuck while an attempt ran to when it went Stuck', () => {
+    const stuck = batch({
+      orderedAt: at,
+      lane: {
+        kind: 'stuck',
+        reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: at },
+        options: ['retry', 'cancel'],
+        remindAt: later(86_400_000),
+      },
+      stoppedAt: later(900_000),
+      steps: new Map([
+        step(
+          'plan',
+          finished(1, { finishedAt: later(90_000), receipt: receipt({ durationMs: 60_000 }) }),
+          {
+            phase: 'started',
+            attempt: 2,
+            deadlineAt: at,
+            startedAt: later(120_000),
+            abandoned: true,
+          },
+        ),
+      ]),
+      path: [
+        { stepId: 'plan', attempt: 1 },
+        { stepId: 'plan', attempt: 2 },
+      ],
+    });
+    assert.equal(totalParts(stuck)[1], '15m 0s wall (brewers 1m 0s, engine 0s)');
+    assert.equal(totalParts(stuck, new Date(later(7_200_000)))[1], totalParts(stuck)[1]);
+  });
+
   // Review of #1257: a cancel leaves an attempt that ran started (the fold abandons none), and the
   // batch has ended: its wall time stops at its last attempt's time, however late it is asked.
   it('counts the wall time of a cancelled batch to its last time, though an attempt stayed started', () => {
