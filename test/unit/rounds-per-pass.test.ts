@@ -25,6 +25,20 @@ const building = (name: string, steps: readonly unknown[]) => ({
 const loaded = loadRecipes({
   ...readBreweryFiles(join(import.meta.dirname, '..', '..', 'no-brewery')),
   recipes: [
+    building('tasted', [
+      { id: 'implement', brewer: 'cellarman' },
+      {
+        id: 'taste',
+        brewer: 'taster',
+        lens: 'diff/correctness',
+        onFindings: { goto: 'implement', maxRounds: 1 },
+      },
+      {
+        id: 'open',
+        action: 'openPullRequest',
+        onPullRequestFail: { goto: 'implement', maxRounds: 1 },
+      },
+    ]),
     building('checked', [
       { id: 'implement', brewer: 'cellarman' },
       { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
@@ -152,6 +166,27 @@ describe('a pass begun by an attempt that never started (#1223, ADR 0461)', () =
     const batch = batchOf('brewed', events);
     assert.equal(brewed?.rounds(batch, 'green', 'failed'), 1);
     assert.equal(brewed?.loopBack(batch, 'green', 'failed'), undefined);
+  });
+});
+
+describe("a Taster's onFindings route counts per run, never per pass (#1223, ADR 0461)", () => {
+  const tasted = recipes.find('tasted');
+  const findings: ScheduleRoute = { from: 'taste', why: 'findings' };
+  const fix: ScheduleRoute = { from: 'open', why: 'pull_request', pullRequest, head };
+  // The Taster's round is used before the pull request's fix brings the batch back through it.
+  const events = [
+    ...attempt('implement', 1),
+    ...attempt('taste', 1),
+    ...attempt('implement', 2, findings),
+    ...attempt('taste', 2),
+    ...attempt('implement', 3, fix),
+    ...attempt('taste', 3),
+  ];
+
+  it("keeps the round the Taster's findings took before the pull request's fix", () => {
+    const batch = batchOf('tasted', events);
+    assert.equal(tasted?.rounds(batch, 'taste', 'findings'), 1);
+    assert.equal(tasted?.loopBack(batch, 'taste', 'findings'), undefined);
   });
 });
 

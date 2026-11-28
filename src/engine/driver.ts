@@ -864,10 +864,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /**
    * Merges the base into the worktree of `ref` before it runs, when its step is the recipe's last
-   * check before the pull request (ADR 0164), or a failing check on the pull request's merged tree
-   * sent it back (ADR 0226): through the ledger, under an effect's deadline, so a
-   * kill on either side of it never merges twice. True when the attempt runs; otherwise it is
-   * finished, Stuck on the files a merge conflicts in or failed retryably, and lets its lease go.
+   * check before the pull request (ADR 0164), or a pull request's failing check on its merged tree
+   * or its conflict sent it back (ADR 0226, ADR 0244), or a conflict at a check's base merge did
+   * (ADR 0461): through the ledger, under an effect's deadline, so a kill on either side of it
+   * never merges twice. True when the attempt runs; otherwise it is finished, blocked on the files
+   * a merge conflicts in (the batch goes back along the step's `onFail` route while its pass has a
+   * round left, and is Stuck otherwise) or failed retryably, and lets its lease go.
    */
   const mergeBase = async (
     ref: AttemptRef,
