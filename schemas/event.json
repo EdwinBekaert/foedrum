@@ -463,7 +463,8 @@
         "type",
         "batchId",
         "stepId",
-        "attempt"
+        "attempt",
+        "at"
       ],
       "additionalProperties": false
     },
@@ -747,6 +748,7 @@
                 "required": [
                   "result",
                   "command",
+                  "durationMs",
                   "exitCode",
                   "tail"
                 ],
@@ -810,6 +812,7 @@
                 "required": [
                   "result",
                   "command",
+                  "durationMs",
                   "killed",
                   "tail"
                 ],
@@ -869,6 +872,7 @@
                 "required": [
                   "result",
                   "command",
+                  "durationMs",
                   "signal",
                   "tail"
                 ],
@@ -924,6 +928,7 @@
                 "required": [
                   "result",
                   "command",
+                  "durationMs",
                   "tail"
                 ],
                 "additionalProperties": false
@@ -1510,7 +1515,8 @@
               "file",
               "line",
               "description",
-              "verdict"
+              "verdict",
+              "durationMs"
             ],
             "additionalProperties": false
           }
@@ -1521,6 +1527,7 @@
         "batchId",
         "stepId",
         "attempt",
+        "at",
         "outcome"
       ],
       "additionalProperties": false
@@ -3557,6 +3564,7 @@
               "required": [
                 "result",
                 "command",
+                "durationMs",
                 "exitCode",
                 "tail"
               ],
@@ -3620,6 +3628,7 @@
               "required": [
                 "result",
                 "command",
+                "durationMs",
                 "killed",
                 "tail"
               ],
@@ -3679,6 +3688,7 @@
               "required": [
                 "result",
                 "command",
+                "durationMs",
                 "signal",
                 "tail"
               ],
@@ -3734,6 +3744,7 @@
               "required": [
                 "result",
                 "command",
+                "durationMs",
                 "tail"
               ],
               "additionalProperties": false

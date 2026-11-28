@@ -64,7 +64,7 @@ import {
   testFirstOffText,
 } from './pull-request.ts';
 import { type PairConflict, pairsOf } from './pull-request-pairs.ts';
-import { receiptParts, receiptsOf } from './receipt.ts';
+import { engineParts, receiptLinesOf, receiptParts, totalParts } from './receipt.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 import { resumedAfterOverrun } from './session-resume.ts';
 import { stateText } from './sibling-pull-requests.ts';
@@ -1364,24 +1364,32 @@ const simplificationLines = (batch: Batch, stepIds: readonly string[], told: Tol
 const mostReceipts = 30;
 
 /**
- * One line per attempt with a receipt, in the order they ran (ADR 0172). A tool's name and a
- * refused prefix came from the stream, so they are told as a brewer's text.
+ * One line per attempt with a receipt, in the order they ran (ADR 0172), with a line beside it for
+ * each part of the engine's own work in the attempt, and the batch's total last (ADR 0436). A
+ * tool's name and a refused prefix came from the stream, so they are told as a brewer's text.
  */
 const receiptLines = (batch: Batch, told: Told): string[] => {
-  const all = receiptsOf(batch);
-  const shown = all
-    .slice(0, mostReceipts)
-    .map(({ stepId, attempt, receipt, usage }) =>
-      [
-        `- ${code(`${stepId} #${attempt}`)}`,
-        ...receiptParts(receipt, usage, (text) => told(text, stepId)),
-        ...(resumedAfterOverrun(batch, { batchId: batch.id, stepId, attempt })
-          ? [afterTheBudget]
-          : []),
-      ].join(' · '),
-    );
+  const all = receiptLinesOf(batch);
+  const shown = all.slice(0, mostReceipts).map((line) => {
+    const { stepId, attempt } = line;
+    if (line.kind !== 'session') {
+      return [`- ${code(`${stepId} #${attempt} ${line.kind}`)}`, ...engineParts(line)].join(' · ');
+    }
+    return [
+      `- ${code(`${stepId} #${attempt}`)}`,
+      ...receiptParts(line.receipt, line.usage, (text) => told(text, stepId)),
+      ...(resumedAfterOverrun(batch, { batchId: batch.id, stepId, attempt })
+        ? [afterTheBudget]
+        : []),
+    ].join(' · ');
+  });
   const more = all.length - shown.length;
-  return more > 0 ? [...shown, `- and ${more} more`] : shown;
+  const total = totalParts(batch);
+  return [
+    ...shown,
+    ...(more > 0 ? [`- and ${more} more`] : []),
+    ...(total.length === 0 ? [] : [['- **Total**', ...total].join(' · ')]),
+  ];
 };
 
 /** How many of the sensitive files a batch's change touches the comment names. */

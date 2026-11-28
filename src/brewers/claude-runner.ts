@@ -394,7 +394,13 @@ export function setUpFor(
   if (through === undefined) {
     // As a setup that could not start: the reason is the runner's, not the repository's.
     const tail = 'the brewer runner has no process runner for setups';
-    return Promise.resolve({ result: 'unstarted', setup: true, command: run.command, tail });
+    return Promise.resolve({
+      result: 'unstarted',
+      setup: true,
+      command: run.command,
+      durationMs: 0,
+      tail,
+    });
   }
   return runSetup(through, run, { cwd, env, deadlineAt, now, signal });
 }

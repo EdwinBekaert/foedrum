@@ -771,6 +771,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     batchId,
     stepId,
     attempt,
+    at: draft.context.now.toISOString(),
     outcome,
     ...(usage === undefined ? {} : { usage }),
     ...(readings === undefined ? {} : { readings: [...readings] }),
@@ -1104,6 +1105,7 @@ function lose(draft: Draft, command: Extract<Command, { kind: 'lose' }>): void {
     batchId,
     stepId,
     attempt,
+    at: draft.context.now.toISOString(),
     outcome: { kind: 'failed', retryable: true, reason },
   });
   retryOrStick(draft, batchId, stepId, true, reason, false);

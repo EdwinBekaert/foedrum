@@ -103,7 +103,7 @@ export type Attempt =
       attempt: number;
       deadlineAt: string;
       /** When the engine started it, as its step.started said (ADR 0436). */
-      startedAt?: string;
+      startedAt: string;
       route?: ScheduleRoute;
       /** Scheduled because the attempt before it failed (ADR 0117). */
       retry?: true;
@@ -130,8 +130,8 @@ export type Attempt =
       attempt: number;
       deadlineAt: string;
       /** When the engine started and ended it, as its two events said (ADR 0436). */
-      startedAt?: string;
-      finishedAt?: string;
+      startedAt: string;
+      finishedAt: string;
       route?: ScheduleRoute;
       /** Scheduled because the attempt before it failed (ADR 0117). */
       retry?: true;
@@ -818,6 +818,7 @@ function apply(state: State, event: Event): State {
         return {
           ...current,
           phase: 'started',
+          startedAt: event.at,
           ...(event.session === undefined ? {} : { session: event.session }),
           ...(event.worktree === undefined ? {} : { worktree: event.worktree }),
           ...(event.checkouts === undefined ? {} : { checkouts: event.checkouts }),
@@ -845,6 +846,7 @@ function apply(state: State, event: Event): State {
         return {
           ...unfinished,
           phase: 'finished',
+          finishedAt: event.at,
           outcome: event.outcome,
           ...(event.usage === undefined ? {} : { usage: event.usage }),
           ...(event.readings === undefined ? {} : { readings: event.readings }),

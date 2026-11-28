@@ -71,7 +71,12 @@ const notJudged = (why: string): MutantVerdict => ({
  * A mutant as the event keeps it: its texts on one line, cut, a secret left out, and a survivor's
  * edit with it, which the pull request shows (ADR 0319).
  */
-const recordOf = (mutant: MutantEdit, line: number, verdict: MutantVerdict): MutantRecord => ({
+const recordOf = (
+  mutant: MutantEdit,
+  line: number,
+  verdict: MutantVerdict,
+  durationMs = 0,
+): MutantRecord => ({
   file: keptName(mutant.file, MAX_MUTANT_TEXT),
   line,
   description: keptName(mutant.description, MAX_MUTANT_TEXT),
@@ -82,6 +87,7 @@ const recordOf = (mutant: MutantEdit, line: number, verdict: MutantVerdict): Mut
       }
     : {}),
   verdict,
+  durationMs,
 });
 
 /**
@@ -288,8 +294,10 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         records.push(recordOf(mutant, mutant.line, { kind: 'invalid', reason }));
         continue;
       }
+      // How long its run took, the engine's own work in the step: none for a mutant never run (ADR 0436).
+      let ranFor = 0;
       const record = (judged: MutantVerdict) =>
-        records.push(recordOf(mutant, verdict.line, judged));
+        records.push(recordOf(mutant, verdict.line, judged, ranFor));
       if (baseline === undefined) {
         record(notJudged("the step's deadline came before the baseline could run"));
         continue;
@@ -332,6 +340,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         }
       }
       const run = await runIn(until, { file: mutant.file, rewrite }, scope);
+      ranFor = Math.max(0, clock().getTime() - now);
       if (run.kind === 'unrun') {
         record(notJudged(run.why));
         continue;

@@ -56,7 +56,7 @@ import {
 import type { TestCoverage } from './mutant-reach.ts';
 import { readNodeCoverage } from './node-coverage.ts';
 import type { MappedReport } from './red-proof.ts';
-import { checksEnv, readingOn, runLine, runSetup, setupRunOf } from './setup.ts';
+import { checksEnv, readingOn, runLine, runSetup, setupRunOf, type TimedRun } from './setup.ts';
 import { checkedTip } from './step-commits.ts';
 import {
   clearReportPaths,
@@ -226,7 +226,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   const uncovered = createUncoveredCheck({ ...options, platform, testReportsOf });
 
   /** What one run of `check` read on this platform (ADR 0076). */
-  const readingIn = (check: Extract<PlannedCheck, { kind: 'run' }>, result: ExecResult) =>
+  const readingIn = (check: Extract<PlannedCheck, { kind: 'run' }>, result: TimedRun) =>
     readingOn(check, result, checksRunUnsandboxed(platform));
 
   /** Runs one check in the worktree through the checks' process runner, its sandbox (ADR 0076). */
@@ -237,7 +237,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     signal: AbortSignal,
     belowNormal = false,
     extraEnv: Env = {},
-  ): Promise<ExecResult> =>
+  ): Promise<TimedRun> =>
     runLine(exec, check.command, {
       cwd: worktree.path,
       env: { ...env, ...extraEnv },

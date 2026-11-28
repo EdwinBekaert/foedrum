@@ -61,7 +61,7 @@ export interface CheckRun {
   /** The signal that ended it when the runner did not send it. */
   signal?: string;
   /** How long it ran: the engine's own work in the step (ADR 0436). */
-  durationMs?: number;
+  durationMs: number;
 }
 
 /** The line `command` runs on `platform`: its override there, else `run`. */
@@ -204,6 +204,7 @@ export function readingOf(
     ...(check.setup === undefined ? {} : { setup: check.setup }),
     ...(check.changed === undefined ? {} : { changed: check.changed }),
     command: check.command,
+    durationMs: run.durationMs,
   };
   // Secrets out first, so the bound never keeps half of one.
   const tail = tailOf(withoutSecrets(run.output));
