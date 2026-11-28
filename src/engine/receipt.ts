@@ -40,8 +40,6 @@ const tokensOf = (usage: Usage): number =>
 const deniedCount = (receipt: Receipt): number =>
   receipt.denied.reduce((sum, family) => sum + family.count, 0);
 
-const deniedOf = ({ receipt }: AttemptReceipt): number => deniedCount(receipt);
-
 /**
  * The parts of one receipt's line: duration, turns, tokens and denials, each left out when
  * there is nothing to show. `told` shows a text the stream gave: a tool's name, a refused prefix.
@@ -206,7 +204,7 @@ export function totalParts(batch: Batch, now?: Date, short = false): string[] {
     `fresh input ${amount(of('inputTokens'))}`,
   ].join(', ');
   const used = usages.reduce((total, each) => total + tokensOf(each), 0);
-  const denied = sum(deniedOf);
+  const denied = sum(({ receipt }) => deniedCount(receipt));
   return [
     counted(attempts, 'attempt'),
     ...(wall === undefined ? [] : [`${duration(wall)} wall${short ? '' : ` ${split}`}`]),
