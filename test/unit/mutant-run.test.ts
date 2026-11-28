@@ -501,7 +501,8 @@ describe('mutated, judging mutants', () => {
     };
     // The clock fails as the second mutant is about to run, after the first one's time is read.
     const clock = (): Date => {
-      if (runsSeen >= 2 && (readsAfter += 1) > 1) throw new Error('the clock stopped');
+      if (runsSeen >= 2) readsAfter += 1;
+      if (readsAfter > 1) throw new Error('the clock stopped');
       return new Date(now);
     };
     const { end } = setup({ runner: brett([subtracts, boundary]), runs, clock });

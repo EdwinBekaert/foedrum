@@ -16,7 +16,7 @@ import type { StepChecks } from '../engine/recipe-files.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { CoverageFormat, ReadCoverage } from '../formats/coverage-report.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
-import type { ExecProcess, ExecResult } from '../platform/processes.ts';
+import type { ExecProcess } from '../platform/processes.ts';
 import type { RepositorySetup, TestReportConfig } from '../schemas/brewery-config.ts';
 import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
 import type { CheckRef } from '../schemas/recipe.ts';
