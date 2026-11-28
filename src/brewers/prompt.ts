@@ -75,7 +75,9 @@ export type InputSource =
   /** The earlier rounds' findings of a lens step, with their dispositions (ADR 0191). */
   | { kind: 'findings'; step: string }
   /** The line of a check that failed once the brewer's session ended, and what it printed (ADR 0381). */
-  | { kind: 'send-back' };
+  | { kind: 'send-back' }
+  /** What a person wants from a step they rewound the batch to, as the rewind recorded it (ADR 0470). */
+  | { kind: 'rewind'; step: string };
 
 export interface PromptInput {
   /** The brewer's input name (`inputs[].name`, the `{variable}` in its body), when it has one. */
@@ -168,6 +170,8 @@ function describeSource(source: InputSource): string {
       return `the earlier rounds' findings of step ${source.step}, with what was done with them`;
     case 'send-back':
       return 'the line of the check that failed when your session ended, and the end of what it printed';
+    case 'rewind':
+      throw new Error('not implemented');
     default: {
       const never: never = source;
       throw new Error(`Unknown input source ${JSON.stringify(never)}`);

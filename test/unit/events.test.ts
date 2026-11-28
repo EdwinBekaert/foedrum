@@ -778,6 +778,10 @@ describe('Event', () => {
     assert.equal(Event.safeParse(chosen).success, true);
   });
 
+  it('accepts the note a person gave a rewind (ADR 0470)', () => {
+    accepts(Event, { ...valid['batch.rewound'], note: 'Plan again, and keep the v1 endpoint' });
+  });
+
   it('accepts a repository name starting with a dot', () => {
     accepts(Event, { ...valid['release.observed'], repo: 'acme/.github' });
   });

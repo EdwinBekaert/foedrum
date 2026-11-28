@@ -1319,12 +1319,14 @@ describe('decide rewind: only from Stuck (ADR 0025)', () => {
   const rewind = (
     shas: Record<string, string> = { 'acme/api': sha },
     toStepId = 'plan',
+    note?: string,
   ): Command => ({
     kind: 'rewind',
     batchId: 'b1',
     ...by,
     toStepId,
     shas,
+    ...(note === undefined ? {} : { note }),
   });
 
   it('records the commit of each repository and schedules the step it goes back to', () => {
@@ -1365,6 +1367,89 @@ describe('decide rewind: only from Stuck (ADR 0025)', () => {
 
   it('refuses a step the batch never ran', () => {
     refuses(lanes.stuck, rewind(undefined, 'green'), /step green of batch b1 was never scheduled/);
+  });
+
+  describe('with a note (ADR 0470)', () => {
+    const note = 'The Taster found the empty list unhandled; fix it first';
+    const done = (stepId: string): Event[] => [
+      scheduled(stepId),
+      started(stepId),
+      {
+        type: 'step.finished',
+        batchId: 'b1',
+        stepId,
+        attempt: 1,
+        outcome: { kind: 'succeeded', output: null },
+      },
+    ];
+    // Every step of the pint recipe ran once: green is its check step.
+    const ran: Event[] = [
+      ordered,
+      chosen(),
+      ...done('plan'),
+      ...done('implement'),
+      ...done('green'),
+      stuckEvent(needsInput),
+    ];
+    // The same recipe with an action after the check, which a batch ran too.
+    const withAction: Context = {
+      ...context,
+      recipes: fakeRecipes({
+        pint: fakeRecipe({
+          steps: ['plan', 'implement', 'green', 'open'],
+          checks: ['green'],
+          actions: { open: 'openPullRequest' },
+        }),
+      }),
+    };
+    const ranAction: Event[] = [...ran.slice(0, -1), ...done('open'), stuckEvent(needsInput)];
+    const rewound = (toStepId: string, withNote: boolean): Event =>
+      ({
+        type: 'batch.rewound',
+        batchId: 'b1',
+        toStepId,
+        ...by,
+        shas: { 'acme/api': sha },
+        ...(withNote ? { note } : {}),
+      }) as Event;
+    const aboutNote = /^(?=.*\bnote\b)/s;
+
+    it('records the note on batch.rewound and schedules the step', () => {
+      accepts(ran, rewind(undefined, 'implement', note), [
+        rewound('implement', true),
+        next('implement', 2),
+      ]);
+    });
+
+    it('refuses a note on a rewind to a check step, naming the step and the note', () => {
+      refuses(ran, rewind(undefined, 'green', note), /^(?=.*\bnote\b)(?=.*\bgreen\b)/s);
+    });
+
+    it('refuses a note on a rewind to an action, naming the step and the note', () => {
+      const decision = decide(fold(ranAction), rewind(undefined, 'open', note), withAction);
+      assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+      assert.match(
+        decision.kind === 'refused' ? decision.reason : '',
+        /^(?=.*\bnote\b)(?=.*\bopen\b)/s,
+      );
+    });
+
+    it('refuses a blank note', () => {
+      refuses(ran, rewind(undefined, 'implement', ' \n '), aboutNote);
+    });
+
+    it('still rewinds to a check step with no note: regression test', () => {
+      accepts(ran, rewind(undefined, 'green'), [rewound('green', false), next('green', 2)]);
+    });
+
+    it('still rewinds to an action with no note: regression test', () => {
+      const decision = decide(fold(ranAction), rewind(undefined, 'open'), withAction);
+      assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+      assert.deepStrictEqual(
+        decision.kind === 'accepted' && decision.events[0],
+        rewound('open', false),
+      );
+    });
   });
 
   describe('of a sub-order', () => {

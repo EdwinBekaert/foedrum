@@ -607,6 +607,14 @@ export function answersOf(
 }
 
 /**
+ * The note of the rewind that scheduled attempt `ref`, as one input of its own, after the route's
+ * (ADR 0470); none for an attempt no rewind scheduled, or a rewind that gave no note.
+ */
+export function rewindNoteOf(_batch: Batch, _ref: AttemptRef): PromptInput | undefined {
+  throw new Error('not implemented');
+}
+
+/**
  * Where the change a Taster's step that reviews a diff is given starts (ADR 0161): the commit
  * `batch` started at in `repo`; none before any attempt recorded one.
  */

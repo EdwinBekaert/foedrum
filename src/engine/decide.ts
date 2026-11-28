@@ -101,8 +101,16 @@ export type HumanCommand =
   /** `why`: the reason given with `allow` to a refused push (ADR 0420). */
   | ({ kind: 'answer'; answers: readonly Answer[]; why?: string } & Issuer)
   | ({ kind: 'recipe'; recipe: string; reason: string } & Issuer)
-  /** `shas`: the commit of each repository at `toStepId`, by `owner/name`. */
-  | ({ kind: 'rewind'; toStepId: string; shas: Readonly<Record<string, string>> } & Issuer)
+  /**
+   * `shas`: the commit of each repository at `toStepId`, by `owner/name`; `note`: what the person
+   * wants from the step (ADR 0470).
+   */
+  | ({
+      kind: 'rewind';
+      toStepId: string;
+      shas: Readonly<Record<string, string>>;
+      note?: string;
+    } & Issuer)
   | ({ kind: 'cancel' } & Issuer)
   /** A person's sign-off of the plan a batch Stuck as `plan_review` waits with (ADR 0281). */
   | ({ kind: 'approve' } & Issuer)

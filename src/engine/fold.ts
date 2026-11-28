@@ -274,6 +274,8 @@ export interface Rewind {
   by: string;
   via: Surface;
   shas: Readonly<Record<string, string>>;
+  /** What the person wants from the step, when the rewind gave a note (ADR 0470). */
+  note?: string;
 }
 
 /** What a driver's passes failed on, in which it failed last, and since when (ADR 0335). */
