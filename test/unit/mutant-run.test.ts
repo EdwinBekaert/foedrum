@@ -824,6 +824,23 @@ describe('mutated, a mutant runs the test files that reach its line (ADR 0431)',
     assert.equal(scopes.length, 1);
   });
 
+  // Review of #1257: a mutant never run records no time, though the clock moved on meanwhile.
+  it('a mutant no test file reached records no time while the clock moves on', async () => {
+    let now = t0.getTime();
+    const lonely = scopedRuns(covering({ 'test/unit/add.test.ts': [1] }));
+    const { end } = setup({
+      runner: brett([boundary]),
+      runs: (edit, until, scope) => {
+        now += 60_000;
+        return lonely(edit, until, scope);
+      },
+      clock: () => new Date(now),
+    });
+    const [unreached] = (await end()).mutants ?? [];
+    assert.equal(unreached?.verdict.kind, 'survived');
+    assert.equal(unreached?.durationMs, 0);
+  });
+
   it('a survivor no test file reached still blocks a blocking step', async () => {
     const lonely = covering({ 'test/unit/add.test.ts': [1] });
     const { end, scopes } = setup({

@@ -270,6 +270,52 @@ describe("a batch's receipts", () => {
     assert.equal(parts[1], '1m 30s wall (brewers 1m 0s, engine 0s)');
   });
 
+  // Review of #1257: the status comment gets no `now`; its wall time runs to the latest event, the
+  // start of an attempt that runs when that came after the last end.
+  it('counts the wall time without a time given to the start of an attempt that runs', () => {
+    const running = batch({
+      orderedAt: at,
+      steps: new Map([
+        step(
+          'plan',
+          finished(1, { finishedAt: later(90_000), receipt: receipt({ durationMs: 60_000 }) }),
+          { phase: 'started', attempt: 2, deadlineAt: at, startedAt: later(240_000) },
+        ),
+      ]),
+      path: [
+        { stepId: 'plan', attempt: 1 },
+        { stepId: 'plan', attempt: 2 },
+      ],
+    });
+    assert.equal(totalParts(running)[1], '4m 0s wall (brewers 1m 0s, engine 0s)');
+  });
+
+  // Review of #1257: an attempt a Stuck or a stop abandoned no longer runs, though its batch brews.
+  it('counts the wall time of a brewing batch whose started attempt was abandoned to its last time', () => {
+    const abandoned = batch({
+      orderedAt: at,
+      steps: new Map([
+        step(
+          'plan',
+          finished(1, { finishedAt: later(90_000), receipt: receipt({ durationMs: 60_000 }) }),
+          {
+            phase: 'started',
+            attempt: 2,
+            deadlineAt: at,
+            startedAt: later(120_000),
+            abandoned: true,
+          },
+        ),
+      ]),
+      path: [
+        { stepId: 'plan', attempt: 1 },
+        { stepId: 'plan', attempt: 2 },
+      ],
+    });
+    const parts = totalParts(abandoned, new Date(later(7_200_000)));
+    assert.equal(parts[1], '2m 0s wall (brewers 1m 0s, engine 0s)');
+  });
+
   // Review of #1257: a cancel leaves an attempt that ran started (the fold abandons none), and the
   // batch has ended: its wall time stops at its last attempt's time, however late it is asked.
   it('counts the wall time of a cancelled batch to its last time, though an attempt stayed started', () => {
