@@ -1394,15 +1394,13 @@ function rewind(draft: Draft, command: Extract<Command, { kind: 'rewind' }>): vo
     );
   }
   // A check step or an action has no brewer to give a note to (ADR 0470).
-  if (
-    note !== undefined &&
-    batch.recipe !== undefined &&
-    (recipeOf(draft, batch).check(toStepId) ||
-      recipeOf(draft, batch).action(toStepId) !== undefined)
-  ) {
-    throw new Refusal(
-      `step ${toStepId} is a check step or an action, which no brewer runs: rewind to it without --note, or to a brewer step with it (ADR 0470)`,
-    );
+  if (note !== undefined) {
+    const recipe = recipeOf(draft, batch);
+    if (recipe.check(toStepId) || recipe.action(toStepId) !== undefined) {
+      throw new Refusal(
+        `step ${toStepId} is a check step or an action, which no brewer runs: rewind to it without --note, or to a brewer step with it (ADR 0470)`,
+      );
+    }
   }
   draft.push({
     type: 'batch.rewound',
