@@ -364,8 +364,8 @@ const aliasedOrdering = (
 
 /**
  * What `order` and `recipe` act on for the Brewery issue `#<issue>` (ADR 0240): its own batches,
- * which need no foedrum.jsonc, or, when it is the Brewery issue of a claimed order, that claimed
- * issue (ADR 0144).
+ * which need no claim from foedrum.jsonc (the setup check before it still reads the file, ADR 0429),
+ * or, when it is the Brewery issue of a claimed order, that claimed issue (ADR 0144).
  */
 const breweryOrdering = (
   issue: number,
@@ -1259,7 +1259,8 @@ export const commands: readonly RegisteredCommand[] = [
       const unready = await setupRefusal('order', context);
       if (unready !== undefined) return unready;
       return changeBrewery('order', context, (state, issued) => {
-        // A Brewery issue's own batches need neither foedrum.jsonc nor GitHub.
+        // A Brewery issue's own batches need no claim and no GitHub; the setup check above has read
+        // the Brewery's files (ADR 0429).
         const ordering = orderingOf(state(), target, aliased, 'order', context);
         if ('refused' in ordering) return ordering;
         const { order, claim } = ordering;
