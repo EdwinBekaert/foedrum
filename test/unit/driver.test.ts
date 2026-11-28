@@ -314,6 +314,30 @@ describe('openDriver', () => {
     });
   });
 
+  // ADR 0436: the events of a step say when the engine started and ended it, by the driver's clock.
+  describe('the time of an attempt (ADR 0436)', () => {
+    it('records when it started and when it finished, by the clock of the tick that did each', async () => {
+      const { runner, end } = handRunner();
+      order('b1');
+      const driver = await open({ runner });
+      now = at(3);
+      await driver.drive();
+      now = at(9);
+      end(plan('b1'));
+      await driver.drive();
+      const planEvents = store
+        .eventsAfter(0)
+        .map(({ event }) => event)
+        .filter((event) => 'stepId' in event && event.stepId === 'plan');
+      const timeOf = (type: 'step.started' | 'step.finished') => {
+        const found = planEvents.find((event) => event.type === type);
+        return found?.type === type && 'at' in found ? found.at : undefined;
+      };
+      assert.equal(timeOf('step.started'), at(3).toISOString());
+      assert.equal(timeOf('step.finished'), at(9).toISOString());
+    });
+  });
+
   describe('start', () => {
     it("takes its lock, then expires its earlier run's leases before any work", async () => {
       const key = attemptKey.encode(plan('b1'));

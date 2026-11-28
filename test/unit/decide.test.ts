@@ -416,6 +416,7 @@ describe('decide finish', () => {
     batchId: 'b1',
     stepId,
     attempt,
+    at: atNow,
     outcome,
     ...(findings === undefined ? {} : { findings }),
   });
@@ -434,6 +435,15 @@ describe('decide finish', () => {
       ...finished(succeeded),
       usage,
     });
+  });
+
+  // ADR 0436: the event says when the engine decided the attempt ended, by the clock it was given.
+  it('records when the attempt ended, by the time the engine decided it', () => {
+    const later = new Date('2026-10-15T12:34:56.000Z');
+    const decision = decide(fold(brewing()), finish(succeeded), { ...context, now: later });
+    const [event] = decision.kind === 'accepted' ? decision.events : [];
+    assert.equal(event?.type, 'step.finished');
+    assert.equal(event?.type === 'step.finished' && event.at, '2026-10-15T12:34:56.000Z');
   });
 
   it('records the gravity readings of a check attempt (ADR 0069)', () => {
@@ -1065,7 +1075,7 @@ describe('decide retry and answer: the step a human names, never skipped (ADR 00
     assert.deepStrictEqual(decide(fold(skippedImplement), finish, context), {
       kind: 'accepted',
       events: [
-        { type: 'step.finished', batchId: 'b1', stepId: 'green', attempt: 1, outcome },
+        { type: 'step.finished', batchId: 'b1', stepId: 'green', attempt: 1, at: atNow, outcome },
         stuckOn({
           kind: 'blocked',
           stepId: 'green',
@@ -1878,6 +1888,7 @@ describe('decide: a step its recipe file no longer has (review of #151)', () => 
     batchId: 'b1',
     stepId: 'plan',
     attempt: 1,
+    at: atNow,
     outcome,
   });
   const decided = (command: Command) => decide(fold(brewing()), command, renamed);
@@ -1940,7 +1951,14 @@ describe('decide: the recipe files are done with no pull request (ADR 0053, #148
       {
         kind: 'accepted',
         events: [
-          { type: 'step.finished', batchId: 'b1', stepId: 'plan', attempt: 1, outcome: succeeded },
+          {
+            type: 'step.finished',
+            batchId: 'b1',
+            stepId: 'plan',
+            attempt: 1,
+            at: atNow,
+            outcome: succeeded,
+          },
           { type: 'batch.on_tap', batchId: 'b1', pullRequests: [] },
         ],
       },
@@ -1979,7 +1997,14 @@ describe('decide: the recipe files are done with no pull request (ADR 0053, #148
       {
         kind: 'accepted',
         events: [
-          { type: 'step.finished', batchId: 'b1', stepId: 'plan', attempt: 2, outcome: succeeded },
+          {
+            type: 'step.finished',
+            batchId: 'b1',
+            stepId: 'plan',
+            attempt: 2,
+            at: atNow,
+            outcome: succeeded,
+          },
           stuckOn({ kind: 'plan_review', stepId: 'plan', attempt: 2 }, [
             'approve',
             'lauter',
@@ -2462,7 +2487,14 @@ describe('decide: a when that is false skips its step (ADR 0064)', () => {
     assert.deepStrictEqual(decided(atPlan, { ...finish, ending: succeeded }), {
       kind: 'accepted',
       events: [
-        { type: 'step.finished', batchId: 'b1', stepId: 'plan', attempt: 1, outcome: succeeded },
+        {
+          type: 'step.finished',
+          batchId: 'b1',
+          stepId: 'plan',
+          attempt: 1,
+          at: atNow,
+          outcome: succeeded,
+        },
         skipped('tidy'),
         { type: 'batch.on_tap', batchId: 'b1', pullRequests: [] },
       ],
@@ -2551,6 +2583,7 @@ describe('decide: on tap with the pull request of the openPullRequest step (ADR 
     batchId: 'b1',
     stepId: open,
     attempt: 1,
+    at: atNow,
     outcome: { kind: 'succeeded', output: { pullRequest: opened } },
   };
 
@@ -2585,6 +2618,7 @@ describe('decide: on tap with the pull request of the openPullRequest step (ADR 
           batchId: 'b1',
           stepId: 'plan',
           attempt: 1,
+          at: atNow,
           outcome: { kind: 'succeeded', output: null },
         },
         { type: 'step.skipped', batchId: 'b1', stepId: open, when },
@@ -2655,6 +2689,7 @@ describe('decide: an interactive step waits for a session (ADR 0222)', () => {
         batchId: 'b1',
         stepId: 'lauter',
         attempt: 1,
+        at: atNow,
         outcome: { kind: 'failed', retryable: true, reason: 'no out doc' },
       },
       waiting,
@@ -3747,6 +3782,7 @@ describe('rack (ADR 0383)', () => {
     batchId: 'b1',
     stepId: 'approval',
     attempt: 1,
+    at: atNow,
     outcome: { kind: 'succeeded', output: {} },
   };
   const review: StuckReason = { kind: 'plan_review', stepId: 'approval', attempt: 1 };

@@ -102,6 +102,8 @@ export type Attempt =
       phase: 'started';
       attempt: number;
       deadlineAt: string;
+      /** When the engine started it, as its step.started said (ADR 0436). */
+      startedAt?: string;
       route?: ScheduleRoute;
       /** Scheduled because the attempt before it failed (ADR 0117). */
       retry?: true;
@@ -127,6 +129,9 @@ export type Attempt =
       phase: 'finished';
       attempt: number;
       deadlineAt: string;
+      /** When the engine started and ended it, as its two events said (ADR 0436). */
+      startedAt?: string;
+      finishedAt?: string;
       route?: ScheduleRoute;
       /** Scheduled because the attempt before it failed (ADR 0117). */
       retry?: true;

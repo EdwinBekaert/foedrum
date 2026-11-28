@@ -391,6 +391,8 @@ const ran = {
   lockfile: NonEmpty.optional(),
   command: NonEmpty,
   unsandboxed: z.literal(true).optional(),
+  // How long its run took, the engine's own work in the step (ADR 0436).
+  durationMs: Count.optional(),
 };
 
 /** What one check of a check step did (ADR 0069). */
@@ -537,6 +539,8 @@ export const MutantRecord = z.strictObject({
   original: z.string().max(MAX_MUTANT_TEXT).optional(),
   replacement: z.string().max(MAX_MUTANT_TEXT).optional(),
   verdict: MutantVerdict,
+  // How long its test run took, 0 for a mutant that never ran (ADR 0436).
+  durationMs: Count.optional(),
 });
 export type MutantRecord = z.infer<typeof MutantRecord>;
 
@@ -883,6 +887,8 @@ export const Event = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('step.started'),
     ...step,
+    // When the engine started the attempt, by the driver's clock (ADR 0436).
+    at: Timestamp.optional(),
     session: SessionRef.optional(),
     worktree: WorktreeRef.optional(),
     checkouts: z.array(CheckoutRef).min(2).optional(),
@@ -894,6 +900,8 @@ export const Event = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('step.finished'),
     ...step,
+    // When the engine decided the attempt ended, by its clock (ADR 0436).
+    at: Timestamp.optional(),
     outcome: StepOutcome,
     usage: Usage.optional(),
     readings: z.array(GravityReading).min(1).optional(),

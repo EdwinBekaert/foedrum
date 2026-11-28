@@ -367,6 +367,11 @@
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
         },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+        },
         "session": {
           "type": "object",
           "properties": {
@@ -481,6 +486,11 @@
           "type": "integer",
           "exclusiveMinimum": 0,
           "maximum": 9007199254740991
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
         },
         "outcome": {
           "oneOf": [
@@ -694,6 +704,11 @@
                     "type": "boolean",
                     "const": true
                   },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
                   "exitCode": {
                     "type": "integer",
                     "minimum": -9007199254740991,
@@ -774,6 +789,11 @@
                     "type": "boolean",
                     "const": true
                   },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
                   "killed": {
                     "type": "string",
                     "enum": [
@@ -832,6 +852,11 @@
                     "type": "boolean",
                     "const": true
                   },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
                   "signal": {
                     "type": "string",
                     "pattern": "\\S"
@@ -885,6 +910,11 @@
                   "unsandboxed": {
                     "type": "boolean",
                     "const": true
+                  },
+                  "durationMs": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
                   },
                   "tail": {
                     "type": "string",
@@ -1469,6 +1499,11 @@
                     "additionalProperties": false
                   }
                 ]
+              },
+              "durationMs": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": [
@@ -3479,6 +3514,11 @@
                   "type": "boolean",
                   "const": true
                 },
+                "durationMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
                 "exitCode": {
                   "type": "integer",
                   "minimum": -9007199254740991,
@@ -3559,6 +3599,11 @@
                   "type": "boolean",
                   "const": true
                 },
+                "durationMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
                 "killed": {
                   "type": "string",
                   "enum": [
@@ -3617,6 +3662,11 @@
                   "type": "boolean",
                   "const": true
                 },
+                "durationMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
                 "signal": {
                   "type": "string",
                   "pattern": "\\S"
@@ -3670,6 +3720,11 @@
                 "unsandboxed": {
                   "type": "boolean",
                   "const": true
+                },
+                "durationMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
                 },
                 "tail": {
                   "type": "string",

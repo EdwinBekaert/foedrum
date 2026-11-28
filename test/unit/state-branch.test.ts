@@ -42,12 +42,14 @@ const started = (batchId: string, stepId = 'plan', attempt = 1): Event => ({
   batchId,
   stepId,
   attempt,
+  at: '2026-10-15T12:00:00.000Z',
 });
 const finished = (batchId: string, stepId = 'plan', attempt = 1): Event => ({
   type: 'step.finished',
   batchId,
   stepId,
   attempt,
+  at: '2026-10-15T12:05:00.000Z',
   outcome: { kind: 'succeeded', output: null },
 });
 const released: Event = {

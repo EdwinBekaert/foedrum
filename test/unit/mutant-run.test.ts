@@ -49,6 +49,7 @@ const eventsOf = (brettDeadline = deadlineAt): Event[] => [
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
+    at: t0.toISOString(),
     worktree: worktree('implement', base),
   },
   {
@@ -56,10 +57,11 @@ const eventsOf = (brettDeadline = deadlineAt): Event[] => [
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
+    at: t0.toISOString(),
     outcome: { kind: 'succeeded', output: null },
   },
   { type: 'step.scheduled', ...ref, deadlineAt: brettDeadline },
-  { type: 'step.started', ...ref, worktree: worktree('brett', head) },
+  { type: 'step.started', ...ref, at: t0.toISOString(), worktree: worktree('brett', head) },
 ];
 
 /** The code the change added, at `head`. */
@@ -179,7 +181,14 @@ const report = (outcomes: Outcomes): MappedReport => ({
 });
 
 const exited = (exitCode: number) =>
-  ({ result: 'exited', check: 'test', command: 'npm test', exitCode, tail: '' }) as const;
+  ({
+    result: 'exited',
+    check: 'test',
+    command: 'npm test',
+    durationMs: 0,
+    exitCode,
+    tail: '',
+  }) as const;
 
 /** What a run reads: its tests, as they came out. */
 const ran = (outcomes: Outcomes): TestRunEnd => ({
@@ -350,6 +359,8 @@ describe('mutated, judging mutants', () => {
         line: 1,
         description: 'add subtracts',
         verdict: { kind: 'killed', by: 'adds two numbers' },
+        // The clock stands still: its run took no time (ADR 0436).
+        durationMs: 0,
       },
     ]);
   });
@@ -366,6 +377,7 @@ describe('mutated, judging mutants', () => {
         original: 'export const clamp = (n) => (n > 10 ? 10 : n);',
         replacement: 'export const clamp = (n) => (n >= 10 ? 10 : n);',
         verdict: { kind: 'survived' },
+        durationMs: 0,
       },
     ]);
     // The mutant's tree holds the file as the mutant left it.
@@ -393,6 +405,7 @@ describe('mutated, judging mutants', () => {
         line: 1,
         description: 'add a third',
         verdict: { kind: 'invalid', reason: reason.ok ? '' : reason.reason },
+        durationMs: 0,
       },
     ]);
     // No valid mutant: not even the baseline runs.
@@ -443,6 +456,59 @@ describe('mutated, judging mutants', () => {
       removed,
       opened.map(({ path }) => path),
     );
+  });
+
+  // ADR 0436: each mutant's run is the engine's own work in Brett's step, and its record says how
+  // long it took; a mutant that was never run took no time, whatever the clock did meanwhile.
+  it("a mutant's record says how long its run took, and an invalid mutant's none", async () => {
+    let now = t0.getTime();
+    const runs = (edit: Edited | undefined): TestRunEnd => {
+      // The baseline takes a minute, the subtracting mutant twenty seconds, the clamping one 45.
+      now += edit === undefined ? 60_000 : edit.content.includes('a - b') ? 20_000 : 45_000;
+      return ran(baseline);
+    };
+    const { end } = setup({
+      runner: brett([subtracts, adds, boundary]),
+      runs,
+      clock: () => new Date(now),
+    });
+    const ended = await end();
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line, verdict, durationMs }) => [line, verdict.kind, durationMs]),
+      [
+        [1, 'survived', 20_000],
+        [1, 'invalid', 0],
+        [2, 'survived', 45_000],
+      ],
+    );
+  });
+
+  it('a mutant that timed out says how long it ran, up to its own deadline', async () => {
+    let now = t0.getTime();
+    const runs = (edit: Edited | undefined, runDeadline: string): TestRunEnd => {
+      if (edit === undefined) {
+        now += 60_000;
+        return ran(baseline);
+      }
+      now = Date.parse(runDeadline);
+      return {
+        kind: 'ran',
+        reading: {
+          result: 'killed',
+          check: 'test',
+          command: 'npm test',
+          durationMs: 180_000,
+          killed: 'timed-out',
+          tail: '',
+        },
+        reports: [],
+      };
+    };
+    const { end } = setup({ runner: brett([loops]), runs, clock: () => new Date(now) });
+    const [looped] = (await end()).mutants ?? [];
+    assert.equal(looped?.verdict.kind, 'timedOut');
+    // Three baselines, from the end of the baseline's run.
+    assert.equal(looped?.durationMs, 180_000);
   });
 
   it('a mutant whose run passes three times the baseline time times out, which kills it', async () => {
@@ -1063,6 +1129,7 @@ describe('mutated, round two', () => {
     const finished = Event.safeParse({
       type: 'step.finished',
       ...ref,
+      at: t0.toISOString(),
       outcome: { kind: 'succeeded', output: null },
       mutants: ended.mutants,
     });

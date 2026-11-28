@@ -73,7 +73,7 @@ export function receiptParts(
 }
 
 /** The parts of `batch`'s total over its attempts with a receipt; none when no attempt has one. */
-export function totalParts(batch: Batch): string[] {
+export function totalParts(batch: Batch, _now?: Date): string[] {
   const all = receiptsOf(batch);
   if (all.length === 0) return [];
   const sum = (of: (each: AttemptReceipt) => number | undefined): number =>

@@ -1119,6 +1119,7 @@ describe('createCheckRunner: the red reading names its failing tests (#779)', ()
         result: 'exited',
         check: 'test',
         command: 'npm test',
+        durationMs: 0,
         exitCode: 1,
         tail: '',
         failing: {
@@ -1174,7 +1175,14 @@ describe('createCheckRunner: the red reading names its failing tests (#779)', ()
   it('a red reading that exited 0 names no failing test, though its report has one: regression test', async () => {
     const end = await setup({ ...onMap(), test: { exitCode: 0, stdout: '' } }).run();
     assert.deepEqual(end.readings, [
-      { result: 'exited', check: 'test', command: 'npm test', exitCode: 0, tail: '' },
+      {
+        result: 'exited',
+        check: 'test',
+        command: 'npm test',
+        durationMs: 0,
+        exitCode: 0,
+        tail: '',
+      },
     ]);
   });
 });

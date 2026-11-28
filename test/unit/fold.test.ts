@@ -45,6 +45,9 @@ const scheduled: Event = {
   attempt: 1,
   deadlineAt,
 };
+// When the first attempt's events happened (ADR 0436).
+const startedAt = '2026-10-15T09:00:30.000Z';
+const finishedAt = '2026-10-15T09:05:00.000Z';
 
 const batch = (state: State, id = 'b1'): Batch => {
   const found = state.batches.get(id);
@@ -254,20 +257,31 @@ describe('fold', () => {
     const base = { batchId: 'b1', stepId: 'plan', attempt: 1 };
     const states = [
       fold([ordered, scheduled]),
-      fold([ordered, scheduled, { type: 'step.started', ...base, session }]),
+      fold([ordered, scheduled, { type: 'step.started', ...base, at: startedAt, session }]),
       fold([
         ordered,
         scheduled,
-        { type: 'step.started', ...base, session },
-        { type: 'step.finished', ...base, outcome, usage, claude, receipt },
+        { type: 'step.started', ...base, at: startedAt, session },
+        { type: 'step.finished', ...base, at: finishedAt, outcome, usage, claude, receipt },
       ]),
     ];
     assert.deepStrictEqual(
       states.map((state) => batch(state).steps.get('plan')?.attempts.get(1)),
       [
         { phase: 'scheduled', attempt: 1, deadlineAt },
-        { phase: 'started', attempt: 1, deadlineAt, session },
-        { phase: 'finished', attempt: 1, deadlineAt, session, outcome, usage, claude, receipt },
+        { phase: 'started', attempt: 1, deadlineAt, startedAt, session },
+        {
+          phase: 'finished',
+          attempt: 1,
+          deadlineAt,
+          startedAt,
+          finishedAt,
+          session,
+          outcome,
+          usage,
+          claude,
+          receipt,
+        },
       ],
     );
     for (const state of states) assert.deepStrictEqual(batch(state).lane, { kind: 'brewing' });
@@ -282,23 +296,30 @@ describe('fold', () => {
       commit: 'a'.repeat(40),
     };
     const outcome = { kind: 'cancelled' } as const;
-    const started = fold([ordered, scheduled, { type: 'step.started', ...base, worktree }]);
+    const started = fold([
+      ordered,
+      scheduled,
+      { type: 'step.started', ...base, at: startedAt, worktree },
+    ]);
     const ended = fold([
       ordered,
       scheduled,
-      { type: 'step.started', ...base, worktree },
-      { type: 'step.finished', ...base, outcome },
+      { type: 'step.started', ...base, at: startedAt, worktree },
+      { type: 'step.finished', ...base, at: finishedAt, outcome },
     ]);
     assert.deepStrictEqual(batch(started).steps.get('plan')?.attempts.get(1), {
       phase: 'started',
       attempt: 1,
       deadlineAt,
+      startedAt,
       worktree,
     });
     assert.deepStrictEqual(batch(ended).steps.get('plan')?.attempts.get(1), {
       phase: 'finished',
       attempt: 1,
       deadlineAt,
+      startedAt,
+      finishedAt,
       worktree,
       outcome,
     });
@@ -311,20 +332,20 @@ describe('fold', () => {
     const routed: Event = { ...scheduled, route };
     const states = [
       fold([ordered, routed]),
-      fold([ordered, routed, { type: 'step.started', ...base }]),
+      fold([ordered, routed, { type: 'step.started', ...base, at: startedAt }]),
       fold([
         ordered,
         routed,
-        { type: 'step.started', ...base },
-        { type: 'step.finished', ...base, outcome },
+        { type: 'step.started', ...base, at: startedAt },
+        { type: 'step.finished', ...base, at: finishedAt, outcome },
       ]),
     ];
     assert.deepStrictEqual(
       states.map((state) => batch(state).steps.get('plan')?.attempts.get(1)),
       [
         { phase: 'scheduled', attempt: 1, deadlineAt, route },
-        { phase: 'started', attempt: 1, deadlineAt, route },
-        { phase: 'finished', attempt: 1, deadlineAt, route, outcome },
+        { phase: 'started', attempt: 1, deadlineAt, startedAt, route },
+        { phase: 'finished', attempt: 1, deadlineAt, startedAt, finishedAt, route, outcome },
       ],
     );
   });
@@ -335,15 +356,39 @@ describe('fold', () => {
     const state = fold([
       ordered,
       scheduled,
-      { type: 'step.started', ...base },
-      { type: 'step.finished', ...base, outcome },
+      { type: 'step.started', ...base, at: startedAt },
+      { type: 'step.finished', ...base, at: finishedAt, outcome },
     ]);
     assert.deepStrictEqual(batch(state).steps.get('plan')?.attempts.get(1), {
       phase: 'finished',
       attempt: 1,
       deadlineAt,
+      startedAt,
+      finishedAt,
       outcome,
     });
+  });
+
+  // ADR 0436: an attempt's time is what its two events said, not when the fold ran; a later attempt
+  // of the step has its own.
+  it('keeps when each attempt of a step started and finished (ADR 0436)', () => {
+    const outcome = { kind: 'failed', retryable: true, reason: 'crash' } as const;
+    const first = { batchId: 'b1', stepId: 'plan', attempt: 1 };
+    const second = { ...first, attempt: 2 };
+    const later = '2026-10-15T09:10:00.000Z';
+    const state = fold([
+      ordered,
+      scheduled,
+      { type: 'step.started', ...first, at: startedAt },
+      { type: 'step.finished', ...first, at: finishedAt, outcome },
+      { ...scheduled, attempt: 2, retry: true },
+      { type: 'step.started', ...second, at: later },
+    ]);
+    const attempts = batch(state).steps.get('plan')?.attempts;
+    const [one, two] = [attempts?.get(1), attempts?.get(2)];
+    assert.equal(one?.phase === 'finished' && one.startedAt, startedAt);
+    assert.equal(one?.phase === 'finished' && one.finishedAt, finishedAt);
+    assert.equal(two?.phase === 'started' && two.startedAt, later);
   });
 
   it('keeps the gravity readings a check attempt finished with (ADR 0069)', () => {
@@ -354,18 +399,27 @@ describe('fold', () => {
       reason: 'the check "test" failed',
     } as const;
     const readings = [
-      { result: 'exited', check: 'test', command: 'npm test', exitCode: 1, tail: 'not ok 1' },
+      {
+        result: 'exited',
+        check: 'test',
+        command: 'npm test',
+        durationMs: 4_000,
+        exitCode: 1,
+        tail: 'not ok 1',
+      },
     ] as const;
     const state = fold([
       ordered,
       scheduled,
-      { type: 'step.started', ...base },
-      { type: 'step.finished', ...base, outcome, readings: [...readings] },
+      { type: 'step.started', ...base, at: startedAt },
+      { type: 'step.finished', ...base, at: finishedAt, outcome, readings: [...readings] },
     ]);
     assert.deepStrictEqual(batch(state).steps.get('plan')?.attempts.get(1), {
       phase: 'finished',
       attempt: 1,
       deadlineAt,
+      startedAt,
+      finishedAt,
       outcome,
       readings,
     });
@@ -1474,17 +1528,25 @@ describe('fold of an inconsistent log', () => {
 
 describe('the latest attempt of a step (I2)', () => {
   const scheduledAt = (attempt: number): Attempt => ({ phase: 'scheduled', attempt, deadlineAt });
-  const startedAt = (attempt: number): Attempt => ({ phase: 'started', attempt, deadlineAt });
-  const finishedAt = (attempt: number): Attempt => ({
+  const startedOn = (attempt: number): Attempt => ({
+    phase: 'started',
+    attempt,
+    deadlineAt,
+    startedAt,
+  });
+  const finishedOn = (attempt: number): Attempt => ({
     phase: 'finished',
     attempt,
     deadlineAt,
+    startedAt,
+    finishedAt,
     outcome: { kind: 'failed', retryable: true, reason: 'lost' },
   });
   const abandonedAt = (attempt: number): Attempt => ({
     phase: 'started',
     attempt,
     deadlineAt,
+    startedAt,
     abandoned: true,
   });
   const stepOf = (...attempts: Attempt[]): Step => ({
@@ -1503,33 +1565,33 @@ describe('the latest attempt of a step (I2)', () => {
     { name: 'one scheduled', attempts: [scheduledAt(1)], latest: 1, running: 1, before3: 1 },
     {
       name: 'several, the latest running',
-      attempts: [finishedAt(1), finishedAt(2), startedAt(3)],
+      attempts: [finishedOn(1), finishedOn(2), startedOn(3)],
       latest: 3,
       running: 3,
       before3: 2,
     },
     {
       name: 'the latest finished',
-      attempts: [finishedAt(1), finishedAt(2)],
+      attempts: [finishedOn(1), finishedOn(2)],
       latest: 2,
       before3: 2,
     },
     {
       name: 'the latest abandoned',
-      attempts: [finishedAt(1), abandonedAt(2)],
+      attempts: [finishedOn(1), abandonedAt(2)],
       latest: 2,
       before3: 2,
     },
     {
       name: 'numbers not in order of insertion',
-      attempts: [startedAt(4), finishedAt(1), finishedAt(2)],
+      attempts: [startedOn(4), finishedOn(1), finishedOn(2)],
       latest: 4,
       running: 4,
       before3: 2,
     },
     {
       name: 'a gap below n',
-      attempts: [finishedAt(1), scheduledAt(3)],
+      attempts: [finishedOn(1), scheduledAt(3)],
       latest: 3,
       running: 3,
       before3: 1,

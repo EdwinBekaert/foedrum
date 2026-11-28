@@ -64,12 +64,14 @@ const started = (batchId: string): Event => ({
   batchId,
   stepId: 'plan',
   attempt: 1,
+  at: '2026-10-15T12:00:00.000Z',
 });
 const finished = (batchId: string): Event => ({
   type: 'step.finished',
   batchId,
   stepId: 'plan',
   attempt: 1,
+  at: '2026-10-15T12:05:00.000Z',
   outcome: { kind: 'cancelled' },
 });
 
