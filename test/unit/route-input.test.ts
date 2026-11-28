@@ -911,6 +911,64 @@ describe('routeOf: a pull request that conflicts with the moved base (ADR 0244)'
   });
 });
 
+describe("routeOf: a conflict at a check step's base merge (#1223)", () => {
+  const tip = 'e'.repeat(40);
+  const newer = 'f'.repeat(40);
+  // The check step's route, whose cause is the conflict at the tip it merged.
+  const route = { from: 'green', why: 'failed', cause: { kind: 'conflict', tip } };
+  const sentBack: Event = {
+    type: 'step.scheduled',
+    batchId: '12-1',
+    stepId: 'implement',
+    attempt: 2,
+    deadlineAt,
+    route,
+  } as Event;
+  const conflicted = attempt('green', 1, {
+    outcome: {
+      kind: 'failed',
+      retryable: false,
+      reason: 'conflicts with main in src/a.ts, logo.png',
+    },
+  });
+  const files: KeptFile[] = [
+    { path: 'src/a.ts', status: 'both modified' },
+    { path: 'logo.png', status: 'both modified', unmarked: true },
+    { path: 'old.ts', status: 'deleted by them', unmarked: true },
+  ];
+  const plannedWith = (merge: MergeResult | undefined) =>
+    routeOf(
+      batchOf([...attempt('implement', 1), ...conflicted, sentBack]),
+      { batchId: '12-1', stepId: 'implement', attempt: 2 },
+      outDocOf,
+      () => merge,
+    );
+  const kept: MergeResult = { base: newer, kept: { files, more: 3 } };
+
+  it("names each file the kept merge of green's conflict left unmerged, with its status, and the rest by count", () => {
+    const text = plannedWith(kept)?.text ?? '';
+    assert.ok(
+      text.includes(
+        [
+          '- src/a.ts (both modified)',
+          '- logo.png (both modified, without conflict markers: binary or unmarked)',
+          '- old.ts (deleted by them, without conflict markers)',
+          '- and 3 more',
+        ].join('\n'),
+      ),
+      text,
+    );
+  });
+
+  it('says to resolve each file, git add it and commit the merge, never abort it', () => {
+    const text = plannedWith(kept)?.text ?? '';
+    assert.match(text, /Resolve each file/);
+    assert.match(text, /git add/);
+    assert.match(text, /git commit/);
+    assert.match(text, /never abort/);
+  });
+});
+
 describe("routeOf: every finding of a parallel group's round (#938, ADR 0349)", () => {
   // Nip's tasting group, every child's findings sent back (ADR 0354).
   const tasters: Readonly<Record<string, { lenses: readonly string[] }>> = {

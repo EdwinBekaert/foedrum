@@ -1,8 +1,9 @@
 // A route's rounds per run of the recipe (ADR 0369): an `onFindings` or `onFail` route counts the
 // attempts it scheduled since the batch's latest recipe choice or rewind, so a later run gets its
 // own `maxRounds`; an `onPullRequestFail` route counts over the batch's life, since its rounds
-// belong to the one pull request. The recipes are the loaded ones, the command log the real one on
-// a store in memory (ADR 0021).
+// belong to the one pull request. An `onFail` or `onBlocked` route counts only those of its
+// current pass, since the batch last came back through its step from a later step's route (#1223).
+// The recipes are the loaded ones, the command log the real one on a store in memory (ADR 0021).
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -51,6 +52,42 @@ const loaded = loadRecipes({
     // A change whose pull request's failing checks send it back once.
     building('fixed', [
       { id: 'implement', brewer: 'cellarman' },
+      {
+        id: 'open',
+        action: 'openPullRequest',
+        onPullRequestFail: { goto: 'implement', maxRounds: 1 },
+      },
+    ]),
+    // A change whose test check sends it back once in each pass, and whose Taster's findings send
+    // it back once in the run.
+    building('passed', [
+      { id: 'implement', brewer: 'cellarman' },
+      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
+      {
+        id: 'taste',
+        brewer: 'taster',
+        lens: 'diff/correctness',
+        onFindings: { goto: 'implement', maxRounds: 1 },
+      },
+      { id: 'open', action: 'openPullRequest' },
+    ]),
+    // A change whose surviving mutants go back to the Gauger, past its test check.
+    building('brewed', [
+      { id: 'gauge', brewer: 'gauger' },
+      { id: 'implement', brewer: 'cellarman' },
+      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
+      {
+        id: 'mutants',
+        brewer: 'brett',
+        blocking: true,
+        onBlocked: { findings: { goto: 'gauge', maxRounds: 2 } },
+      },
+      { id: 'open', action: 'openPullRequest' },
+    ]),
+    // A change whose test check and pull request's failing checks each send it back once.
+    building('shipped', [
+      { id: 'implement', brewer: 'cellarman' },
+      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
       {
         id: 'open',
         action: 'openPullRequest',
@@ -243,6 +280,98 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
     assert.deepStrictEqual(latest('implement')?.route, { from: 'green', why: 'failed' });
   });
 
+  describe('an onFail or onBlocked route, per pass through its step', () => {
+    const stuckAt = (stepId: string): void => {
+      const now = lane();
+      assert.equal(now?.kind, 'stuck', JSON.stringify(now));
+      assert.equal(now?.kind === 'stuck' ? now.reason.kind : undefined, 'attempts_exhausted');
+      assert.equal(
+        now?.kind === 'stuck' && now.reason.kind === 'attempts_exhausted'
+          ? now.reason.stepId
+          : undefined,
+        stepId,
+      );
+    };
+    /**
+     * passed's green failing and sending the batch back once, then passing, then the Taster sending
+     * it back with findings, then green failing again in the pass that brings: the Cellarman's
+     * round for it is scheduled.
+     */
+    const secondPass = (): void => {
+      routed('passed');
+      run('implement', done);
+      run('green', failedCheck);
+      run('implement', done);
+      run('green', done);
+      run('taste', blocked);
+      assert.deepStrictEqual(latest('implement')?.route, { from: 'taste', why: 'findings' });
+      run('implement', done);
+      run('green', failedCheck);
+      assert.equal(lane()?.kind, 'brewing', JSON.stringify(lane()));
+    };
+
+    it("gives a pass through green that the Taster's findings brought back its own round", () => {
+      secondPass();
+      assert.equal(latest('implement')?.phase, 'scheduled');
+      assert.equal(latest('implement')?.attempt, 4);
+      assert.deepStrictEqual(latest('implement')?.route, { from: 'green', why: 'failed' });
+    });
+
+    it('ends Stuck on a second failure of green in the second pass', () => {
+      secondPass();
+      run('implement', done);
+      run('green', failedCheck);
+      stuckAt('green');
+    });
+
+    it("leaves the Taster's onFindings rounds as the run counts them, whatever green's passes", () => {
+      secondPass();
+      run('implement', done);
+      run('green', done);
+      run('taste', blocked);
+      assert.equal(stuckRounds(), 1);
+    });
+
+    it("gives a pass through green that the mutants' findings brought back through the Gauger its own round", () => {
+      routed('brewed');
+      run('gauge', done);
+      run('implement', done);
+      run('green', failedCheck);
+      run('implement', done);
+      run('green', done);
+      run('mutants', blocked);
+      assert.deepStrictEqual(latest('gauge')?.route, { from: 'mutants', why: 'findings' });
+      run('gauge', done);
+      run('implement', done);
+      run('green', failedCheck);
+      assert.equal(lane()?.kind, 'brewing', JSON.stringify(lane()));
+      assert.equal(latest('implement')?.phase, 'scheduled');
+      assert.deepStrictEqual(latest('implement')?.route, { from: 'green', why: 'failed' });
+    });
+
+    it('ends Stuck on a second failure of green in its first pass: regression test', () => {
+      routed('passed');
+      run('implement', done);
+      run('green', failedCheck);
+      assert.deepStrictEqual(latest('implement')?.route, { from: 'green', why: 'failed' });
+      run('implement', done);
+      run('green', failedCheck);
+      stuckAt('green');
+    });
+
+    it("counts the Taster's onFindings rounds over the run, with no failure of green: regression test", () => {
+      routed('passed');
+      run('implement', done);
+      run('green', done);
+      run('taste', blocked);
+      assert.deepStrictEqual(latest('implement')?.route, { from: 'taste', why: 'findings' });
+      run('implement', done);
+      run('green', done);
+      run('taste', blocked);
+      assert.equal(stuckRounds(), 1);
+    });
+  });
+
   describe('an onPullRequestFail route', () => {
     const ledger = (key: Parameters<typeof effectKey.encode>[0], result: unknown): void =>
       accept({
@@ -297,6 +426,34 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
       run('implement', done);
       // The task tree pushed at round 2 is recorded already: the rewind's own push is refused (ADR 0219).
       openedAndFailed(undefined, 'b'.repeat(40));
+      const after = lane();
+      assert.equal(after?.kind, 'stuck', JSON.stringify(after));
+      assert.equal(after?.kind === 'stuck' ? after.reason.kind : undefined, 'pull_request_failed');
+    });
+
+    it("gives green's onFail route its own round in the pass its pull request's fix brings", () => {
+      routed('shipped');
+      run('implement', done);
+      run('green', failedCheck);
+      run('implement', done);
+      run('green', done);
+      openedAndFailed(1, 'a'.repeat(40));
+      assert.deepStrictEqual(latest('implement')?.route?.why, 'pull_request');
+      run('implement', done);
+      run('green', failedCheck);
+      assert.equal(lane()?.kind, 'brewing', JSON.stringify(lane()));
+      assert.deepStrictEqual(latest('implement')?.route, { from: 'green', why: 'failed' });
+    });
+
+    it("counts the pull request's rounds over the batch's life, whatever green's passes: regression test", () => {
+      routed('shipped');
+      run('implement', done);
+      run('green', done);
+      openedAndFailed(1, 'a'.repeat(40));
+      assert.equal(lane()?.kind, 'brewing', 'the first failure goes back');
+      run('implement', done);
+      run('green', done);
+      openedAndFailed(2, 'b'.repeat(40));
       const after = lane();
       assert.equal(after?.kind, 'stuck', JSON.stringify(after));
       assert.equal(after?.kind === 'stuck' ? after.reason.kind : undefined, 'pull_request_failed');

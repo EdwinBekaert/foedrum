@@ -50,7 +50,6 @@ import type { Git, GitOptions } from '../workspace/git.ts';
 import {
   answersOf,
   attemptLimits,
-  baseBranchOf,
   changeInput,
   changeStart,
   earlierFindingsInput,
@@ -63,6 +62,7 @@ import {
   keptOutDocOf,
   type LaterRound,
   MAX_CHANGE_INPUT_BYTES,
+  mergeBranchOf,
   outDocCopyOf,
   type PlannedInput,
   planAttempt,
@@ -874,11 +874,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const kept =
         resumes === undefined || merging === undefined
           ? undefined
-          : keptMergeInput(
-              startMergeOf(state(), ref),
-              baseBranchOf(batch, merging.pullRequest),
-              stepId,
-            );
+          : keptMergeInput(startMergeOf(state(), ref), mergeBranchOf(batch, merging), stepId);
       // A resumed session reads no inputs again, but hears the comments made since it last read
       // them, when any prompt reaches it and it reads the order at all (ADR 0338).
       const orderInput = found.brewer.inputs.find(({ from }) => from === 'order');
