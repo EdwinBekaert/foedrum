@@ -219,6 +219,17 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
     assert.deepStrictEqual(ended.mutants, [{ ...earlier[0], keptFrom: 1 }]);
   });
 
+  // Review of #1257: a kept verdict ran in the round before, whose receipt has its time; this
+  // attempt never ran it (ADR 0436).
+  it('records no time for a kept verdict, whatever its run took in the round before', async () => {
+    const earlier = [{ ...record(1, { kind: 'timedOut' }), durationMs: 30_000 }];
+    const ended = await run({ earlier, git: gitOf(docs) });
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line, keptFrom, durationMs }) => [line, keptFrom, durationMs]),
+      [[1, 1, 0]],
+    );
+  });
+
   it('drops the verdicts of a file the round deleted, and keeps those of a file it left', async () => {
     const earlier = [
       record(1, { kind: 'timedOut' }),
