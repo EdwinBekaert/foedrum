@@ -1,6 +1,6 @@
 # 0478. A step's commits end at the tip its attempt recorded when it finished
 
-Date: 2026-11-29 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (where the testsUnchanged guard's read of the Gauger's commits ends, and "No event, schema or recipe field changes")
+Date: 2026-11-29 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (where the testsUnchanged guard's read of the Gauger's commits ends, and "No event, schema or recipe field changes"), [0118](0118-retrymode-resume-loads-and-an-answer-resumes-the-session-that-asked.md) (where the red proof's read of its `of` step's commits ends)
 
 ## Context
 ADR 0358 has the testsUnchanged guard read what the Gauger committed from where its first worktree started to its branch, `refs/heads/foedrum/<batch>/gauge/<n>`, and the red proof reads the same range (`stepCommits`).
@@ -11,7 +11,7 @@ On 2026-11-28 Brewery #44 (#1174, pull request #1252) ended `blocked (environmen
 ## Decision
 - When a brewer's attempt succeeds, the driver reads the tip of its branch in the clone before it records the end, and `step.finished` carries it as `tip`.
   A resumed attempt records the tip of the branch of the attempt whose worktree it ran in (ADR 0117), as the commits of a step always were read from that branch.
-  An attempt that did not succeed, one that is no brewer's and one with no worktree record none.
+  An attempt that did not succeed, one that is no brewer's and one with no worktree record none: a Brewery order's attempt in a folder of checkouts (ADR 0301) has no branch to read.
 - `stepCommits` ends its range at the `tip` of the step's latest attempt that succeeded, a commit, and no longer at a branch.
   It has no range for a step none of whose attempts recorded a tip, as it has none for a step none succeeded.
 - A commit outlives the branch that held it: Foedrum's own git directory of a managed clone runs no garbage collection (`OWN_CONFIG` in `src/workspace/clone-git.ts`), so the cleanup deleting `gauge/2` leaves its commits to read.
