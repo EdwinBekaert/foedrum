@@ -38,12 +38,6 @@ export interface FakeRecipe {
   routes?: Readonly<Record<string, Partial<Record<RouteWhy, string>>>>;
   /** The rounds of every route; default no limit. */
   maxRounds?: number;
-  /**
-   * The steps whose findings route counts its rounds per pass, as a non-Taster brewer's onBlocked
-   * route does (ADR 0461); default none. A failed check's route always counts per pass, and an
-   * open pull request's over the batch's life, as in the loaded recipe.
-   */
-  perPass?: readonly string[];
   /** The check steps, whose checks the engine runs (ADR 0069); default none. */
   checks?: readonly string[];
   /** The steps that are actions the engine runs itself, by step id; default none (ADR 0071). */
@@ -88,7 +82,6 @@ export const fakeRecipe = ({
   chooses = [],
   chosen = {},
   maxRounds = Number.POSITIVE_INFINITY,
-  perPass = [],
 }: FakeRecipe): Recipe => {
   const [firstStep] = steps;
   if (firstStep === undefined) throw new Error('A recipe needs a step');
@@ -112,16 +105,14 @@ export const fakeRecipe = ({
   // The line of steps the batch's path runs through, a group's children in its place.
   const line = steps.flatMap((stepId) => groups[stepId] ?? [stepId]);
   // As the loaded recipe does, through the same count (`routeRounds`): the children of a group
-  // share its findings route's rounds (ADR 0354), a failed check's route and a findings route of
-  // `perPass` count per pass (ADR 0461), and an open pull request's route over the batch's life
-  // (ADR 0369).
+  // share its findings route's rounds (ADR 0354), a failed check's route counts per pass (ADR 0461),
+  // and an open pull request's route over the batch's life (ADR 0369).
   const roundsOf: Recipe['rounds'] = (batch, stepId, why) => {
     const goto = routes[stepId]?.[why];
     if (goto === undefined) return undefined;
     const group = groupOf(stepId);
     const from = why === 'findings' && group !== undefined ? (groups[group] ?? []) : [stepId];
-    const counted = why === 'failed' || (why === 'findings' && perPass.includes(stepId));
-    return routeRounds(batch, line, stepId, { why, goto, perPass: counted }, from);
+    return routeRounds(batch, line, stepId, { why, goto, perPass: why === 'failed' }, from);
   };
   return {
     type,
