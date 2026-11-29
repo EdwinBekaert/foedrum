@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 import type { ScheduleRoute } from '../../src/schemas/events.ts';
 import { attemptEvents as attempt } from '../helpers/attempt-events.ts';
 import { fakeRecipe } from '../helpers/fake-recipes.ts';
-import { batchOf } from '../helpers/rewind-events.ts';
+import { batchOf, rewoundTo } from '../helpers/rewind-events.ts';
 
 const pullRequest = 'https://github.com/acme/web/pull/12';
 const head = 'd'.repeat(40);
@@ -42,7 +42,14 @@ describe("the fake recipe's rounds of a route (ADR 0461)", () => {
   });
 
   it("counts the pull request's fix rounds over the batch's life: regression test", () => {
-    const batch = batchOf([...firstPass, ...attempt('implement', 3, fix), ...attempt('green', 3)]);
-    assert.equal(recipe.rounds(batch, 'open', 'pull_request'), 1);
+    const batch = batchOf([
+      ...firstPass,
+      ...attempt('implement', 3, fix),
+      ...attempt('green', 3),
+      rewoundTo('implement'),
+      ...attempt('implement', 4, fix),
+      ...attempt('green', 4),
+    ]);
+    assert.equal(recipe.rounds(batch, 'open', 'pull_request'), 2);
   });
 });
