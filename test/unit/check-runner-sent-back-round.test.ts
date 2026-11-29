@@ -77,6 +77,29 @@ const rewriteDiff = [
   '',
 ].join('\n');
 
+/** A first round that also deleted a test file, which leaves no line of it to keep. */
+const firstWithDeletionDiff = [
+  'diff --git a/test/gone.test.mjs b/test/gone.test.mjs',
+  'deleted file mode 100644',
+  '--- a/test/gone.test.mjs',
+  '+++ /dev/null',
+  '@@ -1 +0,0 @@',
+  "-test('was here', () => {});",
+  firstInOldDiff,
+].join('\n');
+
+/** A second round that also added a test file, which has no earlier lines to rewrite. */
+const roundWithNewFileDiff = [
+  roundDiff,
+  'diff --git a/test/new.test.mjs b/test/new.test.mjs',
+  'new file mode 100644',
+  '--- /dev/null',
+  '+++ b/test/new.test.mjs',
+  '@@ -0,0 +1 @@',
+  "+test('is new', () => {});",
+  '',
+].join('\n');
+
 const moduleMap: MapRead = {
   kind: 'map',
   map: {
@@ -311,6 +334,22 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
       kind: 'succeeded',
       output: { shownBy: ['adds two numbers'] },
     });
+  });
+
+  it('proves a round whose first round also deleted a test file', async () => {
+    const end = await setup({ firstAnswer: answer(firstWithDeletionDiff) });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
+  it('refuses a round that also added a test file, which the base does not hold', async () => {
+    const end = await setup({
+      firstAnswer: answer(firstInOldDiff),
+      roundAnswer: answer(roundWithNewFileDiff),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
   });
 
   it("is Stuck when git cannot read the first round's change", async () => {
