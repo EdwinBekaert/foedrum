@@ -22,6 +22,8 @@ const clone = join('/work', 'acme.api', 'clone.git');
 const deadlineAt = '2026-10-18T12:30:00.000Z';
 const gaugeStart = 'a'.repeat(40);
 const implementStart = 'c'.repeat(40);
+/** The tip of the branch the Gauger's succeeded attempt committed on, recorded when it finished (ADR 0478). */
+const gaugeTip = 'd'.repeat(40);
 const ref: AttemptRef = { batchId: '12-1', stepId: 'implement', attempt: 1 };
 
 const worktree = (stepId: string, commit: string) => ({
@@ -51,6 +53,7 @@ const gauged: Event[] = [
     stepId: 'gauge',
     attempt: 1,
     outcome: { kind: 'succeeded', output: null },
+    tip: gaugeTip,
   },
 ];
 const implementing: Event[] = [
@@ -76,7 +79,6 @@ const gaugeDiff = [
 
 const ok = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 
-const gaugeTip = 'refs/heads/foedrum/12-1/gauge/1';
 /** A test map whose one module keeps its tests under `tests`. */
 const mapOf = (tests: string): MapRead => ({
   kind: 'map',
@@ -123,6 +125,7 @@ const setup = ({
   revList = '',
   platform = 'linux',
   offLine = [],
+  gone = [],
 }: {
   events?: Event[];
   behaviour?: Behaviour;
@@ -147,6 +150,8 @@ const setup = ({
   platform?: NodeJS.Platform;
   /** The commits that are no ancestor of the attempt's branch: every other commit is one (ADR 0452). */
   offLine?: readonly string[];
+  /** The refs the cleanup removed: git cannot read a revision that names one, as in a clone after it. */
+  gone?: readonly string[];
 } = {}) => {
   const mapReads: [string, string][] = [];
   const calls: { cwd: string; args: readonly string[]; options?: GitOptions }[] = [];
@@ -154,6 +159,14 @@ const setup = ({
     gitOverride ??
     ((cwd, args, options) => {
       calls.push({ cwd, args, ...(options === undefined ? {} : { options }) });
+      const missing = args.find((arg) => gone.includes(arg));
+      if (missing !== undefined) {
+        return Promise.resolve({
+          code: 128,
+          stdout: '',
+          stderr: `fatal: bad revision '${missing}'\n`,
+        });
+      }
       if (args.includes('ls-tree')) {
         const end = args.indexOf('--');
         const commit = args[end - 1] ?? '';
@@ -226,7 +239,7 @@ describe('guardTests (ADR 0078)', () => {
     // carries on whatever HEAD is.
     assert.ok(calls.every(({ cwd }) => cwd === clone));
     assert.deepEqual(calls.map(({ args }) => args.join(' ')).slice(0, 2), [
-      `${flags} ${gaugeStart} refs/heads/foedrum/12-1/gauge/1 --`,
+      `${flags} ${gaugeStart} ${gaugeTip} --`,
       '--literal-pathspecs ls-tree -z --full-tree refs/heads/foedrum/12-1/implement/1 -- test/add.test.mjs',
     ]);
     // A large but ordinary change still reads: past the runner's default 4 MiB.
@@ -279,6 +292,7 @@ describe('guardTests (ADR 0078)', () => {
         attempt: 2,
         outcome: { kind: 'succeeded', output: null },
         claude,
+        tip: gaugeTip,
       },
       ...resumedOnce('implement', implementStart),
     ];
@@ -288,11 +302,24 @@ describe('guardTests (ADR 0078)', () => {
     // The branch of the attempt that made each worktree (ADR 0117).
     const [proven, tip] = calls.map(({ args }) => args.join(' '));
     assert.match(proven ?? '', / -- *$/);
-    assert.ok(proven?.includes(`${gaugeStart} refs/heads/foedrum/12-1/gauge/1 --`), proven);
+    assert.ok(proven?.includes(`${gaugeStart} ${gaugeTip} --`), proven);
     assert.ok(
       tip?.includes(' ls-tree ') && tip.includes('refs/heads/foedrum/12-1/implement/1 '),
       tip,
     );
+  });
+
+  it("reads the red tests from the tip recorded when the Gauger finished, once the cleanup removed its attempts' branches (#1253, ADR 0478)", async () => {
+    const gone = [1, 2, 3].map((attempt) => `refs/heads/foedrum/12-1/gauge/${attempt}`);
+    const { calls, runner } = setup({ gone });
+    const end = await runner.start({ ref, limits: defaultLimits }).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'failed',
+      retryable: true,
+      reason:
+        'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, test/add.test.mjs: assert.equal(add(1, 2), 3);',
+    });
+    assert.ok(calls.some(({ args }) => args.includes(gaugeTip)));
   });
 
   it('lets through a brewer that leaves the red tests as they were (done when, #176)', async () => {

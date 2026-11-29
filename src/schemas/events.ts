@@ -918,6 +918,9 @@ export const Event = z.discriminatedUnion('type', [
     // When the engine decided the attempt ended, by its clock (ADR 0436).
     at: Timestamp,
     outcome: StepOutcome,
+    // The tip of the branch a brewer's attempt that succeeded committed on, which the commits of
+    // its step end at once the cleanup has removed the branch (ADR 0478).
+    tip: CommitSha.optional(),
     usage: Usage.optional(),
     readings: z.array(GravityReading).min(1).optional(),
     claude: ClaudeReport.optional(),

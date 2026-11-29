@@ -56,7 +56,6 @@ describe("the guard and the red proof read git in the clone, not the attempt's w
   let user: string;
   let start: string;
   let gaugeTip: string;
-  let gauged: Event[];
 
   /** An attempt worktree of step `stepId` at `from`, added to the user's clone. */
   const addWorktree = (stepId: string, from: string): string => {
@@ -73,6 +72,22 @@ describe("the guard and the red proof read git in the clone, not the attempt's w
       stepId,
       attempt: 1,
       worktree: { repo: 'acme/app', path, branch: branchOf(stepId), commit },
+    },
+  ];
+
+  /** The batch with its gauge step finished, which recorded `tip` as the tip of its branch (ADR 0478). */
+  const gaugedAt = (tip: string): Event[] => [
+    { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
+    { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+    ...started('gauge', join(dir.path, 'gauge'), start),
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '12-1',
+      stepId: 'gauge',
+      attempt: 1,
+      outcome: { kind: 'succeeded', output: null },
+      tip,
     },
   ];
 
@@ -103,19 +118,6 @@ describe("the guard and the red proof read git in the clone, not the attempt's w
     start = commit(user, { 'readme.txt': 'hello\n' }, 'Initial commit');
     const gauge = addWorktree('gauge', start);
     gaugeTip = commit(gauge, { 'add.test.mjs': test, 'add.mjs': stub }, 'Red: test adds');
-    gauged = [
-      { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-      { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
-      ...started('gauge', gauge, start),
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '12-1',
-        stepId: 'gauge',
-        attempt: 1,
-        outcome: { kind: 'succeeded', output: null },
-      },
-    ];
   });
   afterEach(async () => {
     await removeTree(dir.path);
@@ -149,7 +151,36 @@ describe("the guard and the red proof read git in the clone, not the attempt's w
     const weakened = test.replace('assert.equal(add(1, 2), 3);', 'assert.ok(true);');
     commit(implement, { 'add.test.mjs': weakened }, 'Weaken the test');
     pointAtDecoy(implement);
-    const events = [...gauged, ...started('implement', implement, mapped)];
+    const events = [...gaugedAt(mapped), ...started('implement', implement, mapped)];
+    const guarded = guardTests({
+      runner: fakeBrewerRunner({ implement: [behave.succeed()] }),
+      state: () => fold(events),
+      protects: () => 'gauge',
+      git: runGit,
+      clone: () => user,
+      testMap: mapAt(),
+      clock,
+    });
+    const ref = { batchId: '12-1', stepId: 'implement', attempt: 1 };
+    const end = await guarded.start({ ref, limits: defaultLimits }).ended;
+    assert.deepEqual(end.ending, {
+      kind: 'failed',
+      retryable: true,
+      reason:
+        'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, add.test.mjs: assert.equal(add(1, 2), 3);',
+    });
+  });
+
+  it("the guard still stops an attempt that weakened an assertion once the cleanup removed the Gauger's worktree and branch (#1253, ADR 0478)", async () => {
+    const mapped = mapGauge();
+    const implement = addWorktree('implement', mapped);
+    const weakened = test.replace('assert.equal(add(1, 2), 3);', 'assert.ok(true);');
+    commit(implement, { 'add.test.mjs': weakened }, 'Weaken the test');
+    // As the cleanup of the batch that went on tap did: the commits stay in the clone, no ref holds them.
+    git(user, ['worktree', 'remove', '--force', join(dir.path, 'gauge')]);
+    git(user, ['branch', '-D', branchOf('gauge')]);
+    assert.equal(git(user, ['branch', '--list', branchOf('gauge')]), '');
+    const events = [...gaugedAt(mapped), ...started('implement', implement, mapped)];
     const guarded = guardTests({
       runner: fakeBrewerRunner({ implement: [behave.succeed()] }),
       state: () => fold(events),
@@ -176,7 +207,7 @@ describe("the guard and the red proof read git in the clone, not the attempt's w
     const edited = test.replace("from './add.mjs';", "from './sum.mjs';");
     commit(implement, { 'add.test.mjs': edited }, 'Edit the import');
     pointAtDecoy(implement);
-    const events = [...gauged, ...started('implement', implement, mapped)];
+    const events = [...gaugedAt(mapped), ...started('implement', implement, mapped)];
     const guarded = guardTests({
       runner: fakeBrewerRunner({ implement: [behave.succeed()] }),
       state: () => fold(events),
@@ -200,7 +231,7 @@ describe("the guard and the red proof read git in the clone, not the attempt's w
     const mapped = mapGauge();
     const red = addWorktree('red', mapped);
     pointAtDecoy(red);
-    const events = [...gauged, ...started('red', red, mapped)];
+    const events = [...gaugedAt(mapped), ...started('red', red, mapped)];
     const checks: StepChecks = {
       find: (recipe, stepId) => (recipe === 'nip' && stepId === 'red' ? ['test'] : undefined),
       any: () => true,

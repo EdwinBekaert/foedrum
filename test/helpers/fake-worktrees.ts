@@ -25,7 +25,7 @@ export interface FakeWorktreesOptions {
   commit?: string;
   /**
    * The commit each attempt branch is at once its brewer ran, by branch name: a worktree made at
-   * `refs/heads/<branch>` starts there, as one made by git at a branch would.
+   * `refs/heads/<branch>` starts there, as one made by git at a branch would, and `tip` says it.
    */
   tips?: Readonly<Record<string, string>>;
   /** Why `create` refuses this attempt, or undefined to make its worktree. */
@@ -100,6 +100,10 @@ export const fakeWorktrees = (options: FakeWorktreesOptions = {}): FakeWorktrees
       if (reason !== undefined) throw new Error(reason);
       const path = join(options.recreateRoot ?? root, ...attemptFolder(ref).split('/'));
       return { path, branch: attemptBranch(ref), commit: at };
+    },
+    // Not a call the engine tests count: the commit its branch is at, as `tips` names it (ADR 0478).
+    async tip(ref) {
+      return options.tips?.[attemptBranch(ref)] ?? commit;
     },
     async checkout(ref, name, target) {
       calls.push({ kind: 'checkout', ref, name, target });

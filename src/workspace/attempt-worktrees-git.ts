@@ -98,6 +98,11 @@ export interface AttemptWorktrees {
    */
   recreate(ref: AttemptRef, commit: string): Promise<AttemptWorktree>;
   /**
+   * The commit the branch of the attempt is at, read in the clone: the tip a step's commits end at
+   * once the cleanup has removed the branch (ADR 0478). Throws when the branch is not there.
+   */
+  tip(ref: AttemptRef): Promise<string>;
+  /**
    * Fetches the clone's remote, one fetch at a time with `create`'s: a plan's check reads a base
    * the clone has no ref of yet (ADR 0233). Throws when the fetch fails.
    */
@@ -455,6 +460,9 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
       const resolved = await commitOf(commit);
       if (resolved === undefined) throw new Error(`The commit ${commit} is no commit in ${clone}`);
       return attach(ref, { kind: 'resume', commit: resolved });
+    },
+    async tip() {
+      throw new Error('not implemented');
     },
     async checkout(ref, name, target) {
       const inside = `${attemptFolder(ref)}/${name}`;

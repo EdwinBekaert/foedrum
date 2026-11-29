@@ -187,6 +187,8 @@ export type EngineCommand =
       stepId: string;
       attempt: number;
       ending: Ending;
+      /** The tip of the branch a brewer's attempt that succeeded committed on (ADR 0478). */
+      tip?: string;
       usage?: Usage;
       /** A check step's gravity readings (ADR 0069), or a brewer's setup's (ADR 0163). */
       readings?: readonly GravityReading[];

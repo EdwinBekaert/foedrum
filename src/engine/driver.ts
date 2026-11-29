@@ -96,7 +96,7 @@ export interface RepositoryWorktrees {
   /** Its alias, which names its checkout in a Brewery order's folder (ADR 0301). */
   alias?: string;
   manager: Pick<AttemptWorktrees, 'root' | 'create' | 'clean'> &
-    Partial<Pick<AttemptWorktrees, 'recreate' | 'checkout'>>;
+    Partial<Pick<AttemptWorktrees, 'recreate' | 'checkout' | 'tip'>>;
   /**
    * How an attempt of a step that merges the base merges it before it runs (ADR 0164); without
    * it, nothing is merged.

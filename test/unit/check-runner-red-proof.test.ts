@@ -29,6 +29,9 @@ const ref = { batchId: '12-1', stepId: 'red', attempt: 1 };
 const now = new Date('2026-10-18T12:00:00.000Z');
 const deadlineAt = '2026-10-18T12:30:00.000Z';
 const gaugeStart = 'a'.repeat(40);
+/** The tips the Gauger's attempts recorded when they finished, which its commits end at (ADR 0478). */
+const gaugeTip = 'e'.repeat(40);
+const secondGaugeTip = 'f'.repeat(40);
 
 const ordered: Event[] = [
   { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
@@ -56,6 +59,7 @@ const gauged: Event[] = [
     stepId: 'gauge',
     attempt: 1,
     outcome: { kind: 'succeeded', output: null },
+    tip: gaugeTip,
   },
 ];
 const redStarted: Event[] = [
@@ -398,6 +402,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
         stepId: 'gauge',
         attempt: 2,
         outcome: { kind: 'succeeded', output: null },
+        tip: secondGaugeTip,
       },
     ];
     const { order, run } = setup({
@@ -405,10 +410,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
       events: [...ordered, ...gauged, ...again, ...redStarted],
     });
     await run();
-    assert.match(
-      order[0] ?? '',
-      new RegExp(` ${gaugeStart} refs/heads/foedrum/12-1/gauge/2 -- in `),
-    );
+    assert.match(order[0] ?? '', new RegExp(` ${gaugeStart} ${secondGaugeTip} -- in `));
   });
 
   it("reads the proven step's commits on the branch of the worktree its resumed attempt ran in (#327, ADR 0117)", async () => {
@@ -441,14 +443,12 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
         ...gauge(2),
         outcome: { kind: 'succeeded', output: null },
         claude,
+        tip: gaugeTip,
       },
     ];
     const { order, run } = setup({ ...onMap(), events: [...ordered, ...resumed, ...redStarted] });
     await run();
-    assert.match(
-      order[0] ?? '',
-      new RegExp(` ${gaugeStart} refs/heads/foedrum/12-1/gauge/1 -- in `),
-    );
+    assert.match(order[0] ?? '', new RegExp(` ${gaugeStart} ${gaugeTip} -- in `));
   });
 
   it('rejects a red run that fails on a compile error (done when, #176)', async () => {
