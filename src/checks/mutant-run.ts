@@ -68,6 +68,9 @@ const LEAST_RUN_MS = 60_000;
 const MAX_FILE_BYTES = 16 * 1024 * 1024;
 const READ_MS = 10_000;
 
+/** What `git cat-file -t` answers for a path that is no file: a folder, or a submodule's commit. */
+const NOT_A_FILE: ReadonlySet<string> = new Set(['tree', 'commit']);
+
 /** The most of a left out file's name that the step's summary holds. */
 const MAX_LEFT_OUT_NAME = 100;
 
@@ -400,8 +403,13 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       else if (!inTests(file)) why = 'outside the test areas of the map';
       else {
         const options = { maxOutputBytes: 1024, timeoutMs: READ_MS, signal };
-        const found = await git(clone(repo), ['cat-file', '-e', `${commit}:${file}`], options);
-        if (found.code !== 0) why = "not in the attempt's commit";
+        const found = await git(clone(repo), ['cat-file', '-t', `${commit}:${file}`], options);
+        // A git that did not finish has not said the file is missing: that is its own reason.
+        if (found.code === null || found.killed !== undefined) {
+          why = `git could not tell if it is in the attempt's commit: ${gitFailed(found.stderr, found.code)}`;
+        } else if (found.code !== 0) why = "not in the attempt's commit";
+        // A folder (`tree`) or a submodule (`commit`) at the path is no test file.
+        else if (NOT_A_FILE.has(found.stdout.trim())) why = "not a file in the attempt's commit";
       }
       if (why !== undefined) leftOut.add(`${quoted(keptName(file, MAX_LEFT_OUT_NAME))} (${why})`);
       usable.set(file, why === undefined);
@@ -534,6 +542,12 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         newPath !== undefined && addedAt.length > 0 && target.inCode(newPath),
     );
     const roundOnly = round !== undefined && !ofCode;
+    const leftOutSaid = `${LEFT_OUT_SAYS}${[...leftOut].join(', ')}.`;
+    // A blocked step's summary names them too, where its survivors are named (ADR 0489).
+    if (result.ending.kind === 'blocked' && leftOut.size > 0) {
+      const { ending } = result;
+      return { ...result, ending: { ...ending, summary: `${ending.summary}${leftOutSaid}` } };
+    }
     if ((!roundOnly && leftOut.size === 0) || result.ending.kind !== 'succeeded') return result;
     const { output } = result.ending;
     // Brett's out doc is an object; any other output is left as it is.
@@ -542,7 +556,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const said = String((output as { summary?: unknown }).summary);
     const summary = roundOnly
       ? `the round changed no line of code: nothing was tested, and the kept verdicts stand`
-      : `${said}${LEFT_OUT_SAYS}${[...leftOut].join(', ')}.`;
+      : `${said}${leftOutSaid}`;
     return { ...result, ending: { ...result.ending, output: { ...output, summary } } };
   };
 
