@@ -130,4 +130,34 @@ describe('rewindNoteOf (ADR 0470)', () => {
     assert.ok(input.text.includes('Fix the flag first'), input.text);
     assert.ok(input.text.includes('Then run the tests'), input.text);
   });
+
+  it('keeps a line of the note that names a full commit hash, as a review line does (ADR 0481)', () => {
+    const sha = 'a1b2c3d4e5'.repeat(4);
+    const line = `Keep the fix from ${sha}, redo only the tests`;
+    const text = ['Start from the commit below', line, 'Then run the tests'].join('\n');
+    const input = inputOf([...ran, ...rewound('implement', 2, text)], 'implement', 2);
+    assert.ok(input !== undefined);
+    assert.equal(input.text, text);
+  });
+
+  it('still leaves out a line with a hexadecimal word longer than a commit hash: regression test', () => {
+    const sha256 = 'a1b2c3d4e5f60718'.repeat(4);
+    const text = ['Fix the flag first', `Use ${sha256} to push`, 'Then run the tests'].join('\n');
+    const input = inputOf([...ran, ...rewound('implement', 2, text)], 'implement', 2);
+    assert.ok(input !== undefined);
+    assert.ok(!input.text.includes(sha256), 'the long hexadecimal word reached the prompt');
+    assert.ok(input.text.includes('Fix the flag first'), input.text);
+    assert.ok(input.text.includes('Then run the tests'), input.text);
+  });
+
+  it("names the rewind note in the cut line of a long note, never the route input's limit (ADR 0481)", () => {
+    const long = `${'€'.repeat(100_000)} the end`;
+    const input = inputOf([...ran, ...rewound('implement', 2, long)], 'implement', 2);
+    assert.ok(input !== undefined);
+    const cut = /\n\[cut: [^\]\n]*\]$/.exec(input.text)?.[0];
+    assert.ok(cut !== undefined, 'the note ends with a cut line');
+    assert.ok(cut.includes('rewind note'), cut);
+    assert.ok(!cut.includes('route input'), cut);
+    assert.ok(cut.includes(`${MAX_ROUTE_INPUT_BYTES} bytes`), cut);
+  });
 });
