@@ -413,7 +413,7 @@ export type Play =
   | { kind: 'needInput' }
   | { kind: 'denialStorm' }
   | { kind: 'blocked'; blockerKind: BlockerKind }
-  /** Runs until stopped; its last file write or commit was `idleMs` before it started. */
+  /** Runs until stopped; its last line of the stream came `idleMs` before it started. */
   | { kind: 'hang'; turnsWithoutProgress: number; idleMs: number };
 
 /**
@@ -436,7 +436,7 @@ export interface MoveSource {
 /** The recipes of every scenario: one step without retries, two steps, and three with loops. */
 export const scenarioRecipes: Readonly<Record<string, FakeRecipe>> = {
   nip: { steps: ['brew'], maxAttempts: 1 },
-  pint: { steps: ['plan', 'implement'], stall: { turns: 30 } },
+  pint: { steps: ['plan', 'implement'], stall: { minutes: 20 } },
   growler: {
     steps: ['tests', 'implement', 'review'],
     maxAttempts: 3,

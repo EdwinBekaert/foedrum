@@ -111,7 +111,7 @@ describe('resumeOf', () => {
     assert.equal(resumeOf(batchOf(noSession), plan(2)), undefined);
   });
 
-  it('starts fresh after an attempt that Stuck abandoned: its process may still run', () => {
+  it('starts fresh after an attempt that Stuck abandoned for a reason that is no limit: its process may still run', () => {
     const abandoned: Event[] = [
       fresh(1)[0] as Event,
       fresh(1)[1] as Event,
@@ -119,7 +119,7 @@ describe('resumeOf', () => {
         type: 'batch.stuck',
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
-        reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt },
+        reason: { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal' },
         options: ['retry'],
         remindAt: deadlineAt,
       },
@@ -128,6 +128,69 @@ describe('resumeOf', () => {
     assert.deepStrictEqual(resumeOf(batchOf(abandoned), plan(2)), {
       kind: 'fresh',
       why: 'plan#1 has no session claude started',
+    });
+  });
+
+  // ADR 0457 amends ADR 0027 and ADR 0175: a limit never throws the work done away. The attempt
+  // the supervisor stopped at its deadline or for a hung process ran a session in a worktree, and
+  // the retry continues it, whatever the brewer's retryMode.
+  describe('after an attempt that a limit stopped (ADR 0457)', () => {
+    const limitStop = (reason: Extract<Event, { type: 'batch.stuck' }>['reason']): Event[] => [
+      fresh(1)[0] as Event,
+      fresh(1)[1] as Event,
+      {
+        type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        reason,
+        options: ['retry'],
+        remindAt: deadlineAt,
+      },
+      scheduled(2),
+    ];
+    const resumed = {
+      kind: 'resume',
+      session: id(1),
+      from: plan(1),
+      worktree: worktree(1),
+    };
+
+    it('resumes the session of an attempt that ran past its deadline', () => {
+      const events = limitStop({ kind: 'deadline_passed', stepId: 'plan', deadlineAt });
+      assert.deepStrictEqual(resumeOf(batchOf(events), plan(2)), resumed);
+    });
+
+    it('resumes the session of an attempt that was stalled', () => {
+      const events = limitStop({
+        kind: 'stalled',
+        stepId: 'plan',
+        lastProgressAt: '2026-10-15T11:00:00.000Z',
+        turnsWithoutProgress: 0,
+      });
+      assert.deepStrictEqual(resumeOf(batchOf(events), plan(2)), resumed);
+    });
+
+    it('resumes the session of the attempt that was stopped, not that of an earlier attempt', () => {
+      const events: Event[] = [
+        ...fresh(1),
+        fresh(2)[0] as Event,
+        fresh(2)[1] as Event,
+        {
+          type: 'batch.stuck',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: 'b1',
+          reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt },
+          options: ['retry'],
+          remindAt: deadlineAt,
+        },
+        scheduled(3),
+      ];
+      assert.deepStrictEqual(resumeOf(batchOf(events), plan(3)), {
+        kind: 'resume',
+        session: id(2),
+        from: plan(2),
+        worktree: worktree(2),
+      });
     });
   });
 

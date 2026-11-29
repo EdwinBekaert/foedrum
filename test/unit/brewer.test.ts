@@ -69,8 +69,14 @@ describe('BrewerFrontmatter', () => {
   });
 
   it('accepts a stall rule with one limit', () => {
-    assert.equal(accepted({ ...taster, stall: { turns: 10 } }), true);
     assert.equal(accepted({ ...taster, stall: { minutes: 5 } }), true);
+  });
+
+  // ADR 0457: the stall is a hung process, no line from claude's stream for N minutes. Claude
+  // Code's --max-turns is the only turn limit, so the stall has no turns.
+  it('refuses a stall rule with turns, alone or beside minutes', () => {
+    assert.equal(accepted({ ...taster, stall: { turns: 10 } }), false);
+    assert.equal(accepted({ ...taster, stall: { turns: 10, minutes: 5 } }), false);
   });
 
   it('accepts every tree for a read-only brewer', () => {

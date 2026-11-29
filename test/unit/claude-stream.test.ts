@@ -152,13 +152,14 @@ describe('readClaudeStream over the captured streams', () => {
     assert.equal(facts.denials, 2);
   });
 
-  // ADR 0042: num_turns, not a count of assistant messages; is_error decides.
+  // ADR 0042: is_error decides. The turns are the main thread's messages, one fewer than the 2
+  // that claude's num_turns counts for the call it refused (ADR 0457).
   it('reads the turns and the error of a run that reached its maximum turns', () => {
     const { facts } = readAll(lines('max-turns.jsonl'), {
       sessionId: session(59),
       tools: ['Read'],
     });
-    assert.equal(facts.turns, 2);
+    assert.equal(facts.turns, 1);
     assert.equal(facts.streamError, 'max_turns: Reached maximum number of turns (1)');
     assert.equal(facts.environment, undefined);
   });
@@ -414,14 +415,54 @@ describe('readClaudeStream', () => {
   });
 });
 
-// The stall watchdog's signal (ADR 0027, ADR 0047): a file written or a commit made, read from
-// the tool calls and their results; no other event counts.
-describe('readClaudeStream progress', () => {
-  // The watchdog's two signals; the live line's fields are tested in claude-stream-live.test.ts.
-  const watched = ({ lastProgressAt, turnsWithoutProgress }: AttemptProgress) => ({
-    lastProgressAt,
-    turnsWithoutProgress,
+// The turns of a run (ADR 0457): the main thread's messages by id, before and after claude's result,
+// so the live line, the receipt and the facts the runner settles on read one count.
+describe('readClaudeStream turns', () => {
+  /** A run that wrote a file and then answered: two messages, the last one text. */
+  const wrote = (): string[] => [
+    init(),
+    assistant('msg_1', [toolUse('t1', 'Write', { file_path: 'a', content: '' })]),
+    toolResult('t1'),
+    assistant('msg_2', [{ type: 'text', text: 'done' }]),
+  ];
+
+  it('keeps the count of messages when the result says far more turns', () => {
+    const reader = readClaudeStream(asked, started);
+    [...wrote(), result({ num_turns: 66 })].forEach((line, index) => {
+      reader.read(line, at(index + 1));
+    });
+    assert.equal(reader.facts().turns, 2);
+    assert.equal(reader.receipt().turns, 2);
+    assert.equal(reader.progress().turn, 2);
   });
+
+  it('reports the same count before and after the result arrives', () => {
+    const reader = readClaudeStream(asked, started);
+    wrote().forEach((line, index) => {
+      reader.read(line, at(index + 1));
+    });
+    const before = [reader.facts().turns, reader.receipt().turns, reader.progress().turn];
+    reader.read(result({ num_turns: 9 }), at(10));
+    const after = [reader.facts().turns, reader.receipt().turns, reader.progress().turn];
+    assert.deepEqual(before, [2, 2, 2]);
+    assert.deepEqual(after, before);
+  });
+
+  it('adds no turns for a result that follows no message', () => {
+    const reader = readClaudeStream(asked, started);
+    [init(), result({ num_turns: 5 })].forEach((line, index) => {
+      reader.read(line, at(index + 1));
+    });
+    assert.equal(reader.facts().turns, 0);
+    assert.equal(reader.receipt().turns, 0);
+  });
+});
+
+// The stall's signal (ADR 0027 as amended by ADR 0457): the last line of claude's stream, of any
+// kind; a run that reads, thinks or waits on a long command is never stalled.
+describe('readClaudeStream progress', () => {
+  // The watchdog's signal; the live line's fields are tested in claude-stream-live.test.ts.
+  const watched = ({ lastProgressAt }: AttemptProgress): Date => lastProgressAt;
   const run = (events: string[]) => {
     const reader = readClaudeStream(asked, started);
     events.forEach((line, index) => {
@@ -431,126 +472,47 @@ describe('readClaudeStream progress', () => {
   };
 
   it('starts at the start of the attempt with no turns', () => {
-    assert.deepEqual(watched(readClaudeStream(asked, started).progress()), {
-      lastProgressAt: started,
-      turnsWithoutProgress: 0,
-    });
+    assert.deepEqual(watched(readClaudeStream(asked, started).progress()), started);
   });
 
-  it('counts turns without a file write: reads, failed writes, system and rate-limit events', () => {
+  it('moves to the latest line when it is a read, a message or a result of a tool', () => {
     const progress = run([
       init(),
       assistant('msg_1', [toolUse('t1', 'Read', { file_path: 'a' })]),
       toolResult('t1'),
-      assistant('msg_2', [toolUse('t2', 'Write', { file_path: 'b', content: '' })]),
-      toolResult('t2', true),
-      assistant('msg_3', [toolUse('t3', 'Bash', { command: 'git status' })]),
-      toolResult('t3'),
-      rateLimit,
-      thinking,
+      assistant('msg_2', [toolUse('t2', 'Bash', { command: 'git status' })]),
+      toolResult('t2'),
     ]);
-    assert.deepEqual(progress, { lastProgressAt: started, turnsWithoutProgress: 3 });
+    assert.deepEqual(progress, at(5));
   });
 
-  it('counts a written file as progress, when its result comes back without an error', () => {
-    for (const name of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit']) {
+  it('moves to the latest line when it is a failed write, a system event or a rate-limit event', () => {
+    for (const last of [toolResult('t2', true), rateLimit, thinking, uiInvalidate]) {
       const progress = run([
         init(),
         assistant('msg_1', [toolUse('t1', 'Read', { file_path: 'a' })]),
         toolResult('t1'),
-        assistant('msg_2', [toolUse('t2', name, { file_path: 'b' })]),
-        toolResult('t2'),
-        assistant('msg_3', [{ type: 'text', text: 'next' }]),
+        assistant('msg_2', [toolUse('t2', 'Write', { file_path: 'b', content: '' })]),
+        last,
       ]);
-      assert.deepEqual(progress, { lastProgressAt: at(5), turnsWithoutProgress: 1 }, name);
+      assert.deepEqual(progress, at(5), last);
     }
   });
 
-  it('counts a commit as progress, through either shell', () => {
-    for (const [name, command] of [
-      ['Bash', 'git commit -m "Add the parser"'],
-      ['PowerShell', 'git add -A; git commit -m x'],
-      ['Bash', 'git -C . commit --amend'],
-    ] as const) {
-      const progress = run([
-        init(),
-        assistant('msg_1', [toolUse('t1', name, { command })]),
-        toolResult('t1'),
-      ]);
-      assert.deepEqual(progress, { lastProgressAt: at(3), turnsWithoutProgress: 0 }, command);
-    }
+  it('is not behind the write it made before a run of reads', () => {
+    const progress = run([
+      init(),
+      assistant('msg_1', [toolUse('t1', 'Write', { file_path: 'a', content: '' })]),
+      toolResult('t1'),
+      assistant('msg_2', [toolUse('t2', 'Read', { file_path: 'b' })]),
+      toolResult('t2'),
+      assistant('msg_3', [{ type: 'thinking', thinking: '' }]),
+    ]);
+    assert.deepEqual(progress, at(6));
   });
 
-  // #134: `commit` counts only as git's subcommand, after git's own options.
-  it('counts a commit after git global options, a path to git, or variables before it', () => {
-    for (const command of [
-      'git -c user.name=Brewer commit -m x',
-      'git --no-pager -C /work/tree commit -m x',
-      'git --git-dir=.git --work-tree=. commit -m x',
-      '/usr/bin/git commit -m x',
-      '"C:\\Program Files\\Git\\cmd\\git.exe" commit -m x',
-      'GIT_AUTHOR_NAME=Brewer git commit -m x',
-      '  git   commit',
-    ]) {
-      const progress = run([
-        init(),
-        assistant('msg_1', [toolUse('t1', 'Bash', { command })]),
-        toolResult('t1'),
-      ]);
-      assert.deepEqual(progress, { lastProgressAt: at(3), turnsWithoutProgress: 0 }, command);
-    }
-  });
-
-  it('skips the value of git options that take one as the next word', () => {
-    for (const [command, counts] of [
-      ['git --git-dir .git --work-tree . commit -m x', true],
-      ['git --namespace commit status', false],
-      ['git --config-env commit=X status', false],
-      ['git -c commit=x status', false],
-    ] as const) {
-      const progress = run([
-        init(),
-        assistant('msg_1', [toolUse('t1', 'Bash', { command })]),
-        toolResult('t1'),
-      ]);
-      assert.deepEqual(
-        progress,
-        counts
-          ? { lastProgressAt: at(3), turnsWithoutProgress: 0 }
-          : { lastProgressAt: started, turnsWithoutProgress: 1 },
-        command,
-      );
-    }
-  });
-
-  // Review of #136: a separator inside quotes does not end the command.
-  it('does not count a commit inside a quoted argument', () => {
-    for (const command of ['echo "done; git commit -m x"', "printf 'a | git commit'"]) {
-      const progress = run([
-        init(),
-        assistant('msg_1', [toolUse('t1', 'Bash', { command })]),
-        toolResult('t1'),
-      ]);
-      assert.deepEqual(progress, { lastProgressAt: started, turnsWithoutProgress: 1 }, command);
-    }
-  });
-
-  it('does not count commit as anything but the subcommand of git', () => {
-    for (const command of [
-      'git log --grep commit',
-      'echo git commit',
-      'git show HEAD:commit.txt',
-      'git config commit.gpgsign false',
-      'git -C commit status',
-      'git help commit',
-    ]) {
-      const progress = run([
-        init(),
-        assistant('msg_1', [toolUse('t1', 'Bash', { command })]),
-        toolResult('t1'),
-      ]);
-      assert.deepEqual(progress, { lastProgressAt: started, turnsWithoutProgress: 1 }, command);
-    }
+  it('moves to the result, which is a line too', () => {
+    assert.deepEqual(run([init(), assistant('msg_1', []), result()]), at(3));
   });
 
   // The command is model output: a long one must not hold the engine (review of #133).
@@ -567,32 +529,6 @@ describe('readClaudeStream progress', () => {
     ]);
     const used = cpuTimeMs() - t0;
     assert.ok(used < 200, `used ${Math.round(used)} ms of CPU time`);
-    assert.deepEqual(progress, { lastProgressAt: started, turnsWithoutProgress: 1 });
-  });
-
-  it('does not count a command that only mentions a commit', () => {
-    for (const command of [
-      'git log --oneline | grep commit',
-      'git status; echo commit',
-      'git status && echo commit',
-      'git status\necho commit',
-      'echo commit git',
-    ]) {
-      const progress = run([
-        init(),
-        assistant('msg_1', [toolUse('t1', 'Bash', { command })]),
-        toolResult('t1'),
-      ]);
-      assert.deepEqual(progress, { lastProgressAt: started, turnsWithoutProgress: 1 }, command);
-    }
-  });
-
-  it('does not count a commit command that failed', () => {
-    const progress = run([
-      init(),
-      assistant('msg_1', [toolUse('t1', 'Bash', { command: 'git commit -m x' })]),
-      toolResult('t1', true),
-    ]);
-    assert.deepEqual(progress, { lastProgressAt: started, turnsWithoutProgress: 1 });
+    assert.deepEqual(progress, at(3));
   });
 });
