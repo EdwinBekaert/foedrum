@@ -39,6 +39,8 @@ const verdictOf = (verdict: MutantVerdict): string => {
       return `invalid, ${verdict.reason}`;
     case 'notJudged':
       return `not judged, ${verdict.why}`;
+    case 'notCovered':
+      return 'not covered';
     default: {
       const unhandled: never = verdict;
       throw new Error(`Unhandled verdict ${JSON.stringify(unhandled)}`);

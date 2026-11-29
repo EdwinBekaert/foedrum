@@ -29,6 +29,8 @@ const JUDGED: Record<MutantVerdict['kind'], boolean> = {
   timedOut: true,
   invalid: false,
   notJudged: false,
+  // It never ran: a later round tests it again (ADR 0489).
+  notCovered: false,
 };
 
 /**

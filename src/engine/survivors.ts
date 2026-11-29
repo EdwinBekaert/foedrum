@@ -9,6 +9,13 @@ import type { TastingFinding } from '../schemas/out-doc.ts';
 export const survivorsOf = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
   mutants.filter(({ verdict }) => verdict.kind === 'survived');
 
+/**
+ * The mutants no test covers, in Brett's order (ADR 0489): they never ran, so they are no survivors
+ * and block nothing, and the reports list them beside the survivors.
+ */
+export const notCoveredOf = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
+  mutants.filter(({ verdict }) => verdict.kind === 'notCovered');
+
 type Told = (text: string) => string;
 
 /** A survivor's edit as a one-line diff, and the bug it plants; a record from before ADR 0319 has no edit. */
@@ -39,6 +46,7 @@ const verdictWords: Readonly<Record<MutantVerdict['kind'], string>> = {
   timedOut: 'timed out',
   invalid: 'invalid',
   notJudged: 'not judged',
+  notCovered: 'not covered',
 };
 
 /**
@@ -62,14 +70,15 @@ const mutantCounts = (mutants: readonly MutantRecord[]): string => {
 };
 
 /**
- * A step's mutants as report lines: each survivor with its edit, then the count by verdict; none
- * for a step without mutants.
+ * A step's mutants as report lines: each survivor with its edit, each mutant no test covers, then
+ * the count by verdict; none for a step without mutants.
  */
 export const mutantLines = (mutants: readonly MutantRecord[], told: Told): string[] =>
   mutants.length === 0
     ? []
     : [
         ...survivorsOf(mutants).map((survivor) => `survived: ${survivorText(survivor, told)}`),
+        ...notCoveredOf(mutants).map((each) => `not covered: ${survivorText(each, told)}`),
         mutantCounts(mutants),
       ];
 
