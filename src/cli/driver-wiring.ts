@@ -407,6 +407,8 @@ export const wireDriver = async (
       keptIn: (repo) => repositoryNamed(repo)?.houseYeast ?? 'repo',
     },
   });
+  // What the batch's recipe schedules next, a check or a red proof, is the batch's (ADR 0309).
+  const recipeOf = (batchId: string) => state().batches.get(batchId)?.recipe?.name;
   // A check step's commands run in the brewers' environment, without a token variable (ADR 0069);
   // as the same OS user they can still start gh, which answers from its login (ADR 0073, #204).
   const checks = createCheckRunner({
@@ -416,6 +418,11 @@ export const wireDriver = async (
     testReport: (repo) => repositoryNamed(repo)?.testReport,
     // A Brewery-kept map that is stale is named, never failed for: a batch cannot change it (ADR 0282).
     testMap: { at: mapAt, keptIn: mapKeptIn },
+    // The Cellarman's step is the one whose brewer keeps the red proof's tests (ADR 0474).
+    cellarman: (batchId, stepId) =>
+      setup.brewers
+        .find(recipeOf(batchId) ?? '', stepId)
+        ?.brewer.guards.includes('testsUnchanged') === true,
     exec: shell.exec,
     // A repository's setup installs before the checks, with the network (ADR 0140).
     setup: { of: (repo) => repositoryNamed(repo)?.setup, exec: shell.setup },
@@ -424,8 +431,6 @@ export const wireDriver = async (
     env: setup.brewerEnv,
     clock,
   });
-  // What the batch's recipe schedules next, a check or a red proof, is the batch's (ADR 0309).
-  const recipeOf = (batchId: string) => state().batches.get(batchId)?.recipe?.name;
   // An attempt's brewer is the one of the recipe it was scheduled under, as its plan's (ADR 0310).
   const attempts = attemptBrewers({ state, brewers: setup.brewers, models: setup.models });
   // A survey needs no session for a fresh map, or one the Brewery keeps; the Maltster's commits

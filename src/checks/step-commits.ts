@@ -1,7 +1,7 @@
 // What a step of a batch committed, read with git (ADR 0078): the red proof reads the files the
 // proven step changed, and the testsUnchanged guard keeps the lines it added (ADR 0274).
 
-import type { Batch } from '../engine/fold.ts';
+import { type Batch, roundRouteOf } from '../engine/fold.ts';
 import { ranIn } from '../engine/session-resume.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
@@ -48,12 +48,14 @@ export function stepCommits(
  * from a step `byCellarman` says is the Cellarman's, on findings.
  */
 export function sentBackByCellarman(
-  _batch: Batch,
-  _stepId: string,
-  _attempt: number,
-  _byCellarman: (stepId: string) => boolean,
+  batch: Batch,
+  stepId: string,
+  attempt: number,
+  byCellarman: (stepId: string) => boolean,
 ): boolean {
-  throw new Error('not implemented');
+  const step = batch.steps.get(stepId);
+  const route = step === undefined ? undefined : roundRouteOf(step, attempt);
+  return route?.why === 'findings' && byCellarman(route.from);
 }
 
 /**

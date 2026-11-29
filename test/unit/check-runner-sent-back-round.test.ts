@@ -1,0 +1,208 @@
+// The red proof of a Gauger round the Cellarman's findings route sent back (ADR 0474), through the
+// check runner: the round's own change, which of its files the base holds, and the first round's
+// red tests are read from git and the events, on an injected process runner and git (ADR 0021).
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
+import { createCheckRunner } from '../../src/checks/check-runner.ts';
+import type { MapRead } from '../../src/checks/test-map.ts';
+import { fold } from '../../src/engine/fold.ts';
+import type { StepChecks } from '../../src/engine/recipe-files.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { attemptStartedAt } from '../helpers/gauge-attempts.ts';
+
+const redTree = '/work/acme.api/attempts/12-1/red/1';
+const testTap = `${redTree}/test.tap`;
+const baseCommit = 'a'.repeat(40);
+const roundStart = 'd'.repeat(40);
+const deadlineAt = '2026-10-18T12:30:00.000Z';
+const ref = { batchId: '12-1', stepId: 'red', attempt: 1 };
+
+const ordered: Event[] = [
+  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
+  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+];
+const redStarted = attemptStartedAt('red', 1, 'b'.repeat(40)).slice(0, 2);
+const firstRound = attemptStartedAt('gauge', 1, baseCommit, {
+  output: { tests: ['adds two numbers'], regressionTests: [] },
+});
+const sentBackBy = (from: string) =>
+  attemptStartedAt('gauge', 2, roundStart, { route: { from, why: 'findings' } });
+
+/** The Gauger's first round: a new test file. */
+const wholeDiff = [
+  'diff --git a/test/add.test.mjs b/test/add.test.mjs',
+  '--- /dev/null',
+  '+++ b/test/add.test.mjs',
+  '@@ -0,0 +1,3 @@',
+  "+test('adds two numbers', () => {",
+  '+  assert.equal(add(1, 2), 3);',
+  '+});',
+  '',
+].join('\n');
+
+/** The second round: a line of an older test file the base holds. */
+const roundDiff = [
+  'diff --git a/test/old.test.mjs b/test/old.test.mjs',
+  '--- a/test/old.test.mjs',
+  '+++ b/test/old.test.mjs',
+  '@@ -2 +2 @@',
+  '-  assert.equal(merge(1), 1);',
+  "+  assert.equal(merge(1), 1, 'merges');",
+  '',
+].join('\n');
+
+const moduleMap: MapRead = {
+  kind: 'map',
+  map: {
+    derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
+    modules: [
+      {
+        name: 'api',
+        code: ['src/**'],
+        tests: { paths: ['test/**'] },
+        testReport: { format: 'tap', path: 'test.tap' },
+        coverage: 'none',
+      },
+    ],
+  },
+};
+
+const green = 'TAP version 13\nok 1 - adds two numbers\n1..1\n';
+/** The same run, which places its test in the line the round added. */
+const placedInRound = [
+  'TAP version 13',
+  'ok 1 - adds two numbers',
+  '  ---',
+  "  location: 'test/old.test.mjs:2:1'",
+  '  ...',
+  '1..1',
+  '',
+].join('\n');
+
+const answer = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
+
+const setup = ({
+  events = [...ordered, ...firstRound, ...sentBackBy('implement'), ...redStarted],
+  cellarman = (_batchId: string, stepId: string) => stepId === 'implement',
+  withCellarman = true,
+  tap = green,
+  roundAnswer = answer(roundDiff),
+  atBase = answer('README.md\0test/old.test.mjs\0'),
+} = {}) => {
+  const git: Git = (_cwd, args) => {
+    if (args.includes('--diff-filter=D')) return Promise.resolve(answer(''));
+    if (args[0] === 'ls-tree') return Promise.resolve(atBase);
+    if (args[0] === 'merge-base') return Promise.resolve(answer(''));
+    // `git diff <from> <to> --`: the round's change starts where its worktree did.
+    return Promise.resolve(args.at(-3) === roundStart ? roundAnswer : answer(wholeDiff));
+  };
+  const checks: StepChecks = {
+    find: (recipe, stepId) => (recipe === 'nip' && stepId === 'red' ? ['test'] : undefined),
+    any: () => true,
+    proves: (recipe, stepId) => (recipe === 'nip' && stepId === 'red' ? 'gauge' : undefined),
+    redProof: (recipe) => (recipe === 'nip' ? { id: 'red', of: 'gauge' } : undefined),
+  };
+  const runner = createCheckRunner({
+    state: () => fold(events),
+    checks,
+    repositoryChecks: () => ({
+      build: null,
+      typecheck: null,
+      lint: null,
+      format: null,
+      test: 'npm test',
+    }),
+    testReport: () => ({ format: 'tap' }),
+    exec: () => Promise.resolve({ exitCode: 1, stdout: '', stderr: '', output: '' }),
+    git,
+    clone: () => '/work/acme.api/clone.git',
+    reports: {
+      clear: () => {},
+      read: (file): OutDocRead =>
+        file === testTap ? { kind: 'text', text: tap } : { kind: 'missing' },
+    },
+    env: { base: {}, forced: {} },
+    clock: () => new Date('2026-10-18T12:00:00.000Z'),
+    platform: 'linux',
+    testMap: {
+      at: async () => moduleMap,
+      reports: (pattern) => ({ paths: pattern === 'test.tap' ? [testTap] : [] }),
+      realPath: (path) => path,
+      isFolder: () => false,
+      manifests: async () => ({ kind: 'fresh' }),
+      touched: async () => ({ paths: [] }),
+    },
+    ...(withCellarman ? { cellarman } : {}),
+  });
+  return runner.start({ ref, limits: { outDoc: { file: 'out.md', schema: undefined as never } } })
+    .ended;
+};
+
+const refusal =
+  'the red proof of step gauge failed: no test fails, so none shows the behaviour missing';
+const failedWith = (reason: string) => ({ kind: 'failed', retryable: false, reason });
+
+describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', () => {
+  it("proves a round that only updated an older test by passing, naming the first round's red tests", async () => {
+    const end = await setup();
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
+  it('names no red test when the first round named none', async () => {
+    const unnamed = attemptStartedAt('gauge', 1, baseCommit);
+    const end = await setup({
+      events: [...ordered, ...unnamed, ...sentBackBy('implement'), ...redStarted],
+    });
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: [] } });
+  });
+
+  it("refuses the same round when the step its route came from is not the Cellarman's", async () => {
+    const end = await setup({
+      events: [...ordered, ...firstRound, ...sentBackBy('mutants'), ...redStarted],
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses the same round in a runner that is told no Cellarman', async () => {
+    const end = await setup({ withCellarman: false });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round that changed a test file the base does not hold', async () => {
+    const end = await setup({ atBase: answer('README.md\0') });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round whose run places a test in a line the round added', async () => {
+    const end = await setup({ tap: placedInRound });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("is Stuck when git cannot read the round's change", async () => {
+    const end = await setup({
+      roundAnswer: { code: 128, stdout: '', stderr: 'fatal: bad object\n' },
+    });
+    assert.deepEqual(end.ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: 'the commits of step gauge cannot be read: fatal: bad object',
+    });
+  });
+
+  it("is Stuck when git cannot list the base's files", async () => {
+    const end = await setup({
+      atBase: { code: 128, stdout: '', stderr: 'fatal: not a tree object\n' },
+    });
+    assert.deepEqual(end.ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: `the files at ${baseCommit} cannot be read: fatal: not a tree object`,
+    });
+  });
+});

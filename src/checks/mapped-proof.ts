@@ -5,14 +5,14 @@
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
-import type { Batch } from '../engine/fold.ts';
+import { type Batch, roundStartOf } from '../engine/fold.ts';
 import { MAX_REPORT_BYTES } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
 import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
-import type { GaugeReport } from '../schemas/out-doc.ts';
+import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import type { CheckRunnerOptions, TreeIn } from './check-runner.ts';
 import {
@@ -27,10 +27,24 @@ import {
 } from './gravity.ts';
 import { coveragePath, type ModuleReports, type ReportFiles } from './module-reports.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
-import { judgeMapped, type MappedReport, needsTestMap } from './red-proof.ts';
-import type { TimedRun } from './setup.ts';
-import { readDiff, stepCommits, stepTests } from './step-commits.ts';
 import {
+  addedLinesOf,
+  judgeMapped,
+  type MappedReport,
+  needsTestMap,
+  type SentBackRound,
+  testsInAddedLines,
+} from './red-proof.ts';
+import type { TimedRun } from './setup.ts';
+import {
+  readDiff,
+  readFilesAt,
+  sentBackByCellarman,
+  stepCommits,
+  stepTests,
+} from './step-commits.ts';
+import {
+  areaOf,
   clearReportPaths,
   type EffectiveModule,
   effectiveMap,
@@ -58,7 +72,7 @@ export interface MappedProof {
 
 /** What a red proof uses of the check runner: its options and how it runs a check and the setup. */
 export interface MappedProofOptions
-  extends Pick<CheckRunnerOptions, 'repositoryChecks' | 'git' | 'clone' | 'testMap'> {
+  extends Pick<CheckRunnerOptions, 'repositoryChecks' | 'git' | 'clone' | 'testMap' | 'cellarman'> {
   platform: NodeJS.Platform;
   reports: ReportFiles;
   testReportsOf: ModuleReports;
@@ -191,6 +205,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     before: GravityReading[],
     diff: readonly DiffFile[],
     named: GaugeReport | undefined,
+    sentBack: Omit<SentBackRound, 'addsTest'> | undefined,
   ): Promise<AttemptEnd> => {
     const find = options.testMap?.reports ?? reportPaths;
     const patterns = modules.flatMap(({ module }) => [
@@ -254,6 +269,23 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     // Only a count in the reason, which a route input and the status comment quote (ADR 0342).
     const missing = named === undefined || silent ? undefined : unreportedNames(named, read);
     const total = named === undefined ? 0 : named.tests.length + named.regressionTests.length;
+    const foldCase = foldsCase(platform);
+    // A round that placed a test of the run in a line it added added a test (ADR 0474).
+    const round =
+      sentBack === undefined
+        ? undefined
+        : {
+            ...sentBack,
+            addsTest:
+              testsInAddedLines(
+                read,
+                addedLinesOf(sentBack.diff),
+                worktree.path,
+                foldCase,
+                realRoot === worktree.path ? undefined : realRoot,
+                (path) => areaOf(modules, path, foldCase)?.module,
+              ).length > 0,
+          };
     const verdict = judgeMapped({
       reports: read,
       unreported,
@@ -261,7 +293,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       modules,
       root: worktree.path,
       ...(realRoot === worktree.path ? {} : { realRoot }),
-      foldCase: foldsCase(platform),
+      foldCase,
+      ...(round === undefined ? {} : { round }),
       ...(missing === undefined || missing.length === 0
         ? {}
         : {
@@ -271,11 +304,65 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     // The reading names the failing tests the reports name: its tail may hold none (#779).
     const readingsNamed = [...before, withFailing(reading, read)];
     if (!verdict.proven) return { ...failed(verdict.why), readings: readingsNamed };
+    // A round proven by passing names the red tests that show the behaviour missing (ADR 0474).
+    const output = verdict.shownBy === undefined ? null : { shownBy: [...verdict.shownBy] };
     return {
-      ending: { kind: 'succeeded', output: null },
+      ending: { kind: 'succeeded', output },
       readings: readingsNamed,
       ...(missing === undefined ? {} : { unreported: unreportedRecord(missing) }),
     };
+  };
+
+  /**
+   * The round of step `of` its latest success ends, when the Cellarman's findings route sent it
+   * back (ADR 0474): its own change from where its worktree started to `to`, which of those paths
+   * `base` holds, and the red tests the first round named; undefined for any other round, or
+   * without a base. A change git cannot read ends the step.
+   */
+  const sentBackOf = async (
+    batch: Batch,
+    of: string,
+    to: string,
+    base: string | undefined,
+    repo: string,
+    signal: AbortSignal,
+  ): Promise<Omit<SentBackRound, 'addsTest'> | AttemptEnd | undefined> => {
+    const step = batch.steps.get(of);
+    const attempts = [...(step?.attempts.values() ?? [])];
+    const done = attempts.findLast(
+      (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
+    );
+    const { cellarman } = options;
+    if (step === undefined || done === undefined || base === undefined || cellarman === undefined) {
+      return undefined;
+    }
+    if (!sentBackByCellarman(batch, of, done.attempt, (id) => cellarman(batch.id, id))) {
+      return undefined;
+    }
+    const first = attempts.find(
+      (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
+    );
+    const started = step.attempts.get(roundStartOf(step, done.attempt));
+    const from = started?.phase === 'scheduled' ? undefined : started?.worktree?.commit;
+    if (from === undefined) return undefined;
+    const changed = await readDiff(git, clone(repo), { from, to }, { signal });
+    if ('error' in changed) {
+      return blocked('environment', `the commits of step ${of} cannot be read: ${changed.error}`);
+    }
+    const atBase = await readFilesAt(git, clone(repo), base, signal);
+    if ('error' in atBase) {
+      return blocked('environment', `the files at ${base} cannot be read: ${atBase.error}`);
+    }
+    const files = new Set(atBase.files);
+    const held = changed.files.flatMap(({ oldPath, newPath }) => {
+      const path = newPath ?? oldPath;
+      return path !== undefined && files.has(path) ? [path] : [];
+    });
+    const redTests =
+      first?.phase === 'finished' && first.outcome.kind === 'succeeded'
+        ? (gaugeOf(first.outcome.output)?.tests ?? [])
+        : [];
+    return { diff: changed.files, held, redTests };
   };
 
   /**
@@ -311,6 +398,15 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     if ('error' in diff) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${diff.error}`);
     }
+    const sentBack = await sentBackOf(
+      batch,
+      of,
+      commits.to,
+      maps.base?.commit,
+      worktree.repo,
+      signal,
+    );
+    if (sentBack !== undefined && 'ending' in sentBack) return sentBack;
     const [check] = planChecks(
       ['test'],
       options.repositoryChecks(worktree.repo) ?? NO_CHECKS,
@@ -328,7 +424,18 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const before = preparing === undefined ? [] : await preparing;
     if (!before.every(passed)) return { ending: settleReadings(before), readings: before };
     const named = stepTests(batch, of);
-    return proveMapped(modules, worktree, deadlineAt, of, signal, check, before, diff.files, named);
+    return proveMapped(
+      modules,
+      worktree,
+      deadlineAt,
+      of,
+      signal,
+      check,
+      before,
+      diff.files,
+      named,
+      sentBack,
+    );
   };
 
   return { proveRed };
