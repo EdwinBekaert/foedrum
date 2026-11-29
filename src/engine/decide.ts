@@ -1393,6 +1393,13 @@ function answerFindings(
   if (fix.length > 0 && back === undefined) {
     throw new Refusal(`step ${stepId} has no onFindings route any more`);
   }
+  // Going back to a skipped step would make the batch Stuck on a divergence with the fix list kept,
+  // which a later findings round of the step would take for its own, so nothing is recorded.
+  if (back !== undefined && batch.skipped?.has(back) === true) {
+    throw new Refusal(
+      `step ${stepId} sends its findings back to step ${back}, which was skipped: ignore them with foedrum answer ${calledAs(draft.state, batch)} ignore <numbers>, rewind the batch, or choose another recipe`,
+    );
+  }
   draft.push({
     type: 'batch.resumed',
     batchId,
