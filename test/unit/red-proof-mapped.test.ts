@@ -5,7 +5,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import { judgeMapped, type MappedRun, skipsInAddedLines } from '../../src/checks/red-proof.ts';
+import {
+  judgeMapped,
+  type MappedRun,
+  type SentBackRound,
+  skipsInAddedLines,
+} from '../../src/checks/red-proof.ts';
 import type { EffectiveModule } from '../../src/checks/test-map.ts';
 import { parseJunit } from '../../src/formats/junit.ts';
 import { parseTap } from '../../src/formats/tap.ts';
@@ -393,6 +398,93 @@ describe('judgeMapped keeps what the name reading refused (ADR 0274)', () => {
       why([report], [changed('test/calc.test.ts', [18])]),
       /^the run has a load, compile, import or collection error: System\.IO\.FileLoadException : Could not load file or assembly/,
     );
+  });
+});
+
+// A round the Cellarman's findings route sent back updates older tests only: the first round's red
+// tests, still failing on the tree without the code, are what shows the behaviour missing, so this
+// round is proven by checks 1 to 3 and 5, with no failing test asked for (ADR 0474).
+describe('judgeMapped: a Gauger round the Cellarman sent back (ADR 0474)', () => {
+  const redTests = ['multiplies', 'multiplies by zero'];
+  const calc = 'test/calc.test.ts';
+  // The whole step, as the proof reads it: the first round's tests and the second round's fix.
+  const whole = [changed(calc, [4, 18, 19])];
+  const fix: DiffFile = {
+    oldPath: calc,
+    newPath: calc,
+    added: ['assert.equal(clamp(9), 5);'],
+    addedAt: [4],
+    removed: ['assert.equal(clamp(9), 6);'],
+  };
+  const round = (more: Partial<SentBackRound> = {}): SentBackRound => ({
+    diff: [fix],
+    held: [calc],
+    addsTest: false,
+    redTests,
+    ...more,
+  });
+  const green = () => tap('ok 1 - multiplies', 'ok 2 - clamps', '1..2');
+  const skippedAt = (line: number) =>
+    readable(
+      parseJunit(`<testsuites>
+  <testcase name="multiplies" file="${calc}" line="18"/>
+  <testcase name="reads a junction" file="${calc}" line="${line}"><skipped message="not on linux"/></testcase>
+</testsuites>`),
+    );
+  const noFail = 'no test fails, so none shows the behaviour missing';
+
+  it("proves a round that only updated older tests on a run in which no test fails, naming the first round's red tests", () => {
+    assert.deepEqual(run([green()], whole, { round: round() }), {
+      proven: true,
+      shownBy: redTests,
+    });
+  });
+
+  it('proves such a round whose older test file holds a skip the base had', () => {
+    assert.equal(run([skippedAt(9)], whole, { round: round() }).proven, true);
+  });
+
+  it('refuses such a round whose report places a skip in a line the round added', () => {
+    assert.equal(
+      why([skippedAt(4)], whole, { round: round() }),
+      'test "reads a junction" is skipped at test/calc.test.ts:4, a line the step added, so it proves nothing',
+    );
+  });
+
+  it('refuses a round that added a test, as any other round: regression test', () => {
+    assert.equal(why([green()], whole, { round: round({ addsTest: true }) }), noFail);
+  });
+
+  it('refuses a round that changed a test file the base does not hold, as any other round: regression test', () => {
+    const added = changed('test/clamp.test.ts', [1]);
+    assert.equal(why([green()], whole, { round: round({ diff: [fix, added] }) }), noFail);
+  });
+
+  it('refuses a round that also changed code, as any other round: regression test', () => {
+    const stub = changed('src/calc.ts', [3]);
+    const held = [calc, 'src/calc.ts'];
+    assert.equal(why([green()], whole, { round: round({ diff: [fix, stub], held }) }), noFail);
+  });
+
+  it('refuses a round that changed nothing, as any other round: regression test', () => {
+    assert.equal(why([green()], whole, { round: round({ diff: [], held: [] }) }), noFail);
+  });
+
+  it('refuses a round whose run shows a load error, as any other round: regression test', () => {
+    const report = tap(
+      'ok 1 - multiplies',
+      "# SyntaxError: The requested module '../src/clamp.ts' does not provide an export named 'clamp'",
+      '1..1',
+    );
+    assert.match(
+      why([report], whole, { round: round() }),
+      /^the run has a load, compile, import or collection error: SyntaxError/,
+    );
+  });
+
+  it("still proves a round whose run shows the first round's red tests failing: regression test", () => {
+    const report = tap(...fails(1, 'multiplies', 'test\\calc.test.ts:18:1'), '1..1');
+    assert.equal(run([report], whole, { round: round() }).proven, true);
   });
 });
 
