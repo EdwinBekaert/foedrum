@@ -177,6 +177,40 @@ describe('lastingLines', () => {
       assert.ok(line.endsWith('foedrum cancel 12'), line);
     });
 
+    it('numbers the open findings of a findings stop that offers answer, and gives the line to type (ADR 0469)', () => {
+      const stop: Event = {
+        type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '12-1',
+        options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+        remindAt: at,
+        reason: {
+          kind: 'blocked',
+          stepId: 'taste',
+          blockerKind: 'findings',
+          summary: 'the Taster asks for changes',
+          roundsOut: {
+            rounds: 2,
+            open: [
+              {
+                file: 'src/a.ts',
+                line: 3,
+                severity: 'major',
+                why: 'no deadline',
+                introduced: true,
+              },
+              { severity: 'minor', why: 'a long name', introduced: false },
+            ],
+            more: 0,
+          },
+        },
+      };
+      const [line = ''] = between(brewing, [stop]);
+      assert.match(line, /\b1\. major in src\/a\.ts:3: no deadline/);
+      assert.match(line, /\b2\. minor, there before the change: a long name/);
+      assert.ok(line.includes('foedrum answer 12 fix'), line);
+    });
+
     it('says it once: a reminder that makes it Stuck again for the same reason adds no line', () => {
       const before = [...brewing, stuck('12-1')];
       const lines = between(before, [stuck('12-1', '2026-10-18T12:00:00.000Z')]);

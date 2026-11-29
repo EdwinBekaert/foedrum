@@ -12,7 +12,12 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { readyOf } from '../../src/engine/merge-brief.ts';
 import { type MergeBriefHost, mergeBriefEffects } from '../../src/engine/merge-brief-post.ts';
-import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
+import {
+  pullRequestKey,
+  pullRequestText,
+  pushKey,
+  stepReports,
+} from '../../src/engine/pull-request.ts';
 import {
   type PullRequestDrafts,
   readyForReviewEffects,
@@ -1619,6 +1624,61 @@ describe('the merge brief (ADR 0225)', () => {
         await brief(),
         /- `taste`: left open by a skip: diff\/correctness, major in src\/a\.ts:7: Breaks the flag for ann/,
       );
+    });
+
+    describe('a finding a person ignored (ADR 0469)', () => {
+      /** Batch web-7 of strict, Stuck at taste with one open finding that its person ignored. */
+      const ignored = (who: string): void => {
+        order('strict');
+        run('implement');
+        run('taste', {
+          kind: 'blocked',
+          blockerKind: 'findings',
+          summary: 'A change is asked',
+          findings: [
+            {
+              severity: 'major',
+              why: 'Breaks the flag',
+              introduced: true,
+              file: 'src/a.ts',
+              line: 7,
+              lens: 'diff/correctness',
+            },
+          ],
+        });
+        accept({
+          kind: 'answer',
+          batchId: 'web-7',
+          answers: [],
+          findings: { fix: [], ignore: [1] },
+          by: who,
+          via: 'terminal',
+        });
+        open();
+        finished([passed('ci/build')]);
+      };
+
+      it('lists the finding in the merge brief at its file and line, with who ignored it', async () => {
+        ignored('ann');
+        const body = await brief();
+        assert.match(
+          body,
+          /- `taste`: ignored by ann: diff\/correctness, major in src\/a\.ts:7: Breaks the flag/,
+        );
+        assert.doesNotMatch(body, /left open by a skip/);
+      });
+
+      it('lists the finding in the pull request description at its file and line, with who ignored it', () => {
+        ignored('ann');
+        const batch = log.state().batches.get('web-7');
+        assert.ok(batch !== undefined);
+        const { body } = pullRequestText({ title: 'Add a flag', reports: stepReports(batch) });
+        assert.match(
+          body,
+          /^ {2}ignored by ann: diff\/correctness, major in src\/a\.ts:7: Breaks the flag$/m,
+        );
+        assert.doesNotMatch(body, /left open by a skip/);
+      });
     });
   });
 

@@ -98,8 +98,18 @@ interface Issuer {
 export type HumanCommand =
   | ({ kind: 'retry' } & Issuer)
   | ({ kind: 'skip' } & Issuer)
-  /** `why`: the reason given with `allow` to a refused push (ADR 0420). */
-  | ({ kind: 'answer'; answers: readonly Answer[]; why?: string } & Issuer)
+  /**
+   * `why`: the reason given with `allow` to a refused push (ADR 0420). `findings`: the open findings
+   * of a findings stop to fix and to ignore, by their numbers, each in exactly one list, with no
+   * `answers` (ADR 0469); `note`: what the person wants from the fix round.
+   */
+  | ({
+      kind: 'answer';
+      answers: readonly Answer[];
+      why?: string;
+      findings?: { fix: readonly number[]; ignore: readonly number[] };
+      note?: string;
+    } & Issuer)
   | ({ kind: 'recipe'; recipe: string; reason: string } & Issuer)
   /**
    * `shas`: the commit of each repository at `toStepId`, by `owner/name`; `note`: what the person
@@ -1333,6 +1343,7 @@ function remind(draft: Draft, batchId: string): void {
 /** The answers to the questions that made the batch Stuck resume the step that asked them. */
 function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): void {
   const { batchId, by, via, answers } = command;
+  if (command.findings !== undefined) throw new Error('not implemented');
   const { reason } = stuckLane(draft.batch(batchId), 'answer');
   if (reason.kind === 'order_changed') {
     continueOrStop(draft, command, reason);
