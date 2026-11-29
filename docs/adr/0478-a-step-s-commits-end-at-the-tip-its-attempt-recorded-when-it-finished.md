@@ -16,7 +16,6 @@ On 2026-11-28 Brewery #44 (#1174, pull request #1252) ended `blocked (environmen
   It has no range for a step none of whose attempts recorded a tip, as it has none for a step none succeeded.
 - A commit outlives the branch that held it: the Gauger's commits are ancestors of the task tree's branch, which the cleanup keeps for the open pull request, and of the branch pushed for it, so the cleanup deleting `gauge/2` leaves them reachable and readable.
   The integration test removes the branches by the cleanup and reads the range after it.
-  A user's own clone of a local repository is not Foedrum's to configure: git's garbage collection there prunes an unreachable commit once git's expiry has passed.
 - The worktree manager reads a branch's tip with `tip(ref)`, and throws when the branch is not there; a tip the driver cannot read keeps the attempt's lease until it expires, as any other end whose reading throws does.
 - The guarded attempt's own branch is still read as a branch: it exists while its checks run (ADR 0452).
 
