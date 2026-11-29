@@ -90,6 +90,36 @@ describe('the answer to the open findings of a findings stop, beyond its numbers
     );
   });
 
+  it('refuses a fix whose route goes back to a skipped step, naming the other ways on, and records nothing', () => {
+    // A docs step before implement whose when was false: taste's findings route goes back to it.
+    const skippedRoute: Context = {
+      ...withRoute,
+      recipes: fakeRecipes({
+        stout: fakeRecipe({
+          steps: ['docs', 'implement', 'taste', 'tidy'],
+          routes: { taste: { findings: 'docs' } },
+          skips: { docs: 'recipe.docs' },
+          maxRounds: 1,
+          pullRequests: [],
+        }),
+      }),
+    };
+    const [ordered, chosen, ...rest] = findingsStopEvents({ at });
+    assert.ok(ordered !== undefined && chosen !== undefined);
+    const events: Event[] = [
+      ordered,
+      chosen,
+      { type: 'step.skipped', batchId: 'b1', stepId: 'docs', when: 'recipe.docs' },
+      ...rest,
+    ];
+    refusedWith(
+      events,
+      answerFindings([1], [2]),
+      skippedRoute,
+      /step docs.*was skipped.*ignore.*rewind.*recipe/,
+    );
+  });
+
   it('goes on past the step for an ignore, whether or not it has a findings route', () => {
     const decision = decide(
       fold(findingsStopEvents({ at })),
