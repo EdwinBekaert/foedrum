@@ -5,13 +5,18 @@ import { calledAs, orderName } from '../engine/claim-orders.ts';
 import type { DriverNotice } from '../engine/driver.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
+import { FINDINGS_ANSWER } from '../engine/status-comment.ts';
 import { messageOf } from '../platform/errors.ts';
-import { pullRequestOf } from '../schemas/events.ts';
+import { pullRequestOf, type StuckReason } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { openTaskTreeReason } from '../workspace/attempt-worktrees.ts';
 import { number } from './brewer-report.ts';
 import { elapsed } from './live-line.ts';
 import { stuckOn } from './status.ts';
+import { findingLines } from './stuck.ts';
+
+/** The lane of a Stuck batch. */
+type StuckLane = Extract<Batch['lane'], { kind: 'stuck' }>;
 
 /** The attempts of `batch`, each named `<step> #<n>`; none for a batch the other tick did not know. */
 const attemptNames = (batch: Batch | undefined): Set<string> =>
@@ -61,11 +66,28 @@ const OPTION_ARGUMENTS: Readonly<Record<string, string>> = {
   answer: '<answers>...',
 };
 
-/** The command a person types for `option` of the batch called `called`, with what it needs. */
-export const typedOption = (option: string, called: string): string => {
-  const more = OPTION_ARGUMENTS[option];
+/**
+ * The command a person types for `option` of the batch called `called` that is Stuck for `reason`,
+ * with what it needs: the answer to a findings stop takes its findings by number (ADR 0469).
+ */
+export const typedOption = (option: string, called: string, reason: StuckReason): string => {
+  const more =
+    option === 'answer' && reason.kind === 'blocked' ? FINDINGS_ANSWER : OPTION_ARGUMENTS[option];
   return `foedrum ${option} ${called}${more === undefined ? '' : ` ${more}`}`;
 };
+
+/**
+ * The open findings of a findings stop that offers answer, numbered as `foedrum answer` takes them,
+ * on the line of the stop; none for another stop (ADR 0469).
+ */
+const numberedFindings = (state: State, batch: Batch, lane: StuckLane): string[] =>
+  lane.options.includes('answer') &&
+  lane.reason.kind === 'blocked' &&
+  lane.reason.roundsOut !== undefined
+    ? [
+        `open findings: ${findingLines(state, batch, lane.reason.stepId, lane.reason.roundsOut, true).join('; ')}`,
+      ]
+    : [];
 
 /**
  * The lines for what changed in each batch from `before` to `after`, the folded states of two ticks:
@@ -91,7 +113,7 @@ export const lastingLines = (
       lane.kind !== 'stuck' || (earlier?.lane.kind === 'stuck' && !movedOn)
         ? []
         : [
-            `${name} is stuck: ${oneLine(stuckOn(lane.reason, called, batch))}; to move it on: ${lane.options.map((option) => typedOption(option, called)).join(', ')}`,
+            `${name} is stuck: ${[oneLine(stuckOn(lane.reason, called, batch)), ...numberedFindings(after, batch, lane)].join('; ')}; to move it on: ${lane.options.map((option) => typedOption(option, called, lane.reason)).join(', ')}`,
           ];
     // A batch sent back to brew a fix, or skipped back from Stuck, goes on tap again with the pull
     // request it had: `announced` holds each one a tick has shown on tap, so it opens once.

@@ -457,6 +457,8 @@ export type StaleMap = z.infer<typeof StaleMap>;
 
 /** The most open findings a Stuck reason keeps of a findings route that ran out (ADR 0192). */
 export const MOST_OPEN_FINDINGS = 10;
+/** An open finding's number in its stop's list, counted from 1 (ADR 0469). */
+const FindingNumber = z.int().positive();
 /** The most of a kept finding's file or `why`: what the status comment reads of it (ADR 0088). */
 export const MAX_OPEN_FINDING_TEXT = 1_000;
 
@@ -979,6 +981,15 @@ export const Event = z.discriminatedUnion('type', [
     action: z.enum(['retry', 'skip', 'recipe', 'answer', 'lauter']),
     // A retry of a batch Stuck on routing sends it back to Ordered with this deadline (ADR 0032).
     routeBy: Timestamp.optional(),
+    // An answer to the open findings of a findings stop (ADR 0469): their numbers in the stop's
+    // list, each in exactly one of the two, and what the person wants from the fix round.
+    findings: z
+      .strictObject({
+        fix: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
+        ignore: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
+      })
+      .optional(),
+    note: NonEmpty.optional(),
   }),
   // A person signed off the plan attempt `attempt` of `stepId` wrote, the batch Stuck for its
   // review; `plan`: the digest of that attempt's recorded out doc (ADR 0281). An older Foedrum

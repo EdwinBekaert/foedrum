@@ -9,6 +9,7 @@ import { atGate } from '../engine/plan-applied.ts';
 import { findingText, knownCommits } from '../engine/pull-request.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import {
+  FINDINGS_ANSWER,
   gateNextStep,
   longest,
   planNextStep,
@@ -16,7 +17,7 @@ import {
   roundsText,
   STEP_BACK,
 } from '../engine/status-comment.ts';
-import type { StuckReason } from '../schemas/events.ts';
+import type { RoundsOut, StuckOption, StuckReason } from '../schemas/events.ts';
 import { columns } from './columns.ts';
 import { describeState, failingParts, issueOf, unreadable } from './status.ts';
 
@@ -27,27 +28,53 @@ const stuckHead = (state: State, batch: Batch): string => {
 };
 
 /**
- * The open findings a findings route that ran out of rounds left, one line each with secrets left
- * out, and the recommendation to step back (ADR 0192); nothing for any other reason.
+ * The open findings of a findings stop, one line each with secrets left out, then how many more
+ * there were (ADR 0192); numbered from 1 when `numbered`, as `foedrum answer` takes them (ADR 0469).
  */
-const openLines = (state: State, batch: Batch, reason: StuckReason): string[] => {
-  if (reason.kind !== 'blocked' || reason.roundsOut === undefined) return [];
-  const { stepId, roundsOut } = reason;
+export const findingLines = (
+  state: State,
+  batch: Batch,
+  stepId: string,
+  roundsOut: RoundsOut,
+  numbered: boolean,
+): string[] => {
   const isCommit = knownCommits(state, batch.id);
   const shown = (text: string): string => {
     const line = withoutSecrets(text, stepId, isCommit).replace(/\s+/g, ' ').trim();
     return line.length <= longest ? line : `${line.slice(0, longest - 1)}…`;
   };
   const listed = roundsOut.open.map(
-    (finding) => `    ${shown(findingText(finding))}: ${shown(finding.why)}`,
+    (finding, at) =>
+      `${numbered ? `${at + 1}. ` : ''}${shown(findingText(finding))}: ${shown(finding.why)}`,
   );
-  if (roundsOut.more > 0) listed.push(`    and ${roundsOut.more} more`);
+  if (roundsOut.more > 0) listed.push(`and ${roundsOut.more} more`);
+  return listed;
+};
+
+/**
+ * The open findings a findings route that ran out of rounds left, one line each with secrets left
+ * out, and the recommendation to step back (ADR 0192), and the line to type when the stop offers
+ * answer (ADR 0469); nothing for any other reason.
+ */
+const openLines = (
+  state: State,
+  batch: Batch,
+  reason: StuckReason,
+  options: readonly StuckOption[],
+): string[] => {
+  if (reason.kind !== 'blocked' || reason.roundsOut === undefined) return [];
+  const { stepId, roundsOut } = reason;
+  const answers = options.includes('answer');
+  const listed = findingLines(state, batch, stepId, roundsOut, answers).map(
+    (line) => `    ${line}`,
+  );
   const after = roundsText(roundsOut.rounds);
   return [
     ...(listed.length === 0
       ? [`  still open after ${after}: no finding was recorded`]
       : [`  still open after ${after}:`, ...listed]),
     `  ${STEP_BACK}`,
+    ...(answers ? [`  answer: foedrum answer ${calledAs(state, batch)} ${FINDINGS_ANSWER}`] : []),
   ];
 };
 
@@ -111,7 +138,7 @@ export const formatStuck = (state: State): string => {
         ]
       : []),
     ...read(
-      () => openLines(state, batch, lane.reason),
+      () => openLines(state, batch, lane.reason, lane.options),
       () => [],
     ),
     // What to do with a plan that waits for its review (ADR 0275, ADR 0281).

@@ -32,7 +32,7 @@ import { z } from '../schemas/zod.ts';
 import { repoFolder } from '../workspace/attempt-worktrees.ts';
 import { latestSections } from './earlier-sections.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
-import type { Attempt, Batch, State, Step } from './fold.ts';
+import { type Attempt, type Batch, latestAttempt, type State, type Step } from './fold.ts';
 import type { Handover } from './handover.ts';
 import { keptRound } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
@@ -269,6 +269,8 @@ export interface StepReport {
   mutants?: readonly MutantRecord[];
   /** What a person's skip went past of this step, and its findings when they blocked it (ADR 0345). */
   past?: { line: string; findings: readonly TastingFinding[]; more: number; open: boolean };
+  /** The findings a person ignored in their answer to this step's findings stop, and who (ADR 0469). */
+  ignored?: readonly { by: string; finding: TastingFinding }[];
 }
 
 /** One finished attempt of a batch, as the pull request's brew table shows it (ADR 0167). */
@@ -482,7 +484,18 @@ export const stepReports = (batch: Batch): StepReport[] => {
     ];
   });
   const never = [...skipped.values()].filter(({ stepId }) => !batch.steps.has(stepId));
-  return [...reports, ...never.map(instead)];
+  // A step whose findings a person ignored passed no attempt: its report is the blocked one's.
+  const answered = batch.ignored ?? [];
+  const ignoring = [...new Set(answered.map(({ stepId }) => stepId))].map((stepId): StepReport => {
+    const step = batch.steps.get(stepId);
+    return {
+      stepId,
+      summary: notPassed(step && latestAttempt(step)),
+      assumptions: [],
+      ignored: answered.filter((each) => each.stepId === stepId),
+    };
+  });
+  return [...reports, ...never.map(instead), ...ignoring];
 };
 
 /** Why a sub-order's batch brewed without its recipe's test-first steps, as the merge brief says it (ADR 0371). */
@@ -1153,6 +1166,7 @@ export const pullRequestText = ({
       toFile,
       mutants = [],
       past,
+      ignored = [],
     }) => [
       `${stepId}: ${shown(summary, stepId)}`,
       ...assumptions.map((assumption) => `  assumed: ${flat(assumption, stepId)}`),
@@ -1190,6 +1204,11 @@ export const pullRequestText = ({
       ...(past === undefined || past.more === 0
         ? []
         : [`  left open by a skip: and ${past.more} more`]),
+      // What a person ignored of its findings, and who (ADR 0469).
+      ...ignored.map(
+        ({ by, finding }) =>
+          `  ignored by ${flat(by, stepId)}: ${flat(findingText(finding), stepId)}: ${flat(finding.why, stepId)}`,
+      ),
       // Brett's survivors, each with its edit, and what became of the rest (ADR 0319).
       ...mutantLines(mutants, (text) => flat(text, stepId)).map((line) => `  ${line}`),
     ],

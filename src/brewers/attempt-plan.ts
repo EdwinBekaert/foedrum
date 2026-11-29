@@ -15,6 +15,7 @@ import {
   attemptBefore,
   type Batch,
   blockedBy,
+  type Fixing,
   roundRouteOf,
   roundStartOf,
   type State,
@@ -608,25 +609,40 @@ export function answersOf(
 }
 
 /**
- * The note of the rewind that scheduled the round attempt `ref` is in, as one input of its own,
- * after the route's (ADR 0470); none for an attempt of another round or step, or a rewind that gave
- * no note. A fresh retry or answer of the attempt gets it too, as it gets a route's (ADR 0325).
+ * What a person's fix answer to a findings stop sent attempt `ref` back for, when it scheduled the
+ * round the attempt is in, a retry or answer of it included (ADR 0469, ADR 0325); none for another.
+ */
+const fixedFor = (batch: Batch, ref: AttemptRef): Fixing | undefined => {
+  const { fixing } = batch;
+  const step = batch.steps.get(ref.stepId);
+  return step !== undefined &&
+    fixing?.scheduled?.stepId === ref.stepId &&
+    fixing.scheduled.attempt === roundStartOf(step, ref.attempt)
+    ? fixing
+    : undefined;
+};
+
+/**
+ * The note of the rewind or of the fix answer that scheduled the round attempt `ref` is in, as one
+ * input of its own, after the route's (ADR 0470, ADR 0469); none for an attempt of another round or
+ * step, or one that gave no note. A fresh retry or answer of the attempt gets it too, as it gets a
+ * route's (ADR 0325).
  */
 export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const { stepId, attempt } = ref;
-  const rewind = batch.rewinds.at(-1);
+  const fixed = fixedFor(batch, ref);
   const scheduled = batch.rewindAttempt;
   const step = batch.steps.get(stepId);
-  if (
-    rewind?.note === undefined ||
-    scheduled?.stepId !== stepId ||
-    step === undefined ||
-    roundStartOf(step, attempt) !== scheduled.attempt
-  ) {
-    return undefined;
-  }
+  const rewound =
+    scheduled?.stepId === stepId &&
+    step !== undefined &&
+    roundStartOf(step, attempt) === scheduled.attempt
+      ? batch.rewinds.at(-1)?.note
+      : undefined;
+  const note = fixed === undefined ? rewound : fixed.note;
+  if (note === undefined) return undefined;
   // A person's words, read for secrets line by line (ADR 0470).
-  const text = rewind.note
+  const text = note
     .split(/\r?\n/)
     .map((line) => (findSecrets(line, () => false).length > 0 ? leftOutLine : line))
     .join('\n');
@@ -983,6 +999,13 @@ export function routeOf(
   }
   const { from, why } = route;
   const source = { kind: 'route', step: ref.stepId, from, why } as const;
+  // A round a person's fix answer sent back reads only the findings it marked fix (ADR 0469).
+  const fixed = fixedFor(batch, ref);
+  if (fixed !== undefined) {
+    const marked = fixed.findings.map((finding) => findingLine(finding, 'change'));
+    const head = `Step ${from} ended with findings, of which a person marked these to fix:`;
+    return { source, text: [head, ...marked].join('\n') };
+  }
   const routing = routingAttempt(batch, from);
   if (routing === undefined) return { source, text: `Step ${from} sent this step back.` };
   const { outcome, readings = [] } = routing;
@@ -1045,12 +1068,15 @@ export function findingsRouteOf(
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
   if (route?.why !== 'findings') return undefined;
   const { from } = route;
-  const routing = routingAttempt(batch, from);
-  if (routing === undefined) return undefined;
   const place = ({ file, line }: TastingFinding) => ({
     ...(file === undefined ? {} : { file }),
     ...(line === undefined ? {} : { line }),
   });
+  // A round a person's fix answer sent back answers only the findings it marked fix (ADR 0469).
+  const fixed = fixedFor(batch, ref);
+  if (fixed !== undefined) return { from, findings: fixed.findings.map(place) };
+  const routing = routingAttempt(batch, from);
+  if (routing === undefined) return undefined;
   const own = roundFindings(routing).map(place);
   const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
   const unrecorded = (routing.findings?.more ?? 0) + group.reduce((sum, { more }) => sum + more, 0);

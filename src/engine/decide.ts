@@ -83,7 +83,7 @@ import {
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { rankRefusal } from './ranks.ts';
 import type { Recipe, Recipes } from './recipes.ts';
-import { checkOf } from './status-comment.ts';
+import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { lostReason } from './supervisor.ts';
 import { type Reopen, scopeOf } from './usage-window.ts';
 
@@ -341,7 +341,13 @@ export function stuckOptions(reason: StuckReason): StuckOption[] {
   switch (reason.kind) {
     case 'needs_input':
       return ['answer', ...withoutAnswer];
+    // A findings stop that lists every open finding waits for a fix or an ignore of each (ADR 0469).
     case 'blocked':
+      return reason.roundsOut !== undefined &&
+        reason.roundsOut.open.length > 0 &&
+        reason.roundsOut.more === 0
+        ? ['answer', ...withoutAnswer]
+        : [...withoutAnswer];
     case 'attempts_exhausted':
     case 'deadline_passed':
     case 'waiting_for_session':
@@ -1340,11 +1346,78 @@ function remind(draft: Draft, batchId: string): void {
   }
 }
 
+/**
+ * A person's answer to the open findings of a findings stop (ADR 0469), each in exactly one of the
+ * lists `fix` and `ignore` by its number in the stop's list: the batch goes back along the step's
+ * findings route when any is marked fix, whatever rounds the route used, and otherwise on to the
+ * step after, as a skip goes. Every wrong number is named in one refusal, with the line to type.
+ */
+function answerFindings(
+  draft: Draft,
+  { batchId, by, via, note }: Extract<Command, { kind: 'answer' }>,
+  { fix, ignore }: { fix: readonly number[]; ignore: readonly number[] },
+  reason: StuckReason,
+): void {
+  if (reason.kind !== 'blocked' || reason.roundsOut === undefined) {
+    throw new Refusal(`batch ${batchId} has no open findings to answer`);
+  }
+  const { stepId, roundsOut } = reason;
+  const given = [...fix, ...ignore];
+  const problems: string[] = [];
+  const numbers = new Set([...given, ...roundsOut.open.map((_, at) => at + 1)]);
+  for (const number of [...numbers].sort((a, b) => a - b)) {
+    const times = given.filter((each) => each === number).length;
+    if (number < 1 || number > roundsOut.open.length)
+      problems.push(`finding ${number} is not open`);
+    else if (times === 0) problems.push(`finding ${number} is in neither list`);
+    else if (times > 1) problems.push(`finding ${number} is given more than once`);
+  }
+  if (problems.length > 0) {
+    const called = calledAs(draft.state, draft.batch(batchId));
+    throw new Refusal(
+      `${problems.join('; ')}: every open finding goes in exactly one list, foedrum answer ${called} ${FINDINGS_ANSWER}`,
+    );
+  }
+  if (note !== undefined && !/\S/.test(note)) {
+    throw new Refusal('answer --note takes text: the note is blank (ADR 0469)');
+  }
+  if (note !== undefined && fix.length === 0) {
+    throw new Refusal(
+      'answer --note is for the fix round: mark a finding fix, or leave the note out',
+    );
+  }
+  const batch = draft.batch(batchId);
+  requireStep(draft, batch, stepId);
+  const recipe = recipeOf(draft, batch);
+  const back = fix.length === 0 ? undefined : recipe.routesTo(stepId, 'findings');
+  if (fix.length > 0 && back === undefined) {
+    throw new Refusal(`step ${stepId} has no onFindings route any more`);
+  }
+  draft.push({
+    type: 'batch.resumed',
+    batchId,
+    by,
+    via,
+    action: 'answer',
+    findings: { fix: [...fix], ignore: [...ignore] },
+    ...(note === undefined ? {} : { note }),
+  });
+  if (back !== undefined) {
+    goBack(draft, batchId, back, { from: stepId, why: 'findings' });
+    return;
+  }
+  // A skip of a child skips the rest of its group, and so does an ignore of its findings (ADR 0168).
+  continueAfter(draft, batchId, recipe.group(stepId) ?? stepId);
+}
+
 /** The answers to the questions that made the batch Stuck resume the step that asked them. */
 function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): void {
   const { batchId, by, via, answers } = command;
-  if (command.findings !== undefined) throw new Error('not implemented');
   const { reason } = stuckLane(draft.batch(batchId), 'answer');
+  if (command.findings !== undefined) {
+    answerFindings(draft, command, command.findings, reason);
+    return;
+  }
   if (reason.kind === 'order_changed') {
     continueOrStop(draft, command, reason);
     return;
