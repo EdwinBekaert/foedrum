@@ -46,7 +46,7 @@ import type { OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { pauseOf, stopsNow } from './pauses.ts';
 import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
-import { afterOverrun, type Resumption, ranIn, resumeOf } from './session-resume.ts';
+import { afterOverrun, madeBy, type Resumption, resumeOf } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
 import type { AttemptProgress } from './supervisor.ts';
 import { createSupervisor, type FailurePass, type Notice } from './supervisor-loop.ts';
@@ -943,18 +943,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   /**
    * The tip of the branch a brewer's attempt `ref` succeeded on, read before the cleanup removes
    * the branch, so its step's commits end there once it is gone (ADR 0478): the branch of the
-   * attempt whose worktree a resumed one ran in (ADR 0117). Undefined for any other end, and for an
-   * attempt with no worktree. Throws when git cannot read the branch.
+   * attempt whose worktree a resumed one ran in (ADR 0117). Undefined for any other end. Throws
+   * when git cannot read the branch.
    */
   const tipOf = async (ref: AttemptRef, end: AttemptEnd): Promise<string | undefined> => {
     if (end.ending.kind !== 'succeeded' || !brews(ref) || worktrees.length === 0) return undefined;
     const state = log.state();
-    const step = state.batches.get(ref.batchId)?.steps.get(ref.stepId);
-    const attempt = step?.attempts.get(ref.attempt);
-    const ran = step === undefined || attempt === undefined ? undefined : ranIn(step, attempt);
-    if (ran === undefined) return undefined;
     const { manager } = repositoryOf(state, ref.batchId, worktrees);
-    return manager.tip?.({ ...ref, attempt: ran.attempt });
+    return manager.tip?.(madeBy(state.batches.get(ref.batchId), ref));
   };
 
   /**
