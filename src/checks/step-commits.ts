@@ -16,6 +16,11 @@ import type { Git } from '../workspace/git.ts';
  */
 export const checkedTip = (worktree: { branch: string }): string => `refs/heads/${worktree.branch}`;
 
+type Succeeded = Extract<Attempt, { phase: 'finished' }> & { outcome: { kind: 'succeeded' } };
+
+const succeeded = (attempt: Attempt): attempt is Succeeded =>
+  attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded';
+
 /**
  * The commits of step `stepId`: from where its first attempt started to the branch of its latest
  * attempt that succeeded, or of the worktree that attempt resumed in, so a step a route sent back
@@ -31,9 +36,7 @@ export function stepCommits(
   const from = attempts
     .map((attempt) => (attempt.phase === 'scheduled' ? undefined : attempt.worktree?.commit))
     .find((commit) => commit !== undefined);
-  const done = attempts.findLast(
-    (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
-  );
+  const done = attempts.findLast(succeeded);
   // A resumed attempt committed on the branch of the worktree its session ran in (ADR 0117).
   const ran = step === undefined || done === undefined ? undefined : ranIn(step, done);
   if (from === undefined || ran === undefined) return undefined;
@@ -57,11 +60,6 @@ export function sentBackByCellarman(
   const route = step === undefined ? undefined : roundRouteOf(step, attempt);
   return route?.why === 'findings' && byCellarman(route.from);
 }
-
-type Succeeded = Extract<Attempt, { phase: 'finished' }> & { outcome: { kind: 'succeeded' } };
-
-const succeeded = (attempt: Attempt): attempt is Succeeded =>
-  attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded';
 
 /**
  * The round of step `stepId` its latest success ends, when the Cellarman's findings route sent it
@@ -91,12 +89,8 @@ export function sentBackRound(
  * commits `stepCommits` ends at (ADR 0170); undefined when it named none.
  */
 export function stepTests(batch: Batch, stepId: string): GaugeReport | undefined {
-  const done = [...(batch.steps.get(stepId)?.attempts.values() ?? [])].findLast(
-    (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
-  );
-  return done?.phase === 'finished' && done.outcome.kind === 'succeeded'
-    ? gaugeOf(done.outcome.output)
-    : undefined;
+  const done = [...(batch.steps.get(stepId)?.attempts.values() ?? [])].findLast(succeeded);
+  return done === undefined ? undefined : gaugeOf(done.outcome.output);
 }
 
 /** More than the runner's default 4 MiB: a large but ordinary change (fixtures, a lock file). */
