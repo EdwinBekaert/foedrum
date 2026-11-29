@@ -16,6 +16,22 @@ export const survivorsOf = (mutants: readonly MutantRecord[] = []): MutantRecord
 export const notCoveredOf = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
   mutants.filter(({ verdict }) => verdict.kind === 'notCovered');
 
+/** What the engine adds to a Brett step's summary before the test files Brett named that no run used. */
+export const LEFT_OUT_SAYS = ' Test files Brett named that no run used: ';
+
+/**
+ * The sentence naming the test files Brett named that no run used (ADR 0489), as the engine wrote
+ * it at the end of the step's summary; none when the output has no summary or it holds no such
+ * sentence.
+ */
+export const leftOutOf = (output: unknown): string | undefined => {
+  if (typeof output !== 'object' || output === null || !('summary' in output)) return undefined;
+  const { summary } = output;
+  if (typeof summary !== 'string') return undefined;
+  const at = summary.indexOf(LEFT_OUT_SAYS);
+  return at < 0 ? undefined : summary.slice(at).trim();
+};
+
 type Told = (text: string) => string;
 
 /** A survivor's edit as a one-line diff, and the bug it plants; a record from before ADR 0319 has no edit. */

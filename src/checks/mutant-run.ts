@@ -16,7 +16,7 @@ import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-ru
 import type { State } from '../engine/fold.ts';
 import { judgedMutant, type MutantRound, mutantRoundBefore } from '../engine/mutant-rounds.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
-import { survivorFinding, survivorsOf, survivorText } from '../engine/survivors.ts';
+import { LEFT_OUT_SAYS, survivorFinding, survivorsOf, survivorText } from '../engine/survivors.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
@@ -542,7 +542,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const said = String((output as { summary?: unknown }).summary);
     const summary = roundOnly
       ? `the round changed no line of code: nothing was tested, and the kept verdicts stand`
-      : `${said} Test files Brett named that no run used: ${[...leftOut].join(', ')}.`;
+      : `${said}${LEFT_OUT_SAYS}${[...leftOut].join(', ')}.`;
     return { ...result, ending: { ...result.ending, output: { ...output, summary } } };
   };
 
