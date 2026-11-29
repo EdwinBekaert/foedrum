@@ -658,6 +658,98 @@ function unproven(recipe: RecipeFile, commits: (step: Step) => boolean): string[
     );
 }
 
+/** A route as its rounds are counted: where it goes back to, why, and whether per pass. */
+export interface CountedRoute {
+  why: RouteWhy;
+  goto: string;
+  perPass: boolean;
+}
+
+// Where on the batch's path attempt `attempt` of `stepId` started; an attempt that has not
+// started is the latest.
+const startedAt = (batch: Batch, stepId: string, attempt: number): number => {
+  const found = (batch.path ?? []).findIndex(
+    (ref) => ref.stepId === stepId && ref.attempt === attempt,
+  );
+  return found < 0 ? Infinity : found;
+};
+
+const onPath = (batch: Batch, stepId: string, attempt: number): boolean =>
+  Number.isFinite(startedAt(batch, stepId, attempt));
+
+// Where the current pass through step `id` of the recipe's `line` began on the batch's path: at
+// the latest attempt, of `id` or of a step before it, that the route of a later step scheduled and
+// that started, or before the path's start; an attempt that never started, one an earlier Stuck
+// abandoned, is not on the path and starts no pass (ADR 0461). A person's retry or answer carries
+// the route of the attempt it stands in for, and its own place on the path (ADR 0480).
+const passStart = (batch: Batch, line: readonly string[], id: string): number => {
+  const index = line.indexOf(id);
+  return Math.max(
+    -1,
+    ...line.flatMap((entry, position) => {
+      const step = batch.steps.get(entry);
+      return position > index || step === undefined
+        ? []
+        : [...step.attempts.keys()]
+            .filter((attempt) => {
+              const route = roundRouteOf(step, attempt);
+              return route !== undefined && line.indexOf(route.from) > index;
+            })
+            .map((attempt) => startedAt(batch, entry, attempt))
+            .filter(Number.isFinite);
+    }),
+  );
+};
+
+/**
+ * The rounds `route` of step `id`, in the recipe's `line` of steps, has used, counting the routes
+ * from the steps `from` (ADR 0064). An onFindings, onBlocked or onFail route counts only those of
+ * the batch's latest run from a recipe choice or a rewind, numbered from the goto step's first
+ * attempt in that run; an onPullRequestFail route counts over the batch's life, since its rounds
+ * are the one pull request's (ADR 0369). A route counted per pass counts only those of its current
+ * pass, since a later step's route last brought the batch back through its step, so every pass has
+ * its own rounds (ADR 0461). A round is its routed attempt and the retries and answers of it,
+ * counted once and placed at the first of them that started (ADR 0480). The loaded recipe and the
+ * tests' fake recipe both count with it.
+ */
+export const routeRounds = (
+  batch: Batch,
+  line: readonly string[],
+  id: string,
+  route: CountedRoute,
+  from: readonly string[],
+): number => {
+  const goto = batch.steps.get(route.goto);
+  if (goto === undefined) return 0;
+  const { why } = route;
+  const first = why === 'pull_request' ? 0 : (batch.runStarts?.[route.goto] ?? 0);
+  const since = route.perPass ? passStart(batch, line, id) : -1;
+  const attempts = [...goto.attempts.values()];
+  return attempts.filter((start) => {
+    if (roundStartOf(goto, start.attempt) !== start.attempt) return false;
+    const round = attempts.filter(({ attempt }) => roundStartOf(goto, attempt) === start.attempt);
+    return (
+      start.route !== undefined &&
+      from.includes(start.route.from) &&
+      start.route.why === why &&
+      start.attempt >= first &&
+      // In a pass, a round a Stuck abandoned before any of it started is no round: it is on no
+      // pass (ADR 0461). A per-run or a life count keeps it, as ADR 0369 counts it. The phase
+      // check only narrows the type: a finished attempt has no `abandoned`.
+      !(
+        route.perPass &&
+        round.every(
+          (attempt) =>
+            attempt.phase !== 'finished' &&
+            attempt.abandoned === true &&
+            !onPath(batch, route.goto, attempt.attempt),
+        )
+      ) &&
+      Math.min(...round.map(({ attempt }) => startedAt(batch, route.goto, attempt))) > since
+    );
+  }).length;
+};
+
 /**
  * A recipe of brewer and check steps in a line, a parallel group's children in its place, and its
  * settings; `groups` holds each group's `when`, if it has one (ADR 0168).
@@ -700,87 +792,21 @@ function lineRecipe(
   const attemptsOf = (batch: Batch, id: string): readonly Attempt[] => [
     ...(batch.steps.get(id)?.attempts.values() ?? []),
   ];
-  // Where on the batch's path attempt `attempt` of `stepId` started; an attempt that has not
-  // started is the latest.
-  const startedAt = (batch: Batch, stepId: string, attempt: number): number => {
-    const found = (batch.path ?? []).findIndex(
-      (ref) => ref.stepId === stepId && ref.attempt === attempt,
-    );
-    return found < 0 ? Infinity : found;
-  };
-  const onPath = (batch: Batch, stepId: string, attempt: number): boolean =>
-    Number.isFinite(startedAt(batch, stepId, attempt));
-  // Where the current pass through step `id` began on the batch's path: at the latest attempt, of
-  // `id` or of a step before it, that the route of a later step scheduled and that started, or
-  // before the path's start; an attempt that never started, one an earlier Stuck abandoned, is not
-  // on the path and starts no pass (ADR 0461). A person's retry or answer carries the route of the
-  // attempt it stands in for, and its own place on the path (ADR 0480).
-  const passStart = (batch: Batch, id: string): number => {
-    const { index } = at(id);
-    return Math.max(
-      -1,
-      ...steps.flatMap((entry, position) => {
-        const step = batch.steps.get(entry.id);
-        return position > index || step === undefined
-          ? []
-          : [...step.attempts.keys()]
-              .filter((attempt) => {
-                const route = roundRouteOf(step, attempt);
-                return route !== undefined && (byId.get(route.from)?.index ?? -1) > index;
-              })
-              .map((attempt) => startedAt(batch, entry.id, attempt))
-              .filter(Number.isFinite);
-      }),
-    );
-  };
-  // A route counts the attempts of its goto step it scheduled (ADR 0064); a group's children share
-  // its findings route's rounds, whichever child sent the batch back (ADR 0354). An onFindings,
-  // onBlocked or onFail route counts only those of the batch's latest run from a recipe choice or
-  // a rewind, numbered from the goto step's first attempt in that run; an onPullRequestFail route
-  // counts over the batch's life, since its rounds are the one pull request's (ADR 0369). An onFail
-  // or onBlocked route counts only those of its current pass, since a later step's route last
-  // brought the batch back through its step, so every pass has its own rounds; an onFindings
-  // route keeps its count per run (ADR 0461). A round is its routed attempt and the retries and
-  // answers of it, counted once and placed at the first of them that started (ADR 0480).
+  // A group's children share its findings route's rounds, whichever child sent the batch back
+  // (ADR 0354).
+  const line = steps.map(({ id }) => id);
   const roundsOf: Recipe['rounds'] = (batch, id, why) => {
     const { route, group } = at(id);
     if (route === undefined || route.why !== why) return undefined;
-    const goto = batch.steps.get(route.goto);
-    if (goto === undefined) return 0;
     const from = why === 'findings' && group !== undefined ? (children.get(group) ?? []) : [id];
-    const first = why === 'pull_request' ? 0 : (batch.runStarts?.[route.goto] ?? 0);
-    const since = route.perPass ? passStart(batch, id) : -1;
-    const attempts = attemptsOf(batch, route.goto);
-    return attempts.filter((start) => {
-      if (roundStartOf(goto, start.attempt) !== start.attempt) return false;
-      const round = attempts.filter(({ attempt }) => roundStartOf(goto, attempt) === start.attempt);
-      return (
-        start.route !== undefined &&
-        from.includes(start.route.from) &&
-        start.route.why === why &&
-        start.attempt >= first &&
-        // In a pass, a round a Stuck abandoned before any of it started is no round: it is on no
-        // pass (ADR 0461). A per-run or a life count keeps it, as ADR 0369 counts it. The phase
-        // check only narrows the type: a finished attempt has no `abandoned`.
-        !(
-          route.perPass &&
-          round.every(
-            (attempt) =>
-              attempt.phase !== 'finished' &&
-              attempt.abandoned === true &&
-              !onPath(batch, route.goto, attempt.attempt),
-          )
-        ) &&
-        Math.min(...round.map(({ attempt }) => startedAt(batch, route.goto, attempt))) > since
-      );
-    }).length;
+    return routeRounds(batch, line, id, route, from);
   };
   return {
     type,
     ...(concurrency === undefined ? {} : { concurrency }),
     // A recipe has at least one step (its schema).
     firstStep: steps[0] === undefined ? '' : named(steps[0]),
-    steps: steps.map(({ id }) => id),
+    steps: line,
     has: (id) => byId.has(id) || groups.has(id),
     children: (id) => children.get(id),
     group: (id) => byId.get(id)?.group,

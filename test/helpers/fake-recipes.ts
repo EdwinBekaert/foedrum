@@ -6,6 +6,7 @@ import {
   checkMayRetry,
   deliveryRound,
   readingRound,
+  routeRounds,
 } from '../../src/engine/recipe-files.ts';
 import type {
   ChosenOption,
@@ -101,22 +102,23 @@ export const fakeRecipe = ({
   };
   const groupOf = (stepId: string): string | undefined =>
     Object.entries(groups).find(([, children]) => children.includes(stepId))?.[0];
-  // As the loaded recipe does, a route counts the attempts of its goto step it scheduled, and the
-  // children of a group share its findings route's rounds (ADR 0354).
+  // The line of steps the batch's path runs through, a group's children in its place.
+  const line = steps.flatMap((stepId) => groups[stepId] ?? [stepId]);
+  // Through the loaded recipe's count (`routeRounds`): the children of a group share its findings
+  // route's rounds (ADR 0354), a failed check's route counts per pass (ADR 0461), and an open pull
+  // request's route over the batch's life (ADR 0369). Every findings route counts per run, as a
+  // Taster's does: the fake has no non-Taster brewer, whose onBlocked route counts per pass.
   const roundsOf: Recipe['rounds'] = (batch, stepId, why) => {
     const goto = routes[stepId]?.[why];
     if (goto === undefined) return undefined;
     const group = groupOf(stepId);
     const from = why === 'findings' && group !== undefined ? (groups[group] ?? []) : [stepId];
-    const attempts = attemptsOf(batch, goto);
-    return attempts
-      .filter(({ route }) => route !== undefined && from.includes(route.from))
-      .filter(({ route }) => route?.why === why).length;
+    return routeRounds(batch, line, stepId, { why, goto, perPass: why === 'failed' }, from);
   };
   return {
     type,
     firstStep,
-    steps: steps.flatMap((stepId) => groups[stepId] ?? [stepId]),
+    steps: line,
     has: (stepId) => steps.includes(stepId) || groupOf(stepId) !== undefined,
     children: (stepId) => groups[stepId],
     group: groupOf,
