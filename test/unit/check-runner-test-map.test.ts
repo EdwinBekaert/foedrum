@@ -1430,12 +1430,22 @@ describe("createCheckRunner's testRun: a scope of test files (ADR 0431, ADR 0489
     );
     assert.equal('command' in ran.reading ? ran.reading.command : undefined, line);
     assert.deepStrictEqual(ran.files, tests);
-    assert.equal(testLines(spawned)[0]?.env?.NODE_V8_COVERAGE, undefined);
     // Its reports are read as a whole run's are.
     assert.deepStrictEqual(
       ran.reports.map(({ module }) => module),
       ['web'],
     );
+  });
+
+  it('a run of test files sets no NODE_V8_COVERAGE in its environment (regression test)', async () => {
+    const { runner, spawned } = setup({ found, texts, checksOf: named });
+    await runner.testRun(scratch, modules, deadlineAt, new AbortController().signal, {
+      files: tests,
+    });
+    const [tested, ...more] = testLines(spawned);
+    assert.equal(tested?.line, 'npm test -- test/unit/a.test.ts test/chaos/b.test.ts');
+    assert.equal(more.length, 0);
+    assert.equal('NODE_V8_COVERAGE' in (tested?.env ?? {}), false);
   });
 
   it('a run of test files in a repository that names no testFiles runs the whole check (regression test)', async () => {

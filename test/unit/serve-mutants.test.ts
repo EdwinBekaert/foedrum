@@ -16,7 +16,6 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
-import type { MutantEdit } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
@@ -25,6 +24,7 @@ import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { FAKE_COMMIT, fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -74,35 +74,20 @@ const diff = [
   '',
 ].join('\n');
 
-/** A mutant as Brett proposes it, with the test files he expects to catch it (ADR 0489). */
-type Mutant = MutantEdit & { tests: string[] };
-
 // Three mutants: one the tests catch, one on a branch no test reaches, one that adds a name.
 const mutants: Mutant[] = [
-  {
-    file: 'src/add.mjs',
-    line: 1,
-    original: 'export const add = (a, b) => a + b;',
-    replacement: 'export const add = (a, b) => a - b;',
-    description: 'add subtracts',
-    tests: ['test/unit/add.test.ts'],
-  },
-  {
-    file: 'src/add.mjs',
+  mutantEdit(),
+  mutantEdit({
     line: 2,
     original: 'export const clamp = (n) => (n > 10 ? 10 : n);',
     replacement: 'export const clamp = (n) => (n >= 10 ? 10 : n);',
     description: 'clamp at ten',
-    tests: ['test/unit/add.test.ts'],
-  },
-  {
-    file: 'src/add.mjs',
-    line: 1,
-    original: 'export const add = (a, b) => a + b;',
+  }),
+  mutantEdit({
     replacement: 'export const add = (a, b) => a + b + c;',
     description: 'add a third',
     tests: [],
-  },
+  }),
 ];
 
 describe('runServe: a Brett step (ADR 0313)', () => {

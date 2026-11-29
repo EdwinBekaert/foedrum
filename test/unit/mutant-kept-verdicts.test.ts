@@ -9,9 +9,10 @@ import type { MapRead } from '../../src/checks/test-map.ts';
 import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, MutantRecord } from '../../src/schemas/events.ts';
-import { type MutantEdit, MutantsOutDoc } from '../../src/schemas/out-doc.ts';
+import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { attemptAt, DEADLINE_AT, worktreeAt } from '../helpers/brett-round-events.ts';
+import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
 
 const deadlineAt = DEADLINE_AT;
 const base = 'a'.repeat(40);
@@ -140,17 +141,14 @@ const deleted = (path: string, lines: readonly string[]): string =>
     '',
   ].join('\n');
 
-/** A mutant as Brett proposes it, with the test files he expects to catch it (ADR 0489). */
-type Mutant = MutantEdit & { tests: string[] };
-
-const mutantIn = (file: string): Mutant => ({
-  file,
-  line: 1,
-  original: 'export const other = 1;',
-  replacement: 'export const other = 2;',
-  description: 'other is two',
-  tests: ['test/unit/other.test.ts'],
-});
+const mutantIn = (file: string): Mutant =>
+  mutantEdit({
+    file,
+    original: 'export const other = 1;',
+    replacement: 'export const other = 2;',
+    description: 'other is two',
+    tests: ['test/unit/other.test.ts'],
+  });
 
 /** A Brett that proposes `mutants`, or ends with an `output` that is no out doc. */
 const brett = (mutants: readonly Mutant[], output?: null | never[]): BrewerRunner => ({

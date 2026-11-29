@@ -20,9 +20,10 @@ import { fold } from '../../src/engine/fold.ts';
 import type { TestResult } from '../../src/formats/test-report.ts';
 import { messageOf } from '../../src/platform/errors.ts';
 import { Event, MAX_MUTANT_TEXT, type MutantRecord } from '../../src/schemas/events.ts';
-import { type MutantEdit, MutantsOutDoc } from '../../src/schemas/out-doc.ts';
+import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
+import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
 
 const t0 = new Date('2026-11-03T12:00:00.000Z');
 const deadlineAt = '2026-11-03T12:20:00.000Z';
@@ -152,16 +153,13 @@ const map: MapRead = {
   },
 };
 
-/** A mutant as Brett proposes it, with the test files he expects to catch it (ADR 0489). */
-type Mutant = MutantEdit & { tests: string[] };
-
 const mutant = (
   original: string,
   replacement: string,
   line: number,
   description: string,
   tests: string[] = ['test/unit/add.test.ts'],
-): Mutant => ({ file: 'src/add.mjs', line, original, replacement, description, tests });
+): Mutant => mutantEdit({ line, original, replacement, description, tests });
 
 const subtracts = mutant(
   'export const add = (a, b) => a + b;',
@@ -1102,7 +1100,33 @@ describe("mutated, a survivor's confirming run (ADR 0489)", () => {
       ({ edit, scope }) => edit !== undefined && scope?.files === undefined,
     );
     assert.ok(confirm !== undefined);
+    // It has time to run, and ends a minute before the step's deadline at the latest.
+    assert.ok(Date.parse(confirm.deadline) > t0.getTime(), confirm.deadline);
     assert.ok(Date.parse(confirm.deadline) <= Date.parse(deadlineAt) - 60_000, confirm.deadline);
+  });
+
+  it("a survivor with no time left before the step's deadline gets no confirming run and is not judged", async () => {
+    // The mutant's run on its files ends half a minute before the step's deadline, inside the margin.
+    let now = t0.getTime();
+    const runs = (edit: Edited | undefined, until: string, scope: TestScope | undefined) => {
+      if (edit !== undefined) now = Date.parse(deadlineAt) - 30_000;
+      return subtractFails(edit, until, scope);
+    };
+    const { end, calls } = setup({
+      runner: brett([boundary]),
+      runs,
+      clock: () => new Date(now),
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ verdict }) => verdict.kind),
+      ['notJudged'],
+    );
+    assert.deepStrictEqual(calls.map(filesOf), [
+      ['test/unit/add.test.ts'],
+      ['test/unit/add.test.ts'],
+    ]);
   });
 
   it('a mutant whose confirming run did not run, or was ended by a signal, is not judged', async () => {

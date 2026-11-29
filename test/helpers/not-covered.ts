@@ -3,4 +3,6 @@
 
 import type { MutantVerdict } from '../../src/schemas/events.ts';
 
+// The cast goes once MutantVerdict holds the kind; until then it is the one way to name it. The
+// "helper's not covered verdict" test in events.test.ts parses this value, so a wrong kind fails it.
 export const notCovered = { kind: 'notCovered' } as unknown as MutantVerdict;
