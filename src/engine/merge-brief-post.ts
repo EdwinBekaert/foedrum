@@ -6,13 +6,7 @@
 
 import type { IsCommit } from '../formats/secrets.ts';
 import { type MutantRecord, pullRequestOf } from '../schemas/events.ts';
-import {
-  lensFirst,
-  placeOf,
-  surveyOf,
-  type TastingFinding,
-  tastingOf,
-} from '../schemas/out-doc.ts';
+import { lensFirst, placeOf, surveyOf, tastingOf } from '../schemas/out-doc.ts';
 import { MergeBrief, type MergeBriefHidden } from '../schemas/status-comment.ts';
 import { PushResult } from '../schemas/store.ts';
 import { checkReadings } from './check-readings.ts';
