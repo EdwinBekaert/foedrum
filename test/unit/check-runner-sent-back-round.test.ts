@@ -336,7 +336,7 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     });
   });
 
-  it('proves a round whose first round also deleted a test file', async () => {
+  it('proves a round whose first round also deleted a test file, which leaves the rewrite check nothing to compare', async () => {
     const end = await setup({ firstAnswer: answer(firstWithDeletionDiff) });
     assert.deepEqual(end.ending, {
       kind: 'succeeded',
@@ -344,7 +344,7 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     });
   });
 
-  it('refuses a round that also added a test file, which the base does not hold', async () => {
+  it('refuses a round that also added a test file, by the base check, the rewrite check having no earlier lines of it', async () => {
     const end = await setup({
       firstAnswer: answer(firstInOldDiff),
       roundAnswer: answer(roundWithNewFileDiff),
