@@ -1,32 +1,16 @@
 // The tests' fake recipe counts a route's rounds as the loaded recipe does, through the same
-// `routeRounds` (Brewery #51 of #1259: the fake counted over the batch's whole life).
+// `routeRounds`: a failed check's route per pass (ADR 0461), an open pull request's over the
+// batch's life (ADR 0369).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { fold } from '../../src/engine/fold.ts';
-import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
+import type { ScheduleRoute } from '../../src/schemas/events.ts';
 import { attemptEvents as attempt } from '../helpers/attempt-events.ts';
 import { fakeRecipe } from '../helpers/fake-recipes.ts';
+import { batchOf } from '../helpers/rewind-events.ts';
 
-const deadlineAt = '2026-10-22T13:00:00.000Z';
 const pullRequest = 'https://github.com/acme/web/pull/12';
 const head = 'd'.repeat(40);
-
-const batchOf = (events: readonly Event[]) => {
-  const found = fold([
-    { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-    {
-      type: 'batch.recipe_chosen',
-      batchId: '12-1',
-      recipe: 'fake',
-      reason: 'label',
-      source: 'label',
-    },
-    ...events,
-  ]).batches.get('12-1');
-  assert.ok(found !== undefined);
-  return found;
-};
 
 describe("the fake recipe's rounds of a route (ADR 0461)", () => {
   const recipe = fakeRecipe({
