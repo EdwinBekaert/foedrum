@@ -58,6 +58,7 @@ import {
   type Attempt,
   type Batch,
   blockedBy,
+  inRewindRound,
   type Lane,
   latestAttempt,
   onFindings,
@@ -1210,13 +1211,15 @@ function resumeAsScheduled(
   { batchId, by, via }: Pick<Extract<Command, { kind: 'answer' }>, 'batchId' | 'by' | 'via'>,
   stepId: string,
 ): void {
-  const step = draft.batch(batchId).steps.get(stepId);
+  const batch = draft.batch(batchId);
+  const step = batch.steps.get(stepId);
   const asked = step === undefined ? undefined : latestAttempt(step);
   draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer' });
   schedule(draft, batchId, stepId, {
     ...(asked?.route === undefined ? {} : { route: asked.route }),
     ...(asked?.retry === undefined ? {} : { retry: asked.retry }),
     ...(asked?.answered === undefined ? {} : { answered: asked.answered }),
+    ...inRewound(batch, stepId),
   });
   resumeGroup(draft, batchId, stepId);
 }
@@ -1460,7 +1463,12 @@ function schedule(
   draft: Draft,
   batchId: string,
   stepId: string,
-  { route, retry, answered }: { route?: ScheduleRoute; retry?: true; answered?: true } = {},
+  {
+    route,
+    retry,
+    answered,
+    rewound,
+  }: { route?: ScheduleRoute; retry?: true; answered?: true; rewound?: true } = {},
 ): void {
   const batch = draft.batch(batchId);
   requireStep(draft, batch, stepId);
@@ -1474,6 +1482,7 @@ function schedule(
     ...(route === undefined ? {} : { route }),
     ...(retry === undefined ? {} : { retry }),
     ...(answered === undefined ? {} : { answered }),
+    ...(rewound === undefined ? {} : { rewound }),
   });
 }
 
@@ -1752,8 +1761,22 @@ function resumeGroup(draft: Draft, batchId: string, stepId: string): void {
   const group = recipe.group(stepId);
   if (group === undefined) return;
   for (const child of recipe.children(group) ?? []) {
-    if (child !== stepId && !ended(batch, recipe, child)) schedule(draft, batchId, child);
+    if (child !== stepId && !ended(batch, recipe, child)) {
+      schedule(draft, batchId, child, inRewound(batch, child));
+    }
   }
+}
+
+/**
+ * The mark of an attempt scheduled in place of the latest of `stepId`, when that is in the round a
+ * rewind scheduled: it stays in it, and gets the rewind's note (ADR 0481).
+ */
+function inRewound(batch: Batch, stepId: string): { rewound?: true } {
+  const step = batch.steps.get(stepId);
+  const latest = step === undefined ? undefined : latestAttempt(step);
+  return latest !== undefined && inRewindRound(batch, stepId, latest.attempt)
+    ? { rewound: true }
+    : {};
 }
 
 /** Makes the batch Stuck with the options its reason offers and a reminder (ADR 0025). */
