@@ -14,8 +14,8 @@
   "tree": "task",
   "git": { "commit": true },
   "deadline": "20m",
-  "maxTurns": 60,
-  "stall": { "turns": 60, "minutes": 10 },
+  "maxTurns": 120,
+  "stall": { "minutes": 30 },
   "maxAttempts": 2,
   "guards": ["requiresOutDoc", "requiresCommits", "testMapOnly"]
 }

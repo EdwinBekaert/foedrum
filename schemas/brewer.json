@@ -168,17 +168,15 @@
         "stall": {
           "type": "object",
           "properties": {
-            "turns": {
-              "type": "integer",
-              "exclusiveMinimum": 0,
-              "maximum": 9007199254740991
-            },
             "minutes": {
               "type": "integer",
               "exclusiveMinimum": 0,
               "maximum": 9007199254740991
             }
           },
+          "required": [
+            "minutes"
+          ],
           "additionalProperties": false
         },
         "maxAttempts": {
@@ -415,17 +413,15 @@
         "stall": {
           "type": "object",
           "properties": {
-            "turns": {
-              "type": "integer",
-              "exclusiveMinimum": 0,
-              "maximum": 9007199254740991
-            },
             "minutes": {
               "type": "integer",
               "exclusiveMinimum": 0,
               "maximum": 9007199254740991
             }
           },
+          "required": [
+            "minutes"
+          ],
           "additionalProperties": false
         },
         "maxAttempts": {

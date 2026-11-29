@@ -46,7 +46,7 @@ import type { OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { pauseOf, stopsNow } from './pauses.ts';
 import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
-import { afterOverrun, type Resumption, resumeOf } from './session-resume.ts';
+import { afterLimitStop, afterOverrun, type Resumption, resumeOf } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
 import type { AttemptProgress } from './supervisor.ts';
 import { createSupervisor, type FailurePass, type Notice } from './supervisor-loop.ts';
@@ -952,10 +952,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   ): Promise<
     { kind: 'resumed'; session: SessionRef; start?: string } | { kind: 'fresh'; fallback?: string }
   > => {
-    // After a turn overrun whatever the brewer's retryMode: a fresh start would meet the same
-    // budget (ADR 0175).
+    // After a turn overrun, a deadline or a hung process whatever the brewer's retryMode: a fresh
+    // start would meet the same budget or throw the work done away (ADR 0175, ADR 0457).
     const found =
-      brews(ref) && (resumes(ref) || afterOverrun(batch, ref)) ? resumeOf(batch, ref) : undefined;
+      brews(ref) && (resumes(ref) || afterOverrun(batch, ref) || afterLimitStop(batch, ref))
+        ? resumeOf(batch, ref)
+        : undefined;
     if (found === undefined) return { kind: 'fresh' };
     if (found.kind === 'fresh') return { kind: 'fresh', fallback: found.why };
     const { from, session } = found;

@@ -624,7 +624,8 @@ export const StuckReason = z.discriminatedUnion('kind', [
     summary: FailingSummary,
     since: Timestamp,
   }),
-  // No file write or commit since `lastProgressAt`, for `turnsWithoutProgress` turns (ADR 0027).
+  // No line from the brewer's stream since `lastProgressAt` (ADR 0027 as amended by ADR 0457); the
+  // stall judges no turns, so `turnsWithoutProgress` is 0 for a brewer's attempt.
   z.strictObject({
     kind: z.literal('stalled'),
     stepId: StepId,

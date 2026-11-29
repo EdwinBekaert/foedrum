@@ -100,6 +100,21 @@ export function afterOverrun(batch: Batch, ref: AttemptRef): boolean {
 }
 
 /**
+ * Whether `ref` of `batch` is the retry of an attempt that the supervisor stopped at its deadline
+ * or for a hung process: then `ref` resumes its session whatever the brewer's `retryMode`, so a
+ * limit never throws the work done away (ADR 0457).
+ */
+export function afterLimitStop(batch: Batch, ref: AttemptRef): boolean {
+  const step = batch.steps.get(ref.stepId);
+  const previous = step && attemptBefore(step, ref.attempt);
+  return (
+    step?.attempts.get(ref.attempt)?.retry === true &&
+    previous?.phase === 'started' &&
+    previous.limitStopped === true
+  );
+}
+
+/**
  * Whether `ref` of `batch` resumed the session of an attempt that ran out of its turns, as the
  * status comment says it (ADR 0175).
  */
@@ -138,13 +153,16 @@ export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined 
   if (session === undefined) return undefined;
   const name = `${ref.stepId}#${previous.attempt}`;
   // Only a finish through its runner's end carries claude's report: its process is gone, and
-  // claude started the session. A lost or abandoned attempt has none (ADR 0117).
-  if (previous.phase !== 'finished' || previous.claude === undefined) {
+  // claude started the session. A lost or abandoned attempt has none (ADR 0117), but one the
+  // supervisor stopped at its deadline or for a hung process was killed, and its session is
+  // continued with the work it did (ADR 0457).
+  const limited = previous.phase === 'started' && previous.limitStopped === true;
+  if (!limited && (previous.phase !== 'finished' || previous.claude === undefined)) {
     return { kind: 'fresh', why: `${name} has no session claude started` };
   }
   // A retry after a success (Stuck on a divergence, then retried): its commits would move the
   // task tree, which that session's branch holds (ADR 0066, ADR 0117).
-  if (previous.outcome.kind === 'succeeded') {
+  if (previous.phase === 'finished' && previous.outcome.kind === 'succeeded') {
     return { kind: 'fresh', why: `${name} succeeded, and its branch holds the task tree` };
   }
   const made = worktreeOf(step, session.id);

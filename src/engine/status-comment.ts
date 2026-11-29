@@ -325,7 +325,7 @@ const stuckText = (
     case 'failing':
       return `${code(reason.stepId)} could not go on: the ${reason.pass} pass has failed since ${utcMinute(reason.since)}: ${told(reason.summary, reason.stepId)}`;
     case 'stalled':
-      return `${code(reason.stepId)} stalled: no file written and no commit made since ${utcMinute(reason.lastProgressAt)}, for ${reason.turnsWithoutProgress} turns`;
+      return `${code(reason.stepId)} stalled: no line from claude since ${utcMinute(reason.lastProgressAt)}`;
     case 'routing':
       return `no recipe was chosen by its routing deadline, ${utcMinute(reason.deadlineAt)}`;
     // A check's name and link are whoever runs CI's words (ADR 0213), shown as plain text and a link.

@@ -17,9 +17,9 @@
   },
   "access": "read",
   "tree": "task",
-  "deadline": "30m",
-  "maxTurns": 100,
-  "stall": { "turns": 100, "minutes": 10 },
+  "deadline": "60m",
+  "maxTurns": 300,
+  "stall": { "minutes": 30 },
   "maxAttempts": 2,
   "retryMode": "resume"
 }

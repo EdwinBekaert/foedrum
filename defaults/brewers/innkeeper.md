@@ -17,8 +17,8 @@
   "access": "read",
   "tree": "task",
   "deadline": "10m",
-  "maxTurns": 30,
-  "stall": { "turns": 30, "minutes": 5 },
+  "maxTurns": 60,
+  "stall": { "minutes": 30 },
   "maxAttempts": 2
 }
 ---
