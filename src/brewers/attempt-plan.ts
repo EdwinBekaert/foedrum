@@ -1026,15 +1026,28 @@ export function routeOf(
   }
   const { from, why } = route;
   const source = { kind: 'route', step: ref.stepId, from, why } as const;
+  const routing = routingAttempt(batch, from);
+  if (routing === undefined) return { source, text: `Step ${from} sent this step back.` };
   // A round a person's fix answer sent back reads only the findings it marked fix (ADR 0469).
   const fixed = fixedFor(batch, ref);
   if (fixed !== undefined) {
-    const marked = fixed.findings.map((finding) => findingLine(finding, 'change'));
+    const marked = fixedBy(batch, routing, from, fixed, groupOf);
+    const linesOf = (step: string | undefined) =>
+      marked
+        .filter((each) => each.step === step)
+        .map(({ finding }) => findingLine(finding, 'change'));
+    const others = new Set(marked.flatMap(({ step }) => (step === undefined ? [] : [step])));
     const head = `Step ${from} ended with findings, of which a person marked these to fix:`;
-    return { source, text: [head, ...marked].join('\n') };
+    const text = [
+      head,
+      ...linesOf(undefined),
+      ...[...others].flatMap((step) => [
+        `Of step ${step}, in the same parallel group:`,
+        ...linesOf(step),
+      ]),
+    ].join('\n');
+    return { source, text };
   }
-  const routing = routingAttempt(batch, from);
-  if (routing === undefined) return { source, text: `Step ${from} sent this step back.` };
   const { outcome, readings = [] } = routing;
   const reason = outcome.kind === 'failed' ? outcome.reason : outcome.kind;
   // A red proof's reason quotes its test run, whose tail alone was filtered (#188).
@@ -1085,6 +1098,29 @@ const routingAttempt = (batch: Batch, from: string) =>
     .at(-1);
 
 /**
+ * The findings a person marked fix at the stop of step `from`, each with the other child of its
+ * parallel group that raised it (ADR 0469, ADR 0349), so its brewer names that step as it does for
+ * a group's own round. The stop keeps no step per finding: it is the child whose attempt of the
+ * round recorded the same finding, none when `from` itself did.
+ */
+const fixedBy = (
+  batch: Batch,
+  routing: NonNullable<ReturnType<typeof routingAttempt>>,
+  from: string,
+  fixed: Fixing,
+  groupOf: GroupOf,
+): readonly { step?: string; finding: OpenFinding }[] => {
+  const own = roundFindings(routing);
+  const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
+  return fixed.findings.map((finding) => {
+    const step = own.some((each) => sameFinding(finding, each))
+      ? undefined
+      : group.find(({ findings }) => findings.some((each) => sameFinding(finding, each)))?.step;
+    return step === undefined ? { finding } : { step, finding };
+  });
+};
+
+/**
  * The step whose findings route brought attempt `ref` back and the findings of its route input,
  * each at its place and, for another child of the routing step's group, that step (ADR 0349); none
  * for an attempt no findings route scheduled, and none when its event did not record every finding
@@ -1104,11 +1140,16 @@ export function findingsRouteOf(
     ...(file === undefined ? {} : { file }),
     ...(line === undefined ? {} : { line }),
   });
-  // A round a person's fix answer sent back answers only the findings it marked fix (ADR 0469).
-  const fixed = fixedFor(batch, ref);
-  if (fixed !== undefined) return { from, findings: fixed.findings.map(place) };
   const routing = routingAttempt(batch, from);
   if (routing === undefined) return undefined;
+  // A round a person's fix answer sent back answers only the findings it marked fix (ADR 0469).
+  const fixed = fixedFor(batch, ref);
+  if (fixed !== undefined) {
+    const findings = fixedBy(batch, routing, from, fixed, groupOf).map(({ step, finding }) =>
+      step === undefined ? place(finding) : { step, ...place(finding) },
+    );
+    return { from, findings };
+  }
   const own = roundFindings(routing).map(place);
   const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
   const unrecorded = (routing.findings?.more ?? 0) + group.reduce((sum, { more }) => sum + more, 0);
