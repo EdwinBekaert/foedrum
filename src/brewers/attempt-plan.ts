@@ -1043,13 +1043,18 @@ export function routeOf(
           ].join('\n'),
         ];
   // A conflict at the base merge of the step that routed, which this attempt's start merge kept
-  // for it to resolve (ADR 0461).
-  const kept = mergeOf(ref)?.kept;
+  // for it to resolve (ADR 0461); where it kept none, what became of the base (ADR 0480).
+  const merge = mergeOf(ref);
+  const conflicted = route.why === 'failed' && route.cause !== undefined;
   const text = [
     `Step ${from} ended: ${said}`,
     ...readings.flatMap(failedReading),
     ...unfound,
-    ...(kept === undefined ? [] : [keptLines(kept), RESOLVE]),
+    ...(merge?.kept !== undefined
+      ? [keptLines(merge.kept), RESOLVE]
+      : conflicted
+        ? [`At this step's start, ${baseMergeOf(merge)}.`]
+        : []),
   ].join('\n\n');
   const doc = outDocOf(from, routing.attempt);
   // A resumed attempt ran in the worktree of the session it continues (ADR 0117).
@@ -1322,6 +1327,14 @@ const keptFiles = ({ files, more }: NonNullable<MergeResult['kept']>): string =>
 const keptLines = (kept: NonNullable<MergeResult['kept']>): string =>
   `The merge is in progress in this worktree, with conflict markers in the files git could mark. It left these files unmerged:\n${keptFiles(kept)}`;
 
+/** What became of the base at an attempt's start merge, where that merge kept no conflict. */
+const baseMergeOf = (merge: MergeResult | undefined): string =>
+  merge === undefined || merge.conflicts !== undefined
+    ? 'the base is not merged into this worktree'
+    : merge.merged !== undefined
+      ? `the base at ${merge.base} merged into this worktree without a conflict`
+      : `the base at ${merge.base} is in this worktree already`;
+
 /**
  * What sent a step back from its open pull request's conflict with its base (ADR 0244): the files
  * its start merge left unmerged, from the ledger's record of that merge, whose tip may be newer
@@ -1352,14 +1365,8 @@ function conflictRouteOf(
     ].join('\n\n');
     return { source, text };
   }
-  const merged =
-    merge === undefined || merge.conflicts !== undefined
-      ? 'the base is not merged into this worktree'
-      : merge.merged !== undefined
-        ? `the base at ${merge.base} merged into this worktree without a conflict`
-        : `the base at ${merge.base} is in this worktree already`;
   const text = [
-    `Pull request ${pullRequest} conflicted with ${branch} at ${tip}; ${merged}.`,
+    `Pull request ${pullRequest} conflicted with ${branch} at ${tip}; ${baseMergeOf(merge)}.`,
     "The recipe's own checks run on your change after this step.",
   ].join('\n\n');
   return { source, text };

@@ -857,9 +857,10 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       const { blockerKind, summary, conflict } = ending;
       const blocked: StuckReason = { kind: 'blocked', stepId, blockerKind, summary };
       // A conflict at a check's base merge goes back along its onFail route, while the pass has a
-      // round left, for the step it goes back to to resolve (ADR 0461).
+      // round left, for the step it goes back to to resolve (ADR 0461); when the batch skipped that
+      // step, the batch is Stuck on the ending, which names the conflicting files (ADR 0480).
       const resolve = conflict === undefined ? undefined : recipe.loopBack(batch, stepId, 'failed');
-      if (conflict !== undefined && resolve !== undefined) {
+      if (conflict !== undefined && resolve !== undefined && !batch.skipped?.has(resolve)) {
         goBack(draft, batchId, resolve, {
           from: stepId,
           why: 'failed',
