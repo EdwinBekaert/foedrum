@@ -283,7 +283,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
    * The checks `refs` of the tree in `worktree`, as `checkTree` runs them, before any naming: with
    * the batch's `base`, a plain check step's, the repository's testChanged in place of its test
    * (ADR 0242); `belowNormal` for a scratch tree's test run, below normal priority (ADR 0413);
-   * `test` for a scratch tree's test run, the line it runs in place of the repository's (ADR 0489).
+   * `testLine` for a scratch tree's test run, the line it runs in place of the repository's (ADR 0489).
    */
   const checksOf = async (
     refs: readonly CheckRef[],
@@ -293,11 +293,11 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     {
       base,
       belowNormal = false,
-      test,
+      testLine,
     }: {
       readonly base?: string | undefined;
       readonly belowNormal?: boolean;
-      readonly test?: { readonly line?: string | undefined };
+      readonly testLine?: string | undefined;
     } = {},
   ): Promise<AttemptEnd> => {
     let repository = NO_CHECKS;
@@ -313,8 +313,8 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       repository = found;
     }
     const planned = planChecks(refs, repository, platform, base).map((check) =>
-      test?.line !== undefined && check.kind === 'run' && check.check === 'test'
-        ? { ...check, command: test.line }
+      testLine !== undefined && check.kind === 'run' && check.check === 'test'
+        ? { ...check, command: testLine }
         : check,
     );
     // The repository's setup once nothing else blocks the step and a check will run, so the
@@ -357,13 +357,11 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     }
     const testFiles = options.repositoryChecks(tree.repo)?.testFiles;
     const files = testFiles === undefined ? undefined : scope?.files;
-    const test = {
-      line:
-        testFiles === undefined || files === undefined
-          ? undefined
-          : testFilesLine(testFiles, platform, files),
-    };
-    const end = await checksOf(['test'], tree, deadlineAt, signal, { belowNormal: true, test });
+    const testLine =
+      testFiles === undefined || files === undefined
+        ? undefined
+        : testFilesLine(testFiles, platform, files);
+    const end = await checksOf(['test'], tree, deadlineAt, signal, { belowNormal: true, testLine });
     const readings = end.readings ?? [];
     const reading = readings.find((each) => each.check === 'test');
     if (reading === undefined) {
