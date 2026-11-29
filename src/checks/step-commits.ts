@@ -43,6 +43,20 @@ export function stepCommits(
 }
 
 /**
+ * Whether attempt `attempt` of step `stepId` is in a round the findings route of a Cellarman sent
+ * back (ADR 0474): its own route, or for a retry or an answer that of the attempt it follows, comes
+ * from a step `byCellarman` says is the Cellarman's, on findings.
+ */
+export function sentBackByCellarman(
+  _batch: Batch,
+  _stepId: string,
+  _attempt: number,
+  _byCellarman: (stepId: string) => boolean,
+): boolean {
+  throw new Error('not implemented');
+}
+
+/**
  * The tests step `stepId` named in the out doc of its latest attempt that succeeded, the one whose
  * commits `stepCommits` ends at (ADR 0170); undefined when it named none.
  */

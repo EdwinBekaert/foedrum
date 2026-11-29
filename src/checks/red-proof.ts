@@ -56,8 +56,25 @@ function loadError(text: string): string | undefined {
 /** A module's test report, with the name of the module that wrote it. */
 export type MappedReport = TestReport & { module?: string };
 
+/**
+ * A Gauger round the Cellarman's findings route sent back, which the red proof may prove by a run
+ * that shows no failing test when it only updated older tests (ADR 0474).
+ */
+export interface SentBackRound {
+  /** The round's own change: its commits from where its worktree started to its success. */
+  diff: readonly DiffFile[];
+  /** The paths of the round's change that the batch's base holds. */
+  held: readonly string[];
+  /** Whether the round added a test. */
+  addsTest: boolean;
+  /** The red tests the batch's first round named, which still show the behaviour missing. */
+  redTests: readonly string[];
+}
+
 /** What a red proof in a repository with a test map judges (ADR 0274). */
 export interface MappedRun {
+  /** Set for a Gauger round the Cellarman's findings route sent back, absent for any other. */
+  round?: SentBackRound;
   /** The test report of each module that wrote one. */
   reports: readonly MappedReport[];
   /** Why each module the base's map lists counts as a load error: it wrote no report. */
@@ -136,7 +153,9 @@ const inModuleOf =
  * in such a file; and no skip lies in a line the step added. The base is green, so a failing test
  * is the step's doing, and a passing one is just a passing test.
  */
-export function judgeMapped(run: MappedRun): { proven: true } | { proven: false; why: string } {
+export function judgeMapped(
+  run: MappedRun,
+): { proven: true; shownBy?: readonly string[] } | { proven: false; why: string } {
   const { reports, unreported, diff, modules, root, realRoot, foldCase, namedHint } = run;
   const roots = realRoot === undefined ? [root] : [root, realRoot];
   const refused = (why: string) => ({ proven: false as const, why });
