@@ -8,6 +8,7 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import { buildBrewerEnv, type Env, isAgentVariable } from '../engine/brewer-env.ts';
 import type { AttemptLimits } from '../engine/brewer-runner.ts';
 import type { ChecksInput } from '../engine/check-readings.ts';
+import { cutFindingText } from '../engine/decide.ts';
 import type { EarlierSectionsInput } from '../engine/earlier-sections.ts';
 import {
   ASKS_CHANGES,
@@ -32,13 +33,7 @@ import { sameRepo } from '../engine/task-tree.ts';
 import { familyOf, type ModelFamily } from '../engine/usage-window.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
-import {
-  type GravityReading,
-  type HeadCheck,
-  MAX_OPEN_FINDING_TEXT,
-  type OpenFinding,
-  type ScheduleRoute,
-} from '../schemas/events.ts';
+import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
 import type { ClaudeEffort, ModelsConfig } from '../schemas/models.ts';
 import {
   type Disposition,
@@ -813,14 +808,14 @@ const flatLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 /**
  * Whether `round` holds the finding a stop recorded as `stopped` (ADR 0469): the same place, lens,
- * severity and why, the why read as the stop cut it (ADR 0192).
+ * severity and why, the file and the why read as the stop cut them (ADR 0192).
  */
 const sameFinding = (stopped: OpenFinding, round: TastingFinding): boolean =>
-  stopped.file === round.file &&
+  stopped.file === (round.file === undefined ? undefined : cutFindingText(round.file)) &&
   stopped.line === round.line &&
   stopped.lens === round.lens &&
   stopped.severity === round.severity &&
-  stopped.why === flatLine(round.why).slice(0, MAX_OPEN_FINDING_TEXT);
+  stopped.why === cutFindingText(round.why);
 
 /** What a lens step reviews: a change, or a plan (ADR 0312). */
 export type Reviewed = 'change' | 'plan';

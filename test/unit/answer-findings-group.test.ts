@@ -97,3 +97,63 @@ describe('what a Taster of a parallel group is shown of the ignored findings (AD
     assert.match(security(), /the helper shadows a global\n {2}open/);
   });
 });
+
+describe('what makes a finding of the round the one a person ignored (ADR 0469)', () => {
+  /** What security's round shows of `finding`, the stop's findings being the ones of `events()`. */
+  const shownOf = (finding: OpenFinding): string => {
+    const all = events().map((event) =>
+      event.type === 'step.finished' && event.stepId === 'security'
+        ? { ...event, findings: { kept: [finding], more: 0 } }
+        : event,
+    );
+    const batch = fold(all).batches.get(batchId);
+    assert.ok(batch !== undefined);
+    return earlierFindingsInput(
+      'security',
+      earlierRoundsOf(batch, { batchId, stepId: 'security', attempt: 2 }),
+    ).text;
+  };
+
+  it('shows the finding itself as ignored, the control of the cases below', () => {
+    assert.match(shownOf(longName), /the helper has a long name\n {2}ignored by octocat/);
+  });
+
+  it('shows the same place and why under another lens as open', () => {
+    assert.match(
+      shownOf({ ...longName, lens: 'security' }),
+      /the helper has a long name\n {2}open/,
+    );
+  });
+
+  it('shows the same place and why under another severity as open', () => {
+    assert.match(
+      shownOf({ ...longName, severity: 'major' }),
+      /the helper has a long name\n {2}open/,
+    );
+  });
+
+  it('shows the same file and why at another line as open', () => {
+    assert.match(shownOf({ ...longName, line: 10 }), /the helper has a long name\n {2}open/);
+  });
+
+  it('shows a why with a line break, once cut as the stop cut it, as ignored', () => {
+    assert.match(
+      shownOf({ ...longName, why: 'the helper has\n a  long name ' }),
+      /the helper has a long name\n {2}ignored by octocat/,
+    );
+  });
+
+  it('shows a file with blanks around it, once cut as the stop cut it, as ignored', () => {
+    assert.match(
+      shownOf({ ...longName, file: ' src/b.ts\n' }),
+      /the helper has a long name\n {2}ignored by octocat/,
+    );
+  });
+
+  it('shows the same why in another file as open', () => {
+    assert.match(
+      shownOf({ ...longName, file: 'src/c.ts' }),
+      /the helper has a long name\n {2}open/,
+    );
+  });
+});
