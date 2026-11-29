@@ -967,6 +967,66 @@ describe("routeOf: a conflict at a check step's base merge (#1223)", () => {
     assert.match(text, /git commit/);
     assert.match(text, /never abort/);
   });
+
+  // Where the start merge kept no conflict, the input says what became of the base, as a pull
+  // request's conflict route does (#1261).
+  it('says the base merged into the worktree without a conflict, when the start merge made a commit', () => {
+    const text = plannedWith({ base: newer, merged: 'a'.repeat(40) })?.text ?? '';
+    assert.match(text, /Step green ended: conflicts with main in src\/a\.ts, logo\.png/);
+    assert.ok(
+      text.includes(`the base at ${newer} merged into this worktree without a conflict`),
+      text,
+    );
+    assert.doesNotMatch(text, /Resolve each file|never abort/);
+  });
+
+  it('says the base is in the worktree already, when the start merge had nothing to merge', () => {
+    const text = plannedWith({ base: newer })?.text ?? '';
+    assert.ok(text.includes(`the base at ${newer} is in this worktree already`), text);
+    assert.doesNotMatch(text, /Resolve each file|never abort/);
+  });
+
+  it('says the base is not merged into the worktree, when the start merge recorded nothing', () => {
+    const text = plannedWith(undefined)?.text ?? '';
+    assert.ok(text.includes('the base is not merged into this worktree'), text);
+    assert.doesNotMatch(text, /Resolve each file|never abort/);
+  });
+
+  it('says the base is not merged into the worktree, when the start merge aborted on conflicts', () => {
+    const text = plannedWith({ base: newer, conflicts: ['src/a.ts'] })?.text ?? '';
+    assert.ok(text.includes('the base is not merged into this worktree'), text);
+    assert.doesNotMatch(text, /Resolve each file|never abort/);
+  });
+});
+
+describe("routeOf: a check step's failed run says nothing of a merge (#1261)", () => {
+  const failed = { from: 'green', why: 'failed' };
+  const sentBack: Event = {
+    type: 'step.scheduled',
+    batchId: '12-1',
+    stepId: 'implement',
+    attempt: 2,
+    deadlineAt,
+    route: failed,
+  } as Event;
+  const planned = routeOf(
+    batchOf([
+      ...attempt('implement', 1),
+      ...attempt('green', 1, {
+        outcome: { kind: 'failed', retryable: false, reason: 'npm test exited 1' },
+      }),
+      sentBack,
+    ]),
+    { batchId: '12-1', stepId: 'implement', attempt: 2 },
+    outDocOf,
+    () => ({ base: 'f'.repeat(40), merged: 'a'.repeat(40) }),
+  );
+
+  it('keeps the check failure and no word of the base', () => {
+    const text = planned?.text ?? '';
+    assert.match(text, /Step green ended: npm test exited 1/);
+    assert.doesNotMatch(text, /merged into this worktree|is not merged|in this worktree already/);
+  });
 });
 
 describe("routeOf: every finding of a parallel group's round (#938, ADR 0349)", () => {
