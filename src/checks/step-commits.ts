@@ -1,7 +1,7 @@
 // What a step of a batch committed, read with git (ADR 0078): the red proof reads the files the
 // proven step changed, and the testsUnchanged guard keeps the lines it added (ADR 0274).
 
-import { type Batch, roundRouteOf } from '../engine/fold.ts';
+import { type Attempt, type Batch, roundRouteOf, roundStartOf } from '../engine/fold.ts';
 import { ranIn } from '../engine/session-resume.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
@@ -56,6 +56,34 @@ export function sentBackByCellarman(
   const step = batch.steps.get(stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, attempt);
   return route?.why === 'findings' && byCellarman(route.from);
+}
+
+type Succeeded = Extract<Attempt, { phase: 'finished' }> & { outcome: { kind: 'succeeded' } };
+
+const succeeded = (attempt: Attempt): attempt is Succeeded =>
+  attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded';
+
+/**
+ * The round of step `stepId` its latest success ends, when the Cellarman's findings route sent it
+ * back (ADR 0474): the commit its worktree started at, and the red tests its first success named;
+ * undefined for any other round, or when the round's worktree is not known.
+ */
+export function sentBackRound(
+  batch: Batch,
+  stepId: string,
+  byCellarman: (stepId: string) => boolean,
+): { from: string; redTests: readonly string[] } | undefined {
+  const step = batch.steps.get(stepId);
+  if (step === undefined) return undefined;
+  const wins = [...step.attempts.values()].filter(succeeded);
+  const first = wins[0];
+  const done = wins.at(-1);
+  if (first === undefined || done === undefined) return undefined;
+  if (!sentBackByCellarman(batch, stepId, done.attempt, byCellarman)) return undefined;
+  const started = step.attempts.get(roundStartOf(step, done.attempt));
+  const from = started?.phase === 'scheduled' ? undefined : started?.worktree?.commit;
+  if (from === undefined) return undefined;
+  return { from, redTests: gaugeOf(first.outcome.output)?.tests ?? [] };
 }
 
 /**

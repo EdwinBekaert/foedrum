@@ -86,7 +86,7 @@ const answer = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 
 const setup = ({
   events = [...ordered, ...firstRound, ...sentBackBy('implement'), ...redStarted],
-  cellarman = (_batchId: string, stepId: string) => stepId === 'implement',
+  cellarman = (_recipe: string, stepId: string) => stepId === 'implement',
   withCellarman = true,
   tap = green,
   roundAnswer = answer(roundDiff),
@@ -152,6 +152,30 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
       kind: 'succeeded',
       output: { shownBy: ['adds two numbers'] },
     });
+  });
+
+  it('proves a round that removed an older test file the base holds', async () => {
+    const removal = [
+      'diff --git a/test/old.test.mjs b/test/old.test.mjs',
+      'deleted file mode 100644',
+      '--- a/test/old.test.mjs',
+      '+++ /dev/null',
+      '@@ -1,2 +0,0 @@',
+      '-test("merges", () => {});',
+      '-assert.ok(true);',
+      '',
+    ].join('\n');
+    const end = await setup({ roundAnswer: answer(removal) });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
+  it('refuses a round that removed a test file the base does not hold', async () => {
+    const removal = roundDiff.replace('+++ b/test/old.test.mjs', '+++ /dev/null');
+    const end = await setup({ roundAnswer: answer(removal), atBase: answer('README.md\0') });
+    assert.deepEqual(end.ending, failedWith(refusal));
   });
 
   it('names no red test when the first round named none', async () => {

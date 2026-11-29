@@ -5,14 +5,14 @@
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
-import { type Batch, roundStartOf } from '../engine/fold.ts';
+import type { Batch } from '../engine/fold.ts';
 import { MAX_REPORT_BYTES } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
 import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
-import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
+import type { GaugeReport } from '../schemas/out-doc.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import type { CheckRunnerOptions, TreeIn } from './check-runner.ts';
 import {
@@ -36,13 +36,7 @@ import {
   testsInAddedLines,
 } from './red-proof.ts';
 import type { TimedRun } from './setup.ts';
-import {
-  readDiff,
-  readFilesAt,
-  sentBackByCellarman,
-  stepCommits,
-  stepTests,
-} from './step-commits.ts';
+import { readDiff, readFilesAt, sentBackRound, stepCommits, stepTests } from './step-commits.ts';
 import {
   areaOf,
   clearReportPaths,
@@ -321,31 +315,18 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
    */
   const sentBackOf = async (
     batch: Batch,
+    recipe: string,
     of: string,
     to: string,
     base: string | undefined,
     repo: string,
     signal: AbortSignal,
   ): Promise<Omit<SentBackRound, 'addsTest'> | AttemptEnd | undefined> => {
-    const step = batch.steps.get(of);
-    const attempts = [...(step?.attempts.values() ?? [])];
-    const done = attempts.findLast(
-      (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
-    );
     const { cellarman } = options;
-    if (step === undefined || done === undefined || base === undefined || cellarman === undefined) {
-      return undefined;
-    }
-    if (!sentBackByCellarman(batch, of, done.attempt, (id) => cellarman(batch.id, id))) {
-      return undefined;
-    }
-    const first = attempts.find(
-      (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
-    );
-    const started = step.attempts.get(roundStartOf(step, done.attempt));
-    const from = started?.phase === 'scheduled' ? undefined : started?.worktree?.commit;
-    if (from === undefined) return undefined;
-    const changed = await readDiff(git, clone(repo), { from, to }, { signal });
+    if (base === undefined || cellarman === undefined) return undefined;
+    const round = sentBackRound(batch, of, (id) => cellarman(recipe, id));
+    if (round === undefined) return undefined;
+    const changed = await readDiff(git, clone(repo), { from: round.from, to }, { signal });
     if ('error' in changed) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${changed.error}`);
     }
@@ -358,11 +339,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       const path = newPath ?? oldPath;
       return path !== undefined && files.has(path) ? [path] : [];
     });
-    const redTests =
-      first?.phase === 'finished' && first.outcome.kind === 'succeeded'
-        ? (gaugeOf(first.outcome.output)?.tests ?? [])
-        : [];
-    return { diff: changed.files, held, redTests };
+    return { diff: changed.files, held, redTests: round.redTests };
   };
 
   /**
@@ -400,6 +377,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     }
     const sentBack = await sentBackOf(
       batch,
+      recipe,
       of,
       commits.to,
       maps.base?.commit,

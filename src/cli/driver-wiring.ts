@@ -419,10 +419,8 @@ export const wireDriver = async (
     // A Brewery-kept map that is stale is named, never failed for: a batch cannot change it (ADR 0282).
     testMap: { at: mapAt, keptIn: mapKeptIn },
     // The Cellarman's step is the one whose brewer keeps the red proof's tests (ADR 0474).
-    cellarman: (batchId, stepId) =>
-      setup.brewers
-        .find(recipeOf(batchId) ?? '', stepId)
-        ?.brewer.guards.includes('testsUnchanged') === true,
+    cellarman: (recipe, stepId) =>
+      setup.brewers.find(recipe, stepId)?.brewer.guards.includes('testsUnchanged') === true,
     exec: shell.exec,
     // A repository's setup installs before the checks, with the network (ADR 0140).
     setup: { of: (repo) => repositoryNamed(repo)?.setup, exec: shell.setup },
