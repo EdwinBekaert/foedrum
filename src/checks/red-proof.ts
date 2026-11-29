@@ -301,6 +301,34 @@ export function testsInAddedLines(
   );
 }
 
+/**
+ * Whether a Gauger round's `diff`, run as `reports`, added a test (ADR 0474): a test the reports
+ * place on no line may be new, and so may one they place in a line the round added, unless a line
+ * the round removed from that file holds its name, which makes it an older test whose declaration
+ * the round edited.
+ */
+export function roundAddsTest(
+  reports: readonly MappedReport[],
+  diff: readonly DiffFile[],
+  root: string,
+  foldCase: boolean,
+  realRoot?: string,
+  moduleOf?: (path: string) => string | undefined,
+): boolean {
+  const unplaced = reports.some(({ tests }) =>
+    tests.some(({ leaf, location }) => leaf && location?.line === undefined),
+  );
+  if (unplaced) return true;
+  const removedIn = new Map(
+    diff.flatMap(({ newPath, removed }) =>
+      newPath === undefined ? [] : [[newPath, removed] as const],
+    ),
+  );
+  return testsInAddedLines(reports, addedLinesOf(diff), root, foldCase, realRoot, moduleOf).some(
+    ({ name, path }) => !removedIn.get(path)?.some((line) => line.includes(name)),
+  );
+}
+
 /** Why a skip in `reports` is the red proof's step's (`skipInAddedLines`): undefined when none is. */
 export function skipsInAddedLines(
   reports: readonly MappedReport[],

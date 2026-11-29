@@ -70,15 +70,32 @@ const moduleMap: MapRead = {
   },
 };
 
-const green = 'TAP version 13\nok 1 - adds two numbers\n1..1\n';
+/** A passing run of one test, which a report places at `line` of the older test file. */
+const tapAt = (line: number): string =>
+  [
+    'TAP version 13',
+    'ok 1 - adds two numbers',
+    '  ---',
+    `  location: 'test/old.test.mjs:${line}:1'`,
+    '  ...',
+    '1..1',
+    '',
+  ].join('\n');
+/** The run, which places its test in a line the round did not add. */
+const green = tapAt(1);
 /** The same run, which places its test in the line the round added. */
-const placedInRound = [
-  'TAP version 13',
-  'ok 1 - adds two numbers',
-  '  ---',
-  "  location: 'test/old.test.mjs:2:1'",
-  '  ...',
-  '1..1',
+const placedInRound = tapAt(2);
+/** The same run, which places its test nowhere. */
+const unplaced = 'TAP version 13\nok 1 - adds two numbers\n1..1\n';
+
+/** A round that rewrote the line that declares an older test, whose name it keeps. */
+const declarationDiff = [
+  'diff --git a/test/old.test.mjs b/test/old.test.mjs',
+  '--- a/test/old.test.mjs',
+  '+++ b/test/old.test.mjs',
+  '@@ -2 +2 @@',
+  "-test('adds two numbers', () => assert.equal(add(1, 2), 3));",
+  "+test('adds two numbers', () => assert.equal(add(1, 2), 3, 'adds'));",
   '',
 ].join('\n');
 
@@ -91,6 +108,7 @@ const setup = ({
   tap = green,
   roundAnswer = answer(roundDiff),
   atBase = answer('README.md\0test/old.test.mjs\0'),
+  hasBaseMap = true,
 } = {}) => {
   const git: Git = (_cwd, args) => {
     if (args.includes('--diff-filter=D')) return Promise.resolve(answer(''));
@@ -128,7 +146,8 @@ const setup = ({
     clock: () => new Date('2026-10-18T12:00:00.000Z'),
     platform: 'linux',
     testMap: {
-      at: async () => moduleMap,
+      at: async (_repo, commit) =>
+        commit === baseCommit && !hasBaseMap ? { kind: 'none' } : moduleMap,
       reports: (pattern) => ({ paths: pattern === 'test.tap' ? [testTap] : [] }),
       realPath: (path) => path,
       isFolder: () => false,
@@ -205,6 +224,24 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
 
   it('refuses a round whose run places a test in a line the round added', async () => {
     const end = await setup({ tap: placedInRound });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round whose run places no test, which may have added one', async () => {
+    const end = await setup({ tap: unplaced });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('proves a round that edited the line declaring an older test, keeping its name', async () => {
+    const end = await setup({ tap: placedInRound, roundAnswer: answer(declarationDiff) });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
+  it('refuses the same round when the batch has no map at its base', async () => {
+    const end = await setup({ hasBaseMap: false });
     assert.deepEqual(end.ending, failedWith(refusal));
   });
 

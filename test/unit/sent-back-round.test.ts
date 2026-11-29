@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { sentBackByCellarman, sentBackRound, stepTests } from '../../src/checks/step-commits.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { attemptStartedAt } from '../helpers/gauge-attempts.ts';
-import { attemptOf, batchOf } from '../helpers/rewind-events.ts';
+import { attemptOf, batchOf, rewoundTo } from '../helpers/rewind-events.ts';
 
 const base = 'a'.repeat(40);
 const roundStart = 'd'.repeat(40);
@@ -51,6 +51,21 @@ describe('sentBackRound (ADR 0474)', () => {
       ...retryStartedAt(3, retryStart),
     ]);
     assert.equal(sentBackRound(batch, 'gauge', cellarman)?.from, roundStart);
+  });
+
+  it("names the red tests of the current run's first round, not of the run before a rewind", () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, {
+        output: { tests: ['old run'], regressionTests: [] },
+      }),
+      rewoundTo('gauge'),
+      ...attemptStartedAt('gauge', 2, base, { output: named }),
+      ...attemptStartedAt('gauge', 3, roundStart, { route: findings }),
+    ]);
+    assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
+      from: roundStart,
+      redTests: ['adds two numbers'],
+    });
   });
 
   it('is undefined for a round no route scheduled', () => {
@@ -113,7 +128,7 @@ describe('stepTests for a step with no succeeded attempt (ADR 0474)', () => {
 });
 
 describe('sentBackByCellarman for a step the batch has none of (ADR 0474)', () => {
-  it('is false', () => {
+  it('is true for a step the batch has and false for one it has none of', () => {
     const batch = batchOf(attemptStartedAt('gauge', 1, base, { route: findings }));
     assert.equal(sentBackByCellarman(batch, 'gauge', 1, cellarman), true);
     assert.equal(sentBackByCellarman(batch, 'red', 1, cellarman), false);

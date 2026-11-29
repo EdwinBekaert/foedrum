@@ -74,7 +74,9 @@ describe('runServe', () => {
     });
     const failing =
       "TAP version 13\nnot ok 1 - adds two numbers\n  ---\n  error: 'not implemented'\n  ...\n1..1\n";
-    const passing = 'TAP version 13\nok 1 - adds two numbers\n1..1\n';
+    // The report places the test at the declaration the round rewrote, an older test's.
+    const passing =
+      "TAP version 13\nok 1 - adds two numbers\n  ---\n  location: 'add.test.mjs:1:1'\n  ...\n1..1\n";
     // The Gauger's round: a line of a test file the base already holds.
     const updatedLine = "test('adds two numbers', () => assert.equal(add(1, 2), 3, 'adds'));";
     const updated = `diff --git a/add.test.mjs b/add.test.mjs\n--- a/add.test.mjs\n+++ b/add.test.mjs\n@@ -1 +1 @@\n-test('adds two numbers', () => assert.equal(add(1, 2), 3));\n+${updatedLine}\n`;

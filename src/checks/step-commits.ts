@@ -3,6 +3,7 @@
 
 import { type Attempt, type Batch, roundRouteOf, roundStartOf } from '../engine/fold.ts';
 import { ranIn } from '../engine/session-resume.ts';
+import { inCurrentRun } from '../engine/task-tree.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
 import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
@@ -74,7 +75,8 @@ export function sentBackRound(
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
   const wins = [...step.attempts.values()].filter(succeeded);
-  const first = wins[0];
+  // The first round of the batch's current run: a success before a rewind belongs to the run before.
+  const first = wins.find(({ attempt }) => inCurrentRun(batch, stepId, attempt));
   const done = wins.at(-1);
   if (first === undefined || done === undefined) return undefined;
   if (!sentBackByCellarman(batch, stepId, done.attempt, byCellarman)) return undefined;

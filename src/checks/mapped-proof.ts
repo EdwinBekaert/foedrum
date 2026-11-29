@@ -28,12 +28,11 @@ import {
 import { coveragePath, type ModuleReports, type ReportFiles } from './module-reports.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import {
-  addedLinesOf,
   judgeMapped,
   type MappedReport,
   needsTestMap,
+  roundAddsTest,
   type SentBackRound,
-  testsInAddedLines,
 } from './red-proof.ts';
 import type { TimedRun } from './setup.ts';
 import { readDiff, readFilesAt, sentBackRound, stepCommits, stepTests } from './step-commits.ts';
@@ -264,21 +263,19 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const missing = named === undefined || silent ? undefined : unreportedNames(named, read);
     const total = named === undefined ? 0 : named.tests.length + named.regressionTests.length;
     const foldCase = foldsCase(platform);
-    // A round that placed a test of the run in a line it added added a test (ADR 0474).
     const round =
       sentBack === undefined
         ? undefined
         : {
             ...sentBack,
-            addsTest:
-              testsInAddedLines(
-                read,
-                addedLinesOf(sentBack.diff),
-                worktree.path,
-                foldCase,
-                realRoot === worktree.path ? undefined : realRoot,
-                (path) => areaOf(modules, path, foldCase)?.module,
-              ).length > 0,
+            addsTest: roundAddsTest(
+              read,
+              sentBack.diff,
+              worktree.path,
+              foldCase,
+              realRoot === worktree.path ? undefined : realRoot,
+              (path) => areaOf(modules, path, foldCase)?.module,
+            ),
           };
     const verdict = judgeMapped({
       reports: read,
