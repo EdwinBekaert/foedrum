@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { type Batch, fold } from '../../src/engine/fold.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 
 export const deadlineAt = '2026-10-22T13:00:00.000Z';
 
@@ -12,11 +12,14 @@ export const orderedEvents: Event[] = [
   { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'label', source: 'label' },
 ];
 
-/** An attempt of `stepId` that ends as `outcome`, scheduled as a retry or an answer when it is. */
+/**
+ * An attempt of `stepId` that ends as `outcome`, scheduled as a retry or an answer when it is, and
+ * under `route` when it has one.
+ */
 export const attemptOf = (
   stepId: string,
   number: number,
-  how: { retry?: true; answered?: true } = {},
+  how: { retry?: true; answered?: true; route?: ScheduleRoute } = {},
   outcome: Extract<Event, { type: 'step.finished' }>['outcome'] = {
     kind: 'succeeded',
     output: null,

@@ -56,8 +56,25 @@ function loadError(text: string): string | undefined {
 /** A module's test report, with the name of the module that wrote it. */
 export type MappedReport = TestReport & { module?: string };
 
+/**
+ * A Gauger round the Cellarman's findings route sent back, which the red proof may prove by a run
+ * that shows no failing test when it only updated older tests (ADR 0474).
+ */
+export interface SentBackRound {
+  /** The round's own change: its commits from where its worktree started to its success. */
+  diff: readonly DiffFile[];
+  /** The paths of the round's change that the batch's base holds. */
+  held: readonly string[];
+  /** Whether the round added a test. */
+  addsTest: boolean;
+  /** The red tests the batch's first round named, which still show the behaviour missing. */
+  redTests: readonly string[];
+}
+
 /** What a red proof in a repository with a test map judges (ADR 0274). */
 export interface MappedRun {
+  /** Set for a Gauger round the Cellarman's findings route sent back, absent for any other. */
+  round?: SentBackRound;
   /** The test report of each module that wrote one. */
   reports: readonly MappedReport[];
   /** Why each module the base's map lists counts as a load error: it wrote no report. */
@@ -134,9 +151,12 @@ const inModuleOf =
  * the base's map lists wrote its reports; the step changed a file in a test area, or in a module
  * whose tests are inline; a test fails, and where the report places every failing test, one lies
  * in such a file; and no skip lies in a line the step added. The base is green, so a failing test
- * is the step's doing, and a passing one is just a passing test.
+ * is the step's doing, and a passing one is just a passing test. A round the Cellarman sent back
+ * that only changed test files the base holds, and added no test, needs no failing test (ADR 0474).
  */
-export function judgeMapped(run: MappedRun): { proven: true } | { proven: false; why: string } {
+export function judgeMapped(
+  run: MappedRun,
+): { proven: true; shownBy?: readonly string[] } | { proven: false; why: string } {
   const { reports, unreported, diff, modules, root, realRoot, foldCase, namedHint } = run;
   const roots = realRoot === undefined ? [root] : [root, realRoot];
   const refused = (why: string) => ({ proven: false as const, why });
@@ -170,7 +190,18 @@ export function judgeMapped(run: MappedRun): { proven: true } | { proven: false;
   }
   // A suite's own result follows its tests'.
   const failing = failures.filter(({ leaf }) => leaf);
-  if (failing.length === 0) {
+  // A round that only updated older tests has nothing new to make fail: the first round's red
+  // tests, still failing without the code, show the behaviour missing (ADR 0474).
+  const heldKeys = new Set(run.round?.held.map((path) => keyOf(path, foldCase)));
+  const updatesOlderTests =
+    run.round !== undefined &&
+    !run.round.addsTest &&
+    run.round.diff.length > 0 &&
+    run.round.diff.every(({ oldPath, newPath }) => {
+      const path = newPath ?? oldPath;
+      return path !== undefined && heldKeys.has(keyOf(path, foldCase)) && inTests(path);
+    });
+  if (failing.length === 0 && !updatesOlderTests) {
     return refused(hinted('no test fails, so none shows the behaviour missing'));
   }
   // By file: the report places a test at its declaration, which a row added to a table leaves as
@@ -191,14 +222,27 @@ export function judgeMapped(run: MappedRun): { proven: true } | { proven: false;
       ),
     );
   }
-  const added = new Map(
+  const skipped = skipsInAddedLines(
+    reports,
+    addedLinesOf(diff),
+    root,
+    foldCase,
+    realRoot,
+    moduleOf,
+  );
+  if (skipped !== undefined) return refused(skipped);
+  return failing.length === 0 && run.round !== undefined
+    ? { proven: true, shownBy: run.round.redTests }
+    : { proven: true };
+}
+
+/** The lines each file of `diff` adds, by the file's new path. */
+const addedLinesOf = (diff: readonly DiffFile[]): Map<string, Set<number>> =>
+  new Map(
     diff.flatMap(({ newPath, addedAt }) =>
       newPath === undefined ? [] : [[newPath, new Set(addedAt ?? [])] as const],
     ),
   );
-  const skipped = skipsInAddedLines(reports, added, root, foldCase, realRoot, moduleOf);
-  return skipped === undefined ? { proven: true } : refused(skipped);
-}
 
 /** A skipped test, the added file it lies in as `added` names it, and its line there. */
 export interface AddedSkip {
@@ -223,19 +267,72 @@ export function skipInAddedLines(
   realRoot?: string,
   moduleOf?: (path: string) => string | undefined,
 ): AddedSkip | undefined {
+  return testsInAddedLines(reports, added, root, foldCase, realRoot, moduleOf).find(
+    ({ result }) => result === 'skipped',
+  );
+}
+
+/**
+ * The tests, whatever their result, that the reports place in a line `added` holds, as
+ * `skipInAddedLines` finds a skip: a round that has one added a test or edited its declaration
+ * (ADR 0474).
+ */
+function testsInAddedLines(
+  reports: readonly MappedReport[],
+  added: ReadonlyMap<string, ReadonlySet<number>>,
+  root: string,
+  foldCase: boolean,
+  realRoot?: string,
+  moduleOf?: (path: string) => string | undefined,
+): (AddedSkip & { result: ReportedTest['result'] })[] {
   const roots = realRoot === undefined ? [root] : [root, realRoot];
   const files = new Map([...added].map(([path, at]) => [keyOf(path, foldCase), { path, at }]));
   const keys = new Set(files.keys());
-  for (const { tests, module } of reports) {
-    for (const test of tests) {
+  return reports.flatMap(({ tests, module }) =>
+    tests.flatMap((test) => {
       const line = test.location?.line;
-      if (test.result !== 'skipped' || !test.leaf || line === undefined) continue;
+      if (!test.leaf || line === undefined) return [];
       const ofModule = inModuleOf(moduleOf, module);
       const file = files.get(placedIn(test, keys, roots, foldCase, ofModule) ?? '');
-      if (file?.at.has(line) === true) return { name: test.name, path: file.path, line };
-    }
-  }
-  return undefined;
+      return file?.at.has(line) === true
+        ? [{ name: test.name, path: file.path, line, result: test.result }]
+        : [];
+    }),
+  );
+}
+
+/** The quotes a test's name is written in where its declaration holds it as a string literal. */
+const QUOTES = ["'", '"', '`'];
+
+/**
+ * Whether a Gauger round's `diff`, run as `reports`, added a test (ADR 0474): a test the reports
+ * place on no line may be new, and so may one they place in a line the round added, unless a line
+ * the round removed from that file holds its name as a string literal, which makes it an older test
+ * whose declaration the round edited. A name no removed line quotes whole counts as new.
+ */
+export function roundAddsTest(
+  reports: readonly MappedReport[],
+  diff: readonly DiffFile[],
+  root: string,
+  foldCase: boolean,
+  realRoot?: string,
+  moduleOf?: (path: string) => string | undefined,
+): boolean {
+  const unplaced = reports.some(({ tests }) =>
+    tests.some(({ leaf, location }) => leaf && location?.line === undefined),
+  );
+  if (unplaced) return true;
+  const removedIn = new Map(
+    diff.flatMap(({ newPath, removed }) =>
+      newPath === undefined ? [] : [[newPath, removed] as const],
+    ),
+  );
+  return testsInAddedLines(reports, addedLinesOf(diff), root, foldCase, realRoot, moduleOf).some(
+    ({ name, path }) =>
+      !removedIn
+        .get(path)
+        ?.some((line) => QUOTES.some((quote) => line.includes(quote + name + quote))),
+  );
 }
 
 /** Why a skip in `reports` is the red proof's step's (`skipInAddedLines`): undefined when none is. */

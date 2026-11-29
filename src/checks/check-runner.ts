@@ -87,6 +87,12 @@ export interface CheckRunnerOptions {
    * through: the checks' sandbox with the network kept (ADR 0158).
    */
   setup?: { of: (repo: string) => RepositorySetup | undefined; exec: ExecProcess };
+  /**
+   * Whether step `stepId` of recipe `recipe` is the Cellarman's: its brewer keeps the red proof's
+   * tests (the testsUnchanged guard). A red proof proves a Gauger round that step's findings route
+   * sent back by passing, when it updated older tests only (ADR 0474); without it, none.
+   */
+  cellarman?: (recipe: string, stepId: string) => boolean;
   /** git, for the commits of the step a red proof proves (ADR 0078). */
   git: Git;
   /**
