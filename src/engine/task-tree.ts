@@ -47,6 +47,15 @@ export const taskTreeStart = (
 };
 
 /**
+ * Whether attempt `attempt` of `stepId` ran in the batch's current run: an attempt before the
+ * latest rewind or recipe choice belongs to the run before it (ADR 0357).
+ */
+export const inCurrentRun = (batch: Batch, stepId: string, attempt: number): boolean => {
+  const at = batch.path?.findIndex((each) => each.stepId === stepId && each.attempt === attempt);
+  return at === undefined || at >= (batch.runFrom ?? 0);
+};
+
+/**
  * The revision a new attempt at `stepId` of `batch` starts at (ADR 0358): for the step a red proof
  * proves (`proven`), once it succeeded in the batch's current run and while no open pull request
  * sent the batch back, where its latest success ended, so its new commits come before the code;
@@ -67,11 +76,7 @@ export const attemptStart = (
     (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
   );
   const ran = done === undefined ? undefined : ranIn(step, done);
-  // A success before the latest rewind or recipe choice belongs to the run before it (ADR 0357).
-  const at = batch.path?.findIndex(
-    (each) => each.stepId === stepId && each.attempt === done?.attempt,
-  );
-  const current = at === undefined || at >= (batch.runFrom ?? 0);
+  const current = done !== undefined && inCurrentRun(batch, stepId, done.attempt);
   if (ran === undefined || !current || !sameRepo(ran.worktree.repo, repository.repo)) {
     return taskTreeStart(batch, repository);
   }

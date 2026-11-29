@@ -1,7 +1,8 @@
 // What a step of a batch committed, read with git (ADR 0078): the red proof reads the files the
 // proven step changed, and the testsUnchanged guard keeps the lines it added (ADR 0274).
 
-import type { Batch } from '../engine/fold.ts';
+import { type Attempt, type Batch, roundRouteOf, roundStartOf, type Step } from '../engine/fold.ts';
+import { inCurrentRun } from '../engine/task-tree.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
 import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
@@ -13,6 +14,11 @@ import type { Git } from '../workspace/git.ts';
  * and reads it back to front against the merged base (ADR 0452).
  */
 export const checkedTip = (worktree: { branch: string }): string => `refs/heads/${worktree.branch}`;
+
+type Succeeded = Extract<Attempt, { phase: 'finished' }> & { outcome: { kind: 'succeeded' } };
+
+const succeeded = (attempt: Attempt): attempt is Succeeded =>
+  attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded';
 
 /**
  * The commits of step `stepId`: from where its first attempt started to the tip recorded when its
@@ -28,24 +34,74 @@ export function stepCommits(
   const from = attempts
     .map((attempt) => (attempt.phase === 'scheduled' ? undefined : attempt.worktree?.commit))
     .find((commit) => commit !== undefined);
-  const done = attempts.findLast(
-    (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
-  );
-  const to = done?.phase === 'finished' ? done.tip : undefined;
+  const to = attempts.findLast(succeeded)?.tip;
   return from === undefined || to === undefined ? undefined : { from, to };
 }
+
+/**
+ * Whether attempt `attempt` of step `stepId` is in a round the findings route of a Cellarman sent
+ * back (ADR 0474): its own route, or for a retry or an answer that of the attempt it follows, comes
+ * from a step `byCellarman` says is the Cellarman's, on findings; it is asked with the recipe that
+ * round was scheduled under, which the batch may have left since (`attemptRecipeOf`).
+ */
+export function sentBackByCellarman(
+  batch: Batch,
+  stepId: string,
+  attempt: number,
+  byCellarman: (stepId: string, recipe: string) => boolean,
+): boolean {
+  const step = batch.steps.get(stepId);
+  const route = step === undefined ? undefined : roundRouteOf(step, attempt);
+  if (step === undefined || route?.why !== 'findings') return false;
+  const recipe = step.attempts.get(roundStartOf(step, attempt))?.recipe ?? batch.recipe?.name ?? '';
+  return byCellarman(route.from, recipe);
+}
+
+/**
+ * The round of step `stepId` its latest success ends, when the Cellarman's findings route sent it
+ * back (ADR 0474): the commit its worktree started at, the red tests its first success named, and
+ * that first round's own commits, from where its worktree started to the tip it recorded (ADR 0478);
+ * undefined for any other round, for a round that is its own first round (after a rewind), or when
+ * a round's worktree or the first round's tip is not known.
+ */
+export function sentBackRound(
+  batch: Batch,
+  stepId: string,
+  byCellarman: (stepId: string, recipe: string) => boolean,
+): { from: string; redTests: readonly string[]; first: { from: string; to: string } } | undefined {
+  const step = batch.steps.get(stepId);
+  if (step === undefined) return undefined;
+  const wins = [...step.attempts.values()].filter(succeeded);
+  // The first round of the batch's current run: a success before a rewind belongs to the run before.
+  const first = wins.find(({ attempt }) => inCurrentRun(batch, stepId, attempt));
+  const done = wins.at(-1);
+  // A round that is its own first round has no red tests before it to keep (ADR 0474).
+  if (first === undefined || done === undefined || first.attempt === done.attempt) return undefined;
+  if (!sentBackByCellarman(batch, stepId, done.attempt, byCellarman)) return undefined;
+  const from = startOf(step, done.attempt);
+  const firstFrom = startOf(step, first.attempt);
+  // The tip it recorded, which outlives the branch the cleanup removes (ADR 0478).
+  if (from === undefined || firstFrom === undefined || first.tip === undefined) return undefined;
+  return {
+    from,
+    redTests: gaugeOf(first.outcome.output)?.tests ?? [],
+    first: { from: firstFrom, to: first.tip },
+  };
+}
+
+/** The commit the worktree of the round attempt `attempt` of `step` is in started at. */
+const startOf = (step: Step, attempt: number): string | undefined => {
+  const started = step.attempts.get(roundStartOf(step, attempt));
+  return started?.phase === 'scheduled' ? undefined : started?.worktree?.commit;
+};
 
 /**
  * The tests step `stepId` named in the out doc of its latest attempt that succeeded, the one whose
  * commits `stepCommits` ends at (ADR 0170); undefined when it named none.
  */
 export function stepTests(batch: Batch, stepId: string): GaugeReport | undefined {
-  const done = [...(batch.steps.get(stepId)?.attempts.values() ?? [])].findLast(
-    (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
-  );
-  return done?.phase === 'finished' && done.outcome.kind === 'succeeded'
-    ? gaugeOf(done.outcome.output)
-    : undefined;
+  const done = [...(batch.steps.get(stepId)?.attempts.values() ?? [])].findLast(succeeded);
+  return done === undefined ? undefined : gaugeOf(done.outcome.output);
 }
 
 /** More than the runner's default 4 MiB: a large but ordinary change (fixtures, a lock file). */

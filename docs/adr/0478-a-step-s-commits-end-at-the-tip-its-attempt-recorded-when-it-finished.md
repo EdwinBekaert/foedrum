@@ -1,6 +1,6 @@
 # 0478. A step's commits end at the tip its attempt recorded when it finished
 
-Date: 2026-11-29 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (where the testsUnchanged guard's read of the Gauger's commits ends, and "No event, schema or recipe field changes"), [0118](0118-retrymode-resume-loads-and-an-answer-resumes-the-session-that-asked.md) (where the red proof's read of its `of` step's commits ends)
+Date: 2026-11-29 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (where the testsUnchanged guard's read of the Gauger's commits ends, and "No event, schema or recipe field changes"), [0118](0118-retrymode-resume-loads-and-an-answer-resumes-the-session-that-asked.md) (where the red proof's read of its `of` step's commits ends), [0474](0474-a-gauger-round-the-cellarman-sent-back-that-only-updates-older-tests-is-proven-by-passing.md) (where the first round's own change ends)
 
 ## Context
 ADR 0358 has the testsUnchanged guard read what the Gauger committed from where its first worktree started to its branch, `refs/heads/foedrum/<batch>/gauge/<n>`, and the red proof reads the same range (`stepCommits`).
@@ -14,6 +14,7 @@ On 2026-11-28 Brewery #44 (#1174, pull request #1252) ended `blocked (environmen
   An attempt that did not succeed, one that is no brewer's and one with no worktree record none: a Brewery order's attempt in a folder of checkouts (ADR 0301) has no branch to read.
 - `stepCommits` ends its range at the `tip` of the step's latest attempt that succeeded, a commit, and no longer at a branch.
   It has no range for a step none of whose attempts recorded a tip, as it has none for a step none succeeded.
+- `sentBackRound` (ADR 0474) ends the first round's own change at the `tip` of the step's first attempt that succeeded in the current run, and has no round when that attempt recorded none.
 - A commit outlives the branch that held it: the Gauger's commits are ancestors of the task tree's branch, which the cleanup keeps for the open pull request, and of the branch pushed for it, so the cleanup deleting `gauge/2` leaves them reachable and readable.
   The integration test removes the branches by the cleanup and reads the range after it.
 - The worktree manager reads a branch's tip with `tip(ref)`, and throws when the branch is not there; a tip the driver cannot read keeps the attempt's lease until it expires, as any other end whose reading throws does.
@@ -22,5 +23,5 @@ On 2026-11-28 Brewery #44 (#1174, pull request #1252) ended `blocked (environmen
 ## Consequences
 - The guard, the red proof and the checks before a brewer's end read the Gauger's commits on a route after the pull request opened, as they do before it.
 - `step.finished` has a new field, optional because only a brewer's attempt that succeeded has one; no event written before it is read (before the first publish nothing old is kept).
-- Code: `tipOf` in `src/engine/driver.ts`, `tip` in `src/workspace/attempt-worktrees-git.ts`, `tip` on the event, the command and the folded attempt (`src/schemas/events.ts`, `src/engine/decide.ts`, `src/engine/fold.ts`), `stepCommits` in `src/checks/step-commits.ts`.
+- Code: `tipOf` in `src/engine/driver.ts`, `tip` in `src/workspace/attempt-worktrees-git.ts`, `tip` on the event, the command and the folded attempt (`src/schemas/events.ts`, `src/engine/decide.ts`, `src/engine/fold.ts`), `stepCommits` and `sentBackRound` in `src/checks/step-commits.ts`.
 - By hand in an existing Brewery: nothing; a batch whose Gauger succeeded before this change has no tip and no range, so its guard and red proof run as for a step that was skipped.

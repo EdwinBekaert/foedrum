@@ -1,0 +1,161 @@
+// The round of a step the Cellarman's findings route sent back (ADR 0474), read from the events:
+// where its worktree started and the red tests the first round named.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { sentBackByCellarman, sentBackRound, stepTests } from '../../src/checks/step-commits.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
+import { attemptOf, batchOf, rewoundTo } from '../helpers/rewind-events.ts';
+
+const base = 'a'.repeat(40);
+const roundStart = 'd'.repeat(40);
+const retryStart = 'e'.repeat(40);
+const cellarman = (stepId: string) => stepId === 'implement';
+const findings = { from: 'implement', why: 'findings' } as const;
+const named = { tests: ['adds two numbers'], regressionTests: [] };
+const failed = { kind: 'failed', retryable: false, reason: 'no commit' } as const;
+
+/** Attempt `attempt` of the Gauger, scheduled as a retry of the attempt before it. */
+const retryStartedAt = (attempt: number, commit: string): Event[] =>
+  attemptStartedAt('gauge', attempt, commit).map((event) =>
+    event.type === 'step.scheduled' ? { ...event, retry: true } : event,
+  );
+
+describe('sentBackRound (ADR 0474)', () => {
+  it("names where a round the Cellarman's findings route sent back started, and the first round's red tests", () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      ...attemptStartedAt('gauge', 2, roundStart, { route: findings }),
+    ]);
+    assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
+      from: roundStart,
+      redTests: ['adds two numbers'],
+      first: { from: base, to: tipOf(1) },
+    });
+  });
+
+  it('names no red test when the first round named none', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base),
+      ...attemptStartedAt('gauge', 2, roundStart, { route: findings }),
+    ]);
+    assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
+      from: roundStart,
+      redTests: [],
+      first: { from: base, to: tipOf(1) },
+    });
+  });
+
+  it('starts a retry at the worktree of the round it retries, not its own', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      ...attemptStartedAt('gauge', 2, roundStart, { route: findings }).map((event) =>
+        event.type === 'step.finished' ? { ...event, outcome: failed } : event,
+      ),
+      ...retryStartedAt(3, retryStart),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman)?.from, roundStart);
+  });
+
+  it("names the red tests of the current run's first round, not of the run before a rewind", () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, {
+        output: { tests: ['old run'], regressionTests: [] },
+      }),
+      rewoundTo('gauge'),
+      ...attemptStartedAt('gauge', 2, base, { output: named }),
+      ...attemptStartedAt('gauge', 3, roundStart, { route: findings }),
+    ]);
+    assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
+      from: roundStart,
+      redTests: ['adds two numbers'],
+      first: { from: base, to: tipOf(2) },
+    });
+  });
+
+  it('is undefined after a rewind when the round sent back is the only success of the current run', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      rewoundTo('gauge'),
+      ...attemptStartedAt('gauge', 2, roundStart, { route: findings }),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it('is undefined for a round no route scheduled', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      ...attemptStartedAt('gauge', 2, roundStart),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it("is undefined for a round a step that is not the Cellarman's sent back", () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      ...attemptStartedAt('gauge', 2, roundStart, { route: { from: 'mutants', why: 'findings' } }),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it('is undefined for a step the batch has no attempt of', () => {
+    const batch = batchOf(attemptStartedAt('gauge', 1, base, { output: named }));
+    assert.equal(sentBackRound(batch, 'red', cellarman), undefined);
+  });
+
+  it('is undefined for a step none of whose attempts succeeded', () => {
+    const batch = batchOf(attemptOf('gauge', 1, { route: findings }, failed));
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it('is undefined for a round whose worktree is not known', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      ...attemptOf('gauge', 2, { route: findings }),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it('is undefined when the first round recorded no tip', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }).map((event) =>
+        event.type === 'step.finished' ? { ...event, tip: undefined } : event,
+      ),
+      ...attemptStartedAt('gauge', 2, roundStart, { route: findings }),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it('is undefined for a round whose first attempt never started', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      ...attemptOf('gauge', 2, { route: findings }).slice(0, 1),
+      ...retryStartedAt(3, retryStart),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+});
+
+describe('stepTests for a step with no succeeded attempt (ADR 0474)', () => {
+  it('names no tests, whether the step failed or has no attempt', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      ...attemptOf('red', 1, {}, failed),
+    ]);
+    assert.deepEqual(stepTests(batch, 'gauge'), {
+      tests: ['adds two numbers'],
+      regressionTests: [],
+    });
+    assert.equal(stepTests(batch, 'red'), undefined);
+    assert.equal(stepTests(batch, 'implement'), undefined);
+  });
+});
+
+describe('sentBackByCellarman for a step the batch has none of (ADR 0474)', () => {
+  it('is true for a step the batch has and false for one it has none of', () => {
+    const batch = batchOf(attemptStartedAt('gauge', 1, base, { route: findings }));
+    assert.equal(sentBackByCellarman(batch, 'gauge', 1, cellarman), true);
+    assert.equal(sentBackByCellarman(batch, 'red', 1, cellarman), false);
+  });
+});
