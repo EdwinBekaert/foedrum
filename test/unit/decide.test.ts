@@ -24,6 +24,7 @@ import type {
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { findingsStopEvents, findingsStopReason } from '../helpers/findings-stop.ts';
 import {
   baseChecked,
   baseTip,
@@ -4064,69 +4065,10 @@ describe('decide answer: the open findings of a findings stop (ADR 0469)', () =>
       }),
     }),
   };
-  const major = {
-    file: 'src/a.ts',
-    line: 3,
-    severity: 'major',
-    why: 'no deadline',
-    introduced: true,
-  } as const;
-  const minor = {
-    file: 'src/b.ts',
-    line: 9,
-    severity: 'minor',
-    why: 'a long name',
-    introduced: true,
-  } as const;
   const route = { from: 'taste', why: 'findings' } as const;
-  const ran = (stepId: string, attempt: number): Event[] => [
-    scheduled(stepId, attempt),
-    started(stepId, attempt),
-    {
-      type: 'step.finished',
-      at: atNow,
-      batchId: 'b1',
-      stepId,
-      attempt,
-      outcome: { kind: 'succeeded', output: null },
-    },
-  ];
-  const tastedBlocked = (attempt: number): Event[] => [
-    scheduled('taste', attempt),
-    started('taste', attempt),
-    {
-      type: 'step.finished',
-      at: atNow,
-      batchId: 'b1',
-      stepId: 'taste',
-      attempt,
-      outcome: {
-        kind: 'failed',
-        retryable: false,
-        reason: 'blocked (findings): the Taster asks for changes',
-      },
-      findings: { kept: [{ ...major }, { ...minor }], more: 0 },
-    },
-  ];
-  const reason: StuckReason = {
-    kind: 'blocked',
-    stepId: 'taste',
-    blockerKind: 'findings',
-    summary: 'the Taster asks for changes',
-    roundsOut: { rounds: 1, open: [{ ...major }, { ...minor }], more: 0 },
-  };
+  const reason = findingsStopReason();
   /** The batch Stuck after its one round back: the Taster's two findings are open. */
-  const stopped: Event[] = [
-    ordered,
-    chosen('stout'),
-    ...ran('implement', 1),
-    ...tastedBlocked(1),
-    { ...scheduled('implement', 2), route },
-    started('implement', 2),
-    ...ran('implement', 2).slice(2),
-    ...tastedBlocked(2),
-    stuckOn(reason, all),
-  ];
+  const stopped = findingsStopEvents({ at: atNow });
   const answerFindings = (
     fix: number[],
     ignore: number[],

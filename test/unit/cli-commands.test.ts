@@ -25,6 +25,7 @@ import { blockersNotRead } from '../helpers/blockers.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { findingsEnding } from '../helpers/findings-stop.ts';
 
 const cwd = join(sep, 'work', 'brewery');
 const storePath = join(cwd, '.foedrum', 'index.db');
@@ -1383,10 +1384,6 @@ describe('foedrum: commands that change state', () => {
           maxRounds: 1,
         }),
       });
-      const findings = [
-        { file: 'src/a.ts', line: 3, severity: 'major', why: 'no deadline', introduced: true },
-        { file: 'src/b.ts', line: 9, severity: 'minor', why: 'a long name', introduced: true },
-      ] as const;
       /** Batch 31-1 of ale, Stuck at taste after its one round back, the two findings open. */
       const findingsStop = (): void => {
         const batchId = '31-1';
@@ -1407,12 +1404,7 @@ describe('foedrum: commands that change state', () => {
           issue({ kind: 'finish', batchId, stepId, attempt: number, ending });
         };
         const done: Ending = { kind: 'succeeded', output: null };
-        const changes: Ending = {
-          kind: 'blocked',
-          blockerKind: 'findings',
-          summary: 'the Taster asks for changes',
-          findings: findings.map((finding) => ({ ...finding })),
-        };
+        const changes = findingsEnding();
         issue({ kind: 'order', batchId, order: { issue: 31 } });
         issue({ kind: 'route', batchId, recipe: 'ale', reason: 'label', source: 'label' });
         attempt('implement', 1, done);

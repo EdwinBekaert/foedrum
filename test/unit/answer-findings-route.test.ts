@@ -7,8 +7,8 @@ import { describe, it } from 'node:test';
 import { findingsRouteOf, rewindNoteOf, routeOf } from '../../src/brewers/attempt-plan.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
-import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { findingsStopEvents, longName, noDeadline } from '../helpers/findings-stop.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const context: Context = {
@@ -25,86 +25,8 @@ const context: Context = {
   }),
 };
 const ref = (stepId: string, attempt: number) => ({ batchId: 'b1', stepId, attempt });
-const worktree = { repo: 'acme/api', path: '/w/taste', branch: 'b', commit: 'a'.repeat(40) };
-
-const noDeadline = {
-  file: 'src/a.ts',
-  line: 3,
-  severity: 'major',
-  why: 'the poll has no deadline',
-  introduced: true,
-} as const;
-const longName = {
-  file: 'src/b.ts',
-  line: 9,
-  severity: 'minor',
-  why: 'the helper has a long name',
-  introduced: true,
-} as const;
-
-const scheduled = (
-  stepId: string,
-  attempt: number,
-): Extract<Event, { type: 'step.scheduled' }> => ({
-  type: 'step.scheduled',
-  ...ref(stepId, attempt),
-  deadlineAt: at,
-});
-const started = (stepId: string, attempt: number, withTree = false): Event => ({
-  type: 'step.started',
-  at,
-  ...ref(stepId, attempt),
-  ...(withTree ? { worktree } : {}),
-});
-const implemented = (attempt: number): Event => ({
-  type: 'step.finished',
-  at,
-  ...ref('implement', attempt),
-  outcome: { kind: 'succeeded', output: null },
-});
-const tastedBlocked = (attempt: number): Event => ({
-  type: 'step.finished',
-  at,
-  ...ref('taste', attempt),
-  outcome: {
-    kind: 'failed',
-    retryable: false,
-    reason: 'blocked (findings): the Taster asks for changes',
-  },
-  findings: { kept: [{ ...noDeadline }, { ...longName }], more: 0 },
-});
-const reason: StuckReason = {
-  kind: 'blocked',
-  stepId: 'taste',
-  blockerKind: 'findings',
-  summary: 'the Taster asks for changes',
-  roundsOut: { rounds: 1, open: [{ ...noDeadline }, { ...longName }], more: 0 },
-};
 /** The batch Stuck after its one round back, the Taster's two findings open. */
-const stopped: Event[] = [
-  { type: 'batch.ordered', batchId: 'b1', order: { issue: 100 }, routeBy: at },
-  { type: 'batch.recipe_chosen', batchId: 'b1', recipe: 'stout', reason: 'label', source: 'label' },
-  scheduled('implement', 1),
-  started('implement', 1),
-  implemented(1),
-  scheduled('taste', 1),
-  started('taste', 1, true),
-  tastedBlocked(1),
-  { ...scheduled('implement', 2), route: { from: 'taste', why: 'findings' } },
-  started('implement', 2),
-  implemented(2),
-  scheduled('taste', 2),
-  started('taste', 2, true),
-  tastedBlocked(2),
-  {
-    type: 'batch.stuck',
-    at,
-    batchId: 'b1',
-    reason,
-    options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
-    remindAt: at,
-  },
-];
+const stopped = findingsStopEvents({ at });
 
 /** The batch after a person's answer: `fix` and `ignore` by the numbers `foedrum stuck` lists. */
 const afterAnswer = (fix: number[], ignore: number[], note?: string): Batch => {
