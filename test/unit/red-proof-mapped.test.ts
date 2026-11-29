@@ -467,7 +467,7 @@ describe('judgeMapped: a Gauger round the Cellarman sent back (ADR 0474)', () =>
   });
 
   it('refuses a round that changed nothing, as any other round: regression test', () => {
-    assert.equal(run([green()], whole, { round: round({ diff: [], held: [] }) }).proven, false);
+    assert.equal(why([green()], whole, { round: round({ diff: [], held: [] }) }), noFail);
   });
 
   it('refuses a round whose run shows a load error, as any other round: regression test', () => {
