@@ -52,6 +52,7 @@ Such a round has nothing new to make fail: the behaviour it guards is the order'
 So a Gauger round the Cellarman's findings route sent back is proven by passing, with checks 1, 2, 3 and 5 below and no failing test asked for (check 4), when its own change (from where its worktree started to its success; a retry or an answer is the round it follows) changed at least one file, only files in a test area that the batch's base holds, and added no test (the report places every test of the run, and none in a line the round added, unless a line the round removed from that file holds its name as a string literal: an older test whose declaration the round edited).
 The Cellarman's route is the one from a step whose brewer has the `testsUnchanged` guard.
 The verdict names the first round's red tests (the `tests` of the first success of the batch's current run) as what shows the behaviour missing, and the check step's success carries them as `output.shownBy`.
+A round that removed a line the first round added to the same file (compared trimmed, lines with no letter or digit left out) may have weakened a red test, and a round that is the only success of the current run (after a rewind) is its own first round: both are proven red.
 Any other round is proven red as before: the first, one that adds a test, changes code or a file the base does not hold, one a mutant step's or a Taster's findings route sent back, and one the red proof sent back by its failure.
 
 ## With a test map

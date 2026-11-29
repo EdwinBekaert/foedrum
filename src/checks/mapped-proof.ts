@@ -88,6 +88,28 @@ export interface MappedProofOptions
   ) => Promise<GravityReading[]> | undefined;
 }
 
+/** A line that says something: one with a letter or a digit, never only `});`. */
+const telling = (line: string): boolean => /[\p{L}\p{N}]/u.test(line);
+
+/**
+ * Whether a round sent back removed a line the first round added to the same file (ADR 0474): it
+ * may weaken the first round's red tests, so no waiver applies. Lines compare trimmed, and lines
+ * with no letter or digit are left out.
+ */
+const rewritesFirstRound = (round: readonly DiffFile[], first: readonly DiffFile[]): boolean => {
+  const addedIn = new Map<string, Set<string>>();
+  for (const { newPath, added } of first) {
+    if (newPath === undefined) continue;
+    const lines = addedIn.get(newPath) ?? new Set<string>();
+    for (const line of added) if (telling(line)) lines.add(line.trim());
+    addedIn.set(newPath, lines);
+  }
+  return round.some(({ oldPath, removed }) => {
+    const lines = oldPath === undefined ? undefined : addedIn.get(oldPath);
+    return lines !== undefined && removed.some((line) => lines.has(line.trim()));
+  });
+};
+
 export function createMappedProof(options: MappedProofOptions): MappedProof {
   const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare, baseOf } =
     options;
@@ -307,8 +329,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   /**
    * The round of step `of` its latest success ends, when the Cellarman's findings route sent it
    * back (ADR 0474): its own change from where its worktree started to `to`, which of those paths
-   * `base` holds, and the red tests the first round named; undefined for any other round, or
-   * without a base. A change git cannot read ends the step.
+   * `base` holds, and the red tests the first round named; undefined for any other round, without
+   * a base, or for a round that removed a line the first round added, which may weaken its red
+   * tests. A change git cannot read ends the step.
    */
   const sentBackOf = async (
     batch: Batch,
@@ -326,6 +349,14 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     if ('error' in changed) {
       return blocked('environment', `the commits of step ${of} cannot be read: ${changed.error}`);
     }
+    const firstChange = await readDiff(git, clone(repo), round.first, { signal });
+    if ('error' in firstChange) {
+      return blocked(
+        'environment',
+        `the commits of step ${of} cannot be read: ${firstChange.error}`,
+      );
+    }
+    if (rewritesFirstRound(changed.files, firstChange.files)) return undefined;
     const atBase = await readFilesAt(git, clone(repo), base, signal);
     if ('error' in atBase) {
       return blocked('environment', `the files at ${base} cannot be read: ${atBase.error}`);

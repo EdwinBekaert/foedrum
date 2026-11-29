@@ -54,6 +54,29 @@ const roundDiff = [
   '',
 ].join('\n');
 
+/** A first round that added a test to the older test file the base holds. */
+const firstInOldDiff = [
+  'diff --git a/test/old.test.mjs b/test/old.test.mjs',
+  '--- a/test/old.test.mjs',
+  '+++ b/test/old.test.mjs',
+  '@@ -3,0 +4,3 @@',
+  "+test('adds two numbers', () => {",
+  '+  assert.equal(add(1, 2), 3);',
+  '+});',
+  '',
+].join('\n');
+
+/** A second round that weakened the assertion the first round added. */
+const rewriteDiff = [
+  'diff --git a/test/old.test.mjs b/test/old.test.mjs',
+  '--- a/test/old.test.mjs',
+  '+++ b/test/old.test.mjs',
+  '@@ -5 +5 @@',
+  '-  assert.equal(add(1, 2), 3);',
+  '+  assert.ok(true);',
+  '',
+].join('\n');
+
 const moduleMap: MapRead = {
   kind: 'map',
   map: {
@@ -109,6 +132,7 @@ const setup = ({
   withCellarman = true,
   tap = green,
   roundAnswer = answer(roundDiff),
+  firstAnswer = answer(wholeDiff),
   atBase = answer('README.md\0test/old.test.mjs\0'),
   hasBaseMap = true,
 } = {}) => {
@@ -117,7 +141,10 @@ const setup = ({
     if (args[0] === 'ls-tree') return Promise.resolve(atBase);
     if (args[0] === 'merge-base') return Promise.resolve(answer(''));
     // `git diff <from> <to> --`: the round's change starts where its worktree did.
-    return Promise.resolve(args.at(-3) === roundStart ? roundAnswer : answer(wholeDiff));
+    if (args.at(-3) === roundStart) return Promise.resolve(roundAnswer);
+    // The first round's own change ends at the branch its attempt committed on.
+    if (args.at(-2) === 'refs/heads/foedrum/12-1/gauge/1') return Promise.resolve(firstAnswer);
+    return Promise.resolve(answer(wholeDiff));
   };
   const checks: StepChecks = {
     find: (recipe, stepId) => (recipe === 'nip' && stepId === 'red' ? ['test'] : undefined),
@@ -268,6 +295,33 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
   it('refuses the same round when the batch has no map at its base', async () => {
     const end = await setup({ hasBaseMap: false });
     assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round that rewrote a line the first round added, which may weaken its red test', async () => {
+    const end = await setup({
+      firstAnswer: answer(firstInOldDiff),
+      roundAnswer: answer(rewriteDiff),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('proves a round that changed only lines the first round did not add to the same file: regression test', async () => {
+    const end = await setup({ firstAnswer: answer(firstInOldDiff) });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
+  it("is Stuck when git cannot read the first round's change", async () => {
+    const end = await setup({
+      firstAnswer: { code: 128, stdout: '', stderr: 'fatal: bad revision\n' },
+    });
+    assert.deepEqual(end.ending, {
+      kind: 'blocked',
+      blockerKind: 'environment',
+      summary: 'the commits of step gauge cannot be read: fatal: bad revision',
+    });
   });
 
   it("is Stuck when git cannot read the round's change", async () => {

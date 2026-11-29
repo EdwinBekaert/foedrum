@@ -31,6 +31,7 @@ describe('sentBackRound (ADR 0474)', () => {
     assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
       from: roundStart,
       redTests: ['adds two numbers'],
+      first: { from: base, to: 'refs/heads/foedrum/12-1/gauge/1' },
     });
   });
 
@@ -39,7 +40,11 @@ describe('sentBackRound (ADR 0474)', () => {
       ...attemptStartedAt('gauge', 1, base),
       ...attemptStartedAt('gauge', 2, roundStart, { route: findings }),
     ]);
-    assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), { from: roundStart, redTests: [] });
+    assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
+      from: roundStart,
+      redTests: [],
+      first: { from: base, to: 'refs/heads/foedrum/12-1/gauge/1' },
+    });
   });
 
   it('starts a retry at the worktree of the round it retries, not its own', () => {
@@ -65,7 +70,17 @@ describe('sentBackRound (ADR 0474)', () => {
     assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
       from: roundStart,
       redTests: ['adds two numbers'],
+      first: { from: base, to: 'refs/heads/foedrum/12-1/gauge/2' },
     });
+  });
+
+  it('is undefined after a rewind when the round sent back is the only success of the current run', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      rewoundTo('gauge'),
+      ...attemptStartedAt('gauge', 2, roundStart, { route: findings }),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
   });
 
   it('is undefined for a round no route scheduled', () => {
