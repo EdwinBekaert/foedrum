@@ -640,6 +640,17 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
   return lane.reason.kind === 'needs_input' ? lane.reason.questions.map(({ q }) => q) : [];
 };
 
+/** Whether `batch` is Stuck at a findings stop that offers the answer to its open findings (ADR 0469). */
+const answersFindings = (state: State, batchId: string): boolean => {
+  const lane = state.batches.get(batchId)?.lane;
+  return (
+    lane?.kind === 'stuck' &&
+    lane.reason.kind === 'blocked' &&
+    lane.reason.roundsOut !== undefined &&
+    lane.options.includes('answer')
+  );
+};
+
 /** The target repository an order claims its issue in, and the Brewery the claim records. */
 export interface OrderClaim {
   repo: string;
@@ -973,8 +984,12 @@ export const commands: readonly RegisteredCommand[] = [
           // The words after allow are its reason, which the engine checks (ADR 0420).
           const [first, ...reason] = answers;
           // A findings stop asks no question: its open findings are answered by their numbers, and
-          // the engine checks each is in exactly one list (ADR 0469).
-          if (asked.length === 0 && (first === 'fix' || first === 'ignore')) {
+          // the engine checks each is in exactly one list (ADR 0469). At a stop that offers the
+          // answer, other words are refused with the line to type.
+          if (
+            asked.length === 0 &&
+            (first === 'fix' || first === 'ignore' || answersFindings(state(), batch))
+          ) {
             const findings = findingsWords(answers, calledOf(state(), batch));
             if ('refused' in findings) return findings;
             return {

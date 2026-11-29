@@ -75,8 +75,28 @@ describe('foedrum answer: the words for the open findings (ADR 0469)', () => {
   });
 
   it('refuses a --note on an answer that is not for the open findings, appending nothing', async () => {
+    // The same batch Stuck on a question instead: its answer reads no note.
+    store.close();
+    store = openSqliteEventStore(':memory:');
+    const events = findingsStopEvents({ batchId: '100-1' });
+    const stuck = events.at(-1);
+    assert.ok(stuck?.type === 'batch.stuck');
+    store.withTransaction((tx) => {
+      for (const event of events.slice(0, -1)) tx.append(event);
+      tx.append({
+        ...stuck,
+        reason: {
+          kind: 'needs_input',
+          stepId: 'taste',
+          questions: [
+            { q: 'Keep it?', options: ['yes', 'no'], recommended: 'yes', whyBlocking: 'x' },
+          ],
+        },
+        options: ['answer', 'retry', 'cancel'],
+      });
+    });
     const before = store.lastEventId();
-    assert.deepStrictEqual(await run(['answer', '100', 'retry', '--note', 'keep the old API']), {
+    assert.deepStrictEqual(await run(['answer', '100', 'yes', '--note', 'keep the old API']), {
       exitCode: 1,
       stdout: '',
       stderr:
@@ -101,11 +121,11 @@ describe('foedrum answer: the words for the open findings (ADR 0469)', () => {
     assert.equal(store.lastEventId(), before);
   });
 
-  it('leaves a word that is neither fix nor ignore to the engine, which asks for no answer', async () => {
+  it('refuses a word that is neither fix nor ignore with the line to type, appending nothing', async () => {
     const before = store.lastEventId();
     const result = await run(['answer', '100', 'retry']);
     assert.equal(result.exitCode, 1, result.stderr);
-    assert.match(result.stderr, /is not waiting for answers/);
+    assert.match(result.stderr, /foedrum answer 100 fix <numbers> ignore <numbers>/);
     assert.equal(store.lastEventId(), before);
   });
 });
