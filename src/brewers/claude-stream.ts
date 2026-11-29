@@ -212,7 +212,6 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   // Turns: the main thread's messages by id, before and after the result; the result's num_turns is
   // claude's own count for its --max-turns and adds none here (ADR 0457).
   const messages = new Set<string>();
-  const turns = (): number => messages.size;
   // The receipt (ADR 0172): each call's tool and a shell's command prefix, the calls denied, and
   // what the result says the run took.
   const calls = new Map<string, { name: string; prefix?: string }>();
@@ -345,7 +344,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       ...(asked.resumes === true ? { resumed: true as const } : {}),
       ...(durationMs === undefined ? {} : { durationMs: Math.max(0, durationMs) }),
       ...(took?.duration_api_ms === undefined ? {} : { apiDurationMs: took.duration_api_ms }),
-      turns: turns(),
+      turns: messages.size,
       ...(models.length === 0 ? {} : { models }),
       edits,
       toolErrors,
@@ -420,7 +419,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       ...(spendLimit === undefined ? {} : { spendLimit }),
       ...(garbage === undefined ? {} : { garbage }),
       ...denials,
-      turns: turns(),
+      turns: messages.size,
       ...(usage === undefined ? {} : { usage }),
       lines,
     }),
@@ -429,7 +428,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     progress: () => ({
       lastProgressAt: lastLineAt,
       turnsWithoutProgress: 0,
-      turn: turns(),
+      turn: messages.size,
       ...(lastTool === undefined ? {} : { lastTool }),
       denied,
     }),
