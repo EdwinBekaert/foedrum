@@ -1019,7 +1019,7 @@ describe("a mutant record's not covered verdict (ADR 0489)", () => {
     rejects(MutantRecord, { ...record, verdict: { kind: 'not covered' } });
   });
 
-  it('is kept by a step.finished that holds the mutants', () => {
+  it('a step.finished keeps a mutant record whose verdict is not covered', () => {
     accepts(Event, { ...valid['step.finished'], mutants: [record] });
   });
 });
