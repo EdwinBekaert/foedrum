@@ -32,7 +32,13 @@ import { sameRepo } from '../engine/task-tree.ts';
 import { familyOf, type ModelFamily } from '../engine/usage-window.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
-import type { GravityReading, HeadCheck, ScheduleRoute } from '../schemas/events.ts';
+import {
+  type GravityReading,
+  type HeadCheck,
+  MAX_OPEN_FINDING_TEXT,
+  type OpenFinding,
+  type ScheduleRoute,
+} from '../schemas/events.ts';
 import type { ClaudeEffort, ModelsConfig } from '../schemas/models.ts';
 import {
   type Disposition,
@@ -772,8 +778,8 @@ function laterRoundText(round: LaterRound): string {
 export type EarlierRound = {
   step: string;
   dispositions: readonly Disposition[];
-  /** The places of the round's findings a person ignored in their answer to its stop, and who (ADR 0469). */
-  ignored?: readonly { by: string; file?: string | undefined; line?: number | undefined }[];
+  /** The findings a person ignored in their answer to a findings stop of the batch, and who (ADR 0469). */
+  ignored?: readonly { by: string; finding: OpenFinding }[];
 } & ({ findings: readonly TastingFinding[]; more?: number } | { unread: string });
 
 /**
@@ -784,10 +790,9 @@ export type EarlierRound = {
  * retry or an answered attempt that continued that one; a route of another step is never its own.
  */
 export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
-  // What a person ignored at this step's findings stop is settled for the rounds after it (ADR 0469).
-  const ignored = (batch.ignored ?? [])
-    .filter((each) => each.stepId === ref.stepId)
-    .map(({ by, finding: { file, line } }) => ({ by, file, line }));
+  // What a person ignored at a findings stop is settled for the rounds after it (ADR 0469). A stop
+  // of a parallel group is recorded at its first child, so every step's rounds see all of them.
+  const ignored = batch.ignored ?? [];
   return lensRounds(batch, ref.stepId, ref.attempt).map(({ attempt, ran, dispositions }) => {
     const step = `${ref.stepId}#${attempt}`;
     if (ran.outcome.kind === 'succeeded') {
@@ -805,6 +810,17 @@ export const MAX_EARLIER_FINDINGS_BYTES = 64 * 1024;
 
 /** Model text on one line. */
 const flatLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * Whether `round` holds the finding a stop recorded as `stopped` (ADR 0469): the same place, lens,
+ * severity and why, the why read as the stop cut it (ADR 0192).
+ */
+const sameFinding = (stopped: OpenFinding, round: TastingFinding): boolean =>
+  stopped.file === round.file &&
+  stopped.line === round.line &&
+  stopped.lens === round.lens &&
+  stopped.severity === round.severity &&
+  stopped.why === flatLine(round.why).slice(0, MAX_OPEN_FINDING_TEXT);
 
 /** What a lens step reviews: a change, or a plan (ADR 0312). */
 export type Reviewed = 'change' | 'plan';
@@ -838,9 +854,7 @@ function roundLines(
   if (findings.length === 0) return ['No findings.'];
   const lines = withDispositions(findings, dispositions).flatMap(
     ({ finding, disposition: disposed }) => {
-      const by = ignored.find(
-        ({ file, line }) => file === finding.file && line === finding.line,
-      )?.by;
+      const by = ignored.find((each) => sameFinding(each.finding, finding))?.by;
       const said =
         disposed !== undefined
           ? `${disposed.disposition}${disposed.why === undefined ? '' : `: ${flatLine(disposed.why)}`}`

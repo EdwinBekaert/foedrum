@@ -17,7 +17,7 @@ A findings route that has used its `maxRounds` makes the batch Stuck with the op
 ## Consequences
 - A person with minor findings left no longer needs a hand commit and a rewind: they mark the ones to fix and the ones to ignore, and the record says who ignored what.
 - `skip` stays as it was: it goes on and lists the findings as left open by a skip, with no word of who accepted each. `answer ... ignore` records each finding and who ignored it.
-- A parallel group's stop lists the findings of every child that was blocked, numbered together; an ignored finding is recorded at the child the stop names, and the finding's lens says which lens raised it.
+- A parallel group's stop lists the findings of every child that was blocked, numbered together; an ignored finding is recorded at the child the stop names, and the finding's lens says which lens raised it. The Tasters of every child read an ignored finding as ignored, matched on its place, lens, severity and why, so a finding at the same place for another defect, or another finding about the change as a whole, stays open.
 - The status comment's recommendation to step back stays beside the answer line: a person may choose either.
 
 ## Alternatives considered
