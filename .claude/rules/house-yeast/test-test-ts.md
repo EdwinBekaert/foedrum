@@ -24,3 +24,7 @@ A test that asserts nothing more happens once an event has happened first assert
 ## removed-test-checked-against-the-records (semantic)
 
 A change that removes a test first searches docs/adr/ and docs/design/ for its file, its name and, in words, the case it covers (a real junction or link): a test a decision record names stays, or a new ADR amends that record in the same change.
+
+## test-name-claims-only-what-it-asserts (semantic)
+
+A test's name says only what its assertions check: when it names one way of counting or choosing over another (over the batch's life, per pass), its fixture is one where the other way gives a different answer, so a mutant to the other way fails it.
