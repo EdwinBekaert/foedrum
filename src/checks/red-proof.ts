@@ -237,7 +237,7 @@ export function judgeMapped(
 }
 
 /** The lines each file of `diff` adds, by the file's new path. */
-export const addedLinesOf = (diff: readonly DiffFile[]): Map<string, Set<number>> =>
+const addedLinesOf = (diff: readonly DiffFile[]): Map<string, Set<number>> =>
   new Map(
     diff.flatMap(({ newPath, addedAt }) =>
       newPath === undefined ? [] : [[newPath, new Set(addedAt ?? [])] as const],
@@ -277,7 +277,7 @@ export function skipInAddedLines(
  * `skipInAddedLines` finds a skip: a round that has one added a test or edited its declaration
  * (ADR 0474).
  */
-export function testsInAddedLines(
+function testsInAddedLines(
   reports: readonly MappedReport[],
   added: ReadonlyMap<string, ReadonlySet<number>>,
   root: string,
