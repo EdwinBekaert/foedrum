@@ -46,7 +46,7 @@ describe("a route's rounds where its goto step has no attempt (#1261, ADR 0480)"
     },
   ];
 
-  it('counts none, and loops back to the goto step', () => {
+  it('counts none, and loops back to the goto step: regression test', () => {
     const batch = fold(events).batches.get('12-1');
     assert.ok(batch !== undefined);
     const recipe = loaded.recipes.find('checked');
