@@ -1,0 +1,27 @@
+# 0478. A step's commits end at the tip its attempt recorded when it finished
+
+Date: 2026-11-29 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (where the testsUnchanged guard's read of the Gauger's commits ends, and "No event, schema or recipe field changes")
+
+## Context
+ADR 0358 has the testsUnchanged guard read what the Gauger committed from where its first worktree started to its branch, `refs/heads/foedrum/<batch>/gauge/<n>`, and the red proof reads the same range (`stepCommits`).
+The cleanup deletes the attempt branches of an ended batch, and a batch on tap is ended: its pull request is open, and only its task tree's branch is held.
+When the pull request is sent back to `implement`, or a Taster's round after it reaches `implement`, the guard asks git for a branch that is gone, and the attempt ends blocked on its environment.
+On 2026-11-28 Brewery #44 (#1174, pull request #1252) ended `blocked (environment): the guard testsUnchanged cannot read the commits of step implement: fatal: bad revision 'refs/heads/foedrum/foedrum-1174/gauge/2'`; the clone held `gauge/3`, a blocked attempt, and not `gauge/2`, the succeeded one.
+
+## Decision
+- When a brewer's attempt succeeds, the driver reads the tip of its branch in the clone before it records the end, and `step.finished` carries it as `tip`.
+  A resumed attempt records the tip of the branch of the attempt whose worktree it ran in (ADR 0117), as the commits of a step always were read from that branch.
+  An attempt that did not succeed, one that is no brewer's and one with no worktree record none.
+- `stepCommits` ends its range at the `tip` of the step's latest attempt that succeeded, a commit, and no longer at a branch.
+  It has no range for a step none of whose attempts recorded a tip, as it has none for a step none succeeded.
+- A commit outlives the branch that held it: Foedrum's own git directory of a managed clone runs no garbage collection (`OWN_CONFIG` in `src/workspace/clone-git.ts`), so the cleanup deleting `gauge/2` leaves its commits to read.
+  The integration test removes the branches by the cleanup and reads the range after it.
+  A user's own clone of a local repository is not Foedrum's to configure: git's garbage collection there prunes an unreachable commit once git's expiry has passed.
+- The worktree manager reads a branch's tip with `tip(ref)`, and throws when the branch is not there; a tip the driver cannot read keeps the attempt's lease until it expires, as any other end whose reading throws does.
+- The guarded attempt's own branch is still read as a branch: it exists while its checks run (ADR 0452).
+
+## Consequences
+- The guard, the red proof and the checks before a brewer's end read the Gauger's commits on a route after the pull request opened, as they do before it.
+- `step.finished` has a new field, optional because only a brewer's attempt that succeeded has one; no event written before it is read (before the first publish nothing old is kept).
+- Code: `tipOf` in `src/engine/driver.ts`, `tip` in `src/workspace/attempt-worktrees-git.ts`, `tip` on the event, the command and the folded attempt (`src/schemas/events.ts`, `src/engine/decide.ts`, `src/engine/fold.ts`), `stepCommits` in `src/checks/step-commits.ts`.
+- By hand in an existing Brewery: nothing; a batch whose Gauger succeeded before this change has no tip and no range, so its guard and red proof run as for a step that was skipped.

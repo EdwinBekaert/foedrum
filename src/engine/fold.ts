@@ -150,6 +150,8 @@ export type Attempt =
       /** An interactive step's: when its session opened (ADR 0222), kept from its start. */
       interactiveSince?: string;
       outcome: StepOutcome;
+      /** The tip of the branch it succeeded on, where its step's commits end (ADR 0478). */
+      tip?: string;
       usage?: Usage;
       /** A check step's gravity readings (ADR 0069), or a brewer's setup's (ADR 0163). */
       readings?: readonly GravityReading[];
@@ -869,6 +871,7 @@ function apply(state: State, event: Event): State {
           phase: 'finished',
           finishedAt: event.at,
           outcome: event.outcome,
+          ...(event.tip === undefined ? {} : { tip: event.tip }),
           ...(event.usage === undefined ? {} : { usage: event.usage }),
           ...(event.readings === undefined ? {} : { readings: event.readings }),
           ...(event.coverage === undefined ? {} : { coverage: event.coverage }),

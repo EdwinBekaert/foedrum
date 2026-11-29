@@ -2,11 +2,9 @@
 // proven step changed, and the testsUnchanged guard keeps the lines it added (ADR 0274).
 
 import type { Batch } from '../engine/fold.ts';
-import { ranIn } from '../engine/session-resume.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
 import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
-import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { Git } from '../workspace/git.ts';
 
 /**
@@ -17,29 +15,24 @@ import type { Git } from '../workspace/git.ts';
 export const checkedTip = (worktree: { branch: string }): string => `refs/heads/${worktree.branch}`;
 
 /**
- * The commits of step `stepId`: from where its first attempt started to the branch of its latest
- * attempt that succeeded, or of the worktree that attempt resumed in, so a step a route sent back
- * counts its earlier attempts' commits too; undefined when none succeeded, as for a step the batch
- * skipped.
+ * The commits of step `stepId`: from where its first attempt started to the tip recorded when its
+ * latest attempt that succeeded finished, so a step a route sent back counts its earlier attempts'
+ * commits too, and the range reads on after the cleanup removed the branches (ADR 0478); undefined
+ * when none succeeded, as for a step the batch skipped, or none recorded a tip.
  */
 export function stepCommits(
   batch: Batch,
   stepId: string,
 ): { from: string; to: string } | undefined {
-  const step = batch.steps.get(stepId);
-  const attempts = [...(step?.attempts.values() ?? [])];
+  const attempts = [...(batch.steps.get(stepId)?.attempts.values() ?? [])];
   const from = attempts
     .map((attempt) => (attempt.phase === 'scheduled' ? undefined : attempt.worktree?.commit))
     .find((commit) => commit !== undefined);
   const done = attempts.findLast(
     (attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded',
   );
-  // A resumed attempt committed on the branch of the worktree its session ran in (ADR 0117).
-  const ran = step === undefined || done === undefined ? undefined : ranIn(step, done);
-  if (from === undefined || ran === undefined) return undefined;
-  // Built from the attempt, never the recorded branch (ADR 0037).
-  const branch = attemptBranch({ batchId: batch.id, stepId, attempt: ran.attempt });
-  return { from, to: `refs/heads/${branch}` };
+  const to = done?.phase === 'finished' ? done.tip : undefined;
+  return from === undefined || to === undefined ? undefined : { from, to };
 }
 
 /**

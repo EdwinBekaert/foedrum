@@ -461,8 +461,11 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
       if (resolved === undefined) throw new Error(`The commit ${commit} is no commit in ${clone}`);
       return attach(ref, { kind: 'resume', commit: resolved });
     },
-    async tip() {
-      throw new Error('not implemented');
+    async tip(ref) {
+      const branch = attemptBranch(ref);
+      const tip = await commitOf(`refs/heads/${branch}`);
+      if (tip === undefined) throw new Error(`The branch ${branch} is no branch of ${clone}`);
+      return tip;
     },
     async checkout(ref, name, target) {
       const inside = `${attemptFolder(ref)}/${name}`;
