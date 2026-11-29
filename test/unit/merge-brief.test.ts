@@ -106,6 +106,14 @@ const recipes = fakeRecipes({
     maxRounds: 0,
     pullRequests: [],
   }),
+  // Strict with a step after the Taster, which a person can skip past.
+  tidied: fakeRecipe({
+    steps: ['implement', 'taste', 'tidy', OPEN],
+    actions: { [OPEN]: 'openPullRequest' },
+    routes: { taste: { findings: 'implement' } },
+    maxRounds: 0,
+    pullRequests: [],
+  }),
   // A fix round that goes back to a step after the tasting.
   late: fakeRecipe({
     steps: ['implement', 'taste', 'fix', OPEN],
@@ -1666,6 +1674,45 @@ describe('the merge brief (ADR 0225)', () => {
           /- `taste`: ignored by ann: diff\/correctness, major in src\/a\.ts:7: Breaks the flag/,
         );
         assert.doesNotMatch(body, /left open by a skip/);
+      });
+
+      it('lists the finding once, as ignored, when a skip of a later step follows', async () => {
+        order('tidied');
+        run('implement');
+        run('taste', {
+          kind: 'blocked',
+          blockerKind: 'findings',
+          summary: 'A change is asked',
+          findings: [
+            {
+              severity: 'major',
+              why: 'Breaks the flag',
+              introduced: true,
+              file: 'src/a.ts',
+              line: 7,
+              lens: 'diff/correctness',
+            },
+          ],
+        });
+        accept({
+          kind: 'answer',
+          batchId: 'web-7',
+          answers: [],
+          findings: { fix: [], ignore: [1] },
+          by: 'ann',
+          via: 'terminal',
+        });
+        run('tidy', { kind: 'failed', retryable: false, reason: 'the tidy broke' });
+        accept({ kind: 'skip', batchId: 'web-7', by: 'bob', via: 'terminal' });
+        open();
+        finished([passed('ci/build')]);
+        const body = await brief();
+        assert.equal(body.match(/Breaks the flag/g)?.length, 1, body);
+        assert.match(
+          body,
+          /- `taste`: ignored by ann: diff\/correctness, major in src\/a\.ts:7: Breaks the flag/,
+        );
+        assert.doesNotMatch(body, /`taste`: left open by a skip/);
       });
 
       it('lists the finding in the pull request description at its file and line, with who ignored it', () => {
