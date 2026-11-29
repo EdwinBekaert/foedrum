@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold, inRewindRound } from '../../src/engine/fold.ts';
+import { ORDER_CHANGED_QUESTION } from '../../src/engine/order-changes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import {
@@ -62,19 +63,72 @@ describe('inRewindRound (ADR 0481)', () => {
   });
 });
 
-describe('a resume of a sibling whose own step never ran (ADR 0481)', () => {
-  const context: Context = {
-    now: new Date('2026-10-15T12:00:00.000Z'),
-    reminderMs: 48 * hour,
-    routingMs: hour,
-    recipes: fakeRecipes({
-      flight: fakeRecipe({
-        steps: ['implement', 'tasting', 'polish'],
-        groups: { tasting: ['correctness', 'security'] },
-      }),
+const context: Context = {
+  now: new Date('2026-10-15T12:00:00.000Z'),
+  reminderMs: 48 * hour,
+  routingMs: hour,
+  recipes: fakeRecipes({
+    nip: fakeRecipe({ steps: ['plan', 'implement'] }),
+    flight: fakeRecipe({
+      steps: ['implement', 'tasting', 'polish'],
+      groups: { tasting: ['correctness', 'security'] },
     }),
-  };
-  const by = { by: 'octocat', via: 'terminal' } as const;
+  }),
+};
+const by = { by: 'octocat', via: 'terminal' } as const;
+
+/** What `command` adds to `events` of the batch 12-1 under `recipe`; it must be accepted. */
+const decided = (recipe: string, events: readonly Event[], command: Command): Event[] => {
+  const base = fold([
+    ...orderedEvents.slice(0, 1),
+    { type: 'batch.recipe_chosen', batchId: '12-1', recipe, reason: 'label', source: 'label' },
+    ...events,
+  ]);
+  const decision = decide(base, command, context);
+  assert.ok(decision.kind === 'accepted', JSON.stringify(decision));
+  return [...events, ...decision.events];
+};
+
+describe('a continue of an attempt outside the rewind round (ADR 0481)', () => {
+  it('schedules the attempt with no mark when a route scheduled the attempt before it', () => {
+    // implement#2 is the rewind's round; implement#3, which a route scheduled, is a round of its own.
+    const parked = decided(
+      'nip',
+      [
+        ...attempt('plan', 1),
+        ...attempt('implement', 1),
+        rewoundTo('implement', 'redo it'),
+        ...attempt('implement', 2),
+        scheduled(3),
+      ],
+      {
+        kind: 'order_changed',
+        batchId: '12-1',
+        stepId: 'implement',
+        attempt: 3,
+        changes: [{ what: 'body', by: 'stranger', at: '2026-10-15T11:00:00Z' }],
+        more: 0,
+        upTo: '2026-10-15T11:00:00Z',
+      },
+    );
+    const events = decided('nip', parked, {
+      kind: 'answer',
+      batchId: '12-1',
+      ...by,
+      answers: [{ q: ORDER_CHANGED_QUESTION, answer: 'continue' }],
+    });
+    const continued = events.filter(
+      (event) => event.type === 'step.scheduled' && event.attempt === 4,
+    );
+    assert.equal(continued.length, 1);
+    assert.equal(
+      events.some((event) => event.type === 'step.scheduled' && event.rewound === true),
+      false,
+    );
+  });
+});
+
+describe('a resume of a sibling whose own step never ran (ADR 0481)', () => {
   const question = {
     q: 'Is it shared?',
     options: ['yes', 'no'],
@@ -83,25 +137,9 @@ describe('a resume of a sibling whose own step never ran (ADR 0481)', () => {
   };
   const ref = { batchId: '12-1', stepId: 'correctness', attempt: 1 };
 
-  const decided = (events: readonly Event[], command: Command): Event[] => {
-    const base = fold([
-      ...orderedEvents.slice(0, 1),
-      {
-        type: 'batch.recipe_chosen',
-        batchId: '12-1',
-        recipe: 'flight',
-        reason: 'label',
-        source: 'label',
-      },
-      ...events,
-    ]);
-    const decision = decide(base, command, context);
-    assert.ok(decision.kind === 'accepted', JSON.stringify(decision));
-    return [...events, ...decision.events];
-  };
-
   it('schedules it with no mark, and the child that asked with none either', () => {
     const asked = decided(
+      'flight',
       [
         ...attempt('implement', 1),
         { type: 'step.scheduled', ...ref, deadlineAt },
@@ -109,7 +147,7 @@ describe('a resume of a sibling whose own step never ran (ADR 0481)', () => {
       ],
       { kind: 'finish', ...ref, ending: { kind: 'needs_input', questions: [question] } },
     );
-    const events = decided(asked, {
+    const events = decided('flight', asked, {
       kind: 'answer',
       batchId: '12-1',
       ...by,
