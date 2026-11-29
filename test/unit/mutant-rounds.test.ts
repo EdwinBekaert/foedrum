@@ -4,10 +4,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { fold } from '../../src/engine/fold.ts';
-import { mutantRoundBefore } from '../../src/engine/mutant-rounds.ts';
+import { judgedMutant, mutantRoundBefore } from '../../src/engine/mutant-rounds.ts';
 import type { Event, MutantRecord } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { attemptAt, ran as attemptRan, DEADLINE_AT } from '../helpers/brett-round-events.ts';
+import { notCovered } from '../helpers/not-covered.ts';
 
 const first = 'c'.repeat(40);
 const second = 'd'.repeat(40);
@@ -176,6 +177,29 @@ describe('mutantRoundBefore (ADR 0441)', () => {
       2,
     );
     assert.deepStrictEqual(round, { attempt: 1, repo: 'acme/api', commit: first, mutants: [] });
+  });
+
+  it('does not keep a mutant no test covers, which was not judged: an attempt of only those has none (ADR 0489)', () => {
+    assert.equal(judgedMutant(notCovered), false);
+    const uncovered: MutantRecord = { ...killed, line: 2, verdict: notCovered };
+    const only = roundOf(
+      [
+        ...ran('brett', 1, succeeded, { commit: first, mutants: [uncovered] }),
+        ...taster(),
+        ...ran('brett', 2, succeeded, { commit: second, open: true }),
+      ],
+      2,
+    );
+    assert.equal(only, undefined);
+    const beside = roundOf(
+      [
+        ...ran('brett', 1, succeeded, { commit: first, mutants: [uncovered, killed] }),
+        ...taster(),
+        ...ran('brett', 2, succeeded, { commit: second, open: true }),
+      ],
+      2,
+    );
+    assert.equal(beside?.attempt, 1);
   });
 
   it('names the attempt before when one of its mutants was judged beside the rest', () => {

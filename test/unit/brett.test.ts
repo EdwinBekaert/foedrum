@@ -15,7 +15,7 @@ import {
   loadRecipes,
 } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { MOST_MUTANTS, MutantsOutDoc } from '../../src/schemas/out-doc.ts';
+import { MOST_MUTANTS, MutantsOutDoc, mutantsOf } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
@@ -52,6 +52,7 @@ const edit = (line: number) => ({
   original: 'if (amount > limit) {',
   replacement: 'if (amount >= limit) {',
   description: 'The top rate starts at the limit',
+  tests: ['test/rate.test.ts'],
 });
 
 describe('the default Brett (defaults/brewers/brett.md)', () => {
@@ -79,6 +80,55 @@ describe('the default Brett (defaults/brewers/brett.md)', () => {
     assert.equal(MutantsOutDoc.safeParse(doc(6)).success, false);
     // A done with none is valid: there was nothing worth mutating.
     assert.ok(MutantsOutDoc.safeParse(doc(0)).success);
+  });
+
+  // ADR 0489: Brett names the test files that should catch each mutant, as paths from the root.
+  describe('the test files a mutant names (ADR 0489)', () => {
+    const docOf = (mutant: Record<string, unknown>) => ({
+      status: 'done',
+      summary: 'Mutants of the rate change',
+      mutants: [mutant],
+    });
+
+    it('a mutant names its test files in a list, which may be empty', () => {
+      const named = MutantsOutDoc.safeParse(
+        docOf({ ...edit(1), tests: ['test/rate.test.ts', 'test/top.test.ts'] }),
+      );
+      assert.ok(named.success, JSON.stringify(named.error?.issues));
+      assert.deepStrictEqual(
+        mutantsOf(named.data)?.map((each) => 'tests' in each && each.tests),
+        [['test/rate.test.ts', 'test/top.test.ts']],
+      );
+      assert.ok(MutantsOutDoc.safeParse(docOf({ ...edit(1), tests: [] })).success);
+    });
+
+    it('a mutant without its tests list, or with one that is no list of paths, is refused', () => {
+      const { tests: _tests, ...without } = edit(1);
+      assert.equal(MutantsOutDoc.safeParse(docOf(without)).success, false);
+      for (const tests of ['test/rate.test.ts', [1], [''], [['test/rate.test.ts']], null]) {
+        assert.equal(MutantsOutDoc.safeParse(docOf({ ...edit(1), tests })).success, false);
+      }
+    });
+
+    it('a mutant names at most ten test files, each of at most a thousand characters', () => {
+      const files = (count: number) =>
+        Array.from({ length: count }, (_, at) => `test/${at}.test.ts`);
+      assert.ok(MutantsOutDoc.safeParse(docOf({ ...edit(1), tests: files(10) })).success);
+      assert.equal(MutantsOutDoc.safeParse(docOf({ ...edit(1), tests: files(11) })).success, false);
+      const longest = `test/${'a'.repeat(1_000 - 'test/'.length)}`;
+      assert.ok(MutantsOutDoc.safeParse(docOf({ ...edit(1), tests: [longest] })).success);
+      assert.equal(
+        MutantsOutDoc.safeParse(docOf({ ...edit(1), tests: [`${longest}a`] })).success,
+        false,
+      );
+    });
+
+    it("Brett's prompt asks for the tests in the mutants' list, not in its body", () => {
+      const found = valid(loadRecipes(room)).brewers.find('amber', 'mutate');
+      assert.ok(found !== undefined, 'the recipe has no mutate step');
+      assert.match(found.instructions, /`tests`/);
+      assert.match(found.instructions, /at most 10 test files/);
+    });
   });
 
   it("holds the change the engine read with git in a Brett step's prompt", async () => {

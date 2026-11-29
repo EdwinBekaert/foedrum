@@ -74,14 +74,18 @@ const diff = [
   '',
 ].join('\n');
 
+/** A mutant as Brett proposes it, with the test files he expects to catch it (ADR 0489). */
+type Mutant = MutantEdit & { tests: string[] };
+
 // Three mutants: one the tests catch, one on a branch no test reaches, one that adds a name.
-const mutants: MutantEdit[] = [
+const mutants: Mutant[] = [
   {
     file: 'src/add.mjs',
     line: 1,
     original: 'export const add = (a, b) => a + b;',
     replacement: 'export const add = (a, b) => a - b;',
     description: 'add subtracts',
+    tests: ['test/unit/add.test.ts'],
   },
   {
     file: 'src/add.mjs',
@@ -89,6 +93,7 @@ const mutants: MutantEdit[] = [
     original: 'export const clamp = (n) => (n > 10 ? 10 : n);',
     replacement: 'export const clamp = (n) => (n >= 10 ? 10 : n);',
     description: 'clamp at ten',
+    tests: ['test/unit/add.test.ts'],
   },
   {
     file: 'src/add.mjs',
@@ -96,6 +101,7 @@ const mutants: MutantEdit[] = [
     original: 'export const add = (a, b) => a + b;',
     replacement: 'export const add = (a, b) => a + b + c;',
     description: 'add a third',
+    tests: [],
   },
 ];
 
@@ -114,7 +120,7 @@ describe('runServe: a Brett step (ADR 0313)', () => {
    * Batch 12-1 brewed by runServe with `recipe` until it is on tap, Brett proposing
    * `proposed(attempt)`: its events, its folded batch, and how many scratch trees ran.
    */
-  const brew = async (recipe: string, proposed: (attempt: number) => MutantEdit[]) => {
+  const brew = async (recipe: string, proposed: (attempt: number) => Mutant[]) => {
     const files = serveInputs().files;
     const result = serveSetup(
       serveInputs({
@@ -201,6 +207,11 @@ describe('runServe: a Brett step (ADR 0313)', () => {
       if (args.includes('cat-file') && args.includes(`${FAKE_COMMIT}:src/add.mjs`)) {
         return { code: 0, stdout: code, stderr: '' };
       }
+      // The test files Brett names exist at the commit, however the engine asks (ADR 0489).
+      if (args.includes('ls-tree') || args.includes('ls-files')) {
+        const named = args.findLast((arg) => arg.endsWith('.test.ts')) ?? '';
+        return { code: 0, stdout: `${named}\n`, stderr: '' };
+      }
       return { code: 0, stdout: '', stderr: '' };
     };
     const shell: ServeShell = {
@@ -267,8 +278,9 @@ describe('runServe: a Brett step (ADR 0313)', () => {
         durationMs: 0,
       },
     ]);
-    // The baseline and the two valid mutants each ran in a tree of their own.
-    assert.equal(trees, 3);
+    // The unmutated run, the two valid mutants, and the survivor's confirming run each ran in a
+    // tree of their own (ADR 0489).
+    assert.equal(trees, 4);
     const replay = formatReplay(
       batch,
       events.filter(({ event }) => 'batchId' in event && event.batchId === '12-1'),

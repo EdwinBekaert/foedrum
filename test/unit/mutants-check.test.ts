@@ -265,7 +265,11 @@ describe('mutantCheck: a target repository (ADR 0311)', () => {
   });
 
   it('reads the mutants of a done out doc only', () => {
-    const proposed = { ...mutant({}), description: 'The top rate starts at the limit' };
+    const proposed = {
+      ...mutant({}),
+      description: 'The top rate starts at the limit',
+      tests: ['tests/test_rates.py'],
+    };
     const fields = { summary: 'Mutants of the rate change', mutants: [proposed] };
     assert.deepEqual(mutantsOf({ status: 'done', ...fields }), [proposed]);
     assert.equal(mutantsOf({ status: 'blocked', blockerKind: 'findings', ...fields }), undefined);
@@ -276,14 +280,16 @@ describe('mutantCheck: a target repository (ADR 0311)', () => {
       status: 'done',
       summary: 'Three mutants of the rate change',
       mutants: [
-        { ...mutant({}), description: 'The top rate starts at the limit' },
+        { ...mutant({}), description: 'The top rate starts at the limit', tests: [] },
         {
           ...mutant({ line: 4, original: 'return 0.1', replacement: 'return 0.2' }),
           description: 'The base rate is the top rate',
+          tests: ['tests/test_rates.py'],
         },
         {
           ...mutant({ replacement: 'if amount > limit or debug:' }),
           description: 'Debug takes the top rate',
+          tests: [],
         },
       ],
     });

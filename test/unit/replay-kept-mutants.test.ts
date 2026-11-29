@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { formatReplay } from '../../src/cli/replay.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { Event, type MutantRecord } from '../../src/schemas/events.ts';
+import { notCovered } from '../helpers/not-covered.ts';
 
 const deadlineAt = '2026-11-03T12:20:00.000Z';
 const at = (attempt: number) => ({ batchId: '1-1', stepId: 'mutants', attempt });
@@ -74,5 +75,18 @@ describe('foedrum replay, a Brett attempt that kept verdicts (ADR 0441)', () => 
       replay,
       /^ {4}src\/add\.mjs:1 add subtracts: killed by adds two numbers \(mutants#1\)$/m,
     );
+  });
+
+  it('shows a mutant no test covers as not covered (ADR 0489)', () => {
+    const replay = replayOf([
+      {
+        file: 'src/add.mjs',
+        line: 2,
+        description: 'clamp at ten',
+        verdict: notCovered,
+        durationMs: 0,
+      },
+    ]);
+    assert.match(replay, /^ {4}src\/add\.mjs:2 clamp at ten: not covered \(mutants#2\)$/m);
   });
 });

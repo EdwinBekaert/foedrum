@@ -1003,6 +1003,27 @@ describe("a mutant record's duration (ADR 0436)", () => {
   });
 });
 
+// ADR 0489: a mutant no named test and no test file of the batch covers does not run.
+describe("a mutant record's not covered verdict (ADR 0489)", () => {
+  const record = {
+    file: 'src/add.mjs',
+    line: 2,
+    description: 'clamp at ten',
+    verdict: { kind: 'notCovered' },
+    durationMs: 0,
+  };
+
+  it('is a verdict of its own, which holds nothing more', () => {
+    accepts(MutantRecord, record);
+    rejects(MutantRecord, { ...record, verdict: { kind: 'notCovered', why: 'no test' } });
+    rejects(MutantRecord, { ...record, verdict: { kind: 'not covered' } });
+  });
+
+  it('is kept by a step.finished that holds the mutants', () => {
+    accepts(Event, { ...valid['step.finished'], mutants: [record] });
+  });
+});
+
 // An event recorded before ADR 0181 holds claude's cost: it still reads, without it.
 describe("step.finished's receipt from before ADR 0181", () => {
   const tokens = { inputTokens: 2, outputTokens: 4, cacheReadTokens: 1670, cacheWriteTokens: 2452 };

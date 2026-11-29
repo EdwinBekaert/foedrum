@@ -1,13 +1,13 @@
-// Brett's mutants run around the brewer runner (ADR 0040, ADR 0313): once a Brett attempt
-// succeeded, the engine checks its mutants against the change, runs the tests once in a scratch
-// tree as the baseline and once per valid mutant in a fresh one, and records each verdict on the
-// attempt's end. A fake git, fake scratch trees and a fake test run; no process starts (ADR 0021).
+// Brett's mutants run around the brewer runner (ADR 0040, ADR 0313, ADR 0489): once a Brett
+// attempt succeeded, the engine checks its mutants against the change, runs the test files each
+// mutant names, and the batch's, once unmutated in a scratch tree and once per valid mutant in a
+// fresh one, and records each verdict on the attempt's end. A fake git, fake scratch trees and a
+// fake test run; no process starts (ADR 0021).
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { TestRun, TestRunEnd, TestScope } from '../../src/checks/check-runner.ts';
-import type { Range, TestCoverage } from '../../src/checks/mutant-reach.ts';
 import { mutated } from '../../src/checks/mutant-run.ts';
 import { mutantCheck } from '../../src/checks/mutants.ts';
 import type { MappedReport } from '../../src/checks/red-proof.ts';
@@ -84,13 +84,57 @@ const diff = [
 
 const ok = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 
-/** The clone: the change from `base` to `head`, and the file at `head`. */
-const git: Git = async (cwd, args) => {
-  assert.equal(cwd, clone);
-  if (args.includes('diff') && args.includes(base) && args.includes(head)) return ok(diff);
-  if (args.includes('cat-file') && args.includes(`${head}:src/add.mjs`)) return ok(code);
-  return { code: 128, stdout: '', stderr: `fatal: unexpected git ${args.join(' ')}` };
-};
+/** What git shows of a commit that added `path`, one line long. */
+const addedFile = (path: string): string =>
+  [
+    `diff --git a/${path} b/${path}`,
+    'new file mode 100644',
+    '--- /dev/null',
+    `+++ b/${path}`,
+    '@@ -0,0 +1,1 @@',
+    '+// a line',
+    '',
+  ].join('\n');
+
+/** The files that exist at the attempt's commit besides the code: the test files, and a document. */
+const existing = [
+  'test/unit/add.test.ts',
+  'test/unit/clamp.test.ts',
+  'test/unit/shared.test.ts',
+  'test/unit/batch.test.ts',
+  'test/unit/later.test.ts',
+  'docs/readme.md',
+];
+
+/**
+ * Whether git is asked about one of `paths` at `commit`: by `commit:path`, or by the commit and the
+ * path as two arguments. A named file exists when the clone's git finds it at the attempt's commit
+ * (ADR 0489), however the engine asks (`cat-file`, `ls-tree`, `ls-files`).
+ */
+const knownAt = (args: readonly string[], commit: string, paths: readonly string[]) =>
+  paths.find(
+    (path) => args.includes(`${commit}:${path}`) || (args.includes(commit) && args.includes(path)),
+  );
+
+/**
+ * The clone: the change from `base` to `head`, which also changed the files in `batch` (each added
+ * by the batch), and the files at `head`.
+ */
+const gitWith =
+  (batch: readonly string[] = [], present: readonly string[] = existing): Git =>
+  async (cwd, args) => {
+    assert.equal(cwd, clone);
+    if (args.includes('diff') && args.includes(base) && args.includes(head)) {
+      return ok([diff, ...batch.map(addedFile)].join(''));
+    }
+    if (args.includes('cat-file') && args.includes(`${head}:src/add.mjs`)) return ok(code);
+    const found = knownAt(args, head, [...batch, ...present]);
+    const asks = ['cat-file', 'ls-tree', 'ls-files'].some((word) => args.includes(word));
+    if (asks && found !== undefined) return ok(`${found}\n`);
+    return { code: 128, stdout: '', stderr: `fatal: unexpected git ${args.join(' ')}` };
+  };
+
+const git = gitWith();
 
 const map: MapRead = {
   kind: 'map',
@@ -108,12 +152,16 @@ const map: MapRead = {
   },
 };
 
+/** A mutant as Brett proposes it, with the test files he expects to catch it (ADR 0489). */
+type Mutant = MutantEdit & { tests: string[] };
+
 const mutant = (
   original: string,
   replacement: string,
   line: number,
   description: string,
-): MutantEdit => ({ file: 'src/add.mjs', line, original, replacement, description });
+  tests: string[] = ['test/unit/add.test.ts'],
+): Mutant => ({ file: 'src/add.mjs', line, original, replacement, description, tests });
 
 const subtracts = mutant(
   'export const add = (a, b) => a + b;',
@@ -141,7 +189,7 @@ const loops = mutant(
 );
 
 /** A Brett attempt that ends with `end`, or done with `mutants`. */
-const brett = (mutants: readonly MutantEdit[], end?: AttemptEnd): BrewerRunner => ({
+const brett = (mutants: readonly Mutant[], end?: AttemptEnd): BrewerRunner => ({
   start: () => ({
     ended: Promise.resolve(
       end ?? {
@@ -150,7 +198,7 @@ const brett = (mutants: readonly MutantEdit[], end?: AttemptEnd): BrewerRunner =
           output: {
             status: 'done',
             summary: 'Mutants',
-            mutants: mutants.map((each) => ({ ...each })),
+            mutants: mutants.map((each) => ({ ...each, tests: [...each.tests] })),
           },
         },
       },
@@ -166,6 +214,13 @@ type Outcomes = Readonly<Record<string, TestResult>>;
 interface Edited {
   file: string;
   content: string;
+}
+
+/** One run of the tests: the edit in its tree, what it was asked to run, and its deadline. */
+interface Call {
+  edit: Edited | undefined;
+  scope: TestScope | undefined;
+  deadline: string;
 }
 
 /** A report of module api with these tests, in this order. */
@@ -214,7 +269,8 @@ const setup = ({
   runs = () => ran(baseline),
   clock = () => t0,
   checkedOut = code,
-  clonedGit = git,
+  batch = [],
+  clonedGit = gitWith(batch),
   mapAt = map,
   testMap = async () => mapAt,
   blocking = false,
@@ -233,6 +289,8 @@ const setup = ({
   clock?: () => Date;
   /** The mutant's file as git checks it out in a scratch tree. */
   checkedOut?: string;
+  /** The files, besides the code, that the batch's change added (ADR 0489). */
+  batch?: readonly string[];
   /** git in the clone, where the change and the mutant's file are read. */
   clonedGit?: Git;
   /** The test map at every commit. */
@@ -262,6 +320,8 @@ const setup = ({
   const runDeadlines: string[] = [];
   /** What each run was asked for besides the whole test check (ADR 0431), in order. */
   const scopes: (TestScope | undefined)[] = [];
+  /** Each run in order: the mutant's edit in its tree (none when unmutated), its scope, its deadline. */
+  const calls: Call[] = [];
   const testRun: TestRun = async (at, modules, runDeadline, _signal, scope) => {
     assert.equal(at.repo, 'acme/api');
     assert.deepStrictEqual(
@@ -270,6 +330,7 @@ const setup = ({
     );
     runDeadlines.push(runDeadline);
     scopes.push(scope);
+    calls.push({ edit: edits.get(at.path), scope, deadline: runDeadline });
     return runs(edits.get(at.path), runDeadline, scope);
   };
   const state = fold(events);
@@ -288,8 +349,18 @@ const setup = ({
   const limits = { outDoc: { file: 'mutants.md', schema: MutantsOutDoc }, blocking };
   const start = () => wrapped.start({ ref: attempt, limits });
   const end = () => start().ended;
-  return { end, start, wrapped, opened, removed, runDeadlines, scopes };
+  return { end, start, wrapped, opened, removed, runDeadlines, scopes, calls };
 };
+
+/** The test files a run was asked for: none for the whole test check. */
+const filesOf = (call: Call): readonly string[] | undefined => call.scope?.files;
+
+/** Every run with a mutant's edit in its tree fails a test; the unmutated ones pass. */
+const killing = (edit: Edited | undefined): TestRunEnd =>
+  ran(edit === undefined ? baseline : { ...baseline, 'adds two numbers': 'failed' });
+
+/** The verdicts of a step's mutants, in Brett's order. */
+const verdictsOf = (ended: AttemptEnd) => ended.mutants?.map(({ verdict }) => verdict);
 
 /** Each run's outcome by the mutant its tree holds. */
 const byEdit =
@@ -430,17 +501,19 @@ describe('mutated, judging mutants', () => {
       ended.mutants?.map(({ verdict }) => verdict),
       [{ kind: 'survived' }, { kind: 'survived' }],
     );
-    // The baseline in a tree of its own at the attempt's commit, then a fresh tree per mutant,
-    // each gone before the next opens.
+    // The unmutated run in a tree of its own at the attempt's commit, then a fresh tree per mutant
+    // and per confirming run of a survivor (ADR 0489), each gone before the next opens.
     assert.deepStrictEqual(
       opened.map(({ commit, edit }) => [commit, edit?.content.includes('>=') ?? 'none']),
       [
         [head, 'none'],
         [head, true],
+        [head, true],
+        [head, false],
         [head, false],
       ],
     );
-    assert.equal(new Set(opened.map(({ path }) => path)).size, 3);
+    assert.equal(new Set(opened.map(({ path }) => path)).size, 5);
     assert.deepStrictEqual(
       removed,
       opened.map(({ path }) => path),
@@ -459,7 +532,8 @@ describe('mutated, judging mutants', () => {
       ended.mutants?.map(({ verdict }) => verdict),
       [{ kind: 'notJudged', why: 'its test run failed: the tree is gone' }, { kind: 'survived' }],
     );
-    assert.equal(opened.length, 3);
+    // The unmutated run, the two mutants, and the survivor's confirming run.
+    assert.equal(opened.length, 4);
     assert.deepStrictEqual(
       removed,
       opened.map(({ path }) => path),
@@ -471,9 +545,9 @@ describe('mutated, judging mutants', () => {
   it("a mutant's record says how long its run took, and an invalid mutant's none", async () => {
     let now = t0.getTime();
     const runs = (edit: Edited | undefined): TestRunEnd => {
-      // The baseline takes a minute, the subtracting mutant twenty seconds, the clamping one 45.
+      // The unmutated run takes a minute, the subtracting mutant twenty seconds, the clamping one 45.
       now += edit === undefined ? 60_000 : edit.content.includes('a - b') ? 20_000 : 45_000;
-      return ran(baseline);
+      return killing(edit);
     };
     const { end } = setup({
       runner: brett([subtracts, adds, boundary]),
@@ -484,9 +558,9 @@ describe('mutated, judging mutants', () => {
     assert.deepStrictEqual(
       ended.mutants?.map(({ line, verdict, durationMs }) => [line, verdict.kind, durationMs]),
       [
-        [1, 'survived', 20_000],
+        [1, 'killed', 20_000],
         [1, 'invalid', 0],
-        [2, 'survived', 45_000],
+        [2, 'killed', 45_000],
       ],
     );
   });
@@ -500,7 +574,7 @@ describe('mutated, judging mutants', () => {
     const runs = (edit: Edited | undefined): TestRunEnd => {
       runsSeen += 1;
       now += edit === undefined ? 60_000 : 20_000;
-      return ran(baseline);
+      return killing(edit);
     };
     // The clock fails as the second mutant is about to run, after the first one's time is read.
     const clock = (): Date => {
@@ -527,7 +601,7 @@ describe('mutated, judging mutants', () => {
     const runs = (edit: Edited | undefined): TestRunEnd => {
       runsSeen += 1;
       now += edit === undefined ? 60_000 : 20_000;
-      return ran(baseline);
+      return killing(edit);
     };
     // The clock fails as the third mutant is about to run, after the second one's time is read.
     const clock = (): Date => {
@@ -752,222 +826,200 @@ describe('mutated, on a blocking step (ADR 0319)', () => {
   });
 });
 
-/** The test files of the repository and the tests each holds. */
+/**
+ * What a scoped run reports as node's TAP reporter writes it: each test by its name, a passing test
+ * with no location, as only a failing test has one (ADR 0489). Each file holds some tests; a run
+ * of some files reports the tests of those files, and the run of no file the tests of all.
+ */
 const testsOf: Readonly<Record<string, readonly string[]>> = {
   'test/unit/add.test.ts': ['adds two numbers', 'adds negatives'],
   'test/unit/clamp.test.ts': ['clamps big numbers'],
   'test/unit/shared.test.ts': ['shared case'],
+  'test/unit/batch.test.ts': ['the batch case'],
 };
-
-/** The ranges of src/add.mjs in a process that ran only `lines` (from 1) of it. */
-const ranOnly = (...lines: number[]): Range[] => {
-  const starts = [0];
-  for (let at = code.indexOf('\n'); at !== -1; at = code.indexOf('\n', at + 1)) starts.push(at + 1);
-  return [
-    { startOffset: 0, endOffset: code.length, count: 0 },
-    ...lines.map((line) => ({
-      startOffset: starts[line - 1] ?? 0,
-      endOffset: (starts[line] ?? code.length + 1) - 1,
-      count: 1,
-    })),
-  ];
-};
-
-/** The baseline's coverage: the add test ran line 1, the clamp test line 2, the shared test both. */
-const covering = (entries: Record<string, number[]>): TestCoverage =>
-  new Map(
-    Object.entries(entries).map(([file, lines]) => [
-      file,
-      new Map([['src/add.mjs', ranOnly(...lines)]]),
-    ]),
-  );
-
-const coverage = covering({
-  'test/unit/add.test.ts': [1],
-  'test/unit/clamp.test.ts': [2],
-  'test/unit/shared.test.ts': [1, 2],
-  'test/unit/unrelated.test.ts': [],
-});
-
-/** A report of the tests of `files` (all when absent), each placed at its file as a run writes it. */
-const placedReport = (files: readonly string[] | undefined, failing: readonly string[]) => ({
-  module: 'api',
-  other: '',
-  tests: Object.entries(testsOf)
-    .filter(([file]) => files === undefined || files.includes(file))
-    .flatMap(([file, names]) =>
-      names.map((name) => ({
-        name,
-        result: failing.includes(name) ? ('failed' as const) : ('passed' as const),
-        leaf: true,
-        detail: '',
-        location: { file: `/scratch/run/${file}` },
-      })),
-    ),
-});
 
 /**
- * Runs that answer as the engine's would for `baselineCoverage`: the baseline reads every test and
- * the coverage (`null`: none, which a default parameter would not tell from an absent argument);
- * a scoped run reads the tests of its files; a mutant that subtracts fails the add tests.
+ * Runs that answer as a real one does: a run reads the tests of its files (all without a scope),
+ * each passing but the tests in `failing`, none of them with a location.
  */
-const scopedRuns =
-  (baselineCoverage: TestCoverage | null = coverage) =>
+const tapRuns =
+  (failing: (edit: Edited | undefined, scope: TestScope | undefined) => readonly string[]) =>
   (edit: Edited | undefined, _until: string, scope: TestScope | undefined): TestRunEnd => {
     const files = scope?.files;
-    const failing = edit?.content.includes('a - b') ? ['adds two numbers'] : [];
+    const fails = failing(edit, scope);
     return {
       kind: 'ran',
-      reading: exited(failing.length > 0 ? 1 : 0),
-      reports: [placedReport(files, failing)],
+      reading: exited(fails.length > 0 ? 1 : 0),
+      reports: [
+        {
+          module: 'api',
+          other: '',
+          tests: Object.entries(testsOf)
+            .filter(([file]) => files === undefined || files.includes(file))
+            .flatMap(([, names]) =>
+              names.map((name) => ({
+                name,
+                result: fails.includes(name) ? ('failed' as const) : ('passed' as const),
+                leaf: true,
+                detail: '',
+              })),
+            ),
+        },
+      ],
       ...(files === undefined ? {} : { files }),
-      ...(edit === undefined && baselineCoverage !== null ? { coverage: baselineCoverage } : {}),
     };
   };
 
-describe('mutated, a mutant runs the test files that reach its line (ADR 0431)', () => {
-  it('the baseline runs the whole check in a tree of its own and asks for coverage; the mutants do not', async () => {
-    const { end, opened, scopes } = setup({
-      runner: brett([subtracts, boundary]),
-      runs: scopedRuns(),
-    });
-    await end();
-    assert.equal(opened[0]?.edit, undefined);
-    assert.equal(scopes[0]?.coverage, true);
-    assert.equal(scopes[0]?.files, undefined);
-    for (const scope of scopes.slice(1)) assert.notEqual(scope?.coverage, true);
-  });
+/** A mutant that subtracts fails the add tests, in a run that reads them. */
+const subtractFails = tapRuns((edit) =>
+  edit?.content.includes('a - b') ? ['adds two numbers'] : [],
+);
 
-  it('each mutant runs only the test files that reached its line, sorted', async () => {
-    const { end, scopes } = setup({
-      runner: brett([subtracts, boundary]),
-      runs: scopedRuns(),
-    });
+describe("mutated, a mutant runs the test files Brett names and the batch's (ADR 0489)", () => {
+  it('a mutant runs only the test files Brett names for it, sorted and without repeats', async () => {
+    const named = mutant(subtracts.original, subtracts.replacement, 1, 'add subtracts', [
+      'test/unit/shared.test.ts',
+      'test/unit/add.test.ts',
+      'test/unit/shared.test.ts',
+    ]);
+    const { end, calls } = setup({ runner: brett([named]), runs: subtractFails });
     const ended = await end();
     assert.equal(ended.ending.kind, 'succeeded');
-    assert.deepStrictEqual(
-      scopes.slice(1).map((scope) => scope?.files),
-      [
-        ['test/unit/add.test.ts', 'test/unit/shared.test.ts'],
-        ['test/unit/clamp.test.ts', 'test/unit/shared.test.ts'],
-      ],
-    );
+    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'killed', by: 'adds two numbers' }]);
+    const files = ['test/unit/add.test.ts', 'test/unit/shared.test.ts'];
+    assert.deepStrictEqual(calls.filter(({ edit }) => edit !== undefined).map(filesOf), [files]);
   });
 
-  it('judges a mutant by the test files its run says it ran: a test of a file left out is no kill', async () => {
-    // Whatever it was asked for, each run reads the tests of the files it names.
-    const runs = (edit: Edited | undefined, until: string, scope: TestScope | undefined) => {
-      if (edit === undefined) return scopedRuns()(edit, until, scope);
-      const adds = edit.content.includes('a - b');
-      const files = adds
-        ? ['test/unit/add.test.ts', 'test/unit/shared.test.ts']
-        : ['test/unit/clamp.test.ts', 'test/unit/shared.test.ts'];
+  it("the batch's test files run with every mutant, with Brett's, sorted and without repeats", async () => {
+    const named = mutant(subtracts.original, subtracts.replacement, 1, 'add subtracts', [
+      'test/unit/clamp.test.ts',
+      'test/unit/batch.test.ts',
+      'test/unit/add.test.ts',
+    ]);
+    const other = mutant(boundary.original, boundary.replacement, 2, 'clamp at ten', [
+      'test/unit/add.test.ts',
+    ]);
+    // The batch also changed a document, which no test area holds, and the code.
+    const { end, calls } = setup({
+      runner: brett([named, other]),
+      runs: killing,
+      batch: ['test/unit/batch.test.ts', 'docs/notes.md'],
+    });
+    await end();
+    assert.deepStrictEqual(calls.filter(({ edit }) => edit !== undefined).map(filesOf), [
+      ['test/unit/add.test.ts', 'test/unit/batch.test.ts', 'test/unit/clamp.test.ts'],
+      ['test/unit/add.test.ts', 'test/unit/batch.test.ts'],
+    ]);
+  });
+
+  it("a mutant that names no test runs the batch's test files", async () => {
+    const bare = mutant(subtracts.original, subtracts.replacement, 1, 'add subtracts', []);
+    const { end, calls } = setup({
+      runner: brett([bare]),
+      runs: tapRuns((edit) => (edit === undefined ? [] : ['the batch case'])),
+      batch: ['test/unit/batch.test.ts'],
+    });
+    const ended = await end();
+    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'killed', by: 'the batch case' }]);
+    assert.deepStrictEqual(calls.map(filesOf), [
+      ['test/unit/batch.test.ts'],
+      ['test/unit/batch.test.ts'],
+    ]);
+  });
+
+  it('a batch file that is no test file, or that the batch deleted, never runs', async () => {
+    const deleted = [
+      'diff --git a/test/unit/clamp.test.ts b/test/unit/clamp.test.ts',
+      'deleted file mode 100644',
+      '--- a/test/unit/clamp.test.ts',
+      '+++ /dev/null',
+      '@@ -1,1 +0,0 @@',
+      '-// a line',
+      '',
+    ].join('\n');
+    const inner = gitWith(['docs/notes.md']);
+    const clonedGit: Git = async (cwd, args, options) => {
+      const read = await inner(cwd, args, options);
+      return args.includes('diff') ? ok(`${read.stdout}${deleted}`) : read;
+    };
+    const { end, calls } = setup({ runner: brett([subtracts]), runs: killing, clonedGit });
+    await end();
+    assert.deepStrictEqual(calls.map(filesOf), [
+      ['test/unit/add.test.ts'],
+      ['test/unit/add.test.ts'],
+    ]);
+  });
+
+  it('the unmutated tree runs each set of files once, before the first mutant that uses it', async () => {
+    const onAdd = mutant(subtracts.original, subtracts.replacement, 1, 'add subtracts');
+    const onClamp = mutant(boundary.original, boundary.replacement, 2, 'clamp at ten', [
+      'test/unit/clamp.test.ts',
+    ]);
+    const again = mutant(loops.original, loops.replacement, 2, 'clamp loops');
+    const { end, calls } = setup({ runner: brett([onAdd, onClamp, again]), runs: killing });
+    await end();
+    const first = (files: string[], mutated: boolean) =>
+      calls.findIndex(
+        (call) => (call.edit !== undefined) === mutated && filesOf(call)?.[0] === files[0],
+      );
+    const unmutated = calls.filter(({ edit }) => edit === undefined).map(filesOf);
+    // Two sets of files, so two unmutated runs, never the whole check.
+    assert.deepStrictEqual(unmutated, [['test/unit/add.test.ts'], ['test/unit/clamp.test.ts']]);
+    assert.ok(first(['test/unit/add.test.ts'], false) < first(['test/unit/add.test.ts'], true));
+    assert.ok(first(['test/unit/clamp.test.ts'], false) < first(['test/unit/clamp.test.ts'], true));
+    assert.equal(calls.filter(({ edit }) => edit !== undefined).length, 3);
+    assert.equal(calls[0]?.edit, undefined);
+  });
+
+  it('each set of files has the time limit of its own unmutated run: three times it', async () => {
+    let now = t0.getTime();
+    // The add tests take a minute and a half, the clamp tests two minutes, unmutated.
+    const taken: Record<string, number> = {
+      'test/unit/add.test.ts': 90_000,
+      'test/unit/clamp.test.ts': 120_000,
+    };
+    const started: number[] = [];
+    const runs = (edit: Edited | undefined, runDeadline: string, scope?: TestScope): TestRunEnd => {
+      started.push(now);
+      if (edit === undefined) {
+        now += taken[scope?.files?.[0] ?? ''] ?? 0;
+        return ran(baseline);
+      }
+      now = Date.parse(runDeadline);
       return {
         kind: 'ran',
-        reading: exited(adds ? 1 : 0),
-        reports: [placedReport(files, adds ? ['adds two numbers'] : [])],
-        files,
-      } as const;
+        reading: {
+          result: 'killed',
+          durationMs: 0,
+          check: 'test',
+          command: 'npm test',
+          killed: 'timed-out',
+          tail: '',
+        },
+        reports: [],
+      };
     };
-    const { end } = setup({ runner: brett([subtracts, boundary]), runs });
-    const ended = await end();
-    assert.deepStrictEqual(
-      ended.mutants?.map(({ line, verdict }) => [line, verdict]),
-      [
-        [1, { kind: 'killed', by: 'adds two numbers' }],
-        [2, { kind: 'survived' }],
-      ],
-    );
-  });
-
-  it('a mutant no test file reached survives without a run', async () => {
-    const lonely = covering({ 'test/unit/add.test.ts': [1], 'test/unit/unrelated.test.ts': [] });
-    const { end, opened, scopes } = setup({
-      runner: brett([boundary]),
-      runs: scopedRuns(lonely),
-    });
-    const ended = await end();
-    assert.equal(ended.ending.kind, 'succeeded');
-    assert.deepStrictEqual(ended.mutants, [
-      {
-        file: 'src/add.mjs',
-        line: 2,
-        description: 'clamp at ten',
-        original: 'export const clamp = (n) => (n > 10 ? 10 : n);',
-        replacement: 'export const clamp = (n) => (n >= 10 ? 10 : n);',
-        verdict: { kind: 'survived' },
-        durationMs: 0,
-      },
+    const onAdd = mutant(loops.original, loops.replacement, 2, 'clamp loops');
+    const onClamp = mutant(boundary.original, boundary.replacement, 2, 'clamp at ten', [
+      'test/unit/clamp.test.ts',
     ]);
-    // Only the baseline's tree was opened and run.
-    assert.equal(opened.length, 1);
-    assert.equal(scopes.length, 1);
-  });
-
-  // Review of #1257: a mutant never run records no time, though the clock moved on meanwhile.
-  it('a mutant no test file reached records no time while the clock moves on', async () => {
-    let now = t0.getTime();
-    const lonely = scopedRuns(covering({ 'test/unit/add.test.ts': [1] }));
-    const { end } = setup({
-      runner: brett([boundary]),
-      runs: (edit, until, scope) => {
-        now += 60_000;
-        return lonely(edit, until, scope);
-      },
+    const { end, calls } = setup({
+      runner: brett([onAdd, onClamp]),
+      runs,
       clock: () => new Date(now),
     });
-    const [unreached] = (await end()).mutants ?? [];
-    assert.equal(unreached?.verdict.kind, 'survived');
-    assert.equal(unreached?.durationMs, 0);
-  });
-
-  it('a survivor no test file reached still blocks a blocking step', async () => {
-    const lonely = covering({ 'test/unit/add.test.ts': [1] });
-    const { end, scopes } = setup({
-      runner: brett([boundary]),
-      runs: scopedRuns(lonely),
-      blocking: true,
-    });
     const ended = await end();
-    assert.equal(scopes.length, 1);
-    assert.equal(ended.ending.kind, 'blocked');
-    assert.deepStrictEqual(
-      ended.mutants?.map(({ verdict }) => verdict),
-      [{ kind: 'survived' }],
+    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'timedOut' }, { kind: 'timedOut' }]);
+    const budgets = calls.flatMap(({ edit, scope, deadline }, index) =>
+      edit === undefined ? [] : [[scope?.files?.[0], Date.parse(deadline) - (started[index] ?? 0)]],
     );
+    assert.deepStrictEqual(budgets, [
+      ['test/unit/add.test.ts', 270_000],
+      ['test/unit/clamp.test.ts', 360_000],
+    ]);
   });
 
-  it('a mutant whose baseline recorded no coverage runs the whole check, as today (regression test)', async () => {
-    const { end, scopes } = setup({
-      runner: brett([subtracts, boundary]),
-      runs: scopedRuns(null),
-    });
-    const ended = await end();
-    assert.equal(scopes.length, 3);
-    for (const scope of scopes.slice(1)) assert.equal(scope?.files, undefined);
-    assert.deepStrictEqual(
-      ended.mutants?.map(({ verdict }) => verdict),
-      [{ kind: 'killed', by: 'adds two numbers' }, { kind: 'survived' }],
-    );
-  });
-
-  it('a test file name a command line cannot carry sends every mutant to the whole check', async () => {
-    const odd = covering({
-      'test/unit/add test.ts': [1],
-      'test/unit/clamp.test.ts': [2],
-    });
-    const { end, scopes } = setup({
-      runner: brett([subtracts, boundary]),
-      runs: scopedRuns(odd),
-    });
-    await end();
-    // It asked for the coverage, and ran each mutant on all the tests.
-    assert.equal(scopes[0]?.coverage, true);
-    assert.equal(scopes.length, 3);
-    for (const scope of scopes.slice(1)) assert.equal(scope?.files, undefined);
-  });
-
-  it('a baseline that did not pass leaves every mutant not judged, whatever the coverage (regression test)', async () => {
+  it('a baseline that did not pass leaves every mutant not judged (regression test)', async () => {
     const runs = (): TestRunEnd => ({ kind: 'unrun', why: 'no shell' });
     const { end, opened } = setup({ runner: brett([subtracts, boundary]), runs });
     const ended = await end();
@@ -979,6 +1031,317 @@ describe('mutated, a mutant runs the test files that reach its line (ADR 0431)',
       ],
     );
     assert.equal(opened.length, 1);
+  });
+
+  it('a mutant is judged by the names of the tests, which a passing test in a TAP report has without a location', async () => {
+    // Nothing in the reports places a test in a file, as node's TAP reporter writes a passing test.
+    const { end } = setup({ runner: brett([subtracts, boundary]), runs: subtractFails });
+    const ended = await end();
+    assert.deepStrictEqual(verdictsOf(ended), [
+      { kind: 'killed', by: 'adds two numbers' },
+      { kind: 'survived' },
+    ]);
+  });
+});
+
+describe("mutated, a survivor's confirming run (ADR 0489)", () => {
+  it('a mutant that survives its files gets one run of the whole test check, with its edit, to confirm it', async () => {
+    const { end, calls } = setup({ runner: brett([boundary]), runs: subtractFails });
+    const ended = await end();
+    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'survived' }]);
+    assert.deepStrictEqual(
+      calls.map((call) => [call.edit?.content.includes('>=') ?? 'none', filesOf(call)]),
+      [
+        ['none', ['test/unit/add.test.ts']],
+        [true, ['test/unit/add.test.ts']],
+        [true, undefined],
+      ],
+    );
+  });
+
+  it('a mutant its files kill gets no confirming run', async () => {
+    const { end, calls } = setup({ runner: brett([subtracts]), runs: subtractFails });
+    const ended = await end();
+    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'killed', by: 'adds two numbers' }]);
+    assert.equal(calls.length, 2);
+  });
+
+  it('a mutant a test outside its files kills in the confirming run is killed, by that test', async () => {
+    // The mutant passes the add tests; the whole check has a clamp test that fails against it.
+    const runs = tapRuns((edit, scope) =>
+      edit !== undefined && scope?.files === undefined ? ['clamps big numbers'] : [],
+    );
+    const { end } = setup({ runner: brett([boundary]), runs });
+    const ended = await end();
+    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'killed', by: 'clamps big numbers' }]);
+  });
+
+  it("a confirming run that hits its deadline leaves the mutant not judged, never survived, and ends by the step's", async () => {
+    const timedOut: TestRunEnd = {
+      kind: 'ran',
+      reading: {
+        result: 'killed',
+        durationMs: 0,
+        check: 'test',
+        command: 'npm test',
+        killed: 'timed-out',
+        tail: '',
+      },
+      reports: [],
+    };
+    const runs = (edit: Edited | undefined, until: string, scope: TestScope | undefined) =>
+      edit !== undefined && scope?.files === undefined
+        ? timedOut
+        : subtractFails(edit, until, scope);
+    const { end, calls } = setup({ runner: brett([boundary]), runs });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.equal(ended.mutants?.length, 1);
+    assert.equal(ended.mutants?.[0]?.verdict.kind, 'notJudged');
+    const confirm = calls.find(
+      ({ edit, scope }) => edit !== undefined && scope?.files === undefined,
+    );
+    assert.ok(confirm !== undefined);
+    assert.ok(Date.parse(confirm.deadline) <= Date.parse(deadlineAt) - 60_000, confirm.deadline);
+  });
+
+  it('a mutant whose confirming run did not run, or was ended by a signal, is not judged', async () => {
+    const signaled: TestRunEnd = {
+      kind: 'ran',
+      reading: {
+        result: 'signaled',
+        durationMs: 0,
+        check: 'test',
+        command: 'npm test',
+        signal: 'SIGSEGV',
+        tail: '',
+      },
+      reports: [],
+    };
+    for (const confirm of [{ kind: 'unrun', why: 'npm ci failed' } as const, signaled]) {
+      const runs = (edit: Edited | undefined, until: string, scope: TestScope | undefined) =>
+        edit !== undefined && scope?.files === undefined
+          ? confirm
+          : subtractFails(edit, until, scope);
+      const { end } = setup({ runner: brett([boundary]), runs });
+      assert.deepStrictEqual(
+        (await end()).mutants?.map(({ verdict }) => verdict.kind),
+        ['notJudged'],
+      );
+    }
+  });
+
+  it('a survivor confirmed by the whole check still blocks a blocking step', async () => {
+    const { end } = setup({ runner: brett([boundary]), runs: subtractFails, blocking: true });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'blocked');
+    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'survived' }]);
+  });
+});
+
+describe('mutated, a mutant no test covers is not covered (ADR 0489)', () => {
+  const notCovered = { kind: 'notCovered' };
+  const uncovered = (tests: string[] = []) =>
+    mutant(boundary.original, boundary.replacement, 2, 'clamp at ten', tests);
+
+  it('a mutant with no named test and no batch test file does not run, and is recorded not covered', async () => {
+    const { end, opened, calls } = setup({ runner: brett([uncovered()]), runs: killing });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.equal(ended.mutants?.length, 1);
+    const [only] = ended.mutants ?? [];
+    assert.deepStrictEqual(only?.verdict, notCovered);
+    assert.deepStrictEqual(
+      [only?.file, only?.line, only?.description, only?.durationMs],
+      ['src/add.mjs', 2, 'clamp at ten', 0],
+    );
+    // Not even the unmutated run: no run is spent on it.
+    assert.deepStrictEqual(opened, []);
+    assert.deepStrictEqual(calls, []);
+  });
+
+  it('it records no time while the clock moves on', async () => {
+    let now = t0.getTime();
+    const { end } = setup({
+      runner: brett([
+        uncovered(),
+        mutant(subtracts.original, subtracts.replacement, 1, 'add subtracts'),
+      ]),
+      runs: (edit) => {
+        now += 60_000;
+        return killing(edit);
+      },
+      clock: () => new Date(now),
+    });
+    const ended = await end();
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ verdict, durationMs }) => [verdict.kind, durationMs]),
+      [
+        ['notCovered', 0],
+        ['killed', 60_000],
+      ],
+    );
+  });
+
+  it('a mutant that names only files left out is not covered, and the other mutants run', async () => {
+    const lost = uncovered(['test/unit/missing.test.ts', 'docs/readme.md']);
+    const { end, calls } = setup({
+      runner: brett([lost, subtracts]),
+      runs: killing,
+    });
+    const ended = await end();
+    assert.deepStrictEqual(verdictsOf(ended), [
+      notCovered,
+      { kind: 'killed', by: 'adds two numbers' },
+    ]);
+    assert.deepStrictEqual(calls.map(filesOf), [
+      ['test/unit/add.test.ts'],
+      ['test/unit/add.test.ts'],
+    ]);
+  });
+
+  it('a mutant the batch has a test file for is covered, though it names no test', async () => {
+    const { end } = setup({
+      runner: brett([uncovered()]),
+      runs: killing,
+      batch: ['test/unit/batch.test.ts'],
+    });
+    assert.deepStrictEqual(verdictsOf(await end()), [{ kind: 'killed', by: 'adds two numbers' }]);
+  });
+
+  it('a mutant not covered does not block a blocking step', async () => {
+    const { end, opened } = setup({ runner: brett([uncovered()]), blocking: true });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(verdictsOf(ended), [notCovered]);
+    assert.deepStrictEqual(opened, []);
+  });
+
+  it('a blocking step with a survivor and a mutant not covered is blocked by the survivor only', async () => {
+    const { end } = setup({
+      runner: brett([uncovered(), subtracts]),
+      blocking: true,
+    });
+    const ended = await end();
+    const planted =
+      '- export const add = (a, b) => a + b; / + export const add = (a, b) => a - b;: add subtracts';
+    assert.deepStrictEqual(ended.ending, {
+      kind: 'blocked',
+      blockerKind: 'findings',
+      summary: `the tests let a mutant survive: src/add.mjs:1: ${planted}`,
+      findings: [
+        {
+          file: 'src/add.mjs',
+          line: 1,
+          severity: 'major',
+          why: `the tests let a mutant survive: ${planted}`,
+          introduced: true,
+        },
+      ],
+    });
+    assert.deepStrictEqual(verdictsOf(ended), [notCovered, { kind: 'survived' }]);
+  });
+});
+
+describe('mutated, the files Brett names that no run can use (ADR 0489)', () => {
+  /** The step's summary, as its out doc holds it once the engine has judged the mutants. */
+  const summaryOf = (ended: AttemptEnd): string => {
+    const output = ended.ending.kind === 'succeeded' ? ended.ending.output : undefined;
+    return typeof output === 'object' && output !== null && 'summary' in output
+      ? String(output.summary)
+      : '';
+  };
+
+  /** A clone whose git finds every file it is asked about, whatever its name. */
+  const everything: Git = async (cwd, args, options) => {
+    const read = await git(cwd, args, options);
+    if (read.code === 0 || args.includes('diff')) return read;
+    return ['cat-file', 'ls-tree', 'ls-files'].some((word) => args.includes(word))
+      ? ok('x\n')
+      : read;
+  };
+
+  it('a named file that does not exist, or is outside the test areas, is left out and named in the summary', async () => {
+    const named = mutant(subtracts.original, subtracts.replacement, 1, 'add subtracts', [
+      'test/unit/add.test.ts',
+      'test/unit/missing.test.ts',
+      'src/add.mjs',
+      'docs/readme.md',
+    ]);
+    const { end, calls } = setup({ runner: brett([named]), runs: killing });
+    const ended = await end();
+    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'killed', by: 'adds two numbers' }]);
+    assert.deepStrictEqual(calls.map(filesOf), [
+      ['test/unit/add.test.ts'],
+      ['test/unit/add.test.ts'],
+    ]);
+    const summary = summaryOf(ended);
+    for (const left of ['test/unit/missing.test.ts', 'src/add.mjs', 'docs/readme.md']) {
+      assert.ok(summary.includes(left), `${left} is not named in ${summary}`);
+    }
+  });
+
+  it('a file name a command line cannot carry, or that leaves the repository, never reaches a run', async () => {
+    const hostile = [
+      '../outside.test.ts',
+      '/etc/passwd',
+      'test/unit/a b.test.ts',
+      'test/$(id).test.ts',
+      'test/unit/add.test.ts; rm -rf x',
+      'test\\unit\\add.test.ts',
+      'test/unit/`id`.test.ts',
+      '--require=evil.js',
+    ];
+    const named = mutant(subtracts.original, subtracts.replacement, 1, 'add subtracts', [
+      ...hostile,
+      'test/unit/add.test.ts',
+    ]);
+    const { end, calls } = setup({ runner: brett([named]), runs: killing, clonedGit: everything });
+    const ended = await end();
+    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'killed', by: 'adds two numbers' }]);
+    // The mutant still runs the one name that is fine; none of the others is run.
+    assert.deepStrictEqual(calls.map(filesOf), [
+      ['test/unit/add.test.ts'],
+      ['test/unit/add.test.ts'],
+    ]);
+  });
+
+  it('a mutant that names only names a command line cannot carry is not covered', async () => {
+    const named = mutant(subtracts.original, subtracts.replacement, 1, 'add subtracts', [
+      'test/$(id).test.ts',
+      '../outside.test.ts',
+    ]);
+    const { end, calls } = setup({ runner: brett([named]), runs: killing, clonedGit: everything });
+    assert.deepStrictEqual(verdictsOf(await end()), [{ kind: 'notCovered' }]);
+    assert.deepStrictEqual(calls, []);
+  });
+});
+
+describe('mutated, no baseline run of the whole test check or of its coverage (ADR 0489)', () => {
+  it('no run comes before the mutants: the first run is the unmutated one of their files', async () => {
+    const { end, calls } = setup({ runner: brett([subtracts, boundary]), runs: subtractFails });
+    await end();
+    const [first] = calls;
+    assert.equal(first?.edit, undefined);
+    assert.deepStrictEqual(first === undefined ? undefined : filesOf(first), [
+      'test/unit/add.test.ts',
+    ]);
+    // The only run of the whole check is a survivor's confirming run, with the mutant's edit.
+    const whole = calls.filter((call) => filesOf(call) === undefined);
+    assert.equal(whole.length, 1);
+    assert.ok(whole.every(({ edit }) => edit !== undefined));
+  });
+
+  it('no run asks for coverage, which would set NODE_V8_COVERAGE in its environment', async () => {
+    const { end, scopes } = setup({
+      runner: brett([subtracts, boundary]),
+      runs: subtractFails,
+    });
+    await end();
+    assert.ok(scopes.length >= 3);
+    for (const scope of scopes) {
+      assert.equal(scope !== undefined && 'coverage' in scope, false, JSON.stringify(scope));
+    }
   });
 });
 
@@ -1035,7 +1398,8 @@ describe('mutated, its edges', () => {
     };
     const { start, wrapped } = setup({ runner: brett([boundary]), runs });
     const attempt = start();
-    await running;
+    // An attempt that ends without a run fails the assertions below, rather than waiting for one.
+    await Promise.race([running, attempt.ended]);
     assert.deepStrictEqual(wrapped.progress(ref), { lastProgressAt: t0, turnsWithoutProgress: 0 });
     release();
     await attempt.ended;
@@ -1055,7 +1419,7 @@ describe('mutated, its edges', () => {
     };
     const { start } = setup({ runner: brett([boundary]), runs });
     const attempt = start();
-    await running;
+    await Promise.race([running, attempt.ended]);
     attempt.stop();
     assert.deepStrictEqual((await attempt.ended).ending, { kind: 'cancelled' });
   });
@@ -1164,7 +1528,7 @@ describe('mutated, its edges', () => {
       clock: () => new Date(now),
     });
     const attempt = start();
-    await running;
+    await Promise.race([running, attempt.ended]);
     // Eleven minutes into the baseline's run, past Brett's ten-minute stall.
     now += 11 * 60_000;
     assert.deepStrictEqual(wrapped.progress(ref)?.lastProgressAt, new Date(now));
@@ -1367,6 +1731,10 @@ const laterGit =
     }
     const blob = Object.entries(options.blobs).find(([place]) => args.includes(place));
     if (args.includes('cat-file') && blob !== undefined) return ok(blob[1]);
+    // The repository's test files exist at the attempt's commit, however the engine asks (ADR 0489).
+    const found = knownAt(args, options.to, existing);
+    const asks = ['cat-file', 'ls-tree', 'ls-files'].some((word) => args.includes(word));
+    if (asks && found !== undefined) return ok(`${found}\n`);
     return { code: 128, stdout: '', stderr: `fatal: unexpected git ${args.join(' ')}` };
   };
 
@@ -1587,7 +1955,8 @@ describe('mutated, after a Taster round (ADR 0441)', () => {
         durationMs: 0,
       },
     ]);
-    assert.equal(opened.length, 2);
+    // The unmutated run, the new mutant, and its confirming run.
+    assert.equal(opened.length, 3);
   });
 
   it('does not block a blocking step for a survivor of a line the round changed, when no mutant of the new line is proposed', async () => {
@@ -1714,6 +2083,77 @@ describe('mutated, after a Taster round (ADR 0441)', () => {
       ended.mutants?.some((record) => 'keptFrom' in record),
       false,
     );
-    assert.equal(opened.length, 3);
+    // The unmutated run, the two mutants, and the survivor's confirming run.
+    assert.equal(opened.length, 4);
+  });
+
+  it("the whole batch's test files run with a mutant of a round, not only the round's", async () => {
+    // The batch added a test file before the round; the round changed one line of code only.
+    const rewritten = `${[addLine, hugeClampLine].join('\n')}\n`;
+    const bare = mutant(
+      hugeClampLine,
+      'export const clamp = (n) => (n >= 100 ? 100 : n);',
+      2,
+      'clamp at a hundred',
+      [],
+    );
+    const { end, calls } = setup({
+      attempt: brettAt(2),
+      events: batchAt([{ commit: head, mutants: [killedAdd, survivedClamp] }], head2),
+      runner: brett([bare]),
+      clonedGit: laterGit({
+        from: head,
+        to: head2,
+        round: rewrite('src/add.mjs', 2, clampLine, hugeClampLine),
+        whole: `${newFile('src/add.mjs', [addLine, hugeClampLine])}${newFile('test/add.test.mjs', ["test('adds', () => {});"])}`,
+        blobs: { [`${head}:src/add.mjs`]: code, [`${head2}:src/add.mjs`]: rewritten },
+      }),
+      checkedOut: rewritten,
+      runs: killing,
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(
+      ended.mutants
+        ?.filter((record) => record.keptFrom === undefined)
+        .map(({ verdict }) => verdict),
+      [{ kind: 'killed', by: 'adds two numbers' }],
+    );
+    // The round's change holds no test file: the one the batch added earlier is run, and no other.
+    assert.deepStrictEqual(calls.map(filesOf), [['test/add.test.mjs'], ['test/add.test.mjs']]);
+  });
+
+  it('a mutant of a round that names no test and finds no test file in the batch is not covered', async () => {
+    const rewritten = `${[addLine, hugeClampLine].join('\n')}\n`;
+    const bare = mutant(
+      hugeClampLine,
+      'export const clamp = (n) => (n >= 100 ? 100 : n);',
+      2,
+      'clamp at a hundred',
+      [],
+    );
+    const { end, calls } = setup({
+      attempt: brettAt(2),
+      events: batchAt([{ commit: head, mutants: [killedAdd, survivedClamp] }], head2),
+      runner: brett([bare]),
+      clonedGit: laterGit({
+        from: head,
+        to: head2,
+        round: rewrite('src/add.mjs', 2, clampLine, hugeClampLine),
+        whole: newFile('src/add.mjs', [addLine, hugeClampLine]),
+        blobs: { [`${head}:src/add.mjs`]: code, [`${head2}:src/add.mjs`]: rewritten },
+      }),
+      checkedOut: rewritten,
+      blocking: true,
+    });
+    const ended = await end();
+    assert.equal(ended.ending.kind, 'succeeded');
+    assert.deepStrictEqual(
+      ended.mutants
+        ?.filter((record) => record.keptFrom === undefined)
+        .map(({ verdict }) => verdict),
+      [{ kind: 'notCovered' }],
+    );
+    assert.deepStrictEqual(calls, []);
   });
 });
