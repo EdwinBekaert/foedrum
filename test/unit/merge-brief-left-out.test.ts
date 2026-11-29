@@ -153,6 +153,8 @@ describe('the test files Brett named that no run used, in the merge brief (ADR 0
   it('reads the sentence from the end of a summary, and none from output that has no summary', () => {
     assert.equal(leftOutOf({ summary: `Brett ran. ${left}` }), left);
     assert.equal(leftOutOf({ summary: 'Brett ran.' }), undefined);
+    const engines = 'Test files Brett named that no run used: `test/real.test.ts` (not found).';
+    assert.equal(leftOutOf({ summary: `Brett: ${left} Then: ${engines}` }), engines);
     assert.equal(leftOutOf({ summary: 7 }), undefined);
     assert.equal(leftOutOf({}), undefined);
     assert.equal(leftOutOf('a summary'), undefined);
