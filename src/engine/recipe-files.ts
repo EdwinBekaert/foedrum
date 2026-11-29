@@ -806,7 +806,7 @@ function lineRecipe(
     ...(concurrency === undefined ? {} : { concurrency }),
     // A recipe has at least one step (its schema).
     firstStep: steps[0] === undefined ? '' : named(steps[0]),
-    steps: steps.map(({ id }) => id),
+    steps: line,
     has: (id) => byId.has(id) || groups.has(id),
     children: (id) => children.get(id),
     group: (id) => byId.get(id)?.group,
