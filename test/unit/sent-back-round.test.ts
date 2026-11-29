@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { sentBackByCellarman, sentBackRound } from '../../src/checks/step-commits.ts';
+import { sentBackByCellarman, sentBackRound, stepTests } from '../../src/checks/step-commits.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { attemptStartedAt } from '../helpers/gauge-attempts.ts';
 import { attemptOf, batchOf } from '../helpers/rewind-events.ts';
@@ -94,6 +94,21 @@ describe('sentBackRound (ADR 0474)', () => {
       ...retryStartedAt(3, retryStart),
     ]);
     assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+});
+
+describe('stepTests for a step with no succeeded attempt (ADR 0474)', () => {
+  it('names no tests, whether the step failed or has no attempt', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      ...attemptOf('red', 1, {}, failed),
+    ]);
+    assert.deepEqual(stepTests(batch, 'gauge'), {
+      tests: ['adds two numbers'],
+      regressionTests: [],
+    });
+    assert.equal(stepTests(batch, 'red'), undefined);
+    assert.equal(stepTests(batch, 'implement'), undefined);
   });
 });
 
