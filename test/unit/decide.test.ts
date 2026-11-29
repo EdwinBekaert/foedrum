@@ -1122,6 +1122,64 @@ describe('decide retry and answer: the step a human names, never skipped (ADR 00
     });
   });
 
+  describe("a check step's conflict at its base merge (#1261, ADR 0461)", () => {
+    const tip = 'e'.repeat(40);
+    const summary = 'conflicts with main in src/a.ts, logo.png';
+    const ran: Event[] = [
+      ordered,
+      chosen(),
+      scheduled('plan'),
+      started('plan'),
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 1,
+        outcome: { kind: 'succeeded', output: null },
+      },
+    ];
+    const conflict: Command = {
+      kind: 'finish',
+      batchId: 'b1',
+      stepId: 'green',
+      attempt: 1,
+      ending: { kind: 'blocked', blockerKind: 'divergence', summary, conflict: { tip } },
+    };
+
+    it('is Stuck naming the conflicting files when the step it routes back to was skipped', () => {
+      const skipped: Event = {
+        type: 'step.skipped',
+        batchId: 'b1',
+        stepId: 'implement',
+        when: 'recipe.testFirst',
+      };
+      const decision = decide(
+        fold([...ran, skipped, scheduled('green'), started('green')]),
+        conflict,
+        context,
+      );
+      assert.ok(decision.kind === 'accepted');
+      assert.deepStrictEqual(
+        decision.events.at(-1),
+        stuckOn({ kind: 'blocked', stepId: 'green', blockerKind: 'divergence', summary }),
+      );
+    });
+
+    it('goes back to the step along its onFail route, with the conflict and its tip, when it ran: regression test', () => {
+      const decision = decide(
+        fold([...ran, scheduled('green'), started('green')]),
+        conflict,
+        context,
+      );
+      assert.ok(decision.kind === 'accepted');
+      assert.deepStrictEqual(decision.events.at(-1), {
+        ...next('implement', 1),
+        route: { from: 'green', why: 'failed', cause: { kind: 'conflict', tip } },
+      });
+    });
+  });
+
   it('refuses a rewind to a step the batch skipped: it never ran', () => {
     const skipped: Event[] = [
       ordered,
