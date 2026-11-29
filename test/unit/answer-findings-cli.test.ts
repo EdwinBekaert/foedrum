@@ -90,6 +90,17 @@ describe('foedrum answer: the words for the open findings (ADR 0469)', () => {
     assert.equal(result.exitCode, 0, result.stderr);
   });
 
+  it('refuses numbers without fix or ignore, with the line to type, appending nothing', async () => {
+    const before = store.lastEventId();
+    assert.deepStrictEqual(await run(['answer', '100', '1,3']), {
+      exitCode: 1,
+      stdout: '',
+      stderr:
+        'foedrum answer: answer fix and ignore, each once, with finding numbers separated by commas: foedrum answer 100 fix <numbers> ignore <numbers>\n',
+    });
+    assert.equal(store.lastEventId(), before);
+  });
+
   it('leaves a word that is neither fix nor ignore to the engine, which asks for no answer', async () => {
     const before = store.lastEventId();
     const result = await run(['answer', '100', 'retry']);
