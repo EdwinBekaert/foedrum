@@ -25,7 +25,7 @@ import {
 } from '../schemas/recipe.ts';
 import { RECIPE_CHOICE } from '../schemas/recipe-choice.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
-import { type Attempt, type Batch, onFindings } from './fold.ts';
+import { type Attempt, type Batch, onFindings, roundRouteOf, roundStartOf } from './fold.ts';
 import { MASH_IN } from './recipe-label.ts';
 import type { Recipe, RecipeAction, Recipes, RouteWhy, Stall } from './recipes.ts';
 import { resolveRecipe } from './resolve-recipe.ts';
@@ -713,21 +713,24 @@ function lineRecipe(
   // Where the current pass through step `id` began on the batch's path: at the latest attempt, of
   // `id` or of a step before it, that the route of a later step scheduled and that started, or
   // before the path's start; an attempt that never started, one an earlier Stuck abandoned, is not
-  // on the path and starts no pass (ADR 0461).
+  // on the path and starts no pass (ADR 0461). A person's retry or answer carries the route of the
+  // attempt it stands in for, and its own place on the path (ADR 0480).
   const passStart = (batch: Batch, id: string): number => {
     const { index } = at(id);
     return Math.max(
       -1,
-      ...steps.flatMap((entry, position) =>
-        position > index
+      ...steps.flatMap((entry, position) => {
+        const step = batch.steps.get(entry.id);
+        return position > index || step === undefined
           ? []
-          : attemptsOf(batch, entry.id)
-              .filter(
-                ({ route }) => route !== undefined && (byId.get(route.from)?.index ?? -1) > index,
-              )
-              .map(({ attempt }) => startedAt(batch, entry.id, attempt))
-              .filter(Number.isFinite),
-      ),
+          : [...step.attempts.keys()]
+              .filter((attempt) => {
+                const route = roundRouteOf(step, attempt);
+                return route !== undefined && (byId.get(route.from)?.index ?? -1) > index;
+              })
+              .map((attempt) => startedAt(batch, entry.id, attempt))
+              .filter(Number.isFinite);
+      }),
     );
   };
   // A route counts the attempts of its goto step it scheduled (ADR 0064); a group's children share
@@ -737,30 +740,40 @@ function lineRecipe(
   // counts over the batch's life, since its rounds are the one pull request's (ADR 0369). An onFail
   // or onBlocked route counts only those of its current pass, since a later step's route last
   // brought the batch back through its step, so every pass has its own rounds; an onFindings
-  // route keeps its count per run (ADR 0461).
+  // route keeps its count per run (ADR 0461). A round is its routed attempt and the retries and
+  // answers of it, counted once and placed at the first of them that started (ADR 0480).
   const roundsOf: Recipe['rounds'] = (batch, id, why) => {
     const { route, group } = at(id);
     if (route === undefined || route.why !== why) return undefined;
+    const goto = batch.steps.get(route.goto);
+    if (goto === undefined) return 0;
     const from = why === 'findings' && group !== undefined ? (children.get(group) ?? []) : [id];
     const first = why === 'pull_request' ? 0 : (batch.runStarts?.[route.goto] ?? 0);
     const since = route.perPass ? passStart(batch, id) : -1;
-    return attemptsOf(batch, route.goto).filter(
-      (attempt) =>
-        attempt.route !== undefined &&
-        from.includes(attempt.route.from) &&
-        attempt.route.why === why &&
-        attempt.attempt >= first &&
-        // In a pass, one a Stuck abandoned before it started is no round: it is on no pass
-        // (ADR 0461). A per-run or a life count keeps it, as ADR 0369 counts it. The phase check
-        // only narrows the type: a finished attempt has no `abandoned`.
+    const attempts = attemptsOf(batch, route.goto);
+    return attempts.filter((start) => {
+      if (roundStartOf(goto, start.attempt) !== start.attempt) return false;
+      const round = attempts.filter(({ attempt }) => roundStartOf(goto, attempt) === start.attempt);
+      return (
+        start.route !== undefined &&
+        from.includes(start.route.from) &&
+        start.route.why === why &&
+        start.attempt >= first &&
+        // In a pass, a round a Stuck abandoned before any of it started is no round: it is on no
+        // pass (ADR 0461). A per-run or a life count keeps it, as ADR 0369 counts it. The phase
+        // check only narrows the type: a finished attempt has no `abandoned`.
         !(
           route.perPass &&
-          attempt.phase !== 'finished' &&
-          attempt.abandoned === true &&
-          !onPath(batch, route.goto, attempt.attempt)
+          round.every(
+            (attempt) =>
+              attempt.phase !== 'finished' &&
+              attempt.abandoned === true &&
+              !onPath(batch, route.goto, attempt.attempt),
+          )
         ) &&
-        startedAt(batch, route.goto, attempt.attempt) > since,
-    ).length;
+        Math.min(...round.map(({ attempt }) => startedAt(batch, route.goto, attempt))) > since
+      );
+    }).length;
   };
   return {
     type,
