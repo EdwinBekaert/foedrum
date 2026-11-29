@@ -312,7 +312,6 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
    */
   const sentBackOf = async (
     batch: Batch,
-    recipe: string,
     of: string,
     to: string,
     base: string | undefined,
@@ -321,7 +320,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   ): Promise<Omit<SentBackRound, 'addsTest'> | AttemptEnd | undefined> => {
     const { cellarman } = options;
     if (base === undefined || cellarman === undefined) return undefined;
-    const round = sentBackRound(batch, of, (id) => cellarman(recipe, id));
+    const round = sentBackRound(batch, of, (id, scheduledUnder) => cellarman(scheduledUnder, id));
     if (round === undefined) return undefined;
     const changed = await readDiff(git, clone(repo), { from: round.from, to }, { signal });
     if ('error' in changed) {
@@ -374,7 +373,6 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     }
     const sentBack = await sentBackOf(
       batch,
-      recipe,
       of,
       commits.to,
       maps.base?.commit,

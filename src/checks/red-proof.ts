@@ -301,11 +301,14 @@ function testsInAddedLines(
   );
 }
 
+/** The quotes a test's name is written in where its declaration holds it as a string literal. */
+const QUOTES = ["'", '"', '`'];
+
 /**
  * Whether a Gauger round's `diff`, run as `reports`, added a test (ADR 0474): a test the reports
  * place on no line may be new, and so may one they place in a line the round added, unless a line
- * the round removed from that file holds its name, which makes it an older test whose declaration
- * the round edited.
+ * the round removed from that file holds its name as a string literal, which makes it an older test
+ * whose declaration the round edited. A name no removed line quotes whole counts as new.
  */
 export function roundAddsTest(
   reports: readonly MappedReport[],
@@ -325,7 +328,10 @@ export function roundAddsTest(
     ),
   );
   return testsInAddedLines(reports, addedLinesOf(diff), root, foldCase, realRoot, moduleOf).some(
-    ({ name, path }) => !removedIn.get(path)?.some((line) => line.includes(name)),
+    ({ name, path }) =>
+      !removedIn
+        .get(path)
+        ?.some((line) => QUOTES.some((quote) => line.includes(quote + name + quote))),
   );
 }
 

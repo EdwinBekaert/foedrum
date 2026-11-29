@@ -71,10 +71,10 @@ const moduleMap: MapRead = {
 };
 
 /** A passing run of one test, which a report places at `line` of the older test file. */
-const tapAt = (line: number): string =>
+const tapAt = (line: number, name = 'adds two numbers'): string =>
   [
     'TAP version 13',
-    'ok 1 - adds two numbers',
+    `ok 1 - ${name}`,
     '  ---',
     `  location: 'test/old.test.mjs:${line}:1'`,
     '  ...',
@@ -89,15 +89,17 @@ const placedInRound = tapAt(2);
 const unplaced = 'TAP version 13\nok 1 - adds two numbers\n1..1\n';
 
 /** A round that rewrote the line that declares an older test, whose name it keeps. */
-const declarationDiff = [
-  'diff --git a/test/old.test.mjs b/test/old.test.mjs',
-  '--- a/test/old.test.mjs',
-  '+++ b/test/old.test.mjs',
-  '@@ -2 +2 @@',
-  "-test('adds two numbers', () => assert.equal(add(1, 2), 3));",
-  "+test('adds two numbers', () => assert.equal(add(1, 2), 3, 'adds'));",
-  '',
-].join('\n');
+const declarationDiffIn = (quote: string): string =>
+  [
+    'diff --git a/test/old.test.mjs b/test/old.test.mjs',
+    '--- a/test/old.test.mjs',
+    '+++ b/test/old.test.mjs',
+    '@@ -2 +2 @@',
+    `-test(${quote}adds two numbers${quote}, () => assert.equal(add(1, 2), 3));`,
+    `+test(${quote}adds two numbers${quote}, () => assert.equal(add(1, 2), 3, 'adds'));`,
+    '',
+  ].join('\n');
+const declarationDiff = declarationDiffIn("'");
 
 const answer = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 
@@ -238,6 +240,29 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
       kind: 'succeeded',
       output: { shownBy: ['adds two numbers'] },
     });
+  });
+
+  for (const quote of ['"', '`']) {
+    it(`proves a round that edited an older test's declaration written in ${quote}`, async () => {
+      const end = await setup({
+        tap: placedInRound,
+        roundAnswer: answer(declarationDiffIn(quote)),
+      });
+      assert.deepEqual(end.ending, {
+        kind: 'succeeded',
+        output: { shownBy: ['adds two numbers'] },
+      });
+    });
+  }
+
+  it("refuses a round whose new test's name is only part of a removed line's older test name", async () => {
+    // The new test 'adds' sits in the added line, and the removed line only holds it inside
+    // another name, so the round added a test.
+    const end = await setup({
+      tap: tapAt(2, 'adds'),
+      roundAnswer: answer(declarationDiff),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
   });
 
   it('refuses the same round when the batch has no map at its base', async () => {

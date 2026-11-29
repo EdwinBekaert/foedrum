@@ -49,17 +49,20 @@ export function stepCommits(
 /**
  * Whether attempt `attempt` of step `stepId` is in a round the findings route of a Cellarman sent
  * back (ADR 0474): its own route, or for a retry or an answer that of the attempt it follows, comes
- * from a step `byCellarman` says is the Cellarman's, on findings.
+ * from a step `byCellarman` says is the Cellarman's, on findings; it is asked with the recipe that
+ * round was scheduled under, which the batch may have left since (`attemptRecipeOf`).
  */
 export function sentBackByCellarman(
   batch: Batch,
   stepId: string,
   attempt: number,
-  byCellarman: (stepId: string) => boolean,
+  byCellarman: (stepId: string, recipe: string) => boolean,
 ): boolean {
   const step = batch.steps.get(stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, attempt);
-  return route?.why === 'findings' && byCellarman(route.from);
+  if (step === undefined || route?.why !== 'findings') return false;
+  const recipe = step.attempts.get(roundStartOf(step, attempt))?.recipe ?? batch.recipe?.name ?? '';
+  return byCellarman(route.from, recipe);
 }
 
 /**
@@ -70,7 +73,7 @@ export function sentBackByCellarman(
 export function sentBackRound(
   batch: Batch,
   stepId: string,
-  byCellarman: (stepId: string) => boolean,
+  byCellarman: (stepId: string, recipe: string) => boolean,
 ): { from: string; redTests: readonly string[] } | undefined {
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
