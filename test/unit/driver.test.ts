@@ -977,7 +977,10 @@ describe('openDriver', () => {
     it('records the tip of the branch of each attempt that succeeded when it finishes, which the cleanup then removes (ADR 0478)', async () => {
       const { runner, end } = handRunner();
       const planTip = 'e'.repeat(40);
-      const manager = fakeWorktrees({ tips: { 'foedrum/b1/plan/1': planTip } });
+      const implementTip = 'f'.repeat(40);
+      const manager = fakeWorktrees({
+        tips: { 'foedrum/b1/plan/1': planTip, 'foedrum/b1/implement/1': implementTip },
+      });
       order('b1');
       const driver = await open({ runner, ...worktreesOf(manager) });
       await driver.drive();
@@ -987,7 +990,7 @@ describe('openDriver', () => {
       await driver.drive();
       assert.deepStrictEqual(finishedTips('b1'), [
         ['plan#1', planTip],
-        ['implement#1', FAKE_COMMIT],
+        ['implement#1', implementTip],
       ]);
     });
 

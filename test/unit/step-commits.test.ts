@@ -105,6 +105,23 @@ describe('stepCommits (ADR 0478)', () => {
     assert.deepEqual(commits, { from: START, to: SECOND_TIP });
   });
 
+  it('ends at the tip of the latest attempt that succeeded, not of a later one that failed', () => {
+    const commits = commitsOf([
+      scheduled(1),
+      started(1, START),
+      succeeded(1, FIRST_TIP),
+      scheduled(2),
+      started(2, FIRST_TIP),
+      {
+        type: 'step.finished',
+        at,
+        ...ids(2),
+        outcome: { kind: 'failed', retryable: false, reason: 'tests fail' },
+      },
+    ]);
+    assert.deepEqual(commits, { from: START, to: FIRST_TIP });
+  });
+
   it('ends at the tip the resuming attempt recorded when it finished the session of a crashed one', () => {
     const commits = commitsOf([
       scheduled(1),
