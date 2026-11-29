@@ -203,22 +203,21 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     if (start === undefined) return { why: `the batch has no start in ${repo}` };
     const base = since ?? start;
     const cwd = clone(repo);
-    // The round's change first, then the batch's; a batch without a round has the one.
-    const reads =
-      since === undefined
-        ? [{ from: start, of: 'the batch' }]
-        : [
-            { from: since, of: 'the round' },
-            { from: start, of: 'the batch' },
-          ];
-    let files: readonly DiffFile[] = [];
-    let batchFiles: readonly DiffFile[] = [];
-    for (const [index, { from, of }] of reads.entries()) {
+    const filesOf = async (
+      from: string,
+      of: string,
+    ): Promise<readonly DiffFile[] | { why: string }> => {
       const diff = await readDiff(git, cwd, { from, to: commit }, { signal });
-      if ('error' in diff) return { why: `the change of ${of} cannot be read: ${diff.error}` };
-      if (index === 0) files = diff.files;
-      batchFiles = diff.files;
-    }
+      return 'error' in diff
+        ? { why: `the change of ${of} cannot be read: ${diff.error}` }
+        : diff.files;
+    };
+    // The round's change first, then the batch's; a batch without a round has the one.
+    const roundFiles = since === undefined ? undefined : await filesOf(since, 'the round');
+    if (roundFiles !== undefined && 'why' in roundFiles) return roundFiles;
+    const batchFiles = await filesOf(start, 'the batch');
+    if ('why' in batchFiles) return batchFiles;
+    const files = roundFiles ?? batchFiles;
     const [before, after] = [
       await testMap(repo, base, signal),
       await testMap(repo, commit, signal),
