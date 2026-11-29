@@ -484,18 +484,31 @@ export const stepReports = (batch: Batch): StepReport[] => {
     ];
   });
   const never = [...skipped.values()].filter(({ stepId }) => !batch.steps.has(stepId));
-  // A step whose findings a person ignored passed no attempt: its report is the blocked one's.
+  // What a person ignored of a step's findings goes in the step's own report when it has one, as a
+  // fix round that then passed leaves; a step that passed no attempt gets the blocked one's.
   const answered = batch.ignored ?? [];
-  const ignoring = [...new Set(answered.map(({ stepId }) => stepId))].map((stepId): StepReport => {
-    const step = batch.steps.get(stepId);
-    return {
-      stepId,
-      summary: notPassed(step && latestAttempt(step)),
-      assumptions: [],
-      ignored: answered.filter((each) => each.stepId === stepId),
-    };
-  });
-  return [...reports, ...never.map(instead), ...ignoring];
+  const ignoredAt = (stepId: string) => answered.filter((each) => each.stepId === stepId);
+  const reported = new Set(reports.map(({ stepId }) => stepId));
+  const ignoring = [...new Set(answered.map(({ stepId }) => stepId))]
+    .filter((stepId) => !reported.has(stepId))
+    .map((stepId): StepReport => {
+      const step = batch.steps.get(stepId);
+      return {
+        stepId,
+        summary: notPassed(step && latestAttempt(step)),
+        assumptions: [],
+        ignored: ignoredAt(stepId),
+      };
+    });
+  return [
+    ...reports.map((report) =>
+      ignoredAt(report.stepId).length === 0
+        ? report
+        : { ...report, ignored: ignoredAt(report.stepId) },
+    ),
+    ...never.map(instead),
+    ...ignoring,
+  ];
 };
 
 /** Why a sub-order's batch brewed without its recipe's test-first steps, as the merge brief says it (ADR 0371). */

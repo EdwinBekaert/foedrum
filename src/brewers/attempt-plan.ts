@@ -769,10 +769,12 @@ function laterRoundText(round: LaterRound): string {
  * event did not record (ADR 0423), or why they could not be read, and the dispositions the brewer
  * its findings route brought back wrote.
  */
-export type EarlierRound = { step: string; dispositions: readonly Disposition[] } & (
-  | { findings: readonly TastingFinding[]; more?: number }
-  | { unread: string }
-);
+export type EarlierRound = {
+  step: string;
+  dispositions: readonly Disposition[];
+  /** The places of the round's findings a person ignored in their answer to its stop, and who (ADR 0469). */
+  ignored?: readonly { by: string; file?: string | undefined; line?: number | undefined }[];
+} & ({ findings: readonly TastingFinding[]; more?: number } | { unread: string });
 
 /**
  * The earlier rounds of the lens step of attempt `ref` (ADR 0191), in the order they started: each
@@ -782,15 +784,19 @@ export type EarlierRound = { step: string; dispositions: readonly Disposition[] 
  * retry or an answered attempt that continued that one; a route of another step is never its own.
  */
 export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
+  // What a person ignored at this step's findings stop is settled for the rounds after it (ADR 0469).
+  const ignored = (batch.ignored ?? [])
+    .filter((each) => each.stepId === ref.stepId)
+    .map(({ by, finding: { file, line } }) => ({ by, file, line }));
   return lensRounds(batch, ref.stepId, ref.attempt).map(({ attempt, ran, dispositions }) => {
     const step = `${ref.stepId}#${attempt}`;
     if (ran.outcome.kind === 'succeeded') {
-      return { step, dispositions, findings: roundFindings(ran) };
+      return { step, dispositions, ignored, findings: roundFindings(ran) };
     }
     // A blocked round's findings as its event records them, with the engine's marks (ADR 0423).
     return ran.findings === undefined
-      ? { step, dispositions, unread: 'no findings of it are recorded' }
-      : { step, dispositions, findings: ran.findings.kept, more: ran.findings.more };
+      ? { step, dispositions, ignored, unread: 'no findings of it are recorded' }
+      : { step, dispositions, ignored, findings: ran.findings.kept, more: ran.findings.more };
   });
 }
 
@@ -827,14 +833,20 @@ function roundLines(
   more: number,
   dispositions: readonly Disposition[],
   of: Reviewed,
+  ignored: NonNullable<EarlierRound['ignored']>,
 ) {
   if (findings.length === 0) return ['No findings.'];
   const lines = withDispositions(findings, dispositions).flatMap(
     ({ finding, disposition: disposed }) => {
+      const by = ignored.find(
+        ({ file, line }) => file === finding.file && line === finding.line,
+      )?.by;
       const said =
-        disposed === undefined
-          ? 'open'
-          : `${disposed.disposition}${disposed.why === undefined ? '' : `: ${flatLine(disposed.why)}`}`;
+        disposed !== undefined
+          ? `${disposed.disposition}${disposed.why === undefined ? '' : `: ${flatLine(disposed.why)}`}`
+          : by === undefined
+            ? 'open'
+            : `ignored by ${flatLine(by)}`;
       return [findingLine(finding, of), `  ${said}`];
     },
   );
@@ -858,7 +870,13 @@ export function earlierFindingsInput(
         `Round ${round.step}:`,
         ...('unread' in round
           ? [`Its findings could not be read: ${flatLine(round.unread)}.`]
-          : roundLines(round.findings, round.more ?? 0, round.dispositions, of)),
+          : roundLines(
+              round.findings,
+              round.more ?? 0,
+              round.dispositions,
+              of,
+              round.ignored ?? [],
+            )),
       ].join('\n'),
     )
     .join('\n\n');
@@ -893,9 +911,9 @@ function togetherText(lenses: readonly string[]): string {
 const EARLIER_CHANGE_FINDINGS_TEXT = [
   "## The earlier rounds' findings",
   '',
-  '{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open.',
+  '{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open; a finding a person ignored says so.',
   '',
-  '- Never raise a fixed, dismissed or pre-existing finding again as it was.',
+  '- Never raise a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored (ADR 0469).',
   '- When a fix did not fix a finding, or you hold a dismissal wrong, raise it once as a new finding that names the old one and says why.',
   "- Check the evidence a dismissed or pre-existing finding's why names: a file and line, a test, or a sentence of the order or of a decision record. Treat a dismissed or pre-existing finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and raise it once the same way.",
   '- Judge an open finding again, as you judge the rest of the change.',

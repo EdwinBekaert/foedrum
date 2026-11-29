@@ -3,9 +3,12 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { earlierFindingsInput, earlierRoundsOf } from '../../src/brewers/attempt-plan.ts';
 import { type Command, type Context, decide, stuckOptions } from '../../src/engine/decide.ts';
-import { fold } from '../../src/engine/fold.ts';
+import { type Batch, fold } from '../../src/engine/fold.ts';
+import { stepReports } from '../../src/engine/pull-request.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
+import { answerFindings } from '../helpers/answer-findings.ts';
 import { type FakeRecipe, fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import {
   findingsStopEvents,
@@ -25,19 +28,6 @@ const withRoute: Context = {
   recipes: fakeRecipes({ stout: recipe({ taste: { findings: 'implement' } }) }),
 };
 const withoutRoute: Context = { ...withRoute, recipes: fakeRecipes({ stout: recipe() }) };
-const answerFindings = (
-  fix: number[],
-  ignore: number[],
-  more: { note?: string } = {},
-): Command => ({
-  kind: 'answer',
-  batchId: 'b1',
-  answers: [],
-  findings: { fix, ignore },
-  ...more,
-  by: 'octocat',
-  via: 'comment',
-});
 const refusedWith = (
   events: readonly Event[],
   command: Command,
@@ -154,5 +144,139 @@ describe('the answer to the open findings of a findings stop, beyond its numbers
       { stepId: 'taste', by: 'ann', finding: longName },
       { stepId: 'taste', by: 'bob', finding: noDeadline },
     ]);
+  });
+});
+
+describe('what a mixed answer leaves for the rounds after it (ADR 0469)', () => {
+  /** The batch after `fix 1 ignore 2` and the events a later round adds. */
+  const afterMixed = (...later: Event[]): Batch => {
+    const stopped = findingsStopEvents({ at });
+    const decision = decide(fold(stopped), answerFindings([1], [2]), withRoute);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    const events = decision.kind === 'accepted' ? decision.events : [];
+    const batch = fold([...stopped, ...events, ...later]).batches.get('b1');
+    assert.ok(batch !== undefined);
+    return batch;
+  };
+  const scheduled = (
+    stepId: string,
+    attempt: number,
+    route?: { from: string; why: 'findings' },
+  ): Event => ({
+    type: 'step.scheduled',
+    batchId: 'b1',
+    stepId,
+    attempt,
+    deadlineAt: at,
+    ...(route === undefined ? {} : { route }),
+  });
+  /** Attempt `attempt` of `stepId` started and succeeded with a plain out doc. */
+  const passed = (stepId: string, attempt: number): Event[] => [
+    { type: 'step.started', at, batchId: 'b1', stepId, attempt },
+    {
+      type: 'step.finished',
+      at,
+      batchId: 'b1',
+      stepId,
+      attempt,
+      outcome: {
+        kind: 'succeeded',
+        output: { status: 'done', summary: `${stepId} passed`, assumptions: [] },
+      },
+    },
+  ];
+
+  it('shows the Taster the ignored finding as ignored by who ignored it, and the other as open', () => {
+    const { text } = earlierFindingsInput(
+      'taste',
+      earlierRoundsOf(afterMixed(), { batchId: 'b1', stepId: 'taste', attempt: 3 }),
+    );
+    // Both rounds of the stop held both findings.
+    const ignored = text.match(/the helper has a long name\n {2}ignored by octocat/g);
+    assert.equal(ignored?.length, 2, text);
+    assert.equal(text.match(/the poll has no deadline\n {2}open/g)?.length, 2, text);
+  });
+
+  it('reports a step whose fix round passed once, with the ignored finding in its report', () => {
+    const batch = afterMixed(
+      ...passed('implement', 3),
+      scheduled('taste', 3),
+      ...passed('taste', 3),
+    );
+    const reports = stepReports(batch).filter(({ stepId }) => stepId === 'taste');
+    assert.deepStrictEqual(reports, [
+      {
+        stepId: 'taste',
+        summary: 'taste passed',
+        assumptions: [],
+        ignored: [{ stepId: 'taste', by: 'octocat', finding: longName }],
+      },
+    ]);
+  });
+
+  it('reports a step the answer left unfinished once, as the blocked one', () => {
+    const reports = stepReports(afterMixed()).filter(({ stepId }) => stepId === 'taste');
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0]?.ignored?.length, 1);
+  });
+
+  it('leaves the ignored findings behind a recipe choice, as the skips of the run before', () => {
+    const batch = afterMixed({
+      type: 'batch.recipe_chosen',
+      batchId: 'b1',
+      recipe: 'stout',
+      reason: 'a person chose',
+      source: 'label',
+    });
+    assert.equal(batch.ignored, undefined);
+    assert.equal(batch.fixing, undefined);
+    assert.equal(stepReports(batch).filter(({ ignored }) => ignored !== undefined).length, 0);
+  });
+
+  describe('ties the fix answer to the round it schedules', () => {
+    const fixing = (...later: Event[]) => afterMixed(...later).fixing;
+
+    it('to the findings round of the step that stopped', () => {
+      assert.deepStrictEqual(fixing()?.scheduled, { stepId: 'implement', attempt: 3 });
+    });
+
+    it('not to a round that has no route', () => {
+      const batch = fold([
+        ...findingsStopEvents({ at }),
+        {
+          type: 'batch.resumed',
+          batchId: 'b1',
+          by: 'octocat',
+          via: 'comment',
+          action: 'answer',
+          findings: { fix: [1], ignore: [2] },
+        },
+        scheduled('implement', 3),
+      ]).batches.get('b1');
+      assert.equal(batch?.fixing?.scheduled, undefined);
+    });
+
+    it('not to a findings round of another step', () => {
+      const batch = fold([
+        ...findingsStopEvents({ at }),
+        {
+          type: 'batch.resumed',
+          batchId: 'b1',
+          by: 'octocat',
+          via: 'comment',
+          action: 'answer',
+          findings: { fix: [1], ignore: [2] },
+        },
+        scheduled('implement', 3, { from: 'tidy', why: 'findings' }),
+      ]).batches.get('b1');
+      assert.equal(batch?.fixing?.scheduled, undefined);
+    });
+
+    it('only to the first round, not to one that follows it', () => {
+      assert.deepStrictEqual(
+        fixing(scheduled('implement', 4, { from: 'taste', why: 'findings' }))?.scheduled,
+        { stepId: 'implement', attempt: 3 },
+      );
+    });
   });
 });

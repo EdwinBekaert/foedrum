@@ -985,6 +985,12 @@ export const commands: readonly RegisteredCommand[] = [
               ...(note === undefined ? {} : { note }),
             };
           }
+          // No other answer reads a note, so it is refused rather than lost (ADR 0469).
+          if (note !== undefined) {
+            return {
+              refused: 'answer --note is for the fix round of a findings answer (ADR 0469)',
+            };
+          }
           if (asked[0] === PUSH_REFUSED_QUESTION && first === 'allow') {
             return {
               kind: 'answer',

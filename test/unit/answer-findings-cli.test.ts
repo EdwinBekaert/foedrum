@@ -74,6 +74,22 @@ describe('foedrum answer: the words for the open findings (ADR 0469)', () => {
     assert.equal(store.lastEventId(), before);
   });
 
+  it('refuses a --note on an answer that is not for the open findings, appending nothing', async () => {
+    const before = store.lastEventId();
+    assert.deepStrictEqual(await run(['answer', '100', 'retry', '--note', 'keep the old API']), {
+      exitCode: 1,
+      stdout: '',
+      stderr:
+        'foedrum answer: answer --note is for the fix round of a findings answer (ADR 0469)\n',
+    });
+    assert.equal(store.lastEventId(), before);
+  });
+
+  it('takes a --note with the open findings answered', async () => {
+    const result = await run(['answer', '100', 'fix', '1', 'ignore', '2', '--note', 'poll first']);
+    assert.equal(result.exitCode, 0, result.stderr);
+  });
+
   it('leaves a word that is neither fix nor ignore to the engine, which asks for no answer', async () => {
     const before = store.lastEventId();
     const result = await run(['answer', '100', 'retry']);

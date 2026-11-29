@@ -793,31 +793,36 @@ function apply(state: State, event: Event): State {
       const { recipe: name, recipeType: type } = event;
       // Its type, when the choice recorded one (ADR 0365).
       const chose = { name, reason: event.reason, ...(type === undefined ? {} : { type }) };
-      // The skips belonged to the run of the recipe before (ADR 0064).
-      return updateBatch(state, event.batchId, ({ skipped: _, skips: _past, ...batch }) => ({
-        ...batch,
-        ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
-        runStarts: runStartsOf(batch),
-        ...(event.source === 'human'
-          ? {
-              humanChoices: put(
-                batch.humanChoices ?? new Map(),
-                name,
-                (batch.humanChoices?.get(name) ?? 0) + 1,
-              ),
-            }
-          : {}),
-        recipe:
-          event.source === 'human'
+      // The skips belonged to the run of the recipe before (ADR 0064), and so did the answers to
+      // its findings stops (ADR 0469).
+      return updateBatch(
+        state,
+        event.batchId,
+        ({ skipped: _, skips: _past, ignored: _ignored, fixing: _fixing, ...batch }) => ({
+          ...batch,
+          ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
+          runStarts: runStartsOf(batch),
+          ...(event.source === 'human'
             ? {
-                ...chose,
-                source: event.source,
-                by: event.by,
-                via: event.via,
-                ...(event.askedBy === undefined ? {} : { askedBy: event.askedBy }),
+                humanChoices: put(
+                  batch.humanChoices ?? new Map(),
+                  name,
+                  (batch.humanChoices?.get(name) ?? 0) + 1,
+                ),
               }
-            : { ...chose, source: event.source },
-      }));
+            : {}),
+          recipe:
+            event.source === 'human'
+              ? {
+                  ...chose,
+                  source: event.source,
+                  by: event.by,
+                  via: event.via,
+                  ...(event.askedBy === undefined ? {} : { askedBy: event.askedBy }),
+                }
+              : { ...chose, source: event.source },
+        }),
+      );
     }
     case 'step.scheduled': {
       const { batchId, stepId, attempt, deadlineAt, route, retry, answered } = event;
