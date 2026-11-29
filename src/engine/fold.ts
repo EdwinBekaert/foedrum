@@ -407,6 +407,11 @@ export interface Batch {
   fixing?: Fixing;
   /** Every finding a person ignored in an answer to a findings stop (ADR 0469); absent while none was. */
   ignored?: readonly Ignored[];
+  /**
+   * The latest attempt of each step blocked by its findings when a person answered a findings stop
+   * (ADR 0469), which a later skip does not go past: its findings were answered. Absent before one.
+   */
+  answered?: ReadonlyMap<string, number>;
   /** Its latest handover from one driver to another (ADR 0124); absent while it had none. */
   takeover?: Takeover;
   /** A driver's passes failed on it for an hour and have not since gone clean (ADR 0335). */
@@ -798,7 +803,14 @@ function apply(state: State, event: Event): State {
       return updateBatch(
         state,
         event.batchId,
-        ({ skipped: _, skips: _past, ignored: _ignored, fixing: _fixing, ...batch }) => ({
+        ({
+          skipped: _,
+          skips: _past,
+          ignored: _ignored,
+          fixing: _fixing,
+          answered: _answered,
+          ...batch
+        }) => ({
           ...batch,
           ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
           runStarts: runStartsOf(batch),
@@ -1394,7 +1406,9 @@ const withSkipsPast = (batch: Batch, reason: StuckReason): Batch => {
     const latest = latestAttempt(step);
     const passed = latest?.phase === 'finished' && latest.outcome.kind === 'succeeded';
     const left = latest?.recipe !== undefined && latest.recipe !== batch.recipe?.name;
-    if (latest !== undefined && !passed && !left) skips.set(step.id, latest.attempt);
+    // A findings stop a person answered went on by the answer, not by this skip (ADR 0469).
+    const answered = batch.answered?.get(step.id) === latest?.attempt;
+    if (latest !== undefined && !passed && !left && !answered) skips.set(step.id, latest.attempt);
   }
   if ('stepId' in reason && !batch.steps.has(reason.stepId)) skips.set(reason.stepId, undefined);
   return skips.size === 0 ? batch : { ...batch, skips };
@@ -1431,8 +1445,17 @@ const withFindingsAnswer = (
   const marked = (numbers: readonly number[]) => open.filter((_, at) => numbers.includes(at + 1));
   const fixed = marked(fix);
   const ignored = marked(ignore).map((finding) => ({ stepId, by, finding }));
+  // Every step blocked by its findings now, a group's other children too, whose stop this answers.
+  const answered = new Map(batch.answered);
+  for (const step of batch.steps.values()) {
+    const latest = latestAttempt(step);
+    if (latest?.phase === 'finished' && onFindings(latest.outcome)) {
+      answered.set(step.id, latest.attempt);
+    }
+  }
   return {
     ...batch,
+    ...(answered.size === 0 ? {} : { answered }),
     ...(fixed.length === 0
       ? {}
       : {
