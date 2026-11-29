@@ -1362,6 +1362,7 @@ function answerFindings(
     throw new Refusal(`batch ${batchId} has no open findings to answer`);
   }
   const { stepId, roundsOut } = reason;
+  const batch = draft.batch(batchId);
   const given = [...fix, ...ignore];
   const problems: string[] = [];
   const numbers = new Set([...given, ...roundsOut.open.map((_, at) => at + 1)]);
@@ -1373,9 +1374,8 @@ function answerFindings(
     else if (times > 1) problems.push(`finding ${number} is given more than once`);
   }
   if (problems.length > 0) {
-    const called = calledAs(draft.state, draft.batch(batchId));
     throw new Refusal(
-      `${problems.join('; ')}: every open finding goes in exactly one list, foedrum answer ${called} ${FINDINGS_ANSWER}`,
+      `${problems.join('; ')}: every open finding goes in exactly one list, foedrum answer ${calledAs(draft.state, batch)} ${FINDINGS_ANSWER}`,
     );
   }
   if (note !== undefined && !/\S/.test(note)) {
@@ -1386,7 +1386,6 @@ function answerFindings(
       'answer --note is for the fix round: mark a finding fix, or leave the note out',
     );
   }
-  const batch = draft.batch(batchId);
   requireStep(draft, batch, stepId);
   const recipe = recipeOf(draft, batch);
   const back = fix.length === 0 ? undefined : recipe.routesTo(stepId, 'findings');
