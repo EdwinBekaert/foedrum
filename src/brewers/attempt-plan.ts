@@ -235,13 +235,21 @@ export function familyOfBrewer(
 
 /**
  * The git rules `git.commit: true` grants (ADR 0074): fixed subcommands that never push (ADR 0062),
- * in Bash, `git rm` among them since a brewer has no tool that deletes a file (ADR 0435); none for
- * any other brewer.
+ * in Bash, `git rm` among them since a brewer has no tool that deletes a file (ADR 0435), and `git
+ * restore` since it has none that undoes a change (ADR 0487); none for any other brewer.
  */
 export function gitRulesOf(brewer: BrewerFrontmatter): string[] {
-  // `git diff --no-index` and `git log --output` reach any file: a brewer names them itself.
+  // `git diff --no-index` and `git log --output` reach any file: a brewer names them itself. So
+  // does `--pathspec-from-file` of `git add`, `rm`, `commit` and `restore`, which every attempt
+  // denies (ADR 0487).
   return commits(brewer)
-    ? ['Bash(git status *)', 'Bash(git add *)', 'Bash(git rm *)', 'Bash(git commit *)']
+    ? [
+        'Bash(git status *)',
+        'Bash(git add *)',
+        'Bash(git rm *)',
+        'Bash(git commit *)',
+        'Bash(git restore *)',
+      ]
     : [];
 }
 
