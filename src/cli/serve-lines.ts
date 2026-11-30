@@ -5,11 +5,13 @@ import { calledAs, orderName } from '../engine/claim-orders.ts';
 import type { DriverNotice } from '../engine/driver.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
+import { FINDINGS_ANSWER } from '../engine/status-comment.ts';
 import { messageOf } from '../platform/errors.ts';
-import { pullRequestOf } from '../schemas/events.ts';
+import { pullRequestOf, type StuckReason } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { openTaskTreeReason } from '../workspace/attempt-worktrees.ts';
 import { number } from './brewer-report.ts';
+import { numberedFindings } from './finding-lines.ts';
 import { elapsed } from './live-line.ts';
 import { stuckOn } from './status.ts';
 
@@ -61,9 +63,13 @@ const OPTION_ARGUMENTS: Readonly<Record<string, string>> = {
   answer: '<answers>...',
 };
 
-/** The command a person types for `option` of the batch called `called`, with what it needs. */
-export const typedOption = (option: string, called: string): string => {
-  const more = OPTION_ARGUMENTS[option];
+/**
+ * The command a person types for `option` of the batch called `called` that is Stuck for `reason`,
+ * with what it needs: the answer to a findings stop takes its findings by number (ADR 0469).
+ */
+export const typedOption = (option: string, called: string, reason: StuckReason): string => {
+  const more =
+    option === 'answer' && reason.kind === 'blocked' ? FINDINGS_ANSWER : OPTION_ARGUMENTS[option];
   return `foedrum ${option} ${called}${more === undefined ? '' : ` ${more}`}`;
 };
 
@@ -91,7 +97,7 @@ export const lastingLines = (
       lane.kind !== 'stuck' || (earlier?.lane.kind === 'stuck' && !movedOn)
         ? []
         : [
-            `${name} is stuck: ${oneLine(stuckOn(lane.reason, called, batch))}; to move it on: ${lane.options.map((option) => typedOption(option, called)).join(', ')}`,
+            `${name} is stuck: ${[oneLine(stuckOn(lane.reason, called, batch)), ...numberedFindings(after, batch)].join('; ')}; to move it on: ${lane.options.map((option) => typedOption(option, called, lane.reason)).join(', ')}`,
           ];
     // A batch sent back to brew a fix, or skipped back from Stuck, goes on tap again with the pull
     // request it had: `announced` holds each one a tick has shown on tap, so it opens once.

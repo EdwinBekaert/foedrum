@@ -58,7 +58,7 @@ The step takes the group's `onFindings` route, and the next `foedrum doctor` no 
 
 ## How its findings go back
 
-Every finding of a Taster's step goes back along one `onFindings` route, the group's or the step's own, to the brewer that route names; that brewer fixes or dismisses each finding, and after the route's rounds the batch is Stuck with the findings still open ([ADR 0354](../../adr/0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md)).
+Every finding of a Taster's step goes back along one `onFindings` route, the group's or the step's own, to the brewer that route names; that brewer fixes or dismisses each finding, and after the route's rounds the batch is Stuck with the findings still open ([ADR 0354](../../adr/0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md)), numbered, for a person to answer each with `fix` or `ignore` ([ADR 0469](../../adr/0469-a-person-answers-the-open-findings-of-a-findings-stop-with-fix-and-ignore-by-their-numbers.md)).
 This replaced the rule of [ADR 0161](../../adr/0161-lens-steps-run-a-taster-whose-findings-are-advisory-unless-the-step-blocks.md) that a lens step's findings only advise unless the step blocks: a Taster's step with `blocking` fails the load.
 A lens that finds little costs its tokens and sends nothing back; a lens that finds a lot sends the batch back often, so write "Look for" as narrowly as the defect you mean.
 

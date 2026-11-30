@@ -850,3 +850,59 @@ describe('what a skip records in the fold', () => {
     assert.deepEqual(pastIn(chosen('a'), scheduled, started, finished, stuck, skip), []);
   });
 });
+
+// A person's answer to the open findings of the stop a findings route that ran out of rounds makes
+// (ADR 0469), through the real driver and the default nip, whose Tasters sit in a parallel group.
+describe('a person answers the open findings of a nip batch that ran out of rounds (ADR 0469)', () => {
+  const last = 'Round three: an Ordered sub-order holds nothing';
+  /** A batch whose correctness asked for changes in all three rounds: one finding open. */
+  const stopped = async (...fourth: Behaviour[]) => {
+    const batch = await brewed({
+      implement: [cellar, cellar, cellar, cellar],
+      correctness: [
+        changes('Round one: an Ordered sub-order holds nothing'),
+        changes('Round two: an Ordered sub-order holds nothing'),
+        changes(last),
+        ...fourth,
+      ],
+      ...others(4),
+    });
+    assert.equal(batch.lane()?.kind, 'stuck');
+    return batch;
+  };
+  const answer = async (
+    batch: Awaited<ReturnType<typeof stopped>>,
+    findings: { fix: number[]; ignore: number[] },
+  ) => {
+    const decision = batch.log.issue(
+      { kind: 'answer', batchId: 'b1', answers: [], findings, by: 'ada', via: 'terminal' },
+      clock(),
+    );
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    await batch.settle();
+  };
+
+  it('sends the batch back to implement for a finding marked fix, though its route used its rounds', async () => {
+    const batch = await stopped(approve);
+    await answer(batch, { fix: [1], ignore: [] });
+    // The Cellarman ran a fourth time, and the Tasters approved the fix.
+    assert.equal(batch.state().steps.get('implement')?.attempts.size, 4);
+    assert.equal(batch.lane()?.kind, 'on_tap');
+  });
+
+  it('opens the pull request past a finding marked ignore, naming the finding, its place and who ignored it', async () => {
+    const batch = await stopped();
+    await answer(batch, { fix: [], ignore: [1] });
+    assert.equal(batch.lane()?.kind, 'on_tap');
+    assert.equal(batch.opened.length, 1);
+    const [first] = batch.opened;
+    assert.ok(first !== undefined);
+    const { body } = first;
+    const line = body.split('\n').find((each) => /ignored by ada/.test(each));
+    assert.ok(line !== undefined, body);
+    assert.match(line, /src\/a\.ts/);
+    assert.match(line, new RegExp(last));
+    // A person's answer is not a skip, and the pull request does not say it is.
+    assert.doesNotMatch(body, /left open by a skip/);
+  });
+});

@@ -6,13 +6,7 @@
 
 import type { IsCommit } from '../formats/secrets.ts';
 import { type MutantRecord, pullRequestOf } from '../schemas/events.ts';
-import {
-  lensFirst,
-  placeOf,
-  surveyOf,
-  type TastingFinding,
-  tastingOf,
-} from '../schemas/out-doc.ts';
+import { lensFirst, placeOf, surveyOf, tastingOf } from '../schemas/out-doc.ts';
 import { MergeBrief, type MergeBriefHidden } from '../schemas/status-comment.ts';
 import { PushResult } from '../schemas/store.ts';
 import { checkReadings } from './check-readings.ts';
@@ -56,7 +50,7 @@ import {
 import { pairsOf } from './pull-request-pairs.ts';
 import { readFirstLine } from './read-first.ts';
 import type { Recipe, Recipes } from './recipes.ts';
-import { endedText } from './skip-past.ts';
+import { endedText, pastBySkip } from './skip-past.ts';
 import { capped, checkOf, code, link, plain, readingText, shortSha } from './status-comment.ts';
 import { survivorsOf, survivorText } from './survivors.ts';
 
@@ -409,16 +403,28 @@ const openLines = (steps: Steps, told: Told): string[] =>
  * Each blocking step, a Taster's or Brett's, blocked by its findings that a person's skip went past, and each
  * finding its round recorded (ADR 0221), which the skip accepted.
  */
-const skippedOpenLines = (steps: Steps, told: Told): string[] =>
-  steps.ids.flatMap((stepId) => {
+const skippedOpenLines = (steps: Steps, told: Told): string[] => {
+  // A step blocked by its findings that a person answered with ignore was not skipped (ADR 0469).
+  const skipped = new Set(pastBySkip(steps.batch).map(({ stepId }) => stepId));
+  return steps.ids.flatMap((stepId) => {
     const step = steps.batch.steps.get(stepId);
     const latest = step && latestAttempt(step);
-    if (latest?.phase !== 'finished' || !onFindings(latest.outcome)) return [];
+    if (!skipped.has(stepId) || latest?.phase !== 'finished' || !onFindings(latest.outcome)) {
+      return [];
+    }
     return [
       `- ${code(stepId)}: left open by a skip: its attempt ${latest.attempt} was blocked by its findings`,
       ...leftOpenLines(stepId, latest, told, mostFindings),
     ];
   });
+};
+
+/** Each finding a person ignored in their answer to a findings stop, with who ignored it (ADR 0469). */
+const ignoredLines = ({ batch }: Steps, told: Told): string[] =>
+  (batch.ignored ?? []).map(
+    ({ stepId, by, finding }) =>
+      `- ${code(stepId)}: ignored by ${told(by, stepId)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
+  );
 
 /**
  * The file of each finding every finished attempt of a Taster's step recorded, once per round, as
@@ -505,6 +511,7 @@ const briefRest = (
     ...dispositionLines(onHead, told),
     ...openLines(steps, told),
     ...skippedOpenLines(steps, told),
+    ...ignoredLines(steps, told),
   ];
   const risks = [
     ...riskLines(steps, told),

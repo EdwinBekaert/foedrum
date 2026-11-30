@@ -143,7 +143,7 @@ Commands:
   resume <issue> [<step>]                                 Open a brewer attempt's Claude Code session in its worktree; take a running batch over
   retry <issue>                                           Give the step a Stuck batch stopped at another attempt
   skip <issue>                                            Go on after the step a Stuck batch stopped at
-  answer <issue> <answers>...                             Answer a Stuck batch's questions, one answer each, in order
+  answer <issue> <answers>... [--note <text>]             Answer a Stuck batch's questions, one answer each, in order, or its open findings with fix and ignore by their numbers
   approve <issue>                                         Sign off the plan a Stuck batch waits with a review of; the batch goes on tap
   lauter <issue> [--as <name>]                            Correct the plan a Stuck batch waits with a review of, with the Brewmaster in a session
   recipe <target> <recipe> <reason>                       Brew an issue's latest batch with another recipe from its first step; an ended issue is ordered again

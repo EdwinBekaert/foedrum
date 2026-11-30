@@ -142,7 +142,9 @@ export type CancelCommand = z.infer<typeof CancelCommand>;
 
 /**
  * One answer per question the batch asked, in the order it asked them; or `allow` and the words of
- * its reason, which the answer to a refused push checks itself (ADR 0420).
+ * its reason, which the answer to a refused push checks itself (ADR 0420); or `fix` and `ignore`
+ * with the numbers of the open findings of a findings stop, which the engine checks (ADR 0469).
+ * `note`: what the person wants from the fix round.
  */
 export const AnswerCommand = z.strictObject({
   command: z.literal('answer'),
@@ -157,6 +159,7 @@ export const AnswerCommand = z.strictObject({
         }
       });
     }),
+  note: NonEmpty.optional(),
 });
 export type AnswerCommand = z.infer<typeof AnswerCommand>;
 

@@ -6,14 +6,16 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { rewindNoteOf } from '../../src/brewers/attempt-plan.ts';
 import type { BrewerSource } from '../../src/cli/brewer-report.ts';
 import { commands } from '../../src/cli/commands.ts';
 import type { LensSource } from '../../src/cli/lens-report.ts';
 import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
+import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import { InvalidLogError } from '../../src/engine/fold.ts';
+import { fold, InvalidLogError } from '../../src/engine/fold.ts';
 import { invalidRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
@@ -23,6 +25,7 @@ import { blockersNotRead } from '../helpers/blockers.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { findingsEnding } from '../helpers/findings-stop.ts';
 
 const cwd = join(sep, 'work', 'brewery');
 const storePath = join(cwd, '.foedrum', 'index.db');
@@ -1371,6 +1374,157 @@ describe('foedrum: commands that change state', () => {
         stderr: 'foedrum answer: invalid <answers> " ": Must not be empty\n',
       });
     });
+
+    describe('the open findings of a findings stop (ADR 0469)', () => {
+      // One Taster whose findings go back to implement once; then a step after it.
+      const ale = fakeRecipes({
+        ale: fakeRecipe({
+          steps: ['implement', 'taste', 'tidy'],
+          routes: { taste: { findings: 'implement' } },
+          maxRounds: 1,
+        }),
+      });
+      /** Batch 31-1 of ale, Stuck at taste after its one round back, the two findings open. */
+      const findingsStop = (): void => {
+        const batchId = '31-1';
+        const log = createCommandLog({ store, recipes: ale });
+        const issue = (command: Parameters<typeof log.issue>[0]) =>
+          assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
+        const attempt = (stepId: string, number: number, ending: Ending) => {
+          issue({
+            kind: 'record',
+            event: {
+              type: 'step.started',
+              at: '2026-10-15T12:00:00.000Z',
+              batchId,
+              stepId,
+              attempt: number,
+            },
+          });
+          issue({ kind: 'finish', batchId, stepId, attempt: number, ending });
+        };
+        const done: Ending = { kind: 'succeeded', output: null };
+        const changes = findingsEnding();
+        issue({ kind: 'order', batchId, order: { issue: 31 } });
+        issue({ kind: 'route', batchId, recipe: 'ale', reason: 'label', source: 'label' });
+        attempt('implement', 1, done);
+        attempt('taste', 1, changes);
+        attempt('implement', 2, done);
+        attempt('taste', 2, changes);
+        assert.equal(log.state().batches.get(batchId)?.lane.kind, 'stuck');
+      };
+      const withAle = { recipes: () => ale };
+      /** The events a command appended after `before`. */
+      const since = (before: number): Event[] =>
+        store.eventsAfter(before).map(({ event }) => event);
+      const scheduled = (before: number) =>
+        since(before).filter((event) => event.type === 'step.scheduled');
+
+      it('sends the batch back for the findings marked fix, though the route used its rounds', async () => {
+        findingsStop();
+        const before = lastId();
+        assert.deepStrictEqual(
+          await run(['answer', '31', 'fix', '1', 'ignore', '2'], withAle),
+          ok('#31 brewing: implement #3 scheduled\n'),
+        );
+        assert.deepStrictEqual(scheduled(before), [
+          {
+            type: 'step.scheduled',
+            batchId: '31-1',
+            stepId: 'implement',
+            attempt: 3,
+            deadlineAt: iso(60),
+            route: { from: 'taste', why: 'findings' },
+          },
+        ]);
+      });
+
+      it('takes the ignore list left out when every finding is marked fix', async () => {
+        findingsStop();
+        const before = lastId();
+        assert.deepStrictEqual(
+          await run(['answer', '31', 'fix', '1,2'], withAle),
+          ok('#31 brewing: implement #3 scheduled\n'),
+        );
+        assert.equal(scheduled(before).length, 1);
+      });
+
+      it('goes on to the next step when every finding is marked ignore', async () => {
+        findingsStop();
+        const before = lastId();
+        assert.deepStrictEqual(
+          await run(['answer', '31', 'ignore', '1,2'], withAle),
+          ok('#31 brewing: tidy #1 scheduled\n'),
+        );
+        assert.deepStrictEqual(
+          scheduled(before).map((event) => event.type === 'step.scheduled' && event.stepId),
+          ['tidy'],
+        );
+      });
+
+      it("gives the fix round the person's --note", async () => {
+        findingsStop();
+        const note = 'Start with the poll, and keep the helper as it is';
+        const result = await run(
+          ['answer', '31', 'fix', '1', 'ignore', '2', '--note', note],
+          withAle,
+        );
+        assert.equal(result.exitCode, 0, result.stderr);
+        const batch = fold(store.eventsAfter(0).map(({ event }) => event)).batches.get('31-1');
+        assert.ok(batch !== undefined);
+        const input = rewindNoteOf(batch, { batchId: '31-1', stepId: 'implement', attempt: 3 });
+        assert.ok(input !== undefined, 'the fix round gets no note input');
+        assert.ok(input.text.includes(note), input.text);
+      });
+
+      it('refuses a blank --note as a command line error', async () => {
+        findingsStop();
+        assert.deepStrictEqual(
+          await run(['answer', '31', 'fix', '1', 'ignore', '2', '--note', ' '], withAle),
+          {
+            exitCode: 2,
+            stdout: '',
+            stderr: 'foedrum answer: invalid <note> " ": Must not be empty\n',
+          },
+        );
+      });
+
+      it('refuses a finding in neither list, in both, or that is not open, with the line to type, appending nothing', async () => {
+        findingsStop();
+        const before = lastId();
+        const lines: [string[], number][] = [
+          [['fix', '1'], 2],
+          [['fix', '1,2', 'ignore', '2'], 2],
+          [['fix', '1,3', 'ignore', '2'], 3],
+        ];
+        for (const [words, number] of lines) {
+          const result = await run(['answer', '31', ...words], withAle);
+          assert.equal(result.exitCode, 1, words.join(' '));
+          assert.equal(result.stdout, '');
+          assert.match(
+            result.stderr,
+            new RegExp(
+              `^foedrum answer: [\\s\\S]*finding ${number}\\b[\\s\\S]*foedrum answer 31 fix`,
+            ),
+            words.join(' '),
+          );
+        }
+        assert.equal(lastId(), before);
+      });
+
+      it('takes fix and ignore as plain answers from a batch that asks questions: regression test', async () => {
+        assert.deepStrictEqual(
+          await run(['answer', '21', 'fix', 'ignore']),
+          ok('#21 brewing: plan #2 scheduled\n'),
+        );
+        assert.deepStrictEqual(
+          (appended(3)[0] as Extract<Event, { type: 'input.received' }>).answers.map(
+            ({ answer }) => answer,
+          ),
+          ['fix', 'ignore'],
+        );
+      });
+    });
   });
 
   describe('recipe', () => {
@@ -2037,6 +2191,49 @@ describe('foedrum stuck', () => {
       ].join('\n'),
       stderr: '',
     });
+  });
+
+  it('numbers the open findings of a findings stop that offers answer, and says the line to type (ADR 0469)', async () => {
+    append(ordered(11), {
+      type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '11-1',
+      reason: {
+        kind: 'blocked',
+        stepId: 'correctness',
+        blockerKind: 'findings',
+        summary: 'the Taster asks for changes: no deadline',
+        roundsOut: {
+          rounds: 2,
+          open: [
+            {
+              file: 'src/poll.ts',
+              line: 3,
+              severity: 'major',
+              why: 'no\ndeadline',
+              introduced: true,
+            },
+            { severity: 'minor', why: 'a long name', introduced: false },
+          ],
+          more: 0,
+        },
+      },
+      options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+      remindAt: iso(2880),
+    });
+    const { stdout } = await run(['stuck']);
+    const lines = stdout.split('\n');
+    const at11 = lines.findIndex((line) => line.startsWith('11-1'));
+    assert.deepStrictEqual(lines.slice(at11 + 1, at11 + 5), [
+      '  options: answer, retry, skip, recipe, rewind, cancel',
+      '  still open after 2 rounds:',
+      '    1. major in src/poll.ts:3: no deadline',
+      '    2. minor, there before the change: a long name',
+    ]);
+    assert.ok(
+      lines.some((line) => line.includes('foedrum answer 11 fix') && line.includes('ignore')),
+      stdout,
+    );
   });
 
   // An event written before ADR 0192, or by a step with no findings route, has no roundsOut.

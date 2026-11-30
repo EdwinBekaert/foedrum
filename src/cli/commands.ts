@@ -89,6 +89,7 @@ import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
 import { diagnose, formatDiagnosis } from './doctor.ts';
 import { brewOwner } from './driver-owner.ts';
+import { findingsWords } from './findings-words.ts';
 import { keptBranchLines } from './kept-branches.ts';
 import { formatLensReport, lensReport } from './lens-report.ts';
 import { stopInstant } from './pause-time.ts';
@@ -639,6 +640,17 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
   return lane.reason.kind === 'needs_input' ? lane.reason.questions.map(({ q }) => q) : [];
 };
 
+/** Whether `batch` is Stuck at a findings stop that offers the answer to its open findings (ADR 0469). */
+const answersFindings = (state: State, batchId: string): boolean => {
+  const lane = state.batches.get(batchId)?.lane;
+  return (
+    lane?.kind === 'stuck' &&
+    lane.reason.kind === 'blocked' &&
+    lane.reason.roundsOut !== undefined &&
+    lane.options.includes('answer')
+  );
+};
+
 /** The target repository an order claims its issue in, and the Brewery the claim records. */
 export interface OrderClaim {
   repo: string;
@@ -955,12 +967,14 @@ export const commands: readonly RegisteredCommand[] = [
   }),
   define({
     name: 'answer',
-    summary: "Answer a Stuck batch's questions, one answer each, in order",
+    summary:
+      "Answer a Stuck batch's questions, one answer each, in order, or its open findings with fix and ignore by their numbers",
     changesState: true,
     positionals: ['issue'],
     rest: 'answers',
+    options: { note: 'text' },
     schema: AnswerCommand,
-    handler: async ({ issue, answers }, context) =>
+    handler: async ({ issue, answers, note }, context) =>
       changeBatch(
         'answer',
         issue,
@@ -969,6 +983,29 @@ export const commands: readonly RegisteredCommand[] = [
           const asked = questionsOf(state(), batch);
           // The words after allow are its reason, which the engine checks (ADR 0420).
           const [first, ...reason] = answers;
+          // A findings stop asks no question: its open findings are answered by their numbers, and
+          // the engine checks each is in exactly one list (ADR 0469). At a stop that offers the
+          // answer, other words are refused with the line to type.
+          if (
+            asked.length === 0 &&
+            (first === 'fix' || first === 'ignore' || answersFindings(state(), batch))
+          ) {
+            const findings = findingsWords(answers, calledOf(state(), batch));
+            if ('refused' in findings) return findings;
+            return {
+              kind: 'answer',
+              ...issued(batch),
+              answers: [],
+              findings,
+              ...(note === undefined ? {} : { note }),
+            };
+          }
+          // No other answer reads a note, so it is refused rather than lost (ADR 0469).
+          if (note !== undefined) {
+            return {
+              refused: 'answer --note is for the fix round of a findings answer (ADR 0469)',
+            };
+          }
           if (asked[0] === PUSH_REFUSED_QUESTION && first === 'allow') {
             return {
               kind: 'answer',

@@ -983,6 +983,40 @@ describe('renderStatus', () => {
     ]);
   });
 
+  it('numbers the open findings of a findings stop that offers answer, and gives the line to type (ADR 0469)', () => {
+    const reason: StuckReason = {
+      kind: 'blocked',
+      stepId: 'taste',
+      blockerKind: 'findings',
+      summary: 'the Taster asks for changes: no deadline',
+      roundsOut: {
+        rounds: 2,
+        open: [
+          { file: 'src/a.ts', line: 3, severity: 'major', why: 'no deadline', introduced: true },
+          { severity: 'minor', why: 'a long name', introduced: false },
+        ],
+        more: 0,
+      },
+    };
+    const lane: Lane = {
+      kind: 'stuck',
+      reason,
+      options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+      remindAt: at,
+    };
+    const text = renderStatus(batch({ lane }), steps);
+    const lines = text.split('\n');
+    assert.ok(
+      lines.some((line) => /^1\. .*major in src\/a\.ts:3: no deadline/.test(line)),
+      text,
+    );
+    assert.ok(
+      lines.some((line) => /^2\. .*minor, there before the change: a long name/.test(line)),
+      text,
+    );
+    assert.ok(text.includes('foedrum answer 7 fix') && text.includes('ignore'), text);
+  });
+
   // #238, ADR 0091: the reset is claude's text, shown as plain text like any summary (ADR 0072).
   it('says which usage limit a batch is Stuck on and when it resets, as plain text', () => {
     const summary = 'claude hit its session limit, which resets 3:45pm: retry the step after that';
