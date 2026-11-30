@@ -8,7 +8,7 @@ import type { OrderRef } from '../schemas/events.ts';
 import { aliasOf } from './batch-id.ts';
 import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
-import { type ClaimOrder, claimStanding, orderEffects, same } from './issue-claims.ts';
+import { type ClaimOrder, claimStanding, orderEffects, releaseRef, same } from './issue-claims.ts';
 
 // The Brewery issue the batch opened, as the ledger recorded it; a result that is no issue number
 // never names one.
@@ -182,12 +182,22 @@ export const namedBatchId = (
 export const claimedName = (batch: Batch): string =>
   `${aliasOf(batch.id) ?? batch.repo}#${batch.issue}`;
 
+/**
+ * Whether the batch is cancelled and its claim ref is released, the last effect of its release.
+ * A cancel released before ADR 0466 owes neither the intake label nor the Brewery issue's close:
+ * a later batch may hold that Brewery issue by now, and the release does not come back for it.
+ */
+export const cancelReleased = (state: State, batchId: string): boolean =>
+  state.batches.get(batchId)?.lane.kind === 'cancelled' &&
+  state.effects.has(effectKey.encode({ batchId, effect: releaseRef }));
+
 /** Where the claim of `batch`, a batch of `repo`'s issue, stands, from the folded state (ADR 0105). */
 export const claimStandingOf = (
   state: State,
   batch: Batch,
   repo: string,
 ): 'held' | 'releasing' | 'released' => {
+  if (cancelReleased(state, batch.id)) return 'released';
   const ends = batch.pullRequestEnds ?? {};
   const { id: batchId, issue, lane } = batch;
   return claimStanding(

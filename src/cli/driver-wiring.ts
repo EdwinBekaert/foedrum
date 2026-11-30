@@ -301,6 +301,8 @@ export const wireDriver = async (
             claimant,
             marks,
             claims,
+            // A repository with no intake filter has no label: no issue carries it, so a cancel
+            // finds it removed already (ADR 0466).
             intakeLabel: (repo) =>
               setup.intake.repositories.find((each) => same(each.repo, repo))?.filter.labels[0] ??
               '',

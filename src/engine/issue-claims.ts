@@ -93,7 +93,8 @@ export const passesFilter = (issue: TargetIssue, filter: IntakeFilter): boolean 
 
 /**
  * Whether `issue` passes every check of `isCandidate` but who added its labels, the one that needs
- * its events: open, filtered in, unassigned or ours, never brewed.
+ * its events: open, filtered in, unassigned or ours, and not brewed, as `brewedIn` reads it: its
+ * latest batch is not a cancelled one whose claim is released (ADR 0466).
  */
 export const mayBeCandidate = (
   issue: TargetIssue,
@@ -319,6 +320,9 @@ export const claimStanding = (
   return release.every(({ key }) => applied(key)) ? 'released' : 'releasing';
 };
 
+/** The effect that releases the claim ref: the last of a release, so it is recorded when the rest are. */
+export const releaseRef = 'release.ref';
+
 // The assignee keeps every Brewery off an issue that is not done, until a person decides.
 const available = ' Unassign the issue to make it available again.';
 
@@ -423,6 +427,6 @@ export const claimEffectsDue = (
       body: `The Brewery \`${brewery}\` released its claim on this issue: batch \`${batchId}\` ${released[release]}`,
     }),
     ...closing,
-    due('release.ref', { kind: 'release_ref', repo, issue, brewery }),
+    due(releaseRef, { kind: 'release_ref', repo, issue, brewery }),
   ];
 };

@@ -5,7 +5,7 @@
 // applied (ADR 0033), and the driver holds it to its deadline (#130). The Brewery issue that is the
 // claimed issue's order is opened, and closed with a merge, the same way (ADR 0144).
 
-import { claimOrderOf } from './claim-orders.ts';
+import { cancelReleased, claimOrderOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
@@ -221,7 +221,7 @@ export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
   return {
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
-      if (batch?.repo === undefined) return [];
+      if (batch?.repo === undefined || cancelReleased(state, batchId)) return [];
       const ends = batch.pullRequestEnds ?? {};
       const order = claimOrderOf(state, batchId);
       const due = claimEffectsDue(
