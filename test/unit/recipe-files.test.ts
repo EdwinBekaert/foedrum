@@ -35,7 +35,7 @@ const pale = recipe('pale', [
   { brewer: 'maltster' },
   { id: 'plan', brewer: 'brewmaster', deadline: '90s' },
 ]);
-const maltster = brewer('maltster', { deadline: '2h', stall: { turns: 10, minutes: 5 } });
+const maltster = brewer('maltster', { deadline: '2h', stall: { minutes: 5 } });
 const brewmaster = brewer('brewmaster', { maxAttempts: 3 });
 const brewery = (files: Partial<BreweryFiles> = {}): BreweryFiles => ({
   recipes: [pale],
@@ -130,7 +130,7 @@ describe('loadRecipes: a recipe of brewer steps in a line', () => {
 
   it("gives each step its brewer's stall limit, or none", () => {
     const pale = paleRecipe();
-    assert.deepEqual(pale.stall('maltster'), { turns: 10, minutes: 5 });
+    assert.deepEqual(pale.stall('maltster'), { minutes: 5 });
     assert.equal(pale.stall('plan'), undefined);
   });
 

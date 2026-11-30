@@ -26,6 +26,10 @@ const worktreeOf = (name: string) => ({
 const outDocs: Record<string, string> = { implement: 'implement.md', gauge: 'gauge.md' };
 const outDocOf = (stepId: string): string | undefined => outDocs[stepId];
 
+/** What a kept merge's route input says of a test file, which the tests guard does not read in a merge (#1267, ADR 0485). */
+const testException =
+  "Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves; only a test the batch's own change breaks goes to the Gauger.";
+
 const ordered: Event[] = [
   { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
   { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'label', source: 'label' },
@@ -787,8 +791,7 @@ describe('routeOf: a pull request that conflicts with the moved base (ADR 0244)'
     { path: 'new.ts', status: 'added by us' },
   ];
   const head1 = `Pull request ${pullRequest} no longer merges cleanly with main at ${newer}.`;
-  const resolve =
-    "Resolve each file, git add it, and git commit to conclude the merge; never abort it. The recipe's own checks run on your change after this step.";
+  const resolve = `Resolve each file, git add it, and git commit to conclude the merge; never abort it. ${testException} The recipe's own checks run on your change after this step.`;
   const plannedWith = (merge: MergeResult | undefined, events: Event[] = [sentBack]) =>
     routeOf(
       batchOf([...opened, ...events]),
@@ -835,6 +838,39 @@ describe('routeOf: a pull request that conflicts with the moved base (ADR 0244)'
       assert.deepEqual(plannedWith(merge), { source, text: text.join('\n\n') });
     });
   }
+
+  it('says a conflicting test file is resolved in the merge commit, and only a test the batch breaks goes to the Gauger (#1267)', () => {
+    const merge: MergeResult = {
+      base: newer,
+      kept: { files: [{ path: 'test/a.test.ts', status: 'both modified' }], more: 0 },
+    };
+    const text = plannedWith(merge)?.text ?? '';
+    assert.ok(text.includes(testException), text);
+    assert.ok(text.indexOf(testException) > text.indexOf('test/a.test.ts (both modified)'), text);
+  });
+
+  it('says the same to a merged-tree route whose start merge kept a conflict (#1267)', () => {
+    const failed: Event = {
+      ...checked,
+      conflicts: undefined,
+      failed: {
+        result: 'exited',
+        durationMs: 0,
+        check: 'test',
+        command: 'npm test',
+        exitCode: 1,
+        tail: 'not ok',
+      },
+    } as Event;
+    const merged = { ...sentBack, route: { ...route, cause: 'merged_check' } } as Event;
+    const got = routeOf(
+      batchOf([...attempt('implement', 1), ...attempt(open, 1), failed, merged]),
+      { batchId: '12-1', stepId: 'implement', attempt: 2 },
+      outDocOf,
+      () => ({ base: newer, kept: { files: files.slice(0, 1), more: 0 } }),
+    );
+    assert.ok((got?.text ?? '').includes(testException), got?.text);
+  });
 
   it('gives a fresh retry of the routed attempt the same input', () => {
     const merge = { base: newer, kept: { files: files.slice(0, 1), more: 0 } };
@@ -984,6 +1020,11 @@ describe("routeOf: a conflict at a check step's base merge (#1223)", () => {
     assert.match(text, /never abort/);
   });
 
+  it("says a conflicting test file is resolved in the merge commit at a check step's base merge too (#1267)", () => {
+    const text = plannedWith(kept)?.text ?? '';
+    assert.ok(text.includes(testException), text);
+  });
+
   // Where the start merge kept no conflict, the input says what became of the base, as a pull
   // request's conflict route does (#1261).
   it('says the base merged into the worktree without a conflict, when the start merge made a commit', () => {
@@ -994,6 +1035,12 @@ describe("routeOf: a conflict at a check step's base merge (#1223)", () => {
       text,
     );
     assert.doesNotMatch(text, /Resolve each file|never abort/);
+  });
+
+  it('says nothing of a test file in the merge commit when the start merge kept no conflict: regression test', () => {
+    const text = plannedWith({ base: newer, merged: 'a'.repeat(40) })?.text ?? '';
+    assert.ok(text.includes('merged into this worktree without a conflict'), text);
+    assert.ok(!text.includes(testException), text);
   });
 
   it('says the base is in the worktree already, when the start merge had nothing to merge', () => {

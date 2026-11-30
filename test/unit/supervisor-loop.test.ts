@@ -23,7 +23,7 @@ const iso = (minutes: number): string => at(minutes).toISOString();
 const pullRequest = 'https://github.com/acme/api/pull/7';
 
 const recipes = fakeRecipes({
-  pint: fakeRecipe({ steps: ['plan', 'implement'], stall: { turns: 60 } }),
+  pint: fakeRecipe({ steps: ['plan', 'implement'], stall: { minutes: 20 } }),
 });
 
 /** An Ordered batch, to be routed `routeBy` minutes from t0 (default a day). */
@@ -246,7 +246,8 @@ describe('createSupervisor', () => {
         lastProgressAt: at(1),
         turnsWithoutProgress: 60,
       });
-      now = at(2);
+      // No line for the 20 minutes of its recipe (ADR 0457).
+      now = at(21);
       await supervisor().tick();
       const { lane } = batchOf(store, 'b1');
       assert.deepStrictEqual(lane.kind === 'stuck' && lane.reason, {
@@ -320,9 +321,13 @@ describe('createSupervisor', () => {
 
     it('keeps deciding the other commands when one throws, and still flushes', async () => {
       append(...brewing('b1', 60), ...brewing('b2', 60));
-      // An invalid date from the runner makes decide throw for b1's stall.
+      // A date from the runner that cannot be written makes decide throw for b1's stall.
+      const unwritable = new Date(at(1));
+      unwritable.toISOString = () => {
+        throw new RangeError('Invalid time value');
+      };
       progress.set(attemptKey.encode(plan('b1')), {
-        lastProgressAt: new Date(Number.NaN),
+        lastProgressAt: unwritable,
         turnsWithoutProgress: 60,
       });
       progress.set(attemptKey.encode(plan('b2')), {
@@ -330,7 +335,7 @@ describe('createSupervisor', () => {
         turnsWithoutProgress: 60,
       });
       const stateBranch = fakeBranch();
-      now = at(2);
+      now = at(21);
       const report = await supervisor({ stateBranch })
         .tick()
         .catch((error: unknown) => error);

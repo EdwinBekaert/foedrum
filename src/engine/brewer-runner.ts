@@ -38,7 +38,10 @@ interface RouteFinding {
 export interface AttemptLimits {
   /** The out doc the brewer must write (`output.doc`), and the schema of its frontmatter. */
   outDoc: { file: string; schema: z.ZodType<OutDocFrontmatter> };
-  /** Turns the brewer may take; the runner stops it on the first turn past them: its budget is exceeded. */
+  /**
+   * Claude Code's `--max-turns`: the only turn limit, counted and enforced by claude, which stops
+   * the session and says so. The runner compares no count of its own with it (ADR 0457).
+   */
   maxTurns?: number;
   /** Permission denials before the runner stops the brewer: it is blocked by its environment. */
   maxDenials?: number;
@@ -67,7 +70,8 @@ export interface AttemptLimits {
   blocking?: boolean;
   /**
    * The driver can resume the attempt's session: a claude step with a worktree manager that
-   * recreates worktrees. A run past `maxTurns` after claude's init then fails retryably (ADR 0175).
+   * recreates worktrees. A run claude stopped at `maxTurns` after its init then fails retryably
+   * (ADR 0175, ADR 0457).
    */
   resumable?: boolean;
 }
@@ -319,14 +323,17 @@ function spendSummary(spendLimit: SpendLimit): string {
   }
 }
 
+/** How a stream error starts when claude stopped at its `--max-turns`: its terminal reason or subtype. */
+const MAX_TURNS_ERROR = /^(?:error_)?max_turns(?:: |$)/;
+
 /**
  * The outcome of an attempt from what the runner saw, the first rule that applies winning: a
  * limit the runner enforced, then how the process ended, then the stream, then the out doc
  * (ADR 0005: a missing or invalid out doc is a failure, never success).
  */
 export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Ending {
-  const { exit, denials, turns } = facts;
-  const { maxDenials, maxTurns, outDoc } = limits;
+  const { exit, denials } = facts;
+  const { maxDenials, outDoc } = limits;
   // Another attempt would meet the same environment; a human must fix it (ADR 0046).
   if (facts.environment !== undefined) {
     const summary = `claude did not set up the session the runner asked for: ${facts.environment}`;
@@ -359,14 +366,6 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
     const summary = `${denials} permission denials, maxDenials is ${maxDenials}${tools}`;
     return { kind: 'blocked', blockerKind: 'environment', summary };
   }
-  // A fresh attempt would meet the same budget; one that resumes the session starts with the work
-  // done, so the overrun is retryable when the session can be resumed (ADR 0047, ADR 0175).
-  if (maxTurns !== undefined && turns > maxTurns) {
-    const reason = `budget exceeded: ${turns} turns, maxTurns is ${maxTurns}`;
-    return limits.resumable === true && facts.sessionStarted === true
-      ? { kind: 'failed', retryable: true, reason, overran: 'turns' }
-      : failed(false, reason);
-  }
   switch (exit.kind) {
     case 'stopped':
       return { kind: 'cancelled' };
@@ -377,7 +376,14 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
     case 'exited':
       // is_error decides, not the exit code: an API error can end with a clean exit (ADR 0042).
       if (facts.streamError !== undefined) {
-        return failed(true, `claude reported an error: ${facts.streamError}`);
+        const reason = `claude reported an error: ${facts.streamError}`;
+        // Claude Code's own stop at --max-turns is the only turn limit (ADR 0457). A fresh attempt
+        // would meet it again; one that resumes the session starts with the work done, so the
+        // stop is retryable when the session can be resumed (ADR 0042, ADR 0175).
+        if (!MAX_TURNS_ERROR.test(facts.streamError)) return failed(true, reason);
+        return limits.resumable === true && facts.sessionStarted === true
+          ? { kind: 'failed', retryable: true, reason, overran: 'turns' }
+          : failed(false, reason);
       }
       if (exit.code !== 0) return failed(true, `the brewer process exited with code ${exit.code}`);
       break;

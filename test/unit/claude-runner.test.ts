@@ -371,7 +371,7 @@ describe('claudeBrewerRunner', () => {
     assert.deepEqual(end.ending, {
       kind: 'failed',
       retryable: true,
-      reason: 'budget exceeded: 2 turns, maxTurns is 1',
+      reason: 'claude reported an error: max_turns: Reached maximum number of turns (1)',
       overran: 'turns',
     });
     assert.deepEqual(ran.copied, [{ file: outDocCopyOf(plan().settingsFile), text: done }]);
@@ -398,6 +398,41 @@ describe('claudeBrewerRunner', () => {
       limits: { ...limits, maxTurns: 1, resumable: true },
     }).ended;
     assert.equal(end.ending.kind === 'failed' && end.ending.overran, 'turns');
+  });
+
+  // ADR 0457 amends ADR 0175: the supervisor stops an attempt at its deadline or for a hung
+  // process, and its retry resumes the session, which needs the out doc the stopped run left.
+  describe('an attempt that is stopped while claude runs (ADR 0457)', () => {
+    const hung = { lines: fixture('success.jsonl').slice(0, 2), hang: true } as const;
+    const stopped = async (more: Parameters<typeof setup>[1]) => {
+      const ran = setup(hung, more);
+      const running = ran.runner.start(attempt);
+      await new Promise((settled) => setImmediate(settled));
+      running.stop();
+      return { ...ran, end: await running.ended };
+    };
+
+    it('keeps a copy of the out doc it left beside the settings file', async () => {
+      const { copied, end } = await stopped({ outDoc: done });
+      assert.deepEqual(end.ending, { kind: 'cancelled' });
+      assert.deepEqual(copied, [{ file: outDocCopyOf(plan().settingsFile), text: done }]);
+    });
+
+    it('ends as it was when the copy of its out doc cannot be kept', async () => {
+      const { copied, end } = await stopped({
+        outDoc: done,
+        copyFails: 'ENOSPC: no space left on device',
+      });
+      assert.equal(copied.length, 1, 'the copy was tried');
+      assert.deepEqual(end.ending, { kind: 'cancelled' });
+    });
+
+    it('keeps no copy when it left no out doc (regression test)', async () => {
+      const { copied, read, end } = await stopped({ outDoc: undefined });
+      assert.equal(read.length, 1, 'the out doc was looked for');
+      assert.deepEqual(end.ending, { kind: 'cancelled' });
+      assert.deepEqual(copied, []);
+    });
   });
 
   it('does not start claude when the out doc a run before left cannot be removed (ADR 0118)', async () => {
@@ -665,7 +700,7 @@ describe('claudeBrewerRunner', () => {
         assert.deepEqual(ending, {
           kind: 'failed',
           retryable: true,
-          reason: 'budget exceeded: 2 turns, maxTurns is 1',
+          reason: 'claude reported an error: max_turns: Reached maximum number of turns (1)',
           overran: 'turns',
         });
         assert.deepEqual(scans, []);
@@ -1104,15 +1139,42 @@ describe('claudeBrewerRunner', () => {
 
   it('fails, retryably, when claude reported an error after the model replied', async () => {
     const { runner } = setup(
+      { lines: fixture('success.jsonl').slice(0, 2), result: exited(1) },
+      { outDoc: undefined },
+    );
+    const end = await runner.start(attempt).ended;
+    assert.equal(end.ending.kind === 'failed' && end.ending.retryable, true);
+  });
+
+  // ADR 0042, ADR 0457: claude's own stop is the turn limit; a fresh attempt would meet it again.
+  it('fails, not retryably, when claude stopped at its maximum turns and the run cannot be resumed', async () => {
+    const { runner } = setup(
       { lines: fixture('max-turns.jsonl'), result: exited(1) },
       { plan: async () => plan(59), outDoc: undefined },
     );
     const end = await runner.start({ ...attempt, limits: { ...limits, maxTurns: 5 } }).ended;
     assert.deepEqual(end.ending, {
       kind: 'failed',
-      retryable: true,
+      retryable: false,
       reason: 'claude reported an error: max_turns: Reached maximum number of turns (1)',
     });
+  });
+
+  // The runner compares no count of its own with maxTurns: the stream's one message is under 5
+  // either way, and a result whose num_turns is far above maxTurns ends the run as it says.
+  it('ends a run whose result counts far more turns than maxTurns by what the run did, not the count', async () => {
+    const [init, assistant] = fixture('success.jsonl');
+    const result = JSON.stringify({
+      ...JSON.parse(fixture('success.jsonl').at(-1) ?? '{}'),
+      num_turns: 160,
+    });
+    const { runner } = setup(
+      { lines: [init ?? '', assistant ?? '', result], result: exited(0) },
+      { plan: async () => plan(1), outDoc: done },
+    );
+    const end = await runner.start({ ...attempt, limits: { ...limits, maxTurns: 80 } }).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    assert.equal(end.receipt?.turns, 1);
   });
 
   // #238, ADR 0091, ADR 0206: claude refuses every request until the window resets, so retrying
@@ -1176,13 +1238,9 @@ describe('claudeBrewerRunner', () => {
     const running = runner.start(attempt);
     await new Promise((settled) => setImmediate(settled));
     const progress = runner.progress(attempt.ref);
-    assert.deepEqual(
-      {
-        lastProgressAt: progress?.lastProgressAt,
-        turnsWithoutProgress: progress?.turnsWithoutProgress,
-      },
-      { lastProgressAt: at(1), turnsWithoutProgress: 1 },
-    );
+    // Its sign of life is the last line it read, after the start at(1) (ADR 0457), and one turn.
+    assert.ok(progress !== undefined && progress.lastProgressAt.getTime() > at(1).getTime());
+    assert.equal(progress.turn, 1);
     running.stop();
     const end = await running.ended;
     assert.deepEqual(end.ending, { kind: 'cancelled' });

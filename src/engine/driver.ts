@@ -41,12 +41,25 @@ import { applyEffect, type EffectTarget, type Ledger, UnreadSources } from './ef
 import type { BatchLease, EffectKey, EventStore, EventStoreTransaction } from './event-store.ts';
 import { createFailingBatches } from './failing-batches.ts';
 import { createFailureLines } from './failure-lines.ts';
-import { attemptRecipeOf, type Batch, runningAttempt, type State, stuckOnFailing } from './fold.ts';
+import {
+  attemptBefore,
+  attemptRecipeOf,
+  type Batch,
+  runningAttempt,
+  type State,
+  stuckOnFailing,
+} from './fold.ts';
 import type { OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { pauseOf, stopsNow } from './pauses.ts';
 import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
-import { afterOverrun, madeBy, type Resumption, resumeOf } from './session-resume.ts';
+import {
+  afterLimitStop,
+  afterOverrun,
+  madeBy,
+  type Resumption,
+  resumeOf,
+} from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
 import type { AttemptProgress } from './supervisor.ts';
 import { createSupervisor, type FailurePass, type Notice } from './supervisor-loop.ts';
@@ -527,6 +540,10 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   });
 
   const runs = new Map<string, { ref: AttemptRef; run: RunningAttempt }>();
+  // The attempts this process started, by key: it stops their runs itself, so a retry of one it
+  // stopped at a limit resumes in its worktree only once they have ended. A run of another driver,
+  // or of an earlier process, may still go on there when its lease lapsed (ADR 0457).
+  const startedHere = new Set<string>();
   // The runs it stopped as their batch's pause reached its stopAt, by key, until they end (ADR 0202).
   const stoppedByPause = new Set<string>();
   // The runs that ended, with the error of each whose end rejected.
@@ -969,12 +986,35 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   ): Promise<
     { kind: 'resumed'; session: SessionRef; start?: string } | { kind: 'fresh'; fallback?: string }
   > => {
-    // After a turn overrun whatever the brewer's retryMode: a fresh start would meet the same
-    // budget (ADR 0175).
+    // After a turn overrun, a deadline or a hung process whatever the brewer's retryMode: a fresh
+    // start would meet the same budget or throw the work done away (ADR 0175, ADR 0457).
     const found =
-      brews(ref) && (resumes(ref) || afterOverrun(batch, ref)) ? resumeOf(batch, ref) : undefined;
+      brews(ref) && (resumes(ref) || afterOverrun(batch, ref) || afterLimitStop(batch, ref))
+        ? resumeOf(batch, ref)
+        : undefined;
     if (found === undefined) return { kind: 'fresh' };
     if (found.kind === 'fresh') return { kind: 'fresh', fallback: found.why };
+    // A limit stop resumes only when this process ran the stopped attempt and stopped it: the run
+    // of another driver, or of an earlier process, may still go on in its worktree, and so may a
+    // run of this one that no tick stopped yet (ADR 0457).
+    const step = batch.steps.get(ref.stepId);
+    const stopped = step && attemptBefore(step, ref.attempt);
+    if (afterLimitStop(batch, ref)) {
+      const stoppedKey =
+        stopped === undefined ? undefined : attemptKey.encode({ ...ref, attempt: stopped.attempt });
+      if (stoppedKey === undefined || !startedHere.has(stoppedKey)) {
+        return {
+          kind: 'fresh',
+          fallback: `${ref.stepId}#${stopped?.attempt} ran under another process`,
+        };
+      }
+      if (runs.has(stoppedKey)) {
+        return {
+          kind: 'fresh',
+          fallback: `${ref.stepId}#${stopped?.attempt} has not stopped running yet`,
+        };
+      }
+    }
     const { from, session } = found;
     const name = `${from.stepId}#${from.attempt}`;
     const giveBack = back(found);
@@ -1158,6 +1198,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         continue;
       }
       runs.set(key, { ref, run });
+      startedHere.add(key);
       run.ended
         .then((end) => concluded(ref, end))
         .then(

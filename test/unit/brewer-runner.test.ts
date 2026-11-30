@@ -323,47 +323,82 @@ describe('settleAttempt', () => {
     });
   });
 
-  // A fresh attempt would meet the same budget (ADR 0047, ADR 0175).
-  it('fails a turn overrun not retryably when its session cannot be resumed', () => {
-    const overrun = facts({ exit: { kind: 'stopped' }, outDoc: undefined, turns: 101 });
-    const notRetryable = {
-      kind: 'failed',
-      retryable: false,
-      reason: 'budget exceeded: 101 turns, maxTurns is 100',
-    };
-    assert.deepStrictEqual(settleAttempt(overrun, limits), notRetryable);
-    // No init report: claude started no session to resume.
-    assert.deepStrictEqual(settleAttempt(overrun, { ...limits, resumable: true }), notRetryable);
+  // ADR 0457: claude's --max-turns is the only turn limit. The runner compares no count of its own
+  // with maxTurns, whatever the count says after the result.
+  it('does not fail a run for a count of turns past maxTurns', () => {
+    assert.deepStrictEqual(settleAttempt(facts({ turns: 101 }), limits), succeeded);
+    const resumable = { ...limits, resumable: true };
+    assert.deepStrictEqual(
+      settleAttempt(facts({ turns: 160, sessionStarted: true }), resumable),
+      succeeded,
+    );
   });
 
-  // ADR 0175: a retry that continues the session starts with the work done.
-  it('fails a turn overrun retryably, marked, when claude started its session and the driver can resume it', () => {
-    const overrun = facts({
-      exit: { kind: 'stopped' },
+  it('cancels a stopped run whatever its count of turns says', () => {
+    const stopped = facts({ exit: { kind: 'stopped' }, outDoc: undefined, turns: 101 });
+    assert.deepStrictEqual(settleAttempt(stopped, limits), { kind: 'cancelled' });
+    assert.deepStrictEqual(settleAttempt(stopped, { ...limits, resumable: true }), {
+      kind: 'cancelled',
+    });
+  });
+
+  describe('a run claude stopped at its maximum turns (ADR 0042, ADR 0175, ADR 0457)', () => {
+    const reached = 'max_turns: Reached maximum number of turns (100)';
+    const reason = `claude reported an error: ${reached}`;
+    const stopped = facts({
+      exit: { kind: 'exited', code: 1 },
       outDoc: undefined,
-      turns: 101,
+      streamError: reached,
+      turns: 100,
       sessionStarted: true,
     });
-    assert.deepStrictEqual(settleAttempt(overrun, { ...limits, resumable: true }), {
-      kind: 'failed',
-      retryable: true,
-      reason: 'budget exceeded: 101 turns, maxTurns is 100',
-      overran: 'turns',
-    });
-    // A driver that cannot recreate the worktree would start the retry fresh.
-    assert.deepStrictEqual(settleAttempt(overrun, limits), {
-      kind: 'failed',
-      retryable: false,
-      reason: 'budget exceeded: 101 turns, maxTurns is 100',
-    });
-  });
 
-  it('puts the denials before a turn overrun that could resume', () => {
-    const ending = settleAttempt(
-      facts({ exit: { kind: 'stopped' }, denials: 5, turns: 101, sessionStarted: true }),
-      { ...limits, resumable: true },
-    );
-    assert.equal(ending.kind, 'blocked');
+    // A fresh attempt would meet the same limit.
+    it('fails not retryably when the driver cannot resume its session', () => {
+      assert.deepStrictEqual(settleAttempt(stopped, limits), {
+        kind: 'failed',
+        retryable: false,
+        reason,
+      });
+    });
+
+    it('fails not retryably when claude started no session to resume', () => {
+      const { sessionStarted: _, ...unstarted } = stopped;
+      assert.deepStrictEqual(settleAttempt(unstarted, { ...limits, resumable: true }), {
+        kind: 'failed',
+        retryable: false,
+        reason,
+      });
+    });
+
+    // ADR 0175: a retry that continues the session starts with the work done.
+    it('fails retryably, marked, when claude started its session and the driver can resume it', () => {
+      assert.deepStrictEqual(settleAttempt(stopped, { ...limits, resumable: true }), {
+        kind: 'failed',
+        retryable: true,
+        reason,
+        overran: 'turns',
+      });
+    });
+
+    it('marks it whatever the count of turns the stream reached', () => {
+      const ending = settleAttempt({ ...stopped, turns: 3 }, { ...limits, resumable: true });
+      assert.equal(ending.kind === 'failed' && ending.overran, 'turns');
+    });
+
+    it('does not mark another stream error', () => {
+      const other = { ...stopped, streamError: 'api_error: overloaded' };
+      assert.deepStrictEqual(settleAttempt(other, { ...limits, resumable: true }), {
+        kind: 'failed',
+        retryable: true,
+        reason: 'claude reported an error: api_error: overloaded',
+      });
+    });
+
+    it('puts the denials before the stop at its maximum turns', () => {
+      const ending = settleAttempt({ ...stopped, denials: 5 }, { ...limits, resumable: true });
+      assert.equal(ending.kind, 'blocked');
+    });
   });
 
   it('names every denied tool once, in the order first denied', () => {

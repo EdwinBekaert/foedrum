@@ -20,9 +20,9 @@
   "access": "write",
   "tree": "task",
   "git": { "commit": true },
-  "deadline": "30m",
-  "maxTurns": 200,
-  "stall": { "turns": 200, "minutes": 15 },
+  "deadline": "60m",
+  "maxTurns": 300,
+  "stall": { "minutes": 30 },
   "maxAttempts": 2,
   "houseYeast": true,
   "guards": ["requiresOutDoc", "requiresCommits"]
@@ -39,6 +39,7 @@ Write the failing tests for the order in {order}. Your tests come first: another
 - **Regression tests pass, and are named.** When the order says that something stays as it is, pin it with a test of its own that passes before the change, and name it in `regressionTests`, so the reviewers know it. A control test you write beside a red test, to show that behaviour next to the change stays as it is, is a regression test too: name it there. Never name a test of the new behaviour a regression test, and never make a regression test fail by mixing a new case into it: one test, one case.
 - **Older tests the order changes are yours.** An existing test that pins behaviour the order changes (a message, a value, an output it changes) fails once the behaviour is built, and nobody after you may change a test file that existed before the batch: update its expected values in your commit, so it fails now for the missing behaviour, and name it in `tests`.
 - **Never write a key as a literal.** Never write a value that looks like a key or token as a literal, in tests too: build it at run time, for example `["ghp", "…"].join("_")`. The commit secret scan fails the attempt on a literal, and also on a name `password`, `passwd`, `token` or `secret` followed by `=` or `:` and any value, a run-time one too: give such a variable or key another name (ADR 0079, ADR 0187).
+- **A file you damaged goes back.** When you damage a file you did not mean to change, such as a test file that existed before, put it back with `git restore <path>`; never use it to drop the red step's tests or an older test.
 - **No implementation.** Do not write the behaviour itself, not even part of it.
 - **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews, chosen for the files the batch has changed so far; a repository rule wins over a Brewery rule it contradicts. Follow each where your tests and stubs meet it, so that no review has to find it again.
 

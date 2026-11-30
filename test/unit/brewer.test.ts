@@ -32,6 +32,15 @@ const cooper = {
 
 const accepted = (value: unknown): boolean => BrewerFrontmatter.safeParse(value).success;
 
+/** The path and code of each issue that refuses `value`, in path order; none when it is accepted. */
+const issuesOf = (value: unknown): { path: string; code: string }[] => {
+  const read = BrewerFrontmatter.safeParse(value);
+  if (read.success) return [];
+  return read.error.issues
+    .map(({ path, code }) => ({ path: path.join('.'), code }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+};
+
 describe('BrewerFrontmatter', () => {
   it('accepts the example brewer of brewers-and-recipes §1.2', () => {
     const result = readDoc(readFileSync(fixture, 'utf8'), BrewerFrontmatter);
@@ -69,8 +78,29 @@ describe('BrewerFrontmatter', () => {
   });
 
   it('accepts a stall rule with one limit', () => {
-    assert.equal(accepted({ ...taster, stall: { turns: 10 } }), true);
     assert.equal(accepted({ ...taster, stall: { minutes: 5 } }), true);
+  });
+
+  // ADR 0457: the stall is a hung process, no line from claude's stream for N minutes. Claude
+  // Code's --max-turns is the only turn limit, so the stall has no turns.
+  it('refuses the turns of a stall rule beside its minutes, at the stall', () => {
+    assert.equal(accepted({ ...taster, stall: { minutes: 5 } }), true);
+    assert.deepEqual(issuesOf({ ...taster, stall: { turns: 10, minutes: 5 } }), [
+      { path: 'stall', code: 'unrecognized_keys' },
+    ]);
+  });
+
+  it('refuses a stall rule of turns alone: it has no minutes, and its turns are no field', () => {
+    assert.deepEqual(issuesOf({ ...taster, stall: { turns: 10 } }), [
+      { path: 'stall', code: 'unrecognized_keys' },
+      { path: 'stall.minutes', code: 'invalid_type' },
+    ]);
+  });
+
+  it('refuses a stall rule without minutes, at its minutes', () => {
+    assert.deepEqual(issuesOf({ ...taster, stall: {} }), [
+      { path: 'stall.minutes', code: 'invalid_type' },
+    ]);
   });
 
   it('accepts every tree for a read-only brewer', () => {

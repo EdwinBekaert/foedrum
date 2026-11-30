@@ -118,8 +118,8 @@ export interface PlanFacts {
    */
   resumes?: Resumed;
   /**
-   * After a turn overrun: the copy of the out doc the run before left, which the runner puts back
-   * in a worktree that lost it (ADR 0175).
+   * After a turn overrun or a limit stop: the copy of the out doc the run before left, which the
+   * runner puts back in a worktree that lost it (ADR 0175, ADR 0457).
    */
   outDocFrom?: string;
   /** For a later round of a lens step that reviews a diff, what it is told (ADR 0190). */
@@ -241,13 +241,21 @@ export function familyOfBrewer(
 
 /**
  * The git rules `git.commit: true` grants (ADR 0074): fixed subcommands that never push (ADR 0062),
- * in Bash, `git rm` among them since a brewer has no tool that deletes a file (ADR 0435); none for
- * any other brewer.
+ * in Bash, `git rm` among them since a brewer has no tool that deletes a file (ADR 0435), and `git
+ * restore` since it has none that undoes a change (ADR 0487); none for any other brewer.
  */
 export function gitRulesOf(brewer: BrewerFrontmatter): string[] {
-  // `git diff --no-index` and `git log --output` reach any file: a brewer names them itself.
+  // `git diff --no-index` and `git log --output` reach any file: a brewer names them itself. So
+  // does `--pathspec-from-file` of `git add`, `rm`, `commit` and `restore`, which every attempt
+  // denies (ADR 0487).
   return commits(brewer)
-    ? ['Bash(git status *)', 'Bash(git add *)', 'Bash(git rm *)', 'Bash(git commit *)']
+    ? [
+        'Bash(git status *)',
+        'Bash(git add *)',
+        'Bash(git rm *)',
+        'Bash(git commit *)',
+        'Bash(git restore *)',
+      ]
     : [];
 }
 
@@ -1453,9 +1461,12 @@ const baseBranchOf = (batch: Batch, pullRequest: string): string =>
 export const mergeBranchOf = (batch: Batch, route: ScheduleRoute): string =>
   route.why === 'pull_request' ? baseBranchOf(batch, route.pullRequest) : 'its base';
 
-/** What a brewer does with a merge its start kept in progress (ADR 0244). */
+/**
+ * What a brewer does with a merge its start kept in progress (ADR 0244): a test file's conflict
+ * is resolved in the merge commit too, which the tests guard does not read (ADR 0485).
+ */
 const RESOLVE =
-  "Resolve each file, git add it, and git commit to conclude the merge; never abort it. The recipe's own checks run on your change after this step.";
+  "Resolve each file, git add it, and git commit to conclude the merge; never abort it. Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves; only a test the batch's own change breaks goes to the Gauger. The recipe's own checks run on your change after this step.";
 
 /** A file a kept merge left unmerged, on one line: a name may hold a line break. */
 const keptLine = ({ path, status, unmarked }: KeptFile): string => {
@@ -1819,8 +1830,8 @@ export function absoluteReadRule(path: string): string {
 }
 
 /**
- * Where the runner keeps a copy of the out doc of an attempt that ran out of turns, beside its
- * settings file: `<attempt>.out.md` (ADR 0175).
+ * Where the runner keeps a copy of the out doc of an attempt that ran out of turns or a limit
+ * stopped, beside its settings file: `<attempt>.out.md` (ADR 0175, ADR 0457).
  */
 export function outDocCopyOf(settingsFile: string): string {
   return join(dirname(settingsFile), `${basename(settingsFile, '.json')}.out.md`);

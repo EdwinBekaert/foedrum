@@ -1,0 +1,69 @@
+// The limits of Foedrum's default brewers (#1214, ADR 0457): claude's --max-turns is the only turn
+// limit, so each brewer's maxTurns is a far backstop; the stall is a hung process, no line from
+// claude's stream for 30 minutes; the brewers that write have a generous wall clock.
+
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
+import { durationMs } from '../../src/schemas/primitives.ts';
+import { readDoc } from '../../src/schemas/read.ts';
+
+const dir = join(import.meta.dirname, '..', '..', 'defaults', 'brewers');
+
+/** Each default brewer by its name, as its file reads. */
+const defaults = new Map(
+  readdirSync(dir)
+    .filter((file) => file.endsWith('.md'))
+    .map((file) => {
+      const read = readDoc(readFileSync(join(dir, file), 'utf8'), BrewerFrontmatter);
+      assert.ok(read.valid, `${file}: ${read.valid ? '' : read.reason}`);
+      return [file.replace(/\.md$/, ''), read.frontmatter] as const;
+    }),
+);
+
+// What each brewer's maxTurns was before ADR 0457: the others' new limit is at least twice it.
+const writers = ['gauger', 'cellarman', 'finer', 'brewmaster'];
+const others = {
+  brett: 60,
+  innkeeper: 30,
+  'maltster-map': 60,
+  'maltster-survey': 60,
+  taster: 150,
+} as const;
+
+const brewer = (name: string) => {
+  const found = defaults.get(name);
+  assert.ok(found !== undefined, `defaults/brewers/${name}.md is missing`);
+  return found;
+};
+
+describe('the default brewers (ADR 0457)', () => {
+  it('holds the brewers this test judges, and no other', () => {
+    assert.deepEqual([...defaults.keys()].sort(), [...writers, ...Object.keys(others)].sort());
+  });
+
+  for (const name of writers) {
+    it(`gives ${name}, which writes, a far backstop of 300 turns`, () => {
+      assert.equal(brewer(name).maxTurns, 300);
+    });
+
+    it(`gives ${name}, which writes, a wall clock of 60 minutes`, () => {
+      assert.equal(durationMs(brewer(name).deadline), 60 * 60_000);
+    });
+  }
+
+  for (const [name, before] of Object.entries(others)) {
+    it(`gives ${name} at least twice its former ${before} turns`, () => {
+      const { maxTurns } = brewer(name);
+      assert.ok(maxTurns !== undefined && maxTurns >= 2 * before, `maxTurns is ${maxTurns}`);
+    });
+  }
+
+  it('stalls every default brewer for a hung process only: no line for 30 minutes, no turns', () => {
+    for (const [name, { stall }] of defaults) {
+      assert.deepEqual(stall, { minutes: 30 }, name);
+    }
+  });
+});

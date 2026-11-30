@@ -34,7 +34,8 @@ const minute = 60_000;
 const now = new Date('2026-10-15T12:00:00.000Z');
 const past = '2026-10-15T11:00:00.000Z';
 const ahead = '2026-10-15T13:00:00.000Z';
-const stall: Stall = { turns: 60, minutes: 20 };
+// A hung process: no line from claude's stream for this long (ADR 0457).
+const stall: Stall = { minutes: 20 };
 
 const ordered = (batchId: string, routeBy = ahead): Event => ({
   type: 'batch.ordered',
@@ -353,20 +354,26 @@ describe('planTick: stalls (ADR 0027)', () => {
     progress: { [attemptKey.encode(plan('b1'))]: progress },
   });
 
-  it('stalls an attempt without progress for the recipe turns', () => {
-    const progress = idle(1, 60);
-    const tick = planTick(input(brewing('b1'), progressOf(progress)));
-    assert.deepStrictEqual(tick.commands, [stalled(progress.lastProgressAt, 60)]);
-  });
-
-  it('stalls an attempt without progress for the recipe minutes', () => {
+  it('stalls an attempt that said no line for the recipe minutes', () => {
     const progress = idle(20, 3);
     const tick = planTick(input(brewing('b1'), progressOf(progress)));
     assert.deepStrictEqual(tick.commands, [stalled(progress.lastProgressAt, 3)]);
   });
 
-  it('leaves an attempt under both limits', () => {
-    const tick = planTick(input(brewing('b1'), progressOf(idle(19, 59))));
+  it('leaves an attempt under the recipe minutes', () => {
+    const tick = planTick(input(brewing('b1'), progressOf(idle(19, 3))));
+    assert.deepStrictEqual(tick.commands, []);
+  });
+
+  // ADR 0457: a brewer that reads or thinks for many turns is never stalled; the turn part of the
+  // rule is gone, so a recipe that still carried one (cast: its type no longer has it) is read by
+  // its minutes alone.
+  it('leaves an attempt with many turns without progress while its last line is recent', () => {
+    const withTurns = { turns: 60, minutes: 20 } as Stall;
+    const tick = planTick({
+      ...input(brewing('b1'), progressOf(idle(1, 600))),
+      recipes: fakeRecipes({ pint: fakeRecipe({ steps: ['plan'], stall: withTurns }) }),
+    });
     assert.deepStrictEqual(tick.commands, []);
   });
 
@@ -375,30 +382,19 @@ describe('planTick: stalls (ADR 0027)', () => {
     assert.deepStrictEqual(tick.commands, []);
   });
 
-  for (const [what, limit] of [
-    ['turns', { turns: 60 }],
-    ['minutes', { minutes: 20 }],
-  ] as const) {
-    it(`stalls on ${what} alone when the recipe sets only ${what}`, () => {
-      const progress = idle(20, 60);
-      const tick = planTick({
-        ...input(brewing('b1'), progressOf(progress)),
-        recipes: fakeRecipes({ pint: fakeRecipe({ steps: ['plan'], stall: limit }) }),
-      });
-      assert.deepStrictEqual(tick.commands, [stalled(progress.lastProgressAt, 60)]);
-      const under = planTick({
-        ...input(brewing('b1'), progressOf(what === 'turns' ? idle(600, 59) : idle(19, 600))),
-        recipes: fakeRecipes({ pint: fakeRecipe({ steps: ['plan'], stall: limit }) }),
-      });
-      assert.deepStrictEqual(under.commands, []);
-    });
-  }
+  it('stalls on the recipe minutes whatever its turns without progress', () => {
+    const progress = idle(20, 0);
+    const tick = planTick(input(brewing('b1'), progressOf(progress)));
+    assert.deepStrictEqual(tick.commands, [stalled(progress.lastProgressAt, 0)]);
+    const under = planTick(input(brewing('b1'), progressOf(idle(19, 600))));
+    assert.deepStrictEqual(under.commands, []);
+  });
 
   it('leaves an attempt whose step its recipe file no longer has, and still expires another batch', () => {
     // The step was renamed in the file under the running batch: the real Recipe has no "plan".
     const loaded = loadRecipes({
       recipes: [{ path: 'recipes/pint.jsonc', text: recipeText('pint', [{ brewer: 'malt' }]) }],
-      brewers: [{ path: 'brewers/malt.md', text: brewerText('malt', { stall: { turns: 1 } }) }],
+      brewers: [{ path: 'brewers/malt.md', text: brewerText('malt', { stall: { minutes: 1 } }) }],
     });
     assert.ok(loaded.valid);
     const events = [...brewing('b1'), ...brewing('b2', past)];
