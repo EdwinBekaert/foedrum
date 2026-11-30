@@ -78,7 +78,7 @@
       // A failure goes back to Cellarman, whichever step broke it; the Finer then runs again.
       "id": "green",
       "check": ["build", "typecheck", "lint", "format", "test"],
-      "onFail": { "goto": "implement", "maxRounds": 1 }
+      "onFail": { "goto": "implement", "maxRounds": 2 }
     },
     {
       // Each mutant the tests let survive is a finding that goes back to the Gauger, whose round
@@ -95,8 +95,8 @@
     {
       // One Taster on Opus through every diff lens, at moderate effort, the setup three
       // lenses together were measured in (ADR 0347, ADR 0366). Every finding goes back to Cellarman, through the Finer,
-      // green and Brett again: two rounds in each run, then the batch is Stuck with the findings
-      // still open (ADR 0192, ADR 0354, ADR 0369).
+      // green and Brett again: three rounds in each run, then the batch is Stuck with the findings
+      // still open (ADR 0192, ADR 0354, ADR 0369, ADR 0479).
       "id": "taste",
       "brewer": "taster",
       "effort": "moderate",
@@ -110,7 +110,7 @@
         "diff/necessity",
         "diff/cross-platform"
       ],
-      "onFindings": { "goto": "implement", "maxRounds": 2 }
+      "onFindings": { "goto": "implement", "maxRounds": 3 }
     },
     // A check that fails on the pull request's head sends the batch back to Cellarman, twice at most,
     // and the fix is pushed to the same pull request (ADR 0219).
