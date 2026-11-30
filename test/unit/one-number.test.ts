@@ -19,6 +19,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
 
 const cwd = join(sep, 'work', 'brewery');
 const t0 = new Date('2026-10-15T12:00:00.000Z');
@@ -283,10 +284,22 @@ describe('one number per piece of work (ADR 0329)', () => {
       lines.filter((line) => line.includes('run as:')),
       [],
     );
-    // Its options still show, under its own line.
+    // Its options still show, under its own line, each by the number #41 and never by its batch id.
     const head = lines.findIndex((line) => line.startsWith('web-8 '));
     assert.notEqual(head, -1, stdout);
-    assert.match(lines[head + 1] ?? '', /^ {2}options: /);
+    const { options } = partsOf(blockOf(stdout, 'web-8 '));
+    assert.ok(
+      options.some((line) => line.startsWith('foedrum answer 41')),
+      stdout,
+    );
+    assert.ok(
+      options.some((line) => line.startsWith('foedrum cancel 41')),
+      stdout,
+    );
+    assert.deepStrictEqual(
+      options.filter((line) => line.includes('web-8')),
+      [],
+    );
   });
 
   it("a command's line on a claimed order leads with the number", async () => {
