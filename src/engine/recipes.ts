@@ -37,12 +37,11 @@ export type Continuation =
   | { kind: 'done'; pullRequests: readonly string[]; opens?: string };
 
 /**
- * When a running attempt counts as stalled: no file write or commit for `turns` turns or for
- * `minutes` minutes, whichever comes first (brewers-and-recipes §1).
+ * When a running attempt counts as stalled: a hung process, with no line from its stream for
+ * `minutes` minutes (brewers-and-recipes §1, ADR 0457).
  */
 export interface Stall {
-  turns?: number | undefined;
-  minutes?: number | undefined;
+  minutes: number;
 }
 
 export interface Recipe {

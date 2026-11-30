@@ -8,13 +8,18 @@
 // recorded on the attempt's end. The attempt succeeds whatever the verdicts, unless its step
 // blocks: then a survivor blocks it by findings (ADR 0319). After a Taster's round only the lines
 // the round changed are tested, and the other lines keep the verdicts of the Brett attempt before
-// (ADR 0441).
+// (ADR 0441), unless the base was merged in since: then the whole change is tested (ADR 0488).
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine } from '../engine/base-merge.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import type { State } from '../engine/fold.ts';
-import { judgedMutant, type MutantRound, mutantRoundBefore } from '../engine/mutant-rounds.ts';
+import {
+  judgedMutant,
+  type MutantRound,
+  mutantRoundBefore,
+  mutantRoundSinceMerge,
+} from '../engine/mutant-rounds.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import { LEFT_OUT_SAYS, survivorFinding, survivorsOf, survivorText } from '../engine/survivors.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
@@ -132,16 +137,20 @@ const gitFailed = (stderr: string, code: number | null): string =>
 /**
  * The line of the new text that line `line` of the old text is, or undefined when the round removed
  * it (ADR 0441). The lines the round did not add are the old lines it left, in their order: each is
- * matched, by its trimmed text, to the next old line of that text, so a line the round deleted does
- * not take the place of an identical one elsewhere.
+ * matched, by its trimmed text, to the next old line of that text that the round did not remove, by
+ * the hunks' line numbers, so a line the round deleted does not take the place of an identical one
+ * elsewhere (ADR 0488).
  */
 const lineNow = (
   line: number,
   oldText: string,
   newText: string,
   added: ReadonlySet<number>,
+  removed: ReadonlySet<number>,
 ): number | undefined => {
-  const old = oldText.split('\n').map((each) => each.trim());
+  const old = oldText
+    .split('\n')
+    .map((each, index) => (removed.has(index + 1) ? undefined : each.trim()));
   let from = 0;
   for (const [index, each] of newText.split('\n').entries()) {
     if (added.has(index + 1)) continue;
@@ -196,16 +205,13 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     commit: string,
     mutants: readonly MutantEdit[],
     signal: AbortSignal,
+    merged: string | undefined,
     since?: string,
   ): Promise<Change | { why: string }> => {
     const batch = state().batches.get(batchId);
-    // Where the batch's change starts: the base it merged on the line to the commit, else its start
+    // Where the batch's change starts: the base `merged` on the line to the commit, else its start
     // (ADR 0164, ADR 0452).
-    const start =
-      (await mergedBaseOnLine(state(), batchId, {
-        head: commit,
-        isAncestor: isAncestorIn(git, clone(repo), signal),
-      })) ?? batch?.starts?.[repo.toLowerCase()]?.commit;
+    const start = merged ?? batch?.starts?.[repo.toLowerCase()]?.commit;
     if (start === undefined) return { why: `the batch has no start in ${repo}` };
     const base = since ?? start;
     const cwd = clone(repo);
@@ -213,7 +219,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       from: string,
       of: string,
     ): Promise<readonly DiffFile[] | { why: string }> => {
-      const diff = await readDiff(git, cwd, { from, to: commit }, { signal });
+      const diff = await readDiff(git, cwd, { from, to: commit }, { signal, removedAt: true });
       return 'error' in diff
         ? { why: `the change of ${of} cannot be read: ${diff.error}` }
         : diff.files;
@@ -261,16 +267,19 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   /**
    * The verdicts of the round before that a later round keeps (ADR 0441): each of a file the round
    * left, or of a line of a file it changed whose text the round did not change, found by its
-   * text, on the line it is on now, with the round that decided it. Or why git could not read a
-   * file the round changed.
+   * text, on the line it is on now, with the round that decided it; and the places of those it
+   * dropped, for the step's summary (ADR 0488). Or why git could not read a file the round changed.
    */
   const keptOf = async (
     round: MutantRound,
     change: Change,
     commit: string,
     signal: AbortSignal,
-  ): Promise<MutantRecord[] | { why: string }> => {
+  ): Promise<{ kept: MutantRecord[]; dropped: string[] } | { why: string }> => {
     const kept: MutantRecord[] = [];
+    const dropped: string[] = [];
+    // A verdict's place as the summary names it, its file cut and on one line.
+    const place = ({ file, line }: MutantRecord) => `${keptName(file, MAX_LEFT_OUT_NAME)}:${line}`;
     for (const record of round.mutants) {
       // Only a verdict that judged the mutant is one a line keeps.
       if (!judgedMutant(record.verdict)) continue;
@@ -284,7 +293,10 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         continue;
       }
       // A file the round deleted or moved holds no line of it.
-      if (touched.newPath !== record.file) continue;
+      if (touched.newPath !== record.file) {
+        dropped.push(place(record));
+        continue;
+      }
       const old = await blobAt(round.repo, round.commit, record.file, signal);
       // Named by where, never by its commit: the event's secret filter leaves a hash out.
       if ('error' in old) {
@@ -292,10 +304,17 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       }
       const now = await blobAt(round.repo, commit, record.file, signal);
       if ('error' in now) return { why: `${record.file} cannot be read at the attempt's commit` };
-      const line = lineNow(record.line, old.content, now.content, new Set(touched.addedAt));
-      if (line !== undefined) kept.push({ ...record, line, keptFrom, durationMs: 0 });
+      const line = lineNow(
+        record.line,
+        old.content,
+        now.content,
+        new Set(touched.addedAt),
+        new Set(touched.removedAt),
+      );
+      if (line === undefined) dropped.push(place(record));
+      else kept.push({ ...record, line, keptFrom, durationMs: 0 });
     }
-    return kept;
+    return { kept, dropped };
   };
 
   /**
@@ -315,8 +334,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const proposed = mutantsOf(end.ending.output) ?? [];
     // After a Taster's round only the lines the round changed are tested, and the other lines keep
     // the verdicts of the round before (ADR 0441).
-    const round = mutantRoundBefore(state(), ref);
-    if (proposed.length === 0 && round === undefined) return end;
+    const earlier = mutantRoundBefore(state(), ref);
+    if (proposed.length === 0 && earlier === undefined) return end;
     const attempt = state()
       .batches.get(ref.batchId)
       ?.steps.get(ref.stepId)
@@ -325,6 +344,12 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const worktree = attempt?.phase === 'started' ? attempt.worktree : undefined;
     if (attempt === undefined || worktree === undefined) return end;
     const { repo, commit } = worktree;
+    // The base merged on the line to the commit; a round from before that merge is no round: the
+    // range from it holds the lines the base brought in, so the whole change is tested (ADR 0488).
+    const isAncestor = isAncestorIn(git, clone(repo), signal);
+    const merged = await mergedBaseOnLine(state(), ref.batchId, { head: commit, isAncestor });
+    const round = await mutantRoundSinceMerge(earlier, merged, isAncestor);
+    if (proposed.length === 0 && round === undefined) return end;
     const lastEnd = Date.parse(attempt.deadlineAt) - DEADLINE_MARGIN_MS;
     judging.add(attemptKey.encode(ref));
     const ended = (verdicts: readonly MutantRecord[]): AttemptEnd => {
@@ -333,12 +358,22 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       return limits.blocking === true ? blockedBySurvivors(judged) : judged;
     };
 
-    const change = await changeOf(ref.batchId, repo, commit, proposed, signal, round?.commit);
+    const change = await changeOf(
+      ref.batchId,
+      repo,
+      commit,
+      proposed,
+      signal,
+      merged,
+      round?.commit,
+    );
     const noneJudged = (why: string) =>
       ended(proposed.map((mutant) => recordOf(mutant, mutant.line, notJudged(why))));
     if ('why' in change) return noneJudged(change.why);
-    const kept = round === undefined ? [] : await keptOf(round, change, commit, signal);
-    if ('why' in kept) return noneJudged(kept.why);
+    const keeping =
+      round === undefined ? { kept: [], dropped: [] } : await keptOf(round, change, commit, signal);
+    if ('why' in keeping) return noneJudged(keeping.why);
+    const { kept, dropped } = keeping;
     // Each mutant checked against the change (ADR 0311): valid ones run, in Brett's order.
     const target = {
       inCode: (path: string) => areaOf(change.modules, path, foldCase)?.area === 'code',
@@ -557,12 +592,21 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       record(judged);
     }
     const result = ended([...kept, ...records]);
-    // A round that added no line of code says so, where the step's summary is shown (ADR 0441).
+    // A round that added no line of code says so, where the step's summary is shown (ADR 0441),
+    // and when it deleted lines of code, which kept verdicts it dropped (ADR 0488).
     const ofCode = change.files.some(
       ({ newPath, addedAt = [] }) =>
         newPath !== undefined && addedAt.length > 0 && target.inCode(newPath),
     );
     const roundOnly = round !== undefined && !ofCode;
+    const deletedCode = change.files.some(
+      ({ oldPath, removed }) =>
+        oldPath !== undefined && removed.length > 0 && target.inCode(oldPath),
+    );
+    const droppedSaid = dropped.map((place) => `, but the verdict of ${place} is dropped`).join('');
+    const roundOnlySaid = deletedCode
+      ? `the round deleted lines of code and added none: nothing was tested, and the kept verdicts stand${droppedSaid}`
+      : 'the round changed no line of code: nothing was tested, and the kept verdicts stand';
     const leftOutSaid = `${LEFT_OUT_SAYS}${[...leftOut].join(', ')}.`;
     // A blocked step's summary names them too, where its survivors are named (ADR 0489).
     if (result.ending.kind === 'blocked' && leftOut.size > 0) {
@@ -575,9 +619,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     if (typeof output !== 'object' || output === null || Array.isArray(output)) return result;
     // The files Brett named that no run used are named where the step's summary is shown (ADR 0489).
     const said = String((output as { summary?: unknown }).summary);
-    const summary = roundOnly
-      ? `the round changed no line of code: nothing was tested, and the kept verdicts stand`
-      : `${said}${leftOutSaid}`;
+    const summary = roundOnly ? roundOnlySaid : `${said}${leftOutSaid}`;
     return { ...result, ending: { ...result.ending, output: { ...output, summary } } };
   };
 

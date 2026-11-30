@@ -129,6 +129,8 @@ export type Attempt =
       abandoned?: true;
       /** Abandoned by a person's stop (ADR 0302): it counts against no retry. */
       stopped?: true;
+      /** Abandoned because it passed its deadline or stalled: a retry resumes its session (ADR 0457). */
+      limitStopped?: true;
     }
   | {
       phase: 'finished';
@@ -996,7 +998,13 @@ function apply(state: State, event: Event): State {
             remindAt,
             ...(stopped.length === 0 ? {} : { stopped }),
           },
-          steps: abandon(batch.steps, reason.kind === 'stopped'),
+          steps: abandon(
+            batch.steps,
+            reason.kind === 'stopped',
+            reason.kind === 'deadline_passed' || reason.kind === 'stalled'
+              ? reason.stepId
+              : undefined,
+          ),
           stoppedAt: event.at,
         };
       });
@@ -1561,9 +1569,15 @@ const nextAttemptOf = (step: Step): number => Math.max(0, ...step.attempts.keys(
 
 /**
  * Marks every attempt that has not finished as abandoned, and as `stopped` when a person's stop
- * abandons it (ADR 0302); one an earlier Stuck abandoned keeps how it was abandoned.
+ * abandons it (ADR 0302); one an earlier Stuck abandoned keeps how it was abandoned. A started
+ * attempt of `limitedStep`, the step a deadline or a stall stopped, is marked `limitStopped`
+ * (ADR 0457).
  */
-function abandon(steps: ReadonlyMap<string, Step>, stopped: boolean): ReadonlyMap<string, Step> {
+function abandon(
+  steps: ReadonlyMap<string, Step>,
+  stopped: boolean,
+  limitedStep: string | undefined,
+): ReadonlyMap<string, Step> {
   const abandoned = new Map<string, Step>();
   for (const [id, step] of steps) {
     const attempts = new Map<number, Attempt>();
@@ -1572,7 +1586,12 @@ function abandon(steps: ReadonlyMap<string, Step>, stopped: boolean): ReadonlyMa
         number,
         attempt.phase === 'finished' || attempt.abandoned === true
           ? attempt
-          : { ...attempt, abandoned: true, ...(stopped ? { stopped: true } : {}) },
+          : {
+              ...attempt,
+              abandoned: true,
+              ...(stopped ? { stopped: true } : {}),
+              ...(attempt.phase === 'started' && id === limitedStep ? { limitStopped: true } : {}),
+            },
       );
     }
     abandoned.set(id, { ...step, attempts });

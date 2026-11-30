@@ -43,10 +43,13 @@ export const plainReason = (reason: string): string => {
   return because === undefined ? reason : lostReason(because);
 };
 
-/** What the runner (#11) knows about a running attempt: when it last wrote a file or committed. */
+/**
+ * What the runner (#11) knows about a running attempt: when its process last showed a sign of
+ * life, which for claude is the last line of its stream (ADR 0027 as amended by ADR 0457).
+ */
 export interface AttemptProgress {
   lastProgressAt: Date;
-  /** Turns since then. */
+  /** Always 0 since ADR 0457: the stall judges no turns; the stalled event still records the field. */
   turnsWithoutProgress: number;
   /** For display (ADR 0174): the main thread's turns so far; a brewer's attempt only. */
   turn?: number;
@@ -271,9 +274,7 @@ const isSame = (a: AttemptRef, b: AttemptRef): boolean =>
   a.stepId === b.stepId && a.attempt === b.attempt;
 
 const isStalled = (limit: Stall, signal: AttemptProgress, now: Date): boolean =>
-  (limit.turns !== undefined && signal.turnsWithoutProgress >= limit.turns) ||
-  (limit.minutes !== undefined &&
-    now.getTime() - signal.lastProgressAt.getTime() >= limit.minutes * 60_000);
+  now.getTime() - signal.lastProgressAt.getTime() >= limit.minutes * 60_000;
 
 /** Since when flushes of the state branch fail, and whether that was already reported. */
 export type FlushWatch = { failingSince: Date; reported: boolean } | undefined;

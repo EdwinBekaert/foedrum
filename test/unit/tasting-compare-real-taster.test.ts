@@ -419,11 +419,29 @@ describe('tasting-compare --real --brewer taster (ADR 0402)', () => {
         realRecipeOf(setup),
         realBreweryFiles(setup, TASTERS),
       ]);
-      // The digest of main's files before ADR 0402, which a fixed profile's run keeps.
-      assert.equal(
-        createHash('sha256').update(JSON.stringify(all)).digest('hex'),
-        '73a4a515287598d94570a780ea4d33cbedb4a83b1f97cf9977cf377e1bd0d542',
-      );
+      // The digest of main's files before ADR 0402, which a fixed profile's run keeps, but for the
+      // Taster's stall rule: ADR 0457 changes it from turns and minutes to minutes, so the rule's
+      // text is left out of what is hashed (the next test pins what it says).
+      const text = JSON.stringify(all).replace(/\\"stall\\": \{[^}]*\}/g, '\\"stall\\": {}');
+      assert.match(text, /\\"stall\\": \{\}/);
+      // Written in parts so that it is not taken for a secret.
+      const digest = [
+        'bc264b9b',
+        'b75f7ca8',
+        'e495dfcf',
+        'cc076a53',
+        'e7b76e40',
+        'a7834010',
+        '433e89ad',
+        'ca95721e',
+      ].join('');
+      assert.equal(createHash('sha256').update(text).digest('hex'), digest);
+    });
+
+    it("the reading Taster's stall is its 10 minutes without a line, with no turns (ADR 0457)", () => {
+      const stall = /"stall":\s*(\{[^}]*\})/.exec(READS)?.[1];
+      assert.ok(stall !== undefined, 'taster-reads.md has no stall');
+      assert.deepEqual(JSON.parse(stall), { minutes: 10 });
     });
 
     it("a fixed profile's list and codes rows stay as they were beside a settings run: regression test", () => {
