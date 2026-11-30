@@ -1700,6 +1700,44 @@ describe('planAttempt', () => {
         }
       });
 
+      // #1298: `git commit -F <file>` and `-t <file>` read a file the brewer names into a commit
+      // message the engine pushes, so a committing brewer writes its message with -m.
+      for (const command of [
+        'git commit -F msg.txt',
+        'git commit -Fmsg.txt',
+        'git commit -F -',
+        'git commit -F /etc/hosts',
+        'git commit -m subject -F msg.txt',
+        'git commit --file=msg.txt',
+        'git commit --file msg.txt',
+        'git commit --fi=msg.txt',
+        'git commit --fil=/etc/hosts',
+        'git commit -t tpl.txt',
+        'git commit -ttpl.txt',
+        'git commit -t /etc/hosts',
+        'git commit -m subject -t tpl.txt',
+        'git commit --template=tpl.txt',
+        'git commit --template tpl.txt',
+        'git commit --te=tpl.txt',
+        'git commit --tem=/etc/hosts',
+      ]) {
+        it(`denies ${command} in the settings of a committing brewer`, () => {
+          assertDenied(command);
+        });
+      }
+
+      it('still allows committing with -m, a subject and a body', () => {
+        const { allow, deny } = settingsOf().permissions;
+        assert.ok(allow.includes('Bash(git commit *)'), allow.join(', '));
+        for (const command of [
+          'git commit -m "Add the parser"',
+          'git commit -m "Add the parser" -m "It reads the file."',
+          'git commit -a -m "Fix the parser"',
+        ]) {
+          assert.ok(!denied(deny, command), command);
+        }
+      });
+
       it("keeps the brewer's own deny rules and the push rule in the settings of a committing brewer", () => {
         const { brewer: own, ...rest } = committing(['Read', 'Write']);
         const plan = planAttempt({

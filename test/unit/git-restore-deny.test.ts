@@ -85,8 +85,11 @@ describe('alwaysDenied for git restore', () => {
 describe('alwaysDenied for git add, rm and commit', () => {
   for (const subcommand of ['add', 'rm', 'commit']) {
     const rule = `Bash(git ${subcommand} *)`;
+    // Only its `--pathspec-from-file` deny: git commit has two more, for its message (#1298).
     const own = (allow: readonly string[]) =>
-      alwaysDenied(allow).filter((deny) => deny.includes(`*${subcommand} `));
+      alwaysDenied(allow).filter(
+        (deny) => deny.includes(`*${subcommand} `) && deny.includes('pathspec'),
+      );
 
     it(`denies --pathspec-from-file of git ${subcommand} for ${rule}, in any spelling of it`, () => {
       assert.deepEqual(own([rule]), [`Bash(*${subcommand} *--pathspec-f*)`]);
@@ -118,10 +121,141 @@ describe('alwaysDenied for git add, rm and commit', () => {
       const always = ['AskUserQuestion', 'Bash(git push *)'];
       const refused = AttemptSettings.safeParse({ permissions: { allow, deny: always } });
       assert.equal(refused.success, false, subcommand);
+      // git commit also needs the denies of its message files (#1298): the ones the schema asks for.
       const accepted = AttemptSettings.safeParse({
-        permissions: { allow, deny: [...always, `Bash(*${subcommand} *--pathspec-f*)`] },
+        permissions: {
+          allow,
+          deny: [...always, `Bash(*${subcommand} *--pathspec-f*)`, ...alwaysDenied(allow)],
+        },
       });
       assert.equal(accepted.success, true, subcommand);
+    }
+  });
+});
+
+// #1298: `git commit -F <file>` and `-t <file>` read a file the brewer names, outside the worktree
+// too, into a commit message the engine pushes, so they are denied like `--pathspec-from-file`.
+describe('alwaysDenied for git commit --file and --template (#1298)', () => {
+  const FILE_SPELLINGS = [
+    'git commit -F msg.txt',
+    'git commit -Fmsg.txt',
+    'git commit -F -',
+    'git commit -F /etc/hosts',
+    'git commit -aF msg.txt',
+    'git commit -m subject -F msg.txt',
+    'git commit --file=msg.txt',
+    'git commit --file msg.txt',
+    'git commit --file=/etc/hosts',
+    'git commit --fi=msg.txt',
+    'git commit --fil msg.txt',
+    'git commit -m subject --file=msg.txt',
+  ];
+  const TEMPLATE_SPELLINGS = [
+    'git commit -t tpl.txt',
+    'git commit -ttpl.txt',
+    'git commit -at tpl.txt',
+    'git commit -t /etc/hosts',
+    'git commit -m subject -t tpl.txt',
+    'git commit --template=tpl.txt',
+    'git commit --template tpl.txt',
+    'git commit --template=/etc/hosts',
+    'git commit --te=tpl.txt',
+    'git commit --tem tpl.txt',
+    'git commit --templ=tpl.txt',
+  ];
+
+  for (const shell of ['Bash', 'PowerShell']) {
+    for (const command of [...FILE_SPELLINGS, ...TEMPLATE_SPELLINGS]) {
+      it(`denies ${command} in ${shell} for a ${shell} rule of git commit`, () => {
+        const deny = alwaysDenied([`${shell}(git commit *)`]);
+        assert.ok(denied(deny, shell, command), command);
+      });
+    }
+  }
+
+  it('denies the options in the spelling of the allow rule: a path, an extension, upper case', () => {
+    for (const rule of [
+      'Bash(git commit:*)',
+      'Bash(git commit*)',
+      'Bash(git comm*)',
+      'Bash(/usr/bin/git commit *)',
+      'Bash(git.exe commit *)',
+      'Bash(GIT commit *)',
+    ]) {
+      const deny = alwaysDenied([rule]);
+      for (const program of ['git', '/usr/bin/git', 'git.exe', 'GIT']) {
+        for (const option of ['-F msg.txt', '--file=msg.txt', '-t tpl.txt', '--template=tpl.txt']) {
+          const command = `${program} commit ${option}`;
+          assert.ok(denied(deny, 'Bash', command), `${rule}: ${command}`);
+        }
+      }
+    }
+  });
+
+  it('denies them in PowerShell only for a PowerShell rule, and in Bash only for a Bash rule', () => {
+    const powerShell = alwaysDenied(['PowerShell(git commit *)']);
+    assert.ok(denied(powerShell, 'PowerShell', 'git commit -F msg.txt'));
+    assert.ok(denied(powerShell, 'PowerShell', 'git commit --template=tpl.txt'));
+    assert.ok(!denied(powerShell, 'Bash', 'git commit -F msg.txt'));
+    const bash = alwaysDenied(['Bash(git commit *)']);
+    assert.ok(denied(bash, 'Bash', 'git commit -F msg.txt'));
+    assert.ok(!denied(bash, 'PowerShell', 'git commit -F msg.txt'));
+  });
+
+  it('refuses a settings file that allows git commit with its --pathspec-from-file deny only', () => {
+    const refused = AttemptSettings.safeParse({
+      permissions: {
+        allow: ['Bash(git commit *)'],
+        deny: ['AskUserQuestion', 'Bash(git push *)', 'Bash(*commit *--pathspec-f*)'],
+      },
+    });
+    assert.equal(refused.success, false);
+    const message = refused.error?.issues.map((issue) => issue.message).join('\n') ?? '';
+    assert.match(message, /--file/);
+    assert.match(message, /--template/);
+  });
+
+  it('refuses a PowerShell rule of git commit without the denies in PowerShell', () => {
+    const refused = AttemptSettings.safeParse({
+      permissions: {
+        allow: ['PowerShell(git commit *)'],
+        deny: ['AskUserQuestion', 'PowerShell(git push *)', 'PowerShell(*commit *--pathspec-f*)'],
+      },
+    });
+    assert.equal(refused.success, false);
+  });
+
+  it('takes a settings file with the denies that alwaysDenied gives for git commit', () => {
+    const allow = ['Bash(git commit *)'];
+    const accepted = AttemptSettings.safeParse({
+      permissions: { allow, deny: alwaysDenied(allow) },
+    });
+    assert.equal(accepted.success, true);
+  });
+
+  for (const command of [
+    'git commit -m "Add the parser"',
+    'git commit -m "Add the parser" -m "It reads the file."',
+    'git commit -a -m "Fix the parser"',
+    'git commit --amend -m "Fix the parser"',
+    'git commit --allow-empty -m "Fix the parser"',
+  ]) {
+    it(`still allows ${command}`, () => {
+      assert.ok(!denied(alwaysDenied(['Bash(git commit *)']), 'Bash', command), command);
+      assert.ok(
+        !denied(alwaysDenied(['PowerShell(git commit *)']), 'PowerShell', command),
+        command,
+      );
+    });
+  }
+
+  it('denies no message file option in a shell that cannot start git commit', () => {
+    const deny = alwaysDenied(['Bash(git add *)', 'Bash(git restore *)', 'Bash(git status *)']);
+    for (const command of ['git commit -F msg.txt', 'git commit --file=msg.txt']) {
+      assert.ok(!denied(deny, 'Bash', command), command);
+    }
+    for (const command of ['git commit -t tpl.txt', 'git commit --template=tpl.txt']) {
+      assert.ok(!denied(deny, 'Bash', command), command);
     }
   });
 });
