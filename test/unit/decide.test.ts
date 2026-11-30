@@ -1289,16 +1289,19 @@ describe('decide answer: the answer to a step that chooses the recipe (ADR 0232)
     ...by,
     answers: [{ q: which.q, answer: choice }],
   });
-  const chose = (recipe: string, reason: string): Event => ({
-    type: 'batch.recipe_chosen',
-    batchId: 'b1',
-    recipe,
-    recipeType: 'brew',
-    reason,
-    source: 'human',
-    ...by,
-    askedBy: 'innkeep',
-  });
+  // The choice records the recipe the question suggested (ADR 0449), beside the step that asked.
+  const chose = (recipe: string, reason: string, suggested = which.recommended): Event =>
+    ({
+      type: 'batch.recipe_chosen',
+      batchId: 'b1',
+      recipe,
+      recipeType: 'brew',
+      reason,
+      source: 'human',
+      ...by,
+      askedBy: 'innkeep',
+      suggested,
+    }) as Event;
 
   const answered: [string, string, string][] = [
     ['pint', 'the answer at innkeep: pint, as suggested', 'plan'],
@@ -1321,7 +1324,7 @@ describe('decide answer: the answer to a step that chooses the recipe (ADR 0232)
     });
   }
 
-  it('records the type of the recipe the answer chooses, mash for one that plans (ADR 0365): regression test', () => {
+  it('records the type of the recipe the answer chooses, mash for one that plans (ADR 0365)', () => {
     const plans = { ...which, options: ['nip', 'wort'], recommended: 'wort' };
     const asked: Event[] = [
       ...brewing('innkeep', 1, 'mash-in'),
@@ -1342,7 +1345,7 @@ describe('decide answer: the answer to a step that chooses the recipe (ADR 0232)
         answers: [{ q: plans.q, answer: 'wort' }],
       },
       {
-        ...chose('wort', 'the answer at innkeep: wort, as suggested'),
+        ...chose('wort', 'the answer at innkeep: wort, as suggested', plans.recommended),
         recipeType: 'mash',
       } as Event,
       { type: 'batch.resumed', batchId: 'b1', ...by, action: 'answer' },

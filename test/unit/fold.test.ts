@@ -250,6 +250,32 @@ describe('fold', () => {
     });
   });
 
+  it("keeps the recipe the Innkeeper suggested beside the step that asked, on the batch's recipe (ADR 0449)", () => {
+    const state = fold([
+      ordered,
+      {
+        type: 'batch.recipe_chosen',
+        batchId: 'b1',
+        recipe: 'pint',
+        reason: 'the answer at innkeep: pint, not the suggested nip',
+        source: 'human',
+        by: 'octocat',
+        via: 'terminal',
+        askedBy: 'innkeep',
+        suggested: 'nip',
+      } as Event,
+    ]);
+    assert.deepStrictEqual(batch(state).recipe, {
+      name: 'pint',
+      reason: 'the answer at innkeep: pint, not the suggested nip',
+      source: 'human',
+      by: 'octocat',
+      via: 'terminal',
+      askedBy: 'innkeep',
+      suggested: 'nip',
+    });
+  });
+
   it('follows an attempt from scheduled to started to finished, and the batch is brewing', () => {
     const usage = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 2, cacheWriteTokens: 1 };
     // What the attempt took (ADR 0172).

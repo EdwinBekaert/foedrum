@@ -353,6 +353,38 @@ describe('Event', () => {
     rejects(Event, { ...release, url: 'https://u:p@github.com/acme/lib/releases/tag/v1.4.0' });
   });
 
+  describe('batch.recipe_chosen records the recipe the Innkeeper suggested (ADR 0449)', () => {
+    const answered = {
+      type: 'batch.recipe_chosen',
+      batchId: 'b1',
+      recipe: 'deep-brew',
+      reason: 'the answer at innkeep: deep-brew, not the suggested nip',
+      source: 'human',
+      by: 'ann',
+      via: 'terminal',
+      askedBy: 'innkeep',
+    };
+
+    it('accepts the suggestion on a human choice the answer made', () => {
+      accepts(Event, { ...answered, suggested: 'nip' });
+    });
+
+    it('rejects an empty suggestion on a human choice: regression test', () => {
+      rejects(Event, { ...answered, suggested: '' });
+    });
+
+    it('rejects a suggestion on a label choice and on the router’s, which no question asked: regression test', () => {
+      const label = { ...valid['batch.recipe_chosen'], suggested: 'nip' };
+      rejects(Event, label);
+      rejects(Event, { ...label, source: 'router' });
+    });
+
+    it('accepts a human choice that no question asked, which has no suggestion: regression test', () => {
+      const { askedBy: _asked, ...byHand } = answered;
+      accepts(Event, byHand);
+    });
+  });
+
   it('accepts optional fields left out', () => {
     accepts(Event, {
       type: 'batch.ordered',

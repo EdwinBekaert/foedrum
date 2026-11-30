@@ -1499,6 +1499,7 @@ function chooseRecipe(
     by,
     via,
     askedBy: stepId,
+    suggested: recommended,
   });
   draft.push({ type: 'batch.resumed', batchId, by, via, action: 'answer' });
   enter(draft, batchId, firstStep);
