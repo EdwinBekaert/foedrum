@@ -22,7 +22,7 @@
   "git": { "commit": true },
   "deadline": "30m",
   "maxTurns": 120,
-  "stall": { "turns": 60, "minutes": 20 },
+  "stall": { "minutes": 30 },
   "maxAttempts": 2,
   "retryMode": "fresh",
   "guards": ["requiresOutDoc", "requiresCommits", "testsNotRemoved", "testsUnchanged", "scope"],

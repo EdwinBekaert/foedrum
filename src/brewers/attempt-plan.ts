@@ -112,8 +112,8 @@ export interface PlanFacts {
    */
   resumes?: Resumed;
   /**
-   * After a turn overrun: the copy of the out doc the run before left, which the runner puts back
-   * in a worktree that lost it (ADR 0175).
+   * After a turn overrun or a limit stop: the copy of the out doc the run before left, which the
+   * runner puts back in a worktree that lost it (ADR 0175, ADR 0457).
    */
   outDocFrom?: string;
   /** For a later round of a lens step that reviews a diff, what it is told (ADR 0190). */
@@ -1721,8 +1721,8 @@ export function absoluteReadRule(path: string): string {
 }
 
 /**
- * Where the runner keeps a copy of the out doc of an attempt that ran out of turns, beside its
- * settings file: `<attempt>.out.md` (ADR 0175).
+ * Where the runner keeps a copy of the out doc of an attempt that ran out of turns or a limit
+ * stopped, beside its settings file: `<attempt>.out.md` (ADR 0175, ADR 0457).
  */
 export function outDocCopyOf(settingsFile: string): string {
   return join(dirname(settingsFile), `${basename(settingsFile, '.json')}.out.md`);

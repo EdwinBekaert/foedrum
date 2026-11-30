@@ -358,7 +358,7 @@ describe('brewing with the fake brewer runner', () => {
       kind: 'attempts_exhausted',
       stepId: 'plan',
       attempts: 1,
-      lastReason: 'budget exceeded: 121 turns, maxTurns is 120',
+      lastReason: 'claude reported an error: max_turns: Reached maximum number of turns (1)',
     });
   });
 
