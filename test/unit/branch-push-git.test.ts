@@ -10,6 +10,7 @@ import { beforeEach, describe, it } from 'node:test';
 import { openBranchPush } from '../../src/workspace/branch-push-git.ts';
 import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
+import { type HistoryCommit, mergedHistoryGit } from '../helpers/merged-history-git.ts';
 
 const TIP = 'c'.repeat(40);
 const branch = 'foedrum/acme.brewery/12-1/acme.api';
@@ -594,6 +595,9 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
     assert.deepEqual(
       calls.map(({ cwd, args }) => [cwd, ...args]),
       [
+        // The merges come first, each with its parents (ADR 0164): the range leaves out what each
+        // brought in from the base, so no log asks for it before they are known. None here.
+        [clone, 'rev-list', '--merges', '--parents', ...range],
         [
           clone,
           'log',
@@ -628,8 +632,6 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
           ...DIFF,
           ...range,
         ],
-        // The merges, each with its parents (ADR 0164): none here.
-        [clone, 'rev-list', '--merges', '--parents', ...range],
         // Only the hexadecimal words, asked of the clone's objects as committed.
         [clone, 'cat-file', '--batch-check=%(objectname) %(objecttype)'],
       ],
@@ -722,7 +724,7 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
     assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, TIP), []);
     assert.deepEqual(
       calls.map(({ args }) => args[0]),
-      ['log', 'log', 'log', 'rev-list'],
+      ['rev-list', 'log', 'log', 'log'],
     );
   });
 
@@ -808,7 +810,8 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
   it("fails with git's reason when git does, and refuses a commit that is no full sha before git runs", async () => {
     const broken = recordingGit(() => ({ code: 128, stdout: '', stderr: 'fatal: bad object\n' }));
     await assert.rejects(openBranchPush({ git: broken.git, clone }).secretScan(BASE, TIP), {
-      message: 'git log failed: fatal: bad object',
+      // The first call is the list of merges, which the logs' range depends on.
+      message: 'git rev-list failed: fatal: bad object',
     });
     const { git, calls } = recordingGit();
     await assert.rejects(
@@ -830,6 +833,80 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
       calls.map(({ options }) => options?.signal === signal),
       [true, true, true, true, true],
     );
+  });
+});
+
+describe('openBranchPush: secretScan of a conflict round, a merge of the base (ADR 0164, ADR 0187)', () => {
+  const BASE = 'b'.repeat(40);
+  const OWN = '1'.repeat(40);
+  const THEIRS = '2'.repeat(40);
+  const MERGE = '3'.repeat(40);
+  const OWN_LATER = '4'.repeat(40);
+  const THEIRS_LATER = '5'.repeat(40);
+  const MERGE_LATER = '6'.repeat(40);
+  // Built at run time, so no scanner takes this file for one that holds a key.
+  const leaked = ['ghp', 'A1b2'.repeat(9)].join('_');
+  /** The reads of the messages and the headers, which show every commit of the range. */
+  const listing = (shown: string[]) => [
+    { kind: 'messages', shown },
+    { kind: 'headers', shown },
+  ];
+
+  /**
+   * The batch's own commit from the base, a commit the base gained since, and the merge of that
+   * commit into the batch, the tip: the merge's last parent is the base it brought in.
+   */
+  const round = (
+    changes: {
+      own?: Partial<HistoryCommit>;
+      theirs?: Partial<HistoryCommit>;
+      merged?: Partial<HistoryCommit>;
+    } = {},
+  ): HistoryCommit[] => [
+    { sha: MERGE, parents: [OWN, THEIRS], ...changes.merged },
+    { sha: THEIRS, parents: [BASE], file: 'theirs.txt', added: 'theirs', ...changes.theirs },
+    { sha: OWN, parents: [BASE], file: 'own.txt', added: 'own', ...changes.own },
+    { sha: BASE, parents: [] },
+  ];
+
+  it("scans a round whose merge brings in a base commit with a file the clone lacks, without reading that commit's changes", async () => {
+    const { git, reads } = mergedHistoryGit(round({ theirs: { blobless: true } }));
+    assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, MERGE), []);
+    assert.deepEqual(reads, [...listing([MERGE, OWN]), { kind: 'patches', shown: [OWN] }]);
+  });
+
+  it('leaves out the base commits of every merge in the range, each by its own last parent', async () => {
+    const later: HistoryCommit[] = [
+      { sha: MERGE_LATER, parents: [OWN_LATER, THEIRS_LATER] },
+      { sha: THEIRS_LATER, parents: [BASE], file: 'later.txt', added: 'later', blobless: true },
+      { sha: OWN_LATER, parents: [MERGE], file: 'own-later.txt', added: 'own' },
+    ];
+    const history = round({ theirs: { blobless: true } });
+    const { git, reads } = mergedHistoryGit([...later, ...history]);
+    assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, MERGE_LATER), []);
+    assert.deepEqual(reads, [
+      ...listing([MERGE_LATER, OWN_LATER, MERGE, OWN]),
+      { kind: 'patches', shown: [OWN_LATER, OWN] },
+    ]);
+  });
+
+  it("does not report a secret in a commit the merge brings in from the base as the batch's", async () => {
+    const { git } = mergedHistoryGit(round({ theirs: { file: 'theirs.txt', added: leaked } }));
+    assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, MERGE), []);
+  });
+
+  it("still finds what the merge's own resolution adds in a round (regression test)", async () => {
+    const { git } = mergedHistoryGit(round({ merged: { file: 'merged.txt', added: leaked } }));
+    assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, MERGE), [
+      { commit: MERGE, place: 'merged.txt', line: 1, kind: 'GitHub token' },
+    ]);
+  });
+
+  it("still finds a secret in the batch's own commit in a round (regression test)", async () => {
+    const { git } = mergedHistoryGit(round({ own: { file: 'own.txt', added: leaked } }));
+    assert.deepEqual(await openBranchPush({ git, clone }).secretScan(BASE, MERGE), [
+      { commit: OWN, place: 'own.txt', line: 1, kind: 'GitHub token' },
+    ]);
   });
 });
 

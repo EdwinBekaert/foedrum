@@ -13,6 +13,7 @@ import {
 } from '../../src/workspace/attempt-commits-git.ts';
 import { attemptBranch } from '../../src/workspace/attempt-worktrees.ts';
 import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
+import { mergedHistoryGit } from '../helpers/merged-history-git.ts';
 
 const START = 'c'.repeat(40);
 const clone = '/work/acme.api/clone.git';
@@ -218,6 +219,26 @@ describe('scanAttemptCommits (ADR 0187)', () => {
       kind: 'scanned',
       findings: [{ commit: OLD, place: 'old.txt', line: 1, kind: 'GitHub token' }],
     });
+  });
+
+  it("scans a conflict round's commits without reading the base commit its merge brought in, a file of which the clone lacks (Brewery #57)", async () => {
+    const OWN = '1'.repeat(40);
+    const THEIRS = '2'.repeat(40);
+    const MERGE = '3'.repeat(40);
+    const { git, reads } = mergedHistoryGit([
+      { sha: MERGE, parents: [OWN, THEIRS] },
+      { sha: THEIRS, parents: [START], file: 'main.txt', added: 'main', blobless: true },
+      { sha: OWN, parents: [START], file: 'own.txt', added: 'own' },
+      { sha: START, parents: [] },
+    ]);
+    assert.deepEqual(await scanAttemptCommits(git)(clone, branch, START), {
+      kind: 'scanned',
+      findings: [],
+    });
+    assert.deepEqual(
+      reads.map(({ shown }) => shown),
+      [[MERGE, OWN], [MERGE, OWN], [OWN]],
+    );
   });
 
   it('says why when git fails, never throwing, and runs no git for a start or branch it would read as an option', async () => {
