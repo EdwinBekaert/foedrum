@@ -111,8 +111,8 @@ const setup = ({
   testExit = 0,
   /** The kind command's exit code. */
   kindExit = 0,
-  /** The commands of foedrum.jsonc's `checks.kinds`. */
-  kinds = { integration: kindCommand } as Record<string, Command> | undefined,
+  /** The commands of foedrum.jsonc's `checks.kinds`; `null` leaves the key out (a default would fill `undefined`). */
+  kinds = { integration: kindCommand } as Record<string, Command> | null,
   stepRefs = ['test'] as readonly ('test' | 'lint')[],
   testChanged = undefined as string | undefined,
 } = {}) => {
@@ -144,7 +144,7 @@ const setup = ({
     format: null,
     test: 'npm test',
     ...(testChanged === undefined ? {} : { testChanged }),
-    ...(kinds === undefined ? {} : { kinds }),
+    ...(kinds === null ? {} : { kinds }),
   };
   const testReports: Record<string, BoundedRead> = { [join(worktree, 'tap.txt')]: passingTap };
   const runner = createCheckRunner({
@@ -378,7 +378,7 @@ describe('createCheckRunner: the kinds of the map and the commands of foedrum.js
   it('blocks the step the same when foedrum.jsonc lists no kinds at all', async () => {
     const { run, runs } = setup({
       diff: adding('src/harness.ts', 5, 1),
-      kinds: undefined,
+      kinds: null,
       coverage: covered,
     });
     const end = await run();
