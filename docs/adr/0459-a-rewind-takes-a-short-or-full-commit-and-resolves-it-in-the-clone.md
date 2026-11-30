@@ -9,7 +9,7 @@ Date: 2026-11-30 · Status: Accepted · Amends [0025](0025-batch-lifecycle-stuck
 - A rewind's commit is at least 7 and at most 40 lowercase hex characters; the schema refuses anything else as a command line error.
 - Before the rewind is recorded, `resolveRewindCommits` (`src/cli/rewind-commits.ts`) resolves each commit, a full sha too, in its repository's clone with `git rev-parse --verify --end-of-options <commit>^{commit}`, as `foedrum doctor` resolves a base. The clone is the one `serve` finds.
 - `batch.rewound` keeps the full sha git answered, so `CommitSha` stays the one check of what an event holds (ADR 0254).
-- A commit git does not resolve (unknown or ambiguous), a git that was stopped, and a repository with no clone yet refuse the rewind with the repository, the commit and git's first line of reason. Nothing is recorded: the commits are resolved before the store opens.
+- A commit git does not resolve (unknown or ambiguous), a git that was stopped, and a repository with no clone refuse the rewind: with the repository, the commit and git's first line of reason, or, when the Brewery's files do not name the repository or its clone is not there yet, with the repository and which of the two it is. Nothing is recorded: the commits are resolved before the store opens.
 
 ## Consequences
 - A short hash from a Stuck reason or a log is typed as it is shown.

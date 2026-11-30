@@ -25,9 +25,10 @@ export const resolveRewindCommits = async (
   const resolved: [string, string][] = [];
   for (const [repo, commit] of commits) {
     const clone = cloneOf(repo);
-    if (clone === undefined || !exists(clone)) {
-      return { refused: `${repo} has no clone here yet` };
+    if (clone === undefined) {
+      return { refused: `${repo} has no clone: the Brewery's files do not name it` };
     }
+    if (!exists(clone)) return { refused: `${repo} has no clone here yet` };
     // After --end-of-options, so a commit never reads as an option (as doctor's map reads a base).
     const args = ['rev-parse', '--verify', '--end-of-options', `${commit}^{commit}`];
     const result = await git(clone, args, { timeoutMs: 10_000 });
