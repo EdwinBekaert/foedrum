@@ -1439,15 +1439,20 @@ Plan the order in {order}.
     });
     let started = 0;
     let stopped = 0;
+    let open = true;
+    const endedWhileOpen: boolean[] = [];
     const runner = (): BrewerRunner => ({
       start: () => {
         started++;
         return {
           // Ends only once serve has closed the store: the driver's close stops it, never awaits it.
-          ended: gate.then(() => ({
-            ending: { kind: 'succeeded', output: { status: 'done', summary: 'Brewed' } } as const,
-            outDoc: '# Notes\n',
-          })),
+          ended: gate.then(() => {
+            endedWhileOpen.push(open);
+            return {
+              ending: { kind: 'succeeded', output: { status: 'done', summary: 'Brewed' } } as const,
+              outDoc: '# Notes\n',
+            };
+          }),
           stop: () => {
             stopped++;
           },
@@ -1456,7 +1461,6 @@ Plan the order in {order}.
       progress: () => undefined,
     });
     const inner = f.store;
-    let open = true;
     let writesAfterClose = 0;
     f.store = {
       ...inner,
@@ -1480,6 +1484,8 @@ Plan the order in {order}.
     await new Promise((resolve) => setImmediate(resolve));
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepStrictEqual([started, stopped, f.closed], [1, 1, 1]);
+    // The end did settle, and after the close: the checks below are about that end.
+    assert.deepStrictEqual(endedWhileOpen, [false]);
     assert.deepStrictEqual(
       f.lines.filter((line) => line.includes('was not kept')),
       [],
