@@ -38,6 +38,7 @@ import type {
   SensitiveFiles,
 } from '../../src/schemas/store.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { notCovered } from '../helpers/not-covered.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
 const now = new Date('2026-10-26T09:00:00.000Z');
@@ -1451,6 +1452,63 @@ describe('the merge brief (ADR 0225)', () => {
       assert.match(
         body,
         /\*\*Risk left\*\*\n- `mutants`: survived: src\/clamp\.ts:3: - return n &gt; 10 \? 10 : n; \/ \+ return n &gt;= 10 \? 10 : n;: clamp at ten \(kept from round 1\)$/m,
+      );
+    });
+
+    it("the merge brief's risk left names each mutant no test covers, after the survivors (ADR 0489)", async () => {
+      order('mutated');
+      run('implement');
+      run('mutants', done, {
+        commit: head,
+        mutants: [
+          {
+            file: 'src/clamp.ts',
+            line: 2,
+            description: 'drop the check',
+            verdict: notCovered,
+            durationMs: 0,
+          },
+          {
+            file: 'src/clamp.ts',
+            line: 3,
+            description: 'clamp at ten',
+            original: 'return n > 10 ? 10 : n;',
+            replacement: 'return n >= 10 ? 10 : n;',
+            verdict: { kind: 'survived' },
+            durationMs: 0,
+          },
+        ],
+      });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(
+        body,
+        /\*\*Risk left\*\*\n- `mutants`: survived: src\/clamp\.ts:3: - return n &gt; 10 \? 10 : n; \/ \+ return n &gt;= 10 \? 10 : n;: clamp at ten\n- `mutants`: not covered: src\/clamp\.ts:2: drop the check$/m,
+      );
+    });
+
+    it("the merge brief's risk left names a mutant no test covers when it is the only one (ADR 0489)", async () => {
+      order('mutated');
+      run('implement');
+      run('mutants', done, {
+        commit: head,
+        mutants: [
+          {
+            file: 'src/clamp.ts',
+            line: 2,
+            description: 'drop the check',
+            verdict: notCovered,
+            durationMs: 0,
+          },
+        ],
+      });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(
+        body,
+        /\*\*Risk left\*\*\n- `mutants`: not covered: src\/clamp\.ts:2: drop the check$/m,
       );
     });
 

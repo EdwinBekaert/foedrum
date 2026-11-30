@@ -17,6 +17,7 @@ import {
   WaitCondition,
 } from '../../src/schemas/events.ts';
 import { MAX_CONFLICTS } from '../../src/schemas/store.ts';
+import { notCovered } from '../helpers/not-covered.ts';
 
 const sha = 'a'.repeat(40);
 const pullRequest = 'https://github.com/acme/lib-core/pull/7';
@@ -1000,6 +1001,48 @@ describe("a mutant record's duration (ADR 0436)", () => {
   it('is kept by a step.finished that holds the mutants', () => {
     accepts(Event, { ...valid['step.finished'], mutants: [mutant] });
     rejects(Event, { ...valid['step.finished'], mutants: [without(mutant, 'durationMs')] });
+  });
+});
+
+// ADR 0489: a mutant no named test and no test file of the batch covers does not run.
+describe("a mutant record's not covered verdict (ADR 0489)", () => {
+  const record = {
+    file: 'src/add.mjs',
+    line: 2,
+    description: 'clamp at ten',
+    verdict: { kind: 'notCovered' },
+    durationMs: 0,
+  };
+
+  /** The issues the record schema finds in `value`: each one's code and its path as dotted text. */
+  const issuesOf = (value: unknown) => {
+    const read = MutantRecord.safeParse(value);
+    return read.success
+      ? []
+      : read.error.issues.map((issue) => ({ code: issue.code, path: issue.path.join('.') }));
+  };
+
+  it('is a verdict of its own, which holds nothing more', () => {
+    accepts(MutantRecord, record);
+    // An extra key of the verdict is refused for that key, not for the kind.
+    const extra = issuesOf({ ...record, verdict: { kind: 'notCovered', why: 'no test' } });
+    assert.deepStrictEqual(
+      extra.map((issue) => issue.code),
+      ['unrecognized_keys'],
+    );
+    assert.ok(extra.every((issue) => issue.path.startsWith('verdict')));
+    // A kind spelled otherwise is refused at the verdict, and no key of it is the trouble.
+    const spelled = issuesOf({ ...record, verdict: { kind: 'not covered' } });
+    assert.ok(spelled.length > 0 && spelled.every((issue) => issue.path.startsWith('verdict')));
+    assert.ok(spelled.every((issue) => issue.code !== 'unrecognized_keys'));
+  });
+
+  it("the helper's not covered verdict is one the schema accepts", () => {
+    accepts(MutantRecord, { ...record, verdict: notCovered });
+  });
+
+  it('a step.finished keeps a mutant record whose verdict is not covered', () => {
+    accepts(Event, { ...valid['step.finished'], mutants: [record] });
   });
 });
 

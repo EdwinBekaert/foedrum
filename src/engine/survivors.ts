@@ -9,6 +9,29 @@ import type { TastingFinding } from '../schemas/out-doc.ts';
 export const survivorsOf = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
   mutants.filter(({ verdict }) => verdict.kind === 'survived');
 
+/**
+ * The mutants no test covers, in Brett's order (ADR 0489): they never ran, so they are no survivors
+ * and block nothing, and the reports list them beside the survivors.
+ */
+export const notCoveredOf = (mutants: readonly MutantRecord[] = []): MutantRecord[] =>
+  mutants.filter(({ verdict }) => verdict.kind === 'notCovered');
+
+/** What the engine adds to a Brett step's summary before the test files Brett named that no run used. */
+export const LEFT_OUT_SAYS = ' Test files Brett named that no run used: ';
+
+/**
+ * The sentence naming the test files Brett named that no run used (ADR 0489), as the engine wrote
+ * it at the end of the step's summary; none when the output has no summary or it holds no such
+ * sentence. The last one counts, as the engine appends its own after Brett's text.
+ */
+export const leftOutOf = (output: unknown): string | undefined => {
+  if (typeof output !== 'object' || output === null || !('summary' in output)) return undefined;
+  const { summary } = output;
+  if (typeof summary !== 'string') return undefined;
+  const at = summary.lastIndexOf(LEFT_OUT_SAYS);
+  return at < 0 ? undefined : summary.slice(at).trim();
+};
+
 type Told = (text: string) => string;
 
 /** A survivor's edit as a one-line diff, and the bug it plants; a record from before ADR 0319 has no edit. */
@@ -39,6 +62,7 @@ const verdictWords: Readonly<Record<MutantVerdict['kind'], string>> = {
   timedOut: 'timed out',
   invalid: 'invalid',
   notJudged: 'not judged',
+  notCovered: 'not covered',
 };
 
 /**
@@ -62,14 +86,15 @@ const mutantCounts = (mutants: readonly MutantRecord[]): string => {
 };
 
 /**
- * A step's mutants as report lines: each survivor with its edit, then the count by verdict; none
- * for a step without mutants.
+ * A step's mutants as report lines: each survivor with its edit, each mutant no test covers, then
+ * the count by verdict; none for a step without mutants.
  */
 export const mutantLines = (mutants: readonly MutantRecord[], told: Told): string[] =>
   mutants.length === 0
     ? []
     : [
         ...survivorsOf(mutants).map((survivor) => `survived: ${survivorText(survivor, told)}`),
+        ...notCoveredOf(mutants).map((each) => `not covered: ${survivorText(each, told)}`),
         mutantCounts(mutants),
       ];
 

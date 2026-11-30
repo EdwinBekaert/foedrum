@@ -9,9 +9,10 @@ import type { MapRead } from '../../src/checks/test-map.ts';
 import type { AttemptEnd, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, MutantRecord } from '../../src/schemas/events.ts';
-import { type MutantEdit, MutantsOutDoc } from '../../src/schemas/out-doc.ts';
+import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { attemptAt, DEADLINE_AT, worktreeAt } from '../helpers/brett-round-events.ts';
+import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
 
 const deadlineAt = DEADLINE_AT;
 const base = 'a'.repeat(40);
@@ -109,6 +110,9 @@ const gitOf =
   (round: string, blobs: Readonly<Record<string, string>> = {}): Git =>
   async (_cwd, args) => {
     if (args.includes('diff') && args.includes(first) && args.includes(second)) return ok(round);
+    // The whole batch's change, from where it started, where the batch's test files are read from
+    // (ADR 0489): it holds none here.
+    if (args.includes('diff') && args.includes(base) && args.includes(second)) return ok('');
     const blob = Object.entries(blobs).find(([place]) => args.includes(place));
     if (args.includes('cat-file') && blob !== undefined) return ok(blob[1]);
     return { code: 128, stdout: '', stderr: `fatal: unexpected git ${args.join(' ')}` };
@@ -137,16 +141,17 @@ const deleted = (path: string, lines: readonly string[]): string =>
     '',
   ].join('\n');
 
-const mutantIn = (file: string): MutantEdit => ({
-  file,
-  line: 1,
-  original: 'export const other = 1;',
-  replacement: 'export const other = 2;',
-  description: 'other is two',
-});
+const mutantIn = (file: string): Mutant =>
+  mutantEdit({
+    file,
+    original: 'export const other = 1;',
+    replacement: 'export const other = 2;',
+    description: 'other is two',
+    tests: ['test/unit/other.test.ts'],
+  });
 
 /** A Brett that proposes `mutants`, or ends with an `output` that is no out doc. */
-const brett = (mutants: readonly MutantEdit[], output?: null | never[]): BrewerRunner => ({
+const brett = (mutants: readonly Mutant[], output?: null | never[]): BrewerRunner => ({
   start: () => ({
     ended: Promise.resolve<AttemptEnd>({
       ending: {
@@ -165,7 +170,7 @@ const brett = (mutants: readonly MutantEdit[], output?: null | never[]): BrewerR
 const run = (options: {
   earlier: MutantRecord[];
   git: Git;
-  mutants?: readonly MutantEdit[];
+  mutants?: readonly Mutant[];
   output?: null | never[];
   blocking?: boolean;
   testMap?: (commit: string) => MapRead;

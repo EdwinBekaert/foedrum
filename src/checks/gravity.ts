@@ -89,9 +89,12 @@ export const testChangedLine = (
 /** What `testFiles` holds for the test files a mutant's run names (ADR 0431). */
 const FILES = '{files}';
 
-const LISTABLE = /^[\w./@+-]+$/;
+const LISTABLE = /^(?!-)[\w./@+-]+$/;
 
-/** Whether a path goes on a command line as one word, which a space or a shell character would split. */
+/**
+ * Whether a path goes on a command line as one word, which a space or a shell character would
+ * split, and as a file, which a leading dash would make an option of the test runner.
+ */
 export const listable = (path: string): boolean => LISTABLE.test(path);
 
 const LINE_SEPARATOR = String.fromCodePoint(0x2028);

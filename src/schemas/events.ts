@@ -531,8 +531,9 @@ const MutantText = NonEmpty.max(MAX_MUTANT_TEXT);
 /**
  * What the engine found of one of Brett's mutants (ADR 0040, ADR 0313): killed by the first test
  * the mutant makes fail (it fails more often or passes less often than at the baseline, or no
- * longer reports), survived, timed out (killed), invalid by the mutant check's reason, or not
- * judged, with why, as a mutant that broke the build is.
+ * longer reports), survived, timed out (killed), invalid by the mutant check's reason, not
+ * judged, with why, as a mutant that broke the build is, or not covered: no test Brett named and
+ * no test file of the batch could catch it, so it never ran (ADR 0489).
  */
 export const MutantVerdict = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('killed'), by: NonEmpty.max(MAX_TEST_NAME_LENGTH) }),
@@ -540,6 +541,7 @@ export const MutantVerdict = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('timedOut') }),
   z.strictObject({ kind: z.literal('invalid'), reason: MutantText }),
   z.strictObject({ kind: z.literal('notJudged'), why: MutantText }),
+  z.strictObject({ kind: z.literal('notCovered') }),
 ]);
 export type MutantVerdict = z.infer<typeof MutantVerdict>;
 

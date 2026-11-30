@@ -52,7 +52,7 @@ import { readFirstLine } from './read-first.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 import { endedText, pastBySkip } from './skip-past.ts';
 import { capped, checkOf, code, link, plain, readingText, shortSha } from './status-comment.ts';
-import { survivorsOf, survivorText } from './survivors.ts';
+import { leftOutOf, notCoveredOf, survivorsOf, survivorText } from './survivors.ts';
 
 /** The pull request's comments and title on the code host, as the Brewery's own identity has them. */
 export interface MergeBriefHost {
@@ -447,15 +447,23 @@ const riskLines = (steps: Steps, told: Told): string[] =>
 
 /**
  * Each confirmed survivor of a Brett step whose latest attempt succeeded (ADR 0319): a gap in the
- * change's tests that the merge leaves.
+ * change's tests that the merge leaves, and after them each mutant no test covers and the test
+ * files Brett named that no run used (ADR 0489).
  */
 const survivorLines = (steps: Steps, told: Told): string[] =>
-  steps.ids.flatMap((stepId) =>
-    survivorsOf(succeededOutput(steps.batch, stepId)?.mutants).map(
-      (survivor) =>
-        `- ${code(stepId)}: survived: ${survivorText(survivor, (text) => told(text, stepId))}`,
-    ),
-  );
+  steps.ids.flatMap((stepId) => {
+    const succeeded = succeededOutput(steps.batch, stepId);
+    const mutants = succeeded?.mutants;
+    const line = (word: string) => (mutant: MutantRecord) =>
+      `- ${code(stepId)}: ${word}: ${survivorText(mutant, (text) => told(text, stepId))}`;
+    // Only a step with mutants says it: the sentence is the engine's, written after its runs.
+    const leftOut = mutants?.length ? leftOutOf(succeeded?.output) : undefined;
+    return [
+      ...survivorsOf(mutants).map(line('survived')),
+      ...notCoveredOf(mutants).map(line('not covered')),
+      ...(leftOut === undefined ? [] : [`- ${code(stepId)}: ${told(leftOut, stepId)}`]),
+    ];
+  });
 
 /** The tests the Gauger named that the latest run's reports hold under no name (ADR 0342). */
 const unreportedLines = ({ batch }: Steps, told: Told): string[] => {

@@ -32,10 +32,11 @@ import {
   statusEffects,
 } from '../../src/engine/status-comment.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
-import type { GravityReading, StuckReason } from '../../src/schemas/events.ts';
+import type { GravityReading, MutantRecord, StuckReason } from '../../src/schemas/events.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { notCovered } from '../helpers/not-covered.ts';
 
 const at = '2026-10-18T09:00:00.000Z';
 // Built at run time, so no scanner takes this file for one that holds a token.
@@ -1655,6 +1656,41 @@ describe('renderStatus', () => {
       '- `mutants`: 4 mutants: 2 survived, 1 killed, 1 not judged',
     ]);
     noToken(text);
+  });
+
+  it("the status comment lists a Brett step's mutants that no test covers, after the survivors (ADR 0489)", () => {
+    const record = (line: number, description: string, verdict: MutantRecord['verdict']) => ({
+      file: 'src/clamp.ts',
+      line,
+      description,
+      verdict,
+      durationMs: 0,
+    });
+    const mutated: Attempt = {
+      phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
+      attempt: 1,
+      deadlineAt: at,
+      outcome: {
+        kind: 'succeeded',
+        output: { status: 'done', summary: 'Mutants', assumptions: [], mutants: [] },
+      },
+      mutants: [
+        record(2, 'drop the check', notCovered),
+        record(3, 'clamp at ten', { kind: 'survived' }),
+        record(4, 'clamp at zero', { kind: 'killed', by: 'clamps big numbers' }),
+      ],
+    };
+    const text = renderStatus(batch({ steps: new Map([step('mutants', mutated)]) }), ['mutants']);
+    const lines = text.split('\n');
+    const at_ = lines.indexOf('**Findings**');
+    assert.ok(at_ >= 0, text);
+    assert.deepEqual(lines.slice(at_ + 1, at_ + 4), [
+      '- `mutants`: survived: src/clamp.ts:3: clamp at ten',
+      '- `mutants`: not covered: src/clamp.ts:2: drop the check',
+      '- `mutants`: 3 mutants: 1 survived, 1 killed, 1 not covered',
+    ]);
   });
 
   it("lists a survivor recorded without its edit, after the Tasters' findings (regression test)", () => {

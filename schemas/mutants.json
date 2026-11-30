@@ -221,6 +221,22 @@
                     "pattern": "^[^\\r\\n]*$"
                   }
                 ]
+              },
+              "tests": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "allOf": [
+                    {
+                      "pattern": "\\S"
+                    },
+                    {
+                      "pattern": "^[^\\r\\n]*$"
+                    }
+                  ]
+                }
               }
             },
             "required": [
@@ -228,7 +244,8 @@
               "line",
               "original",
               "replacement",
-              "description"
+              "description",
+              "tests"
             ],
             "additionalProperties": false
           }
@@ -496,6 +513,22 @@
                     "pattern": "^[^\\r\\n]*$"
                   }
                 ]
+              },
+              "tests": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "allOf": [
+                    {
+                      "pattern": "\\S"
+                    },
+                    {
+                      "pattern": "^[^\\r\\n]*$"
+                    }
+                  ]
+                }
               }
             },
             "required": [
@@ -503,7 +536,8 @@
               "line",
               "original",
               "replacement",
-              "description"
+              "description",
+              "tests"
             ],
             "additionalProperties": false
           }
@@ -744,6 +778,22 @@
                     "pattern": "^[^\\r\\n]*$"
                   }
                 ]
+              },
+              "tests": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "allOf": [
+                    {
+                      "pattern": "\\S"
+                    },
+                    {
+                      "pattern": "^[^\\r\\n]*$"
+                    }
+                  ]
+                }
               }
             },
             "required": [
@@ -751,7 +801,8 @@
               "line",
               "original",
               "replacement",
-              "description"
+              "description",
+              "tests"
             ],
             "additionalProperties": false
           }
@@ -984,6 +1035,22 @@
                     "pattern": "^[^\\r\\n]*$"
                   }
                 ]
+              },
+              "tests": {
+                "maxItems": 10,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "allOf": [
+                    {
+                      "pattern": "\\S"
+                    },
+                    {
+                      "pattern": "^[^\\r\\n]*$"
+                    }
+                  ]
+                }
               }
             },
             "required": [
@@ -991,7 +1058,8 @@
               "line",
               "original",
               "replacement",
-              "description"
+              "description",
+              "tests"
             ],
             "additionalProperties": false
           }

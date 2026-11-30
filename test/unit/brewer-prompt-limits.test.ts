@@ -107,6 +107,9 @@ const brewers: Record<string, Expected> = {
       ['original', MAX_MUTANT_LINE, 'characters'],
       ['replacement', MAX_MUTANT_LINE, 'characters'],
       ['description', MAX_MUTANT_DESCRIPTION, 'characters'],
+      // The test files a mutant names (ADR 0489).
+      ['tests', 10, 'test files'],
+      ['tests', MAX_MUTANT_FILE, 'characters'],
     ],
     unstated: noDispositions,
   },

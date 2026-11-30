@@ -468,10 +468,13 @@ export const MOST_MUTANTS = 5;
 export const MAX_MUTANT_FILE = 1_000;
 export const MAX_MUTANT_LINE = 2_000;
 export const MAX_MUTANT_DESCRIPTION = 1_000;
+export const MOST_MUTANT_TESTS = 10;
 
 /**
  * One mutant as Brett proposes it (ADR 0034): the line at HEAD it replaces, by its number and
- * its whole text, the one line that replaces it (empty to delete it), and the bug it plants.
+ * its whole text, the one line that replaces it (empty to delete it), the bug it plants, and the
+ * test files that should catch it, as paths from the repository root, none when no test does
+ * (ADR 0489).
  */
 export const MutantEdit = z.strictObject({
   file: lineOf(MAX_MUTANT_FILE),
@@ -479,6 +482,7 @@ export const MutantEdit = z.strictObject({
   original: lineOf(MAX_MUTANT_LINE),
   replacement: z.string().max(MAX_MUTANT_LINE),
   description: lineOf(MAX_MUTANT_DESCRIPTION),
+  tests: z.array(lineOf(MAX_MUTANT_FILE)).max(MOST_MUTANT_TESTS),
 });
 export type MutantEdit = z.infer<typeof MutantEdit>;
 
