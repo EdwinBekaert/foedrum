@@ -1,6 +1,6 @@
 # 0487. A committing brewer may `git restore`, and `--pathspec-from-file` is denied
 
-Date: 2026-11-30 · Status: Accepted · Amends [0074](0074-git-commit-grants-fixed-git-rules-and-done-needs-a-commit.md) (`git.commit: true` also grants `Bash(git restore *)`, and an attempt that allows it denies `git restore`'s `--pathspec-from-file`)
+Date: 2026-11-30 · Status: Accepted · Amends [0074](0074-git-commit-grants-fixed-git-rules-and-done-needs-a-commit.md) (`git.commit: true` also grants `Bash(git restore *)`, and an attempt that allows it denies `git restore`'s `--pathspec-from-file`) and [0046](0046-only-the-runners-settings-the-init-check-and-a-line-by-line-stream.md) (the deny rules the settings schema requires gain `<shell>(*restore *--pathspec-f*)` for each shell with a rule that may start `git restore`)
 
 ## Context
 A committing brewer had four git rules (`git status`, `git add`, `git rm`, `git commit`) and no way to undo an uncommitted change it made by mistake. On Brewery #52 (#1253) Gauger #1 wrote its tests over `test/unit/step-commits.test.ts`, which existed, and lost the original tests. It saw the mistake but could neither restore the file nor read the original, so it ended asking a person, and the consultant restored the file by hand.
