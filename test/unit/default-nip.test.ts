@@ -1303,8 +1303,8 @@ describe('the default Cellarman', () => {
     const found = cellarman();
     assert.ok(found !== undefined, 'nip has no implement step');
     const [rule = ''] = found.instructions
-      .split(/\n\s*\n/)
-      .filter((paragraph) => /never run the whole test suite/i.test(paragraph));
+      .split('\n')
+      .filter((line) => /never run the whole test suite/i.test(line));
     assert.match(rule, /never run the whole test suite/i);
     assert.match(rule, /only the test files that cover the lines you changed/);
     assert.match(rule, /\{testChanged\}/);
@@ -1583,6 +1583,9 @@ describe("the decision record of the default brewers' test rules (#1265)", () =>
     assert.match(text, /Gauger/);
     assert.match(text, /Finer/);
     assert.match(text, /whole test suite/);
+    // The key-literal reason, on one line: a key or token written as a literal, built at run time instead.
+    assert.match(text, /\b(key|token)s?\b[^\n]*literal|literal[^\n]*\b(key|token)s?\b/i);
+    assert.match(text, /at run time/);
     assert.match(text, /\]\(0187-[^)]+\.md\)/);
   });
 });
