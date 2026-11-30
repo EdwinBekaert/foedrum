@@ -995,18 +995,25 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (found === undefined) return { kind: 'fresh' };
     if (found.kind === 'fresh') return { kind: 'fresh', fallback: found.why };
     // A limit stop resumes only when this process ran the stopped attempt and stopped it: the run
-    // of another driver, or of an earlier process, may still go on in its worktree (ADR 0457).
+    // of another driver, or of an earlier process, may still go on in its worktree, and so may a
+    // run of this one that no tick stopped yet (ADR 0457).
     const step = batch.steps.get(ref.stepId);
     const stopped = step && attemptBefore(step, ref.attempt);
-    if (
-      afterLimitStop(batch, ref) &&
-      (stopped === undefined ||
-        !startedHere.has(attemptKey.encode({ ...ref, attempt: stopped.attempt })))
-    ) {
-      return {
-        kind: 'fresh',
-        fallback: `${ref.stepId}#${stopped?.attempt} ran under another process`,
-      };
+    if (afterLimitStop(batch, ref)) {
+      const stoppedKey =
+        stopped === undefined ? undefined : attemptKey.encode({ ...ref, attempt: stopped.attempt });
+      if (stoppedKey === undefined || !startedHere.has(stoppedKey)) {
+        return {
+          kind: 'fresh',
+          fallback: `${ref.stepId}#${stopped?.attempt} ran under another process`,
+        };
+      }
+      if (runs.has(stoppedKey)) {
+        return {
+          kind: 'fresh',
+          fallback: `${ref.stepId}#${stopped?.attempt} has not stopped running yet`,
+        };
+      }
     }
     const { from, session } = found;
     const name = `${from.stepId}#${from.attempt}`;
