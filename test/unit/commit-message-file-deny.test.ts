@@ -30,6 +30,38 @@ describe('the cluster denies of git commit -F and -t', () => {
   }
 });
 
+describe('the denies of git commit --fil and --te stop at the option', () => {
+  for (const shell of ['Bash', 'PowerShell']) {
+    const deny = alwaysDenied([`${shell}(git commit *)`]);
+
+    for (const message of [
+      'Pass --test-reporter to node',
+      'Add a --filter option',
+      'Show --terse output',
+      'Honour X-Forwarded-For',
+      'Make it non-Fatal',
+    ]) {
+      it(`still allows git commit -m "${message}" in ${shell}`, () => {
+        assert.ok(!denied(deny, shell, `git commit -m "${message}"`));
+      });
+    }
+
+    it(`still denies the abbreviations of --file and --template, in ${shell}`, () => {
+      for (const command of [
+        'git commit --fil=msg.txt',
+        'git commit --fil msg.txt',
+        'git commit --file msg.txt',
+        'git commit --te=tpl.txt',
+        'git commit --te tpl.txt',
+        'git commit --tem tpl.txt',
+        'git commit --template=tpl.txt',
+      ]) {
+        assert.ok(denied(deny, shell, command), command);
+      }
+    });
+  }
+});
+
 describe('alwaysDenied for git add and git rm', () => {
   for (const subcommand of ['add', 'rm']) {
     it(`asks of git ${subcommand} no deny of a commit message file`, () => {

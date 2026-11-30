@@ -23,20 +23,26 @@ const COMMIT_FLAG_LETTERS = ['a', 'e', 'i', 'n', 'o', 'p', 'q', 's', 'v', 'z'] a
 /**
  * The patterns, after the shell's `(`, that deny the options of `git commit` that read a file the
  * brewer names: `-F`/`--file` for the message and `-t`/`--template` for a template (ADR 0498).
- * `--fi` is a prefix of `--fixup` too, so it is denied with the `=` or the space that follows it;
- * `-t` needs the space before it, or it would match `--trailer`, and a cluster (`-aF`, `-at`) is
- * denied after each flag letter, with the dash right before it: a star between them would run into
- * the message and deny `-m "Read the sourceFile once"`. A cluster of more flags is not denied.
+ * `--fi` is a prefix of `--fixup` too, so it is denied with the `=` or the space that follows it,
+ * and so is `--fil`, which `--filter` in a message starts too; `--te` likewise, with `--tem` and
+ * longer denied as they stand. `-F` and `-t` need the space before them, or they would match
+ * `--trailer` and `X-Forwarded-For`, and a cluster (`-aF`, `-at`) is denied after each flag letter,
+ * with the dash right before it: a star between them would run into the message and deny
+ * `-m "Read the sourceFile once"`. A cluster of more flags is not denied.
  */
 const COMMIT_MESSAGE_FILE_DENIES = [
-  '*commit *-F*',
+  '*commit* -F*',
   ...COMMIT_FLAG_LETTERS.map((letter) => `*commit *-${letter}F*`),
   '*commit *--fi=*',
   '*commit *--fi *',
-  '*commit *--fil*',
+  '*commit *--fil=*',
+  '*commit *--fil *',
+  '*commit *--file*',
   '*commit* -t*',
   ...COMMIT_FLAG_LETTERS.map((letter) => `*commit* -${letter}t*`),
-  '*commit *--te*',
+  '*commit *--te=*',
+  '*commit *--te *',
+  '*commit *--tem*',
 ];
 
 /**
