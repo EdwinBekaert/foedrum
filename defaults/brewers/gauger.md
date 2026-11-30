@@ -20,9 +20,9 @@
   "access": "write",
   "tree": "task",
   "git": { "commit": true },
-  "deadline": "30m",
-  "maxTurns": 200,
-  "stall": { "turns": 200, "minutes": 15 },
+  "deadline": "60m",
+  "maxTurns": 300,
+  "stall": { "minutes": 30 },
   "maxAttempts": 2,
   "houseYeast": true,
   "guards": ["requiresOutDoc", "requiresCommits"]

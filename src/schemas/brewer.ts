@@ -109,12 +109,9 @@ const shared = {
     ),
   deadline: Duration,
   maxTurns: Count.optional(),
-  stall: z
-    .strictObject({ turns: Count.optional(), minutes: Count.optional() })
-    .refine((stall) => stall.turns !== undefined || stall.minutes !== undefined, {
-      message: 'Must set turns, minutes or both',
-    })
-    .optional(),
+  // A hung process: no line from claude's stream for `minutes`. Claude Code's own --max-turns is the
+  // only turn limit (ADR 0457).
+  stall: z.strictObject({ minutes: Count }).optional(),
   maxAttempts: Count,
   retryMode: z.enum(['resume', 'fresh']).default('fresh'),
   maxDenials: Count.optional(),

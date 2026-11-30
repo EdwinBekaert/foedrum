@@ -35,7 +35,7 @@ export interface StreamAsk extends AskedSession {
   worktree?: string | undefined;
 }
 
-/** What the stream showed, for settleAttempt. */
+/** What the stream showed, for settleAttempt. Its turns are the main thread's messages (ADR 0457). */
 export type StreamFacts = Pick<
   AttemptFacts,
   | 'environment'
@@ -62,7 +62,7 @@ export interface StreamReader {
   facts(): StreamFacts;
   /** What the attempt took so far: complete once the result was read (ADR 0172). */
   receipt(): Receipt;
-  /** For the stall watchdog: when the brewer last wrote a file or committed, and turns since. */
+  /** For the stall watchdog: when the last line of the stream came (ADR 0457), and the live line's fields. */
   progress(): AttemptProgress;
 }
 
@@ -71,7 +71,7 @@ const SHORT = 200;
 export const cut = (text: string): string =>
   text.length > SHORT ? `${text.slice(0, SHORT)}…` : text;
 
-/** The tools that write a file; a shell command counts only when it commits. */
+/** The tools that write a file. */
 const WRITERS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const SHELLS = new Set(['Bash', 'PowerShell']);
 /** The most models a receipt names: a run uses one or two. */
@@ -132,47 +132,6 @@ const shownCall = (
     typeof file === 'string' && worktree !== undefined ? pathWord(file, worktree) : prefix;
   return word === undefined ? { name } : { name, word };
 };
-
-/**
- * Whether a shell command runs `git … commit`: `commit` after `git` within one command between
- * separators. The command is model output, so each test is linear (review of #133).
- */
-const commits = (command: string): boolean => simpleCommands(command).some(runsCommit);
-
-/**
- * The words of each simple command, split at `;`, `&`, `|` and line ends outside quotes, a quoted
- * word as one word without its quotes (review of #136). One linear pass.
- */
-const simpleCommands = (command: string): string[][] => {
-  const found: string[][] = [[]];
-  for (const token of command.match(/"[^"]*"|'[^']*'|[\n;&|]|[^\s;&|"']+|["']/g) ?? []) {
-    if (/^[\n;&|]$/.test(token)) found.push([]);
-    else found.at(-1)?.push(/^(["']).*\1$/s.test(token) ? token.slice(1, -1) : token);
-  }
-  return found;
-};
-
-/** git's global options that take the next word as their value (unless given with `=`). */
-const VALUED = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env']);
-
-/**
- * Whether one simple command is `git … commit`: after variables, git itself (by any path, with or
- * without `.exe`), then its global options, the first word is `commit` (#134).
- */
-const runsCommit = (words: readonly string[]): boolean => {
-  let at = 0;
-  while (at < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[at] ?? '')) at += 1;
-  if (!/(?:^|[\\/])git(?:\.exe)?$/i.test(words[at] ?? '')) return false;
-  at += 1;
-  while (at < words.length && (words[at] ?? '').startsWith('-')) {
-    at += VALUED.has(words[at] ?? '') ? 2 : 1;
-  }
-  return words[at] === 'commit';
-};
-
-const writes = (name: string, input: Record<string, unknown>): boolean =>
-  WRITERS.has(name) ||
-  (SHELLS.has(name) && typeof input.command === 'string' && commits(input.command));
 
 /**
  * Errors of a failed call before the first reply that the next attempt would meet again: the
@@ -250,14 +209,9 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   let stopped = false;
   // Whether the model has replied: an error before that is the environment's (#11, item 4).
   let replied = false;
-  // Turns: the main thread's messages by id while it runs, the result's num_turns at the end.
+  // Turns: the main thread's messages by id, before and after the result; the result's num_turns is
+  // claude's own count for its --max-turns and adds none here (ADR 0457).
   const messages = new Set<string>();
-  let finalTurns: number | undefined;
-  const turns = (): number => finalTurns ?? messages.size;
-  // Progress: the calls that write, and when one last came back without an error.
-  const writing = new Set<string>();
-  let lastProgressAt = startedAt;
-  let turnsAtProgress = 0;
   // The receipt (ADR 0172): each call's tool and a shell's command prefix, the calls denied, and
   // what the result says the run took.
   const calls = new Map<string, { name: string; prefix?: string }>();
@@ -279,7 +233,6 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
 
   const readResult = (result: ClaudeResult): void => {
     took = ClaudeResultReceipt.parse(result);
-    if (result.num_turns !== undefined) finalTurns = result.num_turns;
     if (result.usage !== undefined) {
       usage = {
         inputTokens: result.usage.input_tokens,
@@ -331,7 +284,6 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       const use = ClaudeToolUse.safeParse(block);
       if (!use.success) continue;
       const { id, name, input } = use.data;
-      if (writes(name, input)) writing.add(id);
       const prefix =
         SHELLS.has(name) && typeof input.command === 'string' ? prefixOf(input.command) : undefined;
       calls.set(id, prefix === undefined ? { name } : { name, prefix });
@@ -342,7 +294,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     }
   };
 
-  const readUser = (event: ClaudeUser, now: Date): void => {
+  const readUser = (event: ClaudeUser): void => {
     if (typeof event.message.content === 'string') return;
     for (const block of event.message.content) {
       const result = ClaudeToolResult.safeParse(block);
@@ -353,9 +305,6 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       if (failed && !deniedCalls.has(id)) toolErrors += 1;
       // A file tool's call that came back without an error is an edit (ADR 0172).
       if (!failed && WRITERS.has(calls.get(id)?.name ?? '')) edits += 1;
-      if (!writing.delete(id) || failed) continue;
-      lastProgressAt = now;
-      turnsAtProgress = turns();
     }
   };
 
@@ -395,7 +344,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       ...(asked.resumes === true ? { resumed: true as const } : {}),
       ...(durationMs === undefined ? {} : { durationMs: Math.max(0, durationMs) }),
       ...(took?.duration_api_ms === undefined ? {} : { apiDurationMs: took.duration_api_ms }),
-      turns: turns(),
+      turns: messages.size,
       ...(models.length === 0 ? {} : { models }),
       edits,
       toolErrors,
@@ -403,7 +352,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     };
   };
 
-  const readEvent = (parsed: unknown, type: string, now: Date): 'go' | 'stop' => {
+  const readEvent = (parsed: unknown, type: string): 'go' | 'stop' => {
     switch (type) {
       case 'assistant': {
         const assistant = ClaudeAssistant.safeParse(parsed);
@@ -412,7 +361,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       }
       case 'user': {
         const user = ClaudeUser.safeParse(parsed);
-        if (user.success) readUser(user.data, now);
+        if (user.success) readUser(user.data);
         return 'go';
       }
       case 'result': {
@@ -456,7 +405,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
     }
     const { type, subtype } = event.data;
     if (session === undefined) return beforeInit(parsed, type, subtype);
-    return readEvent(parsed, type, now);
+    return readEvent(parsed, type);
   };
 
   return {
@@ -470,15 +419,16 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       ...(spendLimit === undefined ? {} : { spendLimit }),
       ...(garbage === undefined ? {} : { garbage }),
       ...denials,
-      turns: turns(),
+      turns: messages.size,
       ...(usage === undefined ? {} : { usage }),
       lines,
     }),
     receipt,
+    // The stall's sign of life is the last line of any kind, and it judges no turns (ADR 0457).
     progress: () => ({
-      lastProgressAt,
-      turnsWithoutProgress: turns() - turnsAtProgress,
-      turn: turns(),
+      lastProgressAt: lastLineAt,
+      turnsWithoutProgress: 0,
+      turn: messages.size,
       ...(lastTool === undefined ? {} : { lastTool }),
       denied,
     }),

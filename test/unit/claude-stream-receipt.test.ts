@@ -86,7 +86,7 @@ describe('the receipt of each captured stream', () => {
         complete: true,
         durationMs: 1887,
         apiDurationMs: 1757,
-        turns: 2,
+        turns: 1,
         models: [haiku(2, 96, 3369, 763)],
         ...nothingDone,
       },
@@ -119,7 +119,7 @@ describe('the receipt of each captured stream', () => {
   it('reads a run that failed before the model replied, which names no model', () => {
     assert.deepEqual(
       receiptOf(lines('model-not-found.jsonl'), { sessionId: session(68), tools: ['Read'] }),
-      { complete: true, durationMs: 578, apiDurationMs: 0, turns: 1, ...nothingDone },
+      { complete: true, durationMs: 578, apiDurationMs: 0, turns: 0, ...nothingDone },
     );
   });
 
@@ -370,9 +370,10 @@ describe('the receipt of a stream it cannot read all of (review of #459)', () =>
     });
     const reader = readClaudeStream(asked, at(0));
     for (const [index, line] of [init, result].entries()) reader.read(line, at(index + 1));
-    assert.deepEqual(reader.receipt(), { complete: true, turns: 2, ...nothingDone });
+    // The result's num_turns of 2 follows no message of the stream: no turn happened (ADR 0457).
+    assert.deepEqual(reader.receipt(), { complete: true, turns: 0, ...nothingDone });
     assert.equal(reader.facts().streamError, undefined);
-    assert.equal(reader.facts().turns, 2);
+    assert.equal(reader.facts().turns, 0);
     assert.deepEqual(reader.facts().usage, {
       inputTokens: 3,
       outputTokens: 4,

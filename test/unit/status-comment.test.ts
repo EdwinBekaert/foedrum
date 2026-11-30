@@ -1286,7 +1286,7 @@ describe('renderStatus', () => {
       ],
       [
         { kind: 'stalled', stepId: 'brew', lastProgressAt: at, turnsWithoutProgress: 30 },
-        /`brew` stalled: .* since 2026-10-18 09:00 UTC, for 30 turns/,
+        /`brew` stalled: no line from claude since 2026-10-18 09:00 UTC$/,
       ],
       [
         { kind: 'routing', deadlineAt: at },
@@ -4608,7 +4608,7 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
         }),
         steps,
       );
-      assert.match(stalled, /since 2026-11-19 13:11 UTC, for 30 turns$/m);
+      assert.match(stalled, /since 2026-11-19 13:11 UTC$/m);
       const late = renderStatus(
         lane({ kind: 'deadline_passed', stepId: 'brew', deadlineAt: '2026-11-19T13:11:59.999Z' }),
         steps,

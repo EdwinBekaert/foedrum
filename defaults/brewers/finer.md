@@ -16,9 +16,9 @@
   "access": "write",
   "tree": "task",
   "git": { "commit": true },
-  "deadline": "20m",
-  "maxTurns": 80,
-  "stall": { "turns": 80, "minutes": 15 },
+  "deadline": "60m",
+  "maxTurns": 300,
+  "stall": { "minutes": 30 },
   "maxAttempts": 2,
   "checksBeforeEnd": true,
   "guards": ["requiresOutDoc", "requiresCommits", "testsUnchanged"]
