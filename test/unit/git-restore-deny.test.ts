@@ -19,7 +19,7 @@ const denied = (deny: readonly string[], tool: string, command: string): boolean
   });
 
 const restoreDeny = (allow: readonly string[]) =>
-  alwaysDenied(allow).filter((rule) => rule.includes('git restore'));
+  alwaysDenied(allow).filter((rule) => rule.includes('restore'));
 
 describe('alwaysDenied for git restore', () => {
   for (const rule of [
@@ -29,19 +29,29 @@ describe('alwaysDenied for git restore', () => {
     'Bash(git re*)',
     'Bash(git restore --source=HEAD *)',
     'Bash(/usr/bin/git restore *)',
+    'Bash(git.exe restore *)',
+    'Bash(GIT restore *)',
   ]) {
     it(`denies --pathspec-from-file in a shell that allows ${rule}`, () => {
-      assert.deepEqual(restoreDeny([rule]), ['Bash(git restore *--pathspec-f*)']);
+      assert.deepEqual(restoreDeny([rule]), ['Bash(*restore *--pathspec-f*)']);
     });
   }
 
+  it('denies the option in the spelling of the allow rule: a path, an extension, upper case', () => {
+    const deny = restoreDeny(['Bash(git restore *)']);
+    for (const program of ['git', '/usr/bin/git', 'git.exe', 'GIT']) {
+      const command = `${program} restore --pathspec-from-file=/etc/hosts`;
+      assert.ok(denied(deny, 'Bash', command), command);
+    }
+  });
+
   it('denies it in PowerShell for a PowerShell rule, and in Bash only for a Bash rule', () => {
     assert.deepEqual(restoreDeny(['PowerShell(git restore *)']), [
-      'PowerShell(git restore *--pathspec-f*)',
+      'PowerShell(*restore *--pathspec-f*)',
     ]);
     assert.deepEqual(restoreDeny(['Bash(git restore *)', 'PowerShell(git restore *)']), [
-      'Bash(git restore *--pathspec-f*)',
-      'PowerShell(git restore *--pathspec-f*)',
+      'Bash(*restore *--pathspec-f*)',
+      'PowerShell(*restore *--pathspec-f*)',
     ]);
   });
 
@@ -95,14 +105,14 @@ describe('AttemptSettings with git restore', () => {
     const refused = settings(allow, always);
     assert.equal(refused.success, false);
     assert.match(refused.error?.issues[0]?.message ?? '', /git restore --pathspec-from-file/);
-    assert.equal(settings(allow, [...always, 'Bash(git restore *--pathspec-f*)']).success, true);
+    assert.equal(settings(allow, [...always, 'Bash(*restore *--pathspec-f*)']).success, true);
   });
 
   it('takes a PowerShell deny of the option for a PowerShell rule', () => {
     const deny = ['AskUserQuestion', 'PowerShell(git push *)'];
     assert.equal(settings(['PowerShell(git restore *)'], deny).success, false);
     assert.equal(
-      settings(['PowerShell(git restore *)'], [...deny, 'PowerShell(git restore *--pathspec-f*)'])
+      settings(['PowerShell(git restore *)'], [...deny, 'PowerShell(*restore *--pathspec-f*)'])
         .success,
       true,
     );

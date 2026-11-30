@@ -18,7 +18,9 @@ const SHELL_TOOLS = ['Bash', 'PowerShell'] as const;
  * The deny rules every attempt has, given the rules it allows: in each shell where a rule may start
  * `git restore` (in any spelling of the rule), its `--pathspec-from-file`, which reads a file the
  * brewer names, in any spelling git reads: `--pathspec-f` is ambiguous with `--pathspec-file-nul`, so
- * `--pathspec-fr` is its shortest (ADR 0487).
+ * `--pathspec-fr` is its shortest. The deny starts with a star, since claude matches it against the
+ * command as written and the allow rule's program word may carry a folder or an extension
+ * (`/usr/bin/git`, `git.exe`) (ADR 0487).
  */
 export const alwaysDenied = (allow: readonly string[]): string[] => {
   const tools = new Set(allow.map((rule) => parseRule(rule).tool));
@@ -31,7 +33,7 @@ export const alwaysDenied = (allow: readonly string[]): string[] => {
     'AskUserQuestion',
     ...SHELL_TOOLS.filter((tool) => tools.has(tool)).map((tool) => `${tool}(git push *)`),
     ...SHELL_TOOLS.filter((tool) => restoring.has(tool)).map(
-      (tool) => `${tool}(git restore *--pathspec-f*)`,
+      (tool) => `${tool}(*restore *--pathspec-f*)`,
     ),
   ];
 };
