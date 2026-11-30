@@ -936,6 +936,18 @@ describe('guardTests after a start merge that kept a conflict (ADR 0358, ADR 024
     ]);
   });
 
+  // The fake clone shows the older test in every diff read from the start commit: a read of the
+  // merge's own range, or of the whole branch, would see the conflict's resolution (#1267, ADR 0358).
+  it("passes an attempt whose merge commit resolves a conflict in an older test file, never reading the merge's own diff", async () => {
+    const merge = 'f'.repeat(40);
+    const { calls, git } = cloneWith(ok(`${merge} ${implementStart} ${moved}\n`), implementStart);
+    const { runner } = setup({ events, git });
+    const end = await runner.start({ ref, limits: defaultLimits }).ended;
+    assert.equal(end.ending.kind, 'succeeded');
+    const diffs = calls.filter((call) => call.startsWith(flags) && !call.includes(gaugeStart));
+    assert.deepEqual(diffs, [`${flags} ${merge} refs/heads/foedrum/12-1/implement/1 --`]);
+  });
+
   it('reads the commits the brewer made before a merge, as its own', async () => {
     const [merge, before] = ['f'.repeat(40), 'e'.repeat(40)];
     const listed = `${merge} ${before} ${moved}\n${before} ${implementStart}\n`;

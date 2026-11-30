@@ -25,7 +25,7 @@ export const StepOutcome = z.discriminatedUnion('kind', [
     kind: z.literal('failed'),
     retryable: z.boolean(),
     reason: NonEmpty,
-    // The run went past its turn budget, and its retry resumes its session (ADR 0175).
+    // Claude stopped the run at its --max-turns, and its retry resumes its session (ADR 0175, ADR 0457).
     overran: z.literal('turns').optional(),
     // The run's commits hold what the push's secret scan would refuse: its retry is told why
     // (ADR 0187).

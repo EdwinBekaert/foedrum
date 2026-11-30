@@ -119,15 +119,16 @@ const MAX_DIFF_BYTES = 16 * 1024 * 1024;
 
 /**
  * The files changed from `from` to `to`, read in `cwd`, the repository's clone, whatever the user's diff settings, in
- * `paths` only when given; or why git could not read them.
+ * `paths` only when given, each with the line of its removed lines when `removedAt` is set; or why
+ * git could not read them.
  */
 export async function readDiff(
   git: Git,
   cwd: string,
   range: { from: string; to: string },
-  options: { signal?: AbortSignal; paths?: readonly string[] } = {},
+  options: { signal?: AbortSignal; paths?: readonly string[]; removedAt?: boolean } = {},
 ): Promise<{ files: DiffFile[] } | { error: string }> {
-  const { signal, paths = [] } = options;
+  const { signal, paths = [], removedAt = false } = options;
   const args = [
     '-c',
     'core.quotePath=false',
@@ -154,7 +155,7 @@ export async function readDiff(
   if (result.code !== 0) {
     return { error: lastLine(result.stderr) ?? `git exited with ${result.code ?? 'no code'}` };
   }
-  return { files: parseDiff(result.stdout) };
+  return { files: parseDiff(result.stdout, removedAt) };
 }
 
 /** The paths of the files of `diff` the change leaves in place: those it did not delete. */

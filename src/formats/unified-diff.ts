@@ -9,6 +9,8 @@ export interface DiffFile {
   /** The line at the tip of each of `added`, in its order: parseDiff always gives them (ADR 0274). */
   addedAt?: readonly number[];
   removed: readonly string[];
+  /** The line before the change of each of `removed`, in its order: only when `parseDiff` is asked (ADR 0488). */
+  removedAt?: readonly number[];
 }
 
 const ESCAPES: Readonly<Record<string, number>> = {
@@ -55,20 +57,26 @@ function headerPath(rest: string, prefix: 'a/' | 'b/'): string | undefined {
   return path.startsWith(prefix) ? path.slice(prefix.length) : path;
 }
 
-/** The files of `git diff` output made with `--no-color`, `--no-renames` and the a/ b/ prefixes. */
-export function parseDiff(text: string): DiffFile[] {
+/**
+ * The files of `git diff` output made with `--no-color`, `--no-renames` and the a/ b/ prefixes,
+ * with the line of each removed line (`removedAt`) when `withRemovedAt` is set.
+ */
+export function parseDiff(text: string, withRemovedAt = false): DiffFile[] {
   const files: {
     oldPath?: string;
     newPath?: string;
     added: string[];
     addedAt: number[];
     removed: string[];
+    removedAt?: number[];
   }[] = [];
   // Lines left in the current hunk, old and new: inside one, every line is content.
   let oldLeft = 0;
   let newLeft = 0;
-  // The line at the tip the hunk's next added or context line is.
+  // The line at the tip the hunk's next added or context line is, and the line before the change
+  // the next removed or context line is.
   let next = 0;
+  let nextOld = 0;
   for (const line of text.split('\n')) {
     const file = files.at(-1);
     if (file !== undefined && (oldLeft > 0 || newLeft > 0)) {
@@ -78,17 +86,24 @@ export function parseDiff(text: string): DiffFile[] {
         newLeft--;
       } else if (line.startsWith('-')) {
         file.removed.push(line.slice(1));
+        file.removedAt?.push(nextOld++);
         oldLeft--;
       } else if (line.startsWith(' ')) {
         oldLeft--;
         newLeft--;
         next++;
+        nextOld++;
       }
       // `\ No newline at end of file` takes no line of either side.
       continue;
     }
     if (line.startsWith('diff --git ')) {
-      files.push({ added: [], addedAt: [], removed: [] });
+      files.push({
+        added: [],
+        addedAt: [],
+        removed: [],
+        ...(withRemovedAt ? { removedAt: [] } : {}),
+      });
     } else if (file !== undefined && line.startsWith('--- ')) {
       const path = headerPath(line.slice(4), 'a/');
       if (path !== undefined) file.oldPath = path;
@@ -96,11 +111,12 @@ export function parseDiff(text: string): DiffFile[] {
       const path = headerPath(line.slice(4), 'b/');
       if (path !== undefined) file.newPath = path;
     } else {
-      const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
+      const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
       if (hunk !== null) {
-        oldLeft = Number(hunk[1] ?? 1);
-        next = Number(hunk[2]);
-        newLeft = Number(hunk[3] ?? 1);
+        nextOld = Number(hunk[1]);
+        oldLeft = Number(hunk[2] ?? 1);
+        next = Number(hunk[3]);
+        newLeft = Number(hunk[4] ?? 1);
       }
     }
   }

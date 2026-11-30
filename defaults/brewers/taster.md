@@ -18,8 +18,8 @@
   "access": "read",
   "tree": "task",
   "deadline": "20m",
-  "maxTurns": 150,
-  "stall": { "turns": 150, "minutes": 10 },
+  "maxTurns": 300,
+  "stall": { "minutes": 30 },
   "maxAttempts": 2,
   "houseYeast": true
 }

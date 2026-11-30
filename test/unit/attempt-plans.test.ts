@@ -1771,6 +1771,76 @@ describe('createAttemptPlans: plan', () => {
       );
     });
 
+    // ADR 0457 amends ADR 0175: a limit never throws the work done away, and the out doc is part of it.
+    describe('a retry of an attempt the supervisor stopped at its deadline or for a hung process (ADR 0457)', () => {
+      const stuckBy = (reason: Extract<Event, { type: 'batch.stuck' }>['reason']): Event[] => [
+        ...ordered,
+        started,
+        {
+          type: 'batch.stuck',
+          at: '2026-10-15T13:00:00.000Z',
+          batchId: '12-1',
+          reason,
+          options: ['retry'],
+          remindAt: deadlineAt,
+        },
+        { type: 'step.scheduled', ...second, deadlineAt, retry: true },
+        resumed,
+      ];
+      const reasons: [string, Extract<Event, { type: 'batch.stuck' }>['reason']][] = [
+        ['its deadline', { kind: 'deadline_passed', stepId: 'brew', deadlineAt }],
+        [
+          'a hung process',
+          {
+            kind: 'stalled',
+            stepId: 'brew',
+            lastProgressAt: '2026-10-15T12:30:00.000Z',
+            turnsWithoutProgress: 0,
+          },
+        ],
+      ];
+
+      for (const [what, reason] of reasons) {
+        it(`keeps the out doc the stopped run left, putting its copy back, after ${what}`, async () => {
+          const { plans, reads } = setup(stuckBy(reason));
+          const plan = await plans.plan({ ...start, ref: second });
+          assert.deepEqual(plan.call.session, { kind: 'resume', id: sessionId });
+          assert.deepEqual(reads, [], 'the session holds its inputs');
+          assert.equal(
+            plan.outDocFrom,
+            join(workRoot, 'attempt-settings', '12-1', 'brew', '1.out.md'),
+            "the copy brew#1's runner kept",
+          );
+        });
+      }
+
+      it('keeps the copy of the attempt it resumes after, not of an older one', async () => {
+        const third = { ...ref, attempt: 3 };
+        const events: Event[] = [
+          ...ordered,
+          started,
+          failed,
+          { type: 'step.scheduled', ...second, deadlineAt, retry: true },
+          resumed,
+          {
+            type: 'batch.stuck',
+            at: '2026-10-15T13:00:00.000Z',
+            batchId: '12-1',
+            reason: { kind: 'deadline_passed', stepId: 'brew', deadlineAt },
+            options: ['retry'],
+            remindAt: deadlineAt,
+          },
+          { type: 'step.scheduled', ...third, deadlineAt, retry: true },
+          { ...resumed, ...third },
+        ];
+        const plan = await setup(events).plans.plan({ ...start, ref: third });
+        assert.equal(
+          plan.outDocFrom,
+          join(workRoot, 'attempt-settings', '12-1', 'brew', '2.out.md'),
+        );
+      });
+    });
+
     // The answers to the questions of brew#1, and of an earlier round, which its session holds.
     const received = (q: string, answer: string): Event => ({
       type: 'input.received',
