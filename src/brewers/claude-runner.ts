@@ -123,8 +123,9 @@ export interface ClaudeAttemptPlan {
    */
   reviewed?: ReviewedTree;
   /**
-   * For a resumed run after a turn overrun: the copy of the out doc the run before left. The
-   * runner keeps the out doc in the worktree, or puts this copy back there (ADR 0175).
+   * For a resumed run after a turn overrun or a limit stop: the copy of the out doc the run before
+   * left. The runner keeps the out doc in the worktree, or puts this copy back there (ADR 0175,
+   * ADR 0457).
    */
   outDocFrom?: string;
   /**
@@ -165,11 +166,14 @@ export interface ClaudeRunnerDeps {
      */
     clearOutDoc: (file: string, root: string) => void;
     /**
-     * Puts the copy of the out doc a run that ran out of turns left back in `root`, the worktree,
-     * when it has none (ADR 0175); throws when it cannot.
+     * Puts the copy of the out doc a run that ran out of turns or was stopped by a limit left back
+     * in `root`, the worktree, when it has none (ADR 0175, ADR 0457); throws when it cannot.
      */
     restoreOutDoc: (file: string, root: string, copy: string) => void;
-    /** Keeps the copy of the out doc of an attempt that ran out of turns (ADR 0175). */
+    /**
+     * Keeps the copy of the out doc of an attempt that ran out of turns or a limit stopped (ADR
+     * 0175, ADR 0457).
+     */
     copyOutDoc: (file: string, text: string) => void;
   };
   now: () => Date;
@@ -253,8 +257,9 @@ export function clearOutDocFile(file: string, root: string): void {
 }
 
 /**
- * Writes `copy`, the out doc a run that ran out of turns left, to `file` in `root`, the worktree,
- * when the worktree has none: it was recreated (ADR 0175). Nothing when there is no copy.
+ * Writes `copy`, the out doc a run that ran out of turns or was stopped by a limit left, to `file`
+ * in `root`, the worktree, when the worktree has none: it was recreated (ADR 0175, ADR 0457).
+ * Nothing when there is no copy.
  */
 export function restoreOutDocFile(file: string, root: string, copy: string): void {
   if (lstatSync(file, { throwIfNoEntry: false }) !== undefined) return;
@@ -428,8 +433,8 @@ export async function commitsOf(
 /**
  * Readies the out doc `outDoc` in the plan's worktree for a session that resumes or opens there: a
  * session is read by the out doc it writes, never the one the run before left, such as its
- * needs_input (ADR 0118); after a turn overrun that out doc stays, or its copy comes back, since it
- * is the work the session finishes (ADR 0175).
+ * needs_input (ADR 0118); after a turn overrun or a limit stop that out doc stays, or its copy
+ * comes back, since it is the work the session finishes (ADR 0175, ADR 0457).
  */
 export function outDocBefore(
   files: Pick<ClaudeRunnerDeps['files'], 'clearOutDoc' | 'restoreOutDoc'>,

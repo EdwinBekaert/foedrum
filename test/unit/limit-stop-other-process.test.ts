@@ -81,5 +81,6 @@ describe('the retry of an attempt another process ran and a limit stopped (ADR 0
       .at(-1);
     assert.equal(started?.attempt, 2);
     assert.equal(started.session?.resumes, undefined);
+    assert.equal(started.session?.fallback, 'plan#1 ran under another process');
   });
 });
