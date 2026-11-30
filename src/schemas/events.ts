@@ -841,6 +841,9 @@ const recipeChosen = z.discriminatedUnion('source', [
     via: Surface,
     // The step whose question the answer chose it by (ADR 0232); an older Foedrum cannot read it.
     askedBy: StepId.optional(),
+    // The recipe that question recommended (ADR 0449), so the batch tells whether the answer agreed
+    // with it; absent on a choice no question asked, which `foedrum recipe` makes.
+    suggested: NonEmpty.optional(),
   }),
 ]);
 

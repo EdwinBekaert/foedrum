@@ -3684,6 +3684,59 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
     );
   });
 
+  describe("the status comment says whether the person agreed with the Innkeeper's suggestion (ADR 0449)", () => {
+    const answered = (name: string, suggested: string): Batch =>
+      batch({
+        recipe: {
+          name,
+          reason: `the answer at innkeep: ${name}`,
+          source: 'human',
+          by: 'ann',
+          via: 'terminal',
+          askedBy: 'innkeep',
+          suggested,
+        } as NonNullable<Batch['recipe']>,
+      });
+
+    it('names the recipe the Innkeeper suggested and the one the person chose, when they differ', () => {
+      const text = rendered(answered('deep-brew', 'nip'));
+      assert.ok(text.includes('Innkeeper suggested nip; you chose deep-brew'), text);
+      assert.ok(!text.includes("the Innkeeper's"), text);
+    });
+
+    it("says the person chose the Innkeeper's recipe when they took the suggestion", () => {
+      const text = rendered(answered('nip', 'nip'));
+      assert.ok(text.includes("you chose the Innkeeper's nip"), text);
+      assert.ok(!text.includes('Innkeeper suggested'), text);
+    });
+
+    it('says nothing of the Innkeeper for a recipe a person chose with foedrum recipe: regression test', () => {
+      const byHand = batch({
+        recipe: { name: 'nip', reason: 'one file', source: 'human', by: 'ann', via: 'terminal' },
+      });
+      const lines = rendered(byHand).split('\n');
+      assert.ok(
+        lines.includes('Recipe **nip**, chosen by ann (terminal): one file'),
+        lines.join('\n'),
+      );
+      assert.ok(!lines.some((line) => /Innkeeper/.test(line)), lines.join('\n'));
+    });
+
+    it("says nothing of the Innkeeper for the router's default, which no question asked: regression test", () => {
+      const reason = "the Brewery's default recipe, for an issue with no recipe label";
+      const byDefault = batch({ recipe: { name: 'mash-in', reason, source: 'router' } });
+      const lines = rendered(byDefault).split('\n');
+      assert.ok(
+        lines.includes(`Recipe **mash-in**, chosen by the router: ${reason}`),
+        lines.join('\n'),
+      );
+      assert.ok(
+        !lines.some((line) => /Innkeeper suggested|you chose/.test(line)),
+        lines.join('\n'),
+      );
+    });
+  });
+
   it("a human gate's Stuck line asks for a go, not a plan's review (ADR 0383)", () => {
     const gate: Attempt = {
       phase: 'finished',
