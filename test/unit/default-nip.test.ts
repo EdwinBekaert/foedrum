@@ -1590,6 +1590,72 @@ describe("the decision record of the default brewers' test rules (#1265)", () =>
   });
 });
 
+describe('the committing default brewers and git restore (#1269)', () => {
+  const brewerOf = (step: string) => valid(loadRecipes(noFiles)).brewers.find('nip', step);
+
+  /** The sentence that tells a brewer to put a damaged file back, and what never to drop with it. */
+  const restoreRule = (instructions: string): string =>
+    instructions.split('\n').find((line) => line.includes('`git restore <path>`')) ?? '';
+
+  const assertTellsRestore = (step: string) => {
+    const found = brewerOf(step);
+    assert.ok(found !== undefined, `nip has no ${step} step`);
+    const rule = restoreRule(found.instructions);
+    assert.match(rule, /file you did not mean to change/);
+    assert.match(rule, /put it back with `git restore <path>`/);
+    assert.match(rule, /never use it to drop the red step's tests or an older test/i);
+  };
+
+  it('tells the Gauger to put a file it damaged back with git restore, never dropping the red step or an older test', () => {
+    assertTellsRestore('gauge');
+  });
+
+  it('tells the Cellarman to put a file it damaged back with git restore, never dropping the red step or an older test', () => {
+    assertTellsRestore('implement');
+  });
+
+  it('tells the Finer to put a file it damaged back with git restore, never dropping the red step or an older test', () => {
+    assertTellsRestore('fine');
+  });
+
+  it('raises the version of the default Gauger, whose prompt changed for git restore (#1269)', () => {
+    assert.ok((brewerOf('gauge')?.brewer.version ?? 0) > 20);
+  });
+
+  it('raises the version of the default Cellarman, whose prompt changed for git restore (#1269)', () => {
+    assert.ok((brewerOf('implement')?.brewer.version ?? 0) > 23);
+  });
+
+  it('raises the version of the default Finer, whose prompt changed for git restore (#1269)', () => {
+    assert.ok((brewerOf('fine')?.brewer.version ?? 0) > 9);
+  });
+});
+
+describe('the decision record of git restore for a committing brewer (#1269)', () => {
+  const adrFolder = join(FOEDRUM_DEFAULTS, '..', 'docs', 'adr');
+  const record = () => {
+    const [name] = readdirSync(adrFolder).filter((file) => /^0487-.+\.md$/.test(file));
+    assert.ok(name !== undefined, 'docs/adr has no record 0487');
+    return readFileSync(join(adrFolder, name), 'utf8');
+  };
+
+  it('is ADR 0487, amending ADR 0074 in its status line', () => {
+    const lines = record().split('\n');
+    assert.match(lines[0] ?? '', /^# 0487\. \S/);
+    assert.match(lines[2] ?? '', /^Date: \d{4}-\d{2}-\d{2} · Status: Accepted/);
+    assert.match(lines[2] ?? '', /Amends \[0074\]\(0074-[^)]+\.md\)/);
+  });
+
+  it('says why git diff stays out, and what it does about the options of git restore that read a file', () => {
+    const text = record();
+    assert.match(text, /git restore/);
+    assert.match(text, /git diff/);
+    assert.match(text, /--no-index/);
+    assert.match(text, /--pathspec-from-file/);
+    assert.match(text, /\]\(0062-[^)]+\.md\)/);
+  });
+});
+
 describe("a sub-order's plan entry in the default brewers' prompts (ADR 0290)", () => {
   const sessionId = '0f8fad5b-d9cb-469f-a165-70867728950e';
   const plan = {
