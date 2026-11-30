@@ -116,26 +116,37 @@ const BRANCH_NAME = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+$/;
 // A branch Foedrum pushes, so that nothing from outside reaches git as an option or a refspec.
 const FOEDRUM_BRANCH = /^foedrum\/[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)+$/;
 
+/** A merge of the range and its last parent, the base it brought in (ADR 0164). */
+interface Merge {
+  merge: string;
+  last: string;
+}
+
+/** The merges a `rev-list --merges --parents` read lists; a line that names no full sha is left out. */
+const mergesOf = (listed: string): Merge[] =>
+  listed.split(/\r?\n/).flatMap((line) => {
+    const [merge, ...parents] = line.trim().split(' ');
+    const last = parents.at(-1);
+    return merge !== undefined && last !== undefined && isCommitSha(merge) && isCommitSha(last)
+      ? [{ merge, last }]
+      : [];
+  });
+
 /**
  * The patches of the commits in `range`, each commit after a NUL and its sha: every commit but a
- * merge by its own change, and each merge against its last parent, the base it brought in
- * (ADR 0164), so what the base added is never read as the batch's, and what the merge itself
- * adds is. The first parents' lines are read in their own commits. `undefined` past the output
- * limit.
+ * merge by its own change, and each of `merges` against its last parent, the base it brought in
+ * (ADR 0164), so what the merge itself adds is read. The first parents' lines are read in their
+ * own commits. `undefined` past the output limit.
  */
 const mergedPatches = async (
   read: (args: string[]) => Promise<string | undefined>,
   range: readonly string[],
+  merges: readonly Merge[],
 ): Promise<string | undefined> => {
   const own = await read([...PATCHES, ...range]);
-  const merges = own === undefined ? undefined : await read([...MERGES, ...range]);
-  if (own === undefined || merges === undefined) return undefined;
+  if (own === undefined) return undefined;
   const parts = [own];
-  for (const line of merges.split(/\r?\n/)) {
-    const [merge, ...parents] = line.trim().split(' ');
-    const last = parents.at(-1);
-    if (merge === undefined || last === undefined || !isCommitSha(merge) || !isCommitSha(last))
-      continue;
+  for (const { merge, last } of merges) {
     const patch = await read(['diff', '--patch', ...DIFF, '--end-of-options', last, merge]);
     if (patch === undefined) return undefined;
     parts.push(`\0${merge}\n${patch}`);
@@ -278,9 +289,14 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
         if (result.code !== 0) throw new Error(`git ${args[0]} failed: ${gitFailure(result)}`);
         return result.stdout;
       };
-      const messages = await read([...MESSAGES, ...range]);
-      const headers = messages === undefined ? undefined : await read([...HEADERS, ...range]);
-      const patches = headers === undefined ? undefined : await mergedPatches(read, range);
+      // The merges come first: the range leaves out what each brought in from the base, so a
+      // partial clone's missing blobs of those commits are never read (ADR 0496, amending ADR 0187).
+      const listed = await read([...MERGES, ...range]);
+      const merges = listed === undefined ? [] : mergesOf(listed);
+      const own = [...range, ...merges.map(({ last }) => `^${last}`)];
+      const messages = listed === undefined ? undefined : await read([...MESSAGES, ...own]);
+      const headers = messages === undefined ? undefined : await read([...HEADERS, ...own]);
+      const patches = headers === undefined ? undefined : await mergedPatches(read, own, merges);
       if (messages === undefined || headers === undefined || patches === undefined) {
         return [{ commit, place: `the commits from ${base}`, kind: TOO_LARGE }];
       }
