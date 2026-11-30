@@ -29,7 +29,12 @@ import type { Doing, DriverNotice } from '../engine/driver.ts';
 import { DriverRunningError } from '../engine/driver-lock.ts';
 import type { BatchLease } from '../engine/event-store.ts';
 import { type Batch, foldedBatch, type State, unendedPullRequests } from '../engine/fold.ts';
-import { type PullRequestEnded, recipeLabels, recordEndsOf } from '../engine/intake.ts';
+import {
+  DEFAULT_REASON,
+  type PullRequestEnded,
+  recipeLabels,
+  recordEndsOf,
+} from '../engine/intake.ts';
 import { orderEffects } from '../engine/issue-claims.ts';
 import { orderOfBatch, pauseOf } from '../engine/pauses.ts';
 import { planCommentOf } from '../engine/plan-comment.ts';
@@ -47,7 +52,7 @@ import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
 import { createLiveLine, elapsed, type Running, runningAttempts } from './live-line.ts';
 import { printable } from './run.ts';
 import { formatNotice, INTERVAL_MS, type ServeShell } from './serve.ts';
-import type { ServeSetup } from './serve-config.ts';
+import { defaultRefusal, offered, type ServeSetup } from './serve-config.ts';
 import { describeLane } from './status.ts';
 
 /** What `foedrum brew` brews, as whom, and who asked. */
@@ -147,34 +152,6 @@ const unfinishedSubOrders = (state: State, order: OrderIssue): number[] => {
     return (kind !== 'on_tap' && kind !== 'cancelled') || unendedPullRequests(batch).length > 0;
   });
 };
-
-/** The recipes the step `stepId` of `recipe` offers a person to choose from (ADR 0232). */
-const offered = (setup: ServeSetup, recipe: string, stepId: string) =>
-  setup.brewers.find(recipe, stepId)?.choices ?? [];
-
-/**
- * Why the Brewery's default recipe cannot brew an issue with no recipe label (ADR 0370), or
- * undefined: the Brewery has no recipe of its name, one that builds (a left-out default, whose
- * mash-in the Brewery replaced, which no configuration check sees), or its first step asks which
- * recipe brews the issue and has fewer than the two options a question needs (ADR 0006, ADR 0232).
- */
-const defaultRefusal = (setup: ServeSetup): string | undefined => {
-  const name = setup.defaultRecipe;
-  const recipe = setup.recipes.find(name);
-  if (recipe === undefined) return `the Brewery has no recipe ${name} to brew it with by default`;
-  if (recipe.type !== 'mash')
-    return `the Brewery's default recipe ${name} is of type ${recipe.type}`;
-  if (!recipe.choosesRecipe(recipe.firstStep)) return undefined;
-  const choices = offered(setup, name, recipe.firstStep);
-  if (choices.length >= 2) return undefined;
-  const [only] = choices;
-  return only === undefined
-    ? `the Brewery's default recipe ${name} has no recipe to offer`
-    : `the Brewery's default recipe ${name} has one recipe to offer, ${only.name}`;
-};
-
-/** The route of an issue with no recipe label to the Brewery's default recipe (ADR 0370). */
-const DEFAULT_REASON = "the Brewery's default recipe, for an issue with no recipe label";
 
 /** The line feed and the Unicode line and paragraph separators, which end a line. */
 const BREAKS = new Set([0x0a, 0x2028, 0x2029]);

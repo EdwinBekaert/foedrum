@@ -76,6 +76,20 @@ describe('runServe', () => {
         },
       };
     };
+    /**
+     * A fetch that gives each Brewery issue the driver opens the label `label` the moment it is
+     * made, before any pass reads it: a pass that read it unlabelled would route its claimed batch
+     * to the Brewery's default recipe (ADR 0449).
+     */
+    const labellingOpened =
+      (github: ReturnType<typeof fakeGitHubApi>, label: string): typeof globalThis.fetch =>
+      async (input, init) => {
+        const response = await github.fetch(input, init);
+        if (init?.method === 'POST' && String(input).endsWith('/repos/acme/brewery/issues')) {
+          github.issues['acme/brewery']?.at(-1)?.labels.push(label);
+        }
+        return response;
+      };
     const hanging: BrewerRunner = {
       start: () => ({ ended: new Promise(() => {}), stop: () => {} }),
       progress: () => undefined,
@@ -338,9 +352,9 @@ describe('runServe', () => {
       const order = () => github.issue('acme/brewery', 13);
       const takenOff =
         /^DELETE \/repos\/acme\/brewery\/issues\/13\/labels\/foedrum%3Aawaiting-merge$/i;
+      const labelling = labellingOpened(github, 'recipe:stout');
       const done = () => {
-        // A person labels the Brewery issue once the driver opened it, between two passes; the
-        // driver's lane label may already be on it (#413).
+        // The driver's lane label may already be on the issue (#413).
         const opened = order();
         if (opened !== undefined && !opened.labels.includes('recipe:stout')) {
           opened.labels.push('recipe:stout');
@@ -356,7 +370,7 @@ describe('runServe', () => {
           github.requests.some((request) => takenOff.test(request))
         );
       };
-      assert.equal(await runServe(f.setup, shell({ fetch: github.fetch, ...ticking(done) })), 0);
+      assert.equal(await runServe(f.setup, shell({ fetch: labelling, ...ticking(done) })), 0);
       assert.ok(done(), f.lines.join('\n'));
       for (const batchId of ['12-1', 'web-7']) {
         assert.deepStrictEqual(state().batches.get(batchId)?.recipe, {
@@ -445,7 +459,8 @@ describe('runServe', () => {
         }
         return lane('web-7') === 'stuck';
       };
-      assert.equal(await runServe(f.setup, shell({ fetch: github.fetch, ...ticking(done) })), 0);
+      const labelling = labellingOpened(github, 'recipe:stout');
+      assert.equal(await runServe(f.setup, shell({ fetch: labelling, ...ticking(done) })), 0);
       const found = state().batches.get('web-7')?.lane;
       assert.ok(
         found?.kind === 'stuck' && found.reason.kind === 'order_changed',
@@ -486,7 +501,8 @@ describe('runServe', () => {
         }
         return f.plans.length > 0 || lane('web-7') === 'stuck';
       };
-      assert.equal(await runServe(f.setup, shell({ fetch: github.fetch, ...ticking(done) })), 0);
+      const labelling = labellingOpened(github, 'recipe:stout');
+      assert.equal(await runServe(f.setup, shell({ fetch: labelling, ...ticking(done) })), 0);
       assert.notEqual(lane('web-7'), 'stuck', f.lines.join('\n'));
       assert.match(f.plans[0]?.prompt ?? '', /Add a dark theme\./);
     });
@@ -526,7 +542,8 @@ describe('runServe', () => {
         }
         return f.plans.length > 0 || lane('web-7') === 'stuck';
       };
-      assert.equal(await runServe(f.setup, shell({ fetch: github.fetch, ...ticking(done) })), 0);
+      const labelling = labellingOpened(github, 'recipe:stout');
+      assert.equal(await runServe(f.setup, shell({ fetch: labelling, ...ticking(done) })), 0);
       assert.notEqual(lane('web-7'), 'stuck', f.lines.join('\n'));
       assert.match(
         f.plans[0]?.prompt ?? '',

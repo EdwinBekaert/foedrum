@@ -1185,6 +1185,176 @@ describe('createIntake', () => {
       assert.deepStrictEqual(notices, []);
     });
 
+    describe("the Brewery's default recipe for a claimed order (ADR 0449)", () => {
+      const reason = "the Brewery's default recipe, for an issue with no recipe label";
+      const defaulting = { defaultRecipe: { name: 'nip' } };
+      /** web-7 claimed, whose Brewery issue #12 the driver opened (ADR 0144). */
+      const claimed = (): void => {
+        accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
+        opened('web-7', 12);
+      };
+      const listing = (...found: TargetIssue[]) =>
+        fakeTracker({ [brewery]: found, [web]: [], [api]: [] }).tracker;
+      const unrouted = () => notices.filter((notice) => notice.kind === 'unrouted');
+
+      it("routes a claimed batch whose Brewery issue has no recipe label to the Brewery's default recipe, as the router", async () => {
+        claimed();
+        await breweryIntake(listing(issue(12, { labels: [] })), defaulting).poll();
+        assert.deepStrictEqual(lanes(), ['web-7 brewing']);
+        assert.deepStrictEqual(recipeOf('web-7'), {
+          name: 'nip',
+          type: 'brew',
+          reason,
+          source: 'router',
+        });
+        assert.deepStrictEqual(notices, [{ kind: 'routed', batchId: 'web-7', recipe: 'nip' }]);
+      });
+
+      it('routes it to the default though its Brewery issue carries labels that are no recipe label', async () => {
+        claimed();
+        const found = issue(12, { labels: ['foedrum:stuck', 'bug', 'my-recipe:half'] });
+        await breweryIntake(listing(found), defaulting).poll();
+        assert.equal(recipeOf('web-7')?.name, 'nip');
+        assert.equal(recipeOf('web-7')?.source, 'router');
+      });
+
+      it('routes it in a later pass once its Brewery issue is listed without a recipe label', async () => {
+        claimed();
+        const pass = breweryIntake(listing(), defaulting);
+        await pass.poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        // The listing now has its Brewery issue, as a pass after the driver opened it reads it.
+        const later = breweryIntake(listing(issue(12, { labels: [] })), defaulting);
+        await later.poll();
+        assert.deepStrictEqual(lanes(), ['web-7 brewing']);
+      });
+
+      it("never routes to the default a batch the Brewery's own issue ordered, with no claim behind it: regression test", async () => {
+        accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
+        const before = store.lastEventId();
+        await breweryIntake(listing(issue(12, { labels: [] })), defaulting).poll();
+        assert.deepStrictEqual(lanes(), ['12-1 ordered']);
+        assert.equal(store.lastEventId(), before);
+        assert.deepStrictEqual(notices, []);
+      });
+
+      it("routes by the Brewery issue's recipe label, not the default: regression test", async () => {
+        claimed();
+        await breweryIntake(listing(issue(12, { labels: ['recipe:half'] })), defaulting).poll();
+        assert.deepStrictEqual(recipeOf('web-7'), {
+          name: 'half',
+          type: 'brew',
+          reason: 'the label recipe:half',
+          source: 'label',
+        });
+      });
+
+      it('still reports two recipe labels once, and routes nothing: regression test', async () => {
+        claimed();
+        const found = issue(12, { labels: ['recipe:half', 'recipe:nip'] });
+        const pass = breweryIntake(listing(found), defaulting);
+        await pass.poll();
+        await pass.poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        assert.deepStrictEqual(unrouted(), [
+          {
+            kind: 'unrouted',
+            batchId: 'web-7',
+            reason: 'its issue #12 carries recipe:half and recipe:nip; give it one recipe label',
+          },
+        ]);
+      });
+
+      it('still reports a label that names a recipe the Brewery lacks once, and routes nothing: regression test', async () => {
+        claimed();
+        const pass = breweryIntake(listing(issue(12, { labels: ['recipe:ghost'] })), defaulting);
+        await pass.poll();
+        await pass.poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        assert.equal(unrouted().length, 1);
+        assert.match(unrouted()[0]?.reason ?? '', /ghost/);
+      });
+
+      it('without a default recipe configured, leaves the claimed batch Ordered for its deadline: regression test', async () => {
+        claimed();
+        await breweryIntake(listing(issue(12, { labels: [] }))).poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        assert.deepStrictEqual(notices, []);
+      });
+
+      it('routes nothing to the default while the Brewery issue is not recorded yet: regression test', async () => {
+        accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
+        // Brewery issue #7 is no order of web-7, though it has the target issue's number.
+        await breweryIntake(listing(issue(7, { labels: [] })), defaulting).poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        assert.deepStrictEqual(notices, []);
+      });
+
+      it('routes nothing to the default when its Brewery issue is not in the listing: regression test', async () => {
+        claimed();
+        await breweryIntake(listing(issue(13, { labels: [] })), defaulting).poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        assert.deepStrictEqual(notices, []);
+      });
+
+      it('routes nothing to the default when the Brewery cannot be listed, so a label it carries is not passed over: regression test', async () => {
+        claimed();
+        const { tracker } = fakeTracker({ [web]: [], [api]: [] });
+        await breweryIntake(tracker, defaulting).poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        assert.equal(recipeOf('web-7'), undefined);
+        assert.deepStrictEqual(
+          notices.map(({ kind }) => kind),
+          ['failed'],
+        );
+      });
+
+      it('keeps the batch Ordered and says once why a default recipe that cannot run is not used, however many passes read the issue', async () => {
+        claimed();
+        const refusal = "the Brewery's default recipe nip has one recipe to offer, half";
+        const pass = breweryIntake(listing(issue(12, { labels: [] })), {
+          defaultRecipe: { name: 'nip', refusal },
+        });
+        await pass.poll();
+        await pass.poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        assert.equal(recipeOf('web-7'), undefined);
+        assert.deepStrictEqual(unrouted(), [
+          { kind: 'unrouted', batchId: 'web-7', reason: refusal },
+        ]);
+      });
+
+      it('routes by the label though the default recipe cannot run: regression test', async () => {
+        claimed();
+        await breweryIntake(listing(issue(12, { labels: ['recipe:half'] })), {
+          defaultRecipe: { name: 'nip', refusal: 'it has one recipe to offer, half' },
+        }).poll();
+        assert.equal(recipeOf('web-7')?.name, 'half');
+        assert.deepStrictEqual(unrouted(), []);
+      });
+
+      it('keeps the batch Ordered and says once why when the Brewery has no recipe of the default name', async () => {
+        claimed();
+        const pass = breweryIntake(listing(issue(12, { labels: [] })), {
+          defaultRecipe: { name: 'ghost' },
+        });
+        await pass.poll();
+        await pass.poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        assert.equal(unrouted().length, 1);
+        assert.match(unrouted()[0]?.reason ?? '', /ghost/);
+      });
+
+      it('routes each of two claimed batches with an unlabelled Brewery issue to the default, in one pass', async () => {
+        claimed();
+        accept({ kind: 'order', batchId: 'web-8', order: { issue: 8, repo: web } });
+        opened('web-8', 13);
+        const found = [issue(12, { labels: [] }), issue(13, { labels: [] })];
+        await breweryIntake(listing(...found), defaulting).poll();
+        assert.deepStrictEqual(lanes(), ['web-7 brewing', 'web-8 brewing']);
+      });
+    });
+
     it('routes nothing once the pass is past its deadline', async () => {
       accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
       // The Brewery's listing answers only once the test lets it, after the pass was given up.
