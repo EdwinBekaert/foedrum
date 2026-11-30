@@ -39,8 +39,18 @@ export const planKinds = (
       blocked: `checks.kinds of foedrum.jsonc gives a command to the test kind "${unlisted}", which no module of the test map lists (ADR 0430)`,
     };
   }
+  // Modules that list one kind name share its one command and its one report: one run holds the
+  // changed files of all of them, as a second run would overwrite the first one's report (ADR 0430).
+  const byKind = new Map<string, KindFiles>();
+  for (const each of listed) {
+    const have = byKind.get(each.kind);
+    byKind.set(
+      each.kind,
+      have === undefined ? each : { ...have, files: [...have.files, ...each.files] },
+    );
+  }
   const runs: KindRun[] = [];
-  for (const { kind, coverage, files } of listed) {
+  for (const { kind, coverage, files } of byKind.values()) {
     const command: Command | undefined = commands?.[kind];
     if (command === undefined) {
       return {

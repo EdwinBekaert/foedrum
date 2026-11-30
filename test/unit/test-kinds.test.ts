@@ -129,6 +129,21 @@ describe('planKinds: the runs of the kinds a change added test files of (ADR 043
     });
   });
 
+  it('plans one run for a kind name two modules list, with the changed files of both', () => {
+    const shared = (name: string): EffectiveModule =>
+      moduleOf(name, [{ ...integration, paths: [`${name}/test/integration/**/*.test.ts`] }]);
+    const planned = planKinds(
+      [shared('api'), shared('web')],
+      { integration: commands.integration },
+      'linux',
+      ['web/test/integration/b.test.ts', 'api/test/integration/a.test.ts', 'api/src/a.ts'],
+      false,
+    );
+    assert.deepEqual('runs' in planned ? planned.runs.map(({ check }) => check.command) : planned, [
+      'node --test api/test/integration/a.test.ts web/test/integration/b.test.ts',
+    ]);
+  });
+
   it('plans nothing for a map without kinds and a repository without commands', () => {
     assert.deepEqual(planKinds([plain], undefined, 'linux', ['a.test.ts'], false), { runs: [] });
   });
