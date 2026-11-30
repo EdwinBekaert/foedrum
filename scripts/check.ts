@@ -31,6 +31,8 @@ export const TEST_COMMAND = [
   '--import',
   './scripts/test-cpu-time.ts',
   '--test',
+  // A test that has not settled in five minutes fails by name, inside CI's job limit (#1301).
+  '--test-timeout=300000',
   '--test-reporter=./scripts/spec-reporter.ts',
   '--test-reporter-destination=stdout',
   '--test-reporter=./scripts/test-budget-reporter.ts',
