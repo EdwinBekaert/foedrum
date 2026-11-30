@@ -237,12 +237,12 @@ describe('a brewer step counts its attempts since its latest that delivered (ADR
     assertExhausted(events, 'implement', 3);
   });
 
-  it('a route that runs out of its maxRounds still leaves the batch Stuck: regression test', async () => {
+  it('a route that runs out of its maxRounds still leaves the batch Stuck', async () => {
     const events = await brew('nip', {
-      ...nip(3),
-      correctness: [asksChanges, asksChanges, asksChanges, approves],
+      ...nip(4),
+      correctness: [asksChanges, asksChanges, asksChanges, asksChanges, approves],
     });
-    assert.equal(times(events, 'correctness'), 3, started(events).join(', '));
+    assert.equal(times(events, 'correctness'), 4, started(events).join(', '));
     const stuck = lane(events);
     const reason = stuck.kind === 'stuck' ? stuck.reason : assert.fail(stuck.kind);
     assert.equal(reason.kind, 'blocked', JSON.stringify(reason));

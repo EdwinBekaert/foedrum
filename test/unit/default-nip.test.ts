@@ -286,6 +286,75 @@ describe('the default Nip', () => {
     ]);
   });
 
+  it('sends a Cellarman whose change fails the green checks twice back to try again a second time', async () => {
+    const done = behave.succeed();
+    const started = await brewNip({
+      survey: [done],
+      'survey-check': [done],
+      map: [done],
+      gauge: [done],
+      red: [done],
+      'taste-tests': [done],
+      implement: [done, done, done],
+      fine: [done, done, done],
+      green: [behave.fail(false), behave.fail(false), done],
+      correctness: [done],
+      acceptance: [done],
+      security: [done],
+      'design-conformance': [done],
+      'open-pull-request': [done],
+    });
+    assert.deepEqual(started, [
+      'survey',
+      'survey-check',
+      'map',
+      'gauge',
+      'red',
+      'taste-tests',
+      'implement',
+      'fine',
+      'green',
+      'implement',
+      'fine',
+      'green',
+      'implement',
+      'fine',
+      'green',
+      'correctness',
+      'acceptance',
+      'security',
+      'design-conformance',
+      'open-pull-request',
+    ]);
+  });
+
+  it('goes no further when the green checks still fail after two rounds back to Cellarman', async () => {
+    const done = behave.succeed();
+    const events = await brewNipEvents({
+      survey: [done],
+      'survey-check': [done],
+      map: [done],
+      gauge: [done],
+      red: [done],
+      'taste-tests': [done],
+      implement: [done, done, done, done],
+      fine: [done, done, done, done],
+      green: [behave.fail(false), behave.fail(false), behave.fail(false), done],
+      correctness: [done],
+      acceptance: [done],
+      security: [done],
+      'design-conformance': [done],
+      'open-pull-request': [done],
+    });
+    const started = events.flatMap((event) =>
+      event.type === 'step.started' ? [event.stepId] : [],
+    );
+    assert.equal(started.filter((step) => step === 'green').length, 3, started.join(', '));
+    assert.equal(started.filter((step) => step === 'implement').length, 3, started.join(', '));
+    assert.ok(!started.includes('correctness'), started.join(', '));
+    assert.equal(fold(events).batches.get('b1')?.lane.kind, 'stuck');
+  });
+
   it("records a failed green check's route so the Cellarman's second attempt reads the failing test (#341, ADR 0128)", async () => {
     const store = openSqliteEventStore(':memory:');
     try {
@@ -497,12 +566,30 @@ describe('the default Nip', () => {
     }
   });
 
-  it("routes every Taster's findings back to Cellarman along the taste group's route, twice at most (ADR 0354)", () => {
+  it("routes every Taster's findings back to Cellarman along the taste group's route, three times at most (ADR 0354)", () => {
     const nip = valid(loadRecipes(noFiles)).recipes.find('nip');
     for (const taster of ['correctness', 'acceptance', 'security', 'design-conformance']) {
       assert.equal(nip?.routesTo(taster, 'findings'), 'implement', taster);
-      assert.equal(nip.maxRounds(taster, 'findings'), 2, taster);
+      assert.equal(nip.maxRounds(taster, 'findings'), 3, taster);
     }
+  });
+
+  it('sends a failed green check back to Cellarman along a route of two rounds, one per pass through green', () => {
+    const nip = valid(loadRecipes(noFiles)).recipes.find('nip');
+    assert.equal(nip?.routesTo('green', 'failed'), 'implement');
+    assert.equal(nip.maxRounds('green', 'failed'), 2);
+  });
+
+  it("keeps the test-design Taster's two rounds back to the Gauger when the other routes get more: regression test", () => {
+    const nip = valid(loadRecipes(noFiles)).recipes.find('nip');
+    assert.equal(nip?.routesTo('taste-tests', 'findings'), 'gauge');
+    assert.equal(nip.maxRounds('taste-tests', 'findings'), 2);
+  });
+
+  it("keeps the pull request's two rounds back to Cellarman when the other routes get more: regression test", () => {
+    const nip = valid(loadRecipes(noFiles)).recipes.find('nip');
+    assert.equal(nip?.routesTo('open-pull-request', 'pull_request'), 'implement');
+    assert.equal(nip.maxRounds('open-pull-request', 'pull_request'), 2);
   });
 
   it('tastes through the security lens beside correctness and acceptance, advisory (ADR 0306)', () => {
@@ -939,7 +1026,7 @@ describe('the default Nip', () => {
     ]);
   });
 
-  it('goes no further when the correctness Taster still asks for changes after two rounds (ADR 0192, ADR 0264)', async () => {
+  it('goes no further when the correctness Taster still asks for changes after three rounds (ADR 0192, ADR 0264)', async () => {
     const done = behave.succeed();
     const changes = behave.blocked('findings', 'An Ordered sub-order holds nothing');
     const events = await brewNipEvents({
@@ -949,20 +1036,20 @@ describe('the default Nip', () => {
       gauge: [done],
       red: [done],
       'taste-tests': [done],
-      implement: [done, done, done],
-      fine: [done, done, done],
-      green: [done, done, done],
-      correctness: [changes, changes, changes, done],
-      acceptance: [done, done, done, done],
-      security: [done, done, done, done],
-      'design-conformance': [done, done, done, done],
+      implement: [done, done, done, done],
+      fine: [done, done, done, done],
+      green: [done, done, done, done],
+      correctness: [changes, changes, changes, changes, done],
+      acceptance: [done, done, done, done, done],
+      security: [done, done, done, done, done],
+      'design-conformance': [done, done, done, done, done],
       'open-pull-request': [done],
     });
     const started = events.flatMap((event) =>
       event.type === 'step.started' ? [event.stepId] : [],
     );
-    assert.equal(started.filter((step) => step === 'correctness').length, 3);
-    assert.equal(started.filter((step) => step === 'implement').length, 3);
+    assert.equal(started.filter((step) => step === 'correctness').length, 4);
+    assert.equal(started.filter((step) => step === 'implement').length, 4);
     assert.ok(!started.includes('open-pull-request'), started.join(', '));
     assert.equal(fold(events).batches.get('b1')?.lane.kind, 'stuck');
     assert.equal(events.at(-1)?.type, 'batch.stuck', JSON.stringify(events.at(-1)));
@@ -1049,15 +1136,15 @@ describe('the default Nip', () => {
       assert.notEqual(fold(events).batches.get('b1')?.lane.kind, 'stuck');
     });
 
-    it('shares two rounds in all among the Tasters, then is Stuck with the last round open', async () => {
+    it('shares three rounds in all among the Tasters, then is Stuck with the last round open', async () => {
       const events = await brewNipEvents(
         {
           ...before,
-          implement: [done, done, done],
-          fine: [done, done, done],
-          green: [done, done, done],
-          correctness: [nit('round one'), approves, approves],
-          acceptance: [nit('a gap'), nit('round two'), nit('round three')],
+          implement: [done, done, done, done],
+          fine: [done, done, done, done],
+          green: [done, done, done, done],
+          correctness: [nit('round one'), approves, approves, approves],
+          acceptance: [nit('a gap'), nit('round two'), nit('round three'), nit('round four')],
           security: [approves],
           'design-conformance': [approves],
           'open-pull-request': [done],
@@ -1065,7 +1152,7 @@ describe('the default Nip', () => {
         tasted,
       );
       const started = startedOf(events);
-      assert.equal(started.filter((step) => step === 'implement').length, 3);
+      assert.equal(started.filter((step) => step === 'implement').length, 4);
       assert.ok(!started.includes('open-pull-request'), started.join(', '));
       const lane = fold(events).batches.get('b1')?.lane;
       assert.equal(lane?.kind, 'stuck');
@@ -1074,7 +1161,7 @@ describe('the default Nip', () => {
         stepId: 'acceptance',
         blockerKind: 'findings',
         summary: 'the Taster approves with findings: Done',
-        roundsOut: { rounds: 2, open: [finding('round three')], more: 0 },
+        roundsOut: { rounds: 3, open: [finding('round four')], more: 0 },
       });
     });
 
@@ -1082,13 +1169,13 @@ describe('the default Nip', () => {
       const events = await brewNipEvents(
         {
           ...before,
-          implement: [done, done, done],
-          fine: [done, done, done],
-          green: [done, done, done],
-          correctness: [nit('one'), nit('two'), nit('three')],
-          acceptance: [nit('a gap'), nit('a gap'), nit('a gap')],
-          security: [approves, approves, approves],
-          'design-conformance': [approves, approves, approves],
+          implement: [done, done, done, done],
+          fine: [done, done, done, done],
+          green: [done, done, done, done],
+          correctness: [nit('one'), nit('two'), nit('three'), nit('four')],
+          acceptance: [nit('a gap'), nit('a gap'), nit('a gap'), nit('a gap')],
+          security: [approves, approves, approves, approves],
+          'design-conformance': [approves, approves, approves, approves],
           'open-pull-request': [done],
         },
         tasted,
@@ -1113,7 +1200,7 @@ describe('the default Nip', () => {
         assert.match(
           body,
           new RegExp(
-            `\`${step}\` is left open by a skip: its attempt 3 was blocked by its findings`,
+            `\`${step}\` is left open by a skip: its attempt 4 was blocked by its findings`,
           ),
         );
       }
