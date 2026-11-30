@@ -6,6 +6,9 @@ The only text Foedrum adds to every brewer prompt, besides the rule about tagged
 When you finish, write {outDoc}. It must start with JSON frontmatter: copy the example
 below for how the run ended and fill it in, with only its keys and any your instructions
 add. "questions" goes only with needs_input, "blockerKind" only with blocked.
+The keys are the ones this prompt gives: a schema, an example or a brewer file in the
+repository you work on describes that repository's code, not the engine that runs you,
+so never add a key from it.
 
 The work is done:
 ---
@@ -47,8 +50,9 @@ The attempt's shell commands and the rule not to push are not in the contract: t
 
 One example per status, because the schema is strict: a brewer that copies the example for its status as it is writes a valid out doc, and one that fills in every key of a single template did not (#195).
 The blocked example says `findings`, the one kind that can give the work another chance: another round inside a loop, else the step's `onBlocked` route, or a Taster's `onFindings` ([ADR 0354](../../adr/0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md)), else Stuck (the table below), bounded by `maxRounds`.
-The contract stays around 350 tokens (ADR 0005, [ADR 0308](../../adr/0308-a-taster-reads-the-checks-that-ran-on-its-head-and-an-out-doc-claims-only-what-its-session-did.md)): a unit test holds it to 1,400 characters, and to 1,600 with the lines about committing.
+The contract stays around 400 tokens (ADR 0005, [ADR 0308](../../adr/0308-a-taster-reads-the-checks-that-ran-on-its-head-and-an-out-doc-claims-only-what-its-session-did.md), [ADR 0492](../../adr/0492-an-out-doc-s-keys-are-the-ones-its-prompt-gives-never-those-of-the-repository-it-works-on.md)): a unit test holds it to 1,600 characters, and to 1,800 with the lines about committing.
 Its rule on claims keeps every brewer's assumptions and risks to what its session did or read ([ADR 0308](../../adr/0308-a-taster-reads-the-checks-that-ran-on-its-head-and-an-out-doc-claims-only-what-its-session-did.md)).
+Its rule on keys, before the first example, keeps every brewer's keys to the ones its prompt gives: a schema, an example or a brewer file in the repository it works on describes that repository's code, which may be a newer or older Foedrum than the one running it, so a key from it is never added, and the engine's strict schema still refuses an unknown key ([ADR 0492](../../adr/0492-an-out-doc-s-keys-are-the-ones-its-prompt-gives-never-those-of-the-repository-it-works-on.md)).
 Brewer-specific fields (for example a review verdict) are added by the brewer's own schema.
 A brewer whose `output.schema` is `recipeChoice` ends `needs_input` with one question whose options are among the recipes its step may offer, which the engine fills its `"from": "recipes"` input with; a `done`, a second question or another option fails the attempt retryably ([ADR 0232](../../adr/0232-foedrum-mash-routes-an-issue-to-the-innkeeper-whose-question-the-answer-chooses-the-recipe-by.md)).
 A Taster's finding may name the `lens` it was found through, and on a step of several lenses together each must, one of the step's ([lenses together](tasting.md#lenses-together)); an older Foedrum cannot read an out doc, or a Stuck event's open findings, that has one.
