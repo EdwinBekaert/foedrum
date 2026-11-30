@@ -99,7 +99,8 @@ export const formatStuck = (state: State): string => {
       ),
     ];
     return [
-      heads[i] ?? '',
+      // `heads` has one line per batch, so the slice is that batch's own line.
+      ...heads.slice(i, i + 1),
       ...read(
         () => [
           `  what happened: ${oneLine(stuckOn(reason, called, batch))}`,
