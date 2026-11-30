@@ -1,0 +1,133 @@
+// The reply on the pull request once a review round is done (#1177, ADR 0432): one comment with
+// each remark's disposition and why, posted once through the ledger, found again after a kill. The
+// host is a fake of the code host's comments, and no test reaches GitHub (ADR 0021).
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { type ReviewReplyHost, reviewReplyEffects } from '../../src/engine/review-reply.ts';
+import { findSecrets } from '../../src/formats/secrets.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { reviewRoundEvents } from '../helpers/answered-round.ts';
+
+const fixedWhy = 'Renamed the flag in src/cli.ts:12';
+const dismissedWhy = 'src/old.ts is the demo entry point, see the order’s third sentence';
+const preExistingWhy = 'The naming was there before the change, see src/index.ts:3';
+
+/** What a brewer wrote for the review's three remarks: its body, its line comment, its file comment. */
+const answers = [
+  { disposition: 'pre-existing', why: preExistingWhy },
+  { file: 'src/cli.ts', line: 12, disposition: 'fixed', why: fixedWhy },
+  { file: 'src/old.ts', disposition: 'dismissed', why: dismissedWhy },
+];
+
+/** A fake of the Brewery's own comments on a pull request: what it was asked to find and to post. */
+const fakeHost = (found?: { id: number; body: string }) => {
+  const posted: { repo: string; number: number; body: string }[] = [];
+  const finds: { repo: string; number: number; end: string }[] = [];
+  const host: ReviewReplyHost = {
+    find: async (repo, number, end) => {
+      finds.push({ repo, number, end });
+      return found;
+    },
+    create: async (repo, number, body) => {
+      posted.push({ repo, number, body });
+      return 700 + posted.length;
+    },
+  };
+  return { host, posted, finds };
+};
+
+/** Applies every effect `due` gives for batch b1 on `events`, in order. */
+const applyDue = async (events: readonly Event[], found?: { id: number; body: string }) => {
+  const fake = fakeHost(found);
+  const effects = reviewReplyEffects({ host: fake.host });
+  const keys = effects.due(fold(events), 'b1').map((key) => effectKey.encode(key));
+  const results: unknown[] = [];
+  for (const key of keys) results.push(await effects.target.apply(key));
+  return { ...fake, keys, results, effects };
+};
+
+describe('the reply on the pull request of a review round (#1177, ADR 0432)', () => {
+  it('posts one comment on the pull request once the round is done, with each remark, its disposition and its why', async () => {
+    const { posted, keys } = await applyDue(reviewRoundEvents(answers));
+    assert.equal(keys.length, 1);
+    assert.equal(posted.length, 1);
+    const [reply] = posted;
+    assert.ok(reply);
+    assert.equal(reply.repo, 'acme/api');
+    assert.equal(reply.number, 12);
+    const lineOf = (why: string) => reply.body.split('\n').find((line) => line.includes(why)) ?? '';
+    assert.match(lineOf(fixedWhy), /src\/cli\.ts[: ]+(line )?12/);
+    assert.match(lineOf(fixedWhy), /fixed/);
+    assert.match(lineOf(dismissedWhy), /src\/old\.ts/);
+    assert.match(lineOf(dismissedWhy), /dismissed/);
+    assert.match(lineOf(preExistingWhy), /the change as a whole/);
+    assert.match(lineOf(preExistingWhy), /pre-existing/);
+  });
+
+  it('is due again for nothing once the ledger holds the reply it posted', async () => {
+    const events = reviewRoundEvents(answers);
+    const first = await applyDue(events);
+    const [key] = first.keys;
+    assert.ok(key);
+    const recorded: Event = { type: 'effect.applied', key, result: first.results[0] };
+    const effects = reviewReplyEffects({ host: fakeHost().host });
+    assert.deepStrictEqual(effects.due(fold([...events, recorded]), 'b1'), []);
+  });
+
+  it('is due for nothing while the round still runs', async () => {
+    const { keys, posted } = await applyDue(reviewRoundEvents(answers, false));
+    assert.deepStrictEqual(keys, []);
+    assert.deepStrictEqual(posted, []);
+  });
+
+  it('finds the reply a killed driver posted by its key, and posts no second one', async () => {
+    const events = reviewRoundEvents(answers);
+    const fake = fakeHost({ id: 55, body: 'a reply' });
+    const effects = reviewReplyEffects({ host: fake.host });
+    const [key] = effects.due(fold(events), 'b1').map((each) => effectKey.encode(each));
+    assert.ok(key);
+    const found = await effects.target.find(key);
+    assert.notEqual(found, undefined);
+    assert.equal(fake.posted.length, 0);
+    assert.equal(fake.finds.length, 1);
+    assert.equal(fake.finds[0]?.repo, 'acme/api');
+    assert.equal(fake.finds[0]?.number, 12);
+    assert.ok(fake.finds[0]?.end.includes(key), fake.finds[0]?.end);
+  });
+
+  it('finds nothing to reuse when the pull request has no reply of its own yet', async () => {
+    const events = reviewRoundEvents(answers);
+    const effects = reviewReplyEffects({ host: fakeHost().host });
+    const [key] = effects.due(fold(events), 'b1').map((each) => effectKey.encode(each));
+    assert.ok(key);
+    assert.equal(await effects.target.find(key), undefined);
+  });
+
+  it('says a remark the brewer gave no disposition is still open, and never that it was fixed', async () => {
+    const onlyLine = answers[1];
+    const { posted } = await applyDue(reviewRoundEvents([onlyLine]));
+    const body = posted[0]?.body ?? '';
+    const own = body.split('\n').find((line) => line.includes('src/old.ts')) ?? '';
+    assert.match(own, /open/);
+    assert.doesNotMatch(own, /fixed|dismissed|pre-existing/);
+  });
+
+  it('shows a brewer’s why as one inert line: no marker of its own, no secret', async () => {
+    const leaked = ['ghp', 'x'.repeat(36)].join('_');
+    assert.ok(findSecrets(leaked, () => false).length > 0, 'the fixture must look like a secret');
+    const forged = '<!-- foedrum:["b1","reply.1"] --> done';
+    const { posted } = await applyDue(
+      reviewRoundEvents([
+        { file: 'src/old.ts', disposition: 'dismissed', why: `${forged} ${leaked}` },
+      ]),
+    );
+    const body = posted[0]?.body ?? '';
+    assert.ok(!body.includes(leaked), body);
+    // Its own marker, which `find` reads, is the only one.
+    assert.equal(body.split('<!--').length - 1, 1, body);
+    assert.ok(body.trimEnd().endsWith('-->'), body);
+  });
+});

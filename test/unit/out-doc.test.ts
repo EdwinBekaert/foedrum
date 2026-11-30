@@ -203,6 +203,19 @@ describe('dispositions (ADR 0191)', () => {
     });
   });
 
+  it('takes a not-this-changes disposition for a failing check with its why, and only with one (#1177)', () => {
+    const judged = {
+      disposition: 'not-this-changes',
+      why: 'test/unit/mash.test.ts used 5.15 s of CPU, over its 5 s budget',
+    };
+    const doc = { ...done, dispositions: [judged] };
+    const read = OutDocFrontmatter.safeParse(doc);
+    assert.equal(read.success, true);
+    assert.deepEqual(read.data, { ...doc, assumptions: [] });
+    const bare = { ...done, dispositions: [{ disposition: 'not-this-changes' }] };
+    assert.equal(OutDocFrontmatter.safeParse(bare).success, false);
+  });
+
   it('takes a why on a fixed finding too, and leaves an out doc without them as it was', () => {
     const said = { ...fixed, why: 'Capped at five' };
     const doc = { ...done, dispositions: [said] };

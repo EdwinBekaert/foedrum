@@ -1299,6 +1299,23 @@ describe('the default Cellarman', () => {
     assert.ok(found.brewer.version > 22, String(found.brewer.version));
   });
 
+  it('raises the version of the default Cellarman, whose prompt changed again for reviews and failing checks (#1177)', () => {
+    const found = cellarman();
+    assert.ok(found !== undefined, 'nip has no implement step');
+    assert.ok(found.brewer.version > 24, String(found.brewer.version));
+  });
+
+  it('asks the default Cellarman to give each remark of a review its disposition, and a failing check its own (#1177, ADR 0432)', () => {
+    const found = cellarman();
+    assert.ok(found !== undefined, 'nip has no implement step');
+    const lines = found.instructions.split('\n');
+    const [judged = ''] = lines.filter((each) => each.startsWith('- `"not-this-changes"`'));
+    assert.match(judged, /names the evidence that shows it/);
+    assert.match(judged, /check/);
+    assert.match(found.instructions, /line comment/i);
+    assert.match(found.instructions, /review(?:'s|’s)? body|body of (?:a|the) review/i);
+  });
+
   it('the default Cellarman never runs the whole test suite: only the test files of its changed lines and the testChanged input, the check step runs the rest (#1265)', () => {
     const found = cellarman();
     assert.ok(found !== undefined, 'nip has no implement step');
