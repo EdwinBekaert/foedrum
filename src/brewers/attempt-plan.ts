@@ -27,7 +27,7 @@ import { latestPlan } from '../engine/plan-comment.ts';
 import { checkPassed } from '../engine/pr-checks.ts';
 import type { BrewerOnStep, Lens, RecipeChoice, StepBrewer } from '../engine/recipe-files.ts';
 import type { ReleaseInput } from '../engine/release-input.ts';
-import { ranIn } from '../engine/session-resume.ts';
+import { afterAnswer, ranIn } from '../engine/session-resume.ts';
 import { outDocPath } from '../engine/state-branch.ts';
 import { cappedMap, type MappedRepository, mapLines } from '../engine/system-map.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -596,7 +596,7 @@ export function inputsOf(
  * the asking run's commits and changes; none for an attempt no answer scheduled.
  */
 export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
-  if (batch.steps.get(ref.stepId)?.attempts.get(ref.attempt)?.answered !== true) return undefined;
+  if (!afterAnswer(batch, ref)) return undefined;
   return {
     source: { kind: 'starts-again', step: ref.stepId },
     text: "The run that asked the questions answered below could not be continued: this attempt starts again from the task tree's commit, and the asking run's commits and changes are not there. Do again what its work needs, as the answers say.",
