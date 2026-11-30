@@ -14,27 +14,33 @@ import { z } from './zod.ts';
 /** The shells whose `git push` every attempt denies (brewers-and-recipes §1.1). */
 const SHELL_TOOLS = ['Bash', 'PowerShell'] as const;
 
+/** The git subcommands a committing brewer is granted that take `--pathspec-from-file` (ADR 0487). */
+const PATHSPEC_FILE_SUBCOMMANDS = ['add', 'rm', 'commit', 'restore'] as const;
+
 /**
  * The deny rules every attempt has, given the rules it allows: in each shell where a rule may start
- * `git restore` (in any spelling of the rule), its `--pathspec-from-file`, which reads a file the
- * brewer names, in any spelling git reads: `--pathspec-f` is ambiguous with `--pathspec-file-nul`, so
- * `--pathspec-fr` is its shortest. The deny starts with a star, since claude matches it against the
- * command as written and the allow rule's program word may carry a folder or an extension
- * (`/usr/bin/git`, `git.exe`) (ADR 0487).
+ * `git add`, `git rm`, `git commit` or `git restore` (in any spelling of the rule), its
+ * `--pathspec-from-file`, which reads a file the brewer names, in any spelling git reads:
+ * `--pathspec-f` is ambiguous with `--pathspec-file-nul`, so `--pathspec-fr` is its shortest. The
+ * deny starts with a star, since claude matches it against the command as written and the allow
+ * rule's program word may carry a folder or an extension (`/usr/bin/git`, `git.exe`) (ADR 0487).
  */
 export const alwaysDenied = (allow: readonly string[]): string[] => {
   const tools = new Set(allow.map((rule) => parseRule(rule).tool));
-  const restoring = new Set(
-    allow
-      .filter((rule) => mayStartGitSubcommand(rule, 'restore'))
-      .map((rule) => parseRule(rule).tool),
-  );
+  const pathspecFileDenies = PATHSPEC_FILE_SUBCOMMANDS.flatMap((subcommand) => {
+    const starting = new Set(
+      allow
+        .filter((rule) => mayStartGitSubcommand(rule, subcommand))
+        .map((rule) => parseRule(rule).tool),
+    );
+    return SHELL_TOOLS.filter((tool) => starting.has(tool)).map(
+      (tool) => `${tool}(*${subcommand} *--pathspec-f*)`,
+    );
+  });
   return [
     'AskUserQuestion',
     ...SHELL_TOOLS.filter((tool) => tools.has(tool)).map((tool) => `${tool}(git push *)`),
-    ...SHELL_TOOLS.filter((tool) => restoring.has(tool)).map(
-      (tool) => `${tool}(*restore *--pathspec-f*)`,
-    ),
+    ...pathspecFileDenies,
   ];
 };
 
@@ -105,7 +111,7 @@ export const AttemptSettings = z
   })
   .refine(
     ({ permissions: { allow, deny } }) => alwaysDenied(allow).every((rule) => deny.includes(rule)),
-    'Must deny AskUserQuestion, git push in every shell it allows, and git restore --pathspec-from-file in every shell that may restore (ADR 0487)',
+    'Must deny AskUserQuestion, git push in every shell it allows, and --pathspec-from-file of git add, rm, commit and restore in every shell that may start them (ADR 0487)',
   )
   .refine(
     ({ permissions, sandbox }) =>

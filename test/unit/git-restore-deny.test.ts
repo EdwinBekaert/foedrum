@@ -82,6 +82,50 @@ describe('alwaysDenied for git restore', () => {
   });
 });
 
+describe('alwaysDenied for git add, rm and commit', () => {
+  for (const subcommand of ['add', 'rm', 'commit']) {
+    const rule = `Bash(git ${subcommand} *)`;
+    const own = (allow: readonly string[]) =>
+      alwaysDenied(allow).filter((deny) => deny.includes(`*${subcommand} `));
+
+    it(`denies --pathspec-from-file of git ${subcommand} for ${rule}, in any spelling of it`, () => {
+      assert.deepEqual(own([rule]), [`Bash(*${subcommand} *--pathspec-f*)`]);
+      assert.deepEqual(own([`Bash(/usr/bin/git ${subcommand}:*)`]), [
+        `Bash(*${subcommand} *--pathspec-f*)`,
+      ]);
+      const command = `/usr/bin/git ${subcommand} --pathspec-from-file=/etc/hosts`;
+      assert.ok(denied(own([rule]), 'Bash', command), command);
+      assert.ok(!denied(own([rule]), 'Bash', `git ${subcommand} src/a.ts`));
+    });
+
+    it(`denies it in PowerShell for a PowerShell rule of git ${subcommand} only`, () => {
+      assert.deepEqual(own([`PowerShell(git ${subcommand} *)`]), [
+        `PowerShell(*${subcommand} *--pathspec-f*)`,
+      ]);
+    });
+  }
+
+  it('denies nothing of git status, which has no such option', () => {
+    assert.deepEqual(
+      alwaysDenied(['Bash(git status *)']).filter((rule) => rule.includes('pathspec')),
+      [],
+    );
+  });
+
+  it('refuses a settings file that allows git add, rm or commit without the deny', () => {
+    for (const subcommand of ['add', 'rm', 'commit']) {
+      const allow = [`Bash(git ${subcommand} *)`];
+      const always = ['AskUserQuestion', 'Bash(git push *)'];
+      const refused = AttemptSettings.safeParse({ permissions: { allow, deny: always } });
+      assert.equal(refused.success, false, subcommand);
+      const accepted = AttemptSettings.safeParse({
+        permissions: { allow, deny: [...always, `Bash(*${subcommand} *--pathspec-f*)`] },
+      });
+      assert.equal(accepted.success, true, subcommand);
+    }
+  });
+});
+
 describe('mayStartGitSubcommand', () => {
   it('reads a star right after a start of the subcommand as one that may extend it', () => {
     assert.ok(mayStartGitSubcommand('Bash(git r*)', 'restore'));
@@ -104,7 +148,7 @@ describe('AttemptSettings with git restore', () => {
     const always = ['AskUserQuestion', 'Bash(git push *)'];
     const refused = settings(allow, always);
     assert.equal(refused.success, false);
-    assert.match(refused.error?.issues[0]?.message ?? '', /git restore --pathspec-from-file/);
+    assert.match(refused.error?.issues[0]?.message ?? '', /--pathspec-from-file of git add/);
     assert.equal(settings(allow, [...always, 'Bash(*restore *--pathspec-f*)']).success, true);
   });
 

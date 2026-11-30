@@ -240,7 +240,8 @@ export function familyOfBrewer(
  */
 export function gitRulesOf(brewer: BrewerFrontmatter): string[] {
   // `git diff --no-index` and `git log --output` reach any file: a brewer names them itself. So
-  // does `git restore --pathspec-from-file`, which every attempt denies (ADR 0487).
+  // does `--pathspec-from-file` of `git add`, `rm`, `commit` and `restore`, which every attempt
+  // denies (ADR 0487).
   return commits(brewer)
     ? [
         'Bash(git status *)',
