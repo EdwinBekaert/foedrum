@@ -20,6 +20,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { Command } from '../../src/schemas/primitives.ts';
 import type { TestMap, TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { stepHandoverEvents } from '../helpers/step-handover-events.ts';
 
 const worktree = join('/work', 'acme.api', 'attempts', '12-1', 'green', '1');
 const clone = join('/work', 'acme.api', 'clone.git');
@@ -30,34 +31,11 @@ const base = 'a'.repeat(40);
 const tip = 'c'.repeat(40);
 const head = 'refs/heads/foedrum/12-1/green/1';
 
-const events: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'pale', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-11-30T11:00:00.000Z',
-    batchId: '12-1',
-    stepId: 'implement',
-    attempt: 1,
-    worktree: { repo: 'acme/api', path: join(worktree, 'i'), branch: 'b/i', commit: base },
-  },
-  {
-    type: 'step.finished',
-    at: '2026-11-30T11:00:00.000Z',
-    batchId: '12-1',
-    stepId: 'implement',
-    attempt: 1,
-    outcome: { kind: 'succeeded', output: null },
-  },
-  { type: 'step.scheduled', ...ref, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-11-30T11:00:00.000Z',
-    ...ref,
-    worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/green/1', commit: tip },
-  },
-];
+const events: Event[] = stepHandoverEvents({
+  recipe: 'pale',
+  earlier: { stepId: 'implement', path: join(worktree, 'i'), branch: 'b/i', commit: base },
+  current: { stepId: 'green', path: worktree, branch: 'foedrum/12-1/green/1', commit: tip },
+});
 
 /** A kind of tests the module's `test` check does not run, as the map lists it. */
 interface Kind {

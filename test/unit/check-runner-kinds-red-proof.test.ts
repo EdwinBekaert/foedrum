@@ -17,51 +17,28 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { stepHandoverEvents } from '../helpers/step-handover-events.ts';
 
 const root = join('/work', 'acme.api', 'attempts', '12-1');
 const redTree = join(root, 'red', '1');
 const clone = join('/work', 'acme.api', 'clone.git');
 const ref = { batchId: '12-1', stepId: 'red', attempt: 1 };
 const now = new Date('2026-11-30T12:00:00.000Z');
-const deadlineAt = '2026-11-30T12:30:00.000Z';
 const gaugeStart = 'a'.repeat(40);
 const gaugeTip = 'e'.repeat(40);
 const redStart = 'b'.repeat(40);
 
-const events: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'gauge', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-11-30T11:00:00.000Z',
-    batchId: '12-1',
+const events: Event[] = stepHandoverEvents({
+  recipe: 'nip',
+  earlier: {
     stepId: 'gauge',
-    attempt: 1,
-    worktree: {
-      repo: 'acme/api',
-      path: join(root, 'gauge', '1'),
-      branch: 'foedrum/12-1/gauge/1',
-      commit: gaugeStart,
-    },
-  },
-  {
-    type: 'step.finished',
-    at: '2026-11-30T11:00:00.000Z',
-    batchId: '12-1',
-    stepId: 'gauge',
-    attempt: 1,
-    outcome: { kind: 'succeeded', output: null },
+    path: join(root, 'gauge', '1'),
+    branch: 'foedrum/12-1/gauge/1',
+    commit: gaugeStart,
     tip: gaugeTip,
   },
-  { type: 'step.scheduled', ...ref, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-11-30T11:00:00.000Z',
-    ...ref,
-    worktree: { repo: 'acme/api', path: redTree, branch: 'foedrum/12-1/red/1', commit: redStart },
-  },
-];
+  current: { stepId: 'red', path: redTree, branch: 'foedrum/12-1/red/1', commit: redStart },
+});
 
 interface Kind {
   kind: string;
