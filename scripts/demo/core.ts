@@ -128,7 +128,7 @@ export const recipeText = (): string =>
         {
           id: 'green',
           check: ['build', 'typecheck', 'lint', 'format', 'test'],
-          onFail: { goto: 'implement', maxRounds: 1 },
+          onFail: { goto: 'implement', maxRounds: 2 },
         },
         {
           id: 'taste',
