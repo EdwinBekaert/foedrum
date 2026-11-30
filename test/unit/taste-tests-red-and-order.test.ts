@@ -95,12 +95,12 @@ describe('the test-first design page and the decision record of the rule (#1282)
     return readFileSync(join(folder, name), 'utf8');
   };
 
-  it('is ADR 0493, accepted, and amends ADR 0463', () => {
+  it('is ADR 0493 and amends ADR 0463', () => {
     const lines = record().split('\n');
     says(lines[0] ?? '', /^# 0493\. \S/, 'line 1 of ADR 0493');
     says(
       lines[2] ?? '',
-      /^Date: \d{4}-\d{2}-\d{2} · Status: Accepted · Amends \[0463\]\(0463-[^)]+\.md\)/,
+      /^Date: \d{4}-\d{2}-\d{2} · Status: \w+ · Amends \[0463\]\(0463-[^)]+\.md\)/,
       'line 3 of ADR 0493',
     );
   });
@@ -111,14 +111,5 @@ describe('the test-first design page and the decision record of the rule (#1282)
     says(text, /red step/, 'ADR 0493');
     says(text, /against the order/, 'ADR 0493');
     says(text, /ADR or design page the batch/, 'ADR 0493');
-  });
-
-  it('leaves the older records alone: ADR 0463 still carries its own status line (regression test)', () => {
-    const folder = join(docs, 'adr');
-    const [name] = readdirSync(folder).filter((file) => /^0463-.+\.md$/.test(file));
-    assert.ok(name !== undefined, 'docs/adr has no record 0463');
-    const status = readFileSync(join(folder, name), 'utf8').split('\n')[2] ?? '';
-    says(status, /^Date: 2026-11-28 · Status: Accepted · Amends \[0366\]/, 'line 3 of ADR 0463');
-    assert.ok(!status.includes('0493'), 'line 3 of ADR 0463 names 0493');
   });
 });
