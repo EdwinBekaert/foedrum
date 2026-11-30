@@ -76,7 +76,7 @@ const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
 export const decidesWhat = (reason: StuckReason): string => DECIDES[reason.kind];
 
 /** One option of a stop: the command a person types, and what it does. */
-export interface StuckLine {
+interface StuckLine {
   command: string;
   does: string;
 }
