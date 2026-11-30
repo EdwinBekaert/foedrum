@@ -47,8 +47,14 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
       denylist: noDenylist,
     });
 
-  // 12-1 brews pale and got Stuck at its roaster step, with the answers `options` offers.
-  const stuckAtRoaster = (options: ('retry' | 'rewind' | 'cancel')[], local: object) => {
+  // 12-1 brews pale and got Stuck at its roaster step, with the answers `options` offers. With
+  // `ran` the roaster was scheduled and started once, the step a rewind goes back to; without it
+  // a retry schedules the roaster's first attempt.
+  const stuckAtRoaster = (
+    options: ('retry' | 'rewind' | 'cancel')[],
+    local: object,
+    ran = false,
+  ) => {
     writeFileSync(join(brewery.path, 'foedrum.jsonc'), config());
     writeFileSync(join(brewery.path, '.foedrum', 'local.jsonc'), JSON.stringify(local));
     mkdirSync(join(brewery.path, 'brewers'));
@@ -59,6 +65,7 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
       recipeText('pale', [{ brewer: 'roaster' }]),
     );
     const writer = openSqliteEventStore(store);
+    const attempt = { batchId: '12-1', stepId: 'roaster', attempt: 1 };
     writer.withTransaction((tx) => {
       tx.append({
         type: 'batch.ordered',
@@ -73,6 +80,10 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
         reason: 'label recipe:pale',
         source: 'label',
       });
+      if (ran) {
+        tx.append({ type: 'step.scheduled', ...attempt, deadlineAt: '2026-12-31T00:00:00.000Z' });
+        tx.append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...attempt });
+      }
       tx.append({
         type: 'batch.stuck',
         at: '2026-10-15T12:00:00.000Z',
@@ -124,7 +135,7 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
     const short = 'b3c7031';
     const clone = () => join(brewery.path, 'clones', 'web');
     beforeEach(() =>
-      stuckAtRoaster(['retry', 'rewind', 'cancel'], { clones: { 'acme/web': clone() } }),
+      stuckAtRoaster(['retry', 'rewind', 'cancel'], { clones: { 'acme/web': clone() } }, true),
     );
 
     it('refuses a repository the files name no clone for, before git runs, and records nothing', async () => {
