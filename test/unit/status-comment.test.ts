@@ -37,6 +37,7 @@ import { defaultLimits } from '../helpers/brewing.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { notCovered } from '../helpers/not-covered.ts';
+import { renderStatusAs } from '../helpers/status-render.ts';
 
 const at = '2026-10-18T09:00:00.000Z';
 // Built at run time, so no scanner takes this file for one that holds a token.
@@ -485,29 +486,6 @@ describe('renderStatus', () => {
   });
 
   describe('who answered is the login gh uses, never the terminal user name (ADR 0497)', () => {
-    /** `renderStatus` of `inBatch` as a driver whose gh login is `login` writes it. */
-    const asLogin = (inBatch: Batch, ids: readonly string[], login: string): string =>
-      renderStatus(
-        inBatch,
-        ids,
-        // The defaults of isCommit to filed, the fifteen parameters before the login.
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        login,
-      );
     const answered = (by: string): Batch => {
       const [, innkeep] = step('innkeep', asking(1));
       return batch({
@@ -517,7 +495,7 @@ describe('renderStatus', () => {
     };
 
     it("names the login on the step's line, not the user name the answer recorded", () => {
-      const text = asLogin(answered('jdoe-mbp'), ['innkeep'], 'octocat');
+      const text = renderStatusAs(answered('jdoe-mbp'), ['innkeep'], 'octocat');
       assert.equal(
         lineOf(text, 'innkeep'),
         '- ❓ `innkeep`: attempt 1 asked for input, answered by octocat (terminal): mash',
@@ -526,7 +504,7 @@ describe('renderStatus', () => {
     });
 
     it('names the login on the path line, not the user name the answer recorded', () => {
-      const text = asLogin(answered('jdoe-mbp'), ['innkeep'], 'octocat');
+      const text = renderStatusAs(answered('jdoe-mbp'), ['innkeep'], 'octocat');
       assert.equal(
         pathOf(text),
         'Steps run, in order (#n is the nth try of a step): `innkeep #1` ❓ → mash (by octocat via terminal)',
