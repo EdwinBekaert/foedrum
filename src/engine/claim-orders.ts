@@ -28,15 +28,17 @@ const ownOrder = (state: State, batchId: string, earlier: number | undefined) =>
   openedBy(state, batchId) ??
   (foundGone(state, batchId, orderEffects.reopen) ? undefined : earlier);
 
-// A cancel closed the Brewery issue, which is then no order any more: unlike a merge's close, no
-// later batch reopens it (ADR 0466).
-const closedByCancel = (state: State, batchId: string): boolean =>
+// The batch is cancelled and the ledger records `effect` of its release (ADR 0466).
+const cancelledAfter = (state: State, batchId: string, effect: string): boolean =>
   state.batches.get(batchId)?.lane.kind === 'cancelled' &&
-  state.effects.has(effectKey.encode({ batchId, effect: orderEffects.close }));
+  state.effects.has(effectKey.encode({ batchId, effect }));
 
 /** The Brewery issue the batch leaves for the next batch of its issue. */
 const leftBy = (state: State, batchId: string, earlier: number | undefined) =>
-  foundGone(state, batchId, orderEffects.close) || closedByCancel(state, batchId)
+  // A cancel closed the Brewery issue, which is then no order any more: unlike a merge's close, no
+  // later batch reopens it.
+  foundGone(state, batchId, orderEffects.close) ||
+  cancelledAfter(state, batchId, orderEffects.close)
     ? undefined
     : ownOrder(state, batchId, earlier);
 
@@ -188,8 +190,7 @@ export const claimedName = (batch: Batch): string =>
  * a later batch may hold that Brewery issue by now, and the release does not come back for it.
  */
 export const cancelReleased = (state: State, batchId: string): boolean =>
-  state.batches.get(batchId)?.lane.kind === 'cancelled' &&
-  state.effects.has(effectKey.encode({ batchId, effect: releaseRef }));
+  cancelledAfter(state, batchId, releaseRef);
 
 /**
  * Where the claim of `batch`, a batch of `repo`'s issue, stands by the effects its release is due
