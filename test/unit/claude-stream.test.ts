@@ -15,6 +15,14 @@ import {
   otherSpendTexts,
   rejectedRateLimit,
 } from '../fixtures/claude-usage-limits.ts';
+import {
+  assistantLine as assistant,
+  initLine as init,
+  resultLine as result,
+  streamSession as session,
+  toolResultLine as toolResult,
+  toolUse,
+} from '../helpers/claude-stream-lines.ts';
 import { cpuTimeMs, descheduled } from '../helpers/load.ts';
 
 const dir = join(import.meta.dirname, '..', 'fixtures', 'claude-stream');
@@ -33,62 +41,7 @@ const readAll = (all: readonly string[], asked: StreamAsk) => {
   return { reader, answers, facts: reader.facts() };
 };
 
-const session = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-
-// Synthetic events in the shape of the fixtures.
-const init = (tools: string[] = ['Read', 'Write', 'Bash']): string =>
-  JSON.stringify({
-    type: 'system',
-    subtype: 'init',
-    session_id: session(1),
-    tools,
-    mcp_servers: [],
-    model: 'claude-haiku-5-5',
-    permissionMode: 'dontAsk',
-    slash_commands: [],
-    skills: [],
-    claude_code_version: '2.1.301',
-  });
 const asked: StreamAsk = { sessionId: session(1), tools: ['Read', 'Write', 'Bash'] };
-const assistant = (id: string, content: unknown[], more: Record<string, unknown> = {}): string =>
-  JSON.stringify({
-    type: 'assistant',
-    message: { id, role: 'assistant', content },
-    parent_tool_use_id: null,
-    session_id: session(1),
-    ...more,
-  });
-const toolUse = (id: string, name: string, input: Record<string, unknown>) => ({
-  type: 'tool_use',
-  id,
-  name,
-  input,
-});
-const toolResult = (id: string, isError = false): string =>
-  JSON.stringify({
-    type: 'user',
-    message: {
-      role: 'user',
-      content: [{ type: 'tool_result', tool_use_id: id, content: 'ok', is_error: isError }],
-    },
-    parent_tool_use_id: null,
-    session_id: session(1),
-  });
-const result = (more: Record<string, unknown> = {}): string =>
-  JSON.stringify({
-    type: 'result',
-    subtype: 'success',
-    is_error: false,
-    num_turns: 1,
-    session_id: session(1),
-    usage: {
-      input_tokens: 3,
-      output_tokens: 4,
-      cache_read_input_tokens: 5,
-      cache_creation_input_tokens: 6,
-    },
-    ...more,
-  });
 const rateLimit = JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { status: 'ok' } });
 const thinking = JSON.stringify({ type: 'system', subtype: 'thinking_tokens', session_id: '' });
 const uiInvalidate = JSON.stringify({ type: 'system', subtype: 'ui_invalidate' });

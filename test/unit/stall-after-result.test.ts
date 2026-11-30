@@ -16,6 +16,14 @@ import type { Stall } from '../../src/engine/recipes.ts';
 import { planTick } from '../../src/engine/supervisor.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
+import {
+  assistantLine,
+  initLine,
+  resultLine,
+  streamSession,
+  toolResultLine,
+  toolUse,
+} from '../helpers/claude-stream-lines.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -24,52 +32,13 @@ const started = new Date('2026-11-27T11:00:00.000Z');
 const after = (minutes: number, seconds = 0): Date =>
   new Date(started.getTime() + minutes * minute + seconds * 1000);
 
-const session = '00000000-0000-4000-8000-000000000001';
-const init = JSON.stringify({
-  type: 'system',
-  subtype: 'init',
-  session_id: session,
-  tools: ['Read', 'Write'],
-  mcp_servers: [],
-  model: 'claude-haiku-5-5',
-  permissionMode: 'dontAsk',
-  slash_commands: [],
-  skills: [],
-  claude_code_version: '2.1.301',
-});
-const message = (id: string, content: unknown[]): string =>
-  JSON.stringify({
-    type: 'assistant',
-    message: { id, role: 'assistant', content },
-    parent_tool_use_id: null,
-    session_id: session,
-  });
+const session = streamSession(1);
+const init = initLine(['Read', 'Write']);
+const message = assistantLine;
 const call = (id: string, name: string, input: Record<string, unknown>) =>
-  message(`msg_${id}`, [{ type: 'tool_use', id, name, input }]);
-const back = (id: string): string =>
-  JSON.stringify({
-    type: 'user',
-    message: {
-      role: 'user',
-      content: [{ type: 'tool_result', tool_use_id: id, content: 'ok', is_error: false }],
-    },
-    parent_tool_use_id: null,
-    session_id: session,
-  });
-const result = (numTurns: number): string =>
-  JSON.stringify({
-    type: 'result',
-    subtype: 'success',
-    is_error: false,
-    num_turns: numTurns,
-    session_id: session,
-    usage: {
-      input_tokens: 3,
-      output_tokens: 4,
-      cache_read_input_tokens: 5,
-      cache_creation_input_tokens: 6,
-    },
-  });
+  message(`msg_${id}`, [toolUse(id, name, input)]);
+const back = toolResultLine;
+const result = (numTurns: number): string => resultLine({ num_turns: numTurns });
 
 /** The reader after each of `lines` at its time, from a start at `started`. */
 const read = (lines: readonly (readonly [string, Date])[]) => {

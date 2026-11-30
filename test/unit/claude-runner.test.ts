@@ -400,6 +400,41 @@ describe('claudeBrewerRunner', () => {
     assert.equal(end.ending.kind === 'failed' && end.ending.overran, 'turns');
   });
 
+  // ADR 0457 amends ADR 0175: the supervisor stops an attempt at its deadline or for a hung
+  // process, and its retry resumes the session, which needs the out doc the stopped run left.
+  describe('an attempt that is stopped while claude runs (ADR 0457)', () => {
+    const hung = { lines: fixture('success.jsonl').slice(0, 2), hang: true } as const;
+    const stopped = async (more: Parameters<typeof setup>[1]) => {
+      const ran = setup(hung, more);
+      const running = ran.runner.start(attempt);
+      await new Promise((settled) => setImmediate(settled));
+      running.stop();
+      return { ...ran, end: await running.ended };
+    };
+
+    it('keeps a copy of the out doc it left beside the settings file', async () => {
+      const { copied, end } = await stopped({ outDoc: done });
+      assert.deepEqual(end.ending, { kind: 'cancelled' });
+      assert.deepEqual(copied, [{ file: outDocCopyOf(plan().settingsFile), text: done }]);
+    });
+
+    it('ends as it was when the copy of its out doc cannot be kept', async () => {
+      const { copied, end } = await stopped({
+        outDoc: done,
+        copyFails: 'ENOSPC: no space left on device',
+      });
+      assert.equal(copied.length, 1, 'the copy was tried');
+      assert.deepEqual(end.ending, { kind: 'cancelled' });
+    });
+
+    it('keeps no copy when it left no out doc (regression test)', async () => {
+      const { copied, read, end } = await stopped({ outDoc: undefined });
+      assert.equal(read.length, 1, 'the out doc was looked for');
+      assert.deepEqual(end.ending, { kind: 'cancelled' });
+      assert.deepEqual(copied, []);
+    });
+  });
+
   it('does not start claude when the out doc a run before left cannot be removed (ADR 0118)', async () => {
     const resuming = plan();
     const resume: ClaudeAttemptPlan = {

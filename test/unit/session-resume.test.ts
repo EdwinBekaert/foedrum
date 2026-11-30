@@ -170,6 +170,46 @@ describe('resumeOf', () => {
       assert.deepStrictEqual(resumeOf(batchOf(events), plan(2)), resumed);
     });
 
+    // What the events of a stopped attempt show: Stuck abandoned it, so its end is never recorded and
+    // no claude report with it. A session the attempt never set up has nothing to continue, and one
+    // with no worktree anywhere has no folder to continue in: the retry starts fresh, never by resume.
+    const stopWith = (started: Event): Event[] => [
+      { type: 'step.scheduled', ...plan(1), deadlineAt },
+      started,
+      {
+        type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt },
+        options: ['retry'],
+        remindAt: deadlineAt,
+      },
+      scheduled(2),
+    ];
+
+    it('has nothing to resume when the stopped attempt had no session', () => {
+      const events = stopWith({
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...plan(1),
+        worktree: worktree(1),
+      });
+      assert.equal(resumeOf(batchOf(events), plan(2)), undefined);
+    });
+
+    it('starts fresh when no attempt of the stopped attempt’s session has a worktree', () => {
+      const events = stopWith({
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...plan(1),
+        session: { id: id(1), resumes: id(1), worktree: 'w' },
+      });
+      assert.deepStrictEqual(resumeOf(batchOf(events), plan(2)), {
+        kind: 'fresh',
+        why: `no attempt of session ${id(1)} has a worktree`,
+      });
+    });
+
     it('resumes the session of the attempt that was stopped, not that of an earlier attempt', () => {
       const events: Event[] = [
         ...fresh(1),
