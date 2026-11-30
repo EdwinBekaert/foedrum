@@ -990,11 +990,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   > => {
     // After a turn overrun, a deadline or a hung process whatever the brewer's retryMode: a fresh
     // start would meet the same budget or throw the work done away (ADR 0175, ADR 0457). So after
-    // an answer: the run that asked paused with its work in its worktree (ADR 0486).
+    // an answer: the run that asked paused with its work in its worktree (ADR 0486), but an
+    // interactive step's session opens anew (ADR 0222).
     const found =
       brews(ref) &&
       (resumes(ref) ||
-        afterAnswer(batch, ref) ||
+        (afterAnswer(batch, ref) && !interactiveOf(log.state(), recipes, ref)) ||
         afterOverrun(batch, ref) ||
         afterLimitStop(batch, ref))
         ? resumeOf(batch, ref)

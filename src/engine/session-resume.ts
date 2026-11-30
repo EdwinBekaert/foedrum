@@ -136,6 +136,20 @@ export function afterAnswer(batch: Batch, ref: AttemptRef): boolean {
 }
 
 /**
+ * Whether `ref` of `batch` is the attempt an answer scheduled, or a retry of it, through the
+ * retries between: when such an attempt starts a new session, the run that asked is not continued
+ * (ADR 0486).
+ */
+export function followsAnswer(batch: Batch, ref: AttemptRef): boolean {
+  const step = batch.steps.get(ref.stepId);
+  let attempt = step?.attempts.get(ref.attempt);
+  while (step !== undefined && attempt?.retry === true) {
+    attempt = attemptBefore(step, attempt.attempt);
+  }
+  return attempt?.answered === true;
+}
+
+/**
  * Whether `ref` of `batch` resumed the session of an attempt that ran out of its turns, as the
  * status comment says it (ADR 0175).
  */

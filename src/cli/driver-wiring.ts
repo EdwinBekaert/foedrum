@@ -554,8 +554,9 @@ export const wireDriver = async (
     // The family of the model the brewer's step runs on says which
     // closed usage window holds it (ADR 0215).
     family: attempts.family,
-    // A retry or an answer continues the session of a brewer that resumes (ADR 0117, ADR 0118),
-    // but an interactive step's: its session opens anew, with the whole prompt (ADR 0222).
+    // A retry continues the session of a brewer that resumes (ADR 0117), but an interactive
+    // step's: its session opens anew, with the whole prompt (ADR 0222). An answer continues it
+    // for every brewer, with no say of this (ADR 0486).
     resumes: resumes ?? attempts.resumes,
     alsoCleans: [attemptSettingsCleaner(setup.workRoot)],
     effects,
