@@ -147,6 +147,25 @@ describe('attempt worktrees with real git', () => {
     assert.deepEqual(readdirSync(worktrees.root), []);
   });
 
+  it("reads the commit an attempt's branch is at, which the clone keeps once the cleanup removed the branch (ADR 0478)", async () => {
+    const worktrees = open();
+    const ref = attempt('12-1', 'gauge');
+    const made = await worktrees.create(ref, 'origin/main');
+    brew(made.path);
+    const brewed = git(made.path, ['rev-parse', 'HEAD']).trim();
+    assert.notEqual(brewed, made.commit);
+
+    assert.equal(await worktrees.tip(ref), brewed);
+
+    const report = await worktrees.clean(claims({ '12-1': 'ended' }), { batchId: '12-1' });
+
+    assert.deepEqual(report.failed, []);
+    assert.deepEqual(foedrumBranches(), []);
+    // What the step committed is still there to read, from where it started to the recorded tip.
+    assert.equal(git(user, ['rev-parse', '--verify', `${brewed}^{commit}`]).trim(), brewed);
+    assert.equal(git(user, ['diff', '--name-only', made.commit, brewed]).trim(), 'work.txt');
+  });
+
   it('repairs after a crash: a removal that stopped part-way, and a worktree no batch claims', async () => {
     const worktrees = open();
     const halfRemoved = await worktrees.create(attempt('12-1'), 'origin/main');

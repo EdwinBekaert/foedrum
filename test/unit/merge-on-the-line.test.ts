@@ -98,11 +98,14 @@ const started = (stepId: string, commit: string): Event[] => {
     },
   ];
 };
-const finished = (stepId: string, output: object): Event => ({
+const gaugeTip = 'e'.repeat(40);
+/** A succeeded step; the Gauger's records the tip its commits end at (ADR 0478). */
+const finished = (stepId: string, output: object, tip?: string): Event => ({
   type: 'step.finished',
   at: '2026-10-15T12:00:00.000Z',
   ...at(stepId),
   outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', ...output } },
+  ...(tip === undefined ? {} : { tip }),
 });
 const merge: Event = {
   type: 'effect.applied',
@@ -120,7 +123,7 @@ const events: Event[] = [
   ...started('map', gaugeStart),
   finished('map', {}),
   ...started('gauge', gaugeStart),
-  finished('gauge', { tests: ['adds'] }),
+  finished('gauge', { tests: ['adds'] }, gaugeTip),
   ...started('implement', 'c'.repeat(40)),
   merge,
 ];

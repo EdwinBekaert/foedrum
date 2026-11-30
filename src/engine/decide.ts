@@ -188,6 +188,8 @@ export type EngineCommand =
       stepId: string;
       attempt: number;
       ending: Ending;
+      /** The tip of the branch a brewer's attempt that succeeded committed on (ADR 0478). */
+      tip?: string;
       usage?: Usage;
       /** A check step's gravity readings (ADR 0069), or a brewer's setup's (ADR 0163). */
       readings?: readonly GravityReading[];
@@ -749,6 +751,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     stepId,
     attempt,
     ending,
+    tip,
     usage,
     readings,
     staleMap,
@@ -790,6 +793,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     attempt,
     at: draft.after(0),
     outcome,
+    ...(tip === undefined ? {} : { tip }),
     ...(usage === undefined ? {} : { usage }),
     ...(readings === undefined ? {} : { readings: [...readings] }),
     ...(staleMap === undefined ? {} : { staleMap }),
