@@ -218,4 +218,42 @@ describe('stepCommits (ADR 0478)', () => {
     };
     assert.equal(commitsOf([scheduled(1), started(1, START), failed]), undefined);
   });
+
+  /** A person's rewind of the batch to `toStepId`, its tree at `sha` (ADR 0357). */
+  const rewound = (toStepId: string, sha: string): Event => ({
+    type: 'batch.rewound',
+    batchId: '12-1',
+    toStepId,
+    by: 'maintainer',
+    via: 'terminal',
+    shas: { 'Acme/API': sha },
+  });
+
+  it('ends where a later rewind put the batch, back past the tip of its latest success', () => {
+    const commits = commitsOf([
+      scheduled(1),
+      started(1, START),
+      succeeded(1, FIRST_TIP),
+      scheduled(2),
+      started(2, FIRST_TIP),
+      succeeded(2, SECOND_TIP),
+      // The next step, whose attempt the person rewinds to.
+      { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
+      rewound('implement', FIRST_TIP),
+    ]);
+    assert.deepEqual(commits, { from: START, to: FIRST_TIP });
+  });
+
+  it('ends at the tip of a success after the rewind, which ran from where it put the batch (regression test)', () => {
+    const commits = commitsOf([
+      scheduled(1),
+      started(1, START),
+      succeeded(1, SECOND_TIP),
+      rewound('gauge', START),
+      scheduled(2),
+      started(2, START),
+      succeeded(2, FIRST_TIP),
+    ]);
+    assert.deepEqual(commits, { from: START, to: FIRST_TIP });
+  });
 });
