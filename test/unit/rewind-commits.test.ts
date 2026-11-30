@@ -121,7 +121,7 @@ describe('resolveRewindCommits (ADR 0459)', () => {
     [LIB_SHA]: LIB_SHA,
   };
   const revParse = (answers: Record<string, GitResult> = {}) =>
-    fakeGit((cwd, args) => {
+    fakeGit((_cwd, args) => {
       const typed = (args.at(-1) ?? '').replace(/\^\{commit\}$/, '');
       const answer = answers[typed];
       if (answer !== undefined) return answer;
