@@ -81,6 +81,11 @@ const answers: Record<string, GitResult> = {
     stderr: 'git timed out after 10000 ms',
     killed: 'timed-out',
   },
+  'test/unit/signalled.test.ts': {
+    code: null,
+    stdout: '',
+    stderr: '',
+  },
   'test/unit/broken.test.ts': {
     code: 128,
     stdout: '',
@@ -217,11 +222,48 @@ describe('mutated, why a test file Brett named is left out (ADR 0489)', () => {
     assert.doesNotMatch(summary, /"test\/unit\/add\.test\.ts"/);
   });
 
-  it('records a mutant that names only a file git could not tell about as not covered', async () => {
-    const ended = await endWith(['test/unit/slow.test.ts'], false);
+  it("records a mutant that names only a file git could not tell about as not judged, with git's reason", async () => {
+    for (const [file, reason] of [
+      ['test/unit/slow.test.ts', 'git timed out after 10000 ms'],
+      ['test/unit/broken.test.ts', 'fatal: Not a valid object name'],
+      // A git that ended by a signal, which the runner did not kill, said nothing either.
+      ['test/unit/signalled.test.ts', 'git exited with no code'],
+    ] as const) {
+      const ended = await endWith([file], false);
+      assert.deepStrictEqual(
+        ended.mutants?.map(({ verdict }) => verdict),
+        [
+          {
+            kind: 'notJudged',
+            why: `"${file}": git could not tell if it is in the attempt's commit: ${reason}`,
+          },
+        ],
+        file,
+      );
+    }
+  });
+
+  it('records a mutant that names a file git could not tell about, and a missing one, as not judged', async () => {
+    const ended = await endWith(['test/unit/missing.test.ts', 'test/unit/slow.test.ts'], false);
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ verdict }) => verdict.kind),
+      ['notJudged'],
+    );
+  });
+
+  it('records a mutant that names only a missing file as not covered', async () => {
+    const ended = await endWith(['test/unit/missing.test.ts'], false);
     assert.deepStrictEqual(
       ended.mutants?.map(({ verdict }) => verdict),
       [{ kind: 'notCovered' }],
+    );
+  });
+
+  it('runs a mutant that names a file git could not tell about beside one it could', async () => {
+    const ended = await endWith(['test/unit/slow.test.ts', 'test/unit/add.test.ts'], false);
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ verdict }) => verdict.kind),
+      ['survived'],
     );
   });
 });

@@ -395,6 +395,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     // files it named that a run may use, known once each.
     const leftOut = new Set<string>();
     const usable = new Map<string, boolean>();
+    // Of those, the files git could not tell about, by its reason: nobody checked them, so a mutant
+    // they leave with no file is not judged, never not covered (ADR 0489).
+    const unchecked = new Map<string, string>();
     const usableTest = async (file: string): Promise<boolean> => {
       const known = usable.get(file);
       if (known !== undefined) return known;
@@ -407,6 +410,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         // A git that did not finish has not said the file is missing: that is its own reason.
         if (found.code === null || found.killed !== undefined) {
           why = `git could not tell if it is in the attempt's commit: ${gitFailed(found.stderr, found.code)}`;
+          unchecked.set(file, why);
         } else if (found.code !== 0) why = "not in the attempt's commit";
         // A folder (`tree`) or a submodule (`commit`) at the path is no test file.
         else if (NOT_A_FILE.has(found.stdout.trim())) why = "not a file in the attempt's commit";
@@ -485,7 +489,12 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       }
       const files = [...new Set([...named, ...batchTests])].sort();
       if (files.length === 0) {
-        record({ kind: 'notCovered' });
+        const unsure = mutant.tests.find((file) => unchecked.has(file));
+        record(
+          unsure === undefined
+            ? { kind: 'notCovered' }
+            : notJudged(`${quoted(keptName(unsure, MAX_LEFT_OUT_NAME))}: ${unchecked.get(unsure)}`),
+        );
         continue;
       }
       const before = await unmutatedOf(files);
