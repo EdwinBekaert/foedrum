@@ -65,6 +65,9 @@ A module whose test report is TRX makes the batch Stuck (`environment`) before t
 Every test report and coverage report path and folder pattern of the effective map is looked for and removed before the run, so a report an earlier run left never stands for this one; a pattern that is refused or a path that cannot be removed makes the batch Stuck (`environment`).
 The repository's confirmed `test` line runs once, and each module's test report is read where the map says, each file its pattern matches; stdout is not read, and neither is `testReport` from `foedrum.jsonc`.
 A report that cannot be read, or is not in its format, fails the red proof; a test report pattern that matches a folder makes the batch Stuck (`environment`), naming the file to give, since a brewer's commit cannot fix the map's confirmed layout.
+**A test of a kind the `test` check does not run** ([ADR 0430](../../adr/0430-green-runs-the-changed-test-files-of-the-test-kinds-the-test-check-does-not-run.md)): when the step added or changed test files under the globs of a module's `kinds`, the run also clears each kind's coverage path and, right after the `test` line, runs that kind's command from `checks.kinds` of `foedrum.jsonc` with those files only.
+A kind writes no test report: its run reads as one failing test, placed in no file, when it did not exit with code 0, with its output searched for a load error as a report's text is, and a file of a kind counts in check 3 as a file in a test area. A run that does not exit ends the step as any check does, and the tests the Gauger named are said nothing of when a kind ran.
+A kind the map lists with no command, or a command no kind names, blocks the step on its environment before any run.
 
 **The checks**, in this order, the first that fails naming why (`the red proof of step <of> failed: <why>`):
 1. no report bailed out;

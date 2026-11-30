@@ -15,6 +15,7 @@ import type { StepChecks } from '../engine/recipe-files.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { CoverageFormat, ReadCoverage } from '../formats/coverage-report.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
+import { foldsCase } from '../platform/paths.ts';
 import type { ExecProcess } from '../platform/processes.ts';
 import type { RepositorySetup, TestReportConfig } from '../schemas/brewery-config.ts';
 import type { GravityReading, WorktreeRef } from '../schemas/events.ts';
@@ -45,6 +46,7 @@ import {
   coveragePath,
   fileReports,
   folderAt,
+  kindCoveragePath,
   moduleReports,
   pathsOf,
   type ReportFiles,
@@ -54,7 +56,8 @@ import {
 } from './module-reports.ts';
 import type { MappedReport } from './red-proof.ts';
 import { checksEnv, readingOn, runLine, runSetup, setupRunOf, type TimedRun } from './setup.ts';
-import { checkedTip } from './step-commits.ts';
+import { checkedTip, keptPaths, readDiff } from './step-commits.ts';
+import { type KindRun, planKinds } from './test-kinds.ts';
 import {
   clearReportPaths,
   type EffectiveModule,
@@ -289,7 +292,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
    * The checks `refs` of the tree in `worktree`, as `checkTree` runs them, before any naming: with
    * the batch's `base`, a plain check step's, the repository's testChanged in place of its test
    * (ADR 0242); `belowNormal` for a scratch tree's test run, below normal priority (ADR 0413);
-   * `testLine` for a scratch tree's test run, the line it runs in place of the repository's (ADR 0489).
+   * `testLine` for a scratch tree's test run, the line it runs in place of the repository's (ADR 0489);
+   * `kinds` for a check step's, the runs of the test kinds its change added test files of, each
+   * right after the test check (ADR 0430).
    */
   const checksOf = async (
     refs: readonly CheckRef[],
@@ -300,10 +305,12 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       base,
       belowNormal = false,
       testLine,
+      kinds = [],
     }: {
       readonly base?: string | undefined;
       readonly belowNormal?: boolean;
       readonly testLine?: string | undefined;
+      readonly kinds?: readonly KindRun[];
     } = {},
   ): Promise<AttemptEnd> => {
     let repository = NO_CHECKS;
@@ -318,11 +325,13 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       }
       repository = found;
     }
-    const planned = planChecks(refs, repository, platform, base).map((check) =>
-      testLine !== undefined && check.kind === 'run' && check.check === 'test'
-        ? { ...check, command: testLine }
-        : check,
-    );
+    const planned = planChecks(refs, repository, platform, base).flatMap((check) => {
+      if (check.kind !== 'run' || check.check !== 'test') return [check];
+      return [
+        testLine === undefined ? check : { ...check, command: testLine },
+        ...kinds.map((kind) => kind.check),
+      ];
+    });
     // The repository's setup once nothing else blocks the step and a check will run, so the
     // checks find what it installed (ADR 0140).
     const preparing = planned.some((check) => check.kind === 'run')
@@ -425,9 +434,16 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       of === undefined && options.testMap !== undefined && refs.includes('test')
         ? await stepMapsOf(batch, worktree, signal, fresh.tip)
         : undefined;
+    // The test kinds the batch changed test files of run right after the test check (ADR 0430).
+    const kinds = maps === undefined ? { runs: [] } : await plannedKinds(worktree, maps, signal);
+    if ('blocked' in kinds) return blocked('environment', kinds.blocked);
+    if ('failed' in kinds) {
+      return { ending: { kind: 'failed', retryable: false, reason: kinds.failed } };
+    }
     if (maps !== undefined) {
       for (const [report, path] of [
         ['a coverage report', coveragePath],
+        ['a coverage report of a test kind', kindCoveragePath],
         ['a test report', testReportPath],
       ] as const) {
         const paths = pathsOf(maps, path);
@@ -455,7 +471,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     const end =
       of !== undefined
         ? await proveRed(batch, ref, worktree, current.deadlineAt, of, signal)
-        : await checksOf(refs, worktree, current.deadlineAt, signal, { base });
+        : await checksOf(refs, worktree, current.deadlineAt, signal, { base, kinds: kinds.runs });
     const judged = await afterRun(batch, worktree, end, fresh, maps, signal, survey !== undefined);
     if (survey !== undefined) return agreed(batch, ref, worktree, survey, judged);
     return maps === undefined ? judged : namedTestsRead(batch, judged, worktree, maps);
@@ -512,6 +528,29 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       base === undefined ? { kind: 'none' } : await testMap.at(repo, base, signal);
     const after = tip ?? (await testMap.at(repo, checkedTip(worktree), signal));
     return { base, before, after };
+  };
+
+  /**
+   * The runs of the test kinds the change from the base to the checked tip added test files of
+   * (ADR 0430), or why the step ends. A repository whose map lists no kind and whose
+   * foedrum.jsonc gives no command has none, and the change is not read for it.
+   */
+  const plannedKinds = async (
+    worktree: WorktreeRef,
+    { base, before, after }: StepMaps,
+    signal: AbortSignal,
+  ): Promise<ReturnType<typeof planKinds>> => {
+    if (base === undefined || after.kind !== 'map') return { runs: [] };
+    const { repo } = worktree;
+    const modules = stepModules(before, after.map);
+    const commands = options.repositoryChecks(repo)?.kinds;
+    const listsKinds = modules.some(({ module }) => (module.kinds?.length ?? 0) > 0);
+    if (commands === undefined && !listsKinds) return { runs: [] };
+    const range = { from: base, to: checkedTip(worktree) };
+    const diff = await readDiff(options.git, options.clone(repo), range, { signal });
+    if ('error' in diff)
+      return { blocked: `the change of the batch cannot be read: ${diff.error}` };
+    return planKinds(modules, commands, platform, keptPaths(diff.files), foldsCase(platform));
   };
 
   /**

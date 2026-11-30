@@ -157,6 +157,10 @@ export async function readDiff(
   return { files: parseDiff(result.stdout) };
 }
 
+/** The paths of the files of `diff` the change leaves in place: those it did not delete. */
+export const keptPaths = (diff: readonly DiffFile[]): string[] =>
+  diff.flatMap(({ newPath }) => (newPath === undefined ? [] : [newPath]));
+
 /** The paths of every file at `commit`, read in `cwd`, the repository's clone; or why not. */
 export async function readFilesAt(
   git: Git,
