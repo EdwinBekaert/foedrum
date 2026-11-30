@@ -12,13 +12,13 @@ The default brewers' prompts left three things to chance, and each cost a batch 
 ## Decision
 - **The Cellarman never runs the whole test suite.** It runs only the test files that cover the lines it changed, and the `testChanged` input when there is one; the check step runs the rest.
 - **The Gauger runs only the test files it wrote or changed**, in step 5 of its work, and never the whole test suite.
-- **The Cellarman and the Gauger never write a value that looks like a key or token as a literal, in tests too.** They build it at run time, as ADR 0187's retry is told, and the rule names an assignment to a password, token or secret name as well, since the scan reads it whatever the value.
+- **The Cellarman and the Gauger never write a value that looks like a key or token as a literal, in tests too.** They build it at run time, as ADR 0187's retry is told, and the rule names the scan's credential-assignment pattern as well ([ADR 0079](0079-the-push-scans-the-batch-s-commits-for-secrets.md)): a `password`, `passwd`, `token` or `secret` name followed by `=` or `:` is a hit whatever the value, so building the value at run time does not avoid it and the brewer gives that variable or key another name.
 - **The Finer keeps each side of every line it changes under a test.** Where no test runs a side, it adds a test in a test file the batch added, or leaves that line as it was.
 
 The versions of the three brewers rise, as their prompts changed.
 
 ## Consequences
-- A brewer that follows the rules loads the machine with one test file at a time, and a key-shaped literal never reaches the secret scan from these two brewers.
+- A brewer that follows the rules loads the machine with one test file at a time, and neither a key-shaped literal nor a credential-assignment name should reach the secret scan from these two brewers.
 - The rules are words in a prompt: a brewer whose `tools` rule allows `node --test` can still break the whole-suite rule. Refusing the command is a matter for the Brewery's deny rules, not for this record.
 - The Finer leaves more lines as they were, where a smaller form would have needed a test it may not write.
 
