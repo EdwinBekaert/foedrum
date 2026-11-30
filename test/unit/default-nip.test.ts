@@ -1656,6 +1656,44 @@ describe('the decision record of git restore for a committing brewer (#1269)', (
   });
 });
 
+describe("an older test a conflict round resolves in the default Cellarman's rules (#1267)", () => {
+  const cellarman = () => valid(loadRecipes(noFiles)).brewers.find('nip', 'implement');
+
+  it("says in the older tests' rule that a conflict's file is resolved in the merge commit, a test file included", () => {
+    const found = cellarman();
+    assert.ok(found !== undefined, 'nip has no implement step');
+    const rule = found.instructions
+      .split('\n')
+      .find((line) => line.startsWith('- **Keep the older tests.**'));
+    assert.ok(rule !== undefined, 'the persona has no "Keep the older tests" rule');
+    assert.match(rule, /conflict/);
+    assert.match(rule, /merge commit/);
+  });
+
+  it('raises the version of the default Cellarman, whose prompt changed a fourth time (#1267)', () => {
+    const found = cellarman();
+    assert.ok(found !== undefined, 'nip has no implement step');
+    assert.ok(found.brewer.version > 24, String(found.brewer.version));
+  });
+
+  describe('its decision record', () => {
+    const adrFolder = join(FOEDRUM_DEFAULTS, '..', 'docs', 'adr');
+    const record = () => {
+      const [name] = readdirSync(adrFolder).filter((file) => /^0485-.+\.md$/.test(file));
+      assert.ok(name !== undefined, 'docs/adr has no record 0485');
+      return readFileSync(join(adrFolder, name), 'utf8');
+    };
+
+    it('is ADR 0485, which amends ADR 0244 and ADR 0358', () => {
+      const lines = record().split('\n');
+      assert.match(lines[0] ?? '', /^# 0485\. \S/);
+      assert.match(lines[2] ?? '', /^Date: \d{4}-\d{2}-\d{2} · Status: Accepted · Amends /);
+      assert.match(lines[2] ?? '', /\]\(0244-[^)]+\.md\)/);
+      assert.match(lines[2] ?? '', /\]\(0358-[^)]+\.md\)/);
+    });
+  });
+});
+
 describe("a sub-order's plan entry in the default brewers' prompts (ADR 0290)", () => {
   const sessionId = '0f8fad5b-d9cb-469f-a165-70867728950e';
   const plan = {
