@@ -492,14 +492,14 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     assert.equal(frames[1]?.[0], '2 live batches');
   });
 
-  it('shows each code point outside U+0020 to U+007E of a row as an escape with four hex digits, so a line break or a control character cannot act on the terminal', async () => {
+  it('shows each code point outside U+0020 to U+007E of a row as an escape with four hex digits, and a line break of a Stuck row as a space (ADR 0467), so neither a line break nor a control character can act on the terminal', async () => {
     const events = [ordered(14), blocked(14, 'caf\u00e9\nforged\u2028line \u001b[2K\u0007')];
     const { frames } = await watched({ states: [stateOf(events)] });
     const [frame = []] = frames;
     assert.equal(frame.length, 3);
     assert.match(
       frame[2] ?? '',
-      /blocked at review \(findings\): caf\\u00e9\\u000aforged\\u2028line \\u001b\[2K\\u0007; reminder /,
+      /blocked at review \(findings\): caf\\u00e9 forged line \\u001b\[2K\\u0007 \(foedrum stuck\)$/,
     );
     for (const line of frame) assert.match(line, /^[ -~]*$/);
   });

@@ -194,7 +194,7 @@ describe('foedrum stuck', () => {
     });
     const text = formatStuck(stateOf(broken, stuckFailing('2-1', 2)));
     assert.match(text, /foedrum cancel 1\b/);
-    assert.match(text, /2-1.*failing at plan/);
+    assert.match(text, /2-1 .*waiting for you[^\n]*\n {2}what happened: failing at plan/);
   });
 
   it('lists a batch Stuck on failing with its options', () => {
@@ -224,7 +224,7 @@ describe('foedrum stuck', () => {
     assert.match(text, /2 Stuck batches/);
     assert.match(text, /1-1.*cannot be read/);
     assert.match(text, /foedrum cancel 1\b/);
-    assert.match(text, /2-1.*failing at plan/);
+    assert.match(text, /2-1 .*waiting for you[^\n]*\n {2}what happened: failing at plan/);
   });
 });
 

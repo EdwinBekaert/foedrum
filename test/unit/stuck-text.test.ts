@@ -69,6 +69,7 @@ const ROUTING_DOES: Readonly<Record<string, string>> = {
  * by the stop and the command's verb (and its first argument, for an answer).
  */
 const SAYS: Readonly<Record<string, string>> = {
+  'routing:cancel': 'end the batch',
   'plan_review:approve': 'sign off the plan',
   'plan_review:lauter': 'correct the plan in a session',
   'plan_review:retry': 'plan it again',
