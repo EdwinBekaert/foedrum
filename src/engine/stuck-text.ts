@@ -4,6 +4,7 @@
 // comment write these lines each in their own markup.
 
 import type { StuckOption, StuckReason } from '../schemas/events.ts';
+import { pullRequestOf } from '../schemas/events.ts';
 import type { Batch } from './fold.ts';
 import { issueUrl } from './order-changes.ts';
 import { atGate } from './plan-applied.ts';
@@ -50,6 +51,17 @@ const TAKES: Readonly<Record<Moving, string>> = {
   rewind: ' <step> <owner/name>=<commit>',
   cancel: '',
 };
+
+/**
+ * What `option` takes after the batch's number at a stop of `reason`: a rewind at a pull request that
+ * failed its checks has its repository and the full commit of the head recorded, so only the step is
+ * left to choose (ADR 0467). A refused push records a commit but not its repository, and that commit
+ * holds what the scan refused, so its rewind keeps both for the person to name.
+ */
+const takes = (reason: StuckReason, option: Moving): string =>
+  option === 'rewind' && reason.kind === 'pull_request_failed'
+    ? ` <step> ${pullRequestOf(reason.pullRequest).repo}=${reason.head}`
+    : TAKES[option];
 
 /** What the person decides at a stop of each reason. */
 const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
@@ -132,7 +144,7 @@ export const stuckLines = (
       ? answerLines(reason, called)
       : [
           {
-            command: `foedrum ${option} ${called}${TAKES[option]}`,
+            command: `foedrum ${option} ${called}${takes(reason, option)}`,
             does: DOES_IN[reason.kind]?.[option] ?? OPTION_DOES[option],
           },
         ],

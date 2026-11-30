@@ -429,6 +429,8 @@ const stuckSection = (batch: Batch, told: Told, called: string, planComment?: st
     ...stuckLines(reason, options, called).map(
       ({ command, does }) => `- ${code(command)} (${does})`,
     ),
+    // A blank line ends the list: after the last bullet, GitHub would read this line as part of it.
+    '',
     cannotTellText(batch, reason, called, code),
   ];
 };
