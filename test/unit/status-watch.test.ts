@@ -256,7 +256,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
         ),
         new Map([
           [2, '  reminder 2026-10-27 09:00 UTC'],
-          [3, '  blocked at review (findings): denied Bash(curl); reminder 2026-10-27 09:00 UTC'],
+          [3, '  blocked at review (findings): denied Bash(curl) (foedrum stuck)'],
         ]),
       ),
     ]);
@@ -293,7 +293,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     const { frames } = await watched({ states: [stateOf(events)], columns: 68 });
     assert.deepEqual(frames[0]?.slice(1), [
       '#14  waiting for you  look at a failure    3h 23m',
-      '  blocked at review (findings): denied Bash(curl); reminder 2026-10',
+      '  blocked at review (findings): denied Bash(curl) (foedrum stuck)',
     ]);
   });
 
@@ -408,7 +408,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     );
     assert.match(
       frames[0]?.[2] ?? '',
-      /^ {2}blocked at review \(findings\): denied Bash\(curl\); reminder 2026-10-27 09:00 UTC; failing in effects since 2026-10-25 09:00 UTC[^:]*: gh timed out$/,
+      /^ {2}blocked at review \(findings\): denied Bash\(curl\) \(foedrum stuck\); failing in effects since 2026-10-25 09:00 UTC[^:]*: gh timed out$/,
     );
   });
 
@@ -427,7 +427,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
       row,
       columns([rowOf('#12', 'waiting for you', 'stopped by ann (retry or cancel)')], '')[0],
     );
-    assert.equal(line, '  at implement via terminal: lunch; reminder 2026-10-27 09:00 UTC');
+    assert.match(line ?? '', /^ {2}[^;]*at implement[^;]*via terminal: lunch \(foedrum stuck\)$/);
   });
 
   it('adds how long ago a batch stalled to the time it did, as the terminal does', async () => {
@@ -435,7 +435,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.match(
       frames[0]?.[2] ?? '',
-      /^ {2}stalled at implement since 2026-10-25 09:55 UTC \(4 min\); reminder 2026-10-27 09:00 UTC$/,
+      /^ {2}stalled at implement since 2026-10-25 09:55 UTC \(4 min\)[^;]* \(foedrum stuck\)$/,
     );
   });
 

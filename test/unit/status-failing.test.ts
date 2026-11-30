@@ -117,9 +117,12 @@ describe('foedrum status', () => {
     });
     const now = new Date('2026-11-06T13:05:00.000Z');
     const text = formatStatus(stateOf(stalled), [], new Map(), [], now);
-    assert.match(text, /stalled at plan since 2026-11-06 11:00 UTC \(2 h 5 min\); reminder /);
-    // The reminder is a time ahead, never an age.
-    assert.match(text, /reminder 2026-11-08 12:00 UTC$/m);
+    assert.match(
+      text,
+      /stalled at plan since 2026-11-06 11:00 UTC \(2 h 5 min\)[^\n]* \(foedrum stuck\)$/m,
+    );
+    // The one line has no reminder, which is a time ahead, never an age.
+    assert.doesNotMatch(text, /reminder/);
   });
 
   it('describes the lane of a batch Stuck on failing', () => {
@@ -174,7 +177,7 @@ describe('foedrum stuck', () => {
     assert.match(text, /2-1 {2}#2 {2}on_tap: failing in effects/);
   });
 
-  it('lists the others when the open findings of one cannot be rendered (regression test)', () => {
+  it('lists the others, and what each offers, when the open findings of one cannot be rendered', () => {
     const broken = batch('1-1', 1, {
       lane: {
         kind: 'stuck',
@@ -190,7 +193,7 @@ describe('foedrum stuck', () => {
       },
     });
     const text = formatStuck(stateOf(broken, stuckFailing('2-1', 2)));
-    assert.match(text, /options: cancel/);
+    assert.match(text, /foedrum cancel 1\b/);
     assert.match(text, /2-1.*failing at plan/);
   });
 
@@ -198,7 +201,9 @@ describe('foedrum stuck', () => {
     const text = formatStuck(stateOf(stuckFailing('1-1', 1)));
     assert.match(text, /1 Stuck batch/);
     assert.match(text, /failing at plan in effects/);
-    assert.match(text, /options: retry, skip, recipe, rewind, cancel/);
+    for (const option of ['retry', 'skip', 'recipe', 'rewind', 'cancel']) {
+      assert.match(text, new RegExp(`foedrum ${option} 1\\b`));
+    }
   });
 
   it('lists a marked batch that is not Stuck apart, so an on-tap mark shows here too', () => {
@@ -218,7 +223,7 @@ describe('foedrum stuck', () => {
     const text = formatStuck(stateOf(stuckUnreadable('1-1', 1), stuckFailing('2-1', 2)));
     assert.match(text, /2 Stuck batches/);
     assert.match(text, /1-1.*cannot be read/);
-    assert.match(text, /options: cancel/);
+    assert.match(text, /foedrum cancel 1\b/);
     assert.match(text, /2-1.*failing at plan/);
   });
 });

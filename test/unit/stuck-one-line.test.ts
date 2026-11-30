@@ -1,0 +1,213 @@
+// The one line a Stuck batch gets where the full text does not fit (ADR 0467): on the
+// `foedrum status` row, in serve's lasting line and on the `status --watch` board. It is the
+// sentence of what happened, cut at about 120 characters, then `(foedrum stuck)`, where the rest is.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { lastingLines } from '../../src/cli/serve-lines.ts';
+import { boardRow, statusRow } from '../../src/cli/status.ts';
+import { formatStuck } from '../../src/cli/stuck.ts';
+import { calledAs, orderName } from '../../src/engine/claim-orders.ts';
+import type { Batch, State } from '../../src/engine/fold.ts';
+import { findingsStopReason } from '../helpers/findings-stop.ts';
+import {
+  blockOf,
+  caseOf,
+  isOneLineOf,
+  partsOf,
+  type StuckCase,
+  stateOf,
+  stuckBatch,
+  stuckCases,
+} from '../helpers/stuck-reasons.ts';
+
+// Before every time of the cases, so no sentence has an age after a time, as foedrum stuck's has none.
+const at = new Date('2026-11-01T00:00:00.000Z');
+const none: State = stateOf();
+
+/** The sentence of what happened that `foedrum stuck` gives the batch. */
+const sentenceOf = (state: State, batch: Batch): string => {
+  const { happened } = partsOf(blockOf(formatStuck(state), batch.id));
+  assert.ok(happened !== undefined && happened.length > 0, 'foedrum stuck says no what happened');
+  return happened;
+};
+
+/** What each reason waits for, in the few words every surface shows after "waiting for you". */
+const WAITS: Readonly<Record<StuckCase['name'], string>> = {
+  needs_input: 'answer a question',
+  blocked: 'look at a failure',
+  attempts_exhausted: 'look at a failure',
+  deadline_passed: 'look at a failure',
+  waiting_for_session: 'open its session',
+  failing: 'look at a failure',
+  stalled: 'look at a failure',
+  routing: 'look at a failure',
+  pull_request_failed: 'look at a failure',
+  plan_review: 'approve the plan',
+  stopped: 'stopped by ann (retry or cancel)',
+  order_changed: 'answer a question',
+  push_refused: 'answer a question',
+};
+
+/** A blocked batch whose summary makes the sentence `length` characters, as foedrum stuck says it. */
+const blockedWithSentenceOf = (length: number): { batch: Batch; sentence: string } => {
+  const blocked = (summary: string): Batch =>
+    stuckBatch({ kind: 'blocked', stepId: 'gauge', blockerKind: 'divergence', summary }, [
+      'retry',
+      'cancel',
+    ]);
+  const base = sentenceOf(stateOf(blocked('a')), blocked('a')).length;
+  const batch = blocked('a'.repeat(Math.max(1, length - base + 1)));
+  return { batch, sentence: sentenceOf(stateOf(batch), batch) };
+};
+
+const first = (lines: string[]): string => {
+  assert.equal(lines.length, 1, lines.join('\n'));
+  return lines[0] ?? '';
+};
+
+describe('the one line of a Stuck batch (ADR 0467)', () => {
+  describe('on the foedrum status row', () => {
+    for (const each of stuckCases) {
+      it(`for ${each.name}: its waiting words, the sentence of what happened and (foedrum stuck), with no reminder`, () => {
+        const state = stateOf(each.batch);
+        const [, , now, detail = ''] = statusRow(state, each.batch, new Map(), at);
+        assert.equal(now, 'waiting for you');
+        assert.ok(detail.startsWith(`${WAITS[each.name]}: `), detail);
+        const rest = detail.slice(WAITS[each.name].length + 2);
+        assert.equal(isOneLineOf(rest, sentenceOf(state, each.batch)), undefined, detail);
+        assert.ok(!detail.includes('reminder'), detail);
+      });
+    }
+
+    it('keeps the numbered open findings of a findings stop beside the line, as the row numbered them (ADR 0469)', () => {
+      const batch = stuckBatch(findingsStopReason(), [
+        'answer',
+        'retry',
+        'skip',
+        'recipe',
+        'rewind',
+        'cancel',
+      ]);
+      const [, , , detail = ''] = statusRow(stateOf(batch), batch, new Map(), at);
+      assert.ok(detail.includes('(foedrum stuck)'), detail);
+      assert.ok(
+        detail.includes(
+          'open findings: 1. major in src/a.ts:3: the poll has no deadline; 2. minor in src/b.ts:9: the helper has a long name',
+        ),
+        detail,
+      );
+    });
+  });
+
+  describe('on the status --watch board', () => {
+    for (const each of stuckCases) {
+      it(`for ${each.name}: the sentence of what happened and (foedrum stuck) under the row, its waiting words in the row`, () => {
+        const state = stateOf(each.batch);
+        const { cells, message } = boardRow(state, each.batch, at);
+        assert.equal(cells[0], 'waiting for you');
+        assert.equal(cells[1], WAITS[each.name]);
+        assert.equal(isOneLineOf(message, sentenceOf(state, each.batch)), undefined, message);
+        assert.ok(!message.includes('reminder'), message);
+      });
+    }
+  });
+
+  describe("in serve's lasting line", () => {
+    for (const each of stuckCases) {
+      it(`for ${each.name}: the order, that it is stuck, the sentence of what happened and (foedrum stuck), and no command`, () => {
+        const state = stateOf(each.batch);
+        const line = first(lastingLines(none, state));
+        const name = orderName(state, each.batch);
+        assert.ok(line.startsWith(`${name} is stuck: `), line);
+        const rest = line.slice(`${name} is stuck: `.length);
+        assert.equal(isOneLineOf(rest, sentenceOf(state, each.batch)), undefined, line);
+        assert.ok(!line.includes('to move it on'), line);
+        assert.ok(!line.includes(`foedrum retry ${calledAs(state, each.batch)}`), line);
+      });
+    }
+
+    it('keeps the numbered open findings of a findings stop in the line (ADR 0469)', () => {
+      const batch = stuckBatch(findingsStopReason(), [
+        'answer',
+        'retry',
+        'skip',
+        'recipe',
+        'rewind',
+        'cancel',
+      ]);
+      const line = first(lastingLines(none, stateOf(batch)));
+      assert.ok(line.includes('(foedrum stuck)'), line);
+      assert.ok(
+        line.includes(
+          'open findings: 1. major in src/a.ts:3: the poll has no deadline; 2. minor in src/b.ts:9: the helper has a long name',
+        ),
+        line,
+      );
+    });
+  });
+
+  describe('its cut, on each of the three surfaces', () => {
+    const long = () => blockedWithSentenceOf(300);
+    const whole = () => blockedWithSentenceOf(110);
+
+    it('is made against a sentence much longer than 120 characters, and one of 110', () => {
+      assert.equal(long().sentence.length, 300);
+      assert.equal(whole().sentence.length, 110);
+    });
+
+    for (const [name, line] of [
+      [
+        'the foedrum status row',
+        (b: Batch) =>
+          (statusRow(stateOf(b), b, new Map(), at)[3] ?? '').replace(/^look at a failure: /, ''),
+      ],
+      ['the status --watch board', (b: Batch) => boardRow(stateOf(b), b, at).message],
+      [
+        'the lasting line of serve',
+        (b: Batch) => first(lastingLines(none, stateOf(b))).replace(/^#41 is stuck: /, ''),
+      ],
+    ] as const) {
+      it(`cuts a long sentence at about 120 characters with an ellipsis before (foedrum stuck) on ${name}`, () => {
+        const { batch, sentence } = long();
+        const shown = line(batch);
+        assert.equal(isOneLineOf(shown, sentence), undefined, shown);
+        assert.ok(shown.includes('…'), shown);
+        assert.ok(shown.length < 150, `${shown.length} characters: ${shown}`);
+      });
+
+      it(`keeps a sentence of 110 characters whole on ${name}`, () => {
+        const { batch, sentence } = whole();
+        const shown = line(batch);
+        assert.equal(shown, `${sentence} (foedrum stuck)`);
+        assert.ok(!shown.includes('…'), shown);
+      });
+    }
+
+    it('keeps the short sentence of a stop whole, without an ellipsis', () => {
+      const each = caseOf('routing');
+      const state = stateOf(each.batch);
+      const { message } = boardRow(state, each.batch, at);
+      assert.equal(message, `${sentenceOf(state, each.batch)} (foedrum stuck)`);
+      assert.ok(!message.includes('…'), message);
+    });
+  });
+
+  describe('a batch that is not Stuck', () => {
+    const brewing: Batch = {
+      id: '41-1',
+      issue: 41,
+      steps: new Map(),
+      rewinds: [],
+      lane: { kind: 'brewing' },
+    };
+
+    it('has no (foedrum stuck) on its row, its board line or serve: regression test', () => {
+      const state = stateOf(brewing);
+      const [, , , detail = ''] = statusRow(state, brewing, new Map(), at);
+      assert.equal(detail, 'between steps');
+      assert.equal(boardRow(state, brewing, at).message, '');
+      assert.deepStrictEqual(lastingLines(none, state), []);
+    });
+  });
+});
