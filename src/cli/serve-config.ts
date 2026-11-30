@@ -166,6 +166,31 @@ export interface ServeSetup {
 /** The Brewery's event store: `.foedrum/index.db` in its root. */
 export const storePath = (root: string): string => join(root, '.foedrum', 'index.db');
 
+/** The recipes the step `stepId` of `recipe` offers a person to choose from (ADR 0232). */
+export const offered = (setup: ServeSetup, recipe: string, stepId: string) =>
+  setup.brewers.find(recipe, stepId)?.choices ?? [];
+
+/**
+ * Why the Brewery's default recipe cannot brew an issue with no recipe label (ADR 0370, ADR 0449),
+ * or undefined: the Brewery has no recipe of its name, one that builds (a left-out default, whose
+ * mash-in the Brewery replaced, which no configuration check sees), or its first step asks which
+ * recipe brews the issue and has fewer than the two options a question needs (ADR 0006, ADR 0232).
+ */
+export const defaultRefusal = (setup: ServeSetup): string | undefined => {
+  const name = setup.defaultRecipe;
+  const recipe = setup.recipes.find(name);
+  if (recipe === undefined) return `the Brewery has no recipe ${name} to brew it with by default`;
+  if (recipe.type !== 'mash')
+    return `the Brewery's default recipe ${name} is of type ${recipe.type}`;
+  if (!recipe.choosesRecipe(recipe.firstStep)) return undefined;
+  const choices = offered(setup, name, recipe.firstStep);
+  if (choices.length >= 2) return undefined;
+  const [only] = choices;
+  return only === undefined
+    ? `the Brewery's default recipe ${name} has no recipe to offer`
+    : `the Brewery's default recipe ${name} has one recipe to offer, ${only.name}`;
+};
+
 export type ServeSetupResult =
   | { kind: 'ready'; setup: ServeSetup }
   | { kind: 'refused'; problems: string[] };
