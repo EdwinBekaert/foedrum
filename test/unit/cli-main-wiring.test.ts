@@ -47,49 +47,59 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
       denylist: noDenylist,
     });
 
-  describe('the work root of the drivers', () => {
-    // 12-1 brews pale and got Stuck at its roaster step; retry schedules it again.
-    beforeEach(() => {
-      writeFileSync(join(brewery.path, 'foedrum.jsonc'), config());
-      writeFileSync(join(brewery.path, '.foedrum', 'local.jsonc'), JSON.stringify({ workRoot }));
-      mkdirSync(join(brewery.path, 'brewers'));
-      mkdirSync(join(brewery.path, 'recipes'));
-      writeFileSync(join(brewery.path, 'brewers', 'roaster.md'), brewerText('roaster'));
-      writeFileSync(
-        join(brewery.path, 'recipes', 'pale.jsonc'),
-        recipeText('pale', [{ brewer: 'roaster' }]),
-      );
-      const writer = openSqliteEventStore(store);
-      writer.withTransaction((tx) => {
-        tx.append({
-          type: 'batch.ordered',
-          batchId: '12-1',
-          order: { issue: 12 },
-          routeBy: '2026-12-31T00:00:00.000Z',
-        });
-        tx.append({
-          type: 'batch.recipe_chosen',
-          batchId: '12-1',
-          recipe: 'pale',
-          reason: 'label recipe:pale',
-          source: 'label',
-        });
-        tx.append({
-          type: 'batch.stuck',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId: '12-1',
-          reason: {
-            kind: 'attempts_exhausted',
-            stepId: 'roaster',
-            attempts: 2,
-            lastReason: 'tests fail',
-          },
-          options: ['retry', 'cancel'],
-          remindAt: '2026-12-31T00:00:00.000Z',
-        });
+  // 12-1 brews pale and got Stuck at its roaster step, with the answers `options` offers.
+  const stuckAtRoaster = (options: ('retry' | 'rewind' | 'cancel')[], local: object) => {
+    writeFileSync(join(brewery.path, 'foedrum.jsonc'), config());
+    writeFileSync(join(brewery.path, '.foedrum', 'local.jsonc'), JSON.stringify(local));
+    mkdirSync(join(brewery.path, 'brewers'));
+    mkdirSync(join(brewery.path, 'recipes'));
+    writeFileSync(join(brewery.path, 'brewers', 'roaster.md'), brewerText('roaster'));
+    writeFileSync(
+      join(brewery.path, 'recipes', 'pale.jsonc'),
+      recipeText('pale', [{ brewer: 'roaster' }]),
+    );
+    const writer = openSqliteEventStore(store);
+    writer.withTransaction((tx) => {
+      tx.append({
+        type: 'batch.ordered',
+        batchId: '12-1',
+        order: { issue: 12 },
+        routeBy: '2026-12-31T00:00:00.000Z',
       });
-      writer.close();
+      tx.append({
+        type: 'batch.recipe_chosen',
+        batchId: '12-1',
+        recipe: 'pale',
+        reason: 'label recipe:pale',
+        source: 'label',
+      });
+      tx.append({
+        type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '12-1',
+        reason: {
+          kind: 'attempts_exhausted',
+          stepId: 'roaster',
+          attempts: 2,
+          lastReason: 'tests fail',
+        },
+        options,
+        remindAt: '2026-12-31T00:00:00.000Z',
+      });
     });
+    writer.close();
+  };
+  const lastEventId = (): number => {
+    const reader = openSqliteEventStore(store, { readOnly: true });
+    try {
+      return reader.lastEventId();
+    } finally {
+      reader.close();
+    }
+  };
+
+  describe('the work root of the drivers', () => {
+    beforeEach(() => stuckAtRoaster(['retry', 'cancel'], { workRoot }));
 
     it('says nothing runs the batch when no driver holds the work root local.jsonc names', async () => {
       const { exitCode, stdout, stderr } = await foedrum('retry', '12');
@@ -107,6 +117,48 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
       assert.equal(exitCode, 0);
       assert.match(stdout, /^#12 brewing: roaster #1 scheduled/);
       assert.equal(stdout.includes('nothing runs it'), false, stdout);
+    });
+  });
+
+  describe("the clone of a rewind's commit (ADR 0459)", () => {
+    const short = 'b3c7031';
+    const clone = () => join(brewery.path, 'clones', 'web');
+    beforeEach(() =>
+      stuckAtRoaster(['retry', 'rewind', 'cancel'], { clones: { 'acme/web': clone() } }),
+    );
+
+    it('refuses a repository the files name no clone for, before git runs, and records nothing', async () => {
+      const before = lastEventId();
+      const { exitCode, stdout, stderr } = await foedrum(
+        'rewind',
+        '12',
+        'roaster',
+        `acme/docs=${short}`,
+      );
+      assert.equal(stdout, '');
+      assert.match(
+        stderr,
+        /^foedrum rewind: .*acme\/docs.*no clone|^foedrum rewind: .*no clone.*acme\/docs/,
+      );
+      assert.equal(exitCode, 1);
+      assert.equal(lastEventId(), before);
+    });
+
+    it('refuses a clone local.jsonc names that is not there yet, before git runs, and records nothing', async () => {
+      const before = lastEventId();
+      const { exitCode, stdout, stderr } = await foedrum(
+        'rewind',
+        '12',
+        'roaster',
+        `acme/web=${short}`,
+      );
+      assert.equal(stdout, '');
+      assert.match(
+        stderr,
+        /^foedrum rewind: .*acme\/web.*no clone|^foedrum rewind: .*no clone.*acme\/web/,
+      );
+      assert.equal(exitCode, 1);
+      assert.equal(lastEventId(), before);
     });
   });
 

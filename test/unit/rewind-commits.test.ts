@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { type ResolvedCommits, resolveRewindCommits } from '../../src/cli/rewind-commits.ts';
-import { RepoCommit } from '../../src/schemas/commands.ts';
+import { RepoCommit, RewindCommand } from '../../src/schemas/commands.ts';
 import type { GitResult } from '../../src/workspace/git.ts';
 import { fakeGit } from '../helpers/attempt-worktrees.ts';
 
@@ -53,6 +53,42 @@ describe('the commit of a rewind, owner/name=<commit> (ADR 0459)', () => {
     assert.equal(messageOf('acme/app'), invalid);
     assert.equal(messageOf(`=${SHORT}`), invalid);
     assert.equal(messageOf(`app=${SHORT}`), invalid);
+  });
+
+  describe('in the rewind command', () => {
+    const parse = (...commits: string[]) =>
+      RewindCommand.safeParse({ command: 'rewind', issue: '#12', step: 'plan', commits });
+    const issuesOf = (...commits: string[]) => {
+      const parsed = parse(...commits);
+      return parsed.success
+        ? []
+        : parsed.error.issues.map(({ path, message }) => ({ path, message }));
+    };
+
+    it('takes two short commits, the second as typed', () => {
+      const parsed = parse(`acme/app=${SHORT}`, 'acme/lib=a1b2c3d');
+      assert.ok(parsed.success);
+      assert.deepStrictEqual(parsed.data.commits, [
+        ['acme/app', SHORT],
+        ['acme/lib', 'a1b2c3d'],
+      ]);
+    });
+
+    it('refuses a commit of fewer than 7 characters at its own place among the commits', () => {
+      assert.deepStrictEqual(issuesOf(`acme/app=${SHORT}`, 'acme/lib=a1b2c3'), [
+        { path: ['commits', 1], message: invalid },
+      ]);
+    });
+
+    it('refuses each commit that is no hex, one issue at each place', () => {
+      assert.deepStrictEqual(
+        issuesOf('acme/app=mainline', `acme/lib=${LIB_SHA}`, 'acme/web=HEAD~1'),
+        [
+          { path: ['commits', 0], message: invalid },
+          { path: ['commits', 2], message: invalid },
+        ],
+      );
+    });
   });
 
   describe('as it stays', () => {
