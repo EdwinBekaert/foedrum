@@ -25,6 +25,7 @@ import { doctorFromCheckout } from './doctor-main.ts';
 import { readKeptBranches } from './kept-branches-git.ts';
 import { lensSource } from './lens-report.ts';
 import { boardTerminal, type TerminalStream } from './live-terminal.ts';
+import { resolveRewindCommits } from './rewind-commits.ts';
 import { type CliResult, runCli } from './run.ts';
 import {
   attemptClone,
@@ -90,6 +91,13 @@ export const cliFromCheckout = async (
         const cloneOf = (repo: string) => attemptClone(configFiles(), homedir(), repo);
         return readKeptBranches(state, unpushed, { git: runGit, cloneOf });
       },
+      // A rewind's commits, in the clone of each repository as serve finds it (ADR 0459).
+      resolveRewindCommits: (commits) =>
+        resolveRewindCommits(commits, {
+          git: runGit,
+          cloneOf: (repo) => attemptClone(configFiles(), homedir(), repo),
+          exists: existsSync,
+        }),
       config: () => readBreweryConfig(readText('foedrum.jsonc'), cwd),
       archived: () => {
         const worktree = stateWorktreeOf(configFiles(), homedir());

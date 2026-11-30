@@ -131,6 +131,7 @@ describe('one number per piece of work (ADR 0329)', () => {
     now: () => t0,
     zone: () => 'Europe/Brussels',
     readKeptBranches: async () => assert.fail('no kept branch to read'),
+    resolveRewindCommits: async () => assert.fail('no commit to resolve'),
     config: () => config,
     claims: () => assert.fail('no claim host to reach'),
     queue: () => assert.fail('no queue to read'),
