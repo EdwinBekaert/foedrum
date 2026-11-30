@@ -243,6 +243,21 @@ function reachesAnyGitCommand(rule: string): boolean {
   );
 }
 
+/**
+ * Whether a shell rule may start `git <subcommand>`, in any spelling of the rule: git by name or
+ * path, with that subcommand, or with a star right after a start of it (`git re*`). A wrapper is not
+ * read: `BrewerAllowedTool` refuses the ones that reach git (ADR 0062).
+ */
+export function mayStartGitSubcommand(rule: string, subcommand: string): boolean {
+  const program = shellProgramOf(rule);
+  if (program.kind !== 'program' || program.name !== 'git') return false;
+  const found = gitSubcommand.exec(program.rest);
+  if (found === null) return false;
+  const [whole, word = ''] = found;
+  const extendable = program.star && whole.length === program.rest.length;
+  return word === subcommand || (extendable && subcommand.startsWith(word));
+}
+
 /** Whether a shell rule names gh: gh by name or path, or a wrapper with gh after it (ADR 0082). */
 function namesGh(rule: string): boolean {
   const program = shellProgramOf(rule);

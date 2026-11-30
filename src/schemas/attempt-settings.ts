@@ -2,23 +2,37 @@
 // (ADR 0042, ADR 0046). claude drops a file that fails its own validation silently, deny rules
 // included, so only the keys the runner uses exist here, strictly.
 
-import { BrewerAllowedTool, BrewerDeniedTool, consultedFor, parseRule } from './primitives.ts';
+import {
+  BrewerAllowedTool,
+  BrewerDeniedTool,
+  consultedFor,
+  mayStartGitSubcommand,
+  parseRule,
+} from './primitives.ts';
 import { z } from './zod.ts';
 
 /** The shells whose `git push` every attempt denies (brewers-and-recipes §1.1). */
 const SHELL_TOOLS = ['Bash', 'PowerShell'] as const;
 
 /**
- * The deny rules every attempt has, given the rules it allows: where `git restore` is allowed, its
- * `--pathspec-from-file`, which reads a file the brewer names, in any spelling git reads: `--pathspec-f`
- * is ambiguous with `--pathspec-file-nul`, so `--pathspec-fr` is its shortest (ADR 0487).
+ * The deny rules every attempt has, given the rules it allows: in each shell where a rule may start
+ * `git restore` (in any spelling of the rule), its `--pathspec-from-file`, which reads a file the
+ * brewer names, in any spelling git reads: `--pathspec-f` is ambiguous with `--pathspec-file-nul`, so
+ * `--pathspec-fr` is its shortest (ADR 0487).
  */
 export const alwaysDenied = (allow: readonly string[]): string[] => {
   const tools = new Set(allow.map((rule) => parseRule(rule).tool));
+  const restoring = new Set(
+    allow
+      .filter((rule) => mayStartGitSubcommand(rule, 'restore'))
+      .map((rule) => parseRule(rule).tool),
+  );
   return [
     'AskUserQuestion',
     ...SHELL_TOOLS.filter((tool) => tools.has(tool)).map((tool) => `${tool}(git push *)`),
-    ...(allow.includes('Bash(git restore *)') ? ['Bash(git restore *--pathspec-f*)'] : []),
+    ...SHELL_TOOLS.filter((tool) => restoring.has(tool)).map(
+      (tool) => `${tool}(git restore *--pathspec-f*)`,
+    ),
   ];
 };
 
@@ -89,7 +103,7 @@ export const AttemptSettings = z
   })
   .refine(
     ({ permissions: { allow, deny } }) => alwaysDenied(allow).every((rule) => deny.includes(rule)),
-    'Must deny AskUserQuestion, and git push in every shell it allows',
+    'Must deny AskUserQuestion, git push in every shell it allows, and git restore --pathspec-from-file in every shell that may restore (ADR 0487)',
   )
   .refine(
     ({ permissions, sandbox }) =>
