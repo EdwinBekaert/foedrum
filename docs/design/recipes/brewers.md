@@ -67,11 +67,11 @@ Headless brewers always run in a permission mode where the allowlist decides and
 
 | Field | Purpose |
 |---|---|
-| `deadline` | Wall-clock limit per attempt |
-| `maxTurns` | Turn limit |
-| `stall` | No file write or commit for N turns or M minutes → abort; the batch becomes Stuck (`stalled`, [ADR 0027](../../adr/0027-supervisor-lost-and-stalled-attempts.md)). The runner sees a `Write`, `Edit`, `MultiEdit` or `NotebookEdit` call, or a shell command whose subcommand of `git` is `commit` (ADR 0048), that succeeded; files changed by other shell commands count only once committed ([ADR 0047](../../adr/0047-the-claude-brewer-runner-its-stream-endings-and-progress.md)) |
+| `deadline` | Wall-clock limit per attempt: 60 minutes for the default brewers that write ([ADR 0457](../../adr/0457-the-limits-are-one-backstop-claude-s-max-turns-a-hung-process-and-a-wall-clock.md)) |
+| `maxTurns` | Claude Code's `--max-turns`, the only turn limit: claude counts and stops the session and says so, and Foedrum compares no count of its own with it. A far backstop: 300 for the default brewers that write, at least twice the former limit for the others (ADR 0457) |
+| `stall` | `{ "minutes": N }`: no line at all from claude's stream for N minutes, a hung process → abort; the batch becomes Stuck (`stalled`, [ADR 0027](../../adr/0027-supervisor-lost-and-stalled-attempts.md) as amended by ADR 0457). 30 for every default brewer. A brewer that reads, thinks or waits on a long command is never stalled, and the rule has no turns |
 | `maxAttempts` | Attempts per round before the batch becomes Stuck: those since the step's latest that delivered, a success or blocked by findings, so a failure closes no round and a person's `retry` gives one more; this generalises the counts a plan step and a diff lens step kept before ([ADR 0325](../../adr/0325-a-step-counts-its-attempts-per-round.md), [ADR 0289](../../adr/0289-a-step-that-writes-a-plan-counts-its-attempts-since-its-latest-plan.md), [ADR 0324](../../adr/0324-a-diff-lens-step-counts-its-attempts-since-its-latest-review.md), [ADR 0053](../../adr/0053-recipe-files-reach-the-engine-brewer-steps-in-a-line-first.md)); a route's `maxRounds` bounds the rounds ([ADR 0064](../../adr/0064-test-first-recipes-when-onblocked-and-a-red-proof-required.md)) |
-| `retryMode` | `resume` (same session) or `fresh` (new session with the same in-docs); while `foedrum resume` drives a running batch, every retry or answer of it continues its session whatever this says ([ADR 0127](../../adr/0127-foedrum-resume-takes-a-running-batch-over-and-continues-its-step-s-session.md)), and so does the retry of a run that went past `maxTurns` ([ADR 0175](../../adr/0175-a-turn-overrun-is-retried-by-resuming-its-session-and-keeps-its-out-doc.md)) |
+| `retryMode` | `resume` (same session) or `fresh` (new session with the same in-docs); while `foedrum resume` drives a running batch, every retry or answer of it continues its session whatever this says ([ADR 0127](../../adr/0127-foedrum-resume-takes-a-running-batch-over-and-continues-its-step-s-session.md)), and so does the retry of a run claude stopped at its `maxTurns` ([ADR 0175](../../adr/0175-a-turn-overrun-is-retried-by-resuming-its-session-and-keeps-its-out-doc.md)) and of an attempt stopped at its deadline or stalled (ADR 0457) |
 | `maxDenials` | Permission denials per attempt before aborting with `blocker_kind: environment` |
 | `checksBeforeEnd` | `true`: once its session ends done with commits, the runner runs the repository's quick checks and sends the first failure back to that session once ([how a brewer runs](how-a-brewer-runs.md), [ADR 0381](../../adr/0381-a-brewer-that-writes-code-runs-the-quick-checks-before-its-end-and-is-sent-back-once.md)); the default Cellarman and Finer set it |
 
@@ -120,9 +120,9 @@ After them come the answers to the step's questions ([ADR 0059](../../adr/0059-a
   "access": "write",
   "tree": "task",
   "git": { "commit": true },
-  "deadline": "30m",
-  "maxTurns": 120,
-  "stall": { "turns": 60, "minutes": 20 },
+  "deadline": "60m",
+  "maxTurns": 300,
+  "stall": { "minutes": 30 },
   "maxAttempts": 2,
   "retryMode": "fresh",
   "guards": ["requiresOutDoc", "requiresCommits", "testsNotRemoved", "testsUnchanged", "scope"]
