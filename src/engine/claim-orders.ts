@@ -8,7 +8,7 @@ import type { OrderRef } from '../schemas/events.ts';
 import { aliasOf } from './batch-id.ts';
 import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
-import { type ClaimOrder, claimStanding, orderEffects, same } from './issue-claims.ts';
+import { type ClaimOrder, claimStanding, orderEffects, releaseRef, same } from './issue-claims.ts';
 
 // The Brewery issue the batch opened, as the ledger recorded it; a result that is no issue number
 // never names one.
@@ -28,9 +28,19 @@ const ownOrder = (state: State, batchId: string, earlier: number | undefined) =>
   openedBy(state, batchId) ??
   (foundGone(state, batchId, orderEffects.reopen) ? undefined : earlier);
 
+// The batch is cancelled and the ledger records `effect` of its release (ADR 0466).
+const cancelledAfter = (state: State, batchId: string, effect: string): boolean =>
+  state.batches.get(batchId)?.lane.kind === 'cancelled' &&
+  state.effects.has(effectKey.encode({ batchId, effect }));
+
 /** The Brewery issue the batch leaves for the next batch of its issue. */
 const leftBy = (state: State, batchId: string, earlier: number | undefined) =>
-  foundGone(state, batchId, orderEffects.close) ? undefined : ownOrder(state, batchId, earlier);
+  // A cancel closed the Brewery issue, which is then no order any more: unlike a merge's close, no
+  // later batch reopens it.
+  foundGone(state, batchId, orderEffects.close) ||
+  cancelledAfter(state, batchId, orderEffects.close)
+    ? undefined
+    : ownOrder(state, batchId, earlier);
 
 /** The Brewery issue of the claimed batch `batchId`; none for a batch of a Brewery issue. */
 export const claimOrderOf = (state: State, batchId: string): ClaimOrder => {
@@ -99,8 +109,8 @@ export const latestBatch = (
 
 /**
  * The Brewery issue that is the order of the target issue `order` while it is alive: known to the
- * latest batch of the issue and not found deleted, read from the fold with no call to GitHub (ADR
- * 0329).
+ * latest batch of the issue, not found deleted and not closed by a cancel, read from the fold with
+ * no call to GitHub (ADR 0329, ADR 0466).
  */
 export const liveOrderOf = (state: State, { issue, repo }: OrderRef): number | undefined => {
   const latest = latestBatch(state.batches.values(), issue, repo);
@@ -174,8 +184,19 @@ export const namedBatchId = (
 export const claimedName = (batch: Batch): string =>
   `${aliasOf(batch.id) ?? batch.repo}#${batch.issue}`;
 
-/** Where the claim of `batch`, a batch of `repo`'s issue, stands, from the folded state (ADR 0105). */
-export const claimStandingOf = (
+/**
+ * Whether the batch is cancelled and its claim ref is released, the last effect of its release.
+ * A cancel released before ADR 0466 owes neither the intake label nor the Brewery issue's close:
+ * a later batch may hold that Brewery issue by now, and the release does not come back for it.
+ */
+export const cancelReleased = (state: State, batchId: string): boolean =>
+  cancelledAfter(state, batchId, releaseRef);
+
+/**
+ * Where the claim of `batch`, a batch of `repo`'s issue, stands by the effects its release is due
+ * to apply now, from the folded state (ADR 0105): `released` only once every one is recorded.
+ */
+export const dueStandingOf = (
   state: State,
   batch: Batch,
   repo: string,
@@ -183,11 +204,23 @@ export const claimStandingOf = (
   const ends = batch.pullRequestEnds ?? {};
   const { id: batchId, issue, lane } = batch;
   return claimStanding(
-    { batchId, repo, issue, lane, order: claimOrderOf(state, batchId) },
+    // Only the keys count, and no key names the label.
+    { batchId, repo, issue, lane, order: claimOrderOf(state, batchId), intakeLabel: '' },
     (url) => ends[url] ?? 'open',
     (key) => state.effects.has(effectKey.encode(key)),
   );
 };
+
+/**
+ * Where the claim of `batch`, a batch of `repo`'s issue, stands, from the folded state (ADR 0105):
+ * a cancel whose claim ref is released stands released whatever else it is due (ADR 0466).
+ */
+export const claimStandingOf = (
+  state: State,
+  batch: Batch,
+  repo: string,
+): 'held' | 'releasing' | 'released' =>
+  cancelReleased(state, batch.id) ? 'released' : dueStandingOf(state, batch, repo);
 
 /**
  * How a line that offers a command names a batch's work (ADR 0329): the bare number of its Brewery

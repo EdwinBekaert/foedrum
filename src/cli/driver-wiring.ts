@@ -284,6 +284,12 @@ export const wireDriver = async (
   const siblings = siblingEffects({ host: pullRequests, visibility: visibilities.of });
   // A Brewery issue whose batch's pull requests merged, closed with a comment (ADR 0296).
   const closes = breweryCloseEffects({ marks, brewery: setup.brewery });
+  // Who approves a claimed order's issue, and by which labels (ADR 0359, ADR 0368).
+  const approvers = {
+    users: setup.intake.users,
+    filterOf: (repo: string) =>
+      setup.intake.repositories.find((each) => same(each.repo, repo))?.filter,
+  };
   // A claim's effects only where a batch can be claimed: one list, so no source is left out of one.
   const effects = combineEffects(
     planIssues,
@@ -298,7 +304,16 @@ export const wireDriver = async (
     siblings,
     closes,
     ...(setup.intake.repositories.length > 0 || claimed
-      ? [claimEffects({ claimant, marks, claims })]
+      ? [
+          claimEffects({
+            claimant,
+            marks,
+            claims,
+            // A repository with no intake filter has no label: no issue carries it, so a cancel
+            // finds it removed already (ADR 0466).
+            intakeLabel: (repo) => approvers.filterOf(repo)?.labels[0] ?? '',
+          }),
+        ]
       : []),
   );
   // The login was read at the start, for the status comments (ADR 0072).
@@ -355,12 +370,6 @@ export const wireDriver = async (
             clock,
           }),
         );
-  // Who approves a claimed order's issue, and by which labels (ADR 0359, ADR 0368).
-  const approvers = {
-    users: setup.intake.users,
-    filterOf: (repo: string) =>
-      setup.intake.repositories.find((each) => same(each.repo, repo))?.filter,
-  };
   const plans = createAttemptPlans({
     state,
     brewers: setup.brewers,
