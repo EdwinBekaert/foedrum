@@ -246,7 +246,7 @@ describe('scanAttemptCommits (ADR 0187)', () => {
       args[0] === 'rev-parse' ? ok(`${TIP}\n`) : exited(128, 'fatal: bad object\n');
     assert.deepEqual(await scanAttemptCommits(failing)(clone, branch, START), {
       kind: 'unscanned',
-      reason: 'git log failed: fatal: bad object',
+      reason: 'git rev-list failed: fatal: bad object',
     });
     const unresolved: Git = async () => exited(1);
     assert.deepEqual(await scanAttemptCommits(unresolved)(clone, branch, START), {
