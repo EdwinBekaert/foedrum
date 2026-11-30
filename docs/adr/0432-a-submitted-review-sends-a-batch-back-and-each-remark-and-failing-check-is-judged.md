@@ -1,6 +1,6 @@
 # 0432. A submitted review sends a batch back, and each remark and failing check is judged
 
-Date: 2026-11-30 · Status: Accepted · Amends [0382](0382-a-review-that-asks-for-changes-sends-a-batch-back-along-its-pull-request-route.md) (the trigger, the Brewery's own login, and "Text, not findings") and [0219](0219-a-failing-check-on-an-open-pull-request-sends-its-batch-back-to-a-fix-step.md) (a failing-check round may end with no commit, and a check is run again once)
+Date: 2026-11-30 · Status: Accepted · Amends [0382](0382-a-review-that-asks-for-changes-sends-a-batch-back-along-its-pull-request-route.md) (the trigger, the Brewery's own login, and "Text, not findings") and [0219](0219-a-failing-check-on-an-open-pull-request-sends-its-batch-back-to-a-fix-step.md) (a failing-check round may end with no commit, and a check is run again once) and [0435](0435-a-driver-moves-an-unstarted-attempt-s-deadline-on-a-round-that-dismisses-every-finding-needs-no-commit-and-a-brewer-may-git-rm.md) (a pull request route's round, a review's or a failing check's, is answered with no commit too, and `not-this-changes` answers a finding)
 
 ## Context
 A review sent a batch back only with "Request changes" by a login in `users` other than the Brewery's own (ADR 0382). A Brewery that opens its pull requests as the person cannot request changes on them, since GitHub refuses it from a pull request's author, and that login is the Brewery's own anyway: a finding on #1168 had no way back but a hand commit. A review's comments also reached the Cellarman as text, with no disposition per comment and nothing told to the reviewer (#1177, frictions 11, 28, 29). A failing check that no change of the batch caused (#1282: a test over its CPU budget on the macOS runner) left the Cellarman only a no-commit `done`, which is a divergence.
@@ -16,6 +16,8 @@ The maintainer decided on 2026-11-26 and 2026-11-30.
 
 ## Consequences
 - A review with nothing to fix costs a dismiss-only round.
-- A commit status, or a check that is no Actions job, has no run to run again: it goes back along the route as before.
+- A failing check judged `not-this-changes` is offered `fixed`, `not-this-changes` or a question only: `dismissed` and `pre-existing` with no commit would send the batch back again on the same head, and are not offered.
+- A commit status, or a check that is no Actions job, has no run to run again: when any failed check is one, the whole failure goes back along the route as before, never half rerun.
+- An existing Brewery that keeps its own copy of the Cellarman prompt must take the new default's sections ("A review's remarks and a failing check", version 26) by hand, or its Cellarman never gives a remark or a failing check its disposition; its token must be allowed to run Actions jobs again (`actions: write`), or the rerun fails and the batch shows no failure until ADR 0335's hour.
 - The code host keeps no mark of a rerun, so a rerun a killed driver asked for is asked again until the checks are recorded as running.
 - No review or check of before this decision is read again: the rounds already run keep their events, and a pull request whose review round ended earlier gets a reply once, while it is On tap.

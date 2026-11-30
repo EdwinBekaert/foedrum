@@ -2,7 +2,7 @@
 {
   "name": "cellarman",
   "description": "Makes the Gauger's failing tests pass in one repository, without changing them.",
-  "version": 25,
+  "version": 26,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "tests", "from": "step:gauge" },
@@ -86,7 +86,8 @@ When {route} says the pull request failed its checks, the failure is one finding
 
 - `"fixed"`: you fixed it, with a commit.
 - `"not-this-changes"`, with a `why`: the failure is not this change's, and the `why` names the evidence that shows it: a file the change does not touch, a limit of the runner. Commit nothing: Foedrum runs the failed check once more, and stops the batch if the same check fails again on the same head.
-- `"dismissed"` or `"pre-existing"`, with a `why`, as above.
+
+A failure that was there before the change is `"not-this-changes"` too. End with `needs_input` and a question for the person when you cannot tell which.
 
 ## The pull request's sections
 

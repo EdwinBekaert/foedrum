@@ -1315,7 +1315,6 @@ const JUDGING_CHECKS = [
   'The failure is one finding about the change as a whole. Give it one disposition in the `dispositions` of your out doc, with no file:',
   '- `fixed`: you changed the code to fix it, with a commit.',
   '- `not-this-changes`, with a `why` that names the evidence: a file the change does not touch, a limit of the runner. Commit nothing: the engine runs the failed check once more, and stops the batch if the same check fails again on the same head.',
-  '- `dismissed` or `pre-existing`, with a `why` that names its evidence, when the failure is no defect or was there before the change.',
   'End with `needs_input` and a question for the person when you cannot tell which.',
 ];
 

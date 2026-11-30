@@ -9,7 +9,14 @@
 import type { AskedReview, GravityReading, HeadCheck } from '../schemas/events.ts';
 import { dispositionsOf } from '../schemas/out-doc.ts';
 import type { FixCause } from './decide.ts';
-import { type BaseCheck, type Batch, baseChecksOn, orderKey, type State } from './fold.ts';
+import {
+  type BaseCheck,
+  type Batch,
+  baseChecksOn,
+  orderKey,
+  roundRouteOf,
+  type State,
+} from './fold.ts';
 import { orderOfBatch } from './pauses.ts';
 import { checkPassed } from './pr-checks.ts';
 import { askedOf } from './pr-reviews.ts';
@@ -113,25 +120,29 @@ export const runsOf = (checks: readonly HeadCheck[]): number[] => {
  * Whether the failure of `failedChecks` is the failing-check round's own judgment, that
  * no change of the batch causes it (ADR 0432): the round that went back for these checks on this
  * head ended with a `not-this-changes` disposition, and their runs have not run again for it yet.
+ * Every failed check must have a run to run again: a failing commit status, which none runs again,
+ * goes back along the route as before.
  */
 export const judgedNotOurs = (batch: Batch, failedChecks: FailedPullRequest): boolean => {
   const { pullRequest, head, failed } = failedChecks;
-  if (batch.pullRequestRerun?.[pullRequest]?.head === head || runsOf(failed).length === 0) {
-    return false;
-  }
+  if (batch.pullRequestRerun?.[pullRequest]?.head === head) return false;
+  if (failed.some((check) => runsOf([check]).length === 0)) return false;
   return [...batch.steps.values()].some((step) =>
-    [...step.attempts.values()].some(
-      (attempt) =>
-        attempt.route?.why === 'pull_request' &&
-        attempt.route.cause === undefined &&
-        attempt.route.pullRequest === pullRequest &&
-        attempt.route.head === head &&
+    [...step.attempts.entries()].some(([number, attempt]) => {
+      // A retry or an answered attempt is in the round of the attempt it follows (ADR 0117).
+      const route = roundRouteOf(step, number);
+      return (
+        route?.why === 'pull_request' &&
+        route.cause === undefined &&
+        route.pullRequest === pullRequest &&
+        route.head === head &&
         attempt.phase === 'finished' &&
         attempt.outcome.kind === 'succeeded' &&
         dispositionsOf(attempt.outcome.output).some(
           ({ disposition }) => disposition === 'not-this-changes',
-        ),
-    ),
+        )
+      );
+    }),
   );
 };
 

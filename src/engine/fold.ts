@@ -1253,22 +1253,14 @@ function apply(state: State, event: Event): State {
     }
     case 'pull_request.checks_pending': {
       const { batchId, pullRequest, head, since } = event;
-      return updateBatch(state, batchId, (batch) => {
-        const rerun = batch.pullRequestRerun?.[pullRequest];
-        return {
-          ...batch,
-          pullRequestChecks: {
-            ...batch.pullRequestChecks,
-            [pullRequest]: { kind: 'pending', head, since },
-          },
-          // The checks run again: what finishes next is their rerun's (ADR 0432).
-          ...(rerun?.head === head
-            ? {
-                pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { head, ran: true } },
-              }
-            : {}),
-        };
-      });
+      return updateBatch(state, batchId, (batch) => ({
+        ...batch,
+        pullRequestChecks: {
+          ...batch.pullRequestChecks,
+          [pullRequest]: { kind: 'pending', head, since },
+        },
+        ...checksRan(batch, pullRequest, head),
+      }));
     }
     case 'pull_request.checks_rerun': {
       const { batchId, pullRequest, head } = event;
@@ -1290,6 +1282,9 @@ function apply(state: State, event: Event): State {
             ...(more === undefined ? {} : { more }),
           },
         },
+        // A pass records a finished record only when it differs from the latest: a rerun that
+        // ended between two passes shows as this one (ADR 0432).
+        ...checksRan(batch, pullRequest, head),
       }));
     }
     case 'order.paused': {
@@ -1544,6 +1539,15 @@ function skipping(batch: Batch, stepId: string, skipped: boolean): Batch {
 
 function updateBatch(state: State, batchId: string, update: (batch: Batch) => Batch): State {
   return { ...state, batches: put(state.batches, batchId, update(batchOf(state, batchId))) };
+}
+
+/**
+ * The rerun of the checks of `head` marked as run, once a record of that head follows it: what
+ * the checks say next is their rerun's (ADR 0432). Nothing when no rerun of this head waits.
+ */
+function checksRan(batch: Batch, pullRequest: string, head: string): Partial<Batch> {
+  if (batch.pullRequestRerun?.[pullRequest]?.head !== head) return {};
+  return { pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { head, ran: true } } };
 }
 
 function setLane(state: State, batchId: string, lane: Lane): State {

@@ -245,9 +245,9 @@ const failed = (retryable: boolean, reason: string): Ending => ({
 });
 
 /**
- * Whether `output` answers each finding of `route` with its own `dismissed` or `pre-existing`
- * disposition at its place, in the step that found it (ADR 0191, ADR 0349); a route with no finding
- * is answered by none.
+ * Whether `output` answers each finding of `route` with its own `dismissed`, `pre-existing` or
+ * `not-this-changes` disposition at its place, in the step that found it (ADR 0191, ADR 0349, ADR
+ * 0432); a route with no finding is answered by none.
  */
 function dismissesEvery(output: OutDocFrontmatter, route: AttemptLimits['findingsRoute']): boolean {
   if (route === undefined || route.findings.length === 0) return false;
