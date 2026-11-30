@@ -24,17 +24,27 @@ const succeeded = (attempt: Attempt): attempt is Succeeded =>
  * The commits of step `stepId`: from where its first attempt started to the tip recorded when its
  * latest attempt that succeeded finished, so a step a route sent back counts its earlier attempts'
  * commits too, and the range reads on after the cleanup removed the branches (ADR 0478); undefined
- * when none succeeded, as for a step the batch skipped, or none recorded a tip.
+ * when none succeeded, as for a step the batch skipped, or none recorded a tip. A success before
+ * the batch's latest rewind ends where that rewind put the step's repository instead, as a person
+ * may rewind back past its tip, dropping the commits after it (ADR 0495).
  */
 export function stepCommits(
   batch: Batch,
   stepId: string,
 ): { from: string; to: string } | undefined {
   const attempts = [...(batch.steps.get(stepId)?.attempts.values() ?? [])];
-  const from = attempts
-    .map((attempt) => (attempt.phase === 'scheduled' ? undefined : attempt.worktree?.commit))
-    .find((commit) => commit !== undefined);
-  const to = attempts.findLast(succeeded)?.tip;
+  const worktree = attempts
+    .map((attempt) => (attempt.phase === 'scheduled' ? undefined : attempt.worktree))
+    .find((each) => each !== undefined);
+  const from = worktree?.commit;
+  const done = attempts.findLast(succeeded);
+  const rewound =
+    done === undefined || inCurrentRun(batch, stepId, done.attempt)
+      ? undefined
+      : Object.entries(batch.rewinds.at(-1)?.shas ?? {}).find(
+          ([repo]) => repo.toLowerCase() === worktree?.repo.toLowerCase(),
+        )?.[1];
+  const to = rewound ?? done?.tip;
   return from === undefined || to === undefined ? undefined : { from, to };
 }
 
