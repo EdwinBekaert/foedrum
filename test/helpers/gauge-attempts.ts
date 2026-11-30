@@ -3,9 +3,12 @@
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 
+/** The tip attempt `attempt` records when it succeeds (ADR 0478): a sha unlike any start commit. */
+export const tipOf = (attempt: number): string => String(attempt).repeat(40);
+
 /**
  * Attempt `attempt` of step `stepId` of batch 12-1, which started in a worktree at `commit`, was
- * scheduled under `route` when it has one, and succeeded with `output`.
+ * scheduled under `route` when it has one, and succeeded with `output` at the tip `tipOf` names.
  */
 export const attemptStartedAt = (
   stepId: string,
@@ -36,6 +39,12 @@ export const attemptStartedAt = (
         commit,
       },
     },
-    { type: 'step.finished', at, ...ref, outcome: { kind: 'succeeded', output } },
+    {
+      type: 'step.finished',
+      at,
+      ...ref,
+      outcome: { kind: 'succeeded', output },
+      tip: tipOf(attempt),
+    },
   ];
 };

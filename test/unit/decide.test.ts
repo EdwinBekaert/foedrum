@@ -440,6 +440,15 @@ describe('decide finish', () => {
     accepts(brewing(), finish(succeeded), [finished(succeeded), next('implement')]);
   });
 
+  it('records the tip of the branch the attempt committed on, for its step commits to end at (ADR 0478)', () => {
+    const tip = 'd'.repeat(40);
+    const decision = decide(fold(brewing()), { ...finish(succeeded), tip } as Command, context);
+    assert.deepStrictEqual(decision.kind === 'accepted' && decision.events[0], {
+      ...finished(succeeded),
+      tip,
+    });
+  });
+
   it('records the usage of the attempt', () => {
     const usage = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 1 };
     const decision = decide(fold(brewing()), { ...finish(succeeded), usage } as Command, context);

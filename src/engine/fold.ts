@@ -89,6 +89,8 @@ export type Attempt =
       retry?: true;
       /** Scheduled because a human answered the questions of the attempt before it (ADR 0118). */
       answered?: true;
+      /** Scheduled by a resume in place of an attempt of a rewind's round, so in it (ADR 0481). */
+      rewound?: true;
       /** The recipe its batch brewed when it was scheduled (#657); absent without one. */
       recipe?: string;
       /** That recipe's type, when its choice recorded one (ADR 0365). */
@@ -110,6 +112,8 @@ export type Attempt =
       retry?: true;
       /** Scheduled because a human answered the questions of the attempt before it (ADR 0118). */
       answered?: true;
+      /** Scheduled by a resume in place of an attempt of a rewind's round, so in it (ADR 0481). */
+      rewound?: true;
       /** The recipe its batch brewed when it was scheduled (#657); absent without one. */
       recipe?: string;
       /** That recipe's type, when its choice recorded one (ADR 0365). */
@@ -138,6 +142,8 @@ export type Attempt =
       retry?: true;
       /** Scheduled because a human answered the questions of the attempt before it (ADR 0118). */
       answered?: true;
+      /** Scheduled by a resume in place of an attempt of a rewind's round, so in it (ADR 0481). */
+      rewound?: true;
       /** The recipe its batch brewed when it was scheduled (#657); absent without one. */
       recipe?: string;
       /** That recipe's type, when its choice recorded one (ADR 0365). */
@@ -151,6 +157,8 @@ export type Attempt =
       /** An interactive step's: when its session opened (ADR 0222), kept from its start. */
       interactiveSince?: string;
       outcome: StepOutcome;
+      /** The tip of the branch it succeeded on, where its step's commits end (ADR 0478). */
+      tip?: string;
       usage?: Usage;
       /** A check step's gravity readings (ADR 0069), or a brewer's setup's (ADR 0163). */
       readings?: readonly GravityReading[];
@@ -263,6 +271,18 @@ export const roundStartOf = (step: Step, n: number): number => {
     attempt = step.attempts.get(start);
   }
   return start;
+};
+
+/**
+ * Whether the round attempt `n` of `stepId` is in is the one the latest rewind scheduled (ADR 0470):
+ * a resume's attempt in its place counts as part of it (ADR 0481).
+ */
+export const inRewindRound = (batch: Batch, stepId: string, n: number): boolean => {
+  const step = batch.steps.get(stepId);
+  if (step === undefined || batch.rewindAttempt?.stepId !== stepId) return false;
+  let start = roundStartOf(step, n);
+  while (step.attempts.get(start)?.rewound === true) start = roundStartOf(step, start - 1);
+  return start === batch.rewindAttempt.attempt;
 };
 
 /**
@@ -837,7 +857,7 @@ function apply(state: State, event: Event): State {
       );
     }
     case 'step.scheduled': {
-      const { batchId, stepId, attempt, deadlineAt, route, retry, answered } = event;
+      const { batchId, stepId, attempt, deadlineAt, route, retry, answered, rewound } = event;
       return updateBatch(state, batchId, (batch) => {
         const step = batch.steps.get(stepId) ?? { id: stepId, attempts: new Map(), inputs: [] };
         if (step.attempts.has(attempt)) throw attemptError(event, 'was already scheduled');
@@ -868,6 +888,7 @@ function apply(state: State, event: Event): State {
               ...(route === undefined ? {} : { route }),
               ...(retry === undefined ? {} : { retry }),
               ...(answered === undefined ? {} : { answered }),
+              ...(rewound === undefined ? {} : { rewound }),
               ...(recipe === undefined ? {} : { recipe }),
               ...(recipeType === undefined ? {} : { recipeType }),
               ...(chosen === undefined ? {} : { chosen }),
@@ -917,6 +938,7 @@ function apply(state: State, event: Event): State {
           phase: 'finished',
           finishedAt: event.at,
           outcome: event.outcome,
+          ...(event.tip === undefined ? {} : { tip: event.tip }),
           ...(event.usage === undefined ? {} : { usage: event.usage }),
           ...(event.readings === undefined ? {} : { readings: event.readings }),
           ...(event.coverage === undefined ? {} : { coverage: event.coverage }),

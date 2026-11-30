@@ -74,12 +74,13 @@ export interface ServeShell {
     Partial<Pick<StateBranch, 'shelve' | 'dates' | 'drop'>>;
   /**
    * The attempt worktrees of a repository, making its managed clone first; `recreate` gives a
-   * resumed attempt the worktree its session ran in back (ADR 0117).
+   * resumed attempt the worktree its session ran in back (ADR 0117), and `tip` reads the commit its
+   * branch is at (ADR 0478).
    */
   worktrees: (
     repository: ServeRepository,
   ) => Promise<
-    Pick<AttemptWorktrees, 'root' | 'create' | 'recreate' | 'checkout' | 'clean' | 'fetch'>
+    Pick<AttemptWorktrees, 'root' | 'create' | 'recreate' | 'tip' | 'checkout' | 'clean' | 'fetch'>
   >;
   /**
    * The pushes of the openPullRequest action (ADR 0071), from the clone the repository's

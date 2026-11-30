@@ -341,6 +341,10 @@
         "answered": {
           "type": "boolean",
           "const": true
+        },
+        "rewound": {
+          "type": "boolean",
+          "const": true
         }
       },
       "required": [
@@ -639,6 +643,10 @@
               "additionalProperties": false
             }
           ]
+        },
+        "tip": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
         },
         "usage": {
           "type": "object",

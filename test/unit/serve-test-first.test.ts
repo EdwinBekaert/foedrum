@@ -13,7 +13,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
-import { FAKE_COMMIT } from '../helpers/fake-worktrees.ts';
+import { FAKE_COMMIT, fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { brewer, clone, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
@@ -98,6 +98,14 @@ describe('runServe', () => {
     const gaugeDiff =
       "diff --git a/add.test.mjs b/add.test.mjs\n--- /dev/null\n+++ b/add.test.mjs\n@@ -0,0 +1 @@\n+test('adds two numbers', () => assert.equal(add(1, 2), 3));\n";
 
+    // The commit each of the Gauger's attempt branches is at once it ran, none of them the commit
+    // it started at, so a range that ends at a branch's tip says which tip it took (ADR 0478).
+    const gaugeTips = {
+      'foedrum/14-1/gauge/1': 'c'.repeat(40),
+      'foedrum/14-1/gauge/2': 'd'.repeat(40),
+      'foedrum/14-1/gauge/3': '9'.repeat(40),
+    };
+
     /** Serve brewing batch 14-1 with the nip recipe: what the brewers, the checks and git saw. */
     const brewTestFirst = async (
       testFirst: ServeSetup,
@@ -109,6 +117,8 @@ describe('runServe', () => {
       reportAt?: string,
       /** The brewers' runner; default one whose every attempt succeeds. */
       brewing?: BrewerRunner,
+      /** The commit each attempt branch is at once its brewer ran, by branch name (ADR 0478). */
+      tips: Record<string, string> = gaugeTips,
     ) => {
       const log = createCommandLog({ store: f.store, recipes: testFirst.recipes });
       log.issue({ kind: 'order', batchId: '14-1', order: { issue: 14 } }, t0);
@@ -143,6 +153,8 @@ describe('runServe', () => {
         testFirst,
         shell({
           runner: () => brewing ?? succeeding,
+          worktrees: async () =>
+            fakeWorktrees({ root: join(f.dir.path, 'acme.web', 'attempts'), tips }),
           exec,
           git: async (cwd, args) => {
             if (clonedGit !== undefined) return clonedGit(cwd, args);
@@ -333,10 +345,10 @@ describe('runServe', () => {
         const path = args.at(-1) ?? '';
         const [mapBlob, testBlob] = ['a'.repeat(40), 'b'.repeat(40)];
         if (args.includes('ls-tree')) {
-          // The Gauger's test file is on the attempt branches, not where it started.
+          // The Gauger's test file is on its tips and the attempt branches, not where it started.
           const at = args[args.indexOf('--') - 1] ?? '';
           if (path === '.foedrum/test-map.jsonc') return ok(`100644 blob ${mapBlob}\t${path}\0`);
-          return at.startsWith('refs/heads/') ? ok(`100644 blob ${testBlob}\t${path}\0`) : ok('');
+          return at === FAKE_COMMIT ? ok('') : ok(`100644 blob ${testBlob}\t${path}\0`);
         }
         if (args[0] === 'cat-file') {
           return ok(
@@ -479,6 +491,7 @@ describe('runServe', () => {
 
     it("proves the Gauger's tests red from the test map's report and guards them, through serve's git", async () => {
       const read: { cwd: string; range: string }[] = [];
+      const gaugeTip = gaugeTips['foedrum/14-1/gauge/1'];
       const { brewed, checks, batch } = await brewTestFirst(
         testFirstSetup({}),
         [],
@@ -489,14 +502,14 @@ describe('runServe', () => {
       assert.equal(batch?.lane.kind, 'on_tap');
       assert.deepStrictEqual([brewed, checks], [['gauge', 'implement'], ['npm test']]);
       // The red proof and the guard read the Gauger's commits, in the local clone the worktrees
-      // were added to, never in a worktree (#210).
-      const gaugeRange = /^[0-9a-f]{40} refs\/heads\/foedrum\/14-1\/gauge\/1$/;
+      // were added to, never in a worktree (#210): from where it started to the tip its step
+      // recorded, a commit and not its branch (ADR 0478).
       assert.deepStrictEqual(
         read.map(({ cwd }) => cwd),
         [clone, clone, clone],
       );
       const [proof, guard, own] = read.map(({ range }) => range);
-      for (const range of [proof, guard]) assert.match(range ?? '', gaugeRange);
+      for (const range of [proof, guard]) assert.equal(range, `${FAKE_COMMIT} ${gaugeTip}`);
       // Then the Cellarman's own change, against the test files the base holds (ADR 0358).
       assert.match(own ?? '', /^[0-9a-f]{40} refs\/heads\/foedrum\/14-1\/implement\/1$/);
     });
@@ -525,9 +538,9 @@ describe('runServe', () => {
       const git: Git = async (_cwd, args) => {
         const path = args.at(-1) ?? '';
         if (args.includes('ls-tree')) {
-          // The Gauger's test file is on its branch and the cellarman's, not where it started.
+          // The Gauger's test file is at its tip and on the cellarman's branch, not where it started.
           const ref = args[args.indexOf('--') - 1] ?? '';
-          if (path !== '.foedrum/test-map.jsonc' && !ref.startsWith('refs/heads/')) return ok('');
+          if (path !== '.foedrum/test-map.jsonc' && ref === FAKE_COMMIT) return ok('');
           const blob = path === '.foedrum/test-map.jsonc' ? mapBlob : testBlob;
           return ok(`100644 blob ${blob}\t${path}\0`);
         }
@@ -600,6 +613,7 @@ describe('runServe', () => {
       });
       const passing = 'TAP version 13\nok 1 - adds two numbers\n1..1\n';
       const read: { cwd: string; range: string }[] = [];
+      const secondTip = gaugeTips['foedrum/14-1/gauge/2'];
       const { brewed, batch } = await brewTestFirst(
         testFirstSetup({}, routed),
         [passing],
@@ -610,10 +624,11 @@ describe('runServe', () => {
       assert.equal(batch?.lane.kind, 'on_tap');
       assert.deepStrictEqual(brewed, ['gauge', 'gauge', 'implement']);
       // Two red proofs, then the guard of the cellarman, which reads the Gauger's commits and its
-      // own change (ADR 0358): nothing for the Gauger's second attempt.
+      // own change (ADR 0358): nothing for the Gauger's second attempt. The guard's range ends at
+      // the tip of the latest success, not of the first attempt (ADR 0478).
       const ranges = read.map(({ range }) => range);
       assert.equal(ranges.length, 4, ranges.join('\n'));
-      assert.match(ranges[1] ?? '', /refs\/heads\/foedrum\/14-1\/gauge\/2$/);
+      assert.match(ranges[1] ?? '', new RegExp(` ${secondTip}$`));
     });
 
     it('a failed red proof still takes its onFail route', async () => {

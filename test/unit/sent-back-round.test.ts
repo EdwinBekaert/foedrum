@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { sentBackByCellarman, sentBackRound, stepTests } from '../../src/checks/step-commits.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { attemptStartedAt } from '../helpers/gauge-attempts.ts';
+import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
 import { attemptOf, batchOf, rewoundTo } from '../helpers/rewind-events.ts';
 
 const base = 'a'.repeat(40);
@@ -31,7 +31,7 @@ describe('sentBackRound (ADR 0474)', () => {
     assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
       from: roundStart,
       redTests: ['adds two numbers'],
-      first: { from: base, to: 'refs/heads/foedrum/12-1/gauge/1' },
+      first: { from: base, to: tipOf(1) },
     });
   });
 
@@ -43,7 +43,7 @@ describe('sentBackRound (ADR 0474)', () => {
     assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
       from: roundStart,
       redTests: [],
-      first: { from: base, to: 'refs/heads/foedrum/12-1/gauge/1' },
+      first: { from: base, to: tipOf(1) },
     });
   });
 
@@ -70,7 +70,7 @@ describe('sentBackRound (ADR 0474)', () => {
     assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
       from: roundStart,
       redTests: ['adds two numbers'],
-      first: { from: base, to: 'refs/heads/foedrum/12-1/gauge/2' },
+      first: { from: base, to: tipOf(2) },
     });
   });
 
@@ -113,6 +113,16 @@ describe('sentBackRound (ADR 0474)', () => {
     const batch = batchOf([
       ...attemptStartedAt('gauge', 1, base, { output: named }),
       ...attemptOf('gauge', 2, { route: findings }),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
+  it('is undefined when the first round recorded no tip', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }).map((event) =>
+        event.type === 'step.finished' ? { ...event, tip: undefined } : event,
+      ),
+      ...attemptStartedAt('gauge', 2, roundStart, { route: findings }),
     ]);
     assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
   });

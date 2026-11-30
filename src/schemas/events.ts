@@ -880,7 +880,8 @@ export const Event = z.discriminatedUnion('type', [
   // `retry`: it runs because the attempt before it failed, so a brewer that resumes continues
   // that attempt's session (ADR 0117). `answered`: it runs because a human answered the
   // questions of the attempt before it, so a brewer that resumes continues that session with the
-  // answers (ADR 0118).
+  // answers (ADR 0118). `rewound`: a resume scheduled it in place of an attempt in the round a
+  // rewind scheduled, so it is in that round and its brewer gets the rewind's note (ADR 0481).
   z.strictObject({
     type: z.literal('step.scheduled'),
     ...step,
@@ -888,6 +889,7 @@ export const Event = z.discriminatedUnion('type', [
     route: ScheduleRoute.optional(),
     retry: z.literal(true).optional(),
     answered: z.literal(true).optional(),
+    rewound: z.literal(true).optional(),
   }),
   // The step's `when` was false when the batch reached it, so it did not run (ADR 0064).
   z.strictObject({
@@ -920,6 +922,9 @@ export const Event = z.discriminatedUnion('type', [
     // When the engine decided the attempt ended, by its clock (ADR 0436).
     at: Timestamp,
     outcome: StepOutcome,
+    // The tip of the branch a brewer's attempt that succeeded committed on, which the commits of
+    // its step end at once the cleanup has removed the branch (ADR 0478).
+    tip: CommitSha.optional(),
     usage: Usage.optional(),
     readings: z.array(GravityReading).min(1).optional(),
     claude: ClaudeReport.optional(),

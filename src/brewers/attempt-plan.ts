@@ -17,6 +17,7 @@ import {
   type Batch,
   blockedBy,
   type Fixing,
+  inRewindRound,
   roundRouteOf,
   roundStartOf,
   type State,
@@ -627,30 +628,24 @@ const fixedFor = (batch: Batch, ref: AttemptRef): Fixing | undefined => {
  * The note of the rewind or of the fix answer that scheduled the round attempt `ref` is in, as one
  * input of its own, after the route's (ADR 0470, ADR 0469); none for an attempt of another round or
  * step, or one that gave no note. A fresh retry or answer of the attempt gets it too, as it gets a
- * route's (ADR 0325).
+ * route's (ADR 0325), and so does the attempt a resume schedules in a rewind's round (ADR 0481).
  */
 export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const { stepId, attempt } = ref;
   const fixed = fixedFor(batch, ref);
-  const scheduled = batch.rewindAttempt;
-  const step = batch.steps.get(stepId);
-  const rewound =
-    scheduled?.stepId === stepId &&
-    step !== undefined &&
-    roundStartOf(step, attempt) === scheduled.attempt
-      ? batch.rewinds.at(-1)?.note
-      : undefined;
+  const rewound = inRewindRound(batch, stepId, attempt) ? batch.rewinds.at(-1)?.note : undefined;
   const note = fixed === undefined ? rewound : fixed.note;
   if (note === undefined) return undefined;
-  // A person's words, read for secrets line by line (ADR 0470).
+  // A person's words, read for secrets line by line; a commit hash is no secret in them, as in a
+  // review's (ADR 0470, ADR 0481).
   const text = note
     .split(/\r?\n/)
-    .map((line) => (findSecrets(line, () => false).length > 0 ? leftOutLine : line))
+    .map((line) => (findSecrets(line, () => true).length > 0 ? leftOutLine : line))
     .join('\n');
   return {
     name: 'rewind',
     source: { kind: 'rewind', step: stepId },
-    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'route input'),
+    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'rewind note'),
   };
 }
 

@@ -11,7 +11,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { StepChecks } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
-import { attemptStartedAt } from '../helpers/gauge-attempts.ts';
+import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
 
 const redTree = '/work/acme.api/attempts/12-1/red/1';
 const testTap = `${redTree}/test.tap`;
@@ -74,6 +74,29 @@ const rewriteDiff = [
   '@@ -5 +5 @@',
   '-  assert.equal(add(1, 2), 3);',
   '+  assert.ok(true);',
+  '',
+].join('\n');
+
+/** A first round that also deleted a test file, which leaves no line of it to keep. */
+const firstWithDeletionDiff = [
+  'diff --git a/test/gone.test.mjs b/test/gone.test.mjs',
+  'deleted file mode 100644',
+  '--- a/test/gone.test.mjs',
+  '+++ /dev/null',
+  '@@ -1 +0,0 @@',
+  "-test('was here', () => {});",
+  firstInOldDiff,
+].join('\n');
+
+/** A second round that also added a test file, which has no earlier lines to rewrite. */
+const roundWithNewFileDiff = [
+  roundDiff,
+  'diff --git a/test/new.test.mjs b/test/new.test.mjs',
+  'new file mode 100644',
+  '--- /dev/null',
+  '+++ b/test/new.test.mjs',
+  '@@ -0,0 +1 @@',
+  "+test('is new', () => {});",
   '',
 ].join('\n');
 
@@ -142,8 +165,8 @@ const setup = ({
     if (args[0] === 'merge-base') return Promise.resolve(answer(''));
     // `git diff <from> <to> --`: the round's change starts where its worktree did.
     if (args.at(-3) === roundStart) return Promise.resolve(roundAnswer);
-    // The first round's own change ends at the branch its attempt committed on.
-    if (args.at(-2) === 'refs/heads/foedrum/12-1/gauge/1') return Promise.resolve(firstAnswer);
+    // The first round's own change ends at the tip its attempt recorded (ADR 0478).
+    if (args.at(-2) === tipOf(1)) return Promise.resolve(firstAnswer);
     return Promise.resolve(answer(wholeDiff));
   };
   const checks: StepChecks = {
@@ -311,6 +334,22 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
       kind: 'succeeded',
       output: { shownBy: ['adds two numbers'] },
     });
+  });
+
+  it('proves a round whose first round also deleted a test file, which leaves the rewrite check nothing to compare', async () => {
+    const end = await setup({ firstAnswer: answer(firstWithDeletionDiff) });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
+  it('refuses a round that also added a test file, by the base check, the rewrite check having no earlier lines of it', async () => {
+    const end = await setup({
+      firstAnswer: answer(firstInOldDiff),
+      roundAnswer: answer(roundWithNewFileDiff),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
   });
 
   it("is Stuck when git cannot read the first round's change", async () => {

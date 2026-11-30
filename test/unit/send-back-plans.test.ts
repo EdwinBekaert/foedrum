@@ -34,6 +34,8 @@ const deadlines: Record<string, string> = {
 };
 const deadlineAt = (stepId: string): string => deadlines[stepId] ?? '2026-10-18T13:00:00.000Z';
 const gaugeStart = 'a'.repeat(40);
+/** The tip of the Gauger's branch, recorded when its attempt finished, which its commits end at (ADR 0478). */
+const gaugeTip = 'e'.repeat(40);
 const worktree = (stepId: string, commit: string) => ({
   repo: 'acme/api',
   path: join(root, stepId, '1'),
@@ -81,6 +83,7 @@ const gauged: Event[] = [
     at: '2026-10-15T12:00:00.000Z',
     ...at('gauge'),
     outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Red', tests: ['adds'] } },
+    tip: gaugeTip,
   },
 ];
 
@@ -179,7 +182,6 @@ describe('createAttemptPlans: the checks before the end (ADR 0381)', () => {
   });
 
   it("reads the red step's test files in its own commits, by the map at its tip", async () => {
-    const gaugeTip = 'refs/heads/foedrum/12-1/gauge/1';
     const otherDiff = [
       'diff --git a/test/other.test.mjs b/test/other.test.mjs',
       '--- /dev/null',
