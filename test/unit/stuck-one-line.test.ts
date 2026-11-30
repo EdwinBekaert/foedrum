@@ -172,10 +172,16 @@ describe('the one line of a Stuck batch (ADR 0467)', () => {
   describe('its cut, on each of the three surfaces', () => {
     const long = () => blockedWithSentenceOf(300);
     const whole = () => blockedWithSentenceOf(110);
+    // The two sentences either side of the limit: 120 is the last that is kept whole, 121 the first cut.
+    const atLimit = () => blockedWithSentenceOf(120);
+    const overLimit = () => blockedWithSentenceOf(121);
+    const END = ' (foedrum stuck)';
 
-    it('is made against a sentence much longer than 120 characters, and one of 110', () => {
+    it('is made against a sentence much longer than 120 characters, one of 110, and the two either side of 120', () => {
       assert.equal(long().sentence.length, 300);
       assert.equal(whole().sentence.length, 110);
+      assert.equal(atLimit().sentence.length, 120);
+      assert.equal(overLimit().sentence.length, 121);
     });
 
     for (const [name, line] of [
@@ -207,6 +213,26 @@ describe('the one line of a Stuck batch (ADR 0467)', () => {
         assert.equal(shown.length, 110 + ' (foedrum stuck)'.length);
         assert.ok(shown.includes(whole().summary), shown);
         assert.ok(shown.includes('gauge'), shown);
+      });
+
+      it(`keeps a sentence of exactly 120 characters whole on ${name}`, () => {
+        const { batch, sentence, summary } = atLimit();
+        const shown = line(batch);
+        assert.equal(shown, `${sentence} (foedrum stuck)`);
+        assert.ok(!shown.includes('…'), shown);
+        assert.ok(shown.includes(summary), shown);
+      });
+
+      it(`cuts a sentence of 121 characters so that the line before (foedrum stuck) is at most 120 characters, its ellipsis included, on ${name}`, () => {
+        const { batch, sentence } = overLimit();
+        const shown = line(batch);
+        assert.ok(shown.endsWith(END), shown);
+        const body = shown.slice(0, -END.length);
+        assert.ok(body.endsWith('…'), shown);
+        assert.ok(body.length <= 120, `${body.length} characters: ${shown}`);
+        assert.ok(sentence.startsWith(body.slice(0, -1).trimEnd()), shown);
+        assert.ok(shown.includes('gauge'), shown);
+        assert.equal(isOneLineOf(shown, sentence), undefined, shown);
       });
     }
 
