@@ -9,7 +9,7 @@ export type RewindCommit = readonly [repo: string, commit: string];
 /** Each repository with its full sha, or why the rewind is refused and nothing is recorded. */
 export type ResolvedCommits = { commits: [repo: string, sha: string][] } | { refused: string };
 
-export interface RewindCommitSources {
+interface RewindCommitSources {
   git: Git;
   /** The clone of `repo` as serve finds it; undefined when the Brewery's files do not name it. */
   cloneOf: (repo: string) => string | undefined;
