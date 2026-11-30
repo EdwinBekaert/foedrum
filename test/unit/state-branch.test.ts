@@ -215,6 +215,15 @@ describe('logPathOf', () => {
       },
       'batches/b1/events.jsonl',
     ],
+    'pull_request.checks_rerun': [
+      {
+        type: 'pull_request.checks_rerun',
+        batchId: 'b1',
+        pullRequest: 'https://github.com/acme/api/pull/7',
+        head: 'a'.repeat(40),
+      },
+      'batches/b1/events.jsonl',
+    ],
     'order.paused': [{ type: 'order.paused', by: 'ada', via: 'terminal' }, 'events.jsonl'],
     'order.ranked': [
       {

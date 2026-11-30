@@ -268,6 +268,12 @@ const valid: Record<Event['type'], Event> = {
       },
     ],
   },
+  'pull_request.checks_rerun': {
+    type: 'pull_request.checks_rerun',
+    batchId: 'app-7',
+    pullRequest,
+    head: sha,
+  },
   'effect.applied': {
     type: 'effect.applied',
     key: '["b1","brew",1,"pull_request"]',

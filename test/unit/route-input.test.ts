@@ -555,18 +555,34 @@ describe('routeOf: a pull request that failed its checks (ADR 0219)', () => {
   const opened = [...attempt('implement', 1), ...attempt(open, 1)];
   const told =
     "You cannot open these links. The recipe's own checks run on your change after this step.";
+  // The text the order keeps (#1177, ADR 0432), then a closing line that offers the disposition
+  // not-this-changes for a failure the change does not cause, with its evidence.
+  const assertEndsJudging = (text: string | undefined, kept: string): void => {
+    assert.ok(text !== undefined, 'the pull request round has no route input');
+    assert.ok(text.startsWith(`${kept}\n`), `the text does not go on after its kept part: ${text}`);
+    const judging = text.slice(kept.length + 1);
+    assert.match(judging, /not-this-changes/);
+    assert.match(judging, /evidence/);
+  };
 
   it('names each failed check of the record the route names, and none that passed', () => {
     const route = planned([...opened, record([failed, status, passed]), sentBack], 'implement', 2);
-    assert.deepEqual(route, {
-      source: { kind: 'route', step: 'implement', from: open, why: 'pull_request', pullRequest },
-      text: [
+    assert.deepEqual(route?.source, {
+      kind: 'route',
+      step: 'implement',
+      from: open,
+      why: 'pull_request',
+      pullRequest,
+    });
+    assertEndsJudging(
+      route?.text,
+      [
         `Pull request ${pullRequest} failed its checks on ${head}:`,
         `- ci / test (check run): failure, ${failed.url}`,
         '- deploy (commit status): error',
         told,
       ].join('\n'),
-    });
+    );
   });
 
   it("shows the end of each failed Actions job's log under its check, or why it could not be read", () => {
@@ -587,7 +603,7 @@ describe('routeOf: a pull request that failed its checks (ADR 0219)', () => {
       'implement',
       2,
     );
-    assert.equal(
+    assertEndsJudging(
       route?.text,
       [
         `Pull request ${pullRequest} failed its checks on ${head}:`,
