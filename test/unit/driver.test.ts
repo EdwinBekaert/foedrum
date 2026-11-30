@@ -2351,6 +2351,147 @@ describe('openDriver', () => {
       assert.deepStrictEqual(ran, [plan('b1'), plan('b1', 2)]);
     });
 
+    // ADR 0486 amends ADR 0117 and ADR 0118: an answer continues the session that asked, whatever
+    // the brewer's retryMode; the retryMode decides only what a retry after a failure does.
+    describe("an answer, whatever the brewer's retryMode (ADR 0486)", () => {
+      const asks = {
+        kind: 'needs_input' as const,
+        questions: [
+          {
+            q: 'Which cache?',
+            options: ['sqlite', 'redis'],
+            recommended: 'sqlite',
+            whyBlocking: 'It sets the schema',
+          },
+        ],
+      };
+      const answers = [{ q: 'Which cache?', answer: 'redis' }];
+      const answer = {
+        kind: 'answer',
+        batchId: 'b1',
+        by: 'ada',
+        via: 'terminal',
+        answers,
+      } as const;
+      /** The driver of a brewer with retryMode fresh: its `resumes` says no to every attempt. */
+      const openFreshBrewer = async (manager: FakeWorktrees, runner: BrewerRunner) =>
+        open({
+          runner,
+          recipes: thrice,
+          worktrees: [{ repo: 'acme/app', base: 'origin/main', manager }],
+          sessionId: ids(),
+          resumes: () => false,
+        });
+
+      it('resumes the session that asked, in the worktree it made with its commits, for a brewer that starts retries fresh', async () => {
+        const { runner, end, started: ran } = handRunner();
+        const manager = fakeWorktrees();
+        order('b1');
+        const driver = await openFreshBrewer(manager, runner);
+        await driver.drive();
+        end(plan('b1'), asks, inSession(first));
+        await driver.drive();
+        assert.equal(intake.issue(answer, now).kind, 'accepted');
+        await driver.drive();
+        const resumed = started().at(-1);
+        assert.equal(resumed?.attempt, 2);
+        assert.deepStrictEqual(resumed.session, {
+          id: first,
+          resumes: first,
+          worktree: folder('plan', 1),
+        });
+        assert.equal(resumed.worktree, undefined);
+        // The asking run's worktree comes back at its commit; no second one is made from the task tree.
+        assert.deepStrictEqual(
+          manager.calls.flatMap((call) => (call.kind === 'clean' ? [] : [[call.kind, call.ref]])),
+          [
+            ['create', plan('b1')],
+            ['recreate', plan('b1')],
+          ],
+        );
+        assert.deepStrictEqual(ran, [plan('b1'), plan('b1', 2)]);
+      });
+
+      it('starts the answered attempt fresh, saying why, when the worktree of the session that asked cannot be recreated', async () => {
+        const { runner, end } = handRunner();
+        const manager = fakeWorktrees({ refuseRecreate: () => 'The commit is no commit in clone' });
+        order('b1');
+        const driver = await openFreshBrewer(manager, runner);
+        await driver.drive();
+        end(plan('b1'), asks, inSession(first));
+        await driver.drive();
+        assert.equal(intake.issue(answer, now).kind, 'accepted');
+        await driver.drive();
+        const fresh = started().at(-1);
+        assert.equal(fresh?.attempt, 2);
+        assert.deepStrictEqual(fresh.session, {
+          id: '0f8fad5b-d9cb-469f-a165-708677289501',
+          worktree: folder('plan', 2),
+          fallback:
+            'the worktree of plan#1 could not be recreated: The commit is no commit in clone',
+        });
+        assert.equal(fresh.worktree?.path, folder('plan', 2));
+      });
+
+      it('starts the answered attempt fresh, saying why, when the attempt that asked has no session claude started', async () => {
+        const { runner, end } = handRunner();
+        const manager = fakeWorktrees();
+        order('b1');
+        const driver = await openFreshBrewer(manager, runner);
+        await driver.drive();
+        // claude's init never came, so there is no session to resume.
+        end(plan('b1'), asks);
+        await driver.drive();
+        assert.equal(intake.issue(answer, now).kind, 'accepted');
+        await driver.drive();
+        const fresh = started().at(-1);
+        assert.equal(fresh?.attempt, 2);
+        assert.deepStrictEqual(fresh.session, {
+          id: '0f8fad5b-d9cb-469f-a165-708677289501',
+          worktree: folder('plan', 2),
+          fallback: 'plan#1 has no session claude started',
+        });
+        assert.ok(!manager.calls.some((call) => call.kind === 'recreate'));
+      });
+
+      it('starts the retry of an attempt that failed fresh, saying nothing, for a brewer that starts retries fresh: regression test', async () => {
+        const { runner, end } = handRunner();
+        const manager = fakeWorktrees();
+        order('b1');
+        const driver = await openFreshBrewer(manager, runner);
+        await driver.drive();
+        end(plan('b1'), flaky, inSession(first));
+        await driver.drive();
+        const fresh = started().at(-1);
+        assert.equal(fresh?.attempt, 2);
+        assert.deepStrictEqual(fresh.session, {
+          id: '0f8fad5b-d9cb-469f-a165-708677289501',
+          worktree: folder('plan', 2),
+        });
+        assert.equal(fresh.worktree?.path, folder('plan', 2));
+        assert.ok(!manager.calls.some((call) => call.kind === 'recreate'));
+      });
+
+      it('starts the retry of an answered attempt that failed fresh for a brewer that starts retries fresh: regression test', async () => {
+        const { runner, end } = handRunner();
+        const manager = fakeWorktrees();
+        order('b1');
+        const driver = await openFreshBrewer(manager, runner);
+        await driver.drive();
+        end(plan('b1'), asks, inSession(first));
+        await driver.drive();
+        assert.equal(intake.issue(answer, now).kind, 'accepted');
+        await driver.drive();
+        end(plan('b1', 2), flaky, inSession(first));
+        await driver.drive();
+        const fresh = started().at(-1);
+        assert.equal(fresh?.attempt, 3);
+        assert.equal(fresh.session?.resumes, undefined);
+        assert.notEqual(fresh.session?.id, first);
+        assert.equal(fresh.worktree?.path, folder('plan', 3));
+      });
+    });
+
     it('recreates the worktree at the commit its maker recorded, and records the path it gave back', async () => {
       const { runner, end } = handRunner();
       const made = 'd'.repeat(40);
@@ -2999,6 +3140,62 @@ describe('openDriver', () => {
       const flaky: Ending = { kind: 'failed', retryable: true, reason: 'claude crashed' };
       const session = { sessionId: first, model: 'claude-sonnet-5-5', claudeVersion: '2.1.301' };
       end(plan('b1'), flaky, { session });
+      await driver.drive();
+      const resumed = startedEvents().at(-1);
+      assert.equal(resumed?.attempt, 2);
+      assert.deepStrictEqual(resumed.session, {
+        id: first,
+        resumes: first,
+        worktree: orderFolder(1),
+      });
+      assert.equal(resumed.checkouts, undefined);
+      assert.deepStrictEqual(
+        [checkouts(app), checkouts(web)],
+        [
+          [
+            [1, 'app', { kind: 'new', base: 'origin/main' }],
+            [1, 'app', { kind: 'resume', commit: appCommit }],
+          ],
+          [
+            [1, 'acme.web', { kind: 'new', base: 'origin/develop' }],
+            [1, 'acme.web', { kind: 'resume', commit: webCommit }],
+          ],
+        ],
+      );
+    });
+
+    it("recreates the checkouts of a Brewery order's attempt that asked, when a person answers, for a brewer that starts retries fresh (ADR 0486)", async () => {
+      const { runner, end } = handRunner();
+      order('b1');
+      let next = 0;
+      const sessionId = () => `0f8fad5b-d9cb-469f-a165-70867728950${next++}`;
+      const first = '0f8fad5b-d9cb-469f-a165-708677289500';
+      const driver = await open({
+        runner,
+        worktrees: both(),
+        reads,
+        sessionId,
+        resumes: () => false,
+      });
+      await driver.drive();
+      const question = {
+        q: 'Which cache?',
+        options: ['sqlite', 'redis'],
+        recommended: 'sqlite',
+        whyBlocking: 'It sets the schema',
+      };
+      const session = { sessionId: first, model: 'claude-sonnet-5-5', claudeVersion: '2.1.301' };
+      end(plan('b1'), { kind: 'needs_input', questions: [question] }, { session });
+      await driver.drive();
+      const answers = [{ q: 'Which cache?', answer: 'redis' }];
+      const answer = {
+        kind: 'answer',
+        batchId: 'b1',
+        by: 'ada',
+        via: 'terminal',
+        answers,
+      } as const;
+      assert.equal(intake.issue(answer, now).kind, 'accepted');
       await driver.drive();
       const resumed = startedEvents().at(-1);
       assert.equal(resumed?.attempt, 2);
