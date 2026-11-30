@@ -945,10 +945,7 @@ describe('guardTests after a start merge that kept a conflict (ADR 0358, ADR 024
     const end = await runner.start({ ref, limits: defaultLimits }).ended;
     assert.equal(end.ending.kind, 'succeeded');
     const diffs = calls.filter((call) => call.startsWith(flags) && !call.includes(gaugeStart));
-    assert.deepEqual(
-      diffs.filter((call) => call.startsWith(`${flags} ${implementStart} `)),
-      [],
-    );
+    assert.deepEqual(diffs, [`${flags} ${merge} refs/heads/foedrum/12-1/implement/1 --`]);
   });
 
   it('reads the commits the brewer made before a merge, as its own', async () => {
