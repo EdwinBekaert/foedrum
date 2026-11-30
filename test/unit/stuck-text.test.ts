@@ -8,9 +8,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { formatStuck } from '../../src/cli/stuck.ts';
 import { calledAs } from '../../src/engine/claim-orders.ts';
-import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { StuckOption } from '../../src/schemas/events.ts';
 import { findingsStopReason } from '../helpers/findings-stop.ts';
+import { statusCommentOf } from '../helpers/status-comment.ts';
 import {
   blockOf,
   caseOf,
@@ -44,24 +44,7 @@ const surfaces: Surface[] = [
     read: ({ batch }) => {
       const called = calledAs(stateOf(batch), batch);
       // The comment of the Brewery issue `batch.issue`, which names its work by `called`.
-      const text = renderStatus(
-        batch,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        batch.issue,
-        called,
-      );
+      const text = statusCommentOf(batch, { order: batch.issue, called });
       return { parts: partsOf(text.split('\n')), called };
     },
   },
@@ -79,6 +62,32 @@ const DOES: Readonly<Record<string, string>> = {
 const ROUTING_DOES: Readonly<Record<string, string>> = {
   retry: 'route it again, by a new deadline',
   recipe: 'brew it with this recipe, from the first step',
+};
+
+/**
+ * What the lines of a plan's review, a changed order, a refused push and the answers say they do,
+ * by the stop and the command's verb (and its first argument, for an answer).
+ */
+const SAYS: Readonly<Record<string, string>> = {
+  'plan_review:approve': 'sign off the plan',
+  'plan_review:lauter': 'correct the plan in a session',
+  'plan_review:retry': 'plan it again',
+  'plan_review:recipe': 'another recipe',
+  'plan_review:cancel': 'end the batch',
+  'order_changed:answer continue': 'as it is now',
+  'order_changed:answer stop': 'end the batch',
+  'order_changed:cancel': 'end the batch',
+  'push_refused:answer allow': 'let the push of this commit go',
+  'push_refused:answer stop': 'end the batch',
+  'push_refused:cancel': 'end the batch',
+  'needs_input:answer <answer': 'answer the question',
+};
+
+/** What the line of `command` must say it does, in a stop of `each`. */
+const doesWanted = (each: StuckCase, command: string): string | undefined => {
+  const [, verb = '', , argument = ''] = command.split(' ');
+  const key = `${each.name}:${verb}${verb === 'answer' ? ` ${argument}` : ''}`;
+  return SAYS[key] ?? (each.name === 'routing' ? ROUTING_DOES : DOES)[verb];
 };
 
 /** The lines a case's stop offers, each as the command a person types. */
@@ -177,12 +186,9 @@ for (const surface of surfaces) {
             const line = lineOf(parts.options, command) ?? '';
             const does = doesOf(line, command);
             assert.ok(does.length >= 8, `${command} says nothing of what it does: ${line}`);
-            const verb = command.split(' ')[1] ?? '';
-            const known = (each.name === 'routing' ? ROUTING_DOES : DOES)[verb];
-            const moving = ['plan_review', 'order_changed', 'push_refused'];
-            if (known !== undefined && !moving.includes(each.name) && !command.includes('answer')) {
-              assert.ok(does.includes(known), `${command}: ${line}`);
-            }
+            const known = doesWanted(each, command);
+            assert.ok(known !== undefined, `no words are set for what ${command} does`);
+            assert.ok(does.includes(known), `${command} does not say "${known}": ${line}`);
           }
         });
 
@@ -235,10 +241,10 @@ for (const surface of surfaces) {
 
       it('offers the answer that takes each open finding by its number, and says to read the findings', () => {
         const { parts, called } = surface.read(each);
-        assert.ok(
-          lineOf(parts.options, `foedrum answer ${called} fix <numbers> ignore <numbers>`),
-          parts.options.join('\n'),
-        );
+        const command = `foedrum answer ${called} fix <numbers> ignore <numbers>`;
+        const line = lineOf(parts.options, command);
+        assert.ok(line !== undefined, parts.options.join('\n'));
+        assert.ok(doesOf(line, command).includes('finding'), line);
         assert.ok(parts.cannotTell?.includes('findings'), parts.cannotTell);
         assert.equal(parts.options.length, 6, parts.options.join('\n'));
       });

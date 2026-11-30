@@ -49,16 +49,35 @@ const WAITS: Readonly<Record<StuckCase['name'], string>> = {
   push_refused: 'answer a question',
 };
 
-/** A blocked batch whose summary makes the sentence `length` characters, as foedrum stuck says it. */
-const blockedWithSentenceOf = (length: number): { batch: Batch; sentence: string } => {
+/**
+ * A blocked batch whose summary makes the sentence `length` characters, as foedrum stuck says it.
+ * `foedrum stuck` is read only to know how long the sentence is around the summary; what the
+ * one line must say is checked against the fixtures, and the sentence itself by its facts in
+ * stuck-text.test.ts.
+ */
+const blockedWithSentenceOf = (
+  length: number,
+): { batch: Batch; sentence: string; summary: string } => {
   const blocked = (summary: string): Batch =>
     stuckBatch({ kind: 'blocked', stepId: 'gauge', blockerKind: 'divergence', summary }, [
       'retry',
       'cancel',
     ]);
   const base = sentenceOf(stateOf(blocked('a')), blocked('a')).length;
-  const batch = blocked('a'.repeat(Math.max(1, length - base + 1)));
-  return { batch, sentence: sentenceOf(stateOf(batch), batch) };
+  const summary = 'a'.repeat(Math.max(1, length - base + 1));
+  const batch = blocked(summary);
+  return { batch, sentence: sentenceOf(stateOf(batch), batch), summary };
+};
+
+/**
+ * That a one line carries what its case's sentence names: its first fact always, and all of them
+ * when it is not cut, so the line is the sentence of that stop and no other text that fits.
+ */
+const carriesFacts = (shown: string, each: StuckCase): void => {
+  const [firstFact = ''] = each.facts;
+  assert.ok(shown.includes(firstFact), `${shown} lacks ${firstFact}`);
+  if (shown.includes('…')) return;
+  for (const fact of each.facts) assert.ok(shown.includes(fact), `${shown} lacks ${fact}`);
 };
 
 const first = (lines: string[]): string => {
@@ -76,6 +95,7 @@ describe('the one line of a Stuck batch (ADR 0467)', () => {
         assert.ok(detail.startsWith(`${WAITS[each.name]}: `), detail);
         const rest = detail.slice(WAITS[each.name].length + 2);
         assert.equal(isOneLineOf(rest, sentenceOf(state, each.batch)), undefined, detail);
+        carriesFacts(rest, each);
         assert.ok(!detail.includes('reminder'), detail);
       });
     }
@@ -108,6 +128,7 @@ describe('the one line of a Stuck batch (ADR 0467)', () => {
         assert.equal(cells[0], 'waiting for you');
         assert.equal(cells[1], WAITS[each.name]);
         assert.equal(isOneLineOf(message, sentenceOf(state, each.batch)), undefined, message);
+        carriesFacts(message, each);
         assert.ok(!message.includes('reminder'), message);
       });
     }
@@ -122,6 +143,7 @@ describe('the one line of a Stuck batch (ADR 0467)', () => {
         assert.ok(line.startsWith(`${name} is stuck: `), line);
         const rest = line.slice(`${name} is stuck: `.length);
         assert.equal(isOneLineOf(rest, sentenceOf(state, each.batch)), undefined, line);
+        carriesFacts(rest, each);
         assert.ok(!line.includes('to move it on'), line);
         assert.ok(!line.includes(`foedrum retry ${calledAs(state, each.batch)}`), line);
       });
@@ -174,6 +196,7 @@ describe('the one line of a Stuck batch (ADR 0467)', () => {
         assert.equal(isOneLineOf(shown, sentence), undefined, shown);
         assert.ok(shown.includes('…'), shown);
         assert.ok(shown.length < 150, `${shown.length} characters: ${shown}`);
+        assert.ok(shown.includes('gauge'), shown);
       });
 
       it(`keeps a sentence of 110 characters whole on ${name}`, () => {
@@ -181,6 +204,9 @@ describe('the one line of a Stuck batch (ADR 0467)', () => {
         const shown = line(batch);
         assert.equal(shown, `${sentence} (foedrum stuck)`);
         assert.ok(!shown.includes('…'), shown);
+        assert.equal(shown.length, 110 + ' (foedrum stuck)'.length);
+        assert.ok(shown.includes(whole().summary), shown);
+        assert.ok(shown.includes('gauge'), shown);
       });
     }
 
@@ -190,6 +216,7 @@ describe('the one line of a Stuck batch (ADR 0467)', () => {
       const { message } = boardRow(state, each.batch, at);
       assert.equal(message, `${sentenceOf(state, each.batch)} (foedrum stuck)`);
       assert.ok(!message.includes('…'), message);
+      carriesFacts(message, each);
     });
   });
 

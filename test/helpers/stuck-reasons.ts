@@ -245,9 +245,7 @@ const bare = (line: string): string =>
     .trim()
     .replace(/^[-*] /, '')
     .replace(/\*\*|`/g, '')
-    .replace(/\\([\\`*_[\]#|~!])/g, '$1')
-    .replaceAll('"<reason>"', '"..."')
-    .replaceAll('"<why>"', '"..."');
+    .replace(/\\([\\`*_[\]#|~!])/g, '$1');
 
 /** The parts of the text of one stop, from its lines: those of the batch's block in the terminal. */
 export const partsOf = (lines: readonly string[]): StuckParts => {
@@ -289,6 +287,8 @@ export const blockOf = (text: string, id: string): string[] => {
 export const ONE_LINE_END = ' (foedrum stuck)';
 /** How long the sentence of the one line is, about. */
 export const ONE_LINE_AROUND = 120;
+/** How far a cut sentence, with its ellipsis, may be from it: a cut at a word, or one character over. */
+const ONE_LINE_ROOM = { below: 8, above: 2 };
 
 /**
  * Whether `line` is `sentence` as the one line shows it: whole with `(foedrum stuck)` after it when
@@ -298,12 +298,16 @@ export const isOneLineOf = (line: string, sentence: string): string | undefined 
   if (!line.endsWith(ONE_LINE_END)) return `${line} does not end with (foedrum stuck)`;
   const body = line.slice(0, -ONE_LINE_END.length);
   // "About 120": a sentence a few characters over may be cut or kept.
-  if (sentence.length <= ONE_LINE_AROUND + 5 && body === sentence) return undefined;
+  if (sentence.length <= ONE_LINE_AROUND + ONE_LINE_ROOM.above && body === sentence)
+    return undefined;
   if (sentence.length <= ONE_LINE_AROUND) return `${body} is not ${sentence}`;
   if (!body.endsWith('…')) return `${body} is cut without an ellipsis`;
   const kept = body.slice(0, -1).trimEnd();
   if (!sentence.startsWith(kept)) return `${kept} is not the start of ${sentence}`;
-  if (body.length < ONE_LINE_AROUND - 20 || body.length > ONE_LINE_AROUND + 5) {
+  if (
+    body.length < ONE_LINE_AROUND - ONE_LINE_ROOM.below ||
+    body.length > ONE_LINE_AROUND + ONE_LINE_ROOM.above
+  ) {
     return `${body} is ${body.length} characters, not about ${ONE_LINE_AROUND}`;
   }
   return undefined;
