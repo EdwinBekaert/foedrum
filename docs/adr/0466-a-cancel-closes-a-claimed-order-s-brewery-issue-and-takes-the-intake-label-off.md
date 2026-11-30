@@ -16,7 +16,7 @@ A cancel released the claim and left the rest: the Brewery issue stayed open and
 - A cancel leaves no open Brewery issue and no intake label: the person who cancelled starts over by labelling again.
 - The Brewery issue is private, so its comment names the batch and who cancelled; nothing of it is public.
 - A Brewery issue a person deleted by hand still counts as the target issue's number until one of the batch's own effects finds it gone; this decision does not change that.
-- **Migration:** none until the first publish. An older cancelled batch whose claim ref is released (the last effect of its release) stays as it is, and the driver asks nothing more of it: its Brewery issue is closed by hand, and the issue starts over when its label is put back.
+- **Migration:** none until the first publish. An older cancelled batch whose claim ref is released (the last effect of its release) stays as it is, and the driver asks nothing more of it: the intake keeps skipping its issue, whether its label is put back or not, because its release never recorded `release.intake` (`brewedIn` reads it as not done). Its Brewery issue stays the issue's number until a person closes it and `foedrum order <its Brewery issue>` starts the work over; closing it by hand records no `release.order`, so `foedrum order <alias>#<n>` is still refused with that number.
 
 ## Alternatives considered
 - **Leave the Brewery issue open for a person to close:** the case that cost two hand closes in one day.
