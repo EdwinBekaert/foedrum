@@ -21,7 +21,7 @@ The red proof does not judge the names: a passing test is just a passing test.
 The pull request lists them, and the test-design lens checks that each one pins behaviour the order keeps: a Taster that reviews a diff gets the list in its change input ([tasting](../recipes/tasting.md)).
 
 **A test the Gauger names that the run does not report** ([ADR 0342](../../adr/0342-a-test-the-gauger-names-that-the-run-does-not-report-is-said-to-be-not-proven.md)).
-A red proof, and a check step whose test check exited 0, compare the names of the Gauger's latest success with every test of the modules' reports (`src/checks/named-tests.ts`), when every module's reports were read; it judges nothing.
+A red proof, and a check step whose test check exited 0, compare the names of the Gauger's latest success with every test of the modules' reports (`src/checks/named-tests.ts`), when every module's reports were read and no kind's run ran ([ADR 0430](../../adr/0430-green-runs-the-changed-test-files-of-the-test-kinds-the-test-check-does-not-run.md)); it judges nothing.
 The comparison stops at a limit of work and then says nothing, as of a report it could not read.
 `step.finished` keeps `unreported`: the first 10 names as a failing test's are kept, and a count of the rest, an empty list when the reports hold them all.
 The latest attempt on the batch's path with that field decides one line in the status comment, and among the attempts of the current recipe one under the merge brief's Risk left: `Not proven: the test run reports no test named: a, b`.
