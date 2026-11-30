@@ -27,6 +27,19 @@ describe('the cluster denies of git commit -F and -t', () => {
       assert.ok(denied(deny, shell, 'git commit -sF msg.txt'));
       assert.ok(denied(deny, shell, 'git commit -st tpl.txt'));
     });
+
+    for (const letter of ['a', 'e', 'i', 'n', 'o', 'p', 'q', 's', 'v', 'z']) {
+      it(`denies git commit -${letter}F and -${letter}t after the flag -${letter} in ${shell}`, () => {
+        assert.ok(denied(deny, shell, `git commit -${letter}F msg.txt`));
+        assert.ok(denied(deny, shell, `git commit -${letter}t tpl.txt`));
+      });
+    }
+
+    for (const command of ['git commit -mFix', 'git commit -mtidy', 'git commit -mFile -mtext']) {
+      it(`still allows ${command}, a message given to -m, in ${shell}`, () => {
+        assert.ok(!denied(deny, shell, command));
+      });
+    }
   }
 });
 
@@ -49,6 +62,8 @@ describe('the denies of git commit --fil and --te stop at the option', () => {
     it(`still denies the abbreviations of --file and --template, in ${shell}`, () => {
       for (const command of [
         'git commit --fil=msg.txt',
+        'git commit --fi msg.txt',
+        'git commit --fi=msg.txt',
         'git commit --fil msg.txt',
         'git commit --file msg.txt',
         'git commit --te=tpl.txt',
