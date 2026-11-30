@@ -13,6 +13,7 @@ The scan already avoids reading the base's changes as the batch's for a merge's 
 - **The range also excludes each merge's last parent** (`^<parent>`), the base the merge brought in, in the messages, headers and patches reads: only the batch's own commits and what each merge itself adds are read (`secretScan`, `src/workspace/branch-push-git.ts`).
 - **The merges are listed first** (`git rev-list --merges --parents` over the range without the exclusions), since the exclusions come from them.
   A last parent that is no full sha is not used, as `mergedPatches` did not.
+- **The merges are listed again over the range with the exclusions** when the first list held any, and only those are diffed: a merge the base itself holds (a pull request it merged) is no longer in the range, and a diff of it would read base blobs the clone may lack.
 - **A merge's own resolution is still read**: against its last parent, as before ([ADR 0164](0164-a-batch-merges-its-base-before-its-last-check.md)).
 - **The push's scan is the same function**, so the push leaves out the same commits: the last line no longer reads the base commits a merge brings in, which the base's own history owns.
 
@@ -20,7 +21,7 @@ The scan already avoids reading the base's changes as the batch's for a merge's 
 - A conflict round whose merge brings in files the clone has not read is scanned, with no consultant fetching the blobs.
 - A secret in a base commit is never reported as the batch's; it was the base's before the batch.
 - A batch commit that is reachable from a merge's last parent is not read either, so a brewer's own merge of a branch of its own hides that branch's commits from the scan; the merge itself is still read against its last parent.
-- The `rev-list` is the first git call of a scan, not the fourth.
+- The `rev-list` is the first git call of a scan, not the fourth, and a scan whose range holds a merge makes a second one.
 
 ## Alternatives considered
 - **Fetch the missing blobs before the scan:** a transport in a scan that runs with none ([ADR 0079](0079-the-push-scans-the-batch-s-commits-for-secrets.md)).
