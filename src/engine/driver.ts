@@ -41,7 +41,14 @@ import { applyEffect, type EffectTarget, type Ledger, UnreadSources } from './ef
 import type { BatchLease, EffectKey, EventStore, EventStoreTransaction } from './event-store.ts';
 import { createFailingBatches } from './failing-batches.ts';
 import { createFailureLines } from './failure-lines.ts';
-import { attemptRecipeOf, type Batch, runningAttempt, type State, stuckOnFailing } from './fold.ts';
+import {
+  attemptBefore,
+  attemptRecipeOf,
+  type Batch,
+  runningAttempt,
+  type State,
+  stuckOnFailing,
+} from './fold.ts';
 import type { OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { pauseOf, stopsNow } from './pauses.ts';
@@ -533,6 +540,10 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   });
 
   const runs = new Map<string, { ref: AttemptRef; run: RunningAttempt }>();
+  // The attempts this process started, by key: it stops their runs itself, so a retry of one it
+  // stopped at a limit resumes in its worktree only once they have ended. A run of another driver,
+  // or of an earlier process, may still go on there when its lease lapsed (ADR 0457).
+  const startedHere = new Set<string>();
   // The runs it stopped as their batch's pause reached its stopAt, by key, until they end (ADR 0202).
   const stoppedByPause = new Set<string>();
   // The runs that ended, with the error of each whose end rejected.
@@ -983,6 +994,20 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         : undefined;
     if (found === undefined) return { kind: 'fresh' };
     if (found.kind === 'fresh') return { kind: 'fresh', fallback: found.why };
+    // A limit stop resumes only when this process ran the stopped attempt and stopped it: the run
+    // of another driver, or of an earlier process, may still go on in its worktree (ADR 0457).
+    const step = batch.steps.get(ref.stepId);
+    const stopped = step && attemptBefore(step, ref.attempt);
+    if (
+      afterLimitStop(batch, ref) &&
+      (stopped === undefined ||
+        !startedHere.has(attemptKey.encode({ ...ref, attempt: stopped.attempt })))
+    ) {
+      return {
+        kind: 'fresh',
+        fallback: `${ref.stepId}#${stopped?.attempt} ran under another process`,
+      };
+    }
     const { from, session } = found;
     const name = `${from.stepId}#${from.attempt}`;
     const giveBack = back(found);
@@ -1166,6 +1191,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         continue;
       }
       runs.set(key, { ref, run });
+      startedHere.add(key);
       run.ended
         .then((end) => concluded(ref, end))
         .then(
