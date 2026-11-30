@@ -33,7 +33,7 @@ Foedrum's own recipes are checked as `DefaultRecipe`, which also rejects literal
         { "id": "security", "brewer": "taster", "lens": "diff/security" },
         { "id": "test-design", "brewer": "taster", "lens": "diff/test-design" }
       ],
-      "onFindings": { "goto": "implement", "maxRounds": 2 } },  // every finding goes back along it
+      "onFindings": { "goto": "implement", "maxRounds": 3 } },  // every finding goes back along it, 3 rounds as in Nip and Deep-brew (ADR 0479)
     { "id": "mutants", "brewer": "brett" },                  // advisory unless "blocking": true
     { "action": "openPullRequest" }
   ]

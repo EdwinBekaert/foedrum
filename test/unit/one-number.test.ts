@@ -131,6 +131,10 @@ describe('one number per piece of work (ADR 0329)', () => {
     now: () => t0,
     zone: () => 'Europe/Brussels',
     readKeptBranches: async () => assert.fail('no kept branch to read'),
+    // Git is not asked: the commits are taken as they were typed (a full sha resolves to itself).
+    resolveRewindCommits: async (commits) => ({
+      commits: commits.map(([repo, sha]) => [repo, sha]),
+    }),
     config: () => config,
     claims: () => assert.fail('no claim host to reach'),
     queue: () => assert.fail('no queue to read'),
