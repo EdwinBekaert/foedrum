@@ -106,21 +106,9 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
       return [
         answer(FINDINGS_ANSWER, 'answer each open finding by its number: fix it or ignore it'),
       ];
-    // `stuckOptions` offers no answer at these stops, so there is no line to write.
-    case 'attempts_exhausted':
-    case 'deadline_passed':
-    case 'waiting_for_session':
-    case 'failing':
-    case 'stalled':
-    case 'routing':
-    case 'pull_request_failed':
-    case 'plan_review':
-    case 'stopped':
+    // `stuckOptions` offers no answer at the other stops, so there is no line to write.
+    default:
       return [];
-    default: {
-      const unhandled: never = reason;
-      throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);
-    }
   }
 };
 
@@ -166,19 +154,8 @@ export const cannotTellText = (
           : `the order at ${command(issueUrl(batch.repo, batch.issue))}`;
       case 'push_refused':
         return 'the findings above';
-      case 'attempts_exhausted':
-      case 'deadline_passed':
-      case 'waiting_for_session':
-      case 'failing':
-      case 'stalled':
-      case 'routing':
-      case 'pull_request_failed':
-      case 'stopped':
+      default:
         return replay;
-      default: {
-        const unhandled: never = reason;
-        throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);
-      }
     }
   };
   return `Foedrum cannot tell which option is right: read ${read()}.`;
