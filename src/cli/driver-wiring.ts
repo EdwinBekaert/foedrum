@@ -134,8 +134,9 @@ export interface WiringOptions {
   /** Which batches its owner held at its start it drives on; every one by default (ADR 0123). */
   drivesOn?: (batchId: string) => boolean;
   /**
-   * Whether an attempt's retry or answer resumes its session: by default when its brewer's
-   * `retryMode` is `resume` (ADR 0118); `foedrum resume` of a running batch, always (ADR 0127).
+   * Whether an attempt's retry resumes its session: by default when its brewer's `retryMode` is
+   * `resume` (ADR 0117); `foedrum resume` of a running batch, always (ADR 0127). An answer resumes
+   * it whatever this says (ADR 0486).
    */
   resumes?: (attempt: AttemptRef) => boolean;
   /** Whether a resumed attempt opens as a person's session: `foedrum resume`'s (ADR 0338). */

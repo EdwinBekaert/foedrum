@@ -127,6 +127,15 @@ export function afterLimitStop(batch: Batch, ref: AttemptRef): boolean {
 }
 
 /**
+ * Whether `ref` of `batch` is the attempt an answer scheduled: then `ref` resumes the session that
+ * asked whatever the brewer's `retryMode`, which decides only what a retry after a failure does
+ * (ADR 0486).
+ */
+export function afterAnswer(batch: Batch, ref: AttemptRef): boolean {
+  return batch.steps.get(ref.stepId)?.attempts.get(ref.attempt)?.answered === true;
+}
+
+/**
  * Whether `ref` of `batch` resumed the session of an attempt that ran out of its turns, as the
  * status comment says it (ADR 0175).
  */
@@ -152,14 +161,18 @@ const overranBefore = (step: Step, n: number): boolean => {
  * resume: it is no retry and answers no questions, or the attempt before it ran no session. A
  * route comes after its step succeeded, and that session's branch holds the task tree, which a
  * failure resumed on it would move: so only a retry or an answered attempt resumes, and never one
- * after a success (ADR 0117, ADR 0118).
+ * after a success (ADR 0117, ADR 0118). An answered attempt looks past the attempts never started
+ * (abandoned when the batch got Stuck, then scheduled again) to the one that asked (ADR 0486).
  */
 export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined {
   const step = batch.steps.get(ref.stepId);
   const current = step?.attempts.get(ref.attempt);
   const resumable = current?.retry === true || current?.answered === true;
   if (step === undefined || !resumable) return undefined;
-  const previous = attemptBefore(step, ref.attempt);
+  let previous = attemptBefore(step, ref.attempt);
+  while (current?.answered === true && previous?.phase === 'scheduled') {
+    previous = attemptBefore(step, previous.attempt);
+  }
   if (previous === undefined || previous.phase === 'scheduled') return undefined;
   const { session } = previous;
   if (session === undefined) return undefined;

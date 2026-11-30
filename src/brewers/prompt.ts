@@ -77,7 +77,9 @@ export type InputSource =
   /** The line of a check that failed once the brewer's session ended, and what it printed (ADR 0381). */
   | { kind: 'send-back' }
   /** What a person wants from a step they rewound the batch to, as the rewind recorded it (ADR 0470). */
-  | { kind: 'rewind'; step: string };
+  | { kind: 'rewind'; step: string }
+  /** That an answered attempt got no session to continue: it starts again from the task tree (ADR 0486). */
+  | { kind: 'starts-again'; step: string };
 
 export interface PromptInput {
   /** The brewer's input name (`inputs[].name`, the `{variable}` in its body), when it has one. */
@@ -172,6 +174,8 @@ function describeSource(source: InputSource): string {
       return 'the line of the check that failed when your session ended, and the end of what it printed';
     case 'rewind':
       return `why step ${source.step} runs again: a person rewound the batch to it, with this note`;
+    case 'starts-again':
+      return `why step ${source.step} starts again: the session that asked could not be resumed`;
     default: {
       const never: never = source;
       throw new Error(`Unknown input source ${JSON.stringify(never)}`);

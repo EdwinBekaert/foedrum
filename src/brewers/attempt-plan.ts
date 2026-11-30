@@ -591,8 +591,21 @@ export function inputsOf(
 }
 
 /**
+ * What an answered attempt that starts a new session is told, before the answers (ADR 0486): the
+ * session that asked could not be got back, so it starts again from the task tree's commit, without
+ * the asking run's commits and changes; none for an attempt no answer scheduled.
+ */
+export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
+  if (batch.steps.get(ref.stepId)?.attempts.get(ref.attempt)?.answered !== true) return undefined;
+  return {
+    source: { kind: 'starts-again', step: ref.stepId },
+    text: "The run that asked the questions answered below could not be continued: this attempt starts again from the task tree's commit, and the asking run's commits and changes are not there. Do again what its work needs, as the answers say.",
+  };
+}
+
+/**
  * The answers a human gave to the questions of `stepId`, every round in order, as the in-doc of
- * its next attempt, which starts a new session (ADR 0006); or only the latest round's, for an
+ * an attempt that starts a new session (ADR 0006, ADR 0486); or only the latest round's, for an
  * attempt that resumes the session that holds the rounds before (ADR 0118). None when nobody
  * answered.
  */
