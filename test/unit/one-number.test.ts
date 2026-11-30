@@ -84,6 +84,15 @@ describe('one number per piece of work (ADR 0329)', () => {
       },
     });
   };
+  /** The effects of the release of a cancelled claimed batch whose Brewery issue is open (ADR 0466). */
+  const cancelReleased = [
+    'release.label',
+    'release.comment',
+    'release.intake',
+    'release.order_comment',
+    'release.order',
+    'release.ref',
+  ];
   const failed = { kind: 'failed', retryable: true, reason: 'tests fail' } as const;
   const plan1 = { stepId: 'plan', attempt: 1 } as const;
 
@@ -219,9 +228,7 @@ describe('one number per piece of work (ADR 0329)', () => {
 
   it('a number with two batches means the later one', async () => {
     issue({ kind: 'cancel', batchId: 'web-7', by: 'ada', via: 'terminal' });
-    for (const effect of ['release.label', 'release.comment', 'release.ref']) {
-      record('web-7', effect, 'done');
-    }
+    for (const effect of cancelReleased) record('web-7', effect, 'done');
     issue({
       kind: 'order_again',
       batchId: 'web-7-2',
@@ -229,6 +236,7 @@ describe('one number per piece of work (ADR 0329)', () => {
       by: 'a',
       via: 'terminal',
     });
+    record('web-7-2', 'order.issue', 40);
     issue({ kind: 'route', batchId: 'web-7-2', recipe: 'pint', reason: 'label', source: 'label' });
     await accepted(['cancel', '40']);
     assert.equal(laneOf('web-7-2'), 'cancelled');
@@ -238,12 +246,10 @@ describe('one number per piece of work (ADR 0329)', () => {
     assert.deepStrictEqual(cancels, ['web-7', 'web-7-2']);
   });
 
-  /** web-7 cancelled and ordered again as web-7-2, whose order is still #40. */
+  /** web-7 cancelled and ordered again as web-7-2, whose order is #40 too. */
   const orderedAgain = () => {
     issue({ kind: 'cancel', batchId: 'web-7', by: 'ada', via: 'terminal' });
-    for (const effect of ['release.label', 'release.comment', 'release.ref']) {
-      record('web-7', effect, 'done');
-    }
+    for (const effect of cancelReleased) record('web-7', effect, 'done');
     issue({
       kind: 'order_again',
       batchId: 'web-7-2',
@@ -251,6 +257,7 @@ describe('one number per piece of work (ADR 0329)', () => {
       by: 'a',
       via: 'terminal',
     });
+    record('web-7-2', 'order.issue', 40);
   };
   const called = (batchId: string): string => {
     const state = log().state();
@@ -422,7 +429,7 @@ describe('one number per piece of work (ADR 0329)', () => {
     it('a Brewery issue a person deleted leaves the target issue to claim again by its name', async () => {
       const { host } = fakeGitHub();
       issue({ kind: 'cancel', batchId: 'web-7', by: 'ada', via: 'terminal' });
-      for (const effect of ['release.label', 'release.comment', 'release.ref']) {
+      for (const effect of cancelReleased.filter((each) => each !== 'release.order')) {
         record('web-7', effect, 'done');
       }
       record('web-7', 'release.order', 'gone');
@@ -492,17 +499,18 @@ describe('one number per piece of work (ADR 0329)', () => {
   });
 
   describe('a target issue ordered again: regression tests', () => {
+    // A cancel closes its Brewery issue, which no later batch reopens (ADR 0466): the batch ordered
+    // again has an order only once it opened its own.
     const orderedAgain = () => {
       issue({ kind: 'cancel', batchId: 'web-7', by: 'ada', via: 'terminal' });
-      for (const effect of ['release.label', 'release.comment', 'release.ref']) {
-        record('web-7', effect, 'done');
-      }
+      for (const effect of cancelReleased) record('web-7', effect, 'done');
       const order = { issue: 7, repo: WEB };
       issue({ kind: 'order_again', batchId: 'web-7-2', order, by: 'a', via: 'terminal' });
     };
 
-    it('is refused by its target issue while the Brewery issue an earlier batch opened is alive', async () => {
+    it('is refused by its target issue while the Brewery issue its latest batch opened is alive', async () => {
       orderedAgain();
+      record('web-7-2', 'order.issue', 40);
       assert.equal(
         (await run(['cancel', 'web#7'])).stderr,
         'foedrum cancel: web#7 is Brewery issue #40; foedrum cancel 40\n',
@@ -520,9 +528,7 @@ describe('one number per piece of work (ADR 0329)', () => {
   it("foedrum order of a number claims by the repository's alias now, after the alias was renamed", async () => {
     const { host } = fakeGitHub();
     issue({ kind: 'cancel', batchId: 'web-7', by: 'ada', via: 'terminal' });
-    for (const effect of ['release.label', 'release.comment', 'release.ref']) {
-      record('web-7', effect, 'done');
-    }
+    for (const effect of cancelReleased) record('web-7', effect, 'done');
     const renamed = BreweryConfig.parse({
       brewery: 'acme/brewery',
       repositories: {

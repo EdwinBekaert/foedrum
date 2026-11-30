@@ -183,7 +183,8 @@ export const claimStandingOf = (
   const ends = batch.pullRequestEnds ?? {};
   const { id: batchId, issue, lane } = batch;
   return claimStanding(
-    { batchId, repo, issue, lane, order: claimOrderOf(state, batchId) },
+    // Only the keys count, and no key names the label.
+    { batchId, repo, issue, lane, order: claimOrderOf(state, batchId), intakeLabel: '' },
     (url) => ends[url] ?? 'open',
     (key) => state.effects.has(effectKey.encode(key)),
   );

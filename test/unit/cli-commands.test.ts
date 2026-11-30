@@ -2555,7 +2555,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     const cancel = (batchId: string) =>
       issue({ kind: 'cancel', batchId, by: 'octocat', via: 'comment' });
     const release = (batchId: string) => {
-      for (const effect of ['release.label', 'release.comment', 'release.ref']) {
+      for (const effect of ['release.label', 'release.comment', 'release.intake', 'release.ref']) {
         const key = effectKey.encode({ batchId, effect });
         issue({ kind: 'record', event: { type: 'effect.applied', key, result: null } });
       }

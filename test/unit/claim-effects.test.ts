@@ -22,6 +22,7 @@ const merged = 'https://github.com/acme/web/pull/12';
 const other = 'https://github.com/acme/web/pull/13';
 const now = new Date('2026-10-16T09:00:00.000Z');
 const alice: Claimant = { brewery: 'alice/brewery', login: 'alice' };
+const intakeLabel = 'foedrum:brew';
 const recipes = fakeRecipes({
   half: fakeRecipe({ steps: ['plan'], pullRequests: [merged, other] }),
 });
@@ -70,6 +71,7 @@ describe('claimEffects', () => {
         claimant: alice,
         marks,
         claims: github.host,
+        intakeLabel: () => intakeLabel,
         ...(deadlineMs === undefined ? {} : { deadlineMs }),
       }),
       report: (notice) => notices.push(notice),
@@ -302,11 +304,12 @@ describe('claimEffects', () => {
       assert.ok(store.findEffect({ batchId: 'web-7-2', effect: 'order.issue' }) !== undefined);
     });
 
-    it('reopens it when the issue is ordered again after a person closed it by hand', async () => {
-      order();
+    it('reopens it when the issue is ordered again after a pull request was closed and a person closed it by hand', async () => {
+      onTap();
       const driver = await open();
       await driver.tick();
-      issue({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
+      ended(merged, 'merged');
+      ended(other, 'closed');
       await driver.tick();
       const [made] = opened();
       github.issue(brewery, made?.number ?? 0).state = 'closed';
@@ -314,6 +317,31 @@ describe('claimEffects', () => {
       await driver.tick();
       assert.equal(opened().length, 1);
       assert.equal(opened()[0]?.state, 'open');
+    });
+
+    it('leaves it open, and the intake label on the issue, when a pull request was closed without a merge: regression test', async () => {
+      marks().labels.push(intakeLabel);
+      onTap();
+      const driver = await open();
+      await driver.tick();
+      ended(merged, 'merged');
+      ended(other, 'closed');
+      await driver.tick();
+      assert.equal(opened()[0]?.state, 'open');
+      assert.equal(ledger('release.order'), undefined);
+      assert.deepStrictEqual(marks().labels, [intakeLabel]);
+    });
+
+    it('leaves the intake label on the issue its merge closed: regression test', async () => {
+      marks().labels.push(intakeLabel);
+      onTap();
+      const driver = await open();
+      await driver.tick();
+      ended(merged, 'merged');
+      ended(other, 'merged');
+      await driver.tick();
+      assert.equal(opened()[0]?.state, 'closed');
+      assert.deepStrictEqual(marks().labels, [intakeLabel]);
     });
 
     it('closes it when every pull request merged, as the release of the claim', async () => {
@@ -328,17 +356,75 @@ describe('claimEffects', () => {
       assert.equal(github.refs.has(`${repo}#7`), false);
     });
 
-    it('leaves it open when the batch is cancelled, as the target issue stays open', async () => {
+    it('closes it when the batch is cancelled, with a comment saying it was cancelled and by whom (ADR 0466)', async () => {
       order();
       const driver = await open();
       await driver.tick();
-      issue({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
+      issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
       await driver.tick();
-      assert.equal(opened()[0]?.state, 'open');
+      assert.equal(opened()[0]?.state, 'closed');
+      assert.deepStrictEqual(ledger('release.order'), { result: null });
+      const [made] = opened();
+      const [said, ...more] = github.issue(brewery, made?.number ?? 0).comments;
+      assert.equal(more.length, 0, 'one comment');
+      assert.equal(said?.author, 'alice');
+      assert.match(said?.body ?? '', /cancelled/);
+      assert.match(said?.body ?? '', /ann/);
+      assert.equal(github.refs.has(`${repo}#7`), false);
+      assert.deepStrictEqual(notices, []);
+    });
+
+    it('closes it once only, through the ledger', async () => {
+      order();
+      const driver = await open();
+      await driver.tick();
+      issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
+      await driver.tick();
+      const calls = new Map(github.calls);
+      await driver.tick();
+      assert.deepStrictEqual(github.calls, calls);
+      assert.equal(github.issue(brewery, opened()[0]?.number ?? 0).comments.length, 1);
+    });
+
+    it('releases the claim of a cancelled batch when a person deleted its Brewery issue, with no failure', async () => {
+      order();
+      const driver = await open();
+      await driver.tick();
+      const [made] = opened();
+      github.issue(brewery, made?.number ?? 0).state = 'gone';
+      issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
+      await driver.tick();
+      assert.deepStrictEqual(ledger('release.order'), { result: 'gone' });
+      assert.equal(github.refs.has(`${repo}#7`), false, 'the ref goes all the same');
+      assert.deepStrictEqual(notices, []);
+    });
+
+    it('records the close without closing again when a person closed the Brewery issue before the cancel', async () => {
+      order();
+      const driver = await open();
+      await driver.tick();
+      const [made] = opened();
+      github.issue(brewery, made?.number ?? 0).state = 'closed';
+      issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
+      await driver.tick();
+      assert.deepStrictEqual(ledger('release.order'), { result: null });
+      assert.equal(github.calls.get('setIssueState'), undefined);
       assert.equal(github.refs.has(`${repo}#7`), false);
     });
 
-    it('orders the same Brewery issue again when the issue is ordered again (ADR 0105)', async () => {
+    it('closes none when the batch is cancelled before its Brewery issue was opened', async () => {
+      marks().labels.push(intakeLabel);
+      order();
+      issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
+      const driver = await open();
+      await driver.tick();
+      assert.equal(github.calls.get('setIssueState'), undefined);
+      assert.equal(opened().length, 0);
+      assert.deepStrictEqual(marks().labels, []);
+      assert.equal(github.refs.has(`${repo}#7`), false);
+    });
+
+    it('opens a Brewery issue of its own when the issue is ordered again after a cancel closed the first (ADR 0466)', async () => {
       order();
       const driver = await open();
       await driver.tick();
@@ -346,13 +432,14 @@ describe('claimEffects', () => {
       await driver.tick();
       orderAgain('web-7-2');
       await driver.tick();
-      assert.equal(opened().length, 1);
-      assert.equal(store.findEffect({ batchId: 'web-7-2', effect: 'order.issue' }), undefined);
-      // Open already: its reopen is found done, and nothing is set on the code host.
-      assert.deepStrictEqual(store.findEffect({ batchId: 'web-7-2', effect: 'order.reopen' }), {
-        result: null,
+      assert.equal(opened().length, 2);
+      assert.equal(opened()[0]?.state, 'closed', 'the first stays closed');
+      assert.equal(opened()[1]?.state, 'open');
+      assert.equal(store.findEffect({ batchId: 'web-7-2', effect: 'order.reopen' }), undefined);
+      assert.deepStrictEqual(store.findEffect({ batchId: 'web-7-2', effect: 'order.issue' }), {
+        result: opened()[1]?.number,
       });
-      assert.equal(github.calls.get('setIssueState'), undefined);
+      assert.deepStrictEqual(notices, []);
     });
 
     it('reopens it when the issue is ordered again after a merge closed it', async () => {
@@ -430,6 +517,33 @@ describe('claimEffects', () => {
     assert.match(marks().comments.at(-1)?.body ?? '', /was cancelled\./);
     assert.equal(github.refs.get(`${repo}#7`), record('bob/brewery'));
     assert.deepStrictEqual(ledger('release.ref'), { result: 'not_ours' });
+  });
+
+  it('removes the intake label of a cancelled batch, leaving the assignee and the other labels, and asks no one to unassign (ADR 0466)', async () => {
+    marks().labels.push(intakeLabel, 'bug');
+    order();
+    const driver = await open();
+    await driver.tick();
+    assert.deepStrictEqual(marks().labels, [intakeLabel, 'bug', claimLabel]);
+    issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
+    await driver.tick();
+    assert.deepStrictEqual(marks().labels, ['bug']);
+    assert.deepStrictEqual(marks().assignees, ['alice'], 'the assignee stays');
+    assert.deepStrictEqual(ledger('release.intake'), { result: null });
+    const body = marks().comments.at(-1)?.body ?? '';
+    assert.match(body, /batch `web-7` was cancelled\./);
+    assert.doesNotMatch(body, /unassign/i);
+    assert.equal(github.refs.has(`${repo}#7`), false);
+  });
+
+  it('records the intake label of a cancelled batch as removed without removing it when the issue does not carry it', async () => {
+    order();
+    const driver = await open();
+    await driver.tick();
+    issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
+    await driver.tick();
+    assert.deepStrictEqual(ledger('release.intake'), { result: null });
+    assert.equal(github.calls.get('removeLabel'), 1, 'only the claim label was removed');
   });
 
   it('refuses a comment id the code host answered that is no positive integer, recording nothing', async () => {
@@ -517,7 +631,7 @@ describe('claimEffects', () => {
       takes: () => true,
       stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
       limits: () => defaultLimits,
-      effects: claimEffects({ claimant: alice, marks, claims }),
+      effects: claimEffects({ claimant: alice, marks, claims, intakeLabel: () => intakeLabel }),
     });
     drivers.push(driver);
     await driver.tick();
@@ -535,6 +649,8 @@ describe('claimEffects', () => {
       'title',
       'openIssue',
       'removeLabel',
+      'issueState',
+      'setIssueState',
       'read',
       'delete',
     ]) {
@@ -561,6 +677,7 @@ describe('claimEffects', () => {
       claimant: alice,
       marks: hanging,
       claims: github.host,
+      intakeLabel: () => intakeLabel,
       deadlineMs: 20,
     });
     assert.equal(effects.deadlineMs, 20);

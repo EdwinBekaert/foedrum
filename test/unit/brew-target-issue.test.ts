@@ -284,7 +284,13 @@ describe('runBrew', () => {
       issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } });
       record('order.issue', 40);
       issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
-      for (const effect of ['release.label', 'release.comment', 'release.ref']) {
+      for (const effect of [
+        'release.label',
+        'release.comment',
+        'release.intake',
+        'release.order_comment',
+        'release.ref',
+      ]) {
         record(effect, 'done');
       }
       record('release.order', 'gone');
@@ -1101,7 +1107,14 @@ describe('runBrew', () => {
       it('says foedrum order of the number for an ended batch', async () => {
         opened();
         issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
-        for (const effect of ['release.label', 'release.comment', 'release.ref']) {
+        for (const effect of [
+          'release.label',
+          'release.comment',
+          'release.intake',
+          'release.order_comment',
+          'release.order',
+          'release.ref',
+        ]) {
           const key = effectKey.encode({ batchId: 'web-7', effect });
           issue({ kind: 'record', event: { type: 'effect.applied', key, result: 'done' } });
         }
@@ -1138,13 +1151,20 @@ describe('runBrew', () => {
       issue({ kind: 'order', batchId: 'web-7', order });
       record('web-7', 'order.issue', 40);
       issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
-      for (const effect of ['release.label', 'release.comment', 'release.ref']) {
+      for (const effect of [
+        'release.label',
+        'release.comment',
+        'release.intake',
+        'release.order_comment',
+        'release.order',
+        'release.ref',
+      ]) {
         record('web-7', effect, 'done');
       }
       issue({ kind: 'order_again', batchId: 'web-7-2', order, by: 'ann', via: 'terminal' });
       record('web-7-2', 'order.reopen', 'gone');
       issue({ kind: 'cancel', batchId: 'web-7-2', by: 'ann', via: 'terminal' });
-      for (const effect of ['release.label', 'release.comment', 'release.ref']) {
+      for (const effect of ['release.label', 'release.comment', 'release.intake', 'release.ref']) {
         record('web-7-2', effect, 'done');
       }
       const claimed = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });

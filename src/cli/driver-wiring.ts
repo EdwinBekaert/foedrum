@@ -296,7 +296,16 @@ export const wireDriver = async (
     siblings,
     closes,
     ...(setup.intake.repositories.length > 0 || claimed
-      ? [claimEffects({ claimant, marks, claims })]
+      ? [
+          claimEffects({
+            claimant,
+            marks,
+            claims,
+            intakeLabel: (repo) =>
+              setup.intake.repositories.find((each) => same(each.repo, repo))?.filter.labels[0] ??
+              '',
+          }),
+        ]
       : []),
   );
   // The login was read at the start, for the status comments (ADR 0072).

@@ -94,6 +94,8 @@ export interface ClaimEffectsOptions {
   claimant: Claimant;
   marks: IssueMarks;
   claims: ClaimHost;
+  /** The intake label of `repo` (`owner/name`), which a cancel removes from the issue (ADR 0466). */
+  intakeLabel: (repo: string) => string;
   /** How long one effect may take; the driver's default when left out (`DriverEffects`). */
   deadlineMs?: number;
 }
@@ -208,7 +210,7 @@ export const claimEffectTarget = (
  * every pull request it opened has a recorded end (`claimEffectsDue`).
  */
 export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
-  const { claimant, marks, claims, deadlineMs } = options;
+  const { claimant, marks, claims, intakeLabel, deadlineMs } = options;
   // The effect behind each key `due` gave; the driver asks `due` before it applies a key.
   const effects = new Map<string, ClaimEffect>();
   const targetOf = (key: string): EffectTarget => {
@@ -223,7 +225,14 @@ export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
       const ends = batch.pullRequestEnds ?? {};
       const order = claimOrderOf(state, batchId);
       const due = claimEffectsDue(
-        { batchId, repo: batch.repo, issue: batch.issue, lane: batch.lane, order },
+        {
+          batchId,
+          repo: batch.repo,
+          issue: batch.issue,
+          lane: batch.lane,
+          order,
+          intakeLabel: intakeLabel(batch.repo),
+        },
         claimant,
         (url) => ends[url] ?? 'open',
       );

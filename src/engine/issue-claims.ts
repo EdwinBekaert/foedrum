@@ -252,6 +252,11 @@ export interface ClaimedBatch {
   lane: Lane;
   /** Its Brewery issue; absent as for a batch whose Brewery issue nothing opened yet. */
   order?: ClaimOrder;
+  /**
+   * The intake label of the repository, which a cancel removes from the issue (ADR 0466); only the
+   * keys count where the label does not matter, as in `claimStanding`.
+   */
+  intakeLabel: string;
 }
 
 /** What an effect of a claim does on the code host. */
