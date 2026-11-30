@@ -964,6 +964,47 @@ describe('openDriver', () => {
       );
     });
 
+    /** The `tip` of each step.finished of `batchId`, by attempt, in the order they were recorded. */
+    const finishedTips = (batchId: string): [string, string | undefined][] =>
+      store
+        .eventsAfter(0)
+        .flatMap(({ event }) =>
+          event.type === 'step.finished' && event.batchId === batchId
+            ? [[`${event.stepId}#${event.attempt}`, event.tip] as [string, string | undefined]]
+            : [],
+        );
+
+    it('records the tip of the branch of each attempt that succeeded when it finishes, which the cleanup then removes (ADR 0478)', async () => {
+      const { runner, end } = handRunner();
+      const planTip = 'e'.repeat(40);
+      const implementTip = 'f'.repeat(40);
+      const manager = fakeWorktrees({
+        tips: { 'foedrum/b1/plan/1': planTip, 'foedrum/b1/implement/1': implementTip },
+      });
+      order('b1');
+      const driver = await open({ runner, ...worktreesOf(manager) });
+      await driver.drive();
+      end(plan('b1'));
+      await driver.drive();
+      end({ batchId: 'b1', stepId: 'implement', attempt: 1 });
+      await driver.drive();
+      assert.deepStrictEqual(finishedTips('b1'), [
+        ['plan#1', planTip],
+        ['implement#1', implementTip],
+      ]);
+    });
+
+    it('records no tip for an attempt that did not succeed: regression test', async () => {
+      const { runner, end } = handRunner();
+      const manager = fakeWorktrees();
+      order('b1');
+      const driver = await open({ runner, ...worktreesOf(manager) });
+      await driver.drive();
+      end(plan('b1'), { kind: 'failed', retryable: false, reason: 'tests fail' });
+      await driver.drive();
+      assert.deepStrictEqual(finishedTips('b1'), [['plan#1', undefined]]);
+    });
+
     it('makes no worktree of an attempt another driver leased after the pass read its leases (ADR 0124)', async () => {
       const { runner, started } = handRunner();
       const manager = fakeWorktrees();

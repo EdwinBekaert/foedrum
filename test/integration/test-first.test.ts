@@ -297,6 +297,22 @@ describe('a test-first recipe with real git and a real test run', () => {
     );
     assert.equal(ends[6]?.[1], 'succeeded');
 
+    // Each brewer attempt that succeeded recorded the tip of its branch when it finished, the commit
+    // its step's commits end at once the cleanup has removed the branch (ADR 0478).
+    for (const [stepId, attempt] of [
+      ['gauge', 1],
+      ['gauge', 2],
+      ['implement', 2],
+    ] as const) {
+      const recorded = events.flatMap((event) =>
+        event.type === 'step.finished' && event.stepId === stepId && event.attempt === attempt
+          ? [event.tip]
+          : [],
+      );
+      const branch = `refs/heads/foedrum/12-1/${stepId}/${attempt}`;
+      assert.deepEqual(recorded, [git(user, ['rev-parse', branch]).trim()], `${stepId}#${attempt}`);
+    }
+
     // The green check ran on the bottle's branch: the red commits, then the green one.
     const greenStart = events.flatMap((event) =>
       event.type === 'step.started' && event.stepId === 'green' && event.worktree
