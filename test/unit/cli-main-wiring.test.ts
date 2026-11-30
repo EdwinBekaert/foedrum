@@ -160,6 +160,50 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
       assert.equal(exitCode, 1);
       assert.equal(lastEventId(), before);
     });
+
+    // The git of the factory is the one `exec` gives, as doctor's and init's are, so the commit is
+    // resolved by a fake that starts nothing, and the event keeps what git answered.
+    it('resolves a short commit through the git the factory passes on, in the clone, and records the full sha', async () => {
+      mkdirSync(clone(), { recursive: true });
+      const full = `${short}${'0'.repeat(33)}`;
+      const calls: { file: string; args: readonly string[]; cwd: string | undefined }[] = [];
+      const gitAnswers: ExecProcess = async (file, args, options) => {
+        const line = `${file} ${args.join(' ')}`;
+        if (file !== 'git' || args[0] !== 'rev-parse') throw new Error(`${line} has no answer`);
+        calls.push({ file, args, cwd: options?.cwd });
+        const output = `${full}\n`;
+        return { exitCode: 0, stdout: output, stderr: '', output };
+      };
+      const before = lastEventId();
+      const { exitCode, stdout, stderr } = await cliFromCheckout(
+        ['rewind', '12', 'roaster', `acme/web=${short}`],
+        brewery.path,
+        { exec: cannedGhLogin(gitAnswers), resolve: madeUpPath, denylist: noDenylist },
+      );
+      assert.equal(stderr, '');
+      assert.equal(exitCode, 0);
+      assert.match(stdout, /^#12 brewing: roaster/);
+      assert.deepEqual(calls, [
+        {
+          file: 'git',
+          args: ['rev-parse', '--verify', '--end-of-options', `${short}^{commit}`],
+          cwd: clone(),
+        },
+      ]);
+      const reader = openSqliteEventStore(store, { readOnly: true });
+      try {
+        const rewound = reader
+          .eventsAfter(before)
+          .map(({ event }) => event)
+          .filter((event) => event.type === 'batch.rewound');
+        assert.deepEqual(
+          rewound.map((event) => event.shas),
+          [{ 'acme/web': full }],
+        );
+      } finally {
+        reader.close();
+      }
+    });
   });
 
   it("finds a kept branch's clone from the files, and says when they name none", async () => {
