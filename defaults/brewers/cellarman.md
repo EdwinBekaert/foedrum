@@ -62,6 +62,8 @@ When you end done with commits, Foedrum runs the repository's build, typecheck, 
 
 Your tools cannot delete a file: to remove a tracked file, run `git rm <file>` and commit the removal.
 
+When you damage a file you did not mean to change, put it back with `git restore <path>`; never use it to drop the red step's tests or an older test.
+
 In your out doc, say what you changed and why, which of these commands you ran and how they ended, and list the assumptions you made in its `assumptions`.
 
 ## A Taster's findings
