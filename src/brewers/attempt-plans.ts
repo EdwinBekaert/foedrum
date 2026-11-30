@@ -19,7 +19,7 @@ import { claimOrderOf } from '../engine/claim-orders.ts';
 import { earlierSectionsInput } from '../engine/earlier-sections.ts';
 import { attemptRecipeOf, type Batch, roundRouteOf, type State } from '../engine/fold.ts';
 import { UNREADABLE_FRONTMATTER, withoutHandover } from '../engine/handover.ts';
-import { mutantRoundBefore } from '../engine/mutant-rounds.ts';
+import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-rounds.ts';
 import type { Approval } from '../engine/order-changes.ts';
 import { planEntryText } from '../engine/plan-comment.ts';
 import type { PlanRepository } from '../engine/plan-touches.ts';
@@ -488,6 +488,14 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     return changeInput(since, log, diff, regression);
   };
 
+  /** Whether a commit is on the line to another in the clone of `repo`; throws when git cannot say. */
+  const isAncestor =
+    (repo: string) =>
+    async (commit: string, of: string): Promise<boolean> => {
+      if (options.git === undefined) throw new Error('the base the batch merged: no git');
+      return isAncestorIn(options.git, options.clone(repo))(commit, of);
+    };
+
   /**
    * Why commit `ancestor` is not on the line to `head` in the clone of `repo`: `off` when git says
    * it is not, or that git failed; undefined when it is.
@@ -703,10 +711,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         : await mergedBaseOnLine(state(), batch.id, {
             head:
               found.brewer.produces === 'commits' ? `refs/heads/${attemptBranch(ref)}` : own.commit,
-            isAncestor: async (commit, of) => {
-              if (options.git === undefined) throw new Error('the base the batch merged: no git');
-              return isAncestorIn(options.git, options.clone(own.repo))(commit, of);
-            },
+            isAncestor: isAncestor(own.repo),
           });
     const start = own === undefined ? undefined : (merged ?? changeStart(batch, own.repo));
     // The testChanged line from where the change starts, as a check step runs it (ADR 0417).
@@ -757,11 +762,20 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     }
     // A Finer simplifies the change, and Brett mutates it, so each reads it as a Taster of a diff
     // does (ADR 0166, ADR 0311). Brett after a Taster's round reads only the change since the
-    // commit the Brett attempt before it tested (ADR 0441).
+    // commit the Brett attempt before it tested (ADR 0441), the whole change when the base was
+    // merged in since (ADR 0488).
     const mutating = found.brewer.output.schema === MUTANTS;
+    const mutantRound =
+      own === undefined || !mutating
+        ? undefined
+        : await mutantRoundSinceMerge(
+            mutantRoundBefore(state(), ref),
+            merged,
+            isAncestor(own.repo),
+          );
     const since =
       diffLens || found.brewer.output.schema === FINING || mutating
-        ? ((mutating ? mutantRoundBefore(state(), ref)?.commit : undefined) ?? start)
+        ? (mutantRound?.commit ?? start)
         : undefined;
     let laterRound: LaterRound | undefined;
     if (since !== undefined && own !== undefined) {

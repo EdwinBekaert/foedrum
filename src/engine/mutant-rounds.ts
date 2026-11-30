@@ -1,6 +1,6 @@
 // The round a Brett attempt after a Taster's round tests (ADR 0441): the change since the commit the
 // Brett attempt before it tested, and the verdicts that attempt recorded, which a line the round
-// left keeps.
+// left keeps; none when the base was merged in since (ADR 0488).
 
 import type { MutantRecord, MutantVerdict } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
@@ -72,4 +72,19 @@ export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | 
   if (!tasted || ran === undefined || untested) return undefined;
   const { repo, commit } = ran.worktree;
   return { attempt: earlier.attempt, repo, commit, mutants };
+}
+
+/**
+ * `round`, unless the base `merged` was merged in since it: the range from the commit it tested
+ * then holds the lines the base brought in, which are not the batch's, so the attempt tests the
+ * whole change and keeps no verdict (ADR 0488), as a Taster's round does (ADR 0164). `isAncestor`
+ * asks git whether a commit is on the line to another.
+ */
+export async function mutantRoundSinceMerge(
+  round: MutantRound | undefined,
+  merged: string | undefined,
+  isAncestor: (commit: string, of: string) => Promise<boolean>,
+): Promise<MutantRound | undefined> {
+  if (round === undefined || merged === undefined) return round;
+  return (await isAncestor(merged, round.commit)) ? round : undefined;
 }
