@@ -167,7 +167,7 @@ export interface ServeSetup {
 export const storePath = (root: string): string => join(root, '.foedrum', 'index.db');
 
 /** The recipes the step `stepId` of `recipe` offers a person to choose from (ADR 0232). */
-export const offered = (setup: ServeSetup, recipe: string, stepId: string) =>
+export const offered = (setup: Pick<ServeSetup, 'brewers'>, recipe: string, stepId: string) =>
   setup.brewers.find(recipe, stepId)?.choices ?? [];
 
 /**
