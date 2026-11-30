@@ -70,6 +70,11 @@ export const judgeRun = (
    * (ADR 0431). Absent for a run of the whole test check.
    */
   ran?: readonly string[],
+  /**
+   * Whether a test of the baseline the run no longer reports kills: false for a survivor's run of
+   * the whole test check, which need not run every file of its baseline (ADR 0489).
+   */
+  missingKills = true,
 ): RunVerdict => {
   const before = tally(baseline, module, ran);
   if (![...before.values()].some(({ passed }) => passed > 0)) {
@@ -94,7 +99,7 @@ export const judgeRun = (
   }
   // Then a test that passed at the baseline and no longer reports: its file failed to load.
   for (const [name, { passed }] of before) {
-    if (passed > 0 && !after.has(name)) return { kind: 'killed', by: name };
+    if (missingKills && passed > 0 && !after.has(name)) return { kind: 'killed', by: name };
   }
   return { kind: 'survived' };
 };

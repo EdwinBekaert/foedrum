@@ -442,13 +442,15 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     /**
      * What a mutant's `run` says against the reports of the unmutated run: its own deadline `until`
      * kills it (ADR 0040), the step's says nothing of it, and a test that fails or no longer
-     * reports because of it kills it, by its name (ADR 0489).
+     * reports because of it kills it, by its name (ADR 0489); in a survivor's `confirming` run of
+     * the whole test check, only a test that fails does, as that run may leave out its files.
      */
     const verdictOf = (
       run: TestRunEnd,
       until: number,
       before: readonly MappedReport[],
       module: string,
+      confirming = false,
     ): MutantVerdict => {
       if (run.kind === 'unrun') return notJudged(run.why);
       const { reading } = run;
@@ -458,7 +460,14 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
           : notJudged("the step's deadline came before its run ended");
       }
       if (reading.result !== 'exited') return notJudged(`its test check ended ${reading.result}`);
-      const judged = judgeRun(before, run.reports, module, reading.exitCode !== 0);
+      const judged = judgeRun(
+        before,
+        run.reports,
+        module,
+        reading.exitCode !== 0,
+        undefined,
+        !confirming,
+      );
       // A test's name is the run's text: one of blanks only is said so.
       if (judged.kind === 'killed') {
         return { kind: 'killed', by: keptName(judged.by) || '(a name of blanks)' };
@@ -542,7 +551,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         } else {
           const confirm = await runIn(lastEnd, edit);
           ranFor[place] = Math.max(0, clock().getTime() - now);
-          judged = verdictOf(confirm, lastEnd, before.run.reports, module);
+          judged = verdictOf(confirm, lastEnd, before.run.reports, module, true);
         }
       }
       record(judged);
