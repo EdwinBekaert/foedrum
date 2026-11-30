@@ -777,9 +777,12 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
       }
       after.push(...refreshed.readings);
       const { end, facts } = settled;
-      // Its retry resumes in a worktree that may have to be recreated without it (ADR 0175).
+      // Its retry resumes in a worktree that may have to be recreated without it (ADR 0175): after
+      // a turn overrun, and after a stop at the deadline or for a hung process (ADR 0457).
       const { ending } = end;
-      if (ending.kind === 'failed' && ending.overran === 'turns' && facts?.outDoc !== undefined) {
+      const limited =
+        ending.kind === 'cancelled' || (ending.kind === 'failed' && ending.overran === 'turns');
+      if (limited && facts?.outDoc !== undefined) {
         try {
           deps.files.copyOutDoc(outDocCopyOf(plan.settingsFile), facts.outDoc);
         } catch {

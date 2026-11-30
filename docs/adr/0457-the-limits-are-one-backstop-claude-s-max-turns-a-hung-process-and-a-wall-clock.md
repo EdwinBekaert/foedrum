@@ -11,12 +11,12 @@ On 2026-11-27 the Foedrum Brewery's batch 37 (#1204) stopped a Cellarman that ha
 - **The stall is a hung process.** A brewer's `stall` is `{ "minutes": N }`: no line at all from claude's stream for N minutes, 30 for every default brewer. A brewer that reads, thinks or waits on a long command is never stalled. The stalled event and the `stall` command keep their `turnsWithoutProgress` field, which is 0 for a brewer's attempt.
 - **One turn count.** The turns are the main thread's messages by id, before and after the result: the live line, the receipt and the facts the runner settles on read it. A result's `num_turns` adds none.
 - **The deadline stays a wall clock,** 60 minutes for the brewers that write.
-- **A limit stop is continued, not thrown away.** A claude stop at `--max-turns` is retried by resuming its session, as ADR 0175 has it. So is a retry of an attempt stopped at its deadline or stalled: the batch's Stuck marks that attempt `limitStopped`, and the retry resumes its session in its worktree whatever the brewer's `retryMode`, falling back to a fresh start when the session or its worktree is gone.
+- **A limit stop is continued, not thrown away.** A claude stop at `--max-turns` is retried by resuming its session, as ADR 0175 has it. So is a retry of an attempt stopped at its deadline or stalled: the batch's Stuck marks that attempt `limitStopped`, and the retry resumes its session in its worktree whatever the brewer's `retryMode`, with the out doc the stopped run left kept, falling back to a fresh start when the session or its worktree is gone.
 
 ## Consequences
 - A finished attempt is never thrown away for a count the runner made up; a long run of reads or edits is no longer stalled.
 - Claude Code's `--max-turns` is the one place a run's turns end it, so a brewer file's `maxTurns` and a result's `num_turns` need no comparing.
-- A stalled or late attempt's out doc is not copied aside for its retry: the retry resumes in the worktree, and the session is told to go on with the step.
+- A stalled or late attempt's out doc is kept as a turn overrun's is (ADR 0175): its runner copies the out doc it left beside the settings file when the stop ends it, and the retry puts the copy back in a worktree that lost it, so the session finds its out doc. A copy that cannot be made changes nothing about how the attempt ended.
 - Detecting a session that really goes in circles is a separate idea, kept in M999 (#1215).
 - **Migration:** none until the first publish (M7): a brewer file with `stall.turns` is refused.
 
