@@ -1021,6 +1021,12 @@ describe("routeOf: a conflict at a check step's base merge (#1223)", () => {
     assert.doesNotMatch(text, /Resolve each file|never abort/);
   });
 
+  it('says nothing of a test file in the merge commit when the start merge kept no conflict: regression test', () => {
+    const text = plannedWith({ base: newer, merged: 'a'.repeat(40) })?.text ?? '';
+    assert.ok(text.includes('merged into this worktree without a conflict'), text);
+    assert.ok(!text.includes(testException), text);
+  });
+
   it('says the base is in the worktree already, when the start merge had nothing to merge', () => {
     const text = plannedWith({ base: newer })?.text ?? '';
     assert.ok(text.includes(`the base at ${newer} is in this worktree already`), text);
