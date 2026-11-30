@@ -1191,6 +1191,27 @@ describe('inputsOf: the out doc of an earlier step (review of #165)', () => {
   });
 });
 
+/** A prompt's text on one line, so a rule holds wherever the prompt wraps it. */
+const onOneLine = (text: string): string => text.replace(/\s+/g, ' ');
+
+/**
+ * What the out doc contract says about where a key comes from (#1281): the keys are the prompt's
+ * own, never those of a schema, an example or a brewer file of the repository the brewer works on.
+ */
+const keysRule = [
+  /the keys are the ones this prompt gives/i,
+  /a schema, an example or a brewer file in the repository you work on describes that repository's code, not the engine that runs you/i,
+  /so never add a key from it\./i,
+];
+
+/** Asserts that `text` says each part of the keys rule exactly once. */
+const assertKeysRule = (text: string, label: string): void => {
+  for (const part of keysRule) {
+    const found = onOneLine(text).match(new RegExp(part.source, 'gi'));
+    assert.equal(found?.length, 1, `${label}: ${part} is said ${found?.length ?? 0} times`);
+  }
+};
+
 describe('outDocContract (brewers-and-recipes §2)', () => {
   it('names the out doc and asks for the frontmatter of the contract', () => {
     const contract = outDocContract('brew.md');
@@ -1220,8 +1241,20 @@ describe('outDocContract (brewers-and-recipes §2)', () => {
     }
   });
 
-  it('stays around the 350 tokens ADR 0005 and ADR 0308 give it: at most 1,400 characters', () => {
-    assert.ok(outDocContract('brew.md').length <= 1400, `${outDocContract('brew.md').length}`);
+  it('tells a brewer that its keys are the ones its prompt gives, never one from the repository it works on (#1281)', () => {
+    assertKeysRule(outDocContract('brew.md'), 'plain');
+    assertKeysRule(outDocContract('brew.md', true), 'committing');
+  });
+
+  it('puts the keys rule before the first example, where the copying starts', () => {
+    const contract = outDocContract('brew.md');
+    const rule = onOneLine(contract).search(/the keys are the ones this prompt gives/i);
+    assert.ok(rule >= 0, 'the contract does not give the keys rule');
+    assert.ok(rule < onOneLine(contract).indexOf('---'), contract);
+  });
+
+  it('stays around the 400 tokens ADR 0005, ADR 0308 and ADR 0492 give it: at most 1,600 characters', () => {
+    assert.ok(outDocContract('brew.md').length <= 1600, `${outDocContract('brew.md').length}`);
   });
 
   it('the out doc contract tells a brewer to claim only what it did or read', () => {
@@ -1240,7 +1273,7 @@ describe('outDocContract (brewers-and-recipes §2)', () => {
     );
     assert.equal(contract.replace(/\nCommit [\s\S]* commit\./, ''), outDocContract('brew.md'));
     assert.doesNotMatch(outDocContract('brew.md'), /git commit/);
-    assert.ok(contract.length <= 1600, `${contract.length}`);
+    assert.ok(contract.length <= 1800, `${contract.length}`);
   });
 
   // Every `---` … `---` block of the contract, as the out doc a brewer that copies it writes (#195).
@@ -1518,6 +1551,10 @@ describe('planAttempt', () => {
       assert.match(prompt, /Commit your changes with git add and git commit before you write/);
     });
 
+    it('keeps its keys to the prompt’s own in the out doc contract as well (#1281)', () => {
+      assertKeysRule(planAttempt(committing(['Read', 'Write'])).prompt, 'committing prompt');
+    });
+
     it('names git status, git add, git rm, git commit and git restore as its only shell commands, in its system prompt (#222, ADR 0183, #1181, #1269)', () => {
       const plan = planAttempt({ ...committing(['Read', 'Write']), repoTools: [] });
       assert.match(
@@ -1580,7 +1617,7 @@ describe('planAttempt', () => {
       );
     });
 
-    it('keeps the contract with the commit lines within 1,400 characters', () => {
+    it('keeps the contract with the commit lines within 1,800 characters', () => {
       // Without the repository's rules, which differ per repository: the limit holds the fixed text.
       const { prompt } = planAttempt({
         ...committing(['Read', 'Write']),
@@ -1589,7 +1626,7 @@ describe('planAttempt', () => {
       });
       const contract = prompt.slice('Brew the plan in {malt}.\n\n'.length);
       assert.match(contract, /Commit your changes/);
-      assert.ok(contract.length <= 1600, `${contract.length}`);
+      assert.ok(contract.length <= 1800, `${contract.length}`);
     });
 
     it('writes settings the attempt settings schema accepts, with the git rules in them', () => {
@@ -1810,6 +1847,16 @@ describe('planAttempt', () => {
   it('keeps the shell commands and the push rule out of the prompt (ADR 0183)', () => {
     const { prompt } = planAttempt(facts());
     assert.doesNotMatch(prompt, /Your shell|Do not push/);
+  });
+
+  it("ends a brewer's prompt with the contract that keeps its keys to the prompt's own (#1281)", () => {
+    const { prompt } = planAttempt(facts());
+    assertKeysRule(prompt, 'prompt');
+    assert.ok(
+      onOneLine(prompt).indexOf('the ones this prompt gives') <
+        onOneLine(prompt).indexOf('## Untrusted input'),
+      prompt,
+    );
   });
 
   it('prompts with the instructions and the contract alone when the brewer has no inputs', () => {
