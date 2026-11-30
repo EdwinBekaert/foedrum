@@ -64,9 +64,11 @@ export const reviewAnswers = (batch: Batch): ReviewAnswer[] =>
   (batch.path ?? []).flatMap(({ stepId, attempt }, at) => {
     const step = batch.steps.get(stepId);
     const ran = step?.attempts.get(attempt);
-    const route = step === undefined ? undefined : roundRouteOf(step, attempt);
+    if (step === undefined || ran?.phase !== 'finished' || ran.outcome.kind !== 'succeeded') {
+      return [];
+    }
+    const route = roundRouteOf(step, attempt);
     if (route?.why !== 'pull_request' || route.cause !== 'review') return [];
-    if (ran?.phase !== 'finished' || ran.outcome.kind !== 'succeeded') return [];
     const { reviews } = reviewsOfRoute(batch, route);
     const paired = withDispositions(remarksOf(reviews), dispositionsOf(ran.outcome.output));
     const remarks = paired.map(({ finding, disposition }) => ({

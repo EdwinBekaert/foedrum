@@ -1229,8 +1229,6 @@ function pullRequestFindingsOf(
     case 'conflict':
     case 'merged_check':
       return undefined;
-    default:
-      return route.cause satisfies never;
   }
 }
 
