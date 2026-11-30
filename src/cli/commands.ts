@@ -1145,21 +1145,25 @@ export const commands: readonly RegisteredCommand[] = [
   }),
   define({
     name: 'rewind',
-    summary: 'Take a Stuck batch back to a step, each repository at its commit',
+    summary: 'Take a Stuck batch back to a step, each repository at its commit, short or full',
     changesState: true,
     positionals: ['issue', 'step'],
     rest: 'commits',
     options: { note: 'text' },
     terminalOnly: STUCK_DECISION,
     schema: RewindCommand,
-    handler: async ({ issue, step, commits, note }, context) =>
-      changeBatch('rewind', issue, context, (batch, issued) => ({
+    handler: async ({ issue, step, commits, note }, context) => {
+      // Before the store opens, so a commit git cannot resolve records nothing (ADR 0459).
+      const resolved = await context.resolveRewindCommits(commits);
+      if ('refused' in resolved) return failed('rewind', resolved.refused);
+      return changeBatch('rewind', issue, context, (batch, issued) => ({
         kind: 'rewind',
         ...issued(batch),
         toStepId: step,
-        shas: Object.fromEntries(commits),
+        shas: Object.fromEntries(resolved.commits),
         ...(note === undefined ? {} : { note }),
-      })),
+      }));
+    },
   }),
   define({
     name: 'cancel',
