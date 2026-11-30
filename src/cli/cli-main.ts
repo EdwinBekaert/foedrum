@@ -16,9 +16,9 @@ import { createGitHubReads } from '../github/reads.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
 import { userName } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
-import { stopOnSignals } from '../platform/processes.ts';
+import { execProcess, stopOnSignals } from '../platform/processes.ts';
 import { z } from '../schemas/zod.ts';
-import { runGit } from '../workspace/git.ts';
+import { runGit, runGitWith } from '../workspace/git.ts';
 import { brewerSource } from './brewer-report.ts';
 import type { DoctorShell } from './doctor-facts.ts';
 import { doctorFromCheckout } from './doctor-main.ts';
@@ -94,7 +94,7 @@ export const cliFromCheckout = async (
       // A rewind's commits, in the clone of each repository as serve finds it (ADR 0459).
       resolveRewindCommits: (commits) =>
         resolveRewindCommits(commits, {
-          git: runGit,
+          git: runGitWith(options?.exec ?? execProcess),
           cloneOf: (repo) => attemptClone(configFiles(), homedir(), repo),
           exists: existsSync,
         }),
