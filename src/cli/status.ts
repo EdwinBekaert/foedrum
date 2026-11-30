@@ -23,13 +23,7 @@ import { subOrderRows } from '../engine/order-end.ts';
 import { pauseOf, stopAtText } from '../engine/pauses.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { totalParts } from '../engine/receipt.ts';
-import {
-  FINDINGS_ANSWER,
-  issueNumbers,
-  refusedLines,
-  sessionCommand,
-  shortSha,
-} from '../engine/status-comment.ts';
+import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/status-comment.ts';
 import { plainReason } from '../engine/supervisor.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { usageWindowsText } from '../engine/usage-window.ts';
@@ -66,22 +60,24 @@ const sinceText = (iso: string, now?: Date): string =>
 export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?: Date): string => {
   const { repo, issue } = batch;
   switch (reason.kind) {
-    case 'needs_input':
-      return `needs input at ${reason.stepId}`;
+    case 'needs_input': {
+      const { length } = reason.questions;
+      return `needs input at ${reason.stepId}: the brewer asked ${length} ${length === 1 ? 'question' : 'questions'}`;
+    }
     case 'blocked':
       return `blocked at ${reason.stepId} (${reason.blockerKind}): ${reason.summary}`;
     case 'attempts_exhausted':
       return `attempts exhausted at ${reason.stepId} after ${reason.attempts}: ${plainReason(reason.lastReason)}`;
     case 'deadline_passed':
-      return `deadline passed at ${reason.stepId} (${utcMinute(reason.deadlineAt)})`;
+      return `deadline passed at ${reason.stepId} (${utcMinute(reason.deadlineAt)}): the attempt did not finish in time`;
     case 'waiting_for_session':
       return `waiting for a session at ${reason.stepId}: ${sessionCommand(called)} opens it in a terminal`;
     case 'failing':
       return `failing at ${reason.stepId} in ${reason.pass} since ${sinceText(reason.since, now)}: ${reason.summary}`;
     case 'stalled':
-      return `stalled at ${reason.stepId} since ${sinceText(reason.lastProgressAt, now)}`;
+      return `stalled at ${reason.stepId} since ${sinceText(reason.lastProgressAt, now)}: no file written and no commit made for ${reason.turnsWithoutProgress} turns`;
     case 'routing':
-      return `not routed by ${utcMinute(reason.deadlineAt)}`;
+      return `not routed by ${utcMinute(reason.deadlineAt)}: no recipe was chosen in time`;
     case 'pull_request_failed': {
       const after = `at ${reason.stepId} after ${reason.rounds} ${reason.rounds === 1 ? 'round' : 'rounds'}`;
       if (reason.cause === undefined) {
@@ -116,6 +112,23 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       throw new Error(`Unhandled stuck reason ${JSON.stringify(unhandled)}`);
     }
   }
+};
+
+/** `text` on one line: whitespace of any kind, a line break too, becomes one space. */
+export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** How long the sentence of a Stuck batch's one line is, its ellipsis included (ADR 0467). */
+const ONE_LINE_LONGEST = 120;
+
+/**
+ * The one line a Stuck batch gets where its full text does not fit (ADR 0467): the sentence of
+ * what happened, cut at `ONE_LINE_LONGEST` characters, then where the rest is.
+ */
+export const stuckOneLine = (sentence: string): string => {
+  const flat = oneLine(sentence);
+  const kept =
+    flat.length <= ONE_LINE_LONGEST ? flat : `${flat.slice(0, ONE_LINE_LONGEST - 1).trimEnd()}…`;
+  return `${kept} (foedrum stuck)`;
 };
 
 // The latest attempt of each step that is still under way; an abandoned one never will be.
@@ -233,17 +246,8 @@ export const describeState = (
     case 'waiting': {
       const what = waitingWords(now.for, (login) => login);
       if (lane.kind === 'stuck') {
-        // A plan's review needs nothing past its words; another reason says what it is.
-        if (lane.reason.kind === 'plan_review') return only(words, what);
-        // Who stopped it is in its words already.
-        if (lane.reason.kind === 'stopped') {
-          const { stepId, via, why } = lane.reason;
-          const after = `at ${stepId} via ${via}${why === undefined ? '' : `: ${why}`}`;
-          const message = `${after}; reminder ${utcMinute(lane.remindAt)}`;
-          return { state: words, detail: `${what}: ${message}`, short: what, message };
-        }
-        const reason = stuckOn(lane.reason, calledAs(state, batch), batch, at);
-        const message = `${reason}; reminder ${utcMinute(lane.remindAt)}`;
+        // What happened in one line that points to the rest, with no reminder (ADR 0467).
+        const message = stuckOneLine(stuckOn(lane.reason, calledAs(state, batch), batch, at));
         return { state: words, detail: `${what}: ${message}`, short: what, message };
       }
       // The ones still open first, then how each other one ended.
@@ -330,10 +334,7 @@ export const statusRow = (
     const parts = totalParts(batch, at);
     const total = parts.length === 0 ? [] : [`batch total: ${parts.join(' / ')}`];
     // A findings stop numbers its open findings and says the line to type (ADR 0469).
-    const open = numberedFindings(state, batch).flatMap((line) => [
-      line,
-      `answer: foedrum answer ${calledAs(state, batch)} ${FINDINGS_ANSWER}`,
-    ]);
+    const open = numberedFindings(state, batch);
     return [
       batch.id,
       orderName(state, batch),

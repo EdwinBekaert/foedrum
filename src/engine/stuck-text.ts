@@ -1,0 +1,159 @@
+// What a Stuck batch says to a person in full (ADR 0467), after the sentence of what happened: what
+// the person decides, each option the stop offers with its command and what it does, and that
+// Foedrum cannot tell which option is right, with what to read. `foedrum stuck` and the status
+// comment write these lines each in their own markup.
+
+import type { StuckOption, StuckReason } from '../schemas/events.ts';
+import type { Batch } from './fold.ts';
+import { issueUrl } from './order-changes.ts';
+import { atGate } from './plan-applied.ts';
+
+/**
+ * What a person types after `foedrum answer <n>` to answer the open findings of a findings stop,
+ * each finding by its number in exactly one of the two lists (ADR 0469).
+ */
+export const FINDINGS_ANSWER = 'fix <numbers> ignore <numbers>';
+
+type Moving = Exclude<StuckOption, 'answer'>;
+
+/** What each option that is not an answer does (ADR 0428). */
+export const OPTION_DOES: Readonly<Record<Moving, string>> = {
+  approve: 'sign off the plan, or give your go at a gate',
+  lauter: 'correct the plan in a session',
+  retry: 'give the step another attempt',
+  skip: 'go on after the step',
+  recipe: 'brew with another recipe, from the first step',
+  rewind: 'take the batch back to a step',
+  cancel: 'end the batch',
+};
+
+/** What `retry` and `recipe` do for a batch no recipe was chosen for: it has no step and no recipe yet (ADR 0032). */
+export const ROUTING_DOES = {
+  retry: 'route it again, by a new deadline',
+  recipe: 'brew it with this recipe, from the first step',
+} as const;
+
+/** What an option does in a stop where it does not do what it does in the others. */
+const DOES_IN: Partial<Record<StuckReason['kind'], Partial<Record<Moving, string>>>> = {
+  routing: ROUTING_DOES,
+  plan_review: { retry: 'plan it again' },
+  attempts_exhausted: { retry: `${OPTION_DOES.retry}; it runs the step again on the same code` },
+};
+
+/** What each option takes after the batch's number: what a person chooses is in angle brackets. */
+const TAKES: Readonly<Record<Moving, string>> = {
+  approve: '',
+  lauter: '',
+  retry: '',
+  skip: '',
+  recipe: ' <recipe> "..."',
+  rewind: ' <step> <owner/name>=<commit>',
+  cancel: '',
+};
+
+/** What the person decides at a stop of each reason. */
+const DECIDES: Readonly<Record<StuckReason['kind'], string>> = {
+  needs_input: 'what each question is answered with, or whether the batch goes another way',
+  blocked:
+    'whether what blocked the step is gone, so it can run again, or the batch goes another way',
+  attempts_exhausted:
+    'whether another attempt can pass where the last ones failed, or the batch goes another way',
+  deadline_passed: 'whether the step is worth another attempt, or the batch goes another way',
+  waiting_for_session: 'whether to open the session of the step now, or the batch goes another way',
+  failing:
+    'whether the failure has passed, so the step can run again, or the batch goes another way',
+  stalled: 'whether the step is still worth its time, or the batch goes another way',
+  routing: 'which recipe the batch brews with, or whether it ends',
+  pull_request_failed:
+    'whether another attempt can mend the pull request, or the batch goes another way',
+  plan_review: 'whether the batch may go on as it is, or must be corrected or planned again',
+  stopped: 'whether the batch goes on from where it stopped, or ends',
+  order_changed: 'whether the order as it is now is still the one to brew, or the batch ends',
+  push_refused: 'whether what the scan found may be pushed, or the batch ends',
+};
+
+/** What the person decides at a stop of `reason`. */
+export const decidesWhat = (reason: StuckReason): string => DECIDES[reason.kind];
+
+/** One option of a stop: the command a person types, and what it does. */
+export interface StuckLine {
+  command: string;
+  does: string;
+}
+
+/** The lines of `answer`, which differ by what the stop asks. */
+const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
+  const answer = (words: string, does: string): StuckLine => ({
+    command: `foedrum answer ${called} ${words}`,
+    does,
+  });
+  switch (reason.kind) {
+    case 'needs_input':
+      return [
+        answer(
+          reason.questions.map((_, n) => `<answer ${n + 1}>`).join(' '),
+          'answer the questions above, one answer each, in order',
+        ),
+      ];
+    case 'order_changed':
+      return [answer('continue', 'brew the order as it is now'), answer('stop', 'end the batch')];
+    case 'push_refused':
+      return [
+        answer('allow "..."', 'let the push of this commit go, with your reason'),
+        answer('stop', 'end the batch'),
+      ];
+    default:
+      return [
+        answer(FINDINGS_ANSWER, 'answer each open finding by its number: fix it or ignore it'),
+      ];
+  }
+};
+
+/** Each option of a stop of `reason` that offers `options`, as its line for the batch `called`. */
+export const stuckLines = (
+  reason: StuckReason,
+  options: readonly StuckOption[],
+  called: string,
+): StuckLine[] =>
+  options.flatMap((option) =>
+    option === 'answer'
+      ? answerLines(reason, called)
+      : [
+          {
+            command: `foedrum ${option} ${called}${TAKES[option]}`,
+            does: DOES_IN[reason.kind]?.[option] ?? OPTION_DOES[option],
+          },
+        ],
+  );
+
+/**
+ * That Foedrum cannot tell which option is right, and what to read: `command` writes a command or a
+ * link as the reader shows it. No rule of Foedrum's recommends an option yet (#1283).
+ */
+export const cannotTellText = (
+  batch: Batch,
+  reason: StuckReason,
+  called: string,
+  command: (text: string) => string,
+): string => {
+  const replay = `the batch's replay with ${command(`foedrum replay ${called}`)}`;
+  const read = (): string => {
+    switch (reason.kind) {
+      case 'needs_input':
+        return 'the questions above, and the order';
+      case 'blocked':
+        return reason.roundsOut === undefined ? replay : 'the open findings above';
+      case 'plan_review':
+        return atGate(batch, reason) ? replay : 'the plan and its assumptions';
+      case 'order_changed':
+        return batch.repo === undefined
+          ? "the order's issue"
+          : `the order at ${command(issueUrl(batch.repo, batch.issue))}`;
+      case 'push_refused':
+        return 'the findings above';
+      default:
+        return replay;
+    }
+  };
+  return `Foedrum cannot tell which option is right: read ${read()}.`;
+};
