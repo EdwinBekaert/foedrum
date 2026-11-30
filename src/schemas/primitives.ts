@@ -236,11 +236,22 @@ function reachesAnyGitCommand(rule: string): boolean {
   if (name !== 'git') return false;
   const subcommand = gitSubcommand.exec(rest);
   if (subcommand === null) return true;
-  const [whole, word = ''] = subcommand;
+  return mayBeSubcommandOf(subcommand, rest, star, pushingSubcommands);
+}
+
+/**
+ * Whether the git subcommand a rule reads (`found`, from `gitSubcommand` over `rest`) is one of
+ * `names`, or, with a star right after it, a start of one (`git re*`).
+ */
+function mayBeSubcommandOf(
+  found: RegExpExecArray,
+  rest: string,
+  star: boolean,
+  names: readonly string[],
+): boolean {
+  const [whole, word = ''] = found;
   const extendable = star && whole.length === rest.length;
-  return pushingSubcommands.some(
-    (pushing) => pushing === word || (extendable && pushing.startsWith(word)),
-  );
+  return names.some((name) => name === word || (extendable && name.startsWith(word)));
 }
 
 /**
@@ -252,10 +263,7 @@ export function mayStartGitSubcommand(rule: string, subcommand: string): boolean
   const program = shellProgramOf(rule);
   if (program.kind !== 'program' || program.name !== 'git') return false;
   const found = gitSubcommand.exec(program.rest);
-  if (found === null) return false;
-  const [whole, word = ''] = found;
-  const extendable = program.star && whole.length === program.rest.length;
-  return word === subcommand || (extendable && subcommand.startsWith(word));
+  return found !== null && mayBeSubcommandOf(found, program.rest, program.star, [subcommand]);
 }
 
 /** Whether a shell rule names gh: gh by name or path, or a wrapper with gh after it (ADR 0082). */
