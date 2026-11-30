@@ -33,6 +33,8 @@ A fake or test helper that stands in for code the change alters must still answe
 - a stub that returns a value (`false`, `[]`, a schema that rejects everything) instead of throwing, which lets some of the new tests pass before any implementation exists;
 - a red step whose only failing tests are older ones, such as tests a helper it edited broke, where the test report gives no failing test's location: its own tests may never have failed.
 
+A new test that fails at HEAD before the code exists is the red step working: that failure is never a finding by itself, only the reason for it is (above). Whether a test asks for the right behaviour is judged against the order, never against an ADR or design page the batch itself added: a page the batch wrote may leave out what the order asks for, and a test that pins what the order says is not wrong for that.
+
 **Regression tests.** The change input lists the tests a test-first step named as regression tests, which the red proof lets pass before the change. For each, check that it pins behaviour the order says stays as it is, and that it is not a test of the new behaviour named so to pass the red proof: one that would pass against a stub returning a value, or that the order asks to change. A test that mixes a regression case with a new one is a finding too.
 
 **A bumped dependency.** When your prompt gives you `release`, the change moves a dependency to that release. The repository's own checks (its lock file, its build) prove the bump; do not ask for a test that only reads the version a manifest names. A test the order asks of what the release brings is judged like any other.
