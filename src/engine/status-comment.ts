@@ -338,7 +338,7 @@ const stuckText = (
     case 'pull_request_failed': {
       const after = `after ${roundsText(reason.rounds)}`;
       // The check's name and command are the Brewery's configuration (ADR 0209).
-      if (reason.cause !== undefined) {
+      if (reason.cause !== undefined && reason.cause.kind !== 'rerun') {
         // The files are the repository's names (ADR 0244).
         if (reason.cause.kind === 'conflict') {
           const { branch, tip, files } = reason.cause;
@@ -359,7 +359,12 @@ const stuckText = (
           `${plain(name)} (${conclusion})${url === undefined ? '' : ` ${link(url)}`}`,
       );
       const more = reason.more > 0 ? [`and ${reason.more} more`] : [];
-      return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}: ${[...checks, ...more].join(', ')}`;
+      const failed = [...checks, ...more].join(', ');
+      // Its round judged them not this change's, they ran again, and failed again (ADR 0432).
+      if (reason.cause !== undefined) {
+        return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed again on ${code(reason.head)} when its checks ran again ${after}: ${failed}`;
+      }
+      return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}: ${failed}`;
     }
     case 'plan_review': {
       // A human gate waits for a go, with no plan (ADR 0383).

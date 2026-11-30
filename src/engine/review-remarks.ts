@@ -1,0 +1,77 @@
+// The remarks of the reviews that sent a batch back (ADR 0432): each review's body and each line
+// comment is a finding its round's brewer gives a disposition, at the remark's place. The route
+// input asks for them, the runner settles a done with no commit by them, the next round's Tasters
+// read them, and Foedrum replies on the pull request with them. Pure: read from the folded batch.
+
+import type { AskedReview, ScheduleRoute } from '../schemas/events.ts';
+import { type Disposition, dispositionsOf } from '../schemas/out-doc.ts';
+import { type Batch, roundRouteOf } from './fold.ts';
+import { withDispositions } from './lens-rounds.ts';
+
+/** One remark of a review: its body, with no file, or a comment at its file and line. */
+export interface Remark {
+  review: number;
+  by: string;
+  file?: string;
+  line?: number;
+  text: string;
+}
+
+/** Each remark of `reviews`: a review's body when it has one, then its comments in order. */
+export const remarksOf = (reviews: readonly AskedReview[]): Remark[] =>
+  reviews.flatMap(({ id, by, body, comments }) => [
+    ...(body.trim() === '' ? [] : [{ review: id, by, text: body }]),
+    ...comments.map(({ path, line, body: text }) => ({
+      review: id,
+      by,
+      file: path,
+      ...(line === undefined ? {} : { line }),
+      text,
+    })),
+  ]);
+
+/** The reviews a pull request route names, as recorded, and the ids none records. */
+export const reviewsOfRoute = (
+  batch: Batch,
+  route: Extract<ScheduleRoute, { why: 'pull_request' }>,
+): { reviews: AskedReview[]; unrecorded: number[] } => {
+  const kept = batch.reviewsKept?.[route.pullRequest] ?? [];
+  const named = (route.reviews ?? []).map((id) => ({
+    id,
+    found: kept.find((each) => each.id === id),
+  }));
+  return {
+    reviews: named.flatMap(({ found }) => found ?? []),
+    unrecorded: named.filter(({ found }) => found === undefined).map(({ id }) => id),
+  };
+};
+
+/** A review round a brewer answered: its attempt, where it ran on the path, and each remark's answer. */
+export interface ReviewAnswer {
+  stepId: string;
+  attempt: number;
+  at: number;
+  pullRequest: string;
+  reviews: readonly AskedReview[];
+  remarks: readonly { remark: Remark; disposition?: Disposition }[];
+}
+
+/**
+ * The review rounds of `batch` whose brewer succeeded, in the order they started: each remark with
+ * the first disposition at its place not already taken, or none, which reads as open.
+ */
+export const reviewAnswers = (batch: Batch): ReviewAnswer[] =>
+  (batch.path ?? []).flatMap(({ stepId, attempt }, at) => {
+    const step = batch.steps.get(stepId);
+    const ran = step?.attempts.get(attempt);
+    const route = step === undefined ? undefined : roundRouteOf(step, attempt);
+    if (route?.why !== 'pull_request' || route.cause !== 'review') return [];
+    if (ran?.phase !== 'finished' || ran.outcome.kind !== 'succeeded') return [];
+    const { reviews } = reviewsOfRoute(batch, route);
+    const paired = withDispositions(remarksOf(reviews), dispositionsOf(ran.outcome.output));
+    const remarks = paired.map(({ finding, disposition }) => ({
+      remark: finding,
+      ...(disposition === undefined ? {} : { disposition }),
+    }));
+    return [{ stepId, attempt, at, pullRequest: route.pullRequest, reviews, remarks }];
+  });

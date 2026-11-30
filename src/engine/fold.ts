@@ -481,6 +481,18 @@ export interface Batch {
    */
   pullRequestReviews?: Readonly<Record<string, { reviews: readonly AskedReview[]; more?: number }>>;
   /**
+   * Every review recorded for each open pull request, by URL, each as it was recorded (ADR
+   * 0432): the latest record drops a review once a round answered it, and the remarks of that round
+   * are read after it; absent while none was.
+   */
+  reviewsKept?: Readonly<Record<string, readonly AskedReview[]>>;
+  /**
+   * The head whose failed checks of each open pull request were run again, by URL (ADR 0432), and
+   * whether a record of them running (`pending`) came since: the checks recorded finished after that
+   * ran again; absent while none was. A head's checks run again once.
+   */
+  pullRequestRerun?: Readonly<Record<string, { head: string; ran: boolean }>>;
+  /**
    * The latest merge-tree of its open pull request's head with each other open pull request's
    * head of the Brewery's in its repository, by the other's URL (ADR 0230); absent while none was.
    */
@@ -1233,12 +1245,28 @@ function apply(state: State, event: Event): State {
     }
     case 'pull_request.checks_pending': {
       const { batchId, pullRequest, head, since } = event;
+      return updateBatch(state, batchId, (batch) => {
+        const rerun = batch.pullRequestRerun?.[pullRequest];
+        return {
+          ...batch,
+          pullRequestChecks: {
+            ...batch.pullRequestChecks,
+            [pullRequest]: { kind: 'pending', head, since },
+          },
+          // The checks run again: what finishes next is their rerun's (ADR 0432).
+          ...(rerun?.head === head
+            ? {
+                pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { head, ran: true } },
+              }
+            : {}),
+        };
+      });
+    }
+    case 'pull_request.checks_rerun': {
+      const { batchId, pullRequest, head } = event;
       return updateBatch(state, batchId, (batch) => ({
         ...batch,
-        pullRequestChecks: {
-          ...batch.pullRequestChecks,
-          [pullRequest]: { kind: 'pending', head, since },
-        },
+        pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { head, ran: false } },
       }));
     }
     case 'pull_request.checks_finished': {
@@ -1360,6 +1388,15 @@ function apply(state: State, event: Event): State {
         pullRequestReviews: {
           ...batch.pullRequestReviews,
           [pullRequest]: { reviews, ...(more === undefined ? {} : { more }) },
+        },
+        reviewsKept: {
+          ...batch.reviewsKept,
+          [pullRequest]: [
+            ...(batch.reviewsKept?.[pullRequest] ?? []).filter(
+              ({ id }) => !reviews.some((each) => each.id === id),
+            ),
+            ...reviews,
+          ],
         },
       }));
     }
