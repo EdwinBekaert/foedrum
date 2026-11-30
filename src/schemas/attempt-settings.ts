@@ -25,12 +25,12 @@ const COMMIT_FLAG_LETTERS = ['a', 'e', 'i', 'n', 'o', 'p', 'q', 's', 'v', 'z'] a
  * brewer names: `-F`/`--file` for the message and `-t`/`--template` for a template (ADR 0498).
  * `--fi` is a prefix of `--fixup` too, so it is denied with the `=` or the space that follows it;
  * `-t` needs the space before it, or it would match `--trailer`, and a cluster (`-aF`, `-at`) is
- * denied after each flag letter: `-F` after any text, since a capital F is rare in a message, and
- * `-t` right after the dash, since "at" and "it" are not.
+ * denied after each flag letter, with the dash right before it: a star between them would run into
+ * the message and deny `-m "Read the sourceFile once"`. A cluster of more flags is not denied.
  */
 const COMMIT_MESSAGE_FILE_DENIES = [
   '*commit *-F*',
-  ...COMMIT_FLAG_LETTERS.map((letter) => `*commit *-*${letter}F*`),
+  ...COMMIT_FLAG_LETTERS.map((letter) => `*commit *-${letter}F*`),
   '*commit *--fi=*',
   '*commit *--fi *',
   '*commit *--fil*',

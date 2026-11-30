@@ -13,7 +13,7 @@ Date: 2026-11-30 · Status: Accepted · Amends [0487](0487-a-committing-brewer-m
 ## Consequences
 - Every committing attempt's settings gain the denies, and so does a resumed attempt, whose settings file is written again.
 - The deny is a text match on the command as written, so its limits are those of ADR 0487: a quote inside the option name gets past it (ADR 0062). A star-only glob also cannot tell an option from the same letters in a message: a message that holds ` -F` or ` -t` after a space is denied too, and the brewer then writes it without them.
-- A cluster of flags is denied when `-F` follows one of the flags of `git commit` that take no value (`-aF`, `-asF`), and `-t` only when it follows one directly (`-at`): a cluster of three or more flags ending in `-t` (`-aet`) gets past, since `-*at*` would deny every message that holds "at" after a dash.
+- A cluster of flags is denied when `-F` or `-t` directly follows one of the flags of `git commit` that take no value (`-aF`, `-at`): a cluster of three or more flags ending in `-F` or `-t` (`-asF`, `-aet`) gets past, since a star between the dash and the letter (`-*aF*`) would run into the message and deny `-m "Read the sourceFile once"` or any message that holds "at" after a dash.
 
 ## Alternatives considered
 - **Leave it to the secret scan.** It reads the commit's content, not what the commit message file held, and a file outside the worktree is not content the scan can know.
