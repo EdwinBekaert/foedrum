@@ -1074,6 +1074,26 @@ describe("mutated, a survivor's confirming run (ADR 0489)", () => {
     assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'killed', by: 'clamps big numbers' }]);
   });
 
+  it('a survivor whose files the whole check does not run still survives its confirming run', async () => {
+    // The add tests run when named, but lie outside the folders of the whole check: missing
+    // from the confirming run, they say nothing of the mutant.
+    const named = tapRuns(() => []);
+    const runs = (edit: Edited | undefined, until: string, scope: TestScope | undefined) => {
+      const end = named(edit, until, scope);
+      if (scope?.files !== undefined || end.kind !== 'ran') return end;
+      const outside = testsOf['test/unit/add.test.ts'] ?? [];
+      const reports = end.reports.map((report) => ({
+        ...report,
+        tests: report.tests.filter(({ name }) => !outside.includes(name)),
+      }));
+      return { ...end, reports };
+    };
+    const { end, calls } = setup({ runner: brett([boundary]), runs });
+    const ended = await end();
+    assert.equal(calls.length, 3);
+    assert.deepStrictEqual(verdictsOf(ended), [{ kind: 'survived' }]);
+  });
+
   it("a confirming run that hits its deadline leaves the mutant not judged, never survived, and ends by the step's", async () => {
     const timedOut: TestRunEnd = {
       kind: 'ran',
