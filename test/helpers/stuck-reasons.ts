@@ -130,11 +130,12 @@ export const stuckCases: StuckCase[] = [
         kind: 'stalled',
         stepId: 'implement',
         lastProgressAt: '2026-11-27T19:55:00.000Z',
-        turnsWithoutProgress: 5,
+        turnsWithoutProgress: 0,
       },
       withoutAnswer,
     ),
-    facts: ['implement', '2026-11-27 19:55 UTC', '5 turns'],
+    // A stall is a hung process, with no turn count (ADR 0457).
+    facts: ['implement', '2026-11-27 19:55 UTC'],
     reads: 'foedrum replay 41',
   },
   {
