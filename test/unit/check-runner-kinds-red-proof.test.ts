@@ -246,7 +246,7 @@ describe('createCheckRunner: the red proof of a test of a kind (#1175)', () => {
     assert.deepEqual(runs(), ['npm test', kindLine(serve, second)]);
   });
 
-  it("clears the kind's coverage report before the kind's run", async () => {
+  it("clears the kind's coverage report before the kind's run in a red proof", async () => {
     const { run, order } = setup();
     await run();
     const cleared = order.indexOf(`clear ${kindReport}`);
