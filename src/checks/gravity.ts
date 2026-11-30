@@ -26,7 +26,7 @@ export type RepositoryChecks = Readonly<Record<CheckName, Command | null>> & {
   readonly testFiles?: Command | undefined;
   /**
    * The command per test kind the test map names, which runs the test files of that kind `{files}`
-   * names and writes the kind's coverage report; a check step runs it right after `test` (#1175).
+   * names and writes the kind's coverage report; a check step runs it right after `test` (ADR 0430).
    */
   readonly kinds?: Readonly<Record<string, Command>> | undefined;
 };

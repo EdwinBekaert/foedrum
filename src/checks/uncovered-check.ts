@@ -205,6 +205,9 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
       : [];
     for (const { kind, coverage } of kinds) {
       const cannot = `the coverage report of test kind "${kind}" cannot`;
+      // As a module's: the kind's run may have made a folder past what a pattern may match (ADR 0274).
+      const found = find(coverage.path, worktree.path);
+      if ('refused' in found) return stuck(`${cannot} be looked for: ${found.refused}`);
       for (const root of roots) {
         const report = read(coverage.format, coverage.path, root);
         if (!report.readable) {

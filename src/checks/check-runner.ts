@@ -474,7 +474,10 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
         : await checksOf(refs, worktree, current.deadlineAt, signal, { base, kinds: kinds.runs });
     const judged = await afterRun(batch, worktree, end, fresh, maps, signal, survey !== undefined);
     if (survey !== undefined) return agreed(batch, ref, worktree, survey, judged);
-    return maps === undefined ? judged : namedTestsRead(batch, judged, worktree, maps);
+    // A kind's run names no tests, so a step that ran one says nothing of the tests named (ADR 0430).
+    return maps === undefined || kinds.runs.length > 0
+      ? judged
+      : namedTestsRead(batch, judged, worktree, maps);
   };
 
   const { manifests, staleByRun } = createStaleMap({
