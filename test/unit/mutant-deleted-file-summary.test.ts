@@ -4,12 +4,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { mutated } from '../../src/checks/mutant-run.ts';
-import type { MapRead } from '../../src/checks/test-map.ts';
 import type { AttemptEnd } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, MutantRecord } from '../../src/schemas/events.ts';
 import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { brettMap } from '../helpers/brett-mutated.ts';
 import { attemptAt, DEADLINE_AT, ran } from '../helpers/brett-round-events.ts';
 
 const base = 'a'.repeat(40);
@@ -39,22 +39,6 @@ const events = (mutants: MutantRecord[]): Event[] => [
   ...ran('implement', 2, succeeded, { route: 'findings', from: 'tasting' }),
   ...ran('brett', 2, succeeded, { commit: second, open: true }),
 ];
-
-const map: MapRead = {
-  kind: 'map',
-  map: {
-    derivedFrom: { globs: ['package.json'], paths: ['package.json'] },
-    modules: [
-      {
-        name: 'api',
-        code: ['src/**'],
-        tests: { paths: ['test/**'] },
-        testReport: { format: 'tap', path: 'report.tap' },
-        coverage: 'none',
-      },
-    ],
-  },
-};
 
 /** The diff of a round that deleted `path`, which held two lines. */
 const deleted = (path: string): string =>
@@ -98,7 +82,7 @@ describe('mutated, the summary of a round that deleted a file (ADR 0488)', () =>
       mutates: () => true,
       git,
       clone: () => '/clone',
-      testMap: async () => map,
+      testMap: async () => brettMap,
       tree: () => async () => {
         throw new Error('no mutant runs here');
       },
