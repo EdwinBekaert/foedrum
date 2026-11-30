@@ -121,6 +121,10 @@ describe('alwaysDenied for git add, rm and commit', () => {
       const always = ['AskUserQuestion', 'Bash(git push *)'];
       const refused = AttemptSettings.safeParse({ permissions: { allow, deny: always } });
       assert.equal(refused.success, false, subcommand);
+      if (subcommand === 'commit') {
+        assert.ok(denied(alwaysDenied(allow), 'Bash', 'git commit --file=msg.txt'));
+        assert.ok(denied(alwaysDenied(allow), 'Bash', 'git commit --template=tpl.txt'));
+      }
       // git commit also needs the denies of its message files (#1298): the ones the schema asks for.
       const accepted = AttemptSettings.safeParse({
         permissions: {
@@ -210,9 +214,10 @@ describe('alwaysDenied for git commit --file and --template (#1298)', () => {
       },
     });
     assert.equal(refused.success, false);
-    const message = refused.error?.issues.map((issue) => issue.message).join('\n') ?? '';
-    assert.match(message, /--file/);
-    assert.match(message, /--template/);
+    assert.equal(refused.error?.issues.length, 1);
+    assert.deepEqual(refused.error?.issues[0]?.path, []);
+    assert.match(refused.error?.issues[0]?.message ?? '', /--file/);
+    assert.match(refused.error?.issues[0]?.message ?? '', /--template/);
   });
 
   it('refuses a PowerShell rule of git commit without the denies in PowerShell', () => {
@@ -223,15 +228,49 @@ describe('alwaysDenied for git commit --file and --template (#1298)', () => {
       },
     });
     assert.equal(refused.success, false);
+    assert.equal(refused.error?.issues.length, 1);
+    assert.deepEqual(refused.error?.issues[0]?.path, []);
+    assert.match(refused.error?.issues[0]?.message ?? '', /--file/);
+    assert.match(refused.error?.issues[0]?.message ?? '', /--template/);
   });
 
-  it('takes a settings file with the denies that alwaysDenied gives for git commit', () => {
-    const allow = ['Bash(git commit *)'];
-    const accepted = AttemptSettings.safeParse({
-      permissions: { allow, deny: alwaysDenied(allow) },
+  // The deny of one option missing is refused, whatever the other has: each is asked for on its own.
+  // The rules left out are found by what they deny, not by their spelling.
+  for (const [shell, options] of [
+    ['Bash', ['git commit -F msg.txt', 'git commit --file=msg.txt', 'git commit --fi=msg.txt']],
+    ['Bash', ['git commit -t tpl.txt', 'git commit --template=tpl.txt', 'git commit --te=tpl.txt']],
+    ['PowerShell', ['git commit -F msg.txt', 'git commit --file=msg.txt']],
+    ['PowerShell', ['git commit -t tpl.txt', 'git commit --template=tpl.txt']],
+  ] as const) {
+    it(`refuses ${shell} settings without any deny of ${options[0]}`, () => {
+      const allow = [`${shell}(git commit *)`];
+      const complete = alwaysDenied(allow);
+      const lacking = complete.filter(
+        (rule) => !options.some((command) => denied([rule], shell, command)),
+      );
+      assert.ok(lacking.length < complete.length, 'some rule denies it');
+      const refused = AttemptSettings.safeParse({ permissions: { allow, deny: lacking } });
+      assert.equal(refused.success, false);
+      assert.deepEqual(refused.error?.issues[0]?.path, []);
+      assert.equal(
+        AttemptSettings.safeParse({ permissions: { allow, deny: complete } }).success,
+        true,
+      );
     });
-    assert.equal(accepted.success, true);
-  });
+  }
+
+  for (const shell of ['Bash', 'PowerShell']) {
+    it(`takes ${shell} settings with the denies that alwaysDenied gives for git commit`, () => {
+      const allow = [`${shell}(git commit *)`];
+      const deny = alwaysDenied(allow);
+      // The denies are there before they are taken: each option has a rule that denies it.
+      for (const command of ['git commit -F msg.txt', 'git commit -t tpl.txt']) {
+        assert.ok(denied(deny, shell, command), command);
+      }
+      const accepted = AttemptSettings.safeParse({ permissions: { allow, deny } });
+      assert.equal(accepted.success, true);
+    });
+  }
 
   for (const command of [
     'git commit -m "Add the parser"',
@@ -241,6 +280,31 @@ describe('alwaysDenied for git commit --file and --template (#1298)', () => {
     'git commit --allow-empty -m "Fix the parser"',
   ]) {
     it(`still allows ${command}`, () => {
+      assert.ok(!denied(alwaysDenied(['Bash(git commit *)']), 'Bash', command), command);
+      assert.ok(
+        !denied(alwaysDenied(['PowerShell(git commit *)']), 'PowerShell', command),
+        command,
+      );
+    });
+  }
+
+  // Options that look like -F, -t, --file or --template but are others: a deny that is too broad
+  // would take them, and git commit has them (--fixup is no prefix of --file, --trailer starts with
+  // a dash and a t).
+  for (const command of [
+    'git commit --fixup=abc1234',
+    'git commit --fixup=amend:abc1234',
+    'git commit -C HEAD',
+    'git commit -c HEAD',
+    'git commit --reuse-message=HEAD',
+    'git commit --reedit-message=HEAD',
+    'git commit --no-edit',
+    'git commit --trailer="Reviewed-by: A"',
+    'git commit -s -m subject',
+    'git commit --no-verify -m subject',
+    'git commit --cleanup=strip -m subject',
+  ]) {
+    it(`still allows the other option of ${command}`, () => {
       assert.ok(!denied(alwaysDenied(['Bash(git commit *)']), 'Bash', command), command);
       assert.ok(
         !denied(alwaysDenied(['PowerShell(git commit *)']), 'PowerShell', command),
