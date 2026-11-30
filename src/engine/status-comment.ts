@@ -70,6 +70,14 @@ import { resumedAfterOverrun } from './session-resume.ts';
 import { stateText } from './sibling-pull-requests.ts';
 import { pastBySkip, pastLine } from './skip-past.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
+import {
+  cannotTellText,
+  decidesWhat,
+  FINDINGS_ANSWER,
+  OPTION_DOES,
+  ROUTING_DOES,
+  stuckLines,
+} from './stuck-text.ts';
 import { plainReason } from './supervisor.ts';
 import { mutantLines } from './survivors.ts';
 import { usageWindowsText } from './usage-window.ts';
@@ -157,11 +165,7 @@ export const code = (id: string): string => `\`${id}\``;
  */
 export const STEP_BACK = 'Another round is unlikely to help: plan the order again, or split it.';
 
-/**
- * What a person types after `foedrum answer <n>` to answer the open findings of a findings stop,
- * each finding by its number in exactly one of the two lists (ADR 0469).
- */
-export const FINDINGS_ANSWER = 'fix <numbers> ignore <numbers>';
+export { FINDINGS_ANSWER };
 
 /**
  * What a person does with a plan that waits for its review (ADR 0281): `command` writes a command
@@ -183,20 +187,14 @@ const optionOffered = (option: string, called: string, batchId: string): string 
 
 /**
  * The options that get a Stuck batch moving again, but for an answer and a plan's review: what each
- * takes after the batch's number, and what it does (ADR 0428).
+ * takes after the batch's number; what it does is `OPTION_DOES` (ADR 0428).
  */
 const movingOptions = {
-  retry: { takes: '', does: 'give the step another attempt' },
-  skip: { takes: '', does: 'go on after the step' },
-  recipe: { takes: ' <recipe> "<reason>"', does: 'brew with another recipe, from the first step' },
-  rewind: { takes: ' <step> <owner/name>=<commit>', does: 'take the batch back to a step' },
-  cancel: { takes: '', does: 'end the batch' },
-} as const;
-
-/** What `retry` and `recipe` do for a batch no recipe was chosen for: it has no step and no recipe yet (ADR 0032). */
-const routingDoes = {
-  retry: 'route it again, by a new deadline',
-  recipe: 'brew it with this recipe, from the first step',
+  retry: '',
+  skip: '',
+  recipe: ' <recipe> "<reason>"',
+  rewind: ' <step> <owner/name>=<commit>',
+  cancel: '',
 } as const;
 
 const isMovingOption = (option: StuckOption): option is keyof typeof movingOptions =>
@@ -385,6 +383,56 @@ const stuckText = (
     default:
       return reason satisfies never;
   }
+};
+
+/**
+ * The sentence of what happened at a stop (ADR 0467): `stuckText`, but for the three reasons whose
+ * line names only where the batch waits, which say what happened and by whom.
+ */
+const happenedText = (
+  reason: StuckReason,
+  told: Told,
+  called: string,
+  batch: Batch,
+  planComment?: string,
+): string => {
+  switch (reason.kind) {
+    case 'needs_input': {
+      const { length } = reason.questions;
+      return `${code(reason.stepId)} needs input: the brewer asked ${length} ${length === 1 ? 'question' : 'questions'}`;
+    }
+    case 'plan_review':
+      return atGate(batch, reason)
+        ? `${code(reason.stepId)} waits for your go`
+        : `the plan of ${code(reason.stepId)} #${reason.attempt} is ready for your review`;
+    case 'stopped': {
+      const why = reason.why === undefined ? '' : `: ${plain(reason.why)}`;
+      return `stopped at ${code(reason.stepId)} by ${plain(reason.by)} from the ${reason.via}${why}`;
+    }
+    default:
+      return stuckText(reason, told, called, batch, planComment);
+  }
+};
+
+/**
+ * What a Stuck batch says in full after its first block (ADR 0467): what happened, what the person
+ * decides, each option with its command and what it does, and that Foedrum cannot tell which is right.
+ */
+const stuckSection = (batch: Batch, told: Told, called: string, planComment?: string): string[] => {
+  const { lane } = batch;
+  if (lane.kind !== 'stuck') return [];
+  const { reason, options } = lane;
+  return [
+    `**What happened**: ${happenedText(reason, told, called, batch, planComment)}`,
+    `**You decide**: ${decidesWhat(reason)}`,
+    '**Options**:',
+    ...stuckLines(reason, options, called).map(
+      ({ command, does }) => `- ${code(command)} (${does})`,
+    ),
+    // A blank line ends the list: after the last bullet, GitHub would read this line as part of it.
+    '',
+    cannotTellText(batch, reason, called, code),
+  ];
 };
 
 /**
@@ -798,8 +846,8 @@ const nextLines = (
       `get it moving with ${shown
         .filter(isMovingOption)
         .map((option) => {
-          const { takes, does } = movingOptions[option];
-          return `${code(`foedrum ${option} ${called}${takes}`)} (${own[option] ?? does})`;
+          const takes = movingOptions[option];
+          return `${code(`foedrum ${option} ${called}${takes}`)} (${own[option] ?? OPTION_DOES[option]})`;
         })
         .join(', ')}`;
     switch (reason.kind) {
@@ -829,7 +877,7 @@ const nextLines = (
         ];
       }
       case 'routing':
-        return [`Next: ${moving(options, routingDoes)}.`];
+        return [`Next: ${moving(options, ROUTING_DOES)}.`];
       // A findings stop that offers answer takes each open finding above, by its number (ADR 0469).
       case 'blocked':
         return options.includes('answer')
@@ -1552,6 +1600,7 @@ export const renderStatus = (
   };
   // The recipe's steps, then any the batch has that the recipe no longer lists.
   const stepIds = [...new Set([...(steps ?? []), ...batch.steps.keys(), ...(batch.skipped ?? [])])];
+  const stuck = stuckSection(batch, told, called, planComment);
   const sections = [
     [`### Foedrum · batch ${code(batch.id)}`],
     [
@@ -1563,6 +1612,7 @@ export const renderStatus = (
       ...usageWindowLines(batch, usageWindows),
       ...nextLines(batch, subIssues, subOrderPulls, called, brief, open),
     ],
+    ...(stuck.length === 0 ? [] : [stuck]),
     [
       recipeText(batch.recipe),
       ...pathLines(batch, told),
