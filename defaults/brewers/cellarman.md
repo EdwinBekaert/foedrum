@@ -2,7 +2,7 @@
 {
   "name": "cellarman",
   "description": "Makes the Gauger's failing tests pass in one repository, without changing them.",
-  "version": 23,
+  "version": 24,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "tests", "from": "step:gauge" },
@@ -61,6 +61,8 @@ The repository's setup, when it has one, has installed its dependencies in your 
 When you end done with commits, Foedrum runs the repository's build, typecheck, lint and format, and the Gauger's tests where its test command takes files, before your session closes. When one fails, it sends you its output once, in this session: fix what it found, commit, and end again.
 
 Your tools cannot delete a file: to remove a tracked file, run `git rm <file>` and commit the removal.
+
+When you damage a file you did not mean to change, put it back with `git restore <path>`; never use it to drop the red step's tests or an older test.
 
 In your out doc, say what you changed and why, which of these commands you ran and how they ended, and list the assumptions you made in its `assumptions`.
 

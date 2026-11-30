@@ -8,12 +8,17 @@ import { z } from './zod.ts';
 /** The shells whose `git push` every attempt denies (brewers-and-recipes §1.1). */
 const SHELL_TOOLS = ['Bash', 'PowerShell'] as const;
 
-/** The deny rules every attempt has, given the rules it allows. */
+/**
+ * The deny rules every attempt has, given the rules it allows: where `git restore` is allowed, its
+ * `--pathspec-from-file`, which reads a file the brewer names, in any spelling git reads: `--pathspec-f`
+ * is ambiguous with `--pathspec-file-nul`, so `--pathspec-fr` is its shortest (ADR 0487).
+ */
 export const alwaysDenied = (allow: readonly string[]): string[] => {
   const tools = new Set(allow.map((rule) => parseRule(rule).tool));
   return [
     'AskUserQuestion',
     ...SHELL_TOOLS.filter((tool) => tools.has(tool)).map((tool) => `${tool}(git push *)`),
+    ...(allow.includes('Bash(git restore *)') ? ['Bash(git restore *--pathspec-f*)'] : []),
   ];
 };
 
