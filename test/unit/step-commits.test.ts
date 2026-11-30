@@ -3,8 +3,9 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { readFilesAt, sentBackByCellarman } from '../../src/checks/step-commits.ts';
-import type { ScheduleRoute } from '../../src/schemas/events.ts';
+import { readFilesAt, sentBackByCellarman, stepCommits } from '../../src/checks/step-commits.ts';
+import { fold } from '../../src/engine/fold.ts';
+import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { attemptOf, batchOf } from '../helpers/rewind-events.ts';
@@ -109,5 +110,150 @@ describe('readFilesAt (ADR 0274)', () => {
       stderr: `error: object ${TIP} not found\nfatal: not a tree object\n`,
     });
     assert.deepEqual(await readFilesAt(git, clone, TIP), { error: 'fatal: not a tree object' });
+  });
+});
+
+describe('stepCommits (ADR 0478)', () => {
+  const START = 'a'.repeat(40);
+  const FIRST_TIP = 'b'.repeat(40);
+  const SECOND_TIP = 'c'.repeat(40);
+  const deadlineAt = '2026-10-18T12:30:00.000Z';
+  const at = '2026-10-15T12:00:00.000Z';
+  const ordered: Event[] = [
+    { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
+    { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+  ];
+  const ids = (attempt: number) => ({ batchId: '12-1', stepId: 'gauge', attempt });
+  const scheduled = (attempt: number, retry = false): Event => ({
+    type: 'step.scheduled',
+    ...ids(attempt),
+    deadlineAt,
+    ...(retry ? { retry: true } : {}),
+  });
+  const session = { id: 'gauge-session', worktree: '/work/acme.api/attempts/12-1/gauge/1' };
+  /** An attempt of the gauge step that started at `commit`, in the worktree on its own branch. */
+  const started = (attempt: number, commit: string, ran?: typeof session): Event => ({
+    type: 'step.started',
+    at,
+    ...ids(attempt),
+    ...(ran === undefined ? {} : { session: ran }),
+    worktree: {
+      repo: 'acme/api',
+      path: `/work/acme.api/attempts/12-1/gauge/${attempt}`,
+      branch: `foedrum/12-1/gauge/${attempt}`,
+      commit,
+    },
+  });
+  const succeeded = (attempt: number, tip: string): Event => ({
+    type: 'step.finished',
+    at,
+    ...ids(attempt),
+    outcome: { kind: 'succeeded', output: null },
+    tip,
+  });
+  const commitsOf = (events: Event[]) => {
+    const batch = fold([...ordered, ...events]).batches.get('12-1');
+    assert.ok(batch);
+    return stepCommits(batch, 'gauge');
+  };
+
+  it('ends at the tip the attempt that succeeded recorded, never at its branch, which the cleanup removes', () => {
+    const commits = commitsOf([scheduled(1), started(1, START), succeeded(1, FIRST_TIP)]);
+    assert.deepEqual(commits, { from: START, to: FIRST_TIP });
+  });
+
+  it('ends at the tip of the latest attempt that succeeded, from where the first started', () => {
+    const commits = commitsOf([
+      scheduled(1),
+      started(1, START),
+      succeeded(1, FIRST_TIP),
+      scheduled(2),
+      started(2, FIRST_TIP),
+      succeeded(2, SECOND_TIP),
+    ]);
+    assert.deepEqual(commits, { from: START, to: SECOND_TIP });
+  });
+
+  it('ends at the tip of the latest attempt that succeeded, not of a later one that failed', () => {
+    const commits = commitsOf([
+      scheduled(1),
+      started(1, START),
+      succeeded(1, FIRST_TIP),
+      scheduled(2),
+      started(2, FIRST_TIP),
+      {
+        type: 'step.finished',
+        at,
+        ...ids(2),
+        outcome: { kind: 'failed', retryable: false, reason: 'tests fail' },
+      },
+    ]);
+    assert.deepEqual(commits, { from: START, to: FIRST_TIP });
+  });
+
+  it('ends at the tip the resuming attempt recorded when it finished the session of a crashed one', () => {
+    const commits = commitsOf([
+      scheduled(1),
+      started(1, START, session),
+      {
+        type: 'step.finished',
+        at,
+        ...ids(1),
+        outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
+      },
+      scheduled(2, true),
+      // No worktree of its own: it ran in the first attempt's (ADR 0117).
+      { type: 'step.started', at, ...ids(2), session: { ...session, resumes: session.id } },
+      succeeded(2, SECOND_TIP),
+    ]);
+    assert.deepEqual(commits, { from: START, to: SECOND_TIP });
+  });
+
+  it('has no commits for a step none of whose attempts succeeded (regression test)', () => {
+    const failed: Event = {
+      type: 'step.finished',
+      at,
+      ...ids(1),
+      outcome: { kind: 'failed', retryable: false, reason: 'tests fail' },
+    };
+    assert.equal(commitsOf([scheduled(1), started(1, START), failed]), undefined);
+  });
+
+  /** A person's rewind of the batch to `toStepId`, its tree at `sha` (ADR 0357). */
+  const rewound = (toStepId: string, sha: string): Event => ({
+    type: 'batch.rewound',
+    batchId: '12-1',
+    toStepId,
+    by: 'maintainer',
+    via: 'terminal',
+    shas: { 'Acme/API': sha },
+  });
+
+  it('ends where a later rewind put the batch, back past the tip of its latest success', () => {
+    const commits = commitsOf([
+      scheduled(1),
+      started(1, START),
+      succeeded(1, FIRST_TIP),
+      scheduled(2),
+      started(2, FIRST_TIP),
+      succeeded(2, SECOND_TIP),
+      // The next step, whose attempt the person rewinds to.
+      { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
+      rewound('implement', FIRST_TIP),
+    ]);
+    assert.deepEqual(commits, { from: START, to: FIRST_TIP });
+  });
+
+  it('ends at the tip of a success after the rewind, which ran from where it put the batch (regression test)', () => {
+    const commits = commitsOf([
+      scheduled(1),
+      started(1, START),
+      succeeded(1, SECOND_TIP),
+      rewound('gauge', START),
+      scheduled(2),
+      started(2, START),
+      succeeded(2, FIRST_TIP),
+    ]);
+    assert.deepEqual(commits, { from: START, to: FIRST_TIP });
   });
 });

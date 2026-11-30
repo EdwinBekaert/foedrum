@@ -18,6 +18,8 @@ import type { Git } from '../../src/workspace/git.ts';
 const deadlineAt = '2026-11-06T12:30:00.000Z';
 const base = 'a'.repeat(40);
 const tip = 'b'.repeat(40);
+/** The tip the Gauger's attempt recorded when it finished, which its commits end at (ADR 0478). */
+const gaugeTip = 'e'.repeat(40);
 const tree = join('/work', 'acme.api', 'attempts', 'check');
 
 const api: TestMapModule = {
@@ -111,6 +113,7 @@ const run = async ({
       stepId: 'gauge',
       attempt: 1,
       outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Gauged', ...named } },
+      tip: gaugeTip,
     },
     { type: 'step.scheduled', ...ref, deadlineAt },
     {

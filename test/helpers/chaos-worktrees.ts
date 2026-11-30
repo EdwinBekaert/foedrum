@@ -272,8 +272,15 @@ export const fakeClone = (watch: CloneWatch) => {
   /** The attempt worktree manager of the driver process of `life`. */
   const manager = (
     life: Life,
-  ): Pick<AttemptWorktrees, 'root' | 'create' | 'recreate' | 'clean'> => ({
+  ): Pick<AttemptWorktrees, 'root' | 'create' | 'recreate' | 'clean' | 'tip'> => ({
     root,
+    // The commit the branch of `ref` is at (ADR 0478); like the real one, it throws for no branch.
+    async tip(ref) {
+      life.alive();
+      const at = branches.get(attemptBranch(ref));
+      if (at === undefined) throw new Error(`fatal: no branch ${attemptBranch(ref)}`);
+      return at;
+    },
     async create(ref, base): Promise<AttemptWorktree> {
       life.alive();
       // The start, resolved as git would: the base, an attempt branch, or a commit (ADR 0066).

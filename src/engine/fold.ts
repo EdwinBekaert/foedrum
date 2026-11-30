@@ -14,6 +14,7 @@ import type {
   HeadCheck,
   HeardComments,
   MutantRecord,
+  OpenFinding,
   OrderRef,
   PlanOrigin,
   RankPlace,
@@ -158,6 +159,8 @@ export type Attempt =
       /** An interactive step's: when its session opened (ADR 0222), kept from its start. */
       interactiveSince?: string;
       outcome: StepOutcome;
+      /** The tip of the branch it succeeded on, where its step's commits end (ADR 0478). */
+      tip?: string;
       usage?: Usage;
       /** A check step's gravity readings (ADR 0069), or a brewer's setup's (ADR 0163). */
       readings?: readonly GravityReading[];
@@ -303,6 +306,24 @@ export const attemptRecipeTypeOf = (state: State, ref: AttemptRef): RecipeType |
   return attempt?.recipe === undefined ? batch?.recipe?.type : attempt.recipeType;
 };
 
+/**
+ * The findings a person's answer to a findings stop marked fix (ADR 0469), the step that stopped,
+ * what the person wants from the round they send back, and the attempt that round scheduled.
+ */
+export interface Fixing {
+  stepId: string;
+  findings: readonly OpenFinding[];
+  note?: string;
+  scheduled?: { stepId: string; attempt: number };
+}
+
+/** A finding a person's answer to a findings stop marked ignore, at the step that stopped (ADR 0469). */
+export interface Ignored {
+  stepId: string;
+  by: string;
+  finding: OpenFinding;
+}
+
 export interface Rewind {
   toStepId: string;
   by: string;
@@ -404,6 +425,15 @@ export interface Batch {
   /** Its status comment showed it ended, and a text that differs later is no reason to edit it (ADR 0345). */
   endShown?: true;
   rewinds: readonly Rewind[];
+  /** What its latest answer to a findings stop sent back for a fix (ADR 0469); absent before one. */
+  fixing?: Fixing;
+  /** Every finding a person ignored in an answer to a findings stop (ADR 0469); absent while none was. */
+  ignored?: readonly Ignored[];
+  /**
+   * The latest attempt of each step blocked by its findings when a person answered a findings stop
+   * (ADR 0469), which a later skip does not go past: its findings were answered. Absent before one.
+   */
+  answered?: ReadonlyMap<string, number>;
   /** Its latest handover from one driver to another (ADR 0124); absent while it had none. */
   takeover?: Takeover;
   /** A driver's passes failed on it for an hour and have not since gone clean (ADR 0335). */
@@ -790,31 +820,43 @@ function apply(state: State, event: Event): State {
       const { recipe: name, recipeType: type } = event;
       // Its type, when the choice recorded one (ADR 0365).
       const chose = { name, reason: event.reason, ...(type === undefined ? {} : { type }) };
-      // The skips belonged to the run of the recipe before (ADR 0064).
-      return updateBatch(state, event.batchId, ({ skipped: _, skips: _past, ...batch }) => ({
-        ...batch,
-        ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
-        runStarts: runStartsOf(batch),
-        ...(event.source === 'human'
-          ? {
-              humanChoices: put(
-                batch.humanChoices ?? new Map(),
-                name,
-                (batch.humanChoices?.get(name) ?? 0) + 1,
-              ),
-            }
-          : {}),
-        recipe:
-          event.source === 'human'
+      // The skips belonged to the run of the recipe before (ADR 0064), and so did the answers to
+      // its findings stops (ADR 0469).
+      return updateBatch(
+        state,
+        event.batchId,
+        ({
+          skipped: _,
+          skips: _past,
+          ignored: _ignored,
+          fixing: _fixing,
+          answered: _answered,
+          ...batch
+        }) => ({
+          ...batch,
+          ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
+          runStarts: runStartsOf(batch),
+          ...(event.source === 'human'
             ? {
-                ...chose,
-                source: event.source,
-                by: event.by,
-                via: event.via,
-                ...(event.askedBy === undefined ? {} : { askedBy: event.askedBy }),
+                humanChoices: put(
+                  batch.humanChoices ?? new Map(),
+                  name,
+                  (batch.humanChoices?.get(name) ?? 0) + 1,
+                ),
               }
-            : { ...chose, source: event.source },
-      }));
+            : {}),
+          recipe:
+            event.source === 'human'
+              ? {
+                  ...chose,
+                  source: event.source,
+                  by: event.by,
+                  via: event.via,
+                  ...(event.askedBy === undefined ? {} : { askedBy: event.askedBy }),
+                }
+              : { ...chose, source: event.source },
+        }),
+      );
     }
     case 'step.scheduled': {
       const { batchId, stepId, attempt, deadlineAt, route, retry, answered, rewound } = event;
@@ -828,8 +870,16 @@ function apply(state: State, event: Event): State {
         // (ADR 0286).
         const before = step.attempts.get(Math.max(0, ...step.attempts.keys()));
         const chosen = choosing ?? (retry === true ? before?.chosen : undefined);
+        // The round a person's fix answer sends back is this one (ADR 0469).
+        const { fixing } = rest;
         return {
           ...rest,
+          ...(fixing !== undefined &&
+          fixing.scheduled === undefined &&
+          route?.why === 'findings' &&
+          route.from === fixing.stepId
+            ? { fixing: { ...fixing, scheduled: { stepId, attempt } } }
+            : {}),
           lane: { kind: 'brewing' },
           steps: put(batch.steps, stepId, {
             ...step,
@@ -890,6 +940,7 @@ function apply(state: State, event: Event): State {
           phase: 'finished',
           finishedAt: event.at,
           outcome: event.outcome,
+          ...(event.tip === undefined ? {} : { tip: event.tip }),
           ...(event.usage === undefined ? {} : { usage: event.usage }),
           ...(event.readings === undefined ? {} : { readings: event.readings }),
           ...(event.coverage === undefined ? {} : { coverage: event.coverage }),
@@ -974,8 +1025,21 @@ function apply(state: State, event: Event): State {
           choosing: { option: 'lauter', by, via },
         }));
       }
-      // A skip of a batch Stuck on its pull request's checks leaves that head as it is (ADR 0219).
       const lane = state.batches.get(event.batchId)?.lane;
+      // An answer to the open findings of a findings stop (ADR 0469).
+      const { findings, note } = event;
+      if (
+        findings !== undefined &&
+        lane?.kind === 'stuck' &&
+        lane.reason.kind === 'blocked' &&
+        lane.reason.roundsOut !== undefined
+      ) {
+        const { stepId, roundsOut } = lane.reason;
+        return updateBatch(resumed, event.batchId, (batch) =>
+          withFindingsAnswer(batch, stepId, roundsOut.open, findings, note, event.by),
+        );
+      }
+      // A skip of a batch Stuck on its pull request's checks leaves that head as it is (ADR 0219).
       if (event.action !== 'skip' || lane?.kind !== 'stuck') return resumed;
       if (lane.reason.kind !== 'pull_request_failed') {
         const { reason } = lane;
@@ -1372,7 +1436,9 @@ const withSkipsPast = (batch: Batch, reason: StuckReason): Batch => {
     const latest = latestAttempt(step);
     const passed = latest?.phase === 'finished' && latest.outcome.kind === 'succeeded';
     const left = latest?.recipe !== undefined && latest.recipe !== batch.recipe?.name;
-    if (latest !== undefined && !passed && !left) skips.set(step.id, latest.attempt);
+    // A findings stop a person answered went on by the answer, not by this skip (ADR 0469).
+    const answered = batch.answered?.get(step.id) === latest?.attempt;
+    if (latest !== undefined && !passed && !left && !answered) skips.set(step.id, latest.attempt);
   }
   if ('stepId' in reason && !batch.steps.has(reason.stepId)) skips.set(reason.stepId, undefined);
   return skips.size === 0 ? batch : { ...batch, skips };
@@ -1392,6 +1458,42 @@ function offOf(state: State, origin: PlanOrigin | undefined): { testFirstOff?: s
     ? { testFirstOff: found.testFirstOff }
     : {};
 }
+
+/**
+ * `batch` with a person's answer to the `open` findings of its findings stop at `stepId`
+ * (ADR 0469): those marked fix wait for the round they send back, with the person's note, and those
+ * marked ignore are kept with who ignored them. Both lists hold numbers of `open`, counted from 1.
+ */
+const withFindingsAnswer = (
+  batch: Batch,
+  stepId: string,
+  open: readonly OpenFinding[],
+  { fix, ignore }: { fix: readonly number[]; ignore: readonly number[] },
+  note: string | undefined,
+  by: string,
+): Batch => {
+  const marked = (numbers: readonly number[]) => open.filter((_, at) => numbers.includes(at + 1));
+  const fixed = marked(fix);
+  const ignored = marked(ignore).map((finding) => ({ stepId, by, finding }));
+  // Every step blocked by its findings now, a group's other children too, whose stop this answers.
+  const answered = new Map(batch.answered);
+  for (const step of batch.steps.values()) {
+    const latest = latestAttempt(step);
+    if (latest?.phase === 'finished' && onFindings(latest.outcome)) {
+      answered.set(step.id, latest.attempt);
+    }
+  }
+  return {
+    ...batch,
+    ...(answered.size === 0 ? {} : { answered }),
+    ...(fixed.length === 0
+      ? {}
+      : {
+          fixing: { stepId, findings: fixed, ...(note === undefined ? {} : { note }) },
+        }),
+    ...(ignored.length === 0 ? {} : { ignored: [...(batch.ignored ?? []), ...ignored] }),
+  };
+};
 
 /** `batch` with `stepId` added to or taken out of its skipped steps; none is kept as absent. */
 function skipping(batch: Batch, stepId: string, skipped: boolean): Batch {

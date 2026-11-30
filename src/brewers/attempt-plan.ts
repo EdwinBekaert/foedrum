@@ -8,6 +8,7 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import { buildBrewerEnv, type Env, isAgentVariable } from '../engine/brewer-env.ts';
 import type { AttemptLimits } from '../engine/brewer-runner.ts';
 import type { ChecksInput } from '../engine/check-readings.ts';
+import { cutFindingText } from '../engine/decide.ts';
 import type { EarlierSectionsInput } from '../engine/earlier-sections.ts';
 import {
   ASKS_CHANGES,
@@ -15,8 +16,10 @@ import {
   attemptBefore,
   type Batch,
   blockedBy,
+  type Fixing,
   inRewindRound,
   roundRouteOf,
+  roundStartOf,
   type State,
 } from '../engine/fold.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
@@ -31,7 +34,7 @@ import { sameRepo } from '../engine/task-tree.ts';
 import { familyOf, type ModelFamily } from '../engine/usage-window.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
-import type { GravityReading, HeadCheck, ScheduleRoute } from '../schemas/events.ts';
+import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
 import type { ClaudeEffort, ModelsConfig } from '../schemas/models.ts';
 import {
   type Disposition,
@@ -608,18 +611,34 @@ export function answersOf(
 }
 
 /**
- * The note of the rewind that scheduled the round attempt `ref` is in, as one input of its own,
- * after the route's (ADR 0470); none for an attempt of another round or step, or a rewind that gave
- * no note. A fresh retry or answer of the attempt gets it too, as it gets a route's (ADR 0325), and
- * so does the attempt a resume schedules in its place (ADR 0481).
+ * What a person's fix answer to a findings stop sent attempt `ref` back for, when it scheduled the
+ * round the attempt is in, a retry or answer of it included (ADR 0469, ADR 0325); none for another.
+ */
+const fixedFor = (batch: Batch, ref: AttemptRef): Fixing | undefined => {
+  const { fixing } = batch;
+  const step = batch.steps.get(ref.stepId);
+  return step !== undefined &&
+    fixing?.scheduled?.stepId === ref.stepId &&
+    fixing.scheduled.attempt === roundStartOf(step, ref.attempt)
+    ? fixing
+    : undefined;
+};
+
+/**
+ * The note of the rewind or of the fix answer that scheduled the round attempt `ref` is in, as one
+ * input of its own, after the route's (ADR 0470, ADR 0469); none for an attempt of another round or
+ * step, or one that gave no note. A fresh retry or answer of the attempt gets it too, as it gets a
+ * route's (ADR 0325), and so does the attempt a resume schedules in a rewind's round (ADR 0481).
  */
 export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const { stepId, attempt } = ref;
-  const rewind = batch.rewinds.at(-1);
-  if (rewind?.note === undefined || !inRewindRound(batch, stepId, attempt)) return undefined;
+  const fixed = fixedFor(batch, ref);
+  const rewound = inRewindRound(batch, stepId, attempt) ? batch.rewinds.at(-1)?.note : undefined;
+  const note = fixed === undefined ? rewound : fixed.note;
+  if (note === undefined) return undefined;
   // A person's words, read for secrets line by line; a commit hash is no secret in them, as in a
   // review's (ADR 0470, ADR 0481).
-  const text = rewind.note
+  const text = note
     .split(/\r?\n/)
     .map((line) => (findSecrets(line, () => true).length > 0 ? leftOutLine : line))
     .join('\n');
@@ -746,10 +765,12 @@ function laterRoundText(round: LaterRound): string {
  * event did not record (ADR 0423), or why they could not be read, and the dispositions the brewer
  * its findings route brought back wrote.
  */
-export type EarlierRound = { step: string; dispositions: readonly Disposition[] } & (
-  | { findings: readonly TastingFinding[]; more?: number }
-  | { unread: string }
-);
+export type EarlierRound = {
+  step: string;
+  dispositions: readonly Disposition[];
+  /** The findings a person ignored in their answer to a findings stop of the batch, and who (ADR 0469). */
+  ignored?: readonly { by: string; finding: OpenFinding }[];
+} & ({ findings: readonly TastingFinding[]; more?: number } | { unread: string });
 
 /**
  * The earlier rounds of the lens step of attempt `ref` (ADR 0191), in the order they started: each
@@ -759,15 +780,18 @@ export type EarlierRound = { step: string; dispositions: readonly Disposition[] 
  * retry or an answered attempt that continued that one; a route of another step is never its own.
  */
 export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
+  // What a person ignored at a findings stop is settled for the rounds after it (ADR 0469). A stop
+  // of a parallel group is recorded at its first child, so every step's rounds see all of them.
+  const ignored = batch.ignored ?? [];
   return lensRounds(batch, ref.stepId, ref.attempt).map(({ attempt, ran, dispositions }) => {
     const step = `${ref.stepId}#${attempt}`;
     if (ran.outcome.kind === 'succeeded') {
-      return { step, dispositions, findings: roundFindings(ran) };
+      return { step, dispositions, ignored, findings: roundFindings(ran) };
     }
     // A blocked round's findings as its event records them, with the engine's marks (ADR 0423).
     return ran.findings === undefined
-      ? { step, dispositions, unread: 'no findings of it are recorded' }
-      : { step, dispositions, findings: ran.findings.kept, more: ran.findings.more };
+      ? { step, dispositions, ignored, unread: 'no findings of it are recorded' }
+      : { step, dispositions, ignored, findings: ran.findings.kept, more: ran.findings.more };
   });
 }
 
@@ -776,6 +800,17 @@ export const MAX_EARLIER_FINDINGS_BYTES = 64 * 1024;
 
 /** Model text on one line. */
 const flatLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * Whether `round` holds the finding a stop recorded as `stopped` (ADR 0469): the same place, lens,
+ * severity and why, the file and the why read as the stop cut them (ADR 0192).
+ */
+const sameFinding = (stopped: OpenFinding, round: TastingFinding): boolean =>
+  stopped.file === (round.file === undefined ? undefined : cutFindingText(round.file)) &&
+  stopped.line === round.line &&
+  stopped.lens === round.lens &&
+  stopped.severity === round.severity &&
+  stopped.why === cutFindingText(round.why);
 
 /** What a lens step reviews: a change, or a plan (ADR 0312). */
 export type Reviewed = 'change' | 'plan';
@@ -804,14 +839,18 @@ function roundLines(
   more: number,
   dispositions: readonly Disposition[],
   of: Reviewed,
+  ignored: NonNullable<EarlierRound['ignored']>,
 ) {
   if (findings.length === 0) return ['No findings.'];
   const lines = withDispositions(findings, dispositions).flatMap(
     ({ finding, disposition: disposed }) => {
+      const by = ignored.find((each) => sameFinding(each.finding, finding))?.by;
       const said =
-        disposed === undefined
-          ? 'open'
-          : `${disposed.disposition}${disposed.why === undefined ? '' : `: ${flatLine(disposed.why)}`}`;
+        disposed !== undefined
+          ? `${disposed.disposition}${disposed.why === undefined ? '' : `: ${flatLine(disposed.why)}`}`
+          : by === undefined
+            ? 'open'
+            : `ignored by ${flatLine(by)}`;
       return [findingLine(finding, of), `  ${said}`];
     },
   );
@@ -835,7 +874,13 @@ export function earlierFindingsInput(
         `Round ${round.step}:`,
         ...('unread' in round
           ? [`Its findings could not be read: ${flatLine(round.unread)}.`]
-          : roundLines(round.findings, round.more ?? 0, round.dispositions, of)),
+          : roundLines(
+              round.findings,
+              round.more ?? 0,
+              round.dispositions,
+              of,
+              round.ignored ?? [],
+            )),
       ].join('\n'),
     )
     .join('\n\n');
@@ -870,9 +915,9 @@ function togetherText(lenses: readonly string[]): string {
 const EARLIER_CHANGE_FINDINGS_TEXT = [
   "## The earlier rounds' findings",
   '',
-  '{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open.',
+  '{earlierFindings} holds the findings of the earlier rounds of this step, in the order they ran, each with what the step the batch went back to did with it: fixed, dismissed as not a defect, pre-existing (there before the change), or open; a finding a person ignored says so.',
   '',
-  '- Never raise a fixed, dismissed or pre-existing finding again as it was.',
+  '- Never raise a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored (ADR 0469).',
   '- When a fix did not fix a finding, or you hold a dismissal wrong, raise it once as a new finding that names the old one and says why.',
   "- Check the evidence a dismissed or pre-existing finding's why names: a file and line, a test, or a sentence of the order or of a decision record. Treat a dismissed or pre-existing finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and raise it once the same way.",
   '- Judge an open finding again, as you judge the rest of the change.',
@@ -978,6 +1023,26 @@ export function routeOf(
   const source = { kind: 'route', step: ref.stepId, from, why } as const;
   const routing = routingAttempt(batch, from);
   if (routing === undefined) return { source, text: `Step ${from} sent this step back.` };
+  // A round a person's fix answer sent back reads only the findings it marked fix (ADR 0469).
+  const fixed = fixedFor(batch, ref);
+  if (fixed !== undefined) {
+    const marked = fixedBy(batch, routing, from, fixed, groupOf);
+    const linesOf = (step: string | undefined) =>
+      marked
+        .filter((each) => each.step === step)
+        .map(({ finding }) => findingLine(finding, 'change'));
+    const others = new Set(marked.flatMap(({ step }) => (step === undefined ? [] : [step])));
+    const head = `Step ${from} ended with findings, of which a person marked these to fix:`;
+    const text = [
+      head,
+      ...linesOf(undefined),
+      ...[...others].flatMap((step) => [
+        `Of step ${step}, in the same parallel group:`,
+        ...linesOf(step),
+      ]),
+    ].join('\n');
+    return { source, text };
+  }
   const { outcome, readings = [] } = routing;
   const reason = outcome.kind === 'failed' ? outcome.reason : outcome.kind;
   // A red proof's reason quotes its test run, whose tail alone was filtered (#188).
@@ -1028,6 +1093,29 @@ const routingAttempt = (batch: Batch, from: string) =>
     .at(-1);
 
 /**
+ * The findings a person marked fix at the stop of step `from`, each with the other child of its
+ * parallel group that raised it (ADR 0469, ADR 0349), so its brewer names that step as it does for
+ * a group's own round. The stop keeps no step per finding: it is the child whose attempt of the
+ * round recorded the same finding, none when `from` itself did.
+ */
+const fixedBy = (
+  batch: Batch,
+  routing: NonNullable<ReturnType<typeof routingAttempt>>,
+  from: string,
+  fixed: Fixing,
+  groupOf: GroupOf,
+): readonly { step?: string; finding: OpenFinding }[] => {
+  const own = roundFindings(routing);
+  const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
+  return fixed.findings.map((finding) => {
+    const step = own.some((each) => sameFinding(finding, each))
+      ? undefined
+      : group.find(({ findings }) => findings.some((each) => sameFinding(finding, each)))?.step;
+    return step === undefined ? { finding } : { step, finding };
+  });
+};
+
+/**
  * The step whose findings route brought attempt `ref` back and the findings of its route input,
  * each at its place and, for another child of the routing step's group, that step (ADR 0349); none
  * for an attempt no findings route scheduled, and none when its event did not record every finding
@@ -1043,12 +1131,20 @@ export function findingsRouteOf(
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
   if (route?.why !== 'findings') return undefined;
   const { from } = route;
-  const routing = routingAttempt(batch, from);
-  if (routing === undefined) return undefined;
   const place = ({ file, line }: TastingFinding) => ({
     ...(file === undefined ? {} : { file }),
     ...(line === undefined ? {} : { line }),
   });
+  const routing = routingAttempt(batch, from);
+  if (routing === undefined) return undefined;
+  // A round a person's fix answer sent back answers only the findings it marked fix (ADR 0469).
+  const fixed = fixedFor(batch, ref);
+  if (fixed !== undefined) {
+    const findings = fixedBy(batch, routing, from, fixed, groupOf).map(({ step, finding }) =>
+      step === undefined ? place(finding) : { step, ...place(finding) },
+    );
+    return { from, findings };
+  }
   const own = roundFindings(routing).map(place);
   const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
   const unrecorded = (routing.findings?.more ?? 0) + group.reduce((sum, { more }) => sum + more, 0);
@@ -1553,7 +1649,8 @@ function example(status: string, ownKey?: string): string[] {
  * The out doc contract every prompt ends its instructions with (brewers-and-recipes §2): one
  * example per status, so a brewer that copies one as it is writes a valid out doc (#195). A brewer
  * that commits is told to commit before it writes the out doc, and never the out doc (ADR 0074).
- * Every brewer claims only what its session did or read (ADR 0308).
+ * Every brewer claims only what its session did or read (ADR 0308), and takes its keys from its
+ * prompt alone, never from a schema or example of the repository it works on (ADR 0492).
  * Its shell commands and the push rule are in the system prompt (`attemptSystemPrompt`, ADR 0183).
  */
 export function outDocContract(file: string, commits = false): string {
@@ -1561,6 +1658,9 @@ export function outDocContract(file: string, commits = false): string {
     `When you finish, write ${file}. It must start with JSON frontmatter: copy the example`,
     'below for how the run ended and fill it in, with only its keys and any your instructions',
     'add. "questions" goes only with needs_input, "blockerKind" only with blocked.',
+    'The keys are the ones this prompt gives: a schema, an example or a brewer file in the',
+    "repository you work on describes that repository's code, not the engine that runs you,",
+    'so never add a key from it.',
     '',
     'The work is done:',
     ...example('done'),

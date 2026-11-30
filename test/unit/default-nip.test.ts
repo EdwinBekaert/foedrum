@@ -3,7 +3,7 @@
 // test-design lens's checklist, passed in as an input (ADR 0022, ADR 0098).
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
@@ -1293,6 +1293,46 @@ describe('the default Cellarman', () => {
     assert.ok(found.brewer.version > 19, String(found.brewer.version));
   });
 
+  it('raises the version of the default Cellarman, whose prompt changed a third time (#1265)', () => {
+    const found = cellarman();
+    assert.ok(found !== undefined, 'nip has no implement step');
+    assert.ok(found.brewer.version > 22, String(found.brewer.version));
+  });
+
+  it('the default Cellarman never runs the whole test suite: only the test files of its changed lines and the testChanged input, the check step runs the rest (#1265)', () => {
+    const found = cellarman();
+    assert.ok(found !== undefined, 'nip has no implement step');
+    const [rule = ''] = found.instructions
+      .split('\n')
+      .filter((line) => /never run the whole test suite/i.test(line));
+    assert.match(rule, /never run the whole test suite/i);
+    assert.match(rule, /only the test files that cover the lines you changed/);
+    assert.match(rule, /\{testChanged\}/);
+    assert.match(rule, /the check step runs the rest/);
+    assert.doesNotMatch(found.instructions, /You don't need to run the whole test suite/);
+  });
+
+  it('the default Cellarman never writes a value that looks like a key or token as a literal, tests included, and builds it at run time (#1265)', () => {
+    const found = cellarman();
+    assert.ok(found !== undefined, 'nip has no implement step');
+    const [rule = ''] = found.instructions
+      .split('\n')
+      .filter((line) => /looks like a key or token/.test(line));
+    assert.match(rule, /never write a value that looks like a key or token as a literal/i);
+    assert.match(rule, /in tests too/);
+    assert.match(rule, /at run time/);
+    assert.match(rule, /join\("_"\)/);
+  });
+
+  it('the default Cellarman still formats, lints and typechecks what it changed before it commits: regression test (#1265)', () => {
+    const found = cellarman();
+    assert.ok(found !== undefined, 'nip has no implement step');
+    assert.match(
+      found.instructions,
+      /formatter on the files you changed, then its lint and typecheck/,
+    );
+  });
+
   it('sends a Cellarman out doc with a wrong test in its text back to the Gauger, whose input names the test (#470)', async () => {
     const store = openSqliteEventStore(':memory:');
     try {
@@ -1414,6 +1454,41 @@ describe('the default Gauger', () => {
     );
   });
 
+  it('raises the version of the default Gauger, whose prompt changed (#1265)', () => {
+    const found = gauger();
+    assert.ok(found !== undefined, 'nip has no gauge step');
+    assert.ok(found.brewer.version > 19, String(found.brewer.version));
+  });
+
+  it('runs only the test files it wrote or changed, never the whole test suite (#1265)', () => {
+    const found = gauger();
+    assert.ok(found !== undefined, 'nip has no gauge step');
+    const [step = ''] = found.instructions.split('\n').filter((line) => line.startsWith('5. '));
+    assert.match(step, /only the test files you wrote or changed/);
+    assert.match(step, /never run the whole test suite/i);
+  });
+
+  it('never writes a value that looks like a key or token as a literal, tests included, and builds it at run time (#1265)', () => {
+    const found = gauger();
+    assert.ok(found !== undefined, 'nip has no gauge step');
+    const [rule = ''] = found.instructions
+      .split('\n')
+      .filter((line) => /looks like a key or token/.test(line));
+    assert.match(rule, /never write a value that looks like a key or token as a literal/i);
+    assert.match(rule, /in tests too/);
+    assert.match(rule, /at run time/);
+    assert.match(rule, /join\("_"\)/);
+  });
+
+  it('still formats, lints and typechecks the files it wrote before it runs its tests: regression test (#1265)', () => {
+    const found = gauger();
+    assert.ok(found !== undefined, 'nip has no gauge step');
+    assert.match(
+      found.instructions,
+      /formatter on the files you wrote, then its lint and typecheck/,
+    );
+  });
+
   it("holds the test-design lens's checklist in its prompt, as an input, not a copy", async () => {
     const found = gauger();
     assert.ok(found !== undefined, 'nip has no gauge step');
@@ -1485,6 +1560,33 @@ describe('the default Gauger', () => {
       'the prompt does not hold the lens as an input',
     );
     assert.match(prompt, /source="issue #12 body" name="order">\nAdd a --json flag to status\.\n/);
+  });
+});
+
+describe("the decision record of the default brewers' test rules (#1265)", () => {
+  const adrFolder = join(FOEDRUM_DEFAULTS, '..', 'docs', 'adr');
+  const record = () => {
+    const [name] = readdirSync(adrFolder).filter((file) => /^0482-.+\.md$/.test(file));
+    assert.ok(name !== undefined, 'docs/adr has no record 0482');
+    return readFileSync(join(adrFolder, name), 'utf8');
+  };
+
+  it('is ADR 0482, with the title and the status line of a record', () => {
+    const lines = record().split('\n');
+    assert.match(lines[0] ?? '', /^# 0482\. \S/);
+    assert.match(lines[2] ?? '', /^Date: \d{4}-\d{2}-\d{2} · Status: Accepted/);
+  });
+
+  it('says why the three brewers never run the whole test suite and never write a key as a literal', () => {
+    const text = record();
+    assert.match(text, /Cellarman/);
+    assert.match(text, /Gauger/);
+    assert.match(text, /Finer/);
+    assert.match(text, /whole test suite/);
+    // The key-literal reason, on one line: a key or token written as a literal, built at run time instead.
+    assert.match(text, /\b(key|token)s?\b[^\n]*literal|literal[^\n]*\b(key|token)s?\b/i);
+    assert.match(text, /at run time/);
+    assert.match(text, /\]\(0187-[^)]+\.md\)/);
   });
 });
 

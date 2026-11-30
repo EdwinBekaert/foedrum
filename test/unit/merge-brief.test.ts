@@ -12,7 +12,12 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { readyOf } from '../../src/engine/merge-brief.ts';
 import { type MergeBriefHost, mergeBriefEffects } from '../../src/engine/merge-brief-post.ts';
-import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
+import {
+  pullRequestKey,
+  pullRequestText,
+  pushKey,
+  stepReports,
+} from '../../src/engine/pull-request.ts';
 import {
   type PullRequestDrafts,
   readyForReviewEffects,
@@ -33,6 +38,7 @@ import type {
   SensitiveFiles,
 } from '../../src/schemas/store.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { notCovered } from '../helpers/not-covered.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
 const now = new Date('2026-10-26T09:00:00.000Z');
@@ -96,6 +102,14 @@ const recipes = fakeRecipes({
   // A blocking Taster with no round left: its findings make the batch Stuck at once.
   strict: fakeRecipe({
     steps: ['implement', 'taste', OPEN],
+    actions: { [OPEN]: 'openPullRequest' },
+    routes: { taste: { findings: 'implement' } },
+    maxRounds: 0,
+    pullRequests: [],
+  }),
+  // Strict with a step after the Taster, which a person can skip past.
+  tidied: fakeRecipe({
+    steps: ['implement', 'taste', 'tidy', OPEN],
     actions: { [OPEN]: 'openPullRequest' },
     routes: { taste: { findings: 'implement' } },
     maxRounds: 0,
@@ -1441,6 +1455,63 @@ describe('the merge brief (ADR 0225)', () => {
       );
     });
 
+    it("the merge brief's risk left names each mutant no test covers, after the survivors (ADR 0489)", async () => {
+      order('mutated');
+      run('implement');
+      run('mutants', done, {
+        commit: head,
+        mutants: [
+          {
+            file: 'src/clamp.ts',
+            line: 2,
+            description: 'drop the check',
+            verdict: notCovered,
+            durationMs: 0,
+          },
+          {
+            file: 'src/clamp.ts',
+            line: 3,
+            description: 'clamp at ten',
+            original: 'return n > 10 ? 10 : n;',
+            replacement: 'return n >= 10 ? 10 : n;',
+            verdict: { kind: 'survived' },
+            durationMs: 0,
+          },
+        ],
+      });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(
+        body,
+        /\*\*Risk left\*\*\n- `mutants`: survived: src\/clamp\.ts:3: - return n &gt; 10 \? 10 : n; \/ \+ return n &gt;= 10 \? 10 : n;: clamp at ten\n- `mutants`: not covered: src\/clamp\.ts:2: drop the check$/m,
+      );
+    });
+
+    it("the merge brief's risk left names a mutant no test covers when it is the only one (ADR 0489)", async () => {
+      order('mutated');
+      run('implement');
+      run('mutants', done, {
+        commit: head,
+        mutants: [
+          {
+            file: 'src/clamp.ts',
+            line: 2,
+            description: 'drop the check',
+            verdict: notCovered,
+            durationMs: 0,
+          },
+        ],
+      });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(
+        body,
+        /\*\*Risk left\*\*\n- `mutants`: not covered: src\/clamp\.ts:2: drop the check$/m,
+      );
+    });
+
     it("the merge brief's risk left says which named tests the test run reports under no name (ADR 0342)", async () => {
       order('bare');
       run('implement', done, { unreported: { tests: ['adds', 'subtracts'], more: 3 } });
@@ -1619,6 +1690,100 @@ describe('the merge brief (ADR 0225)', () => {
         await brief(),
         /- `taste`: left open by a skip: diff\/correctness, major in src\/a\.ts:7: Breaks the flag for ann/,
       );
+    });
+
+    describe('a finding a person ignored (ADR 0469)', () => {
+      /** Batch web-7 of strict, Stuck at taste with one open finding that its person ignored. */
+      const ignored = (who: string): void => {
+        order('strict');
+        run('implement');
+        run('taste', {
+          kind: 'blocked',
+          blockerKind: 'findings',
+          summary: 'A change is asked',
+          findings: [
+            {
+              severity: 'major',
+              why: 'Breaks the flag',
+              introduced: true,
+              file: 'src/a.ts',
+              line: 7,
+              lens: 'diff/correctness',
+            },
+          ],
+        });
+        accept({
+          kind: 'answer',
+          batchId: 'web-7',
+          answers: [],
+          findings: { fix: [], ignore: [1] },
+          by: who,
+          via: 'terminal',
+        });
+        open();
+        finished([passed('ci/build')]);
+      };
+
+      it('lists the finding in the merge brief at its file and line, with who ignored it', async () => {
+        ignored('ann');
+        const body = await brief();
+        assert.match(
+          body,
+          /- `taste`: ignored by ann: diff\/correctness, major in src\/a\.ts:7: Breaks the flag/,
+        );
+        assert.doesNotMatch(body, /left open by a skip/);
+      });
+
+      it('lists the finding once, as ignored, when a skip of a later step follows', async () => {
+        order('tidied');
+        run('implement');
+        run('taste', {
+          kind: 'blocked',
+          blockerKind: 'findings',
+          summary: 'A change is asked',
+          findings: [
+            {
+              severity: 'major',
+              why: 'Breaks the flag',
+              introduced: true,
+              file: 'src/a.ts',
+              line: 7,
+              lens: 'diff/correctness',
+            },
+          ],
+        });
+        accept({
+          kind: 'answer',
+          batchId: 'web-7',
+          answers: [],
+          findings: { fix: [], ignore: [1] },
+          by: 'ann',
+          via: 'terminal',
+        });
+        run('tidy', { kind: 'failed', retryable: false, reason: 'the tidy broke' });
+        accept({ kind: 'skip', batchId: 'web-7', by: 'bob', via: 'terminal' });
+        open();
+        finished([passed('ci/build')]);
+        const body = await brief();
+        assert.equal(body.match(/Breaks the flag/g)?.length, 1, body);
+        assert.match(
+          body,
+          /- `taste`: ignored by ann: diff\/correctness, major in src\/a\.ts:7: Breaks the flag/,
+        );
+        assert.doesNotMatch(body, /`taste`: left open by a skip/);
+      });
+
+      it('lists the finding in the pull request description at its file and line, with who ignored it', () => {
+        ignored('ann');
+        const batch = log.state().batches.get('web-7');
+        assert.ok(batch !== undefined);
+        const { body } = pullRequestText({ title: 'Add a flag', reports: stepReports(batch) });
+        assert.match(
+          body,
+          /^ {2}ignored by ann: diff\/correctness, major in src\/a\.ts:7: Breaks the flag$/m,
+        );
+        assert.doesNotMatch(body, /left open by a skip/);
+      });
     });
   });
 

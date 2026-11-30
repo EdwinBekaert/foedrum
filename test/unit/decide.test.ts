@@ -24,6 +24,7 @@ import type {
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { findingsStopEvents, findingsStopReason } from '../helpers/findings-stop.ts';
 import {
   baseChecked,
   baseTip,
@@ -437,6 +438,15 @@ describe('decide finish', () => {
 
   it('schedules the next step when a step succeeded', () => {
     accepts(brewing(), finish(succeeded), [finished(succeeded), next('implement')]);
+  });
+
+  it('records the tip of the branch the attempt committed on, for its step commits to end at (ADR 0478)', () => {
+    const tip = 'd'.repeat(40);
+    const decision = decide(fold(brewing()), { ...finish(succeeded), tip } as Command, context);
+    assert.deepStrictEqual(decision.kind === 'accepted' && decision.events[0], {
+      ...finished(succeeded),
+      tip,
+    });
   });
 
   it('records the usage of the attempt', () => {
@@ -2467,13 +2477,16 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
       kind: 'accepted',
       events: [
         recorded(2),
-        stuckOn({
-          kind: 'blocked',
-          stepId: 'implement',
-          blockerKind: 'findings',
-          summary: 'the test is wrong',
-          roundsOut: { rounds: 1, open: blocked.findings.map((each) => ({ ...each })), more: 0 },
-        }),
+        stuckOn(
+          {
+            kind: 'blocked',
+            stepId: 'implement',
+            blockerKind: 'findings',
+            summary: 'the test is wrong',
+            roundsOut: { rounds: 1, open: blocked.findings.map((each) => ({ ...each })), more: 0 },
+          },
+          all,
+        ),
       ],
     });
   });
@@ -4104,5 +4117,125 @@ describe('rack (ADR 0383)', () => {
         next('archive'),
       ],
     });
+  });
+});
+
+describe('decide answer: the open findings of a findings stop (ADR 0469)', () => {
+  const here: Context = {
+    ...context,
+    recipes: fakeRecipes({
+      stout: fakeRecipe({
+        steps: ['implement', 'taste', 'tidy'],
+        routes: { taste: { findings: 'implement' } },
+        maxRounds: 1,
+        pullRequests: [pullRequest],
+      }),
+    }),
+  };
+  const route = { from: 'taste', why: 'findings' } as const;
+  const reason = findingsStopReason();
+  /** The batch Stuck after its one round back: the Taster's two findings are open. */
+  const stopped = findingsStopEvents({ at: atNow });
+  const answerFindings = (
+    fix: number[],
+    ignore: number[],
+    more: { note?: string } = {},
+  ): Command => ({
+    kind: 'answer',
+    batchId: 'b1',
+    answers: [],
+    findings: { fix, ignore },
+    ...more,
+    ...by,
+  });
+  /** What `command` brings about on the Stuck batch: its events, and the batch after them. */
+  const answered = (command: Command) => {
+    const decision = decide(fold(stopped), command, here);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    const events = decision.kind === 'accepted' ? decision.events : [];
+    return { events, lane: fold([...stopped, ...events]).batches.get('b1')?.lane.kind };
+  };
+
+  it('offers answer first for a findings stop with open findings, and the rest as any stop does', () => {
+    assert.deepStrictEqual(stuckOptions(reason), [...all]);
+  });
+
+  it('offers no answer for a findings stop with no finding recorded: regression test', () => {
+    const none: StuckReason = { ...reason, roundsOut: { rounds: 1, open: [], more: 0 } };
+    assert.deepStrictEqual(stuckOptions(none), [...withoutAnswer]);
+  });
+
+  it('offers no answer for a findings blocker without rounds: regression test', () => {
+    const { roundsOut: _, ...without } = reason;
+    assert.deepStrictEqual(stuckOptions(without), [...withoutAnswer]);
+  });
+
+  it('sends the batch back along the findings route for fix, though the route used its rounds', () => {
+    const { events, lane } = answered(answerFindings([1], [2]));
+    assert.deepStrictEqual(
+      events.filter((event) => event.type === 'step.scheduled'),
+      [{ ...next('implement', 3), route }],
+    );
+    assert.equal(lane, 'brewing');
+  });
+
+  it('sends the batch back with every finding marked fix and the ignore list left out', () => {
+    const { events, lane } = answered(answerFindings([1, 2], []));
+    assert.deepStrictEqual(
+      events.filter((event) => event.type === 'step.scheduled'),
+      [{ ...next('implement', 3), route }],
+    );
+    assert.equal(lane, 'brewing');
+  });
+
+  it('goes on to the next step once every finding is ignored, as a skip does', () => {
+    const { events, lane } = answered(answerFindings([], [1, 2]));
+    assert.deepStrictEqual(
+      events.filter((event) => event.type === 'step.scheduled'),
+      [next('tidy')],
+    );
+    assert.equal(lane, 'brewing');
+  });
+
+  /** Asserts the Stuck batch refuses `command` with a reason `reasonText` matches. */
+  const refusedWith = (command: Command, reasonText: RegExp): void => {
+    const decision = decide(fold(stopped), command, here);
+    assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+    assert.match(decision.kind === 'refused' ? decision.reason : '', reasonText);
+  };
+
+  it('refuses a finding that is in neither list, naming it and the line to type', () => {
+    refusedWith(answerFindings([1], []), /finding 2\b[\s\S]*foedrum answer \S+ fix/);
+  });
+
+  it('refuses two empty lists: every open finding is missing', () => {
+    refusedWith(answerFindings([], []), /finding 1\b[\s\S]*foedrum answer \S+ fix/);
+  });
+
+  it('refuses a finding in both lists, naming it and the line to type', () => {
+    refusedWith(answerFindings([1, 2], [2]), /finding 2\b[\s\S]*foedrum answer \S+ fix/);
+  });
+
+  it('refuses a number given twice in one list, naming it and the line to type', () => {
+    refusedWith(answerFindings([1, 1], [2]), /finding 1\b[\s\S]*foedrum answer \S+ fix/);
+  });
+
+  it('refuses a number that is no open finding, naming it and the line to type', () => {
+    refusedWith(answerFindings([1, 3], [2]), /finding 3\b[\s\S]*foedrum answer \S+ fix/);
+    refusedWith(answerFindings([1], [2, 0]), /finding 0\b[\s\S]*foedrum answer \S+ fix/);
+  });
+
+  it('refuses a blank note', () => {
+    refusedWith(answerFindings([1], [2], { note: '  ' }), /note/);
+  });
+
+  it('still refuses an answer to a question no findings stop asked: regression test', () => {
+    const command: Command = {
+      kind: 'answer',
+      batchId: 'b1',
+      answers: [{ q: 'Keep it?', answer: 'yes' }],
+      ...by,
+    };
+    refusedWith(command, /is not waiting for answers/);
   });
 });

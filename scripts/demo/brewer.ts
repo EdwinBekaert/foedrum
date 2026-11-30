@@ -249,6 +249,7 @@ const MUTANTS: Scripted = {
         original: TRIMMED,
         replacement: "return 'Hello, ' + (name.trim() !== '' ? 'stranger' : name) + '!';",
         description: 'greet greets every visitor who gives a name as a stranger',
+        tests: ['greet.test.mjs'],
       },
       {
         file: 'greet.mjs',
@@ -256,6 +257,7 @@ const MUTANTS: Scripted = {
         original: TRIMMED,
         replacement: "return 'Hello, ' + (name === '' ? 'stranger' : name) + '!';",
         description: 'greet greets a name of only spaces as itself',
+        tests: ['greet.test.mjs'],
       },
     ],
   },

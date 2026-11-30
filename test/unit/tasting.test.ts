@@ -1147,14 +1147,31 @@ describe('a step of several lenses together, brewed (#560, ADR 0220)', () => {
       from: 'taste',
       why: 'findings',
     });
+    // The stop waits for an answer to its open findings (ADR 0469): it offers answer first, numbers
+    // each finding in the order of the reason, and says the line to type.
+    assert.equal(batch.lane.kind === 'stuck' && batch.lane.options[0], 'answer');
     const status = renderStatus(batch, recipes.find('porter')?.steps);
+    const lines = status.split('\n');
     assert.ok(
-      status.includes(
-        `- \`taste\`: diff/security, major in ${PLANTED.security?.file}:${PLANTED.security?.line}: `,
+      lines.some(
+        (line) =>
+          line.startsWith('1. ') &&
+          line.includes('diff/correctness, minor in ') &&
+          !line.includes('diff/security'),
       ),
       status,
     );
-    assert.ok(status.includes('- `taste`: diff/correctness, minor in '), status);
+    assert.ok(
+      lines.some(
+        (line) =>
+          line.startsWith('2. ') &&
+          line.includes(
+            `diff/security, major in ${PLANTED.security?.file}:${PLANTED.security?.line}: `,
+          ),
+      ),
+      status,
+    );
+    assert.ok(/foedrum answer \S+ fix\b/.test(status) && status.includes('ignore'), status);
   });
 
   it('fails an attempt whose finding names no lens, or a lens not of the step, as an invalid out doc', async () => {

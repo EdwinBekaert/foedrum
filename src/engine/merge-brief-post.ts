@@ -6,13 +6,7 @@
 
 import type { IsCommit } from '../formats/secrets.ts';
 import { type MutantRecord, pullRequestOf } from '../schemas/events.ts';
-import {
-  lensFirst,
-  placeOf,
-  surveyOf,
-  type TastingFinding,
-  tastingOf,
-} from '../schemas/out-doc.ts';
+import { lensFirst, placeOf, surveyOf, tastingOf } from '../schemas/out-doc.ts';
 import { MergeBrief, type MergeBriefHidden } from '../schemas/status-comment.ts';
 import { PushResult } from '../schemas/store.ts';
 import { checkReadings } from './check-readings.ts';
@@ -56,9 +50,9 @@ import {
 import { pairsOf } from './pull-request-pairs.ts';
 import { readFirstLine } from './read-first.ts';
 import type { Recipe, Recipes } from './recipes.ts';
-import { endedText } from './skip-past.ts';
+import { endedText, pastBySkip } from './skip-past.ts';
 import { capped, checkOf, code, link, plain, readingText, shortSha } from './status-comment.ts';
-import { survivorsOf, survivorText } from './survivors.ts';
+import { leftOutOf, notCoveredOf, survivorsOf, survivorText } from './survivors.ts';
 
 /** The pull request's comments and title on the code host, as the Brewery's own identity has them. */
 export interface MergeBriefHost {
@@ -409,16 +403,28 @@ const openLines = (steps: Steps, told: Told): string[] =>
  * Each blocking step, a Taster's or Brett's, blocked by its findings that a person's skip went past, and each
  * finding its round recorded (ADR 0221), which the skip accepted.
  */
-const skippedOpenLines = (steps: Steps, told: Told): string[] =>
-  steps.ids.flatMap((stepId) => {
+const skippedOpenLines = (steps: Steps, told: Told): string[] => {
+  // A step blocked by its findings that a person answered with ignore was not skipped (ADR 0469).
+  const skipped = new Set(pastBySkip(steps.batch).map(({ stepId }) => stepId));
+  return steps.ids.flatMap((stepId) => {
     const step = steps.batch.steps.get(stepId);
     const latest = step && latestAttempt(step);
-    if (latest?.phase !== 'finished' || !onFindings(latest.outcome)) return [];
+    if (!skipped.has(stepId) || latest?.phase !== 'finished' || !onFindings(latest.outcome)) {
+      return [];
+    }
     return [
       `- ${code(stepId)}: left open by a skip: its attempt ${latest.attempt} was blocked by its findings`,
       ...leftOpenLines(stepId, latest, told, mostFindings),
     ];
   });
+};
+
+/** Each finding a person ignored in their answer to a findings stop, with who ignored it (ADR 0469). */
+const ignoredLines = ({ batch }: Steps, told: Told): string[] =>
+  (batch.ignored ?? []).map(
+    ({ stepId, by, finding }) =>
+      `- ${code(stepId)}: ignored by ${told(by, stepId)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
+  );
 
 /**
  * The file of each finding every finished attempt of a Taster's step recorded, once per round, as
@@ -441,15 +447,23 @@ const riskLines = (steps: Steps, told: Told): string[] =>
 
 /**
  * Each confirmed survivor of a Brett step whose latest attempt succeeded (ADR 0319): a gap in the
- * change's tests that the merge leaves.
+ * change's tests that the merge leaves, and after them each mutant no test covers and the test
+ * files Brett named that no run used (ADR 0489).
  */
 const survivorLines = (steps: Steps, told: Told): string[] =>
-  steps.ids.flatMap((stepId) =>
-    survivorsOf(succeededOutput(steps.batch, stepId)?.mutants).map(
-      (survivor) =>
-        `- ${code(stepId)}: survived: ${survivorText(survivor, (text) => told(text, stepId))}`,
-    ),
-  );
+  steps.ids.flatMap((stepId) => {
+    const succeeded = succeededOutput(steps.batch, stepId);
+    const mutants = succeeded?.mutants;
+    const line = (word: string) => (mutant: MutantRecord) =>
+      `- ${code(stepId)}: ${word}: ${survivorText(mutant, (text) => told(text, stepId))}`;
+    // Only a step with mutants says it: the sentence is the engine's, written after its runs.
+    const leftOut = mutants?.length ? leftOutOf(succeeded?.output) : undefined;
+    return [
+      ...survivorsOf(mutants).map(line('survived')),
+      ...notCoveredOf(mutants).map(line('not covered')),
+      ...(leftOut === undefined ? [] : [`- ${code(stepId)}: ${told(leftOut, stepId)}`]),
+    ];
+  });
 
 /** The tests the Gauger named that the latest run's reports hold under no name (ADR 0342). */
 const unreportedLines = ({ batch }: Steps, told: Told): string[] => {
@@ -505,6 +519,7 @@ const briefRest = (
     ...dispositionLines(onHead, told),
     ...openLines(steps, told),
     ...skippedOpenLines(steps, told),
+    ...ignoredLines(steps, told),
   ];
   const risks = [
     ...riskLines(steps, told),

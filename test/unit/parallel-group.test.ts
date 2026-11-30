@@ -432,7 +432,7 @@ describe("a parallel group's findings, every child's along the group's route (AD
             summary: changes,
             roundsOut: { rounds: 1, open: [found('a nit'), found('a leak')], more: 0 },
           },
-          ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+          ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
         ),
       ],
       routed,

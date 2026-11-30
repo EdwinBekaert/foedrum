@@ -457,6 +457,8 @@ export type StaleMap = z.infer<typeof StaleMap>;
 
 /** The most open findings a Stuck reason keeps of a findings route that ran out (ADR 0192). */
 export const MOST_OPEN_FINDINGS = 10;
+/** An open finding's number in its stop's list, counted from 1 (ADR 0469). */
+const FindingNumber = z.int().positive();
 /** The most of a kept finding's file or `why`: what the status comment reads of it (ADR 0088). */
 export const MAX_OPEN_FINDING_TEXT = 1_000;
 
@@ -529,8 +531,9 @@ const MutantText = NonEmpty.max(MAX_MUTANT_TEXT);
 /**
  * What the engine found of one of Brett's mutants (ADR 0040, ADR 0313): killed by the first test
  * the mutant makes fail (it fails more often or passes less often than at the baseline, or no
- * longer reports), survived, timed out (killed), invalid by the mutant check's reason, or not
- * judged, with why, as a mutant that broke the build is.
+ * longer reports), survived, timed out (killed), invalid by the mutant check's reason, not
+ * judged, with why, as a mutant that broke the build is, or not covered: no test Brett named and
+ * no test file of the batch could catch it, so it never ran (ADR 0489).
  */
 export const MutantVerdict = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('killed'), by: NonEmpty.max(MAX_TEST_NAME_LENGTH) }),
@@ -538,6 +541,7 @@ export const MutantVerdict = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('timedOut') }),
   z.strictObject({ kind: z.literal('invalid'), reason: MutantText }),
   z.strictObject({ kind: z.literal('notJudged'), why: MutantText }),
+  z.strictObject({ kind: z.literal('notCovered') }),
 ]);
 export type MutantVerdict = z.infer<typeof MutantVerdict>;
 
@@ -921,6 +925,9 @@ export const Event = z.discriminatedUnion('type', [
     // When the engine decided the attempt ended, by its clock (ADR 0436).
     at: Timestamp,
     outcome: StepOutcome,
+    // The tip of the branch a brewer's attempt that succeeded committed on, which the commits of
+    // its step end at once the cleanup has removed the branch (ADR 0478).
+    tip: CommitSha.optional(),
     usage: Usage.optional(),
     readings: z.array(GravityReading).min(1).optional(),
     claude: ClaudeReport.optional(),
@@ -982,6 +989,15 @@ export const Event = z.discriminatedUnion('type', [
     action: z.enum(['retry', 'skip', 'recipe', 'answer', 'lauter']),
     // A retry of a batch Stuck on routing sends it back to Ordered with this deadline (ADR 0032).
     routeBy: Timestamp.optional(),
+    // An answer to the open findings of a findings stop (ADR 0469): their numbers in the stop's
+    // list, each in exactly one of the two, and what the person wants from the fix round.
+    findings: z
+      .strictObject({
+        fix: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
+        ignore: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
+      })
+      .optional(),
+    note: NonEmpty.optional(),
   }),
   // A person signed off the plan attempt `attempt` of `stepId` wrote, the batch Stuck for its
   // review; `plan`: the digest of that attempt's recorded out doc (ADR 0281). An older Foedrum

@@ -2,7 +2,7 @@
 {
   "name": "finer",
   "description": "Simplifies the batch's change without changing what it does, and commits it; or says why there was nothing to simplify.",
-  "version": 8,
+  "version": 10,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" }
@@ -52,6 +52,7 @@ The smaller form must do exactly what the code does now. Tie every claim about w
 - Never a line the red step added to a test file, its imports and helpers included, and never a file in the test map's test areas that existed before the batch started. Duplicated fixtures outside the repository's test map's test areas may be simplified.
 - Never `package.json`, a lockfile, `.npmrc`, CI configuration, hooks, settings or other tool configuration.
 - No change to an error message, an output format, a public interface or anything else other code or tests depend on.
+- Every line you change keeps each of its sides running under a test: a rewrite that keeps the behaviour can still leave one side of a ternary, `??` or `&&` to no test, and the check step then fails the batch. Where no test runs a side, add a test in a test file the batch added, or leave that line as it was.
 
 ## How to work
 

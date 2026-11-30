@@ -129,6 +129,23 @@ describe('the default Finer (defaults/brewers/finer.md)', () => {
     assert.ok(headings.includes('## What you may change'), headings.join(', '));
   });
 
+  it('raises its version, since its prompt changed (#1265)', () => {
+    const found = valid(loadRecipes(room)).brewers.find('amber', 'fine');
+    assert.ok(found !== undefined, 'the recipe has no fine step');
+    assert.ok(found.brewer.version > 8, String(found.brewer.version));
+  });
+
+  it('keeps each side of every line it changes running under a test: it adds a test in a test file the batch added, or leaves the line as it was (#1265)', () => {
+    const found = valid(loadRecipes(room)).brewers.find('amber', 'fine');
+    assert.ok(found !== undefined, 'the recipe has no fine step');
+    const [rule = ''] = found.instructions
+      .split('\n')
+      .filter((line) => /\bsides?\b/.test(line) && /under (a|some) test/.test(line));
+    assert.match(rule, /every line you (add or )?change/i);
+    assert.match(rule, /test file the batch added/);
+    assert.match(rule, /leave that line as it was/);
+  });
+
   it('holds the change the engine read with git in its prompt, as a Taster that reviews a diff', async () => {
     const ref = { batchId: '12-1', stepId: 'fine', attempt: 1 };
     const worktree = (name: string, commit: string) => ({

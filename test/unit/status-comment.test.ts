@@ -32,10 +32,11 @@ import {
   statusEffects,
 } from '../../src/engine/status-comment.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
-import type { GravityReading, StuckReason } from '../../src/schemas/events.ts';
+import type { GravityReading, MutantRecord, StuckReason } from '../../src/schemas/events.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { notCovered } from '../helpers/not-covered.ts';
 
 const at = '2026-10-18T09:00:00.000Z';
 // Built at run time, so no scanner takes this file for one that holds a token.
@@ -983,6 +984,40 @@ describe('renderStatus', () => {
     ]);
   });
 
+  it('numbers the open findings of a findings stop that offers answer, and gives the line to type (ADR 0469)', () => {
+    const reason: StuckReason = {
+      kind: 'blocked',
+      stepId: 'taste',
+      blockerKind: 'findings',
+      summary: 'the Taster asks for changes: no deadline',
+      roundsOut: {
+        rounds: 2,
+        open: [
+          { file: 'src/a.ts', line: 3, severity: 'major', why: 'no deadline', introduced: true },
+          { severity: 'minor', why: 'a long name', introduced: false },
+        ],
+        more: 0,
+      },
+    };
+    const lane: Lane = {
+      kind: 'stuck',
+      reason,
+      options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+      remindAt: at,
+    };
+    const text = renderStatus(batch({ lane }), steps);
+    const lines = text.split('\n');
+    assert.ok(
+      lines.some((line) => /^1\. .*major in src\/a\.ts:3: no deadline/.test(line)),
+      text,
+    );
+    assert.ok(
+      lines.some((line) => /^2\. .*minor, there before the change: a long name/.test(line)),
+      text,
+    );
+    assert.ok(text.includes('foedrum answer 7 fix') && text.includes('ignore'), text);
+  });
+
   // #238, ADR 0091: the reset is claude's text, shown as plain text like any summary (ADR 0072).
   it('says which usage limit a batch is Stuck on and when it resets, as plain text', () => {
     const summary = 'claude hit its session limit, which resets 3:45pm: retry the step after that';
@@ -1621,6 +1656,41 @@ describe('renderStatus', () => {
       '- `mutants`: 4 mutants: 2 survived, 1 killed, 1 not judged',
     ]);
     noToken(text);
+  });
+
+  it("the status comment lists a Brett step's mutants that no test covers, after the survivors (ADR 0489)", () => {
+    const record = (line: number, description: string, verdict: MutantRecord['verdict']) => ({
+      file: 'src/clamp.ts',
+      line,
+      description,
+      verdict,
+      durationMs: 0,
+    });
+    const mutated: Attempt = {
+      phase: 'finished',
+      finishedAt: '2026-10-15T12:00:00.000Z',
+      startedAt: '2026-10-15T12:00:00.000Z',
+      attempt: 1,
+      deadlineAt: at,
+      outcome: {
+        kind: 'succeeded',
+        output: { status: 'done', summary: 'Mutants', assumptions: [], mutants: [] },
+      },
+      mutants: [
+        record(2, 'drop the check', notCovered),
+        record(3, 'clamp at ten', { kind: 'survived' }),
+        record(4, 'clamp at zero', { kind: 'killed', by: 'clamps big numbers' }),
+      ],
+    };
+    const text = renderStatus(batch({ steps: new Map([step('mutants', mutated)]) }), ['mutants']);
+    const lines = text.split('\n');
+    const at_ = lines.indexOf('**Findings**');
+    assert.ok(at_ >= 0, text);
+    assert.deepEqual(lines.slice(at_ + 1, at_ + 4), [
+      '- `mutants`: survived: src/clamp.ts:3: clamp at ten',
+      '- `mutants`: not covered: src/clamp.ts:2: drop the check',
+      '- `mutants`: 3 mutants: 1 survived, 1 killed, 1 not covered',
+    ]);
   });
 
   it("lists a survivor recorded without its edit, after the Tasters' findings (regression test)", () => {

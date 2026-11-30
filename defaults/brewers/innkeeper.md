@@ -2,7 +2,7 @@
 {
   "name": "innkeeper",
   "description": "Reads an order and asks which of the Brewery's recipes brews it, with a suggestion and the reason; read-only.",
-  "version": 10,
+  "version": 11,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "repositories", "from": "repositories" },

@@ -23,7 +23,13 @@ import { subOrderRows } from '../engine/order-end.ts';
 import { pauseOf, stopAtText } from '../engine/pauses.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { totalParts } from '../engine/receipt.ts';
-import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/status-comment.ts';
+import {
+  FINDINGS_ANSWER,
+  issueNumbers,
+  refusedLines,
+  sessionCommand,
+  shortSha,
+} from '../engine/status-comment.ts';
 import { plainReason } from '../engine/supervisor.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { usageWindowsText } from '../engine/usage-window.ts';
@@ -32,6 +38,7 @@ import { firstLineOf, messageOf } from '../platform/errors.ts';
 import type { OrderRef, StuckReason, Usage, WaitCondition } from '../schemas/events.ts';
 import { addUsage, number } from './brewer-report.ts';
 import { columns } from './columns.ts';
+import { numberedFindings } from './finding-lines.ts';
 import { withAge } from './relative-time.ts';
 
 const waitingFor = (on: WaitCondition): string => {
@@ -322,11 +329,18 @@ export const statusRow = (
     // (ADR 0436), in ASCII: a pipe on Windows decodes the output with its code page.
     const parts = totalParts(batch, at);
     const total = parts.length === 0 ? [] : [`batch total: ${parts.join(' / ')}`];
+    // A findings stop numbers its open findings and says the line to type (ADR 0469).
+    const open = numberedFindings(state, batch).flatMap((line) => [
+      line,
+      `answer: foedrum answer ${calledAs(state, batch)} ${FINDINGS_ANSWER}`,
+    ]);
     return [
       batch.id,
       orderName(state, batch),
       now,
-      [detail, ...failing, ...paused, ...by, ...total].filter((part) => part !== '').join('; '),
+      [detail, ...open, ...failing, ...paused, ...by, ...total]
+        .filter((part) => part !== '')
+        .join('; '),
     ];
   } catch (error) {
     return [batch.id, issueOf(batch), batch.lane.kind, unreadable(batch, error, at)];

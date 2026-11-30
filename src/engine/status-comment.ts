@@ -158,6 +158,12 @@ export const code = (id: string): string => `\`${id}\``;
 export const STEP_BACK = 'Another round is unlikely to help: plan the order again, or split it.';
 
 /**
+ * What a person types after `foedrum answer <n>` to answer the open findings of a findings stop,
+ * each finding by its number in exactly one of the two lists (ADR 0469).
+ */
+export const FINDINGS_ANSWER = 'fix <numbers> ignore <numbers>';
+
+/**
  * What a person does with a plan that waits for its review (ADR 0281): `command` writes a command
  * as the reader shows it.
  */
@@ -383,13 +389,19 @@ const stuckText = (
 
 /**
  * What a findings route that ran out of rounds left open, as the Findings section shows findings,
- * and the recommendation to step back (ADR 0192).
+ * and the recommendation to step back (ADR 0192); numbered from 1 when the stop offers answer, as
+ * `foedrum answer` takes them (ADR 0469).
  */
-const openLines = (stepId: string, { rounds, open, more }: RoundsOut, told: Told): string[] => {
+const openLines = (
+  stepId: string,
+  { rounds, open, more }: RoundsOut,
+  told: Told,
+  numbered: boolean,
+): string[] => {
   const after = roundsText(rounds);
   const listed = open.map(
-    (finding) =>
-      `- ${code(stepId)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
+    (finding, at) =>
+      `${numbered ? `${at + 1}.` : '-'} ${code(stepId)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
   );
   if (more > 0) listed.push(`- ${code(stepId)}: and ${more} more`);
   return [
@@ -689,7 +701,7 @@ const laneText = (
         ...(reason.kind === 'attempts_exhausted' ? passedLines(batch, reason.stepId, told) : []),
         ...questions,
         ...(reason.kind === 'blocked' && reason.roundsOut !== undefined
-          ? openLines(reason.stepId, reason.roundsOut, told)
+          ? openLines(reason.stepId, reason.roundsOut, told, lane.options.includes('answer'))
           : []),
         ...(reason.kind === 'push_refused'
           ? refusedLines(reason).map((line) => `- ${told(line, reason.stepId)}`)
@@ -818,6 +830,13 @@ const nextLines = (
       }
       case 'routing':
         return [`Next: ${moving(options, routingDoes)}.`];
+      // A findings stop that offers answer takes each open finding above, by its number (ADR 0469).
+      case 'blocked':
+        return options.includes('answer')
+          ? [
+              `Next: answer the open findings above with ${code(`foedrum answer ${called} ${FINDINGS_ANSWER}`)}, or ${moving(options)}.`,
+            ]
+          : [`Next: ${moving(options)}.`];
       default:
         return [`Next: ${moving(options)}.`];
     }

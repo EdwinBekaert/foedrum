@@ -90,6 +90,18 @@ export function ranIn(
 }
 
 /**
+ * The attempt whose worktree and branch `ref` ran in (ADR 0117, ADR 0478): its own, or for a
+ * resumed attempt the one whose session it continues; `ref` itself when `batch` holds no worktree
+ * for it.
+ */
+export function madeBy(batch: Batch | undefined, ref: AttemptRef): AttemptRef {
+  const step = batch?.steps.get(ref.stepId);
+  const attempt = step?.attempts.get(ref.attempt);
+  const ran = step === undefined || attempt === undefined ? undefined : ranIn(step, attempt);
+  return { ...ref, attempt: ran?.attempt ?? ref.attempt };
+}
+
+/**
  * Whether `ref` of `batch` is the retry of an attempt that ran out of its turns, by the mark on
  * that attempt's outcome: then `ref` resumes its session whatever the brewer's `retryMode`
  * (ADR 0175).

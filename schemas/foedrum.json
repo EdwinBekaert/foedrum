@@ -558,7 +558,7 @@
                 ]
               },
               "testFiles": {
-                "description": "The command that runs only the test files {files} names, separated by spaces; with it, on Node, a mutant's run runs only the test files that reach its line (ADR 0431)",
+                "description": "The command that runs only the test files {files} names, separated by spaces; with it, a mutant's run runs only the test files Brett names for it and the test files the batch added or changed (ADR 0489)",
                 "anyOf": [
                   {
                     "type": "string",

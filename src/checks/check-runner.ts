@@ -6,7 +6,6 @@
 // repository with a test map, each module's report by checks that read no test name (ADR 0274);
 // in one without, the test report against the tests the proven step committed (ADR 0078).
 
-import { join } from 'node:path';
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBase, mergedBaseOnLine } from '../engine/base-merge.ts';
 import type { Env } from '../engine/brewer-env.ts';
@@ -53,8 +52,6 @@ import {
   stepModules,
   testReportPath,
 } from './module-reports.ts';
-import type { TestCoverage } from './mutant-reach.ts';
-import { readNodeCoverage } from './node-coverage.ts';
 import type { MappedReport } from './red-proof.ts';
 import { checksEnv, readingOn, runLine, runSetup, setupRunOf, type TimedRun } from './setup.ts';
 import { checkedTip } from './step-commits.ts';
@@ -110,8 +107,6 @@ export interface CheckRunnerOptions {
   clock: () => Date;
   /** Default this process's. */
   platform?: NodeJS.Platform;
-  /** The V8 coverage a baseline run recorded, by its folder (ADR 0431). */
-  readNodeCoverage?: ReadNodeCoverage;
   /**
    * The test maps of a repository by commit, and the files a report path names in a worktree
    * (ADR 0274): after a test check ran, a module only the batch's map lists that wrote no report
@@ -174,20 +169,17 @@ export type TestRun = (
 ) => Promise<TestRunEnd>;
 
 /**
- * What a test run is asked for besides the whole test check (ADR 0431): a repository that names no
+ * What a test run is asked for besides the whole test check (ADR 0489): a repository that names no
  * `testFiles` command runs the whole check whatever the scope.
  */
 export interface TestScope {
   /** Run only these test files, by their paths in the tree, through the `testFiles` command. */
   files?: readonly string[];
-  /** Record which test files reach which lines: Node's V8 coverage, read after the run. */
-  coverage?: boolean;
 }
 
 /**
  * What a test run read: the test check's reading and each module's reports, or why none. `files` is
- * the test files a scoped run ran, absent for a run of the whole check; `coverage` is what a scoped
- * run recorded, absent when it recorded none (ADR 0431).
+ * the test files a scoped run ran, absent for a run of the whole check (ADR 0489).
  */
 export type TestRunEnd =
   | {
@@ -195,20 +187,8 @@ export type TestRunEnd =
       reading: GravityReading;
       reports: readonly MappedReport[];
       files?: readonly string[];
-      coverage?: TestCoverage;
     }
   | { kind: 'unrun'; why: string };
-
-/**
- * The coverage Node's processes wrote in `folder` for the tree at `root`, or why it cannot be read
- * (ADR 0431); `located` are the files the run's test reports place tests in, which tell a test
- * file's process from a runner's. Default the file system's.
- */
-export type ReadNodeCoverage = (
-  folder: string,
-  root: string,
-  located: readonly string[],
-) => TestCoverage | string;
 
 /** The check runner, the checks of a tree it runs a check step's through, and a tree's tests. */
 export type CheckRunner = BrewerRunner & { checkTree: CheckTree; testRun: TestRun };
@@ -217,7 +197,6 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   const { state, checks, exec, clock, platform = process.platform } = options;
   const reports = options.reports ?? fileReports;
   const env = checksEnv(options.env, platform);
-  const readCoverage = options.readNodeCoverage ?? readNodeCoverage;
   // The attempts it runs, by key, with when they started: their progress for the heartbeat.
   const running = new Map<string, AttemptProgress>();
   const testReportsOf = moduleReports({
@@ -242,11 +221,10 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     deadlineAt: string,
     signal: AbortSignal,
     belowNormal = false,
-    extraEnv: Env = {},
   ): Promise<TimedRun> =>
     runLine(exec, check.command, {
       cwd: worktree.path,
-      env: { ...env, ...extraEnv },
+      env,
       deadlineAt,
       now: clock,
       signal,
@@ -311,8 +289,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
    * The checks `refs` of the tree in `worktree`, as `checkTree` runs them, before any naming: with
    * the batch's `base`, a plain check step's, the repository's testChanged in place of its test
    * (ADR 0242); `belowNormal` for a scratch tree's test run, below normal priority (ADR 0413);
-   * `test` for a scratch tree's test run, the line it runs in place of the repository's and the
-   * environment it runs in (ADR 0431).
+   * `testLine` for a scratch tree's test run, the line it runs in place of the repository's (ADR 0489).
    */
   const checksOf = async (
     refs: readonly CheckRef[],
@@ -322,11 +299,11 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     {
       base,
       belowNormal = false,
-      test,
+      testLine,
     }: {
       readonly base?: string | undefined;
       readonly belowNormal?: boolean;
-      readonly test?: { readonly line?: string | undefined; readonly env: Env };
+      readonly testLine?: string | undefined;
     } = {},
   ): Promise<AttemptEnd> => {
     let repository = NO_CHECKS;
@@ -342,8 +319,8 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       repository = found;
     }
     const planned = planChecks(refs, repository, platform, base).map((check) =>
-      test?.line !== undefined && check.kind === 'run' && check.check === 'test'
-        ? { ...check, command: test.line }
+      testLine !== undefined && check.kind === 'run' && check.check === 'test'
+        ? { ...check, command: testLine }
         : check,
     );
     // The repository's setup once nothing else blocks the step and a check will run, so the
@@ -359,8 +336,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
         readings.push({ result: 'skipped', check: check.check });
         continue;
       }
-      const extraEnv = check.check === 'test' ? test?.env : undefined;
-      const ran = await runCheck(check, worktree, deadlineAt, signal, belowNormal, extraEnv);
+      const ran = await runCheck(check, worktree, deadlineAt, signal, belowNormal);
       const reading = readingIn(check, ran);
       readings.push(reading);
       if (!passed(reading)) break;
@@ -373,8 +349,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
    * report the commit holds must never stand for the run's, the setup and the test check run below
    * normal priority (ADR 0413), and each module's reports read where the map says. A TRX report is
    * left unread (#727). A repository that names `testFiles` runs the test files of the `scope` with
-   * it, and has the processes of a run that asks for coverage write their V8 coverage, read after
-   * the run; one that names none runs the whole check (ADR 0431).
+   * it; one that names none runs the whole check (ADR 0489).
    */
   const testRun: TestRun = async (tree, modules, deadlineAt, signal, scope) => {
     const read = modules.filter(({ module }) => module.testReport.format !== 'trx');
@@ -388,18 +363,11 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     }
     const testFiles = options.repositoryChecks(tree.repo)?.testFiles;
     const files = testFiles === undefined ? undefined : scope?.files;
-    const folder =
-      testFiles !== undefined && scope?.coverage === true
-        ? join(tree.path, '.foedrum', 'tmp', 'node-v8-coverage')
-        : undefined;
-    const test = {
-      line:
-        testFiles === undefined || files === undefined
-          ? undefined
-          : testFilesLine(testFiles, platform, files),
-      env: folder === undefined ? {} : { NODE_V8_COVERAGE: folder },
-    };
-    const end = await checksOf(['test'], tree, deadlineAt, signal, { belowNormal: true, test });
+    const testLine =
+      testFiles === undefined || files === undefined
+        ? undefined
+        : testFilesLine(testFiles, platform, files);
+    const end = await checksOf(['test'], tree, deadlineAt, signal, { belowNormal: true, testLine });
     const readings = end.readings ?? [];
     const reading = readings.find((each) => each.check === 'test');
     if (reading === undefined) {
@@ -417,18 +385,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       if ('failed' in found) return { kind: 'unrun', why: found.failed };
       wrote.push(...found.reports);
     }
-    // A coverage that cannot be read leaves the run without one: its mutants run the whole check.
-    const located = wrote.flatMap(({ tests }) =>
-      tests.flatMap(({ location }) => (location === undefined ? [] : [location.file])),
-    );
-    const covered = folder === undefined ? undefined : readCoverage(folder, tree.path, located);
-    return {
-      kind: 'ran',
-      reading,
-      reports: wrote,
-      ...(files === undefined ? {} : { files }),
-      ...(typeof covered === 'object' ? { coverage: covered } : {}),
-    };
+    return { kind: 'ran', reading, reports: wrote, ...(files === undefined ? {} : { files }) };
   };
 
   const run = async (ref: AttemptRef, signal: AbortSignal): Promise<AttemptEnd> => {

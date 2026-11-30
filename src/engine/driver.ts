@@ -46,7 +46,13 @@ import type { OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { pauseOf, stopsNow } from './pauses.ts';
 import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
-import { afterLimitStop, afterOverrun, type Resumption, resumeOf } from './session-resume.ts';
+import {
+  afterLimitStop,
+  afterOverrun,
+  madeBy,
+  type Resumption,
+  resumeOf,
+} from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
 import type { AttemptProgress } from './supervisor.ts';
 import { createSupervisor, type FailurePass, type Notice } from './supervisor-loop.ts';
@@ -95,7 +101,7 @@ export interface RepositoryWorktrees {
   base: string;
   /** Its alias, which names its checkout in a Brewery order's folder (ADR 0301). */
   alias?: string;
-  manager: Pick<AttemptWorktrees, 'root' | 'create' | 'clean'> &
+  manager: Pick<AttemptWorktrees, 'root' | 'create' | 'clean' | 'tip'> &
     Partial<Pick<AttemptWorktrees, 'recreate' | 'checkout'>>;
   /**
    * How an attempt of a step that merges the base merges it before it runs (ADR 0164); without
@@ -330,6 +336,7 @@ const finishOf = (
   end: AttemptEnd,
   paused: boolean,
   reopensAt: Reopen | undefined,
+  tip: string | undefined,
 ): EngineCommand => {
   const { session, receipt, ...rest } = end;
   const report = ClaudeReport.safeParse({ version: session?.claudeVersion, model: session?.model });
@@ -339,6 +346,7 @@ const finishOf = (
     kind: 'finish',
     ...ref,
     ...rest,
+    ...(tip === undefined ? {} : { tip }),
     ...(report.success ? { claude: report.data } : {}),
     ...(took.success ? { receipt: took.data } : {}),
     // Stopped as its batch's pause reached its stopAt: no retry is spent on it (ADR 0202).
@@ -939,6 +947,21 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   };
 
   /**
+   * The tip of the branch a brewer's attempt `ref` succeeded on, read before the cleanup removes
+   * the branch, so its step's commits end there once it is gone (ADR 0478): the branch of the
+   * attempt whose worktree a resumed one ran in (ADR 0117). Undefined for any other end, and for
+   * an attempt in a folder of checkouts, which has no worktree record (ADR 0301). Throws when git
+   * cannot read the branch.
+   */
+  const tipOf = async (ref: AttemptRef, end: AttemptEnd): Promise<string | undefined> => {
+    if (end.ending.kind !== 'succeeded' || !brews(ref) || worktrees.length === 0) return undefined;
+    const state = log.state();
+    if (inCheckouts(state, ref.batchId)) return undefined;
+    const { manager } = repositoryOf(state, ref.batchId, worktrees);
+    return manager.tip(madeBy(state.batches.get(ref.batchId), ref));
+  };
+
+  /**
    * The session a retry of `ref` continues, in the worktree of the attempt that started it, given
    * back (ADR 0117); else a fresh start, with why when its brewer would have resumed one. A start
    * waits for the lease of the attempt before it anyway (ADR 0055).
@@ -1202,7 +1225,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         try {
           const limit = end.ending.kind === 'blocked' ? end.ending.usageLimit : undefined;
           const reopensAt = limit && reopenOf(limit.resets, clock(), zone());
-          command = finishOf(ref, end, paused, reopensAt);
+          command = finishOf(ref, end, paused, reopensAt, await tipOf(ref, end));
           if (!issue(command, (tx) => tx.releaseLease(key))) releaseAttempt(key);
           // An attempt of an ended batch held its worktree until now.
           if (cleaners.length > 0 && batchIsOver(log.state(), ref.batchId)) {

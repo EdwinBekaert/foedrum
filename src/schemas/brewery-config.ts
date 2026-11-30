@@ -28,7 +28,7 @@ const holds =
 /**
  * Every check is required, so a missing one is always an explicit null (ADR 0023); `testChanged`,
  * the test of the changed code a check step runs in place of `test`, is not (ADR 0242), and nor is
- * `testFiles`, the command that runs a few test files, which a mutant's run uses (ADR 0431).
+ * `testFiles`, the command that runs a few test files, which a mutant's run uses (ADR 0489).
  */
 const Checks = z
   .strictObject({
@@ -51,7 +51,7 @@ const Checks = z
     )
       .optional()
       .describe(
-        "The command that runs only the test files {files} names, separated by spaces; with it, on Node, a mutant's run runs only the test files that reach its line (ADR 0431)",
+        "The command that runs only the test files {files} names, separated by spaces; with it, a mutant's run runs only the test files Brett names for it and the test files the batch added or changed (ADR 0489)",
       ),
   })
   .refine((checks) => checks.testChanged === undefined || checks.test !== null, {

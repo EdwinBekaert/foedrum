@@ -2,12 +2,10 @@
 // proven step changed, and the testsUnchanged guard keeps the lines it added (ADR 0274).
 
 import { type Attempt, type Batch, roundRouteOf, roundStartOf, type Step } from '../engine/fold.ts';
-import { ranIn } from '../engine/session-resume.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
 import { type GaugeReport, gaugeOf } from '../schemas/out-doc.ts';
-import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { Git } from '../workspace/git.ts';
 
 /**
@@ -23,27 +21,31 @@ const succeeded = (attempt: Attempt): attempt is Succeeded =>
   attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded';
 
 /**
- * The commits of step `stepId`: from where its first attempt started to the branch of its latest
- * attempt that succeeded, or of the worktree that attempt resumed in, so a step a route sent back
- * counts its earlier attempts' commits too; undefined when none succeeded, as for a step the batch
- * skipped.
+ * The commits of step `stepId`: from where its first attempt started to the tip recorded when its
+ * latest attempt that succeeded finished, so a step a route sent back counts its earlier attempts'
+ * commits too, and the range reads on after the cleanup removed the branches (ADR 0478); undefined
+ * when none succeeded, as for a step the batch skipped, or none recorded a tip. A success before
+ * the batch's latest rewind ends where that rewind put the step's repository instead, as a person
+ * may rewind back past its tip, dropping the commits after it (ADR 0495).
  */
 export function stepCommits(
   batch: Batch,
   stepId: string,
 ): { from: string; to: string } | undefined {
-  const step = batch.steps.get(stepId);
-  const attempts = [...(step?.attempts.values() ?? [])];
-  const from = attempts
-    .map((attempt) => (attempt.phase === 'scheduled' ? undefined : attempt.worktree?.commit))
-    .find((commit) => commit !== undefined);
+  const attempts = [...(batch.steps.get(stepId)?.attempts.values() ?? [])];
+  const worktree = attempts
+    .map((attempt) => (attempt.phase === 'scheduled' ? undefined : attempt.worktree))
+    .find((each) => each !== undefined);
+  const from = worktree?.commit;
   const done = attempts.findLast(succeeded);
-  // A resumed attempt committed on the branch of the worktree its session ran in (ADR 0117).
-  const ran = step === undefined || done === undefined ? undefined : ranIn(step, done);
-  if (from === undefined || ran === undefined) return undefined;
-  // Built from the attempt, never the recorded branch (ADR 0037).
-  const branch = attemptBranch({ batchId: batch.id, stepId, attempt: ran.attempt });
-  return { from, to: `refs/heads/${branch}` };
+  const rewound =
+    done === undefined || inCurrentRun(batch, stepId, done.attempt)
+      ? undefined
+      : Object.entries(batch.rewinds.at(-1)?.shas ?? {}).find(
+          ([repo]) => repo.toLowerCase() === worktree?.repo.toLowerCase(),
+        )?.[1];
+  const to = rewound ?? done?.tip;
+  return from === undefined || to === undefined ? undefined : { from, to };
 }
 
 /**
@@ -68,9 +70,9 @@ export function sentBackByCellarman(
 /**
  * The round of step `stepId` its latest success ends, when the Cellarman's findings route sent it
  * back (ADR 0474): the commit its worktree started at, the red tests its first success named, and
- * that first round's own commits, from where its worktree started to the branch it committed on;
+ * that first round's own commits, from where its worktree started to the tip it recorded (ADR 0478);
  * undefined for any other round, for a round that is its own first round (after a rewind), or when
- * a round's worktree is not known.
+ * a round's worktree or the first round's tip is not known.
  */
 export function sentBackRound(
   batch: Batch,
@@ -88,14 +90,12 @@ export function sentBackRound(
   if (!sentBackByCellarman(batch, stepId, done.attempt, byCellarman)) return undefined;
   const from = startOf(step, done.attempt);
   const firstFrom = startOf(step, first.attempt);
-  const ran = ranIn(step, first);
-  if (from === undefined || firstFrom === undefined || ran === undefined) return undefined;
-  // Built from the attempt, never the recorded branch (ADR 0037).
-  const branch = attemptBranch({ batchId: batch.id, stepId, attempt: ran.attempt });
+  // The tip it recorded, which outlives the branch the cleanup removes (ADR 0478).
+  if (from === undefined || firstFrom === undefined || first.tip === undefined) return undefined;
   return {
     from,
     redTests: gaugeOf(first.outcome.output)?.tests ?? [],
-    first: { from: firstFrom, to: `refs/heads/${branch}` },
+    first: { from: firstFrom, to: first.tip },
   };
 }
 

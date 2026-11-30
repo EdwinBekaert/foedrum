@@ -25,7 +25,7 @@ export interface FakeWorktreesOptions {
   commit?: string;
   /**
    * The commit each attempt branch is at once its brewer ran, by branch name: a worktree made at
-   * `refs/heads/<branch>` starts there, as one made by git at a branch would.
+   * `refs/heads/<branch>` starts there, as one made by git at a branch would, and `tip` says it.
    */
   tips?: Readonly<Record<string, string>>;
   /** Why `create` refuses this attempt, or undefined to make its worktree. */
@@ -76,6 +76,8 @@ export const fakeWorktreeMerge = (merged = 'c'.repeat(40)): WorktreeMerge => {
 export const fakeWorktrees = (options: FakeWorktreesOptions = {}): FakeWorktrees => {
   const { root = join('work', 'acme.app', 'attempts'), commit = FAKE_COMMIT } = options;
   const calls: WorktreeCall[] = [];
+  /** The branches of the worktrees this fake made or gave back: the only ones `tip` can read. */
+  const made = new Set<string>();
   return {
     root,
     calls,
@@ -92,6 +94,7 @@ export const fakeWorktrees = (options: FakeWorktreesOptions = {}): FakeWorktrees
       const tip = base.startsWith('refs/heads/')
         ? options.tips?.[base.slice('refs/heads/'.length)]
         : undefined;
+      made.add(attemptBranch(ref));
       return { path, branch: attemptBranch(ref), commit: tip ?? commit };
     },
     async recreate(ref, at): Promise<AttemptWorktree> {
@@ -99,7 +102,15 @@ export const fakeWorktrees = (options: FakeWorktreesOptions = {}): FakeWorktrees
       const reason = options.refuseRecreate?.(ref);
       if (reason !== undefined) throw new Error(reason);
       const path = join(options.recreateRoot ?? root, ...attemptFolder(ref).split('/'));
+      made.add(attemptBranch(ref));
       return { path, branch: attemptBranch(ref), commit: at };
+    },
+    // Not a call the engine tests count: the commit its branch is at, as `tips` names it (ADR 0478).
+    // Like the real one, it throws for a branch it never made.
+    async tip(ref) {
+      const branch = attemptBranch(ref);
+      if (!made.has(branch)) throw new Error(`fatal: no branch ${branch}`);
+      return options.tips?.[branch] ?? commit;
     },
     async checkout(ref, name, target) {
       calls.push({ kind: 'checkout', ref, name, target });
