@@ -121,7 +121,7 @@ exports[`foedrum status > lists every batch with its issue, lane and what it wai
   20-1  #20  waiting for you  look at a failure: blocked at review (environment): denied Bash(curl) (foedrum stuck)
   21-1  #21  waiting for you  look at a failure: attempts exhausted at test after 3: tests fail (foedrum stuck)
   22-1  #22  waiting for you  open its session: waiting for a session at analyze: foedrum brew 22 --take opens it in a terminal (foedrum stuck)
-  23-1  #23  waiting for you  look at a failure: stalled at implement since 2026-10-15 11:00 UTC: no file written and no commit made for 12 turns (foedrum stuck)
+  23-1  #23  waiting for you  look at a failure: stalled at implement since 2026-10-15 11:00 UTC: no line came from the brewer in that time (foedrum stuck)
   24-1  #24  waiting for you  look at a failure: deadline passed at plan (2026-10-15 10:00 UTC): the attempt did not finish in time (foedrum stuck)
   25-1  #25  waiting for you  look at a failure: not routed by 2026-10-15 10:00 UTC: no recipe was chosen in time (foedrum stuck)
 

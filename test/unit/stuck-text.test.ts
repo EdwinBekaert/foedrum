@@ -216,6 +216,12 @@ for (const surface of surfaces) {
       assert.ok(recipe.includes('brew it with this recipe'), recipe);
     });
 
+    it('says of a stall that no line came from the brewer, and names no turn count (ADR 0457)', () => {
+      const { happened = '' } = surface.read(caseOf('stalled')).parts;
+      assert.match(happened, /\bno line\b/);
+      assert.doesNotMatch(happened, /\bturns?\b/);
+    });
+
     it('says that continue brews the order as it is now, and that stop ends the batch, when the order changed', () => {
       const { parts, called } = surface.read(caseOf('order_changed'));
       const carry = lineOf(parts.options, `foedrum answer ${called} continue`) ?? '';

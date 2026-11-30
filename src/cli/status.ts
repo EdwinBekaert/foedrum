@@ -75,7 +75,7 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
     case 'failing':
       return `failing at ${reason.stepId} in ${reason.pass} since ${sinceText(reason.since, now)}: ${reason.summary}`;
     case 'stalled':
-      return `stalled at ${reason.stepId} since ${sinceText(reason.lastProgressAt, now)}: no file written and no commit made for ${reason.turnsWithoutProgress} turns`;
+      return `stalled at ${reason.stepId} since ${sinceText(reason.lastProgressAt, now)}: no line came from the brewer in that time`;
     case 'routing':
       return `not routed by ${utcMinute(reason.deadlineAt)}: no recipe was chosen in time`;
     case 'pull_request_failed': {
