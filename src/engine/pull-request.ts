@@ -611,6 +611,8 @@ export interface PullRequestTextInput {
    * `stepId`, and the steps the batch skipped for it, at least one (ADR 0371).
    */
   testFirstOff?: { reason: string; stepId: string; skipped: readonly string[] };
+  /** The GitHub login gh uses, which the body names for who answered; none says "a person". */
+  login?: string;
 }
 
 export interface PullRequestText {

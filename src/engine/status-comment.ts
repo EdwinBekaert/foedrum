@@ -1543,6 +1543,8 @@ export const renderStatus = (
   called: string = String(order),
   /** The Brewery issues its pre-existing findings opened once its pull requests merged (ADR 0356). */
   filed: readonly FiledIssue[] = [],
+  /** The GitHub login gh uses, which an answer's line names; none says "a person". */
+  login?: string,
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
   const told: Told = (text, stepId, most = longest, cut = (kept) => kept) => {
@@ -1731,6 +1733,8 @@ export interface StatusEffectsOptions {
   stateBranchUrl?: string;
   /** The address of the plan comment of a batch's order, once it has one (ADR 0275). */
   planComment?: (state: State, batchId: string) => string | undefined;
+  /** The GitHub login gh uses, which the comment names for who answered; none says "a person". */
+  login?: string;
 }
 
 const minuteMs = 60_000;

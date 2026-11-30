@@ -78,6 +78,8 @@ export interface MergeBriefEffectsOptions {
   recipes: Recipes;
   /** The red proof step of the recipe `recipe`, when it has one (ADR 0078). */
   redProof?: (recipe: string) => string | undefined;
+  /** The GitHub login gh uses, which the brief names for who answered; none says "a person". */
+  login?: string;
 }
 
 /** How much of a model's text is read for secrets: what `plain` shows, and room past it. */

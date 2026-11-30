@@ -134,6 +134,8 @@ export interface PullRequestActionsOptions {
   orderTitle: (order: OrderIssue, signal?: AbortSignal) => Promise<string>;
   /** Which target repositories a sibling section may name in a public pull request (ADR 0300). */
   visibility: VisibilityOf;
+  /** The GitHub login gh uses, which the body names for who answered; none says "a person". */
+  login?: string;
 }
 
 /** What the pull request's body is rendered from, read when the effect applies (ADR 0167). */
