@@ -1,6 +1,6 @@
 # 0449. foedrum serve routes a claimed order with no recipe label to the default recipe
 
-Date: 2026-11-30 · Status: Accepted · Amends [0232](0232-foedrum-mash-routes-an-issue-to-the-innkeeper-whose-question-the-answer-chooses-the-recipe-by.md) (`foedrum serve` routes a claimed order's Ordered batch with no recipe label to a recipe of type `mash`, where it waited; the model call ADR 0232 rejected was for every unlabelled issue anyone opened, and a claimed order is not one; the answer's choice records the recipe the Innkeeper suggested) and [0370](0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md) (`foedrum serve` runs the Brewery's default recipe too, for a claimed order, where it did not change)
+Date: 2026-11-30 · Status: Accepted · Amends [0232](0232-foedrum-mash-routes-an-issue-to-the-innkeeper-whose-question-the-answer-chooses-the-recipe-by.md) (`foedrum serve` routes a claimed order's Ordered batch with no recipe label to a recipe of type `mash`, where it waited; the model call ADR 0232 rejected was for every unlabelled issue anyone opened, and a claimed order is not one; the answer's choice records the recipe the Innkeeper suggested) and [0370](0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md) (`foedrum serve` runs the Brewery's default recipe too, for a claimed order, where it did not change) and [0156](0156-a-claimed-order-is-routed-by-its-brewery-issue-s-recipe-label.md) (no label no longer waits for the routing deadline for a claimed order, whose batch goes to the default recipe; one label, two labels and an unknown recipe are as before)
 
 ## Context
 `foedrum serve` claims an issue only when a login in `users` added its intake label ([ADR 0359](0359-the-intake-takes-an-issue-only-when-someone-in-users-added-its-labels.md)), opens its Brewery issue and orders a batch.
@@ -21,7 +21,7 @@ Serve did not, since ADR 0232 rejected a model call for every unlabelled issue a
 - **A default that cannot run keeps today's wait, and serve says why once**: the check `foedrum brew` runs before it orders (`defaultRefusal`: no recipe of that name, not of type `mash`, or fewer than two recipes for its question, ADR 0006) is the one serve passes to the intake, so a batch it holds is reported once as `batch <id> is not routed: <why>`.
 - **The Brewery issue's status comment says whether the person agreed** once they answer: `Innkeeper suggested nip; you chose deep-brew` when they chose another recipe, `you chose the Innkeeper's nip` when they took the suggestion.
   The answer's `batch.recipe_chosen` records the recipe the question recommended in a new field, `suggested`, beside `askedBy`; a choice no question asked (`foedrum recipe`) has none, and the comment says nothing of the Innkeeper then.
-  The learning list (#908) counts a different choice as a sign of a wrong recipe.
+  When the learning list (#908) comes, it will count a different choice as a sign of a wrong recipe; nothing reads `suggested` but the status comment yet.
 
 Rejected: routing a person's own Brewery issue to the default too (a person who opened it can label it, and nobody asked the model about it); a flag on `foedrum.jsonc` to turn it off (a Brewery that wants the wait labels its issues, and none is asked for).
 
