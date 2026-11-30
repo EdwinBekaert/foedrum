@@ -126,6 +126,10 @@ describe('foedrum: commands that change state', () => {
     // 14:00 there at t0.
     zone: () => 'Europe/Brussels',
     readKeptBranches: async () => assert.fail('no kept branch to read'),
+    // Git is not asked: the commits are taken as they were typed, which tests of a full sha rely on.
+    resolveRewindCommits: async (commits) => ({
+      commits: commits.map(([repo, sha]) => [repo, sha]),
+    }),
     config: () => assert.fail('no foedrum.jsonc to read'),
     claims: () => assert.fail('no claim host to reach'),
     queue: () => assert.fail('no queue to read'),
@@ -1835,17 +1839,86 @@ describe('foedrum: commands that change state', () => {
       );
     });
 
-    it('refuses a commit that names no repository or no full sha, as a command line error', async () => {
+    it('refuses a commit that names no repository or no commit of at least 7 hex characters, as a command line error (ADR 0459)', async () => {
       const invalid = (value: string) => ({
         exitCode: 2,
         stdout: '',
-        stderr: `foedrum rewind: invalid <commits> "${value}": Must be owner/name=<full commit sha>\n`,
+        stderr: `foedrum rewind: invalid <commits> "${value}": Must be owner/name=<commit of at least 7 hex characters>\n`,
       });
       assert.deepStrictEqual(await run(['rewind', '22', 'plan', 'acme/app']), invalid('acme/app'));
       assert.deepStrictEqual(
         await run(['rewind', '22', 'plan', `acme/app=${SHA}`, 'acme/lib=main']),
         invalid('acme/lib=main'),
       );
+    });
+
+    it('refuses a commit of 6 hex characters, as a command line error, and records nothing (ADR 0459)', async () => {
+      const before = lastId();
+      assert.deepStrictEqual(await run(['rewind', '22', 'plan', 'acme/app=b3c703']), {
+        exitCode: 2,
+        stdout: '',
+        stderr:
+          'foedrum rewind: invalid <commits> "acme/app=b3c703": Must be owner/name=<commit of at least 7 hex characters>\n',
+      });
+      assert.equal(lastId(), before);
+    });
+
+    describe('resolving the commits (ADR 0459)', () => {
+      const short = 'b3c7031';
+      const full = `${short}${'4'.repeat(33)}`;
+
+      it('records the full sha of a short commit, which the resolver answered for it', async () => {
+        const asked: (readonly (readonly [string, string])[])[] = [];
+        assert.deepStrictEqual(
+          await run(['rewind', '22', 'plan', `acme/app=${short}`], {
+            resolveRewindCommits: async (commits) => {
+              asked.push(commits);
+              return { commits: [['acme/app', full]] };
+            },
+          }),
+          ok('#22 brewing: plan #2 scheduled\n'),
+        );
+        assert.deepStrictEqual(asked, [[['acme/app', short]]]);
+        assert.deepStrictEqual(appended(2)[0], {
+          type: 'batch.rewound',
+          batchId: '22-1',
+          toStepId: 'plan',
+          by: 'ada',
+          via: 'terminal',
+          shas: { 'acme/app': full },
+        });
+      });
+
+      it('records the shas of several repositories as resolved, each under its repository', async () => {
+        const other = 'e'.repeat(40);
+        assert.deepStrictEqual(
+          await run(['rewind', '22', 'plan', `acme/app=${short}`, `acme/lib=${'e'.repeat(8)}`], {
+            resolveRewindCommits: async () => ({
+              commits: [
+                ['acme/app', full],
+                ['acme/lib', other],
+              ],
+            }),
+          }),
+          ok('#22 brewing: plan #2 scheduled\n'),
+        );
+        assert.deepStrictEqual((appended(2)[0] as Extract<Event, { type: 'batch.rewound' }>).shas, {
+          'acme/app': full,
+          'acme/lib': other,
+        });
+      });
+
+      it('refuses with the reason the resolver gives and records nothing, for a full sha too', async () => {
+        const before = lastId();
+        const reason = `acme/app: ${full} is not a commit of its clone: fatal: Needed a single revision`;
+        assert.deepStrictEqual(
+          await run(['rewind', '22', 'plan', `acme/app=${full}`], {
+            resolveRewindCommits: async () => ({ refused: reason }),
+          }),
+          refused('rewind', reason),
+        );
+        assert.equal(lastId(), before);
+      });
     });
 
     it('refuses a repository named twice', async () => {
@@ -1949,6 +2022,7 @@ describe('foedrum stuck', () => {
       now: () => t0,
       zone: () => 'UTC',
       readKeptBranches: async () => assert.fail('no kept branch to read'),
+      resolveRewindCommits: async () => assert.fail('no commit to resolve'),
       config: () => assert.fail('no foedrum.jsonc to read'),
       claims: () => assert.fail('no claim host to reach'),
       queue: () => assert.fail('no queue to read'),
@@ -2294,6 +2368,7 @@ describe('foedrum brewers', () => {
       now: () => t0,
       zone: () => 'UTC',
       readKeptBranches: async () => assert.fail('no kept branch to read'),
+      resolveRewindCommits: async () => assert.fail('no commit to resolve'),
       config: () => assert.fail('no foedrum.jsonc to read'),
       claims: () => assert.fail('no claim host to reach'),
       queue: () => assert.fail('no queue to read'),
@@ -2419,6 +2494,7 @@ describe('foedrum lenses (ADR 0221)', () => {
       now: () => t0,
       zone: () => 'UTC',
       readKeptBranches: async () => assert.fail('no kept branch to read'),
+      resolveRewindCommits: async () => assert.fail('no commit to resolve'),
       config: () => assert.fail('no foedrum.jsonc to read'),
       claims: () => assert.fail('no claim host to reach'),
       queue: () => assert.fail('no queue to read'),
@@ -2593,6 +2669,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     now: () => t0,
     zone: () => 'UTC',
     readKeptBranches: async () => assert.fail('no kept branch to read'),
+    resolveRewindCommits: async () => assert.fail('no commit to resolve'),
     config: () => config,
     claims: (given) => {
       assert.equal(given, config);

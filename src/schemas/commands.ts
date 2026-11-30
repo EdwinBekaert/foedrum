@@ -6,7 +6,6 @@ import { Repo } from './events.ts';
 import { PathSafeId, RepositoryAlias } from './ids.ts';
 import { Duration } from './primitives.ts';
 import { NonEmpty } from './step-outcome.ts';
-import { CommitSha } from './store.ts';
 import { z } from './zod.ts';
 
 export const DoctorCommand = z.strictObject({ command: z.literal('doctor') });
@@ -163,18 +162,25 @@ export const AnswerCommand = z.strictObject({
 });
 export type AnswerCommand = z.infer<typeof AnswerCommand>;
 
+// A commit as typed: 7 to 40 lowercase hex characters, resolved to its full sha in the repository's
+// clone before the rewind is recorded (ADR 0459); events keep the full sha only (ADR 0254).
+const TYPED_COMMIT = /^[0-9a-f]{7,40}$/;
+
 // `owner/name=<commit>` split at its last `=`; `undefined` when either part is not one.
 const splitRepoCommit = (text: string): [string, string] | undefined => {
   const at = text.lastIndexOf('=');
   const repo = Repo.safeParse(text.slice(0, at));
-  const commit = CommitSha.safeParse(text.slice(at + 1));
-  return at > 0 && repo.success && commit.success ? [repo.data, commit.data] : undefined;
+  const commit = text.slice(at + 1);
+  return at > 0 && repo.success && TYPED_COMMIT.test(commit) ? [repo.data, commit] : undefined;
 };
 
-/** `owner/name=<commit>`: the commit a rewind resets a repository to (ADR 0025). */
+/** `owner/name=<commit>`: the commit a rewind resets a repository to (ADR 0025, ADR 0459). */
 export const RepoCommit = z
   .string()
-  .refine((text) => splitRepoCommit(text) !== undefined, 'Must be owner/name=<full commit sha>')
+  .refine(
+    (text) => splitRepoCommit(text) !== undefined,
+    'Must be owner/name=<commit of at least 7 hex characters>',
+  )
   .transform((text) => splitRepoCommit(text) as [string, string]);
 
 export const RewindCommand = z.strictObject({
@@ -186,7 +192,11 @@ export const RewindCommand = z.strictObject({
     .min(1)
     .refine(
       (commits) => new Set(commits.map(([repo]) => repo.toLowerCase())).size === commits.length,
-      'Must name each repository once',
+      {
+        message: 'Must name each repository once',
+        // A commit that did not parse stays the text typed, which names no repository.
+        when: ({ issues }) => issues.length === 0,
+      },
     ),
   // What the person wants from the step, for its next attempt (ADR 0470).
   note: NonEmpty.optional(),

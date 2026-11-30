@@ -93,12 +93,142 @@ describe('the default deep-brew', () => {
     assert.deepEqual([...(taste.together ?? [])].sort(), diffLenses.sort());
   });
 
-  it("deep-brew's Taster findings go back to the Cellarman, two rounds", () => {
+  it("deep-brew's Taster findings go back to the Cellarman, three rounds", () => {
     const { brewers } = loaded();
     const deep = found('deep-brew');
     assert.equal(brewers.find('deep-brew', 'taste')?.blocking, true);
     assert.equal(deep.routesTo('taste', 'findings'), 'implement');
-    assert.equal(deep.maxRounds('taste', 'findings'), 2);
+    assert.equal(deep.maxRounds('taste', 'findings'), 3);
+  });
+
+  it("deep-brew's failed green check goes back to the Cellarman, two rounds", () => {
+    const deep = found('deep-brew');
+    assert.equal(deep.routesTo('green', 'failed'), 'implement');
+    assert.equal(deep.maxRounds('green', 'failed'), 2);
+  });
+
+  it("deep-brew keeps the pull request's two rounds back to the Cellarman: regression test", () => {
+    const deep = found('deep-brew');
+    assert.equal(deep.routesTo('open-pull-request', 'pull_request'), 'implement');
+    assert.equal(deep.maxRounds('open-pull-request', 'pull_request'), 2);
+  });
+
+  it('deep-brew goes no further when the green checks still fail after two rounds back to the Cellarman', async () => {
+    const done = behave.succeed();
+    const store = openSqliteEventStore(':memory:');
+    try {
+      const brewing = createBrewing({
+        store,
+        runner: fakeBrewerRunner({
+          survey: [done],
+          'survey-check': [done],
+          map: [done],
+          gauge: [done],
+          red: [done],
+          'taste-tests': [done],
+          implement: [done, done, done, done],
+          fine: [done, done, done, done],
+          green: [behave.fail(false), behave.fail(false), behave.fail(false), done],
+          mutants: [done],
+          taste: [done],
+          'open-pull-request': [done],
+        }),
+        recipes: loaded().recipes,
+        clock: () => new Date('2026-11-10T12:00:00.000Z'),
+      });
+      assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
+      const route = { kind: 'route', batchId: 'b1', recipe: 'deep-brew', reason: 'label' } as const;
+      assert.ok(brewing.command({ ...route, source: 'label' }));
+      await brewing.drive();
+      const events = [...brewing.events()];
+      const started = events.flatMap((event) =>
+        event.type === 'step.started' ? [event.stepId] : [],
+      );
+      assert.equal(started.filter((step) => step === 'green').length, 3, started.join(', '));
+      assert.equal(started.filter((step) => step === 'implement').length, 3, started.join(', '));
+      assert.ok(!started.includes('mutants'), started.join(', '));
+      assert.equal(fold(events).batches.get('b1')?.lane.kind, 'stuck');
+    } finally {
+      store.close();
+    }
+  });
+
+  it('sends a failed green check back to the Cellarman a second time before the batch goes Stuck', async () => {
+    const done = behave.succeed();
+    const store = openSqliteEventStore(':memory:');
+    try {
+      const brewing = createBrewing({
+        store,
+        runner: fakeBrewerRunner({
+          survey: [done],
+          'survey-check': [done],
+          map: [done],
+          gauge: [done],
+          red: [done],
+          'taste-tests': [done],
+          implement: [done, done, done],
+          fine: [done, done, done],
+          green: [behave.fail(false), behave.fail(false), done],
+          mutants: [done],
+          taste: [done],
+          'open-pull-request': [done],
+        }),
+        recipes: loaded().recipes,
+        clock: () => new Date('2026-11-10T12:00:00.000Z'),
+      });
+      assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
+      const route = { kind: 'route', batchId: 'b1', recipe: 'deep-brew', reason: 'label' } as const;
+      assert.ok(brewing.command({ ...route, source: 'label' }));
+      await brewing.drive();
+      const started = [...brewing.events()].flatMap((event) =>
+        event.type === 'step.started' ? [event.stepId] : [],
+      );
+      assert.equal(started.filter((step) => step === 'implement').length, 3, started.join(', '));
+      assert.equal(started.at(-1), 'open-pull-request', started.join(', '));
+    } finally {
+      store.close();
+    }
+  });
+
+  it('deep-brew goes no further when the Taster still has findings after three rounds back to the Cellarman', async () => {
+    const done = behave.succeed();
+    const changes = behave.blocked('findings', 'An Ordered sub-order holds nothing');
+    const store = openSqliteEventStore(':memory:');
+    try {
+      const brewing = createBrewing({
+        store,
+        runner: fakeBrewerRunner({
+          survey: [done],
+          'survey-check': [done],
+          map: [done],
+          gauge: [done],
+          red: [done],
+          'taste-tests': [done],
+          implement: [done, done, done, done, done],
+          fine: [done, done, done, done, done],
+          green: [done, done, done, done, done],
+          mutants: [done, done, done, done, done],
+          taste: [changes, changes, changes, changes, done],
+          'open-pull-request': [done],
+        }),
+        recipes: loaded().recipes,
+        clock: () => new Date('2026-11-10T12:00:00.000Z'),
+      });
+      assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
+      const route = { kind: 'route', batchId: 'b1', recipe: 'deep-brew', reason: 'label' } as const;
+      assert.ok(brewing.command({ ...route, source: 'label' }));
+      await brewing.drive();
+      const events = [...brewing.events()];
+      const started = events.flatMap((event) =>
+        event.type === 'step.started' ? [event.stepId] : [],
+      );
+      assert.equal(started.filter((step) => step === 'taste').length, 4, started.join(', '));
+      assert.equal(started.filter((step) => step === 'implement').length, 4, started.join(', '));
+      assert.ok(!started.includes('open-pull-request'), started.join(', '));
+      assert.equal(fold(events).batches.get('b1')?.lane.kind, 'stuck');
+    } finally {
+      store.close();
+    }
   });
 
   it("deep-brew's Taster reads the Gauger's tests through the test-design lens after the red proof and before Cellarman (ADR 0463)", () => {

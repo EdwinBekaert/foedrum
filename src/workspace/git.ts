@@ -93,9 +93,9 @@ const whyGitKilled = (
   }
 };
 
-/** git through the given process runner; unit tests pass a fake one (ADR 0021). */
+/** git through the given process runner, or the real one; unit tests pass a fake (ADR 0021). */
 export const runGitWith =
-  (exec: ExecProcess): Git =>
+  (exec: ExecProcess = execProcess): Git =>
   async (cwd, args, { timeoutMs = 60_000, config, signal, maxOutputBytes, env, stdin } = {}) => {
     const own = gitEnv(process.env, config);
     const { exitCode, stdout, stderr, killed } = await exec('git', args, {

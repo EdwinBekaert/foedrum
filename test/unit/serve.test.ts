@@ -1431,6 +1431,68 @@ Plan the order in {order}.
       'foedrum serve: GitHub answered 401 to the login gh uses: Bad credentials',
     );
   });
+
+  it('prints nothing for a run that ends after the store closed, and writes nothing to it (ADR 0473)', async () => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started = 0;
+    let stopped = 0;
+    let open = true;
+    const endedWhileOpen: boolean[] = [];
+    const runner = (): BrewerRunner => ({
+      start: () => {
+        started++;
+        return {
+          // Ends only once serve has closed the store: the driver's close stops it, never awaits it.
+          ended: gate.then(() => {
+            endedWhileOpen.push(open);
+            return {
+              ending: { kind: 'succeeded', output: { status: 'done', summary: 'Brewed' } } as const,
+              outDoc: '# Notes\n',
+            };
+          }),
+          stop: () => {
+            stopped++;
+          },
+        };
+      },
+      progress: () => undefined,
+    });
+    const inner = f.store;
+    let writesAfterClose = 0;
+    f.store = {
+      ...inner,
+      withTransaction: (fn) => {
+        if (open) return inner.withTransaction(fn);
+        writesAfterClose++;
+        throw new Error('database is not open');
+      },
+      close: () => {
+        open = false;
+        f.closed++;
+        release();
+      },
+    };
+    const stopWhenRunning = async (ms: number) => {
+      f.calls.push(`wait ${ms}`);
+      if (started > 0 || f.calls.length > 40) f.controller.abort();
+    };
+    assert.equal(await runServe(f.setup, shell({ runner, wait: stopWhenRunning })), 0);
+    // The run's end settles after the close; let what it starts finish.
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepStrictEqual([started, stopped, f.closed], [1, 1, 1]);
+    // The end did settle, and after the close: the checks below are about that end.
+    assert.deepStrictEqual(endedWhileOpen, [false]);
+    assert.deepStrictEqual(
+      f.lines.filter((line) => line.includes('was not kept')),
+      [],
+    );
+    assert.equal(f.lines.at(-1), 'foedrum serve: stopped');
+    assert.equal(writesAfterClose, 0);
+  });
 });
 
 describe('formatNotice', () => {

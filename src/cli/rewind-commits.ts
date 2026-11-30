@@ -1,0 +1,49 @@
+// `foedrum rewind <issue> <step> owner/name=<commit>`: each commit a person typed, short or full,
+// resolved to its full sha in that repository's clone before the rewind is recorded (ADR 0459).
+
+import { type Git, gitFailure } from '../workspace/git.ts';
+
+/** A repository and the commit typed for it: at least 7 hex characters, or a full sha. */
+export type RewindCommit = readonly [repo: string, commit: string];
+
+/** Each repository with its full sha, or why the rewind is refused and nothing is recorded. */
+export type ResolvedCommits = { commits: [repo: string, sha: string][] } | { refused: string };
+
+interface RewindCommitSources {
+  git: Git;
+  /** The clone of `repo` as serve finds it; undefined when the Brewery's files do not name it. */
+  cloneOf: (repo: string) => string | undefined;
+  /** Whether a clone is there on disk. */
+  exists: (path: string) => boolean;
+}
+
+/** Resolves each commit in its repository's clone; the first one git cannot resolve refuses all. */
+export const resolveRewindCommits = async (
+  commits: readonly RewindCommit[],
+  { git, cloneOf, exists }: RewindCommitSources,
+): Promise<ResolvedCommits> => {
+  const resolved: [string, string][] = [];
+  for (const [repo, commit] of commits) {
+    const clone = cloneOf(repo);
+    if (clone === undefined) {
+      return { refused: `${repo} has no clone: the Brewery's files do not name it` };
+    }
+    if (!exists(clone)) return { refused: `${repo} has no clone here yet` };
+    // After --end-of-options, so a commit never reads as an option (as doctor's map reads a base).
+    const args = ['rev-parse', '--verify', '--end-of-options', `${commit}^{commit}`];
+    const result = await git(clone, args, { timeoutMs: 10_000 });
+    // A git that was stopped is not said to have found no such commit.
+    if (result.killed !== undefined) {
+      return { refused: `${repo}: git could not resolve ${commit}: ${gitFailure(result)}` };
+    }
+    const sha = result.stdout.trim();
+    if (result.code !== 0) {
+      return {
+        refused: `${repo}: ${commit} is not a commit of its clone: ${gitFailure(result)}`,
+      };
+    }
+    if (sha === '') return { refused: `${repo}: git printed no sha for ${commit}` };
+    resolved.push([repo, sha]);
+  }
+  return { commits: resolved };
+};

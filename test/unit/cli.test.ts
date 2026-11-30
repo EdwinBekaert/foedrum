@@ -68,6 +68,7 @@ const context = (overrides: Partial<CliContext> = {}): CliContext => ({
   now: () => new Date(D1),
   zone: () => 'UTC',
   readKeptBranches: async () => assert.fail('no kept branch to read'),
+  resolveRewindCommits: async () => assert.fail('no commit to resolve'),
   config: () => assert.fail('no foedrum.jsonc to read'),
   claims: () => assert.fail('no claim host to reach'),
   queue: () => assert.fail('no queue to read'),

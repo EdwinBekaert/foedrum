@@ -421,6 +421,7 @@ describe('foedrum rank (ADR 0208)', () => {
     now: () => t0,
     zone: () => 'UTC',
     readKeptBranches: async () => assert.fail('no kept branch to read'),
+    resolveRewindCommits: async () => assert.fail('no commit to resolve'),
     config: () => config,
     claims: () => assert.fail('rank claims nothing'),
     queue: (given) => {
