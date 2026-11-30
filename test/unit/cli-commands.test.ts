@@ -2842,13 +2842,26 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     });
   });
 
-  // web-7's Brewery issue is #40, the order the driver opened for it (ADR 0144).
+  // web-7's Brewery issue is #40, the order the driver opened for it (ADR 0144). Its cancel was
+  // released before, so the comment on #40 and its close, which a cancel's release also does with
+  // an opened Brewery issue (ADR 0466), were applied too.
   const orderedAs40 = () => {
-    const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-    createCommandLog({ store, recipes }).issue(
-      { kind: 'record', event: { type: 'effect.applied', key, result: 40 } },
-      t0,
-    );
+    const log = createCommandLog({ store, recipes });
+    const record = (effect: string, result: number | string) =>
+      log.issue(
+        {
+          kind: 'record',
+          event: {
+            type: 'effect.applied',
+            key: effectKey.encode({ batchId: 'web-7', effect }),
+            result,
+          },
+        },
+        t0,
+      );
+    record('order.issue', 40);
+    record('release.order_comment', 'done');
+    record('release.order', 'done');
   };
 
   describe("a claimed order's Brewery issue (ADR 0240)", () => {
