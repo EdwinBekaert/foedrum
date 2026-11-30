@@ -2867,7 +2867,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
   describe("a claimed order's Brewery issue (ADR 0240)", () => {
     it('orders the claimed issue again, as its alias form does', async () => {
       orderedAs40();
-      assert.deepStrictEqual(await run(['order', '#40']), ok(`#40 ${ordered}\n`));
+      assert.deepStrictEqual(await run(['order', '#40']), ok(`web#7 ${ordered}\n`));
       assert.deepStrictEqual(last(), {
         type: 'batch.ordered',
         batchId: 'web-7-2',
@@ -3004,7 +3004,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
       orderedAs40();
       assert.deepStrictEqual(
         await run(['recipe', '#40', 'pint', 'the plan has one sub-order']),
-        ok('ordered #40\n#40 brewing: plan #1 scheduled\n'),
+        ok('ordered #40\nweb#7 brewing: plan #1 scheduled\n'),
       );
     });
 
