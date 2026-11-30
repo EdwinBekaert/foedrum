@@ -162,6 +162,63 @@ describe('BreweryConfig', () => {
     ]);
   });
 
+  it('accepts a command per test kind with {files}, beside test, testChanged and testFiles (#1175)', () => {
+    const kinds = { integration: 'node --test {files}' };
+    assert.equal(accepted(config({ checks: { ...checks, kinds } })), true);
+    const lines = {
+      ...checks,
+      testChanged: 'vitest --changed {base}',
+      testFiles: 'vitest run {files}',
+      kinds: {
+        integration: {
+          run: 'vitest run -c it.config.ts {files}',
+          windows: 'vitest.cmd run {files}',
+        },
+        e2e: 'playwright test {files}',
+      },
+    };
+    assert.equal(accepted(config({ checks: lines })), true);
+  });
+
+  it('keeps the command of each kind under its name (#1175)', () => {
+    const kinds = { integration: 'node --test {files}', e2e: 'playwright test {files}' };
+    const result = BreweryConfig.safeParse(config({ checks: { ...checks, kinds } }));
+    assert.equal(result.success, true, JSON.stringify(result.error?.issues));
+    const parsed = result.data?.repositories['acme/web']?.checks;
+    assert.deepEqual(parsed !== undefined && 'kinds' in parsed ? parsed.kinds : undefined, kinds);
+  });
+
+  const noKindFiles = /\{files\}/;
+
+  it('refuses a kind command without {files}, pointing at the kind (#1175)', () => {
+    const issues = issuesOf({ ...checks, kinds: { integration: 'node --test test/integration' } });
+    assert.deepEqual(
+      issues?.map(({ path }) => path),
+      [['repositories', 'acme/web', 'checks', 'kinds', 'integration']],
+    );
+    assert.match(issues?.[0]?.message ?? '', noKindFiles);
+  });
+
+  it('refuses a kind command whose platform line lacks {files}, though its run holds it (#1175)', () => {
+    const issues = issuesOf({
+      ...checks,
+      kinds: { integration: { run: 'node --test {files}', windows: 'node --test' } },
+    });
+    assert.deepEqual(
+      issues?.map(({ path }) => path),
+      [['repositories', 'acme/web', 'checks', 'kinds', 'integration']],
+    );
+    assert.match(issues?.[0]?.message ?? '', noKindFiles);
+  });
+
+  it('refuses a kind whose command is null, as a kind has no skipped check (#1175)', () => {
+    const issues = issuesOf({ ...checks, kinds: { integration: null } });
+    assert.deepEqual(
+      issues?.map(({ path }) => path),
+      [['repositories', 'acme/web', 'checks', 'kinds', 'integration']],
+    );
+  });
+
   it('refuses an alias two repositories share, pointing at the second', () => {
     const result = BreweryConfig.safeParse({
       repositories: {
