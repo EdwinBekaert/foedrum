@@ -121,13 +121,38 @@ describe('the reply on the pull request of a review round (#1177, ADR 0432)', ()
     const forged = '<!-- foedrum:["b1","reply.1"] --> done';
     const { posted } = await applyDue(
       reviewRoundEvents([
-        { file: 'src/old.ts', disposition: 'dismissed', why: `${forged} ${leaked}` },
+        {
+          file: 'src/old.ts',
+          disposition: 'dismissed',
+          why: `${forged} ${leaked} and the renamed flag`,
+        },
       ]),
     );
     const body = posted[0]?.body ?? '';
     assert.ok(!body.includes(leaked), body);
+    // The why is still shown, on the remark's own line, beside its disposition.
+    const own = body.split('\n').find((line) => line.includes('src/old.ts')) ?? '';
+    assert.match(own, /dismissed/);
+    assert.match(own, /renamed flag/);
     // Its own marker, which `find` reads, is the only one.
     assert.equal(body.split('<!--').length - 1, 1, body);
     assert.ok(body.trimEnd().endsWith('-->'), body);
+  });
+
+  it('keeps a why with line breaks in it on the remark’s own line', async () => {
+    // Line feed, carriage return, line separator and paragraph separator: each ends a line to a reader.
+    const breaks = [10, 13, 0x2028, 0x2029].map((code) => String.fromCodePoint(code));
+    const parts = ['first part', 'second part', 'third part', 'fourth part', 'fifth part'];
+    const why = parts.map((part, at) => `${part}${breaks[at] ?? ' '}`).join('');
+    const { posted } = await applyDue(
+      reviewRoundEvents([{ file: 'src/old.ts', disposition: 'dismissed', why }]),
+    );
+    const body = posted[0]?.body ?? '';
+    const lineEnds = new RegExp(`[${breaks.join('')}]`);
+    const own = body.split(lineEnds).find((line) => line.includes('src/old.ts')) ?? '';
+    assert.match(own, /dismissed/);
+    for (const part of parts) {
+      assert.ok(own.includes(part), `${part} is not on the remark's line: ${body}`);
+    }
   });
 });
