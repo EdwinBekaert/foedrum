@@ -10,7 +10,7 @@ Nothing more was lost, since a stopped attempt's end is not recorded (ADR 0033, 
 
 ## Decision
 - `closeOpened` marks the wiring closed before it stops the driver and closes the store.
-- `keepOutDocs` takes a check, `closed`, and when it is true as an attempt ends, the end is passed on unchanged: the out doc is not kept, nothing is written to the store, and nothing is reported.
+- `keepOutDocs` takes a check, `closed`, and when it is true as an attempt ends, the end goes on without its out doc text, as in ADR 0103, and without a handover: the out doc is not kept, nothing is written to the store, and nothing is reported.
 - While the store is open, a keep that fails is still reported as before.
 - Windows' `Terminate batch job (Y/N)?` question from cmd.exe stays: it guards against a Ctrl+C by mistake.
 
@@ -18,4 +18,4 @@ Nothing more was lost, since a stopped attempt's end is not recorded (ADR 0033, 
 - Serve's stop prints no line for a run that ends after the close.
 - `brew`, `apply-effects` and `resume` close the store through the same `closeOpened`, so they let such a run go the same way.
 - Code: `closeOpened` and `wireDriver` in `src/cli/driver-wiring.ts`, `keepOutDocs` in `src/engine/kept-out-docs.ts`.
-- By hand in an existing Brewery: nothing.
+- By hand in an existing Brewery: nothing, since the change is in the code that closes the store and no file or setting of a Brewery is read differently.
