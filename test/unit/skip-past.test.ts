@@ -195,16 +195,17 @@ const brewed = async (scripts: Record<string, Behaviour[]>) => {
   };
 };
 
-/** A batch whose correctness asked for changes in all three rounds, past which a person skipped. */
+/** A batch whose correctness asked for changes in all four rounds, past which a person skipped. */
 const pastItsRounds = async (...last: string[]) => {
   const batch = await brewed({
-    implement: [cellar, cellar, cellar],
+    implement: [cellar, cellar, cellar, cellar],
     correctness: [
       changes('Round one: an Ordered sub-order holds nothing'),
       changes('Round two: an Ordered sub-order holds nothing'),
+      changes('Round three: an Ordered sub-order holds nothing'),
       changes(...last),
     ],
-    ...others(3),
+    ...others(4),
   });
   assert.equal(batch.lane()?.kind, 'stuck');
   await batch.skip();
@@ -215,19 +216,19 @@ const pastItsRounds = async (...last: string[]) => {
 describe('what a pull request says of a step a skip went past', () => {
   it('a pull request past a skipped blocking Taster does not say every Taster approved', async () => {
     const { opened, comment } = await pastItsRounds(
-      'Round three: an Ordered sub-order holds nothing',
+      'Round four: an Ordered sub-order holds nothing',
     );
     assert.equal(opened.length, 1);
     const [{ draft, body }] = opened as [{ draft: boolean; body: string }];
     assert.equal(draft, true);
     assert.doesNotMatch(body, /every Taster approved/);
-    const line = /`correctness` is left open by a skip: its attempt 3 was blocked by its findings/;
+    const line = /`correctness` is left open by a skip: its attempt 4 was blocked by its findings/;
     assert.match(body, line);
-    assert.match(body, /left open by a skip: major in src\/a\.ts: Round three: an Ordered/);
+    assert.match(body, /left open by a skip: major in src\/a\.ts: Round four: an Ordered/);
     // Its latest round's, as the merge brief lists them: an earlier round's are no longer current.
-    assert.doesNotMatch(body, /Round two: an Ordered/);
+    assert.doesNotMatch(body, /Round three: an Ordered/);
     assert.match(comment(), line);
-    assert.match(comment(), /left open by a skip: major in src\/a\.ts: Round three: an Ordered/);
+    assert.match(comment(), /left open by a skip: major in src\/a\.ts: Round four: an Ordered/);
     assert.doesNotMatch(comment(), /every Taster approved/);
   });
 
@@ -258,7 +259,7 @@ describe('what a pull request says of a step a skip went past', () => {
     const batch = await brewed({
       implement: [cellar],
       // Its attempts: a check that fails is tried again before the batch goes Stuck.
-      green: [failing, failing],
+      green: [failing, failing, failing],
       correctness: [approve],
       ...others(1),
     });
@@ -267,20 +268,20 @@ describe('what a pull request says of a step a skip went past', () => {
     const [{ draft, body }] = batch.opened as [{ draft: boolean; body: string }];
     assert.equal(draft, true);
     assert.doesNotMatch(body, /every Taster approved/);
-    const line = /`green` did not pass: its attempt 2 failed, and a person's skip went past it/;
+    const line = /`green` did not pass: its attempt 3 failed, and a person's skip went past it/;
     assert.match(body, line);
     assert.match(batch.comment(), line);
   });
 
   it('waits for every Taster of the last round before it is Stuck, so a skip stops none of them (ADR 0354)', async () => {
-    const { opened, comment } = await pastItsRounds('Round three');
+    const { opened, comment } = await pastItsRounds('Round four');
     const body = opened[0]?.body ?? '';
     const line = /`acceptance` (did not pass|is left open)/;
     assert.doesNotMatch(body, line);
     assert.doesNotMatch(comment(), line);
     assert.match(
       body,
-      /`correctness` is left open by a skip: its attempt 3 was blocked by its findings/,
+      /`correctness` is left open by a skip: its attempt 4 was blocked by its findings/,
     );
     assert.match(body, /acceptance: Nothing found\n\s+verdict: approve/);
   });
@@ -327,15 +328,16 @@ describe('what a pull request says of a step a skip went past', () => {
 
   it('drops the verdict of an earlier round of a Taster left open by a skip: regression test', async () => {
     const batch = await brewed({
-      implement: [cellar, cellar, cellar, cellar],
+      implement: [cellar, cellar, cellar, cellar, cellar],
       correctness: [
         // An approval with no finding, as any finding would send it back (ADR 0354).
         behave.succeedWith({ verdict: 'approve', riskLeft: ['A stale risk'] }, 'Nothing found'),
         changes('Round two'),
         changes('Round three'),
         changes('Round four'),
+        changes('Round five'),
       ],
-      ...others(4),
+      ...others(5),
     });
     // Every brewed pull request opens as a draft; its merge brief marks it ready (ADR 0350).
     assert.equal(batch.opened[0]?.draft, true);
@@ -391,9 +393,9 @@ describe('what a pull request says of a step a skip went past', () => {
       assumptions: ['An assumption'],
     });
     const batch = await brewed({
-      implement: [assuming, assuming, assuming],
-      correctness: [changes('One'), changes('Two'), changes('Three')],
-      ...others(3),
+      implement: [assuming, assuming, assuming, assuming],
+      correctness: [changes('One'), changes('Two'), changes('Three'), changes('Four')],
+      ...others(4),
     });
     await batch.skip();
     const comment = batch.comment();
@@ -450,7 +452,7 @@ describe('what a pull request says of a step a skip went past', () => {
 
 describe('a status comment once its batch ended', () => {
   it("keeps saying what a skip went past in the merge's own last revision", async () => {
-    const batch = await pastItsRounds('Round three');
+    const batch = await pastItsRounds('Round four');
     const before = batch.writes.length;
     // No checks are recorded on its head, so its brief is still to come (#940).
     assert.match(batch.comment(), /Next: wait for <[^>]+>'s merge brief/);
@@ -854,18 +856,19 @@ describe('what a skip records in the fold', () => {
 // A person's answer to the open findings of the stop a findings route that ran out of rounds makes
 // (ADR 0469), through the real driver and the default nip, whose Tasters sit in a parallel group.
 describe('a person answers the open findings of a nip batch that ran out of rounds (ADR 0469)', () => {
-  const last = 'Round three: an Ordered sub-order holds nothing';
-  /** A batch whose correctness asked for changes in all three rounds: one finding open. */
-  const stopped = async (...fourth: Behaviour[]) => {
+  const last = 'Round four: an Ordered sub-order holds nothing';
+  /** A batch whose correctness asked for changes in all four rounds: one finding open. */
+  const stopped = async (...fifth: Behaviour[]) => {
     const batch = await brewed({
-      implement: [cellar, cellar, cellar, cellar],
+      implement: [cellar, cellar, cellar, cellar, cellar],
       correctness: [
         changes('Round one: an Ordered sub-order holds nothing'),
         changes('Round two: an Ordered sub-order holds nothing'),
+        changes('Round three: an Ordered sub-order holds nothing'),
         changes(last),
-        ...fourth,
+        ...fifth,
       ],
-      ...others(4),
+      ...others(5),
     });
     assert.equal(batch.lane()?.kind, 'stuck');
     return batch;
@@ -885,8 +888,8 @@ describe('a person answers the open findings of a nip batch that ran out of roun
   it('sends the batch back to implement for a finding marked fix, though its route used its rounds', async () => {
     const batch = await stopped(approve);
     await answer(batch, { fix: [1], ignore: [] });
-    // The Cellarman ran a fourth time, and the Tasters approved the fix.
-    assert.equal(batch.state().steps.get('implement')?.attempts.size, 4);
+    // The Cellarman ran a fifth time, and the Tasters approved the fix.
+    assert.equal(batch.state().steps.get('implement')?.attempts.size, 5);
     assert.equal(batch.lane()?.kind, 'on_tap');
   });
 

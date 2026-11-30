@@ -11,6 +11,11 @@ export interface KeepOutDocsOptions {
   store: Pick<EventStore, 'withTransaction'>;
   /** Told when an out doc could not be kept; the attempt's end goes on without it. */
   report?: (error: unknown, ref: AttemptRef) => void;
+  /**
+   * Whether the store is closed: an attempt that ends then is let go without its out doc kept and
+   * without a report, since a stopped attempt's end is not recorded (ADR 0473).
+   */
+  closed?: () => boolean;
 }
 
 /**
@@ -23,9 +28,10 @@ export function keepOutDocs({
   runner,
   store,
   report = () => {},
+  closed = () => false,
 }: KeepOutDocsOptions): BrewerRunner {
   const keep = ({ outDoc, ...end }: AttemptEnd, ref: AttemptRef): AttemptEnd => {
-    if (outDoc === undefined) return end;
+    if (outDoc === undefined || closed()) return end;
     const handover = handoverOf(outDoc, ref.stepId);
     try {
       store.withTransaction((tx) => tx.keepOutDoc({ ...ref, text: outDoc }));

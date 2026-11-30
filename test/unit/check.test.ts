@@ -109,6 +109,7 @@ const testRun = [
   '--import',
   './scripts/test-cpu-time.ts',
   '--test',
+  '--test-timeout=300000',
   '--test-reporter=./scripts/spec-reporter.ts',
   '--test-reporter-destination=stdout',
   '--test-reporter=./scripts/test-budget-reporter.ts',
