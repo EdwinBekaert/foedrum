@@ -28,9 +28,17 @@ const ownOrder = (state: State, batchId: string, earlier: number | undefined) =>
   openedBy(state, batchId) ??
   (foundGone(state, batchId, orderEffects.reopen) ? undefined : earlier);
 
+// A cancel closed the Brewery issue, which is then no order any more: unlike a merge's close, no
+// later batch reopens it (ADR 0466).
+const closedByCancel = (state: State, batchId: string): boolean =>
+  state.batches.get(batchId)?.lane.kind === 'cancelled' &&
+  state.effects.has(effectKey.encode({ batchId, effect: orderEffects.close }));
+
 /** The Brewery issue the batch leaves for the next batch of its issue. */
 const leftBy = (state: State, batchId: string, earlier: number | undefined) =>
-  foundGone(state, batchId, orderEffects.close) ? undefined : ownOrder(state, batchId, earlier);
+  foundGone(state, batchId, orderEffects.close) || closedByCancel(state, batchId)
+    ? undefined
+    : ownOrder(state, batchId, earlier);
 
 /** The Brewery issue of the claimed batch `batchId`; none for a batch of a Brewery issue. */
 export const claimOrderOf = (state: State, batchId: string): ClaimOrder => {
@@ -99,8 +107,8 @@ export const latestBatch = (
 
 /**
  * The Brewery issue that is the order of the target issue `order` while it is alive: known to the
- * latest batch of the issue and not found deleted, read from the fold with no call to GitHub (ADR
- * 0329).
+ * latest batch of the issue, not found deleted and not closed by a cancel, read from the fold with
+ * no call to GitHub (ADR 0329, ADR 0466).
  */
 export const liveOrderOf = (state: State, { issue, repo }: OrderRef): number | undefined => {
   const latest = latestBatch(state.batches.values(), issue, repo);

@@ -322,8 +322,10 @@ export const claimStanding = (
 // The assignee keeps every Brewery off an issue that is not done, until a person decides.
 const available = ' Unassign the issue to make it available again.';
 
+// A cancel takes the intake label away, so the issue starts over when a person puts it back
+// (ADR 0466), and there is nothing to unassign.
 const released: Record<Release, string> = {
-  cancelled: `was cancelled.${available}`,
+  cancelled: 'was cancelled.',
   merged: 'is done: its pull requests were merged.',
   closed: `ended: a pull request was closed without being merged.${available}`,
   no_pull_request: `ended without a pull request.${available}`,
@@ -386,18 +388,30 @@ export const claimEffectsDue = (
       ...ordering,
     ];
   }
-  // A merge closes the target issue, and its Brewery issue with it; otherwise both stay open.
-  const closing =
-    release === 'merged' && order !== undefined
-      ? [
-          due(orderEffects.close, {
-            kind: 'issue_state',
-            repo: brewery,
-            issue: order,
-            state: 'closed',
-          }),
-        ]
-      : [];
+  const closeOrder = (opened: number) =>
+    due(orderEffects.close, { kind: 'issue_state', repo: brewery, issue: opened, state: 'closed' });
+  const { lane } = batch;
+  // A merge closes the target issue, and its Brewery issue with it; a cancel closes the Brewery
+  // issue with a comment saying who cancelled and takes the intake label off the target issue
+  // (ADR 0466); otherwise both stay open.
+  const closing: DueClaimEffect[] = [];
+  if (order !== undefined && release === 'merged') closing.push(closeOrder(order));
+  if (lane.kind === 'cancelled') {
+    closing.push(
+      due('release.intake', { kind: 'remove_label', repo, issue, label: batch.intakeLabel }),
+    );
+    if (order !== undefined) {
+      closing.push(
+        due('release.order_comment', {
+          kind: 'comment',
+          repo: brewery,
+          issue: order,
+          body: `Batch \`${batchId}\` was cancelled by ${lane.by} via ${lane.via}, so this issue is closed.`,
+        }),
+        closeOrder(order),
+      );
+    }
+  }
   // The assignee stays: removing it would hand the issue to the next Brewery that polls.
   // The ref goes last, so the issue is never claimable while the marks are still on it.
   return [
