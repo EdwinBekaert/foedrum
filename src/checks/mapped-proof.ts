@@ -54,6 +54,7 @@ import {
   clearReportPaths,
   type EffectiveModule,
   effectiveMap,
+  kindFiles,
   type MapRead,
   reportPaths,
   unclearable,
@@ -280,16 +281,28 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     });
     const stuck = (why: string): AttemptEnd => ({ ...blocked('environment', why), readings });
     const read: MappedReport[] = [];
+    const unreported: string[] = [];
     // A kind's run writes no test report: it is read as one test that fails when the run does
-    // (ADR 0430), a load error in its output found as in a report's text.
+    // (ADR 0430), a load error in its output found as in a report's text. A run that wrote no
+    // coverage report ran no test, as a module's does (ADR 0274, ADR 0430).
     const kindReports: MappedReport[] = [];
-    for (const { check: line } of kinds) {
+    for (const { check: line, coverage } of kinds) {
       const ran = readingIn(line, await runCheck(line, worktree, deadlineAt, signal));
       readings.push(ran);
       if (ran.result !== 'exited') return { ending: settleReadings(readings), readings };
       kindReports.push(kindReport(line.command, ran));
+      const wrote = find(coverage.path, worktree.path);
+      if ('refused' in wrote) {
+        return stuck(
+          `the coverage report of "${shortCommand(line.command)}" cannot be looked for: ${wrote.refused}`,
+        );
+      }
+      if (wrote.paths.length === 0) {
+        unreported.push(
+          `"${shortCommand(line.command)}" wrote no coverage report at ${coverage.path}`,
+        );
+      }
     }
-    const unreported: string[] = [];
     // Whether a module wrote nothing to read, or a kind ran whose tests no report names, so the
     // run says nothing of the tests named (ADR 0342, ADR 0430).
     let silent = kinds.length > 0;
@@ -328,14 +341,20 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         ? undefined
         : {
             ...sentBack,
-            addsTest: roundAddsTest(
-              judged,
-              sentBack.diff,
-              worktree.path,
-              foldCase,
-              realRoot === worktree.path ? undefined : realRoot,
-              (path) => areaOf(modules, path, foldCase)?.module,
-            ),
+            // A kind's run names no test: a round that changed a test file of a kind, even an older
+            // one, is proven by the kind failing, never taken on trust (ADR 0430).
+            addsTest:
+              kindFiles(modules, keptPaths(sentBack.diff), foldCase).some(
+                ({ files }) => files.length > 0,
+              ) ||
+              roundAddsTest(
+                judged,
+                sentBack.diff,
+                worktree.path,
+                foldCase,
+                realRoot === worktree.path ? undefined : realRoot,
+                (path) => areaOf(modules, path, foldCase)?.module,
+              ),
           };
     const verdict = judgeMapped({
       reports: judged,
