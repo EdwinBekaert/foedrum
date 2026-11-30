@@ -1,6 +1,7 @@
 // `foedrum brew` on an issue with no recipe label runs the Brewery's default recipe, `mash-in`
 // unless foedrum.jsonc's `defaultRecipe` names another of type `mash` (ADR 0370); `foedrum serve`
-// still waits for such an issue's routing deadline. serve's shell with an in-memory store, fake
+// does the same for a claimed order's Brewery issue, and still waits for a Brewery issue a person
+// opened for its routing deadline (ADR 0449). serve's shell with an in-memory store, fake
 // worktrees, a fake GitHub and the scripted runner; no process starts (ADR 0021).
 
 import assert from 'node:assert/strict';
@@ -17,7 +18,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { brewFixture, request, t0 } from '../helpers/brew-fixture.ts';
 import { linux } from '../helpers/doctor-facts.ts';
-import { behave } from '../helpers/fake-brewer-runner.ts';
+import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
@@ -325,5 +326,109 @@ describe('runServe on an issue with no recipe label (ADR 0370)', () => {
       f.lines.join('\n'),
     );
     assert.equal(log.state().batches.get('13-1')?.recipe, undefined);
+  });
+});
+
+describe('runServe on a claimed order whose Brewery issue has no recipe label (ADR 0449)', () => {
+  const f = serveFixture();
+  const { shell } = f;
+  const hour = 3_600_000;
+  const which: Question = {
+    q: 'Which recipe brews #40? Suggested: mild: one small change',
+    options: ['stout', 'mild'],
+    recommended: 'mild',
+    whyBlocking: 'The recipe decides what runs next',
+  };
+
+  /** web-7 claimed, whose Brewery issue #40 the driver opened and no person labelled (ADR 0144). */
+  const claimedOrder = (fields: { only?: string } = {}) => {
+    const result = defaultSetup(f.dir.path, { config: config({}, web), ...fields });
+    f.setup = result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
+    const inner = openSqliteEventStore(':memory:');
+    f.store = { ...inner, close: () => {} };
+    const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+    log.issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } }, t0);
+    const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
+    log.issue({ kind: 'record', event: { type: 'effect.applied', key, result: 40 } }, t0);
+    const github = fakeGitHubApi({
+      login: 'ann',
+      issues: {
+        'acme/brewery': [{ number: 40, labels: [], author: 'ann', title: 'Dark', body: 'web#7' }],
+        'acme/web': [{ number: 7, labels: ['foedrum'], author: 'ann', title: 'Dark' }],
+      },
+    });
+    const batch = () => log.state().batches.get('web-7');
+    return { github, batch };
+  };
+
+  /**
+   * Serves with a clock that moves half an hour a tick, until `done` holds for the milliseconds
+   * served or six hours passed; the milliseconds served.
+   */
+  const serveUntil = async (
+    github: ReturnType<typeof fakeGitHubApi>,
+    done: (served: number) => boolean,
+    overrides: Parameters<typeof shell>[0] = {},
+  ): Promise<number> => {
+    let now = t0.getTime();
+    const waits = {
+      clock: () => new Date(now),
+      wait: async () => {
+        now += hour / 2;
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        if (done(now - t0.getTime()) || now > t0.getTime() + 6 * hour) f.controller.abort();
+      },
+    };
+    assert.equal(
+      await runServe(f.setup, shell({ fetch: github.fetch, ...waits, ...overrides })),
+      0,
+    );
+    return now - t0.getTime();
+  };
+
+  it("foedrum serve routes the batch to the Brewery's default recipe as the router, labels nothing, and the Innkeeper's question waits past the routing deadline", async () => {
+    const { github, batch } = claimedOrder();
+    const asks = fakeBrewerRunner({ innkeep: [behave.needInput([which])] });
+    const asked = () => {
+      const lane = batch()?.lane;
+      return lane?.kind === 'stuck' && lane.reason.kind === 'needs_input';
+    };
+    // Served on past the hour a batch may wait to be routed (ADR 0032), with the question asked.
+    const elapsed = await serveUntil(github, (served) => asked() && served > 2 * hour, {
+      runner: () => asks,
+    });
+    assert.ok(elapsed > 2 * hour, `served ${elapsed} ms`);
+    const lane = batch()?.lane;
+    assert.deepStrictEqual(
+      { lane: lane?.kind, reason: lane?.kind === 'stuck' ? lane.reason.kind : undefined },
+      { lane: 'stuck', reason: 'needs_input' },
+      f.lines.join('\n'),
+    );
+    assert.deepStrictEqual(batch()?.recipe, byDefault('mash-in'));
+    assert.ok(
+      f.lines.includes('foedrum serve: routed batch web-7 to the recipe mash-in'),
+      f.lines.join('\n'),
+    );
+    const labels = github.issue('acme/brewery', 40)?.labels ?? [];
+    assert.deepStrictEqual(
+      labels.filter((label) => label.startsWith('recipe:')),
+      [],
+    );
+  });
+
+  it("foedrum serve keeps the batch waiting for a label when the Brewery's default recipe cannot run, says why once, and the routing deadline stands", async () => {
+    const { github, batch } = claimedOrder({ only: 'stout' });
+    await serveUntil(github, () => batch()?.lane.kind === 'stuck');
+    const lane = batch()?.lane;
+    assert.deepStrictEqual(
+      { lane: lane?.kind, reason: lane?.kind === 'stuck' ? lane.reason.kind : undefined },
+      { lane: 'stuck', reason: 'routing' },
+      f.lines.join('\n'),
+    );
+    assert.equal(batch()?.recipe, undefined);
+    const said = f.lines.filter((line) => line.includes('is not routed'));
+    assert.deepStrictEqual(said, [
+      "foedrum serve: batch web-7 is not routed: the Brewery's default recipe mash-in has one recipe to offer, stout",
+    ]);
   });
 });

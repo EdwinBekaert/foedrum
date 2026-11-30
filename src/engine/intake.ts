@@ -129,6 +129,12 @@ export interface IntakeOptions {
   capacity: number;
   /** A recipe's `concurrency` and the open-order limit (ADR 0217); none by default. */
   limits?: Limits;
+  /**
+   * The Brewery's default recipe: `name`, which routes a claimed batch whose Brewery issue carries
+   * no recipe label (ADR 0449), or `refusal`, why it cannot run it, which keeps the batch waiting
+   * for a label and is said once. None by default: such a batch waits for its label.
+   */
+  defaultRecipe?: { name: string; refusal?: string };
   clock: () => Date;
   report?: (notice: IntakeNotice) => void;
   /**
