@@ -191,13 +191,15 @@ export const cancelReleased = (state: State, batchId: string): boolean =>
   state.batches.get(batchId)?.lane.kind === 'cancelled' &&
   state.effects.has(effectKey.encode({ batchId, effect: releaseRef }));
 
-/** Where the claim of `batch`, a batch of `repo`'s issue, stands, from the folded state (ADR 0105). */
-export const claimStandingOf = (
+/**
+ * Where the claim of `batch`, a batch of `repo`'s issue, stands by the effects its release is due
+ * to apply now, from the folded state (ADR 0105): `released` only once every one is recorded.
+ */
+export const dueStandingOf = (
   state: State,
   batch: Batch,
   repo: string,
 ): 'held' | 'releasing' | 'released' => {
-  if (cancelReleased(state, batch.id)) return 'released';
   const ends = batch.pullRequestEnds ?? {};
   const { id: batchId, issue, lane } = batch;
   return claimStanding(
@@ -207,6 +209,17 @@ export const claimStandingOf = (
     (key) => state.effects.has(effectKey.encode(key)),
   );
 };
+
+/**
+ * Where the claim of `batch`, a batch of `repo`'s issue, stands, from the folded state (ADR 0105):
+ * a cancel whose claim ref is released stands released whatever else it is due (ADR 0466).
+ */
+export const claimStandingOf = (
+  state: State,
+  batch: Batch,
+  repo: string,
+): 'held' | 'releasing' | 'released' =>
+  cancelReleased(state, batch.id) ? 'released' : dueStandingOf(state, batch, repo);
 
 /**
  * How a line that offers a command names a batch's work (ADR 0329): the bare number of its Brewery

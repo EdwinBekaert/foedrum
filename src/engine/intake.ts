@@ -28,7 +28,7 @@ import type { Event, OrderRef } from '../schemas/events.ts';
 import { type BaseCheckRepository, checkBases } from './base-check.ts';
 import { nextBatchId, targetBatchId } from './batch-id.ts';
 import { defaultLeaseMs } from './batch-leases.ts';
-import { breweryIssueOf, claimOfOrder, claimStandingOf } from './claim-orders.ts';
+import { breweryIssueOf, claimOfOrder, dueStandingOf } from './claim-orders.ts';
 import type { CommandLog } from './command-log.ts';
 import type { EngineCommand } from './decide.ts';
 import { type Batch, emptyState, orderKey, type State } from './fold.ts';
@@ -271,7 +271,9 @@ const subOrdersQueued = (state: State, listed: readonly TargetIssue[]): QueuedIs
  * The issues of `repo` the intake leaves alone for the batches of this Brewery (ADR 0466): those
  * whose latest batch, in any lane, is not a cancelled one whose claim is released. A cancel takes
  * the intake label off, so the issue starts over when a person puts it back; until the release is
- * done the claim ref is still ours and a new batch would lose it to that release (ADR 0105).
+ * done the claim ref is still ours and a new batch would lose it to that release (ADR 0105). Every
+ * effect counts, so a cancel released before ADR 0466, which the driver does not release again,
+ * keeps its issue left alone as it was.
  */
 export const brewedIn = (state: State, repo: string): Set<number> => {
   // The batches are in the order they were ordered, so the last of an issue is its latest.
@@ -283,7 +285,7 @@ export const brewedIn = (state: State, repo: string): Set<number> => {
     [...latest.values()]
       .filter(
         (batch) =>
-          batch.lane.kind !== 'cancelled' || claimStandingOf(state, batch, repo) !== 'released',
+          batch.lane.kind !== 'cancelled' || dueStandingOf(state, batch, repo) !== 'released',
       )
       .map((batch) => batch.issue),
   );
