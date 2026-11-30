@@ -1028,18 +1028,18 @@ function fixPullRequest(
   if (from === undefined) {
     throw new Refusal(`recipe ${batch.recipe?.name} has no onPullRequestFail route`);
   }
+  const stuck: Extract<StuckReason, { kind: 'pull_request_failed' }> = {
+    kind: 'pull_request_failed',
+    stepId: from,
+    pullRequest,
+    head,
+    rounds: recipe.rounds(batch, from, 'pull_request') ?? 0,
+    ...stuckChecks(problem),
+  };
   // The checks its round's brewer judged not this change's ran again and failed again: no further
   // round, however many are left (ADR 0432).
   if (problem.kind === 'checks' && batch.pullRequestRerun?.[pullRequest]?.head === head) {
-    stick(draft, batchId, {
-      kind: 'pull_request_failed',
-      stepId: from,
-      pullRequest,
-      head,
-      rounds: recipe.rounds(batch, from, 'pull_request') ?? 0,
-      ...stuckChecks(problem),
-      cause: { kind: 'rerun' },
-    });
+    stick(draft, batchId, { ...stuck, cause: { kind: 'rerun' } });
     return;
   }
   const back = recipe.loopBack(batch, from, 'pull_request');
@@ -1055,14 +1055,7 @@ function fixPullRequest(
     });
     return;
   }
-  stick(draft, batchId, {
-    kind: 'pull_request_failed',
-    stepId: from,
-    pullRequest,
-    head,
-    rounds: recipe.rounds(batch, from, 'pull_request') ?? 0,
-    ...stuckChecks(problem),
-  });
+  stick(draft, batchId, stuck);
 }
 
 /**
