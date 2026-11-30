@@ -62,7 +62,7 @@ const LENS_STEPS = [
  * tests before Cellarman among them (ADR 0463), with its taste group of four lens steps,
  * correctness, acceptance, security and design conformance (ADR 0197, ADR 0306, ADR 0343), swapped
  * for the demo's own four, correctness, security, test design and design conformance, whose
- * findings go back to implement once (ADR 0193, ADR 0354), where Nip's go back twice at most. After
+ * findings go back to implement once (ADR 0193, ADR 0354), where Nip's go back three times at most. After
  * the group, an advisory Brett step mutates the change: a parallel group runs only Tasters
  * (ADR 0168), and the demo's Brett is advisory, where Deep-brew's blocks (ADR 0319, ADR 0366).
  */

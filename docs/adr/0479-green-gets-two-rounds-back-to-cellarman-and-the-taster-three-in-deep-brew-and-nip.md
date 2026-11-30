@@ -1,6 +1,6 @@
 # 0479. Green gets two rounds back to Cellarman, and the Taster three, in Deep-brew and Nip
 
-Date: 2026-11-30 · Status: Accepted · Amends [0157](0157-nip-s-green-step-runs-the-typecheck.md) (green's `onFail` route back to Cellarman has two rounds, not one), [0264](0264-nip-s-correctness-taster-blocks-and-sends-its-findings-back-to-cellarman.md) (the Tasters' route has three rounds, not two, and green's has two, not one), [0354](0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md) (the example's `maxRounds` of the Tasters' route back to Cellarman is 3) and [0366](0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md) (green's failure goes back to Cellarman twice, the Taster's findings three times)
+Date: 2026-11-30 · Status: Accepted · Amends [0100](0100-nip-ships-with-a-default-cellarman-and-the-default-brewers-name-the-builder-alias.md) (a failed green check goes back to Cellarman twice, not once), [0157](0157-nip-s-green-step-runs-the-typecheck.md) (green's `onFail` route back to Cellarman has two rounds, not one), [0264](0264-nip-s-correctness-taster-blocks-and-sends-its-findings-back-to-cellarman.md) (the Tasters' route has three rounds, not two, and green's has two, not one), [0354](0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md) (the example's `maxRounds` of the Tasters' route back to Cellarman is 3) and [0366](0366-deep-brew-builds-a-change-that-can-reach-a-lot-through-every-diff-lens-and-a-blocking-brett-step.md) (green's failure goes back to Cellarman twice, the Taster's findings three times)
 
 ## Context
 Green's `onFail` route back to `implement` had one round and the Taster's `onFindings` route two, in Deep-brew and Nip. When a round is used up the batch is Stuck, and the way on is a hand fix and a rewind.
@@ -10,7 +10,7 @@ On 2026-11-28, seven of the consultant's 11 hand fixes on six batches came from 
 ## Decision
 - In Deep-brew and Nip, green's `onFail` route back to `implement` has `maxRounds` 2, counted per pass through green (ADR 0461).
 - In both, the Taster's `onFindings` route back to `implement` has `maxRounds` 3, counted per run (ADR 0369): Deep-brew's `taste` step and Nip's `taste` group.
-- The other routes keep their rounds: the Maltster's check, the test-design Taster and Brett back to the Gauger, the Gauger's blocked finding back to the Gauger, and the pull request's check back to Cellarman.
+- The other routes keep their rounds: the Maltster's check, the red proof and the test-design Taster back to the Gauger, Brett's survivors back to the Gauger in Deep-brew, Cellarman's blocked finding back to the Gauger, and the pull request's check back to Cellarman.
 - The default-recipes tests pin the numbers, and the recipes' design pages say them.
 
 ## Consequences
