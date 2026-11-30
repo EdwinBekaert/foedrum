@@ -25,6 +25,7 @@ import { commands, type RegisteredCommand } from './commands.ts';
 import type { DoctorFacts } from './doctor.ts';
 import type { BranchReading } from './kept-branches.ts';
 import type { LensSource } from './lens-report.ts';
+import type { ResolvedCommits, RewindCommit } from './rewind-commits.ts';
 
 /** What `rank` reads of GitHub to know the intake's queue (ADR 0208). */
 export interface QueueReads {
@@ -75,6 +76,11 @@ export interface CliContext {
     state: State,
     unpushed: ReadonlyMap<string, string>,
   ) => Promise<ReadonlyMap<string, BranchReading>>;
+  /**
+   * The full sha of each commit a rewind names, resolved by git in that repository's clone; the
+   * reason when one cannot be (ADR 0459). Only `rewind` calls it.
+   */
+  resolveRewindCommits: (commits: readonly RewindCommit[]) => Promise<ResolvedCommits>;
   /**
    * The Brewery's `foedrum.jsonc`, checked against its schema; throws with one line when it is
    * missing or does not pass. Only `order` of a target issue reads it (ADR 0105).
