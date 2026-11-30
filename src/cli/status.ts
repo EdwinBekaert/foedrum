@@ -201,7 +201,7 @@ const doneText = (how: DoneHow): string => {
 /**
  * A batch's state in words: `detail` as `foedrum status` writes it, and the same split for the
  * watch board (ADR 0475): `short`, what it does or waits for in a few words, and `message`, the
- * rest, such as a Stuck reason and its reminder.
+ * rest, such as a Stuck batch's one line (ADR 0467).
  */
 export interface DescribedState {
   state: string;
