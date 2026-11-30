@@ -187,14 +187,14 @@ const optionOffered = (option: string, called: string, batchId: string): string 
 
 /**
  * The options that get a Stuck batch moving again, but for an answer and a plan's review: what each
- * takes after the batch's number, and what it does (ADR 0428).
+ * takes after the batch's number; what it does is `OPTION_DOES` (ADR 0428).
  */
 const movingOptions = {
-  retry: { takes: '', does: OPTION_DOES.retry },
-  skip: { takes: '', does: OPTION_DOES.skip },
-  recipe: { takes: ' <recipe> "<reason>"', does: OPTION_DOES.recipe },
-  rewind: { takes: ' <step> <owner/name>=<commit>', does: OPTION_DOES.rewind },
-  cancel: { takes: '', does: OPTION_DOES.cancel },
+  retry: '',
+  skip: '',
+  recipe: ' <recipe> "<reason>"',
+  rewind: ' <step> <owner/name>=<commit>',
+  cancel: '',
 } as const;
 
 const isMovingOption = (option: StuckOption): option is keyof typeof movingOptions =>
@@ -844,8 +844,8 @@ const nextLines = (
       `get it moving with ${shown
         .filter(isMovingOption)
         .map((option) => {
-          const { takes, does } = movingOptions[option];
-          return `${code(`foedrum ${option} ${called}${takes}`)} (${own[option] ?? does})`;
+          const takes = movingOptions[option];
+          return `${code(`foedrum ${option} ${called}${takes}`)} (${own[option] ?? OPTION_DOES[option]})`;
         })
         .join(', ')}`;
     switch (reason.kind) {
