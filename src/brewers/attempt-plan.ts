@@ -1352,9 +1352,12 @@ const baseBranchOf = (batch: Batch, pullRequest: string): string =>
 export const mergeBranchOf = (batch: Batch, route: ScheduleRoute): string =>
   route.why === 'pull_request' ? baseBranchOf(batch, route.pullRequest) : 'its base';
 
-/** What a brewer does with a merge its start kept in progress (ADR 0244). */
+/**
+ * What a brewer does with a merge its start kept in progress (ADR 0244): a test file's conflict
+ * is resolved in the merge commit too, which the tests guard does not read (ADR 0485).
+ */
 const RESOLVE =
-  "Resolve each file, git add it, and git commit to conclude the merge; never abort it. The recipe's own checks run on your change after this step.";
+  "Resolve each file, git add it, and git commit to conclude the merge; never abort it. Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves; only a test the batch's own change breaks goes to the Gauger. The recipe's own checks run on your change after this step.";
 
 /** A file a kept merge left unmerged, on one line: a name may hold a line break. */
 const keptLine = ({ path, status, unmarked }: KeptFile): string => {
