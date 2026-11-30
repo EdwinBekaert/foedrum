@@ -106,8 +106,17 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
       return [
         answer(FINDINGS_ANSWER, 'answer each open finding by its number: fix it or ignore it'),
       ];
-    // `stuckOptions` offers no answer at the other stops, so there is no line to write.
-    default:
+    // `stuckOptions` offers no answer at the other stops, so there is no line to write. Each is
+    // named, so a new reason fails to compile here until it is placed.
+    case 'attempts_exhausted':
+    case 'deadline_passed':
+    case 'waiting_for_session':
+    case 'failing':
+    case 'stalled':
+    case 'routing':
+    case 'pull_request_failed':
+    case 'plan_review':
+    case 'stopped':
       return [];
   }
 };
@@ -154,7 +163,14 @@ export const cannotTellText = (
           : `the order at ${command(issueUrl(batch.repo, batch.issue))}`;
       case 'push_refused':
         return 'the findings above';
-      default:
+      case 'attempts_exhausted':
+      case 'deadline_passed':
+      case 'waiting_for_session':
+      case 'failing':
+      case 'stalled':
+      case 'routing':
+      case 'pull_request_failed':
+      case 'stopped':
         return replay;
     }
   };
