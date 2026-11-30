@@ -1352,9 +1352,12 @@ const baseBranchOf = (batch: Batch, pullRequest: string): string =>
 export const mergeBranchOf = (batch: Batch, route: ScheduleRoute): string =>
   route.why === 'pull_request' ? baseBranchOf(batch, route.pullRequest) : 'its base';
 
-/** What a brewer does with a merge its start kept in progress (ADR 0244). */
+/**
+ * What a brewer does with a merge its start kept in progress (ADR 0244): a test file's conflict
+ * is resolved in the merge commit too, which the tests guard does not read (ADR 0485).
+ */
 const RESOLVE =
-  "Resolve each file, git add it, and git commit to conclude the merge; never abort it. The recipe's own checks run on your change after this step.";
+  "Resolve each file, git add it, and git commit to conclude the merge; never abort it. Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves; only a test the batch's own change breaks goes to the Gauger. The recipe's own checks run on your change after this step.";
 
 /** A file a kept merge left unmerged, on one line: a name may hold a line break. */
 const keptLine = ({ path, status, unmarked }: KeptFile): string => {
@@ -1649,7 +1652,8 @@ function example(status: string, ownKey?: string): string[] {
  * The out doc contract every prompt ends its instructions with (brewers-and-recipes §2): one
  * example per status, so a brewer that copies one as it is writes a valid out doc (#195). A brewer
  * that commits is told to commit before it writes the out doc, and never the out doc (ADR 0074).
- * Every brewer claims only what its session did or read (ADR 0308).
+ * Every brewer claims only what its session did or read (ADR 0308), and takes its keys from its
+ * prompt alone, never from a schema or example of the repository it works on (ADR 0492).
  * Its shell commands and the push rule are in the system prompt (`attemptSystemPrompt`, ADR 0183).
  */
 export function outDocContract(file: string, commits = false): string {
@@ -1657,6 +1661,9 @@ export function outDocContract(file: string, commits = false): string {
     `When you finish, write ${file}. It must start with JSON frontmatter: copy the example`,
     'below for how the run ended and fill it in, with only its keys and any your instructions',
     'add. "questions" goes only with needs_input, "blockerKind" only with blocked.',
+    'The keys are the ones this prompt gives: a schema, an example or a brewer file in the',
+    "repository you work on describes that repository's code, not the engine that runs you,",
+    'so never add a key from it.',
     '',
     'The work is done:',
     ...example('done'),

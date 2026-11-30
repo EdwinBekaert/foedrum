@@ -18,8 +18,9 @@
 //   (ADR 0433);
 // - routes every Ordered batch whose Brewery issue it read by that issue's one `recipe:<name>`
 //   label, whoever ordered it: this pass, a pass killed before it routed, or a retry. A claimed
-//   batch's Brewery issue is its order (ADR 0144, ADR 0156), never the target issue. A batch
-//   whose recipe brews its `concurrency` waits Ordered (ADR 0217).
+//   batch's Brewery issue is its order (ADR 0144, ADR 0156), never the target issue; with no label
+//   it is routed to the Brewery's default recipe, as the router (ADR 0449). A batch whose recipe
+//   brews its `concurrency` waits Ordered (ADR 0217).
 // Everything it reads from the tracker is untrusted input; it decides nothing by asking a model.
 
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
@@ -129,6 +130,12 @@ export interface IntakeOptions {
   capacity: number;
   /** A recipe's `concurrency` and the open-order limit (ADR 0217); none by default. */
   limits?: Limits;
+  /**
+   * The Brewery's default recipe: `name`, which routes a claimed batch whose Brewery issue carries
+   * no recipe label (ADR 0449), or `refusal`, why it cannot run it, which keeps the batch waiting
+   * for a label and is said once. None by default: such a batch waits for its label.
+   */
+  defaultRecipe?: { name: string; refusal?: string };
   clock: () => Date;
   report?: (notice: IntakeNotice) => void;
   /**
@@ -165,6 +172,9 @@ export interface IntakeOptions {
    */
   ordered?: () => Promise<void>;
 }
+
+/** The route of an issue with no recipe label to the Brewery's default recipe (ADR 0370, ADR 0449). */
+export const DEFAULT_REASON = "the Brewery's default recipe, for an issue with no recipe label";
 
 /** No recipe's concurrency and no open-order limit: only the Brewery's free capacity holds. */
 const NO_LIMITS: Limits = { openOrders: Number.POSITIVE_INFINITY, recipe: () => undefined };
@@ -400,6 +410,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
     options;
   const most = defaultLeaseMs / 2;
   const { deadlineMs = most, bases = [], checks, reviews, releases, limits = NO_LIMITS } = options;
+  const { defaultRecipe } = options;
   const { archived = () => new Set<string>() } = options;
   if (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > most) {
     throw new RangeError(
@@ -611,7 +622,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
 
   /**
    * Routes every Ordered batch whose Brewery issue `listed` has, by its one `recipe:<name>` label,
-   * whoever ordered it (ADR 0068). `listed`: the Brewery's issues read in this pass.
+   * whoever ordered it (ADR 0068), and a claimed batch whose issue has none to the Brewery's
+   * default recipe (ADR 0449). `listed`: the Brewery's issues read in this pass.
    */
   const route = (listed: readonly TargetIssue[]): void => {
     for (const batch of log.state().batches.values()) {
@@ -619,14 +631,21 @@ export const createIntake = (options: IntakeOptions): Intake => {
       const number = breweryIssueOf(log.state(), batch);
       const read = listed.find((each) => each.number === number);
       const names = recipeLabels(read?.labels ?? []);
-      // No recipe label: it waits for its deadline, then a person chooses (ADR 0032).
-      if (names.length === 0) continue;
-      const [recipe] = names;
-      if (names.length > 1 || recipe === undefined) {
+      if (names.length > 1) {
         const all = names.map((name) => `recipe:${name}`).join(' and ');
         notRouted(batch.id, `its issue #${number} carries ${all}; give it one recipe label`);
         continue;
       }
+      const [label] = names;
+      // No recipe label: a person's Brewery issue waits for its deadline, then a person chooses
+      // (ADR 0032); a claimed order's read issue goes to the default recipe (ADR 0449).
+      if (label === undefined && (read === undefined || batch.repo === undefined)) continue;
+      if (label === undefined && defaultRecipe?.refusal !== undefined) {
+        notRouted(batch.id, defaultRecipe.refusal);
+        continue;
+      }
+      const recipe = label ?? defaultRecipe?.name;
+      if (recipe === undefined) continue;
       // A claimed batch or a retry, whose recipe the walk could not see: it waits (ADR 0217).
       const hold = routeHold(log.state(), recipe, limits);
       if (hold !== undefined) {
@@ -637,8 +656,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
         kind: 'route',
         batchId: batch.id,
         recipe,
-        reason: `the label recipe:${recipe}`,
-        source: 'label',
+        reason: label === undefined ? DEFAULT_REASON : `the label recipe:${label}`,
+        source: label === undefined ? 'router' : 'label',
       } as const;
       const decision = log.issue(command, clock());
       if (decision.kind === 'accepted') report({ kind: 'routed', batchId: batch.id, recipe });

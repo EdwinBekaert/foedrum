@@ -971,6 +971,15 @@ const usageWindowLines = (batch: Batch, windows: UsageWindows): string[] =>
     ? []
     : usageWindowsText(windows).map((text) => `⏳ ${plain(text)}.`);
 
+/** Whether the person agreed with the recipe the Innkeeper suggested, when a question did (ADR 0449). */
+const agreementText = (recipe: { name: string; suggested?: string }): string => {
+  if (recipe.suggested === undefined) return '';
+  const suggested = plain(recipe.suggested);
+  return recipe.suggested === recipe.name
+    ? ` (you chose the Innkeeper's ${suggested})`
+    : ` (Innkeeper suggested ${suggested}; you chose ${plain(recipe.name)})`;
+};
+
 const recipeText = (recipe: Batch['recipe']): string => {
   if (recipe === undefined) return 'No recipe is chosen yet.';
   const name = `Recipe **${plain(recipe.name)}**`;
@@ -981,7 +990,7 @@ const recipeText = (recipe: Batch['recipe']): string => {
       return `${name}, chosen by the router: ${plain(recipe.reason)}`;
     case 'human':
       // The reason a person gave, which foedrum recipe asks for (ADR 0355).
-      return `${name}, chosen by ${plain(recipe.by)} (${recipe.via}): ${plain(recipe.reason)}`;
+      return `${name}, chosen by ${plain(recipe.by)} (${recipe.via}): ${plain(recipe.reason)}${agreementText(recipe)}`;
     default:
       return recipe satisfies never;
   }

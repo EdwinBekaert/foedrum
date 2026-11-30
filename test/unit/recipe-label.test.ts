@@ -115,6 +115,24 @@ describe('recipeLabelEffects (ADR 0232, ADR 0240)', () => {
     assert.deepEqual(effects.due(fold(claimed), 'web-7'), []);
   });
 
+  const routed: Event = {
+    type: 'batch.recipe_chosen',
+    batchId: '12-1',
+    recipe: 'mash-in',
+    reason: "the Brewery's default recipe, for an issue with no recipe label",
+    source: 'router',
+  };
+
+  it("labels nothing for the Brewery's default recipe the router chose (ADR 0449): regression test", () => {
+    const effects = recipeLabelEffects({ brewery, host: fakeHost().host });
+    assert.deepEqual(effects.due(fold([ordered, routed]), '12-1'), []);
+  });
+
+  it("labels the issue for the answer that follows the router's default, as it does now (ADR 0449): regression test", () => {
+    const effects = recipeLabelEffects({ brewery, host: fakeHost().host });
+    assert.deepEqual(effects.due(fold([ordered, routed, chose()]), '12-1'), [key]);
+  });
+
   it('is due once per recipe: never again after its record, and again for another recipe', () => {
     const effects = recipeLabelEffects({ brewery, host: fakeHost().host });
     const applied: Event = {
