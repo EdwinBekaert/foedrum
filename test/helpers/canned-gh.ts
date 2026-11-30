@@ -114,6 +114,7 @@ export const doctorHere = async (
     now: () => new Date(),
     zone: () => 'UTC',
     readKeptBranches: notForDoctor('kept branches'),
+    resolveRewindCommits: notForDoctor('rewind commits'),
     config: notForDoctor('foedrum.jsonc'),
     claims: notForDoctor('claims'),
     queue: notForDoctor('queue'),

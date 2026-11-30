@@ -147,7 +147,7 @@ Commands:
   approve <issue>                                         Sign off the plan a Stuck batch waits with a review of; the batch goes on tap
   lauter <issue> [--as <name>]                            Correct the plan a Stuck batch waits with a review of, with the Brewmaster in a session
   recipe <target> <recipe> <reason>                       Brew an issue's latest batch with another recipe from its first step; an ended issue is ordered again
-  rewind <issue> <step> <commits>... [--note <text>]      Take a Stuck batch back to a step, each repository at its commit
+  rewind <issue> <step> <commits>... [--note <text>]      Take a Stuck batch back to a step, each repository at its commit, short or full
   cancel <issue>                                          Cancel a batch
   pause [<order>] [--by <time>] [--why <reason>] [--all]  Pause an order, or all with --all: nothing new starts; --by stops what runs
   continue [<order>] [--all]                              Lift the pause of an order, or every pause with --all
