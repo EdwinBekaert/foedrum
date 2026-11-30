@@ -63,6 +63,7 @@ An effect that fails counts for the mark alone; a brewing batch whose readings h
 A batch whose status comment's own source throws cannot show its mark there, and `foedrum status` still does.
 A state-branch stop still rejects the tick, a stop signal is read between ticks, a lost lease is `batch_lost`, a lost lock is not seen in a tick at all, and a fault in the tick's own uses of the store is `tick_failed`.
 Closing a driver stops the brewer runs it still has and lets its lock go; their ends are not recorded, so its next start loses and retries them (ADR 0063).
+A run that ends after the store closed keeps no out doc and prints nothing ([ADR 0473](../../adr/0473-a-run-that-ends-after-serve-closed-the-store-keeps-no-out-doc-and-prints-nothing.md)).
 Taking over is an explicit, recorded command ([ADR 0124](../../adr/0124-foedrum-takeover-hands-a-batch-to-another-driver-as-a-recorded-command.md)): `foedrum takeover <issue> [--as <name>]`, or `foedrum brew <issue> --take`, puts the batch's lease to the new owner at once and records `batch.taken_over` with who, from where, from which owner and until when that owner's lease ran.
 A driver records each start in the transaction that renews its batch's lease, so the one that lost the batch starts nothing more there; an attempt still running under it ends under its attempt lease, and the new holder waits for that lease, also of the attempt the old driver was starting (ADR 0055).
 No driver applies an effect of the batch before the old lease's end, by which the effect the old driver may still be applying has ended.

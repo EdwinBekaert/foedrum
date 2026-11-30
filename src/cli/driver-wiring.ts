@@ -109,6 +109,8 @@ export interface Opened {
   lock: DriverLock;
   store?: EventStore;
   driver?: Driver;
+  /** Set by `closeOpened`: nothing is written to the store after it (ADR 0473). */
+  closed?: boolean;
 }
 
 /** What a driver runs on once it is open. */
@@ -526,6 +528,7 @@ export const wireDriver = async (
     runner: keepOutDocs({
       runner: shell.awake === undefined ? runner : heldAwake(runner, shell.awake),
       store,
+      closed: () => opened.closed === true,
       report: (error, { batchId, stepId, attempt }) =>
         say(
           `the out doc of ${batchId} ${stepId}#${attempt} was not kept for the state branch: ${messageOf(error)}`,
@@ -579,7 +582,9 @@ export const wireDriver = async (
 };
 
 /** Closes what `opened` holds: the driver, which stops its runs and lets the lock go, or the lock. */
-export const closeOpened = ({ lock, store, driver }: Opened): void => {
+export const closeOpened = (opened: Opened): void => {
+  const { lock, store, driver } = opened;
+  opened.closed = true;
   if (driver === undefined) lock.release();
   else driver.close();
   store?.close();
