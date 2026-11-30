@@ -74,6 +74,9 @@ const NOT_A_FILE: ReadonlySet<string> = new Set(['tree', 'commit']);
 /** The most of a left out file's name that the step's summary holds. */
 const MAX_LEFT_OUT_NAME = 100;
 
+/** A test file's name as the step's summary and a mutant's reason say it: cut, and quoted. */
+const nameOf = (file: string): string => quoted(keptName(file, MAX_LEFT_OUT_NAME));
+
 /**
  * Whether `file` can be named to a test run: a plain path from the root that goes on a command
  * line as one word (ADR 0489).
@@ -415,7 +418,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         // A folder (`tree`) or a submodule (`commit`) at the path is no test file.
         else if (NOT_A_FILE.has(found.stdout.trim())) why = "not a file in the attempt's commit";
       }
-      if (why !== undefined) leftOut.add(`${quoted(keptName(file, MAX_LEFT_OUT_NAME))} (${why})`);
+      if (why !== undefined) leftOut.add(`${nameOf(file)} (${why})`);
       usable.set(file, why === undefined);
       return why === undefined;
     };
@@ -493,7 +496,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         record(
           unsure === undefined
             ? { kind: 'notCovered' }
-            : notJudged(`${quoted(keptName(unsure, MAX_LEFT_OUT_NAME))}: ${unchecked.get(unsure)}`),
+            : notJudged(`${nameOf(unsure)}: ${unchecked.get(unsure)}`),
         );
         continue;
       }
