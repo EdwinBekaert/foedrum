@@ -137,23 +137,30 @@ const FIX_DIFF = 'diff --git a/src/wait.ts b/src/wait.ts\n+  if (Date.now() > de
 
 /**
  * git as the clone answers it: the whole change from BASE, the fix from ROUND1, and
- * `merge-base --is-ancestor <a> <b>` true only when `a` comes no later than `b` on the batch's line
- * of commits.
+ * `merge-base --is-ancestor <a> <b>` true only when `a` comes no later than `b` on `line`, the
+ * batch's line of commits, oldest first.
  */
-const clone: Git = async (_cwd, args) => {
-  if (args[0] === 'merge-base') {
-    const line = [BASE, ROUND1, HEAD];
-    const [a = '', b = ''] = args.slice(-2);
-    const onLine = line.includes(a) && line.includes(b) && line.indexOf(a) <= line.indexOf(b);
-    return { code: onLine ? 0 : 1, stdout: '', stderr: '' };
-  }
-  const fix = args.includes(`${ROUND1}..${HEAD}`) || args.includes(ROUND1);
-  if (args[0] === 'log') return { code: 0, stdout: `${fix ? FIX_LOG : LOG}\n`, stderr: '' };
-  return { code: 0, stdout: `${fix ? FIX_DIFF : DIFF}\n`, stderr: '' };
-};
+const cloneOn =
+  (line: readonly string[]): Git =>
+  async (_cwd, args) => {
+    if (args[0] === 'merge-base') {
+      const [a = '', b = ''] = args.slice(-2);
+      const onLine = line.includes(a) && line.includes(b) && line.indexOf(a) <= line.indexOf(b);
+      return { code: onLine ? 0 : 1, stdout: '', stderr: '' };
+    }
+    const fix = args.includes(`${ROUND1}..${HEAD}`) || args.includes(ROUND1);
+    if (args[0] === 'log') return { code: 0, stdout: `${fix ? FIX_LOG : LOG}\n`, stderr: '' };
+    return { code: 0, stdout: `${fix ? FIX_DIFF : DIFF}\n`, stderr: '' };
+  };
 
-/** The prompt of Brett's attempt `attempt` after `events`. */
-const promptOf = async (events: readonly Event[], attempt: number): Promise<string> => {
+const clone = cloneOn([BASE, ROUND1, HEAD]);
+
+/** The prompt of Brett's attempt `attempt` after `events`, with git as `git` answers it. */
+const promptOf = async (
+  events: readonly Event[],
+  attempt: number,
+  git: Git = clone,
+): Promise<string> => {
   const loaded = loadRecipes(files);
   assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
   const plans = createAttemptPlans({
@@ -168,7 +175,7 @@ const promptOf = async (events: readonly Event[], attempt: number): Promise<stri
     platform: 'linux',
     orderText: async () => 'Wait for a bottle to be merged.',
     orderComments: async () => [],
-    git: clone,
+    git,
     files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
     random: () => Buffer.alloc(16, 1),
   });
@@ -213,5 +220,53 @@ describe('the change a Brett attempt is given (ADR 0441)', () => {
     assert.ok(prompt.includes(`source="the change since commit ${BASE}" name="change">`));
     const change = inputText(prompt, 'change');
     assert.ok(change.includes(LOG) && change.includes(DIFF), change);
+  });
+});
+
+describe("the change a Brett attempt after a Taster's round is given when the base was merged (ADR 0164, #1270)", () => {
+  const MERGED = 'e'.repeat(40);
+
+  /** AFTER_A_TASTER with a merge of the base that came to `merged`, recorded before Brett's attempt 2. */
+  const withMerge = (result: { base: string; merged: string }): Event[] => [
+    ...AFTER_A_TASTER.slice(0, -2),
+    {
+      type: 'effect.applied',
+      key: '["12-1","implement",2,"merge_base"]',
+      result,
+    },
+    ...AFTER_A_TASTER.slice(-2),
+  ];
+
+  it("gives its attempt after a Taster's round the whole change since the base it merged, when the base was merged since the commit the attempt before it tested", async () => {
+    // The merge after round 1 brought the base in at MERGED, which round 1 did not hold: the
+    // lines from ROUND1 to HEAD hold what the base brought in too.
+    const events = withMerge({ base: MERGED, merged: HEAD });
+    const prompt = await promptOf(events, 2, cloneOn([BASE, ROUND1, MERGED, HEAD]));
+    assert.ok(
+      prompt.includes(`source="the change since commit ${MERGED}" name="change">`),
+      'the prompt does not hold the change since the base the batch merged',
+    );
+    assert.ok(!prompt.includes(`the change since commit ${ROUND1}`));
+    const change = inputText(prompt, 'change');
+    assert.ok(change.includes(LOG) && change.includes(DIFF), change);
+    assert.ok(!change.includes(FIX_LOG) && !change.includes(FIX_DIFF), change);
+  });
+
+  it("gives its attempt after a Taster's round the change since the commit the attempt before it tested, when the base was merged before that commit (regression test)", async () => {
+    // The merge came before round 1, which held it.
+    const events = withMerge({ base: MERGED, merged: ROUND1 });
+    const prompt = await promptOf(events, 2, cloneOn([BASE, MERGED, ROUND1, HEAD]));
+    assert.ok(prompt.includes(`source="the change since commit ${ROUND1}" name="change">`));
+    const change = inputText(prompt, 'change');
+    assert.ok(change.includes(FIX_LOG) && change.includes(FIX_DIFF), change);
+  });
+
+  it("gives its attempt after a Taster's round the change since the commit the attempt before it tested, when the merge is on no line to HEAD (regression test)", async () => {
+    // A merge of an attempt that failed or was abandoned: its commit is not an ancestor of HEAD.
+    const events = withMerge({ base: MERGED, merged: 'f'.repeat(40) });
+    const prompt = await promptOf(events, 2, cloneOn([BASE, ROUND1, HEAD]));
+    assert.ok(prompt.includes(`source="the change since commit ${ROUND1}" name="change">`));
+    const change = inputText(prompt, 'change');
+    assert.ok(change.includes(FIX_LOG) && change.includes(FIX_DIFF), change);
   });
 });

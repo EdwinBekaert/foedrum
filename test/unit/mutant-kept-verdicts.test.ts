@@ -18,12 +18,17 @@ const deadlineAt = DEADLINE_AT;
 const base = 'a'.repeat(40);
 const first = 'c'.repeat(40);
 const second = 'd'.repeat(40);
+// A base the batch merged in after the round before: neither of its commits held it.
+const merged = 'e'.repeat(40);
 
 const at = attemptAt;
 const worktree = worktreeAt;
 
-/** The batch when Brett's second attempt starts, after a Taster's round that asked for changes. */
-const eventsOf = (mutants: MutantRecord[]): Event[] => [
+/**
+ * The batch when Brett's second attempt starts, after a Taster's round that asked for changes, and
+ * the merge of the base the batch recorded when given (ADR 0164).
+ */
+const eventsOf = (mutants: MutantRecord[], merge?: { base: string; merged: string }): Event[] => [
   { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
   { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'taste', reason: 'l', source: 'label' },
   { type: 'step.scheduled', ...at('implement', 1), deadlineAt },
@@ -78,6 +83,15 @@ const eventsOf = (mutants: MutantRecord[]): Event[] => [
     ...at('implement', 2),
     outcome: { kind: 'succeeded', output: null },
   },
+  ...(merge === undefined
+    ? []
+    : [
+        {
+          type: 'effect.applied' as const,
+          key: '["12-1","implement",2,"merge_base"]',
+          result: merge,
+        },
+      ]),
   { type: 'step.scheduled', ...at('brett', 2), deadlineAt },
   {
     type: 'step.started',
@@ -105,14 +119,34 @@ const map: MapRead = {
 
 const ok = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 
-/** The round's diff from `first` to `second`, and each file by the `commit:path` it is read at. */
+/**
+ * The round's diff from `first` to `second`, and each file by the `commit:path` it is read at. The
+ * batch's own change, from where it started (the base or the base it merged), is `batch`, and
+ * `merge-base --is-ancestor <a> <b>` is true only when `a` comes no later than `b` on `line`, the
+ * batch's line of commits, oldest first.
+ */
 const gitOf =
-  (round: string, blobs: Readonly<Record<string, string>> = {}): Git =>
+  (
+    round: string,
+    blobs: Readonly<Record<string, string>> = {},
+    { batch = '', line = [base, first, second] }: { batch?: string; line?: readonly string[] } = {},
+  ): Git =>
   async (_cwd, args) => {
+    if (args.includes('merge-base')) {
+      const [a = '', b = ''] = args.slice(-2);
+      const onLine = line.includes(a) && line.includes(b) && line.indexOf(a) <= line.indexOf(b);
+      return { code: onLine ? 0 : 1, stdout: '', stderr: '' };
+    }
     if (args.includes('diff') && args.includes(first) && args.includes(second)) return ok(round);
     // The whole batch's change, from where it started, where the batch's test files are read from
-    // (ADR 0489): it holds none here.
-    if (args.includes('diff') && args.includes(base) && args.includes(second)) return ok('');
+    // (ADR 0489): it holds none unless a test gives it.
+    if (
+      args.includes('diff') &&
+      args.includes(second) &&
+      [base, merged].some((c) => args.includes(c))
+    ) {
+      return ok(batch);
+    }
     const blob = Object.entries(blobs).find(([place]) => args.includes(place));
     if (args.includes('cat-file') && blob !== undefined) return ok(blob[1]);
     return { code: 128, stdout: '', stderr: `fatal: unexpected git ${args.join(' ')}` };
@@ -169,13 +203,15 @@ const brett = (mutants: readonly Mutant[], output?: null | never[]): BrewerRunne
 
 const run = (options: {
   earlier: MutantRecord[];
+  /** The merge of the base the batch recorded, when it did. */
+  merge?: { base: string; merged: string };
   git: Git;
   mutants?: readonly Mutant[];
   output?: null | never[];
   blocking?: boolean;
   testMap?: (commit: string) => MapRead;
 }): Promise<AttemptEnd> => {
-  const state = fold(eventsOf(options.earlier));
+  const state = fold(eventsOf(options.earlier, options.merge));
   const wrapped = mutated({
     runner: brett(options.mutants ?? [], options.output),
     state: () => state,
@@ -323,6 +359,119 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
       }),
     });
     assert.deepStrictEqual(withCode.ending, outputOf('Mutants'));
+  });
+
+  // Review of #1260: a verdict is mapped to the new text by the round's hunks, so the line the round
+  // deleted is the one that goes, whichever identical line is left.
+  it('drops the verdict of the first of two identical lines when the round deleted it, and keeps the verdict of the second', async () => {
+    const dup = 'export const dup = 1;';
+    const [a, b] = ['export const a = 1;', 'export const b = 1;'];
+    const removal = [
+      'diff --git a/src/add.mjs b/src/add.mjs',
+      '--- a/src/add.mjs',
+      '+++ b/src/add.mjs',
+      '@@ -2 +1,0 @@',
+      `-${dup}`,
+      '',
+    ].join('\n');
+    const git = gitOf(removal, {
+      [`${first}:src/add.mjs`]: `${[a, dup, dup, b].join('\n')}\n`,
+      [`${second}:src/add.mjs`]: `${[a, dup, b].join('\n')}\n`,
+    });
+    const survivor: MutantRecord = {
+      ...record(2, { kind: 'survived' }),
+      original: dup,
+      replacement: 'export const dup = 2;',
+    };
+    const killed = record(3, { kind: 'killed', by: 'the second dup is read' });
+    const ended = await run({ earlier: [survivor, killed], git });
+    assert.deepStrictEqual(ended.mutants, [{ ...killed, line: 2, keptFrom: 1 }]);
+  });
+
+  // Review of #1260: a round that only deletes code is not one that changed no line.
+  it('says in the summary of the attempt that a round that only deleted code deleted lines, and which kept verdicts it dropped', async () => {
+    const dup = 'export const dup = 1;';
+    const before = [dup, 'export const p = 1;', 'export const q = 1;', 'export const r = 1;'];
+    const removal = [
+      'diff --git a/src/add.mjs b/src/add.mjs',
+      '--- a/src/add.mjs',
+      '+++ b/src/add.mjs',
+      '@@ -4 +3,0 @@',
+      `-${before[3]}`,
+      '',
+    ].join('\n');
+    const git = gitOf(removal, {
+      [`${first}:src/add.mjs`]: `${before.join('\n')}\n`,
+      [`${second}:src/add.mjs`]: `${before.slice(0, 3).join('\n')}\n`,
+    });
+    const earlier = [record(1, { kind: 'timedOut' }), record(4, { kind: 'timedOut' })];
+    const ended = await run({ earlier, git });
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ line }) => line),
+      [1],
+    );
+    const { ending } = ended;
+    assert.ok(ending.kind === 'succeeded');
+    const output = ending.output as { summary: string };
+    assert.match(output.summary, /deleted/);
+    assert.match(output.summary, /src\/add\.mjs:4/);
+    assert.doesNotMatch(output.summary, /changed no line of code/);
+  });
+
+  // ADR 0164: the lines the base brought in are main's, not the batch's.
+  it('keeps no verdict of the round before, and treats the attempt as a first one, when the base was merged since the round', async () => {
+    const earlier = [record(1, { kind: 'timedOut' })];
+    const git = gitOf(docs, {}, { line: [base, first, merged, second] });
+    const ended = await run({ earlier, git, merge: { base: merged, merged: second } });
+    assert.deepStrictEqual(ended.mutants ?? [], []);
+    assert.deepStrictEqual(ended.ending, {
+      kind: 'succeeded',
+      output: { status: 'done', summary: 'Mutants', mutants: [] },
+    });
+  });
+
+  it('judges a mutant of a line the base brought in invalid, after a merge of the base since the round', async () => {
+    const own = 'export const own = 1;';
+    const theirs = 'export const theirs = 1;';
+    // The round's range holds the line the base brought in (line 2) beside the batch's own (line 1);
+    // the batch's change from the base it merged holds line 1 alone.
+    const git = gitOf(
+      appended('src/add.mjs', 0, [own, theirs]),
+      {
+        [`${first}:src/add.mjs`]: 'export const before = 1;\n',
+        [`${second}:src/add.mjs`]: `${own}\n${theirs}\n`,
+      },
+      { batch: appended('src/add.mjs', 0, [own]), line: [base, first, merged, second] },
+    );
+    const mutant = mutantEdit({
+      line: 2,
+      original: theirs,
+      replacement: 'export const theirs = 2;',
+      description: 'theirs is two',
+    });
+    const ended = await run({
+      earlier: [record(1, { kind: 'timedOut' })],
+      git,
+      merge: { base: merged, merged: second },
+      mutants: [mutant],
+    });
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ file, line, verdict }) => [file, line, verdict]),
+      [
+        [
+          'src/add.mjs',
+          2,
+          { kind: 'invalid', reason: 'line 2 of src/add.mjs is not a line the change added' },
+        ],
+      ],
+    );
+  });
+
+  it('keeps the verdicts of the round before when the base was merged before the round (regression test)', async () => {
+    const earlier = [record(1, { kind: 'timedOut' })];
+    const git = gitOf(docs, {}, { line: [base, merged, first, second] });
+    const ended = await run({ earlier, git, merge: { base: merged, merged: first } });
+    assert.deepStrictEqual(ended.mutants, [{ ...earlier[0], keptFrom: 1 }]);
   });
 
   it('keeps a survivor, and so a blocking step stays blocked by it', async () => {
