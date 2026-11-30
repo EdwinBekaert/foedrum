@@ -38,7 +38,7 @@ import { closeOpened, type Opened, tick, wireDriver } from './driver-wiring.ts';
 import { createLiveLine, type LiveBatch, runningAttempts } from './live-line.ts';
 import { mergedCheckRun } from './merged-check-run.ts';
 import { printable } from './run.ts';
-import type { ServeRepository, ServeSetup } from './serve-config.ts';
+import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
 import { cleanedLine, lastingLines, readFailureLine } from './serve-lines.ts';
 
 /** The terminal `foedrum brew` and `foedrum serve` keep a live line on (ADR 0174, ADR 0427). */
@@ -379,6 +379,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         pausedUntil = Math.max(pausedUntil, error.until.getTime());
       }
     };
+    // Why the default recipe cannot brew a claimed order with no recipe label, which then waits (ADR 0449).
+    const refusal = defaultRefusal(setup);
     const intake = createIntake({
       log,
       archived: () => archivedIds(setup.stateWorktree),
@@ -390,6 +392,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       repositories: setup.intake.repositories,
       capacity: setup.intake.capacity,
       limits: limitsOf(setup.intake.openOrders, setup.recipes),
+      defaultRecipe: { name: setup.defaultRecipe, ...(refusal === undefined ? {} : { refusal }) },
       clock,
       report: (notice) => {
         if (notice.kind === 'failed') pausedBy(notice.error);

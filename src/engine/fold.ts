@@ -404,7 +404,7 @@ export interface Batch {
   /** What chose the recipe; a human's choice also records who issued it and from where. */
   recipe?: { name: string; reason: string; type?: RecipeType } & (
     | { source: 'label' | 'router' }
-    | { source: 'human'; by: string; via: Surface; askedBy?: string }
+    | { source: 'human'; by: string; via: Surface; askedBy?: string; suggested?: string }
   );
   /**
    * How many times a person chose each recipe in it, by name, so a choice back to an earlier recipe
@@ -851,6 +851,7 @@ function apply(state: State, event: Event): State {
                   by: event.by,
                   via: event.via,
                   ...(event.askedBy === undefined ? {} : { askedBy: event.askedBy }),
+                  ...(event.suggested === undefined ? {} : { suggested: event.suggested }),
                 }
               : { ...chose, source: event.source },
         }),

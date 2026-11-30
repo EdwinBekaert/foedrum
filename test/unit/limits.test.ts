@@ -289,6 +289,73 @@ describe('the limits of a pass (ADR 0217)', () => {
     });
   });
 
+  describe("a recipe's concurrency on the Brewery's default recipe (ADR 0449)", () => {
+    const defaulting = { defaultRecipe: { name: 'nip' } };
+    /** The claimed `batchId` of target issue `number`, whose unlabelled Brewery issue is `order`. */
+    const claimed = (batchId: string, number: number, order: number): void => {
+      accept({ kind: 'order', batchId, order: { issue: number, repo: web } });
+      accept({
+        kind: 'record',
+        event: { type: 'effect.applied', key: `["${batchId}","order.issue"]`, result: order },
+      });
+    };
+    const unrouted = () => notices.filter((notice) => notice.kind === 'unrouted');
+
+    it('does not route a claimed batch to a default recipe at its limit, says so once, and it goes Stuck on routing at its deadline', async () => {
+      brewing(12, 'nip');
+      claimed('web-7', 7, 20);
+      const before = log.state().batches.get('web-7')?.lane;
+      const listed = { [brewery]: [issue(12, ['recipe:nip']), issue(20, [])], [web]: [] };
+      const pass = intake(listed, defaulting);
+      await pass.poll();
+      await pass.poll();
+      assert.deepStrictEqual(log.state().batches.get('web-7')?.lane, before);
+      assert.deepStrictEqual(unrouted(), [
+        {
+          kind: 'unrouted',
+          batchId: 'web-7',
+          reason: 'recipe nip brews its 1 at once (concurrency)',
+        },
+      ]);
+      const routeBy = before?.kind === 'ordered' ? new Date(before.routeBy) : now;
+      accept({ kind: 'unrouted', batchId: 'web-7' }, routeBy);
+      assert.equal(log.state().batches.get('web-7')?.lane.kind, 'stuck');
+    });
+
+    it('routes the claimed batch to the default at the next pass once the recipe has a free place', async () => {
+      brewing(12, 'nip');
+      claimed('web-7', 7, 20);
+      const pass = intake({ [brewery]: [issue(20, [])], [web]: [] }, defaulting);
+      await pass.poll();
+      assert.deepStrictEqual(lanes(), ['12-1 brewing nip', 'web-7 ordered']);
+      onTap('12-1');
+      await pass.poll();
+      assert.deepStrictEqual(lanes(), ['12-1 on_tap nip', 'web-7 brewing nip']);
+      assert.equal(log.state().batches.get('web-7')?.recipe?.source, 'router');
+    });
+
+    it('routes one of two claimed batches to a default recipe at its limit in one pass, and holds the other', async () => {
+      claimed('web-7', 7, 20);
+      claimed('web-8', 8, 21);
+      await intake({ [brewery]: [issue(20, []), issue(21, [])], [web]: [] }, defaulting).poll();
+      assert.deepStrictEqual(lanes(), ['web-7 brewing nip', 'web-8 ordered']);
+      assert.deepStrictEqual(
+        unrouted().map(({ batchId }) => batchId),
+        ['web-8'],
+      );
+    });
+
+    it('routes to a default recipe that has no limit while another recipe is at its own', async () => {
+      brewing(12, 'nip');
+      claimed('web-7', 7, 20);
+      await intake(
+        { [brewery]: [issue(20, [])], [web]: [] },
+        { defaultRecipe: { name: 'half' } },
+      ).poll();
+      assert.deepStrictEqual(lanes(), ['12-1 brewing nip', 'web-7 brewing half']);
+    });
+  });
+
   describe('the open-order limit', () => {
     it('orders no fourth new order and claims no target issue, while a ready sub-order of an open order starts', async () => {
       brewing(1, 'half');
