@@ -688,6 +688,12 @@ describe("a step's engine work in the receipts (ADR 0436)", () => {
     );
   });
 
+  // #1200: seven lines of three attempts, and engine work (setup, checks, mutant runs) that is no
+  // brewers' time.
+  it("counts an attempt once over its setup, session and mutant lines, and the brewers' time as the sessions' only (#1200)", () => {
+    assert.deepEqual(brewedOf(timed), { attempts: 3, brewersMs: 218_000, tokens: 1_540_000 });
+  });
+
   it("splits the wall time of the total into the brewers' sessions and the engine's work", () => {
     assert.deepEqual(totalParts(timed), [
       '3 attempts',
