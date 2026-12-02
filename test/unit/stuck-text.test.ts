@@ -223,13 +223,19 @@ for (const surface of surfaces) {
       assert.ok(recipe.includes('brew it with this recipe'), recipe);
     });
 
-    it('names who stopped the step as its surface does, the status comment by the gh login (ADR 0497)', () => {
-      const { happened = '' } = surface.read(caseOf('stopped')).parts;
-      assert.ok(happened.includes(`by ${surface.who} `), happened);
-      if (surface.neverNames !== undefined) {
-        assert.ok(!happened.includes(surface.neverNames), happened);
-      }
-    });
+    const never = surface.neverNames;
+    if (never === undefined) {
+      it('keeps the recorded user name of who stopped the step: regression test', () => {
+        const { happened = '' } = surface.read(caseOf('stopped')).parts;
+        assert.ok(happened.includes(`by ${surface.who} `), happened);
+      });
+    } else {
+      it('names the gh login of who stopped the step, never the recorded user name (ADR 0497)', () => {
+        const { happened = '' } = surface.read(caseOf('stopped')).parts;
+        assert.ok(happened.includes(`by ${surface.who} `), happened);
+        assert.ok(!happened.includes(never), happened);
+      });
+    }
 
     it('says of a stall that no line came from the brewer, and names no turn count (ADR 0457)', () => {
       const { happened = '' } = surface.read(caseOf('stalled')).parts;
