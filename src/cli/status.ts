@@ -80,8 +80,11 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       return `not routed by ${utcMinute(reason.deadlineAt)}: no recipe was chosen in time`;
     case 'pull_request_failed': {
       const after = `at ${reason.stepId} after ${reason.rounds} ${reason.rounds === 1 ? 'round' : 'rounds'}`;
+      // The failed checks lead, so the one line's cut keeps them (ADR 0467).
       if (reason.cause === undefined) {
-        return `${reason.pullRequest} failed its checks on ${reason.head} ${after}`;
+        const checks = reason.failed.map(({ name, conclusion }) => `${name} (${conclusion})`);
+        const rest = reason.more > 0 ? [`and ${reason.more} more`] : [];
+        return `${[...checks, ...rest].join(', ')} failed for ${reason.pullRequest} on ${reason.head}, ${after}`;
       }
       if (reason.cause.kind === 'conflict') {
         const { branch, tip, files } = reason.cause;
@@ -122,12 +125,18 @@ const ONE_LINE_LONGEST = 120;
 
 /**
  * The one line a Stuck batch gets where its full text does not fit (ADR 0467): the sentence of
- * what happened, cut at `ONE_LINE_LONGEST` characters, then where the rest is.
+ * what happened, cut at `ONE_LINE_LONGEST` code points, never inside a character outside the BMP,
+ * then where the rest is.
  */
 export const stuckOneLine = (sentence: string): string => {
-  const flat = oneLine(sentence);
+  const characters = Array.from(oneLine(sentence));
   const kept =
-    flat.length <= ONE_LINE_LONGEST ? flat : `${flat.slice(0, ONE_LINE_LONGEST - 1).trimEnd()}…`;
+    characters.length <= ONE_LINE_LONGEST
+      ? characters.join('')
+      : `${characters
+          .slice(0, ONE_LINE_LONGEST - 1)
+          .join('')
+          .trimEnd()}…`;
   return `${kept} (foedrum stuck)`;
 };
 

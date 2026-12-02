@@ -141,13 +141,32 @@ export function afterAnswer(batch: Batch, ref: AttemptRef): boolean {
  * (ADR 0486).
  */
 export function followsAnswer(batch: Batch, ref: AttemptRef): boolean {
+  return answeredAttemptOf(batch, ref)?.answered === true;
+}
+
+/**
+ * Whether the answered attempt that `ref` of `batch` is or retries resumed the session that asked
+ * (ADR 0505): then a fresh `ref` follows an attempt that ran in the asking run's work and failed,
+ * not one that never had it.
+ */
+export function followsResumedAnswer(batch: Batch, ref: AttemptRef): boolean {
+  const attempt = answeredAttemptOf(batch, ref);
+  return (
+    attempt?.answered === true &&
+    attempt.phase !== 'scheduled' &&
+    attempt.session?.resumes !== undefined
+  );
+}
+
+/** The attempt `ref` of `batch` is, or the first before it that is no retry. */
+const answeredAttemptOf = (batch: Batch, ref: AttemptRef): Attempt | undefined => {
   const step = batch.steps.get(ref.stepId);
   let attempt = step?.attempts.get(ref.attempt);
   while (step !== undefined && attempt?.retry === true) {
     attempt = attemptBefore(step, attempt.attempt);
   }
-  return attempt?.answered === true;
-}
+  return attempt;
+};
 
 /**
  * Whether `ref` of `batch` resumed the session of an attempt that ran out of its turns, as the
