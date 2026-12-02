@@ -263,7 +263,9 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
       ...CODED,
       scheduled('taste', 1),
       started('taste', 1, I1),
-      blocked('taste', 1, [{ severity: 'major', why: 'The poll has no deadline', introduced: true }]),
+      blocked('taste', 1, [
+        { severity: 'major', why: 'The poll has no deadline', introduced: true },
+      ]),
       scheduled('implement', 2, { route: { from: 'taste', why: 'findings' } }),
       started('implement', 2, I1),
       succeeded('implement', 2, F1, { dispositions: [{ disposition: 'fixed' }] }),
