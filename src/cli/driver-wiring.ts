@@ -150,6 +150,8 @@ export interface WiringOptions {
   holds?: (batchId: string) => boolean;
   /** Whether it opens an interactive step's session: `foedrum brew` on a terminal (ADR 0222). */
   sessions?: boolean;
+  /** Told the store once it is caught up from the state branch, before the setup that takes long. */
+  caughtUp?: (store: EventStore) => void;
   /** Prints one line of the driver's own, a notice or a report. */
   say: (line: string) => void;
   /** Reports a driver's notice. */
@@ -166,7 +168,18 @@ export const wireDriver = async (
   setup: ServeSetup,
   shell: ServeShell,
   opened: Opened,
-  { takes, drivesOn, resumes, opensResumed, holds, sessions, say, report, doing }: WiringOptions,
+  {
+    takes,
+    drivesOn,
+    resumes,
+    opensResumed,
+    holds,
+    sessions,
+    caughtUp,
+    say,
+    report,
+    doing,
+  }: WiringOptions,
 ): Promise<Wired> => {
   const { signal, clock } = shell;
   const { lock } = opened;
@@ -175,6 +188,7 @@ export const wireDriver = async (
   // Rebuilds or catches up the store from the branch (ADR 0011, ADR 0024).
   const stateBranch = shell.stateBranch(store);
   await stateBranch.start();
+  caughtUp?.(store);
   const worktrees: RepositoryWorktrees[] = [];
   // Each repository's fetch, by its worktree manager: a plan's base it has no ref of (ADR 0233).
   const fetches = new Map<string, () => Promise<void>>();

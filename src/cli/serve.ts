@@ -347,6 +347,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       {
         // The Cellar takes every free batch (ADR 0044).
         takes: () => true,
+        // A wind-down in force now is left over by a serve that ended another way: this one takes
+        // orders as usual, so it records the end first. It does so before the setup that takes long,
+        // since a wind-down typed once serve holds its lock is this serve's (ADR 0472).
+        caughtUp: (store) => {
+          const first = createCommandLog({ store, recipes: setup.recipes });
+          if (first.state().windDown !== undefined) first.issue({ kind: 'end-wind-down' }, clock());
+        },
         say,
         report,
       },
@@ -368,9 +375,6 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       });
     // A second writer on the store, as a terminal command is (ADR 0044).
     const log = createCommandLog({ store, recipes: setup.recipes });
-    // A wind-down in force now is left over by a serve that ended another way: this one takes orders
-    // as usual, so it records the end first (ADR 0472).
-    if (log.state().windDown !== undefined) log.issue({ kind: 'end-wind-down' }, clock());
     leading = () => windDownLine(driver.state());
     // One run at a time in the Cellar, beside the ticks and the pass (ADR 0203), stopped on every
     // way out of serve.
