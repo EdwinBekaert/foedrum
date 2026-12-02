@@ -170,8 +170,8 @@ export const stuckLines = (
 
 type Exhausted = Extract<StuckReason, { kind: 'attempts_exhausted' }>;
 
-/** What a failure reason of an attempt says as one line of plain text, when its reader does not shorten or redact it. */
-const plainLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+/** `text` on one line: whitespace of any kind, a line break too, becomes one space. */
+export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 /** How an attempt of a step failed, when it finished failed; undefined for any other attempt. */
 const failedFor = (attempt: Attempt | undefined): string | undefined =>
@@ -205,7 +205,7 @@ export const cannotTellText = (
   reason: StuckReason,
   called: string,
   command: (text: string) => string,
-  told: (text: string, stepId: string) => string = plainLine,
+  told: (text: string, stepId: string) => string = oneLine,
 ): string => {
   if (reason.kind === 'attempts_exhausted') {
     const repeated = repeatedReason(batch, reason);
