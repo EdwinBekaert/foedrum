@@ -391,8 +391,8 @@ describe('the merge brief (ADR 0225)', () => {
     assert.ok(found);
     return found;
   };
-  const effectsOf = (host: MergeBriefHost): DriverEffects =>
-    mergeBriefEffects({ host, recipes, redProof });
+  const effectsOf = (host: MergeBriefHost, login?: string): DriverEffects =>
+    mergeBriefEffects({ host, recipes, redProof, ...(login === undefined ? {} : { login }) });
   /** What a driver does with each due brief: found, else posted; then recorded in the ledger. */
   const post = async (effects: DriverEffects, batchId = 'web-7'): Promise<string[]> => {
     const keys = effects.due(log.state(), batchId);
@@ -404,10 +404,10 @@ describe('the merge brief (ADR 0225)', () => {
     }
     return keys.map(({ effect }) => effect);
   };
-  /** The one brief posted now, by its text. */
-  const brief = async (): Promise<string> => {
+  /** The one brief posted now, by its text, as a driver whose gh login is `login` writes it. */
+  const brief = async (login?: string): Promise<string> => {
     const { host, comments } = fakeHost();
-    assert.deepStrictEqual(await post(effectsOf(host)), ['brief.1']);
+    assert.deepStrictEqual(await post(effectsOf(host, login)), ['brief.1']);
     const [comment] = comments;
     assert.ok(comment);
     return comment.body;
@@ -1724,14 +1724,31 @@ describe('the merge brief (ADR 0225)', () => {
         finished([passed('ci/build')]);
       };
 
-      it('lists the finding in the merge brief at its file and line, with who ignored it', async () => {
+      it('lists the finding in the merge brief at its file and line, with the login of who ignored it', async () => {
         ignored('ann');
+        const body = await brief('octocat');
+        assert.match(
+          body,
+          /- `taste`: ignored by octocat: diff\/correctness, major in src\/a\.ts:7: Breaks the flag/,
+        );
+        assert.doesNotMatch(body, /left open by a skip/);
+      });
+
+      it('names the login in the merge brief, never the computer user name the person answered as (ADR 0497)', async () => {
+        ignored('jdoe-mbp');
+        const body = await brief('octocat');
+        assert.match(body, /- `taste`: ignored by octocat: diff\/correctness/);
+        assert.doesNotMatch(body, /jdoe-mbp/);
+      });
+
+      it('says a person in the merge brief when no login is known, never the computer user name (ADR 0497)', async () => {
+        ignored('jdoe-mbp');
         const body = await brief();
         assert.match(
           body,
-          /- `taste`: ignored by ann: diff\/correctness, major in src\/a\.ts:7: Breaks the flag/,
+          /- `taste`: ignored by a person: diff\/correctness, major in src\/a\.ts:7: Breaks the flag/,
         );
-        assert.doesNotMatch(body, /left open by a skip/);
+        assert.doesNotMatch(body, /jdoe-mbp/);
       });
 
       it('lists the finding once, as ignored, when a skip of a later step follows', async () => {
@@ -1764,25 +1781,54 @@ describe('the merge brief (ADR 0225)', () => {
         accept({ kind: 'skip', batchId: 'web-7', by: 'bob', via: 'terminal' });
         open();
         finished([passed('ci/build')]);
-        const body = await brief();
+        const body = await brief('octocat');
         assert.equal(body.match(/Breaks the flag/g)?.length, 1, body);
         assert.match(
           body,
-          /- `taste`: ignored by ann: diff\/correctness, major in src\/a\.ts:7: Breaks the flag/,
+          /- `taste`: ignored by octocat: diff\/correctness, major in src\/a\.ts:7: Breaks the flag/,
         );
         assert.doesNotMatch(body, /`taste`: left open by a skip/);
       });
 
-      it('lists the finding in the pull request description at its file and line, with who ignored it', () => {
+      it('lists the finding in the pull request description at its file and line, with the login of who ignored it', () => {
         ignored('ann');
+        const batch = log.state().batches.get('web-7');
+        assert.ok(batch !== undefined);
+        const { body } = pullRequestText({
+          title: 'Add a flag',
+          reports: stepReports(batch),
+          login: 'octocat',
+        });
+        assert.match(
+          body,
+          /^ {2}ignored by octocat: diff\/correctness, major in src\/a\.ts:7: Breaks the flag$/m,
+        );
+        assert.doesNotMatch(body, /left open by a skip/);
+      });
+
+      it('names the login in the pull request description, never the computer user name the person answered as (ADR 0497)', () => {
+        ignored('jdoe-mbp');
+        const batch = log.state().batches.get('web-7');
+        assert.ok(batch !== undefined);
+        const { body } = pullRequestText({
+          title: 'Add a flag',
+          reports: stepReports(batch),
+          login: 'octocat',
+        });
+        assert.match(body, /^ {2}ignored by octocat: diff\/correctness/m);
+        assert.doesNotMatch(body, /jdoe-mbp/);
+      });
+
+      it('says a person in the pull request description when no login is known, never the computer user name (ADR 0497)', () => {
+        ignored('jdoe-mbp');
         const batch = log.state().batches.get('web-7');
         assert.ok(batch !== undefined);
         const { body } = pullRequestText({ title: 'Add a flag', reports: stepReports(batch) });
         assert.match(
           body,
-          /^ {2}ignored by ann: diff\/correctness, major in src\/a\.ts:7: Breaks the flag$/m,
+          /^ {2}ignored by a person: diff\/correctness, major in src\/a\.ts:7: Breaks the flag$/m,
         );
-        assert.doesNotMatch(body, /left open by a skip/);
+        assert.doesNotMatch(body, /jdoe-mbp/);
       });
     });
   });

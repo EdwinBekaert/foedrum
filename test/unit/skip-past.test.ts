@@ -81,6 +81,7 @@ const brewed = async (scripts: Record<string, Behaviour[]>) => {
     },
     orderTitle: async () => 'A title',
     visibility: () => 'public',
+    login: 'octocat',
   });
   let nextComment = 100;
   const effects = statusEffects({
@@ -893,7 +894,7 @@ describe('a person answers the open findings of a nip batch that ran out of roun
     assert.equal(batch.lane()?.kind, 'on_tap');
   });
 
-  it('opens the pull request past a finding marked ignore, naming the finding, its place and who ignored it', async () => {
+  it('opens the pull request past a finding marked ignore, naming the finding, its place and the login of who ignored it, not the terminal user name (ADR 0497)', async () => {
     const batch = await stopped();
     await answer(batch, { fix: [], ignore: [1] });
     assert.equal(batch.lane()?.kind, 'on_tap');
@@ -901,8 +902,9 @@ describe('a person answers the open findings of a nip batch that ran out of roun
     const [first] = batch.opened;
     assert.ok(first !== undefined);
     const { body } = first;
-    const line = body.split('\n').find((each) => /ignored by ada/.test(each));
+    const line = body.split('\n').find((each) => /ignored by octocat/.test(each));
     assert.ok(line !== undefined, body);
+    assert.doesNotMatch(body, /ignored by ada/);
     assert.match(line, /src\/a\.ts/);
     assert.match(line, new RegExp(last));
     // A person's answer is not a skip, and the pull request does not say it is.

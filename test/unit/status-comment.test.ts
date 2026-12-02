@@ -37,6 +37,7 @@ import { defaultLimits } from '../helpers/brewing.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { notCovered } from '../helpers/not-covered.ts';
+import { renderStatusAs } from '../helpers/status-render.ts';
 
 const at = '2026-10-18T09:00:00.000Z';
 // Built at run time, so no scanner takes this file for one that holds a token.
@@ -446,7 +447,7 @@ describe('renderStatus', () => {
     );
     assert.equal(
       pathOf(text),
-      'Steps run, in order (#n is the nth try of a step): `innkeep #1` ❓ → mash (by ann via terminal) → `plan #1` ❌ the out doc plan.md is invalid → `plan #2` ▶️',
+      'Steps run, in order (#n is the nth try of a step): `innkeep #1` ❓ → mash (by a person via terminal) → `plan #1` ❌ the out doc plan.md is invalid → `plan #2` ▶️',
     );
   });
 
@@ -468,11 +469,11 @@ describe('renderStatus', () => {
     );
     assert.equal(
       pathOf(text),
-      `Steps run, in order (#n is the nth try of a step): \`plan #1\` ❓ → second (by ann via terminal) → \`plan #2\` ❓ → \\*${'x'.repeat(37)}… (by ann via terminal) → \`plan #3\` ▶️`,
+      `Steps run, in order (#n is the nth try of a step): \`plan #1\` ❓ → second (by a person via terminal) → \`plan #2\` ❓ → \\*${'x'.repeat(37)}… (by a person via terminal) → \`plan #3\` ▶️`,
     );
   });
 
-  it('says on its line that the question a step asked was answered, by whom and what (#656)', () => {
+  it('says on its line that the question a step asked was answered, by a person when no login is known, and what (#656)', () => {
     const [, innkeep] = step('innkeep', asking(1));
     const text = renderStatus(
       batch({ steps: new Map([['innkeep', { ...innkeep, inputs: [answer(1, 'mash')] }]]) }),
@@ -480,8 +481,43 @@ describe('renderStatus', () => {
     );
     assert.equal(
       lineOf(text, 'innkeep'),
-      '- ❓ `innkeep`: attempt 1 asked for input, answered by ann (terminal): mash',
+      '- ❓ `innkeep`: attempt 1 asked for input, answered by a person (terminal): mash',
     );
+  });
+
+  describe('who answered is the login gh uses, never the terminal user name (ADR 0497)', () => {
+    const answered = (by: string): Batch => {
+      const [, innkeep] = step('innkeep', asking(1));
+      return batch({
+        steps: new Map([['innkeep', { ...innkeep, inputs: [answer(1, 'mash', by)] }]]),
+        path: [{ stepId: 'innkeep', attempt: 1 }],
+      });
+    };
+
+    it("names the login on the step's line, not the user name the answer recorded", () => {
+      const text = renderStatusAs(answered('jdoe-mbp'), ['innkeep'], 'octocat');
+      assert.equal(
+        lineOf(text, 'innkeep'),
+        '- ❓ `innkeep`: attempt 1 asked for input, answered by octocat (terminal): mash',
+      );
+      assert.doesNotMatch(text, /jdoe-mbp/);
+    });
+
+    it('names the login on the path line, not the user name the answer recorded', () => {
+      const text = renderStatusAs(answered('jdoe-mbp'), ['innkeep'], 'octocat');
+      assert.equal(
+        pathOf(text),
+        'Steps run, in order (#n is the nth try of a step): `innkeep #1` ❓ → mash (by octocat via terminal)',
+      );
+      assert.doesNotMatch(text, /jdoe-mbp/);
+    });
+
+    it('says a person on both lines when no login is known, never the user name', () => {
+      const text = renderStatus(answered('jdoe-mbp'), ['innkeep']);
+      assert.match(text, /answered by a person \(terminal\): mash/);
+      assert.match(text, /→ mash \(by a person via terminal\)/);
+      assert.doesNotMatch(text, /jdoe-mbp/);
+    });
   });
 
   it("says why each failed attempt on the path failed: a lost lease, a failing check, a review's findings (#656)", () => {

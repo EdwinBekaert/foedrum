@@ -674,6 +674,9 @@ export const StuckReason = z.discriminatedUnion('kind', [
             .max(MOST_REVIEWS),
           more: Count,
         }),
+        // The same checks failed again on the same head after their one rerun, which the round's
+        // brewer asked for by judging them not this change's (ADR 0432); `failed` names them.
+        z.strictObject({ kind: z.literal('rerun') }),
       ])
       .optional(),
   }),
@@ -1183,6 +1186,15 @@ export const Event = z.discriminatedUnion('type', [
     pullRequest: PullRequestUrl,
     reviews: z.array(AskedReview).max(MOST_REVIEWS),
     more: z.int().positive().optional(),
+  }),
+  // The failed checks on an open pull request's `head` are run again, once, because the brewer a
+  // failing-check round brought back judged them not this change's (ADR 0432): the checks run again
+  // are recorded after this one, and the same checks failing again on this head stop the batch.
+  z.strictObject({
+    type: z.literal('pull_request.checks_rerun'),
+    batchId: BatchId,
+    pullRequest: PullRequestUrl,
+    head: CommitSha,
   }),
   // The idempotency ledger for external side effects (invariant I4).
   z.strictObject({ type: z.literal('effect.applied'), key: EffectKeyText, result: z.unknown() }),

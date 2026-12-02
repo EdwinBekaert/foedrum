@@ -14,6 +14,7 @@ import type {
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import {
+  type Disposition,
   dispositionsOf,
   type OutDocFrontmatter,
   readOutDoc,
@@ -57,6 +58,13 @@ export interface AttemptLimits {
    * pre-existing every one of them (#1181).
    */
   findingsRoute?: { from: string; findings: readonly RouteFinding[] };
+  /**
+   * For a brewer a findings route brought back: the dispositions that answer one of its findings
+   * with no commit, `not-this-changes` for the one finding of a failing check, `dismissed` and
+   * `pre-existing` for a Taster's finding or a review's remark (ADR 0432). Without it, any but
+   * `fixed` answers.
+   */
+  answers?: readonly Disposition['disposition'][];
   /**
    * For a plan: a `done` out doc's body must hold its summary and assumptions, so the out doc the
    * comments link reads on GitHub (ADR 0275).
@@ -245,13 +253,19 @@ const failed = (retryable: boolean, reason: string): Ending => ({
 });
 
 /**
- * Whether `output` answers each finding of `route` with its own `dismissed` or `pre-existing`
- * disposition at its place, in the step that found it (ADR 0191, ADR 0349); a route with no finding
- * is answered by none.
+ * Whether `output` answers each finding of `route` with its own disposition of `answers` (any but
+ * `fixed` without it) at its place, in the step that found it (ADR 0191, ADR 0349, ADR 0432); a
+ * route with no finding is answered by none.
  */
-function dismissesEvery(output: OutDocFrontmatter, route: AttemptLimits['findingsRoute']): boolean {
+function dismissesEvery(
+  output: OutDocFrontmatter,
+  route: AttemptLimits['findingsRoute'],
+  answers: AttemptLimits['answers'],
+): boolean {
   if (route === undefined || route.findings.length === 0) return false;
-  const left = dispositionsOf(output).filter(({ disposition }) => disposition !== 'fixed');
+  const left = dispositionsOf(output).filter(({ disposition }) =>
+    answers === undefined ? disposition !== 'fixed' : answers.includes(disposition),
+  );
   return route.findings.every((found) => {
     const at = left.findIndex(
       ({ step, file, line }) =>
@@ -276,6 +290,7 @@ function doneWithCommits(
   since: string,
   output: OutDocFrontmatter,
   route: AttemptLimits['findingsRoute'],
+  answers: AttemptLimits['answers'],
 ): Ending {
   const start = since.slice(0, 7);
   const unchanged = 'unchanged' in output && output.unchanged !== undefined;
@@ -287,7 +302,7 @@ function doneWithCommits(
           `the out doc says nothing was simplified, but the brewer made ${seen.count} commit${seen.count === 1 ? '' : 's'} since ${start}`,
         );
       }
-      if (unchanged || seen.count > 0 || dismissesEvery(output, route)) {
+      if (unchanged || seen.count > 0 || dismissesEvery(output, route, answers)) {
         return { kind: 'succeeded', output };
       }
       // Not retried: a brewer that found nothing to change would find it again.
@@ -422,7 +437,13 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
           return failed(true, `the out doc ${outDoc.file} is invalid: ${unread}`);
       }
       if (limits.commitsSince === undefined) return { kind: 'succeeded', output: frontmatter };
-      return doneWithCommits(facts.commits, limits.commitsSince, frontmatter, limits.findingsRoute);
+      return doneWithCommits(
+        facts.commits,
+        limits.commitsSince,
+        frontmatter,
+        limits.findingsRoute,
+        limits.answers,
+      );
     case 'needs_input':
       return { kind: 'needs_input', questions: frontmatter.questions };
     case 'blocked':

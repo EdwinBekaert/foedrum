@@ -8,7 +8,13 @@ import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
 import { type Batch, runningAttempt, type State } from './fold.ts';
 import { pauseOf } from './pauses.ts';
-import { causeOf, fixHeld, pullRequestProblem, pullRequestRoute } from './pull-request-fix.ts';
+import {
+  causeOf,
+  fixHeld,
+  judgedNotOurs,
+  pullRequestProblem,
+  pullRequestRoute,
+} from './pull-request-fix.ts';
 import type { Recipes, Stall } from './recipes.ts';
 import type { FlushResult } from './state-branch-git.ts';
 
@@ -245,6 +251,10 @@ function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand 
   const problem = pullRequestProblem(state, batch);
   if (problem === undefined) return undefined;
   const { pullRequest, head } = problem;
+  // A failure its round's brewer judged not this change's runs again once instead (ADR 0432).
+  if (problem.kind === 'checks' && judgedNotOurs(batch, problem)) {
+    return { kind: 'rerun_checks', batchId: batch.id, pullRequest, head };
+  }
   return {
     kind: 'fix_pull_request',
     batchId: batch.id,

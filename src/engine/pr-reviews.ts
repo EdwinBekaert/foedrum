@@ -1,8 +1,9 @@
-// The reviews of an open pull request that ask for changes (ADR 0382): each intake pass reads the
-// reviews of the pull request a batch on tap follows, keeps each latest review of someone in the
-// Brewery's `users` that approves, asks for changes or was dismissed, and records those that ask
-// for changes and have not sent the batch back yet, with their comments. A review by anyone else,
-// or by the Brewery's own login, is never recorded.
+// The reviews of an open pull request that send its batch back (ADR 0382, ADR 0432): each intake
+// pass reads the reviews of the pull request a batch on tap follows, and records those of someone
+// in the Brewery's `users`, its own login included, that were submitted with "Comment", or ask for
+// changes as the person's latest review that approves, asks for changes or was dismissed, and
+// have not sent the batch back yet, with their comments. A pending review, which holds the
+// person's line comments until they submit it, and a review by anyone else are never recorded.
 
 import { type AskedReview, MOST_REVIEWS, type ReviewComment } from '../schemas/events.ts';
 import type { CommandLog } from './command-log.ts';
@@ -41,7 +42,7 @@ export interface ReviewReadOptions {
   clock: () => Date;
   /** The Brewery's `users`: only their reviews count (ADR 0359, ADR 0382). */
   users: readonly string[];
-  /** The Brewery's own login, whose review never counts. */
+  /** The Brewery's own login, whose review counts as any login's in `users` does (ADR 0432). */
   self: string;
   /** What it could not do: reviews it could not read, a refused record. */
   failed: (what: string, error: unknown) => void;
@@ -51,24 +52,27 @@ export interface ReviewReadOptions {
 const STANDING = new Set(['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED']);
 
 /**
- * The reviews of `reviews` that ask for changes, oldest first: of each person in `users` but
- * `self`, compared ignoring case, their latest review that approves, asks for changes or was
- * dismissed, when it asks for changes, as GitHub tells where a reviewer stands.
+ * The reviews of `reviews` that send the batch back, oldest first: of each person in `users`,
+ * compared ignoring case, every review submitted with "Comment", and their latest review that
+ * approves, asks for changes or was dismissed, when it asks for changes, as GitHub tells where a
+ * reviewer stands. Submitting is the person's "done": a pending review is none of them (ADR 0432).
  */
 export const askingReviews = (
   reviews: readonly ReadReview[],
   users: readonly string[],
-  self: string,
 ): ReadReview[] => {
   const latest = new Map<string, ReadReview>();
+  const commented: ReadReview[] = [];
   for (const review of [...reviews].sort((a, b) => a.id - b.id)) {
     const { by } = review;
-    if (by === undefined || same(by, self) || !users.some((user) => same(user, by))) continue;
-    if (STANDING.has(review.state)) latest.set(by.toLowerCase(), review);
+    if (by === undefined || !users.some((user) => same(user, by))) continue;
+    if (review.state === 'COMMENTED') commented.push(review);
+    else if (STANDING.has(review.state)) latest.set(by.toLowerCase(), review);
   }
-  return [...latest.values()]
-    .filter(({ state }) => state === 'CHANGES_REQUESTED')
-    .sort((a, b) => a.id - b.id);
+  return [
+    ...commented,
+    ...[...latest.values()].filter(({ state }) => state === 'CHANGES_REQUESTED'),
+  ].sort((a, b) => a.id - b.id);
 };
 
 /** The ids of the reviews that have sent `batch` back from its pull request `url` (ADR 0382). */
@@ -123,7 +127,7 @@ export const recordReviews = async (
   options: ReviewReadOptions,
   signal: AbortSignal,
 ): Promise<void> => {
-  const { log, reader, clock, users, self, failed } = options;
+  const { log, reader, clock, users, failed } = options;
   for (const batchId of [...log.state().batches.keys()]) {
     if (signal.aborted) return;
     // Each batch as the log has it now: other writers append beside the pass (ADR 0044).
@@ -140,7 +144,7 @@ export const recordReviews = async (
     }
     if (signal.aborted) return;
     const acted = actedOn(batch, open.url);
-    const asking = askingReviews(read, users, self).filter(({ id }) => !acted.has(id));
+    const asking = askingReviews(read, users).filter(({ id }) => !acted.has(id));
     const shown = asking.slice(0, MOST_REVIEWS);
     const more = asking.length - shown.length;
     const latest = batch.pullRequestReviews?.[open.url];

@@ -17,6 +17,7 @@ import type { AttemptRef } from '../engine/attempt-key.ts';
 import { baseConflictEffects } from '../engine/base-check.ts';
 import type { BrewerRunner, RunningAttempt } from '../engine/brewer-runner.ts';
 import { breweryCloseEffects } from '../engine/brewery-closes.ts';
+import { checksRerunEffects } from '../engine/checks-rerun.ts';
 import { claimEffects } from '../engine/claim-effects.ts';
 import { breweryIssueOf } from '../engine/claim-orders.ts';
 import { createCommandLog } from '../engine/command-log.ts';
@@ -44,12 +45,14 @@ import { type PullRequestRepository, pullRequestActions } from '../engine/pull-r
 import { rackActions, withRack } from '../engine/rack.ts';
 import { readyForReviewEffects } from '../engine/ready-for-review.ts';
 import { recipeLabelEffects } from '../engine/recipe-label.ts';
+import { reviewReplyEffects } from '../engine/review-reply.ts';
 import { siblingEffects } from '../engine/sibling-pull-requests.ts';
 import { StateBranchStopError } from '../engine/state-branch.ts';
 import { STATE_BRANCH } from '../engine/state-branch-git.ts';
 import { statusEffects } from '../engine/status-comment.ts';
 import { stepRunner } from '../engine/step-runner.ts';
 import { sameRepo } from '../engine/task-tree.ts';
+import { githubChecksRerun } from '../github/checks.ts';
 import { githubClaimHost } from '../github/claims.ts';
 import { createGitHubClient, type GitHubClient } from '../github/client.ts';
 import { githubLogin } from '../github/login.ts';
@@ -221,6 +224,7 @@ export const wireDriver = async (
     recipes: setup.recipes,
     clock,
     stateBranchUrl,
+    login,
     // The plan comment, on the batch's Brewery issue, which the status comment links (ADR 0275).
     planComment: (state, batchId) => {
       const batch = state.batches.get(batchId);
@@ -260,7 +264,12 @@ export const wireDriver = async (
     },
     recipes: setup.recipes,
     redProof: (recipe) => setup.checks.redProof(recipe)?.id,
+    login,
   });
+  // What a review round did with each remark, replied on the pull request (ADR 0432).
+  const replies = reviewReplyEffects({ host: { find: comments.find, create: comments.create } });
+  // The failed checks a round's brewer judged not this change's, run again once (ADR 0432).
+  const reruns = checksRerunEffects({ host: githubChecksRerun(client) });
   // An approved plan's sub-orders, as Brewery sub-issues through the ledger (ADR 0285), first, so
   // a pass opens them all before the comments that name them are written.
   const subIssues = githubSubIssues({ client, brewery: setup.brewery, login });
@@ -301,6 +310,8 @@ export const wireDriver = async (
     recipeLabels,
     conflicts,
     briefs,
+    replies,
+    reruns,
     drafts,
     siblings,
     closes,
@@ -324,6 +335,7 @@ export const wireDriver = async (
     host: pullRequests,
     orderTitle: githubOrderTitle(reads, setup.brewery),
     visibility: visibilities.of,
+    login,
   });
   const tools = new Map(setup.repositories.map(({ repo, tools }) => [repo.toLowerCase(), tools]));
   let driver: Driver | undefined;

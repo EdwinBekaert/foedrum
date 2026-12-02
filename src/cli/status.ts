@@ -86,6 +86,9 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
         const rest = reason.more > 0 ? [`and ${reason.more} more`] : [];
         return `${[...checks, ...rest].join(', ')} failed for ${reason.pullRequest} on ${reason.head}, ${after}`;
       }
+      if (reason.cause.kind === 'rerun') {
+        return `${reason.pullRequest} failed again on ${reason.head} when its checks ran again ${after}`;
+      }
       if (reason.cause.kind === 'conflict') {
         const { branch, tip, files } = reason.cause;
         return `${reason.pullRequest} conflicts with ${branch} at ${tip} in ${files.join(', ')}, ${after}`;

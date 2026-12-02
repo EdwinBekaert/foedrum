@@ -52,6 +52,7 @@ import { allSubIssues, atGate, planApproval } from './plan-applied.ts';
 import { checkPassed } from './pr-checks.ts';
 import { type FiledIssue, filedIssues } from './pre-existing-issues.ts';
 import {
+  answerer,
   changeText,
   digestOf,
   findingText,
@@ -331,7 +332,7 @@ const stuckText = (
     case 'pull_request_failed': {
       const after = `after ${roundsText(reason.rounds)}`;
       // The check's name and command are the Brewery's configuration (ADR 0209).
-      if (reason.cause !== undefined) {
+      if (reason.cause !== undefined && reason.cause.kind !== 'rerun') {
         // The files are the repository's names (ADR 0244).
         if (reason.cause.kind === 'conflict') {
           const { branch, tip, files } = reason.cause;
@@ -352,7 +353,12 @@ const stuckText = (
           `${plain(name)} (${conclusion})${url === undefined ? '' : ` ${link(url)}`}`,
       );
       const more = reason.more > 0 ? [`and ${reason.more} more`] : [];
-      return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}: ${[...checks, ...more].join(', ')}`;
+      const failed = [...checks, ...more].join(', ');
+      // Its round judged them not this change's, they ran again, and failed again (ADR 0432).
+      if (reason.cause !== undefined) {
+        return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed again on ${code(reason.head)} when its checks ran again ${after}: ${failed}`;
+      }
+      return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}: ${failed}`;
     }
     case 'plan_review': {
       // A human gate waits for a go, with no plan (ADR 0383).
@@ -1039,7 +1045,13 @@ const outDocLabelled = (
   );
 };
 
-const stepLine = (batch: Batch, stepId: string, told: Told, stateBranchUrl?: string): string => {
+const stepLine = (
+  batch: Batch,
+  stepId: string,
+  told: Told,
+  stateBranchUrl: string | undefined,
+  login: string | undefined,
+): string => {
   const id = code(stepId);
   if (batch.skipped?.has(stepId) === true) {
     // Every `when` the engine follows reads recipe.testFirst, so a skip of a batch whose plan
@@ -1080,8 +1092,7 @@ const stepLine = (batch: Batch, stepId: string, told: Told, stateBranchUrl?: str
       const asked = `- ❓ ${id}: attempt ${n} asked for input`;
       const input = answerOf(batch, stepId, n);
       if (input === undefined) return asked;
-      const { by, via } = input;
-      return `${asked}, answered by ${plain(by)} (${via}): ${told(answersText(input), stepId)}`;
+      return `${asked}, answered by ${plain(answerer(login))} (${input.via}): ${told(answersText(input), stepId)}`;
     }
     case 'cancelled':
       return `- ⏹️ ${id}: attempt ${n} stopped`;
@@ -1180,7 +1191,7 @@ const pathHead = 'Steps run, in order (#n is the nth try of a step): ';
  * The batch's attempts in the order they ran, each marked, a line per round; none before its
  * first. Each is a code span: GitHub would link a bare `#1` to issue 1.
  */
-const pathLines = (batch: Batch, told: Told): string[] => {
+const pathLines = (batch: Batch, told: Told, login: string | undefined): string[] => {
   const { path = [] } = batch;
   // Stuck at an attempt that never started: the path ends there all the same.
   const stuckAt = stuckStep(batch);
@@ -1206,7 +1217,7 @@ const pathLines = (batch: Batch, told: Told): string[] => {
     const input = outcome.kind === 'needs_input' ? answerOf(batch, stepId, attempt) : undefined;
     if (input === undefined) return mark;
     const answer = told(answersText(input), stepId, mostAnswer);
-    return `${mark} → ${answer} (by ${plain(input.by)} via ${input.via})`;
+    return `${mark} → ${answer} (by ${plain(answerer(login))} via ${input.via})`;
   });
   // An attempt a route scheduled starts a line, a round of its own; the attempts one route
   // scheduled together share it (ADR 0272).
@@ -1586,6 +1597,8 @@ export const renderStatus = (
   called: string = String(order),
   /** The Brewery issues its pre-existing findings opened once its pull requests merged (ADR 0356). */
   filed: readonly FiledIssue[] = [],
+  /** The GitHub login gh uses, which an answer's line names; none says "a person". */
+  login?: string,
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
   const told: Told = (text, stepId, most = longest, cut = (kept) => kept) => {
@@ -1610,9 +1623,9 @@ export const renderStatus = (
     ...(stuck.length === 0 ? [] : [stuck]),
     [
       recipeText(batch.recipe),
-      ...pathLines(batch, told),
+      ...pathLines(batch, told, login),
       ...stepIds.flatMap((stepId) => [
-        stepLine(batch, stepId, told, stateBranchUrl),
+        stepLine(batch, stepId, told, stateBranchUrl, login),
         ...nextStepLines(batch, stepId),
         ...allowedLines(batch, stepId, told),
         ...coverageLines(batch, stepId, told),
@@ -1730,6 +1743,7 @@ const statusDue = (
   steps?: readonly string[],
   stateBranchUrl?: string,
   planComment?: string,
+  login?: string,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
@@ -1758,6 +1772,7 @@ const statusDue = (
     issue,
     calledAs(state, batch),
     filedIssues(state, batchId),
+    login,
   );
   const digest = digestOf(text);
   if (previous?.digest === digest) return undefined;
@@ -1776,6 +1791,8 @@ export interface StatusEffectsOptions {
   stateBranchUrl?: string;
   /** The address of the plan comment of a batch's order, once it has one (ADR 0275). */
   planComment?: (state: State, batchId: string) => string | undefined;
+  /** The GitHub login gh uses, which the comment names for who answered; none says "a person". */
+  login?: string;
 }
 
 const minuteMs = 60_000;
@@ -1796,7 +1813,7 @@ const listedSteps = (recipe: Recipe | undefined): readonly string[] | undefined 
  * and one that shows it ended or Stuck, which are due at once (ADR 0072, ADR 0155, ADR 0330).
  */
 export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
-  const { brewery, comments, recipes, clock, stateBranchUrl, planComment } = options;
+  const { brewery, comments, recipes, clock, stateBranchUrl, planComment, login } = options;
   // When this driver last applied or found a revision of each batch.
   const lastAt = new Map<string, number>();
   const status = revisions.effects(brewery, comments, (due) =>
@@ -1812,6 +1829,7 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
         name === undefined ? undefined : listedSteps(recipes.find(name)),
         stateBranchUrl,
         planComment?.(state, batchId),
+        login,
       );
       if (batch === undefined || due === undefined) return [];
       // The lanes where a run may end, so no later pass shows them: `foedrum brew` exits at Stuck
