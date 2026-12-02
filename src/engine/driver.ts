@@ -54,6 +54,7 @@ import { withoutSecrets } from './out-doc-text.ts';
 import { pauseOf, stopsNow } from './pauses.ts';
 import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
 import {
+  afterAnswer,
   afterLimitStop,
   afterOverrun,
   madeBy,
@@ -183,9 +184,10 @@ export interface DriverOptions {
    */
   reads?: (attempt: AttemptRef) => boolean;
   /**
-   * Whether the brewer of an attempt resumes the session of the attempt before it on a retry or an
-   * answer (`retryMode: resume`, ADR 0117, ADR 0118); never by default. `foedrum serve` and
-   * `foedrum brew` ask the brewer of the attempt's step.
+   * Whether the brewer of an attempt resumes the session of the attempt before it on a retry
+   * after a failure (`retryMode: resume`, ADR 0117); never by default. An answer resumes the
+   * session that asked whatever it says (ADR 0486). `foedrum serve` and `foedrum brew` ask the
+   * brewer of the attempt's step.
    */
   resumes?: (attempt: AttemptRef) => boolean;
   /**
@@ -987,9 +989,15 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     { kind: 'resumed'; session: SessionRef; start?: string } | { kind: 'fresh'; fallback?: string }
   > => {
     // After a turn overrun, a deadline or a hung process whatever the brewer's retryMode: a fresh
-    // start would meet the same budget or throw the work done away (ADR 0175, ADR 0457).
+    // start would meet the same budget or throw the work done away (ADR 0175, ADR 0457). So after
+    // an answer: the run that asked paused with its work in its worktree (ADR 0486), but an
+    // interactive step's session opens anew (ADR 0222).
     const found =
-      brews(ref) && (resumes(ref) || afterOverrun(batch, ref) || afterLimitStop(batch, ref))
+      brews(ref) &&
+      (resumes(ref) ||
+        (afterAnswer(batch, ref) && !interactiveOf(log.state(), recipes, ref)) ||
+        afterOverrun(batch, ref) ||
+        afterLimitStop(batch, ref))
         ? resumeOf(batch, ref)
         : undefined;
     if (found === undefined) return { kind: 'fresh' };

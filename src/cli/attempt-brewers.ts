@@ -22,7 +22,7 @@ export interface AttemptBrewers {
   reads(ref: AttemptRef): boolean;
   /** The family of the model the attempt's brewer runs on, which says what usage window holds it (ADR 0215). */
   family(ref: AttemptRef): ModelFamily | undefined;
-  /** Whether the attempt's retry or answer continues its session (ADR 0117, ADR 0118, ADR 0222). */
+  /** Whether the attempt's retry after a failure continues its session (ADR 0117, ADR 0222); an answer does for every brewer (ADR 0486). */
   resumes(ref: AttemptRef): boolean;
   /** Whether the attempt's brewer writes a survey (ADR 0298). */
   surveys(ref: AttemptRef): boolean;

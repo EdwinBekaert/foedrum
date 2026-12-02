@@ -136,8 +136,9 @@ export interface WiringOptions {
   /** Which batches its owner held at its start it drives on; every one by default (ADR 0123). */
   drivesOn?: (batchId: string) => boolean;
   /**
-   * Whether an attempt's retry or answer resumes its session: by default when its brewer's
-   * `retryMode` is `resume` (ADR 0118); `foedrum resume` of a running batch, always (ADR 0127).
+   * Whether an attempt's retry resumes its session: by default when its brewer's `retryMode` is
+   * `resume` (ADR 0117); `foedrum resume` of a running batch, always (ADR 0127). An answer resumes
+   * it whatever this says (ADR 0486).
    */
   resumes?: (attempt: AttemptRef) => boolean;
   /** Whether a resumed attempt opens as a person's session: `foedrum resume`'s (ADR 0338). */
@@ -286,6 +287,12 @@ export const wireDriver = async (
   const siblings = siblingEffects({ host: pullRequests, visibility: visibilities.of });
   // A Brewery issue whose batch's pull requests merged, closed with a comment (ADR 0296).
   const closes = breweryCloseEffects({ marks, brewery: setup.brewery });
+  // Who approves a claimed order's issue, and by which labels (ADR 0359, ADR 0368).
+  const approvers = {
+    users: setup.intake.users,
+    filterOf: (repo: string) =>
+      setup.intake.repositories.find((each) => same(each.repo, repo))?.filter,
+  };
   // A claim's effects only where a batch can be claimed: one list, so no source is left out of one.
   const effects = combineEffects(
     planIssues,
@@ -300,7 +307,16 @@ export const wireDriver = async (
     siblings,
     closes,
     ...(setup.intake.repositories.length > 0 || claimed
-      ? [claimEffects({ claimant, marks, claims })]
+      ? [
+          claimEffects({
+            claimant,
+            marks,
+            claims,
+            // A repository with no intake filter has no label: no issue carries it, so a cancel
+            // finds it removed already (ADR 0466).
+            intakeLabel: (repo) => approvers.filterOf(repo)?.labels[0] ?? '',
+          }),
+        ]
       : []),
   );
   // The login was read at the start, for the status comments (ADR 0072).
@@ -358,12 +374,6 @@ export const wireDriver = async (
             clock,
           }),
         );
-  // Who approves a claimed order's issue, and by which labels (ADR 0359, ADR 0368).
-  const approvers = {
-    users: setup.intake.users,
-    filterOf: (repo: string) =>
-      setup.intake.repositories.find((each) => same(each.repo, repo))?.filter,
-  };
   const plans = createAttemptPlans({
     state,
     brewers: setup.brewers,
@@ -556,8 +566,9 @@ export const wireDriver = async (
     // The family of the model the brewer's step runs on says which
     // closed usage window holds it (ADR 0215).
     family: attempts.family,
-    // A retry or an answer continues the session of a brewer that resumes (ADR 0117, ADR 0118),
-    // but an interactive step's: its session opens anew, with the whole prompt (ADR 0222).
+    // A retry continues the session of a brewer that resumes (ADR 0117), but an interactive
+    // step's: its session opens anew, with the whole prompt (ADR 0222). An answer continues it
+    // for every brewer, with no say of this (ADR 0486).
     resumes: resumes ?? attempts.resumes,
     alsoCleans: [attemptSettingsCleaner(setup.workRoot)],
     effects,

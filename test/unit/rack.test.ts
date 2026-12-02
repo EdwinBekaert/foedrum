@@ -111,7 +111,13 @@ const opened = (batchId: string, issue: number, merged: boolean): Event[] => [
 /** The release effects of the claimed, cancelled batch `batchId` of acme/api#`issue`, applied. */
 const released = (batchId: string, issue: number): Event[] =>
   claimEffectsDue(
-    { batchId, repo: 'acme/api', issue, lane: { kind: 'cancelled', by: 'ada', via: 'terminal' } },
+    {
+      batchId,
+      repo: 'acme/api',
+      issue,
+      lane: { kind: 'cancelled', by: 'ada', via: 'terminal' },
+      intakeLabel: 'foedrum:brew',
+    },
     { brewery: 'acme/api', login: '' },
     () => 'open',
   ).map(({ key }) => ({ type: 'effect.applied', key: effectKey.encode(key), result: null }));

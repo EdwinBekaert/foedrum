@@ -136,7 +136,7 @@ describe('runServe', () => {
         );
       });
 
-      it(`prints a line once for a batch that got Stuck, with what it is Stuck for and each command to type, ${mode}`, async () => {
+      it(`prints a line once for a batch that got Stuck, with what it is Stuck for and where the rest is, ${mode}`, async () => {
         const failing = ending({
           kind: 'failed',
           retryable: false,
@@ -150,8 +150,9 @@ describe('runServe', () => {
         assert.match(lines[0] ?? '', /\bat brew\b/);
         const options = lane?.kind === 'stuck' ? lane.options : [];
         assert.ok(options.length > 0, 'a Stuck batch offers a way on');
+        assert.ok((lines[0] ?? '').endsWith(' (foedrum stuck)'), lines[0]);
         for (const option of options) {
-          assert.ok((lines[0] ?? '').includes(`foedrum ${option} 12`), lines[0]);
+          assert.ok(!(lines[0] ?? '').includes(`foedrum ${option} 12`), lines[0]);
         }
       });
     });

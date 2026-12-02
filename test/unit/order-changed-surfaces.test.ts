@@ -10,6 +10,7 @@ import { type Batch, emptyState, type State } from '../../src/engine/fold.ts';
 import { laneLabel } from '../../src/engine/lane-labels.ts';
 import { ORDER_CHANGED_QUESTION } from '../../src/engine/order-changes.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
+import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
 
 const changed: Batch = {
   id: 'app-7',
@@ -46,7 +47,11 @@ describe('an order that changed after its approval, as people see it (ADR 0368)'
     assert.ok(text.includes(`acme/app#7 changed after its approval: ${what}`), text);
     assert.ok(text.includes('https://github.com/acme/app/issues/7'), text);
     assert.ok(text.includes(`  1. ${ORDER_CHANGED_QUESTION} (continue, stop)`), text);
-    assert.ok(text.includes('  options: answer, cancel'), text);
+    const { options } = partsOf(blockOf(text, 'app-7'));
+    assert.deepStrictEqual(
+      options.map((line) => line.split(' ').slice(0, 2).join(' ')),
+      ['foedrum answer', 'foedrum answer', 'foedrum cancel'],
+    );
   });
 
   it('foedrum status shows when the order changed without seconds or a T (ADR 0386)', () => {

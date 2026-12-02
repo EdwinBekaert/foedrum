@@ -743,9 +743,9 @@ export const runBrew = async (
           if (!released) break;
           // Its release, which this brew came to finish (ADR 0336), and the exit that says cancelled.
           if (ending !== undefined) {
-            const issue = shownOn === undefined ? '' : `Brewery issue #${shownOn} stays open, `;
+            const issue = shownOn === undefined ? '' : `Brewery issue #${shownOn} closed, `;
             say(
-              `claim on ${now.repo}#${now.issue} released; ${issue}unassign it to make it available`,
+              `claim on ${now.repo}#${now.issue} released; ${issue}intake label removed: put it back to start over`,
             );
           }
           say(`${said} was ${lane} ${detail}`);

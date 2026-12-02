@@ -17,6 +17,7 @@ import { refusedLines, renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import type { ScanFinding } from '../../src/schemas/store.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
 
 const tip = 'c'.repeat(40);
 const other = 'd'.repeat(40);
@@ -181,7 +182,11 @@ describe('a refused push, as people see it (ADR 0418)', () => {
     const text = formatStuck(emptyStateWith(batch));
     for (const line of lines) assert.ok(text.includes(`    ${line}\n`), text);
     assert.ok(text.includes(`  1. ${PUSH_REFUSED_QUESTION} (allow "<why>", stop)`), text);
-    assert.ok(text.includes('  options: answer, cancel'), text);
+    const { options } = partsOf(blockOf(text, 'b1'));
+    assert.deepStrictEqual(
+      options.map((line) => line.split(' ').slice(0, 2).join(' ')),
+      ['foedrum answer', 'foedrum answer', 'foedrum cancel'],
+    );
   });
 
   it('foedrum status says it on the batch line, waiting for an answer', () => {

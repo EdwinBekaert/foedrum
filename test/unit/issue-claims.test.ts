@@ -23,6 +23,7 @@ import { fakeGitHub } from '../helpers/fake-github.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
 
 const repo = 'acme/app';
+const intakeLabel = 'foedrum:brew';
 const now = '2026-10-16T09:00:00.000Z';
 const alice: Claimant = { brewery: 'alice/brewery', login: 'alice' };
 const bob: Claimant = { brewery: 'bob/brewery', login: 'bob' };
@@ -263,7 +264,13 @@ describe('releaseClaim', () => {
 describe('claimEffectsDue', () => {
   const pullRequest = 'https://github.com/acme/app/pull/12';
   const other = 'https://github.com/acme/app/pull/13';
-  const batch = (lane: Lane): ClaimedBatch => ({ batchId: 'app-7-1', repo, issue: 7, lane });
+  const batch = (lane: Lane): ClaimedBatch => ({
+    batchId: 'app-7-1',
+    repo,
+    issue: 7,
+    lane,
+    intakeLabel,
+  });
   const states =
     (byUrl: Record<string, PullRequestState>) =>
     (url: string): PullRequestState =>
@@ -375,15 +382,13 @@ describe('claimEffectsDue', () => {
   });
 
   it('closes its Brewery issue with the release only once every pull request merged, before the ref goes', () => {
-    // Cancelled or closed, the target issue stays open, and so does its Brewery issue.
-    const unmerged: [Lane, Record<string, PullRequestState>][] = [
-      [{ kind: 'cancelled', by: 'alice', via: 'terminal' }, {}],
-      [onTap, { [pullRequest]: 'merged', [other]: 'closed' }],
-    ];
-    for (const [lane, byUrl] of unmerged) {
-      const left = claimEffectsDue({ ...batch(lane), order: { issue: 200 } }, alice, states(byUrl));
-      assert.deepEqual(names(left), ['release.label', 'release.comment', 'release.ref']);
-    }
+    // Closed without a merge, the target issue stays open, and so does its Brewery issue.
+    const left = claimEffectsDue(
+      { ...batch(onTap), order: { issue: 200 } },
+      alice,
+      states({ [pullRequest]: 'merged', [other]: 'closed' }),
+    );
+    assert.deepEqual(names(left), ['release.label', 'release.comment', 'release.ref']);
     // Nothing to close when nothing opened one.
     const merged = states({ [pullRequest]: 'merged', [other]: 'merged' });
     const unopened = claimEffectsDue(batch(onTap), alice, merged);
@@ -408,12 +413,6 @@ describe('claimEffectsDue', () => {
   });
 
   const released: [string, Lane, Record<string, PullRequestState>, RegExp][] = [
-    [
-      'cancelled',
-      { kind: 'cancelled', by: 'alice', via: 'terminal' },
-      {},
-      /was cancelled\. Unassign the issue to make it available again\.$/,
-    ],
     [
       'merged',
       onTap,
@@ -454,9 +453,92 @@ describe('claimEffectsDue', () => {
     });
   }
 
+  describe('the release of a cancelled batch (ADR 0466)', () => {
+    const cancelled: Lane = { kind: 'cancelled', by: 'ada', via: 'terminal' };
+    const withoutOrder = () => claimEffectsDue(batch(cancelled), alice, states({}));
+    const withOrder = () =>
+      claimEffectsDue({ ...batch(cancelled), order: { issue: 200 } }, alice, states({}));
+    const indexOf = (due: { effect: { kind: string } }[], kind: string): number =>
+      due.findIndex(({ effect }) => effect.kind === kind);
+
+    it('removes the intake label from the target issue, under its own key', () => {
+      const due = withoutOrder();
+      const removal = due.find(
+        ({ effect }) => effect.kind === 'remove_label' && effect.label === intakeLabel,
+      );
+      assert.deepEqual(removal, {
+        key: { batchId: 'app-7-1', effect: 'release.intake' },
+        effect: { kind: 'remove_label', repo, issue: 7, label: intakeLabel },
+      });
+    });
+
+    it('removes the intake label before the ref goes, which stays last', () => {
+      const due = withoutOrder();
+      const removal = due.findIndex(
+        ({ effect }) => effect.kind === 'remove_label' && effect.label === intakeLabel,
+      );
+      assert.notEqual(removal, -1);
+      assert.equal(due.at(-1)?.effect.kind, 'release_ref');
+      assert.ok(removal < due.length - 1, 'the ref goes after the label');
+    });
+
+    it('says on the target issue that the batch was cancelled, and no more to unassign it', () => {
+      const comment = withoutOrder().find(({ key }) => key.effect === 'release.comment')?.effect;
+      assert.equal(comment?.kind, 'comment');
+      const body = comment?.kind === 'comment' ? comment.body : '';
+      assert.match(body, /batch `app-7-1` was cancelled\.$/);
+      assert.doesNotMatch(body, /Unassign/);
+    });
+
+    it('still removes the claim label and leaves the assignee', () => {
+      const due = withoutOrder();
+      assert.deepEqual(due[0]?.effect, { kind: 'remove_label', repo, issue: 7, label: claimLabel });
+      assert.equal(
+        due.some(({ effect }) => effect.kind === 'assign'),
+        false,
+      );
+    });
+
+    it('closes the Brewery issue of its order, under the key a merge closes it by', () => {
+      const close = withOrder().find(({ key }) => key.effect === 'release.order');
+      assert.deepEqual(close, {
+        key: { batchId: 'app-7-1', effect: 'release.order' },
+        effect: { kind: 'issue_state', repo: 'alice/brewery', issue: 200, state: 'closed' },
+      });
+    });
+
+    it('comments on the Brewery issue that the batch was cancelled and by whom', () => {
+      const due = withOrder();
+      const found = due.find(({ key }) => key.effect === 'release.order_comment');
+      const comment = found?.effect;
+      assert.equal(comment?.kind, 'comment');
+      if (comment?.kind !== 'comment') return;
+      assert.deepEqual([comment.repo, comment.issue], ['alice/brewery', 200]);
+      assert.match(comment.body, /cancelled/);
+      assert.match(comment.body, /ada/);
+      assert.ok(
+        indexOf(due, 'release_ref') > due.findIndex(({ key }) => key.effect === 'release.order'),
+        'the ref goes after the close',
+      );
+    });
+
+    it('opens no Brewery issue effect when no Brewery issue was opened', () => {
+      const due = withoutOrder();
+      assert.equal(
+        due.some(({ effect }) => effect.kind === 'issue_state'),
+        false,
+      );
+      assert.equal(
+        due.some(({ effect }) => effect.kind === 'comment' && effect.repo !== repo),
+        false,
+      );
+    });
+  });
+
   it('applies each mark and release once across a kill between applying and recording', async () => {
     const github = fakeGitHub();
     github.setRef(repo, 7, record(alice.brewery));
+    github.issue(repo, 7).labels.push(intakeLabel);
     const entries = new Map<string, unknown>();
     let kills = 0;
     const ledger: Ledger = {
@@ -483,7 +565,7 @@ describe('claimEffectsDue', () => {
     };
     await run({ kind: 'brewing' });
     assert.deepEqual(github.issue(repo, 7).assignees, ['alice']);
-    assert.deepEqual(github.issue(repo, 7).labels, [claimLabel]);
+    assert.deepEqual(github.issue(repo, 7).labels, [intakeLabel, claimLabel]);
     assert.equal(github.issue(repo, 7).comments.length, 1);
     assert.equal(github.opened('alice/brewery').length, 1, 'one Brewery issue');
     await run({ kind: 'cancelled', by: 'alice', via: 'terminal' });
@@ -491,13 +573,19 @@ describe('claimEffectsDue', () => {
     assert.deepEqual(github.issue(repo, 7).labels, []);
     assert.equal(github.issue(repo, 7).comments.length, 2);
     assert.equal(github.refs.has(`${repo}#7`), false);
-    assert.equal(kills, 7);
+    assert.equal(kills, 8);
   });
 });
 
 describe('claimStanding: whether an issue may be claimed again (ADR 0105)', () => {
   const pr = 'https://github.com/acme/app/pull/3';
-  const batch = (lane: Lane): ClaimedBatch => ({ batchId: 'app-7', repo, issue: 7, lane });
+  const batch = (lane: Lane): ClaimedBatch => ({
+    batchId: 'app-7',
+    repo,
+    issue: 7,
+    lane,
+    intakeLabel,
+  });
   const open = (): PullRequestState => 'open';
   const releases = ['release.label', 'release.comment', 'release.ref'];
   const applied =
@@ -529,7 +617,6 @@ describe('claimStanding: whether an issue may be claimed again (ADR 0105)', () =
   });
 
   for (const [why, lane, ended] of [
-    ['cancelled', { kind: 'cancelled', by: 'ada', via: 'terminal' }, open],
     ['on tap with its pull request merged', { kind: 'on_tap', pullRequests: [pr] }, () => 'merged'],
     ['on tap with its pull request closed', { kind: 'on_tap', pullRequests: [pr] }, () => 'closed'],
     ['on tap without a pull request', { kind: 'on_tap', pullRequests: [] }, open],
@@ -549,6 +636,33 @@ describe('claimStanding: whether an issue may be claimed again (ADR 0105)', () =
       assert.equal(claimStanding(batch(lane), ends, applied(...releases)), 'released');
     });
   }
+
+  describe('after a cancel (ADR 0466)', () => {
+    const cancelled: Lane = { kind: 'cancelled', by: 'ada', via: 'terminal' };
+    const standing = (ordered: ClaimedBatch, skipped: string | undefined) =>
+      claimStanding(ordered, open, (key) => key.batchId === 'app-7' && key.effect !== skipped);
+
+    it('is releasing until the intake label is removed too', () => {
+      assert.equal(claimStanding(batch(cancelled), open, applied(...releases)), 'releasing');
+      assert.equal(
+        claimStanding(batch(cancelled), open, applied(...releases, 'release.intake')),
+        'released',
+      );
+    });
+
+    it('is releasing until every effect of the release is applied, the Brewery issue ones too', () => {
+      const ordered = { ...batch(cancelled), order: { issue: 200 } };
+      assert.equal(standing(ordered, undefined), 'released');
+      for (const skipped of [
+        ...releases,
+        'release.intake',
+        'release.order_comment',
+        'release.order',
+      ]) {
+        assert.equal(standing(ordered, skipped), 'releasing', `without ${skipped}`);
+      }
+    });
+  });
 
   it('is releasing after a merge until its Brewery issue is closed too (ADR 0144)', () => {
     const lane: Lane = { kind: 'on_tap', pullRequests: [pr] };

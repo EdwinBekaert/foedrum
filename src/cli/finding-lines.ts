@@ -1,10 +1,11 @@
 // The open findings of a findings stop as a line of the terminal says them: `foedrum stuck`, the
 // lines of `foedrum serve` and the row of `foedrum status` (ADR 0192, ADR 0469).
 
+import { calledAs } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import { withoutSecrets } from '../engine/out-doc-text.ts';
 import { findingText, knownCommits } from '../engine/pull-request.ts';
-import { longest } from '../engine/status-comment.ts';
+import { FINDINGS_ANSWER, longest } from '../engine/status-comment.ts';
 import type { RoundsOut } from '../schemas/events.ts';
 
 /**
@@ -33,7 +34,7 @@ export const findingLines = (
 
 /**
  * The open findings of a findings stop that offers answer, numbered as `foedrum answer` takes them,
- * on one line; none for a batch that is not at such a stop (ADR 0469).
+ * on one line, and the line to type; none for a batch that is not at such a stop (ADR 0469).
  */
 export const numberedFindings = (state: State, batch: Batch): string[] => {
   const { lane } = batch;
@@ -43,6 +44,7 @@ export const numberedFindings = (state: State, batch: Batch): string[] => {
     lane.reason.roundsOut !== undefined
     ? [
         `open findings: ${findingLines(state, batch, lane.reason.stepId, lane.reason.roundsOut, true).join('; ')}`,
+        `answer: foedrum answer ${calledAs(state, batch)} ${FINDINGS_ANSWER}`,
       ]
     : [];
 };

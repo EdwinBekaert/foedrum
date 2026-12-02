@@ -2,7 +2,7 @@
 {
   "name": "finer",
   "description": "Simplifies the batch's change without changing what it does, and commits it; or says why there was nothing to simplify.",
-  "version": 10,
+  "version": 11,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "map", "from": "step:map" }
@@ -60,7 +60,7 @@ The smaller form must do exactly what the code does now. Tie every claim about w
 1. Read the change, then the files it touches and the code they call, and search the repository as the list above says.
 2. Make each simplification you are sure of. One you are unsure of stays as it is.
 3. The repository's setup, when it has one, has installed its dependencies in your worktree. Run the repository's formatter on the files you changed, then its lint and typecheck, then the tests that cover the code you changed, each with the command the repository uses (its scripts, its README, its CI). A simplification that makes one of them fail is undone, not fixed with more code. Run each that the repository's tools let you: a command they do not allow is denied, so do not try it again or another way.
-4. Commit what is left, with a message that says what you simplified.
+4. Commit what is left, with a message that says what you simplified. Write the commit message with `-m`, never from a file: `git commit -F` and `-t` (`--file` and `--template`) are denied.
 5. When you end done with commits, Foedrum runs the repository's build, typecheck, lint and format, and the red step's tests where its test command takes files, before your session closes. When one fails, it sends you its output once, in this session: undo the simplification that broke it, commit, and end again.
 
 Finding nothing to simplify is a good answer: do not change code to have something to report.

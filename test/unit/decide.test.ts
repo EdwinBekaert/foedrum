@@ -1901,7 +1901,16 @@ describe('decide order_again: a person orders an issue again (ADR 0105)', () => 
         key: effectKey.encode({ batchId: 'web-7', effect }),
         result: null,
       }));
-    const released = applied('release.label', 'release.comment', 'release.ref');
+    const released = applied('release.label', 'release.comment', 'release.intake', 'release.ref');
+    // A cancel closes the Brewery issue the batch opened, with a comment (ADR 0466).
+    const releasedWithOrder = applied(
+      'release.label',
+      'release.comment',
+      'release.intake',
+      'release.order_comment',
+      'release.order',
+      'release.ref',
+    );
 
     it('orders it again once its batch was cancelled and its claim released', () => {
       accepts([...webCancelled, ...released], again('web-7-2', web), [
@@ -1915,7 +1924,7 @@ describe('decide order_again: a person orders an issue again (ADR 0105)', () => 
         key: effectKey.encode({ batchId: 'web-7', effect: 'order.issue' }),
         result: 200,
       };
-      const events = [...webCancelled, opened, ...released];
+      const events = [...webCancelled, opened, ...releasedWithOrder];
       refuses(
         events,
         again('200-1', { issue: 200 }),
@@ -1931,7 +1940,7 @@ describe('decide order_again: a person orders an issue again (ADR 0105)', () => 
         result: 200,
       };
       const api = { issue: 200, repo: 'acme/api' } as const;
-      accepts([...webCancelled, opened, ...released], again('api-200', api), [
+      accepts([...webCancelled, opened, ...releasedWithOrder], again('api-200', api), [
         orderedAgain('api-200', api),
       ]);
     });
