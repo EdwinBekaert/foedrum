@@ -8,25 +8,10 @@ import { fold } from '../../src/engine/fold.ts';
 import { reviewAnswers } from '../../src/engine/review-remarks.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import { answeredRound, doneWith, reviewRoute, reviewsRead } from '../helpers/answered-round.ts';
+import { finishedPlan } from '../helpers/finished-plan.ts';
 import { openedOnTap, secondHead } from '../helpers/open-pull-request.ts';
 
-const at = '2026-10-15T12:00:00.000Z';
-const deadlineAt = '2026-10-15T13:00:00.000Z';
 const findings: ScheduleRoute = { from: 'taste', why: 'findings' };
-
-/** Attempt `attempt` of `plan` along `route`, finished with `output`, before any push. */
-const finishedPlan = (attempt: number, route: ScheduleRoute, output: unknown): Event[] => [
-  { type: 'step.scheduled', batchId: 'b1', stepId: 'plan', attempt, deadlineAt, route },
-  { type: 'step.started', at, batchId: 'b1', stepId: 'plan', attempt },
-  {
-    type: 'step.finished',
-    at,
-    batchId: 'b1',
-    stepId: 'plan',
-    attempt,
-    outcome: { kind: 'succeeded', output: output as null },
-  },
-];
 
 /** Review 81's round answers `first`, findings round 3 answers `middle`, findings round 4 `newest`. */
 const lastDispositionOf = (
