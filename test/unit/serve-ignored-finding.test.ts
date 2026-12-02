@@ -1,5 +1,5 @@
-// The login `foedrum serve` reads from gh reaches the pull request description's `ignored by` line
-// (ADR 0497), through runServe: a Taster's findings send the batch back once and then stop it, a
+// The login `foedrum serve` reads from gh reaches the `ignored by` line of the pull request
+// description and of the merge brief (ADR 0497), through runServe: a Taster's findings send the batch back once and then stop it, a
 // person ignores the open finding as a terminal user whose computer name is not a login, and the
 // pull request opens past it. serve's shell of serve.test.ts, a fake GitHub and a runner that ends
 // each attempt itself; no process starts (ADR 0021).
@@ -10,7 +10,10 @@ import { runServe } from '../../src/cli/serve.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
+import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
+import { fakeGitHubApi, type Instead } from '../helpers/fake-github-api.ts';
+import { FAKE_COMMIT } from '../helpers/fake-worktrees.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
@@ -95,10 +98,51 @@ describe('runServe', () => {
         ? behave.succeedWith({ verdict: 'changes', findings }, 'Asks for changes')
         : behave.succeed('Brewed'),
     );
+    // The head of the pull request and its one passed check, which let the merge brief be posted.
+    const checks = (_method: string, url: URL): Instead | undefined => {
+      if (/^\/repos\/acme\/web\/pulls\/\d+$/.test(url.pathname)) {
+        return { status: 200, body: { state: 'open', head: { sha: FAKE_COMMIT } } };
+      }
+      if (url.pathname.endsWith(`/commits/${FAKE_COMMIT}/check-runs`)) {
+        const run = { name: 'ci', status: 'completed', conclusion: 'success', html_url: null };
+        return { status: 200, body: { total_count: 1, check_runs: [run] } };
+      }
+      if (url.pathname.endsWith(`/commits/${FAKE_COMMIT}/status`)) {
+        return { status: 200, body: { statuses: [] } };
+      }
+      return undefined;
+    };
+    const github = fakeGitHubApi({
+      login: 'ann',
+      issues: {
+        'acme/brewery': [12, 13].map((number) => ({
+          number,
+          labels: [],
+          author: 'ann',
+          title: 'Add a flag',
+          body: 'Add a flag.',
+        })),
+      },
+      instead: checks,
+    });
+    const briefs = () =>
+      [...github.comments.values()].flatMap((comments) =>
+        comments.filter(({ body }) => body.includes('brief.1')).map(({ body }) => body),
+      );
     let answered = false;
     const code = await runServe(
-      result.setup,
+      // No wait between reads of the pull request's checks, as serve.test.ts's merge brief tests.
+      { ...result.setup, intake: { ...result.setup.intake, pollEveryMs: 0 } },
       f.shell({
+        fetch: github.fetch,
+        push: (repository) =>
+          fakeBranchPush({
+            remoteTip: async () => (f.pushes.length > 0 ? FAKE_COMMIT : undefined),
+            push: async (commit, branch) => {
+              f.pushes.push(`${repository.repo} ${commit} ${branch}`);
+            },
+          }),
+        mergeTree: () => async () => ({ kind: 'clean' }),
         runner: () => runner,
         wait: async () => {
           f.calls.push('wait');
@@ -118,18 +162,23 @@ describe('runServe', () => {
             );
             assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
           }
-          if (batch?.lane.kind === 'on_tap' || f.calls.length > 60) f.controller.abort();
+          if (briefs().length > 0 || f.calls.length > 200) f.controller.abort();
         },
       }),
     );
     assert.equal(code, 0, f.lines.join('\n'));
     assert.equal(log.state().batches.get('13-1')?.lane.kind, 'on_tap', f.lines.join('\n'));
-    const [pull] = f.api.pulls;
+    const [pull] = github.pulls;
     assert.ok(pull !== undefined, 'a pull request is opened');
     assert.match(
       pull.body,
       /\n {2}ignored by ann: major in src\/a\.ts:3: The helper has a long name\n/,
     );
     assert.doesNotMatch(pull.body, /jdoe-mbp/);
+    // The merge brief names the same login (ADR 0497).
+    const [brief] = briefs();
+    assert.ok(brief !== undefined, `a merge brief is posted: ${f.lines.join('\n')}`);
+    assert.match(brief, /ignored by ann: /);
+    assert.doesNotMatch(brief, /jdoe-mbp/);
   });
 });
