@@ -147,16 +147,27 @@ export function followsAnswer(batch: Batch, ref: AttemptRef): boolean {
 /**
  * Whether the answered attempt that `ref` of `batch` is or retries resumed the session that asked
  * (ADR 0505): then a fresh `ref` follows an attempt that ran in the asking run's work and failed,
- * not one that never had it.
+ * not one that never had it. A resume that found no session never continued the run, so the
+ * attempt must also have a session claude started, as `resumeOf` asks.
  */
 export function followsResumedAnswer(batch: Batch, ref: AttemptRef): boolean {
   const attempt = answeredAttemptOf(batch, ref);
   return (
     attempt?.answered === true &&
     attempt.phase !== 'scheduled' &&
-    attempt.session?.resumes !== undefined
+    attempt.session?.resumes !== undefined &&
+    claudeStarted(attempt)
   );
 }
+
+/**
+ * Whether `attempt` has a session claude started: it finished through its runner's end, which
+ * carries claude's report, or the supervisor stopped it at a limit (ADR 0117, ADR 0457).
+ */
+const claudeStarted = (attempt: Exclude<Attempt, { phase: 'scheduled' }>): boolean =>
+  attempt.phase === 'finished'
+    ? attempt.claude !== undefined
+    : attempt.phase === 'started' && attempt.limitStopped === true;
 
 /** The attempt `ref` of `batch` is, or the first before it that is no retry. */
 const answeredAttemptOf = (batch: Batch, ref: AttemptRef): Attempt | undefined => {
@@ -214,8 +225,7 @@ export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined 
   // claude started the session. A lost or abandoned attempt has none (ADR 0117), but one the
   // supervisor stopped at its deadline or for a hung process was killed, and its session is
   // continued with the work it did (ADR 0457).
-  const limited = previous.phase === 'started' && previous.limitStopped === true;
-  if (!limited && (previous.phase !== 'finished' || previous.claude === undefined)) {
+  if (!claudeStarted(previous)) {
     return { kind: 'fresh', why: `${name} has no session claude started` };
   }
   // A retry after a success (Stuck on a divergence, then retried): its commits would move the
