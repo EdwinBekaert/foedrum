@@ -26,7 +26,7 @@ import {
   baseMergeKey,
   baseMergeTarget,
   mergeEnding,
-  routedMerge,
+  mergeRouteOf,
   startMergeOf,
   unconcludedMerge,
 } from './base-merge.ts';
@@ -694,6 +694,20 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     });
 
   /**
+   * Whether attempt `ref` of `batch` merges the base at its start, keeping a conflict: its route
+   * says so (ADR 0244), and a failed check's round, which names no conflict, only when that check
+   * merges the base itself, green (ADR 0502): the round a red proof sent back starts at the task
+   * tree, as it did.
+   */
+  const routedStart = (batch: Batch, ref: AttemptRef): boolean => {
+    const route = mergeRouteOf(batch, ref);
+    if (route === undefined) return false;
+    if (route.why !== 'failed' || route.cause !== undefined) return true;
+    const name = attemptRecipeOf(log.state(), ref);
+    return name !== undefined && recipes.find(name)?.mergesBase(route.from) === true;
+  };
+
+  /**
    * Records the start of an attempt under its lease, with the worktree it was given and, for a
    * brewer's, the session it runs in, before claude can write anything under it (ADR 0116); false
    * when it cannot start. An attempt whose worktree cannot be made fails retryably: whatever is in
@@ -744,7 +758,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         }
         // A routed fix's merge, kept in that worktree or made again in one recreated without it
         // (ADR 0244).
-        if (!routedMerge(batch, ref) || resumed.start === undefined) return true;
+        if (!routedStart(batch, ref) || resumed.start === undefined) return true;
         const { worktree: path } = resumed.session;
         return mergeBase(ref, key, repository, { path, commit: resumed.start });
       }
@@ -904,7 +918,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // Also at the start of a fix its pull request sent back, or a check's conflict did, its
     // conflict kept for the brewer: the failure, or the conflict, is only there (ADR 0226, ADR
     // 0244, ADR 0461).
-    const keep = routedMerge(batch, ref);
+    const keep = routedStart(batch, ref);
     const merges = recipes.find(name)?.mergesBase(ref.stepId) === true || keep;
     if (!merges) return true;
     let ending: Ending | undefined;
