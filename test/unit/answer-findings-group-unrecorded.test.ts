@@ -75,3 +75,39 @@ describe('an answer at the stop of a group whose second child recorded no findin
     );
   });
 });
+
+describe('an ignored finding that no blocked attempt recorded (ADR 0491)', () => {
+  it("is recorded at the stop's own step, not at the first blocked child", () => {
+    const events: Event[] = [
+      { type: 'batch.ordered', batchId, order: { issue: 100 }, routeBy: at },
+      { type: 'batch.recipe_chosen', batchId, recipe: 'nip', reason: 'label', source: 'label' },
+      ...blocked('correctness'),
+      ...blocked('security'),
+      {
+        type: 'batch.stuck',
+        at,
+        batchId,
+        reason: {
+          kind: 'blocked',
+          stepId: 'security',
+          blockerKind: 'findings',
+          summary: 'changes',
+          roundsOut: { rounds: 1, open: [noDeadline], more: 0 },
+        },
+        options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+        remindAt: at,
+      },
+      {
+        type: 'batch.resumed',
+        batchId,
+        by: 'octocat',
+        via: 'terminal',
+        action: 'answer',
+        findings: { fix: [], ignore: [1] },
+      },
+    ];
+    assert.deepStrictEqual(fold(events).batches.get(batchId)?.ignored, [
+      { stepId: 'security', by: 'octocat', finding: noDeadline },
+    ]);
+  });
+});
