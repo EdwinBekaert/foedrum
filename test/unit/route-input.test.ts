@@ -1103,7 +1103,7 @@ describe("routeOf: a check step's failed run names the base the round's start me
     );
   });
 
-  it('says the base is in the worktree already, when the start merge had nothing to merge', () => {
+  it("says a failed check's round has the base in its worktree already, when its start merge had nothing to merge", () => {
     const text = plannedWith({ base: newer })?.text ?? '';
     assert.ok(text.includes(`the base at ${newer} is in this worktree already`), text);
   });
