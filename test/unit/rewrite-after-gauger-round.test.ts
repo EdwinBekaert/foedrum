@@ -477,6 +477,50 @@ describe('a Cellarman that writes the code again after a Gauger round gets the e
     assert.doesNotMatch(text, /\[cut:/);
   });
 
+  describe('at the limit of 64 KiB', () => {
+    const LIMIT = 64 * 1024;
+    // git log's text of the three attempts' commits, as the three logs joined by a line break: each
+    // commit's line, then its diff.
+    const logText = (graph: ReadonlyMap<string, GraphCommit>): string =>
+      [I1, I2, I3]
+        .map((letter) => {
+          const { subject = '', diff = '' } = graph.get(sha(letter)) ?? {};
+          return `commit ${sha(letter)} ${subject}\n${diff}`;
+        })
+        .join('\n');
+    /** The graph whose left-out diffs are `extra` bytes more than the limit, in the first commit's. */
+    const graphAt = (extra: number): Map<string, GraphCommit> => {
+      const plain = graphOf();
+      const room = LIMIT + extra - Buffer.byteLength(logText(plain), 'utf8');
+      assert.ok(room > 0, 'the fixture is past the limit already');
+      const first = plain.get(sha(I1))?.diff ?? '';
+      return graphOf({ [I1]: `${first}${'x'.repeat(room)}` });
+    };
+
+    it('keeps the diffs of diffs that are exactly 64 KiB', async () => {
+      const graph = graphAt(0);
+      assert.equal(Buffer.byteLength(logText(graph), 'utf8'), LIMIT);
+      const text = inputText(await planRound(AFTER_ONE_ROUND, 'implement', 4, graph), 'leftOut');
+      assert.ok(text.includes('x'.repeat(100)), 'the diff gave way to the files at the limit');
+      for (const line of ['+export const wait = 1;', '+export const backoff = 2;']) {
+        assert.ok(text.includes(line), text);
+      }
+      assert.doesNotMatch(text, /\[cut:/);
+    });
+
+    it('gives the diffs up for the shas and files of diffs one byte past 64 KiB', async () => {
+      const graph = graphAt(1);
+      assert.equal(Buffer.byteLength(logText(graph), 'utf8'), LIMIT + 1);
+      const text = inputText(await planRound(AFTER_ONE_ROUND, 'implement', 4, graph), 'leftOut');
+      assert.ok(!text.includes('x'.repeat(100)), 'the diff is still in the input');
+      for (const letter of [I1, I2, I3]) assert.ok(text.includes(short(letter)), text);
+      for (const file of ['src/wait.ts', 'src/backoff.ts', 'src/logged.ts']) {
+        assert.ok(text.includes(file), text);
+      }
+      assert.doesNotMatch(text, /\[cut:/);
+    });
+  });
+
   it('gives a fresh retry of that Cellarman the same inputs', async () => {
     const events: Event[] = [
       ...TESTS_ONLY,
