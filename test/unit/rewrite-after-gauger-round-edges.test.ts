@@ -25,6 +25,7 @@ const G2 = 'f';
 const I1 = '3';
 const F1 = '4';
 const I3 = '5';
+const H1 = '6';
 
 const graph = new Map<string, GraphCommit>([
   [sha(BASE), { parents: [], subject: 'Start', diff: '' }],
@@ -46,6 +47,7 @@ const graph = new Map<string, GraphCommit>([
     },
   ],
   [sha(G2), { parents: [sha(G1)], subject: 'Add the survivors', diff: '' }],
+  [sha(H1), { parents: [sha(I1)], subject: 'Add a test over the first code', diff: '' }],
   [
     sha(I3),
     {
@@ -260,6 +262,22 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     const text = inputText(await planPrompt(events, 'implement', 3), 'leftOut');
     assert.equal(text.match(/^commit /gm)?.length, 1, text);
     assert.ok(text.includes(short(I1)), text);
+  });
+
+  it('lists no commit of an earlier attempt whose tip its branch holds, as it lists the one it does not', async () => {
+    const events: Event[] = [
+      ...CODED,
+      scheduled('implement', 2),
+      started('implement', 2, I1),
+      succeeded('implement', 2, F1),
+      // Starts over the first code's tip, which holds it, and not over the second attempt's.
+      scheduled('implement', 3),
+      started('implement', 3, H1),
+    ];
+    const text = inputText(await planPrompt(events, 'implement', 3), 'leftOut');
+    assert.equal(text.match(/^commit /gm)?.length, 1, text);
+    assert.ok(text.includes(short(F1)), text);
+    assert.ok(!text.includes(short(I1)), text);
   });
 
   it("gives a brewer that is no Cellarman nothing, though its earlier attempt's commit is off its branch", async () => {
