@@ -421,7 +421,7 @@ describe('npm run demo', () => {
     );
   });
 
-  it("step 12's answer is the demo user's, who mashed the order, not the machine's account", () => {
+  it("step 12's recipe is the demo user's, who mashed the order, not the machine's account, and the status comment names the code host's login for the answer (ADR 0497)", () => {
     const mash = part('mash');
     // With the reason the answer recorded (ADR 0355).
     assert.match(
@@ -430,7 +430,7 @@ describe('npm run demo', () => {
     );
     assert.match(
       mash,
-      /`innkeep`: attempt 1 asked for input, answered by ann \(terminal\): mash$/m,
+      /`innkeep`: attempt 1 asked for input, answered by cellar-bot \(terminal\): mash$/m,
     );
   });
 
