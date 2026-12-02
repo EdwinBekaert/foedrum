@@ -129,10 +129,11 @@ const ONE_LINE_LONGEST = 120;
  * then where the rest is.
  */
 export const stuckOneLine = (sentence: string): string => {
-  const characters = Array.from(oneLine(sentence));
+  const flat = oneLine(sentence);
+  const characters = Array.from(flat);
   const kept =
     characters.length <= ONE_LINE_LONGEST
-      ? characters.join('')
+      ? flat
       : `${characters
           .slice(0, ONE_LINE_LONGEST - 1)
           .join('')
