@@ -429,7 +429,8 @@ const happenedText = (
 
 /**
  * What a Stuck batch says in full after its first block (ADR 0467): what happened, what the person
- * decides, each option with its command and what it does, and that Foedrum cannot tell which is right.
+ * decides, each option with its command and what it does, and what Foedrum recommends, or that it
+ * cannot tell which is right (ADR 0494).
  */
 const stuckSection = (
   batch: Batch,
@@ -450,7 +451,7 @@ const stuckSection = (
     ),
     // A blank line ends the list: after the last bullet, GitHub would read this line as part of it.
     '',
-    cannotTellText(batch, reason, called, code),
+    cannotTellText(batch, reason, called, code, told),
   ];
 };
 
