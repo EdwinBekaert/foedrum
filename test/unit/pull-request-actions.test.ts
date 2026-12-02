@@ -485,7 +485,7 @@ describe('pullRequestActions: the pull request', () => {
     assert.doesNotMatch(body, /^Closes /m);
   });
 
-  it('opens it with what the brewers handed over (ADR 0340)', async () => {
+  it('opens it without what the brewers handed over: the status comment names the command (ADR 0340, #1200)', async () => {
     const { actions, requests } = actionsWith();
     const handed: Event[] = [
       {
@@ -514,10 +514,12 @@ describe('pullRequestActions: the pull request', () => {
     ];
     keysOf(fold([ordered({ issue: 12 }), ...brewed, ...handed, ...opening]), actions);
     await actions.target.apply(open);
-    assert.match(requests[0]?.request.body ?? '', /taste#1: Only a handover says this/);
+    const body = requests[0]?.request.body ?? '';
+    assert.match(body, /\nBrewed by Foedrum with the recipe ale\.\n/);
+    assert.doesNotMatch(body, /Only a handover says this|What the brewers handed over/);
   });
 
-  it("opens it from the bottle branch into the base, with the order's title and the reports", async () => {
+  it("opens it from the bottle branch into the base, with the order's title and its one line", async () => {
     const { actions, requests, titles } = actionsWith();
     keysOf(brewing(), actions);
     assert.equal(await actions.target.apply(open), url);
@@ -528,22 +530,53 @@ describe('pullRequestActions: the pull request', () => {
     assert.equal(request?.head, branch);
     assert.equal(request?.base, 'main');
     assert.equal(request?.title, 'Add a --json flag');
-    assert.match(request?.body ?? '', /implement: Added --json/);
-    // Its last line is the marker of the open's key, after the reports (ADR 0227, ADR 0296).
+    assert.doesNotMatch(request?.body ?? '', /implement: Added --json|What each step reported/);
+    // Its last line is the marker of the open's key, after its draft line (ADR 0227, ADR 0296).
     assert.match(
       request?.body ?? '',
-      /\n<\/details>\n\n<!-- foedrum:\["12-1","pull_request"\] sha256:[0-9a-f]{16} -->$/,
+      /\nOpens as a draft: [^\n]*\n\n<!-- foedrum:\["12-1","pull_request"\] sha256:[0-9a-f]{16} -->$/,
     );
   });
 
-  it('opens it as a draft with the recipe and the brew log when no step tasted it (ADR 0167)', async () => {
+  it('opens it as a draft with the recipe, and no table of its attempts, when no step tasted it (ADR 0167, #1200)', async () => {
     const { actions, requests } = actionsWith();
     keysOf(brewing(), actions);
     await actions.target.apply(open);
     const request = requests[0]?.request;
     assert.equal(request?.draft, true);
     assert.match(request?.body ?? '', /\nBrewed by Foedrum with the recipe ale\.\n/);
-    assert.match(request?.body ?? '', /\n\| `implement #1` \| succeeded \|\n/);
+    assert.doesNotMatch(request?.body ?? '', /\| Attempt|`implement #1`/);
+  });
+
+  it("says the attempts, the brewers' time and the tokens its receipts record in the line (#1200)", async () => {
+    const { actions, requests } = actionsWith();
+    const receipted = brewed.map((event) =>
+      event.type === 'step.finished'
+        ? {
+            ...event,
+            receipt: {
+              complete: true,
+              durationMs: 158_000,
+              turns: 31,
+              edits: 4,
+              toolErrors: 0,
+              denied: [],
+            },
+            usage: {
+              inputTokens: 1_000,
+              outputTokens: 39_000,
+              cacheReadTokens: 1_200_000,
+              cacheWriteTokens: 100_000,
+            },
+          }
+        : event,
+    );
+    keysOf(fold([ordered({ issue: 12 }), ...receipted, ...opening]), actions);
+    await actions.target.apply(open);
+    assert.match(
+      requests[0]?.request.body ?? '',
+      /\nBrewed by Foedrum with the recipe ale: 1 attempt, 2m 38s of brewers' time, 1\.34M tokens\.\n/,
+    );
   });
 
   it('opens it as a draft though every Taster approved and how it works is written (ADR 0350)', async () => {
@@ -603,16 +636,28 @@ describe('pullRequestActions: the pull request', () => {
     assert.equal(requests[0]?.request.draft, true);
   });
 
-  it("leaves out report text that looks like a secret, but not a commit the batch's state records (#235)", async () => {
+  it("leaves out leftover text that looks like a secret, but not a commit the batch's state records (#235, #1200)", async () => {
     const { actions, requests } = actionsWith();
     const token = ['ghp', 'A1b2'.repeat(9)].join('_');
+    const finding = (why: string) => ({
+      severity: 'minor',
+      why,
+      introduced: true,
+      file: 'src/a.ts',
+    });
     const reported = brewed.map((event) =>
       event.type === 'step.finished'
         ? {
             ...event,
             outcome: {
               kind: 'succeeded' as const,
-              output: { status: 'done', summary: `Started at ${other}`, assumptions: [token] },
+              output: {
+                status: 'done',
+                summary: 'Tasted',
+                assumptions: [],
+                verdict: 'approve',
+                findings: [finding(`Started at ${other}`), finding(`Key ${token}`)],
+              },
             },
           }
         : event,
@@ -620,8 +665,14 @@ describe('pullRequestActions: the pull request', () => {
     keysOf(fold([ordered({ issue: 12 }), ...reported, ...opening]), actions);
     await actions.target.apply(open);
     const body = requests[0]?.request.body ?? '';
-    assert.match(body, new RegExp(`implement: Started at ${other}`));
-    assert.match(body, /assumed: \[left out: a text of step implement that looks like a secret\]/);
+    assert.match(
+      body,
+      new RegExp(`\\nimplement: open: minor in src/a\\.ts: Started at ${other}\\n`),
+    );
+    assert.match(
+      body,
+      /\nimplement: open: minor in src\/a\.ts: \[left out: a text of step implement that looks like a secret\]\n/,
+    );
     assert.doesNotMatch(body, /ghp|A1b2/);
   });
 

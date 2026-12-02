@@ -184,6 +184,21 @@ const wallMs = (batch: Batch, now: Date | undefined): number | undefined => {
   return end === undefined ? undefined : Math.max(0, end - Date.parse(batch.orderedAt));
 };
 
+/** What the pull request's one-line "How this was brewed" counts of a batch (#1200). */
+export interface Brewed {
+  /** The attempts with a receipt line, as `totalParts` counts them. */
+  attempts: number;
+  /** The time of the brewers' model sessions; none when no attempt had a session. */
+  brewersMs?: number;
+  /** The tokens of every session that recorded its usage; none when none did. */
+  tokens?: number;
+}
+
+/** What `batch` took, for the pull request's one line (#1200); none when no attempt has a receipt line. */
+export const brewedOf = (_batch: Batch): Brewed | undefined => {
+  throw new Error('not implemented');
+};
+
 /**
  * The parts of `batch`'s total over its receipt lines (ADR 0436): its attempts; its wall time split
  * into the brewers' sessions and the engine's own work, the rest being waiting (for a slot, CI or

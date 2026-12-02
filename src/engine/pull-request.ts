@@ -36,6 +36,7 @@ import { type Attempt, type Batch, latestAttempt, type State, type Step } from '
 import type { Handover } from './handover.ts';
 import { keptRound } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
+import type { Brewed } from './receipt.ts';
 import {
   blockedByFindings,
   endedText,
@@ -248,6 +249,9 @@ export const knownCommits = (state: State, batchId: string): IsCommit => {
 /** A finding left as there before the change (ADR 0191). */
 type PreExisting = Extract<Disposition, { disposition: 'pre-existing' }>;
 
+/** A finding a brewer dismissed as not a defect (ADR 0094). */
+type Dismissed = Extract<Disposition, { disposition: 'dismissed' }>;
+
 /** What a step reported in the out doc of its latest attempt that succeeded. */
 export interface StepReport {
   stepId: string;
@@ -265,6 +269,8 @@ export interface StepReport {
   gauge?: GaugeReport;
   /** The findings its attempts marked pre-existing, for a person to file (ADR 0191). */
   toFile?: readonly PreExisting[];
+  /** The findings its attempts dismissed, each with its why (#1200). */
+  dismissed?: readonly Dismissed[];
   /** A Brett step's mutants with the engine's verdicts (ADR 0313), its survivors listed (ADR 0319). */
   mutants?: readonly MutantRecord[];
   /** What a person's skip went past of this step, and its findings when they blocked it (ADR 0345). */
@@ -606,6 +612,8 @@ export interface PullRequestTextInput {
   recipe?: string;
   /** The batch's finished attempts, for the brew table (ADR 0167). */
   attempts?: readonly AttemptRow[];
+  /** What the batch took, for the one line of how it was brewed (#1200). */
+  brewed?: Brewed;
   /** The effect that writes the body, which its last line names with a marker (ADR 0227). */
   key?: BatchEffectKey;
   /** The section that names the order's other pull requests and the merge order (ADR 0292). */
