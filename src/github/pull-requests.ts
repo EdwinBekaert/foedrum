@@ -12,6 +12,7 @@ import {
   GitHubValidationErrors,
   MarkedReady,
 } from '../schemas/github.ts';
+import { z } from '../schemas/zod.ts';
 import { checked, graphqlData, refused, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 import type { GitHubReads } from './reads.ts';
@@ -35,9 +36,43 @@ const refusesDrafts = (body: unknown): boolean => {
 
 export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequestHost => {
   const { client, reads } = options;
+  // Read once, when first needed; read again after a read that failed.
+  let known: Promise<string> | undefined;
+  const loginOnce = (): Promise<string> => {
+    known ??= options.login().catch((error: unknown) => {
+      known = undefined;
+      throw error;
+    });
+    return known;
+  };
   return {
-    find: async () => {
-      throw new Error('not implemented');
+    // Stub (ADR 0507): the first pull request of the Brewery's login from the head, as before, with
+    // no state and no head commit yet: those throw when read.
+    find: async (repo, head, signal) => {
+      const what = `looking for a pull request from ${head} in ${repo}`;
+      const login = (await loginOnce()).toLowerCase();
+      const [owner = ''] = repo.split('/');
+      const query = `state=all&head=${encodeURIComponent(`${owner}:${head}`)}&per_page=10`;
+      const answer = await reads.get(`/repos/${repoPath(repo)}/pulls?${query}`, signal);
+      if (answer.status !== 200) throw refused(answer.status, answer.body, what);
+      const own = checked(z.array(GitHubOpenedPullRequest), answer.body, what).find(
+        (each) =>
+          each.user?.login.toLowerCase() === login &&
+          each.head.ref === head &&
+          each.head.repo?.full_name.toLowerCase() === repo.toLowerCase(),
+      );
+      if (own === undefined) return [];
+      return [
+        {
+          url: own.html_url,
+          get open(): boolean {
+            throw new Error('not implemented');
+          },
+          get commit(): string {
+            throw new Error('not implemented');
+          },
+        },
+      ];
     },
     open: async (repo, { head, base, title, body, draft = false }, signal) => {
       const what = `opening a pull request from ${head} in ${repo}`;
