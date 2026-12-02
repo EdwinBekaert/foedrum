@@ -12,7 +12,7 @@ import { lastLine, messageOf } from '../platform/errors.ts';
 import { pathInside } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
 import { readJsonc } from '../schemas/read.ts';
-import { TestMap, type TestMapModule } from '../schemas/test-map.ts';
+import { type TestKind, TestMap, type TestMapModule } from '../schemas/test-map.ts';
 import type { Git, GitResult } from '../workspace/git.ts';
 
 /** Where a target repository keeps its test map. */
@@ -196,6 +196,30 @@ export const areaOf = (
   }
   return undefined;
 };
+
+/** A kind of tests the effective map lists, with the changed test files its globs match (ADR 0430). */
+export interface KindFiles {
+  kind: string;
+  coverage: TestKind['coverage'];
+  files: string[];
+}
+
+/**
+ * Each kind of tests the modules list, with the files among `paths` its globs match: no files for
+ * a kind no changed file belongs to (ADR 0430).
+ */
+export const kindFiles = (
+  modules: readonly EffectiveModule[],
+  paths: readonly string[],
+  foldCase: boolean,
+): KindFiles[] =>
+  modules.flatMap(({ module }) =>
+    (module.kinds ?? []).map(({ kind, coverage, paths: globs }) => ({
+      kind,
+      coverage,
+      files: paths.filter((path) => globs.some((glob) => matches(path, glob, foldCase))),
+    })),
+  );
 
 /** The modules only the batch's map lists, with `coverage: none`, for the status comment. */
 export const addedUnmeasured = (base: MapRead, batch: MapRead): string[] => {
