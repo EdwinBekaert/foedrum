@@ -132,3 +132,25 @@ describe('an answer to a stop that offers none for another reason (regression te
     });
   });
 });
+
+describe('another option a stop that lists only some of its open findings does not offer (ADR 0491)', () => {
+  // The stop of `cutStop` as recorded with no skip among its options.
+  const withoutSkip = (): Event[] =>
+    cutStop().map((event) =>
+      event.type === 'batch.stuck' ? { ...event, options: ['retry', 'cancel'] } : event,
+    );
+
+  it('is refused by the guard before append as one the batch does not offer, with no answer text', () => {
+    const resumed: Event = {
+      type: 'batch.resumed',
+      batchId: 'b1',
+      by: 'octocat',
+      via: 'comment',
+      action: 'skip',
+    };
+    assert.deepStrictEqual(admit(fold(withoutSkip()), [resumed]), {
+      kind: 'refused',
+      reason: 'event 0 (batch.resumed): batch b1 does not offer skip',
+    });
+  });
+});

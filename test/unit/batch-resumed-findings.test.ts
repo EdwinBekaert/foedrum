@@ -72,3 +72,30 @@ describe('the findings and the note of batch.resumed (ADR 0491)', () => {
     assert.equal(decision.kind, 'refused', JSON.stringify(decision));
   });
 });
+
+describe('the guard before append for a retry of a findings stop (ADR 0491)', () => {
+  const retry = {
+    type: 'batch.resumed',
+    batchId: 'b1',
+    by: 'octocat',
+    via: 'comment',
+    action: 'retry',
+  } as const;
+
+  it('refuses the findings of a retry at the findings', () => {
+    const decision = admit(fold(findingsStopEvents()), [{ ...retry, findings: answer.findings }]);
+    assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+    assert.match(decision.kind === 'refused' ? decision.reason : '', /at findings/);
+  });
+
+  it('refuses the note of a retry at the note', () => {
+    const decision = admit(fold(findingsStopEvents()), [{ ...retry, note: 'Start with the poll' }]);
+    assert.equal(decision.kind, 'refused', JSON.stringify(decision));
+    assert.match(decision.kind === 'refused' ? decision.reason : '', /at note/);
+  });
+
+  it('takes the same retry with neither findings nor a note', () => {
+    const decision = admit(fold(findingsStopEvents()), [retry]);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+  });
+});

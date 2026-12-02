@@ -9,6 +9,7 @@ import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { stepReports } from '../../src/engine/pull-request.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { answerFindings } from '../helpers/answer-findings.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { longName, noDeadline } from '../helpers/findings-stop.ts';
@@ -127,6 +128,81 @@ describe("the step of a finding ignored at a parallel group's stop (ADR 0491)", 
     assert.deepStrictEqual(
       ignored?.map(({ stepId, finding }) => [stepId, finding.why]),
       [['correctness', noDeadline.why]],
+    );
+  });
+});
+
+const noRetry = { ...noDeadline, line: 4, why: 'the poll has no retry' };
+
+/**
+ * The batch Stuck at correctness after correctness raised `byCorrectness` and security
+ * `bySecurity`, once a person answered `fix` and `ignore`.
+ */
+const answeredFindings = (
+  byCorrectness: readonly TastingFinding[],
+  bySecurity: readonly TastingFinding[],
+  fix: number[],
+  ignore: number[],
+) => {
+  const finish = (stepId: string, findings: readonly TastingFinding[]): Command => ({
+    kind: 'finish',
+    ...ref(stepId),
+    ending: {
+      kind: 'blocked',
+      blockerKind: 'findings',
+      summary: 'the Taster asks for changes',
+      findings: findings.map((finding) => ({ ...finding })),
+    },
+  });
+  const base: Event[] = [
+    { type: 'batch.ordered', batchId: 'b1', order: { issue: 100 }, routeBy: at },
+    {
+      type: 'batch.recipe_chosen',
+      batchId: 'b1',
+      recipe: 'flight',
+      reason: 'label',
+      source: 'label',
+    },
+    { type: 'step.scheduled', ...ref('implement'), deadlineAt: at },
+    { type: 'step.started', at, ...ref('implement') },
+    {
+      type: 'step.finished',
+      at,
+      ...ref('implement'),
+      outcome: { kind: 'succeeded', output: null },
+    },
+    { type: 'step.scheduled', ...ref('correctness'), deadlineAt: at },
+    { type: 'step.scheduled', ...ref('security'), deadlineAt: at },
+    { type: 'step.started', at, ...ref('correctness') },
+    { type: 'step.started', at, ...ref('security') },
+  ];
+  const stopped = decided(
+    decided(base, finish('correctness', byCorrectness)),
+    finish('security', bySecurity),
+  );
+  const batch = fold(decided(stopped, answerFindings(fix, ignore))).batches.get('b1');
+  assert.ok(batch !== undefined);
+  return batch;
+};
+
+describe("the child a finding is matched to at a parallel group's stop (ADR 0491)", () => {
+  it("follows the child that raised it, not the finding's place among the open ones", () => {
+    // Open: 1 and 2 of correctness, 3 of security; a child at the place of finding 2 is security.
+    const { ignored } = answeredFindings([noDeadline, noRetry], [longName], [1], [2, 3]);
+    assert.deepStrictEqual(
+      ignored?.map(({ stepId, finding }) => [stepId, finding.why]),
+      [
+        ['correctness', noRetry.why],
+        ['security', longName.why],
+      ],
+    );
+  });
+
+  it("uses a finding two children raised once each, so the second is the second child's", () => {
+    const { ignored } = answeredFindings([noDeadline], [noDeadline], [1], [2]);
+    assert.deepStrictEqual(
+      ignored?.map(({ stepId, finding }) => [stepId, finding.why]),
+      [['security', noDeadline.why]],
     );
   });
 });
