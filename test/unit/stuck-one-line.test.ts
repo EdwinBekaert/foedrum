@@ -70,6 +70,42 @@ const blockedWithSentenceOf = (
 };
 
 /**
+ * A blocked batch whose sentence is `length` code points, with an emoji (two UTF-16 units) as its
+ * 119th: the last code point a cut at 120 keeps before its ellipsis, where a cut by UTF-16 units
+ * lands in the middle of it.
+ */
+const blockedWithEmojiAtTheCut = (length: number): { batch: Batch; sentence: string } => {
+  const blocked = (summary: string): Batch =>
+    stuckBatch({ kind: 'blocked', stepId: 'gauge', blockerKind: 'divergence', summary }, [
+      'retry',
+      'cancel',
+    ]);
+  const before = Array.from(sentenceOf(stateOf(blocked('a')), blocked('a'))).length - 1;
+  const summary = `${'a'.repeat(118 - before)}\u{1F600}${'b'.repeat(length - 119)}`;
+  const batch = blocked(summary);
+  return { batch, sentence: sentenceOf(stateOf(batch), batch) };
+};
+
+/** A pull request that failed three checks and four more, with no recorded cause: a long sentence. */
+const failedChecksBatch = (): Batch =>
+  stuckBatch(
+    {
+      kind: 'pull_request_failed',
+      stepId: 'open-pull-request',
+      pullRequest: 'https://github.com/acme/api/pull/12',
+      head: 'c'.repeat(40),
+      rounds: 2,
+      failed: [
+        { name: 'ci / unit tests on linux', conclusion: 'failure' },
+        { name: 'ci / unit tests on windows', conclusion: 'failure' },
+        { name: 'ci / lint', conclusion: 'timed_out' },
+      ],
+      more: 4,
+    },
+    ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+  );
+
+/**
  * That a one line carries what its case's sentence names: its first fact always, and all of them
  * when it is not cut, so the line is the sentence of that stop and no other text that fits.
  */
@@ -232,6 +268,34 @@ describe('the one line of a Stuck batch (ADR 0467)', () => {
         assert.ok(body.length <= 120, `${body.length} characters: ${shown}`);
         assert.ok(sentence.startsWith(body.slice(0, -1).trimEnd()), shown);
         assert.ok(shown.includes('gauge'), shown);
+        assert.equal(isOneLineOf(shown, sentence), undefined, shown);
+      });
+
+      it(`keeps a sentence of exactly 120 code points whole on ${name}, though an emoji in it makes it 121 UTF-16 units`, () => {
+        const { batch, sentence } = blockedWithEmojiAtTheCut(120);
+        assert.equal(Array.from(sentence).length, 120);
+        assert.equal(sentence.length, 121);
+        assert.equal(line(batch), `${sentence} (foedrum stuck)`);
+      });
+
+      it(`cuts a sentence of 121 code points after its 119th, an emoji, never inside it, on ${name}`, () => {
+        const { batch, sentence } = blockedWithEmojiAtTheCut(121);
+        assert.equal(Array.from(sentence).length, 121);
+        const kept = Array.from(sentence).slice(0, 119).join('');
+        assert.ok(kept.endsWith('\u{1F600}'), kept);
+        assert.equal(line(batch), `${kept}… (foedrum stuck)`);
+      });
+
+      it(`leads the cut line of a pull request that failed its checks with the failed checks, not its address, on ${name}`, () => {
+        const batch = failedChecksBatch();
+        const sentence = sentenceOf(stateOf(batch), batch);
+        for (const check of ['unit tests on linux (failure)', 'unit tests on windows (failure)']) {
+          assert.ok(sentence.includes(check), sentence);
+        }
+        assert.ok(sentence.includes('and 4 more'), sentence);
+        const shown = line(batch);
+        assert.ok(shown.startsWith('ci / unit tests on linux (failure)'), shown);
+        assert.ok(shown.includes('…'), shown);
         assert.equal(isOneLineOf(shown, sentence), undefined, shown);
       });
     }

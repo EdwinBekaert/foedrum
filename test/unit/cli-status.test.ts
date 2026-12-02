@@ -12,7 +12,7 @@ import {
 import { type Batch, emptyState, type State } from '../../src/engine/fold.ts';
 
 describe('describeLane', () => {
-  it('says which pull request failed its checks, on which head, after how many rounds (ADR 0219)', () => {
+  it('names the failed checks first, then which pull request failed them, on which head, after how many rounds (ADR 0219, ADR 0467)', () => {
     const batch: Batch = {
       id: '12-1',
       issue: 12,
@@ -35,7 +35,37 @@ describe('describeLane', () => {
     };
     assert.deepStrictEqual(describeLane(batch, '12'), {
       lane: 'stuck',
-      detail: `https://github.com/acme/api/pull/12 failed its checks on ${'c'.repeat(40)} at open-pull-request after 2 rounds; reminder 2026-10-17 12:00 UTC`,
+      detail: `ci / test (failure) failed for https://github.com/acme/api/pull/12 on ${'c'.repeat(40)}, at open-pull-request after 2 rounds; reminder 2026-10-17 12:00 UTC`,
+    });
+  });
+
+  it('names each failed check with its conclusion, and how many more failed', () => {
+    const batch: Batch = {
+      id: '12-1',
+      issue: 12,
+      steps: new Map(),
+      rewinds: [],
+      lane: {
+        kind: 'stuck',
+        reason: {
+          kind: 'pull_request_failed',
+          stepId: 'open-pull-request',
+          pullRequest: 'https://github.com/acme/api/pull/12',
+          head: 'c'.repeat(40),
+          rounds: 1,
+          failed: [
+            { name: 'ci / test', conclusion: 'failure' },
+            { name: 'ci / lint', conclusion: 'timed_out' },
+          ],
+          more: 3,
+        },
+        options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+        remindAt: '2026-10-17T12:00:00.000Z',
+      },
+    };
+    assert.deepStrictEqual(describeLane(batch, '12'), {
+      lane: 'stuck',
+      detail: `ci / test (failure), ci / lint (timed_out), and 3 more failed for https://github.com/acme/api/pull/12 on ${'c'.repeat(40)}, at open-pull-request after 1 round; reminder 2026-10-17 12:00 UTC`,
     });
   });
 

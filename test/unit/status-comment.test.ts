@@ -2312,7 +2312,7 @@ describe('statusEffects', () => {
       .find((line) => line.startsWith('Next:'));
     assert.equal(
       next,
-      'Next: get it moving with `foedrum retry 7-1` (give the step another attempt), `foedrum skip 7-1` (go on after the step), `foedrum recipe 7-1 <recipe> "<reason>"` (brew with another recipe, from the first step), `foedrum rewind 7-1 <step> <owner/name>=<commit>` (take the batch back to a step), `foedrum cancel 7-1` (end the batch).',
+      'Next: get it moving with `foedrum retry 7-1` (give the step another attempt), `foedrum skip 7-1` (go on after the step), `foedrum recipe 7-1 <recipe> "..."` (brew with another recipe, from the first step), `foedrum rewind 7-1 <step> <owner/name>=<commit>` (take the batch back to a step), `foedrum cancel 7-1` (end the batch).',
     );
   });
 
@@ -4555,7 +4555,7 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
       );
       assert.equal(
         nextLine(text),
-        'Next: get it moving with `foedrum retry 7` (give the step another attempt), `foedrum skip 7` (go on after the step), `foedrum recipe 7 <recipe> "<reason>"` (brew with another recipe, from the first step), `foedrum rewind 7 <step> <owner/name>=<commit>` (take the batch back to a step), `foedrum cancel 7` (end the batch).',
+        'Next: get it moving with `foedrum retry 7` (give the step another attempt), `foedrum skip 7` (go on after the step), `foedrum recipe 7 <recipe> "..."` (brew with another recipe, from the first step), `foedrum rewind 7 <step> <owner/name>=<commit>` (take the batch back to a step), `foedrum cancel 7` (end the batch).',
       );
     });
 
@@ -4573,7 +4573,7 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
       );
       assert.equal(
         nextLine(text),
-        'Next: get it moving with `foedrum retry 7` (route it again, by a new deadline), `foedrum recipe 7 <recipe> "<reason>"` (brew it with this recipe, from the first step), `foedrum cancel 7` (end the batch).',
+        'Next: get it moving with `foedrum retry 7` (route it again, by a new deadline), `foedrum recipe 7 <recipe> "..."` (brew it with this recipe, from the first step), `foedrum cancel 7` (end the batch).',
       );
     });
 

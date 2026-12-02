@@ -162,7 +162,8 @@ export const stuckCases: StuckCase[] = [
       },
       withoutAnswer,
     ),
-    facts: ['https://github.com/acme/api/pull/12', 'open-pull-request', '2 rounds'],
+    // The failed check leads, so a cut one line keeps it.
+    facts: ['ci / test', 'https://github.com/acme/api/pull/12', 'open-pull-request', '2 rounds'],
     reads: 'foedrum replay 41',
   },
   {
