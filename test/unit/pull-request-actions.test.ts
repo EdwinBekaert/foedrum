@@ -394,6 +394,20 @@ describe("pullRequestActions: the bottle branch an earlier batch's name left (AD
     assert.deepEqual([...pushes, ...replaces], []);
   });
 
+  it('leaves a branch alone when its tip is not the commit its closed pull request ended at, and records whose it is', async () => {
+    const ended = '2'.repeat(40);
+    const { actions, pushes, replaces, remote } = actionsWith({
+      remote: { [branch]: other },
+      held: { [branch]: [closedAt(ended)] },
+    });
+    keysOf(brewing(), actions);
+    const result = (await actions.target.apply(push)) as { held?: unknown; replaced?: unknown };
+    assert.deepEqual(result.held, { tip: other, pullRequest: closedUrl });
+    assert.equal(result.replaced, undefined);
+    assert.deepEqual([...pushes, ...replaces], []);
+    assert.equal(remote[branch], other);
+  });
+
   it("stops the batch Stuck on the branch's owner: naming the branch, the pull request that holds it and the line to type, with nothing more due", () => {
     const { actions } = actionsWith();
     const state = pushedAs({
