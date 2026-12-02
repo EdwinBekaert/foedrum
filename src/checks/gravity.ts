@@ -24,6 +24,11 @@ export type RepositoryChecks = Readonly<Record<CheckName, Command | null>> & {
   readonly testChanged?: Command | undefined;
   /** The command that runs the test files `{files}` names, which a mutant's run uses (ADR 0431). */
   readonly testFiles?: Command | undefined;
+  /**
+   * The command per test kind the test map names, which runs the test files of that kind `{files}`
+   * names and writes the kind's coverage report; a check step runs it right after `test` (ADR 0430).
+   */
+  readonly kinds?: Readonly<Record<string, Command>> | undefined;
 };
 
 // None of a repository's checks: what a step of literal commands plans against.

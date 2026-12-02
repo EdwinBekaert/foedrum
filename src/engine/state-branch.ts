@@ -73,6 +73,7 @@ export const batchOf = (event: Event): string | undefined => {
     case 'pull_request.checks_pending':
     case 'pull_request.checks_finished':
     case 'pull_request.reviews_read':
+    case 'pull_request.checks_rerun':
     case 'step.rescheduled':
     case 'order.approved':
     case 'push.allowed':

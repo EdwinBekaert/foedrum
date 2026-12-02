@@ -100,7 +100,7 @@ const samePlace = (a: Place, b: Place): boolean => fileOf(a) === fileOf(b) && a.
 /** One finding of a lens step across its rounds: its latest severity, and its disposition once it has one. */
 type Tracked = Place &
   Pick<TastingFinding, 'severity' | 'introduced'> & {
-    end?: Disposition['disposition'];
+    end?: Exclude<Disposition['disposition'], 'not-this-changes'>;
   };
 
 /**
@@ -167,7 +167,11 @@ const addRounds = (
     }
     if (found === undefined) continue;
     const raised = new Set<Tracked>();
-    const left = [...dispositions];
+    // A failing check's disposition says nothing of a finding of a Taster (ADR 0432).
+    const left = dispositions.filter(
+      (each): each is Exclude<Disposition, { disposition: 'not-this-changes' }> =>
+        each.disposition !== 'not-this-changes',
+    );
     for (const finding of found.findings) {
       const { file, line, severity, introduced } = finding;
       const at = { file, line };

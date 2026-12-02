@@ -6,7 +6,13 @@ import { posix } from 'node:path';
 import { isAbsolutePath, reportPath } from '../formats/coverage-report.ts';
 import type { ReportedTest, TestReport } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
-import { areaOf, breweryMapPath, type EffectiveModule, TEST_MAP_PATH } from './test-map.ts';
+import {
+  areaOf,
+  breweryMapPath,
+  type EffectiveModule,
+  kindFiles,
+  TEST_MAP_PATH,
+} from './test-map.ts';
 
 /**
  * What a run says when a test did not load, compile, import or get collected, in the languages
@@ -171,10 +177,12 @@ export function judgeMapped(
   if (error !== undefined) {
     return refused(`the run has a load, compile, import or collection error: ${error}`);
   }
-  // A file the step changed in a test area: a module's tests, or a module whose tests are inline.
+  // A file the step changed in a test area: a module's tests, a test of a kind its test check does
+  // not run (ADR 0430), or a module whose tests are inline.
   const inTests = (path: string): boolean => {
     const area = areaOf(modules, path, foldCase);
     if (area?.area === 'tests') return true;
+    if (kindFiles(modules, [path], foldCase).some(({ files }) => files.length > 0)) return true;
     const module = modules.find(({ module }) => module.name === area?.module)?.module;
     return module !== undefined && 'inline' in module.tests;
   };

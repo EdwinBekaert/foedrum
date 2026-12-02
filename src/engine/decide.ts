@@ -77,6 +77,7 @@ import { openedPullRequest } from './pull-request.ts';
 import {
   causeOf,
   fixHeld,
+  judgedNotOurs,
   type PullRequestProblem,
   pullRequestProblem,
   pullRequestRoute,
@@ -283,7 +284,12 @@ export type EngineCommand =
       pullRequest: string;
       head: string;
       cause: FixCause;
-    };
+    }
+  /**
+   * The supervisor found the failed checks on `head` of the batch's open pull request judged not
+   * this change's by the round that went back for them: they run again, once (ADR 0432).
+   */
+  | { kind: 'rerun_checks'; batchId: string; pullRequest: string; head: string };
 
 /**
  * What is wrong with an open pull request that sends its batch back: failed checks on its head
@@ -576,6 +582,9 @@ function run(draft: Draft, command: Command): Event[] {
     }
     case 'fix_pull_request':
       fixPullRequest(draft, command);
+      break;
+    case 'rerun_checks':
+      rerunChecks(draft, command);
       break;
     case 'retry': {
       const { batchId, by, via } = command;
@@ -1019,6 +1028,20 @@ function fixPullRequest(
   if (from === undefined) {
     throw new Refusal(`recipe ${batch.recipe?.name} has no onPullRequestFail route`);
   }
+  const stuck: Extract<StuckReason, { kind: 'pull_request_failed' }> = {
+    kind: 'pull_request_failed',
+    stepId: from,
+    pullRequest,
+    head,
+    rounds: recipe.rounds(batch, from, 'pull_request') ?? 0,
+    ...stuckChecks(problem),
+  };
+  // The checks its round's brewer judged not this change's ran again and failed again: no further
+  // round, however many are left (ADR 0432).
+  if (problem.kind === 'checks' && batch.pullRequestRerun?.[pullRequest]?.head === head) {
+    stick(draft, batchId, { ...stuck, cause: { kind: 'rerun' } });
+    return;
+  }
   const back = recipe.loopBack(batch, from, 'pull_request');
   // A step its when skipped runs no round: the batch is Stuck on its pull request instead, which
   // the admission allows from on tap, where goBack's divergence is not (ADR 0219).
@@ -1032,14 +1055,32 @@ function fixPullRequest(
     });
     return;
   }
-  stick(draft, batchId, {
-    kind: 'pull_request_failed',
-    stepId: from,
-    pullRequest,
-    head,
-    rounds: recipe.rounds(batch, from, 'pull_request') ?? 0,
-    ...stuckChecks(problem),
-  });
+  stick(draft, batchId, stuck);
+}
+
+/**
+ * A batch on tap whose failed checks on `head` the round that went back for them judged not this
+ * change's runs them again, once (ADR 0432): `pull_request.checks_rerun` says so, and an effect asks
+ * the code host. The facts the supervisor read are checked again on the state decided on.
+ */
+function rerunChecks(draft: Draft, command: Extract<Command, { kind: 'rerun_checks' }>): void {
+  const { batchId, pullRequest, head } = command;
+  const batch = requireLane(draft.batch(batchId), 'rerun_checks', ['on_tap']);
+  const problem = pullRequestProblem(draft.state, batch);
+  if (
+    problem?.kind !== 'checks' ||
+    problem.pullRequest !== pullRequest ||
+    problem.head !== head ||
+    !judgedNotOurs(batch, problem)
+  ) {
+    throw new Refusal(
+      `pull request ${pullRequest} of batch ${batchId} has no failed checks on ${head} judged not this change's that have not run again`,
+    );
+  }
+  if (fixHeld(draft.state, batch)) {
+    throw new Refusal(`batch ${batchId} is paused: its checks run again once it is continued`);
+  }
+  draft.push({ type: 'pull_request.checks_rerun', batchId, pullRequest, head });
 }
 
 const sameCause = (a: FixCause, b: FixCause): boolean => {
@@ -1064,6 +1105,7 @@ const routeCause = (
 ): { cause?: 'merged_check' | 'conflict' | 'review'; tip?: string; reviews?: number[] } => {
   switch (cause.kind) {
     case 'checks':
+    case 'rerun':
       return {};
     case 'review':
       return {

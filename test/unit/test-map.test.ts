@@ -179,6 +179,91 @@ describe('readTestMap: report paths a reader matches at once (ADR 0274)', () => 
   });
 });
 
+describe('readTestMap: the test kinds of a module (#1175)', () => {
+  const integration = `{
+          "kind": "integration",
+          "paths": ["web/integration/**/*.test.ts"],
+          "coverage": { "format": "lcov", "path": ".foedrum/tmp/integration.lcov" }
+        }`;
+  const withKinds = (kinds: string) =>
+    example.replace(
+      '"tests": { "paths": ["web/test/**"] },',
+      `"tests": { "paths": ["web/test/**"] },\n      "kinds": [${kinds}],`,
+    );
+  const reasonOf = (text: string): string => {
+    const read = readTestMap(text);
+    return read.kind === 'unreadable' ? read.reason : `read as ${read.kind}`;
+  };
+
+  it('reads the kinds a module lists, with the globs of their test files and where their coverage is written', () => {
+    const read = readTestMap(withKinds(integration));
+    assert.equal(read.kind, 'map', read.kind === 'unreadable' ? read.reason : '');
+    if (read.kind !== 'map') return;
+    const [web] = read.map.modules;
+    assert.deepEqual(web !== undefined && 'kinds' in web ? web.kinds : undefined, [
+      {
+        kind: 'integration',
+        paths: ['web/integration/**/*.test.ts'],
+        coverage: { format: 'lcov', path: '.foedrum/tmp/integration.lcov' },
+      },
+    ]);
+  });
+
+  it('reads a module with two kinds, each as listed', () => {
+    const second = integration
+      .replace('integration', 'e2e')
+      .replace('integration.lcov', 'e2e.lcov');
+    const read = readTestMap(withKinds(`${integration}, ${second}`));
+    assert.equal(read.kind, 'map', read.kind === 'unreadable' ? read.reason : '');
+    const [web] = read.kind === 'map' ? read.map.modules : [];
+    const kinds = web !== undefined && 'kinds' in web ? web.kinds : undefined;
+    assert.deepEqual(
+      Array.isArray(kinds) ? kinds.map(({ kind }: { kind: string }) => kind) : kinds,
+      ['integration', 'e2e'],
+    );
+  });
+
+  it('reads a module without a list of kinds as it did: regression test', () => {
+    const plain = readTestMap(example);
+    assert.equal(plain.kind, 'map');
+    assert.equal(
+      plain.kind === 'map' && plain.map.modules.some((module) => 'kinds' in module),
+      false,
+    );
+  });
+
+  it('refuses a kind with no test files, pointing at its paths', () => {
+    const empty = integration.replace('["web/integration/**/*.test.ts"]', '[]');
+    assert.match(reasonOf(withKinds(empty)), /kinds\[0\]\.paths/);
+  });
+
+  it('refuses a kind with a glob that leads out of the repository, pointing at its paths', () => {
+    const outside = integration.replace('web/integration/', '../integration/');
+    assert.match(reasonOf(withKinds(outside)), /kinds\[0\]\.paths/);
+  });
+
+  it('refuses a kind with no coverage report, pointing at its coverage', () => {
+    const bare = integration.replace(/,\s*"coverage": \{[^}]*\}/, '');
+    assert.match(reasonOf(withKinds(bare)), /kinds\[0\]\.coverage/);
+  });
+
+  it('refuses a kind whose coverage path is a folder pattern across folders, as a module is', () => {
+    const deep = integration.replace(
+      '.foedrum/tmp/integration.lcov',
+      '.foedrum/**/integration.lcov',
+    );
+    assert.match(reasonOf(withKinds(deep)), /kinds\[0\]\.coverage/);
+  });
+
+  it('refuses a kind with a command, since the map holds places only (ADR 0274)', () => {
+    const run = integration.replace(
+      '"kind": "integration",',
+      '"kind": "integration", "run": "npm run it",',
+    );
+    assert.match(reasonOf(withKinds(run)), /kinds\[0\]/);
+  });
+});
+
 describe('readTestMap: module names (review of #715)', () => {
   it('refuses a module name that starts with a dot or a dash, or holds a space or a line break: regression test', () => {
     const named = (name: string) =>

@@ -629,6 +629,86 @@
                     "additionalProperties": false
                   }
                 ]
+              },
+              "kinds": {
+                "description": "The command per test kind the test map lists, which runs only the test files {files} names and writes the kind's coverage report; a check step runs it right after test when the batch changed a test file of the kind (ADR 0430)",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                },
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "allOf": [
+                        {
+                          "pattern": "\\S"
+                        },
+                        {
+                          "pattern": "^[^\\r\\n]*$"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "run": {
+                          "type": "string",
+                          "allOf": [
+                            {
+                              "pattern": "\\S"
+                            },
+                            {
+                              "pattern": "^[^\\r\\n]*$"
+                            }
+                          ]
+                        },
+                        "windows": {
+                          "type": "string",
+                          "allOf": [
+                            {
+                              "pattern": "\\S"
+                            },
+                            {
+                              "pattern": "^[^\\r\\n]*$"
+                            }
+                          ]
+                        },
+                        "macos": {
+                          "type": "string",
+                          "allOf": [
+                            {
+                              "pattern": "\\S"
+                            },
+                            {
+                              "pattern": "^[^\\r\\n]*$"
+                            }
+                          ]
+                        },
+                        "linux": {
+                          "type": "string",
+                          "allOf": [
+                            {
+                              "pattern": "\\S"
+                            },
+                            {
+                              "pattern": "^[^\\r\\n]*$"
+                            }
+                          ]
+                        },
+                        "files": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "run"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
               }
             },
             "required": [
