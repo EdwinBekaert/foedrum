@@ -582,10 +582,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
 
   /**
    * For a Cellarman that writes the code again (ADR 0500): the commits of its earlier attempts in
-   * the batch's current run that its branch, started at `own.commit`, does not hold, none when it holds the latest one's tip, oldest first,
-   * with their log and diff as git prints them. A Gauger round starts it at the Gauger's tip, so
-   * those attempts' code is off the branch (ADR 0358). Each attempt's own line from where it
-   * started to its tip, never a base merge or what it brought in (ADR 0164), read in the clone.
+   * the batch's current run that its branch, started at `own.commit`, does not hold, oldest first,
+   * with their log and diff as git prints them; none when it holds the latest one's tip. A Gauger
+   * round starts it at the Gauger's tip, so those attempts' code is off the branch (ADR 0358). Each
+   * attempt's own line from where it started to its tip, never a base merge or what it brought in
+   * (ADR 0164), read in the clone.
    */
   const leftOutFor = async (
     batch: Batch,
@@ -622,7 +623,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         : [{ tip, ran }];
     });
     // Code written again follows a Gauger round, which starts the branch off the attempt before
-    // it: a branch that holds that attempt's tip, as a round a Taster's findings sent back does, keeps its own.
+    // it: a branch that holds that attempt's tip, as a round a Taster's findings sent back does,
+    // keeps its own.
     const held = isAncestor(own.repo);
     const last = ended.at(-1);
     if (last === undefined || (await held(last.tip, own.commit))) {
