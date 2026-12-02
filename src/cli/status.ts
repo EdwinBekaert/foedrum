@@ -80,7 +80,7 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       return `not routed by ${utcMinute(reason.deadlineAt)}: no recipe was chosen in time`;
     case 'pull_request_failed': {
       const after = `at ${reason.stepId} after ${reason.rounds} ${reason.rounds === 1 ? 'round' : 'rounds'}`;
-      // The failed checks lead, so the one line's cut keeps them (ADR 0467).
+      // The failed checks lead, so the one line's cut keeps them (ADR 0505).
       if (reason.cause === undefined) {
         const checks = reason.failed.map(({ name, conclusion }) => `${name} (${conclusion})`);
         const rest = reason.more > 0 ? [`and ${reason.more} more`] : [];
