@@ -79,6 +79,10 @@ export const pathsOf = (
 export const coveragePath = ({ coverage }: TestMapModule): string[] =>
   coverage === 'none' ? [] : [coverage.path];
 
+/** The coverage report paths of a module's test kinds (ADR 0430). */
+export const kindCoveragePath = ({ kinds = [] }: TestMapModule): string[] =>
+  kinds.map(({ coverage }) => coverage.path);
+
 /** A module's test report path, when Foedrum reads its format: it reads no TRX yet. */
 export const testReportPath = ({ testReport }: TestMapModule): string[] =>
   testReport.format === 'trx' ? [] : [testReport.path];
