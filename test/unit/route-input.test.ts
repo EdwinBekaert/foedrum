@@ -1069,7 +1069,8 @@ describe("routeOf: a conflict at a check step's base merge (#1223)", () => {
   });
 });
 
-describe("routeOf: a check step's failed run says nothing of a merge (#1261)", () => {
+describe("routeOf: a check step's failed run names the base the round's start merged (#1307)", () => {
+  const newer = 'f'.repeat(40);
   const failed = { from: 'green', why: 'failed' };
   const sentBack: Event = {
     type: 'step.scheduled',
@@ -1079,23 +1080,38 @@ describe("routeOf: a check step's failed run says nothing of a merge (#1261)", (
     deadlineAt,
     route: failed,
   } as Event;
-  const planned = routeOf(
-    batchOf([
-      ...attempt('implement', 1),
-      ...attempt('green', 1, {
-        outcome: { kind: 'failed', retryable: false, reason: 'npm test exited 1' },
-      }),
-      sentBack,
-    ]),
-    { batchId: '12-1', stepId: 'implement', attempt: 2 },
-    outDocOf,
-    () => ({ base: 'f'.repeat(40), merged: 'a'.repeat(40) }),
-  );
+  const plannedWith = (merge: MergeResult | undefined) =>
+    routeOf(
+      batchOf([
+        ...attempt('implement', 1),
+        ...attempt('green', 1, {
+          outcome: { kind: 'failed', retryable: false, reason: 'npm test exited 1' },
+        }),
+        sentBack,
+      ]),
+      { batchId: '12-1', stepId: 'implement', attempt: 2 },
+      outDocOf,
+      () => merge,
+    );
 
-  it('keeps the check failure and no word of the base', () => {
-    const text = planned?.text ?? '';
+  it('keeps the check failure, and says the base at the tip merged into the worktree', () => {
+    const text = plannedWith({ base: newer, merged: 'a'.repeat(40) })?.text ?? '';
     assert.match(text, /Step green ended: npm test exited 1/);
-    assert.doesNotMatch(text, /merged into this worktree|is not merged|in this worktree already/);
+    assert.ok(
+      text.includes(`the base at ${newer} merged into this worktree without a conflict`),
+      text,
+    );
+  });
+
+  it('says the base is in the worktree already, when the start merge had nothing to merge', () => {
+    const text = plannedWith({ base: newer })?.text ?? '';
+    assert.ok(text.includes(`the base at ${newer} is in this worktree already`), text);
+  });
+
+  it('tells the brewer to resolve no merge when the start merge kept none: regression test', () => {
+    const text = plannedWith({ base: newer, merged: 'a'.repeat(40) })?.text ?? '';
+    assert.match(text, /Step green ended: npm test exited 1/);
+    assert.doesNotMatch(text, /Resolve each file|git add|never abort/);
   });
 });
 
