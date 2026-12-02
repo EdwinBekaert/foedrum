@@ -2,7 +2,7 @@
 // tests and its reports are; places only, never a command (ADR 0274).
 
 import { SensitivePath } from './brewery-config.ts';
-import { RelativePath } from './primitives.ts';
+import { KindName, RelativePath } from './primitives.ts';
 import { z } from './zod.ts';
 
 /** A path glob relative to the repository, with `/` between folders, as a sensitive path is. */
@@ -36,6 +36,20 @@ const Tests = z.union([
   z.strictObject({ inline: z.literal(true).describe('The tests live in the code files') }),
 ]);
 
+/**
+ * A kind of tests the module's `test` check does not run, such as integration tests, with the globs
+ * of its test files and where its coverage is written: places only, its command is foedrum.jsonc's
+ * (ADR 0430).
+ */
+const TestKind = z.strictObject({
+  kind: KindName,
+  paths: z.array(Glob).min(1).describe('Globs of the test files of the kind'),
+  coverage: z
+    .strictObject({ format: z.enum(['lcov', 'cobertura']), path: ReportPath })
+    .describe("Where the kind's run writes its coverage report"),
+});
+export type TestKind = z.infer<typeof TestKind>;
+
 export const TestMapModule = z.strictObject({
   name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'Must be a module name such as "web"'),
   code: z.array(Glob).min(1).describe("Globs of the module's code"),
@@ -49,6 +63,10 @@ export const TestMapModule = z.strictObject({
       z.literal('none'),
     ])
     .describe('Where the coverage report is written, or "none" for a module with no coverage tool'),
+  kinds: z
+    .array(TestKind)
+    .optional()
+    .describe('Other kinds of tests of the module that the test check does not run (ADR 0430)'),
 });
 export type TestMapModule = z.infer<typeof TestMapModule>;
 
