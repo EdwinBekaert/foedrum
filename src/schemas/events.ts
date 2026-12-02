@@ -890,7 +890,8 @@ export const Event = z.discriminatedUnion('type', [
   // that attempt's session (ADR 0117). `answered`: it runs because a human answered the
   // questions of the attempt before it, so a brewer that resumes continues that session with the
   // answers (ADR 0118). `rewound`: a resume scheduled it in place of an attempt in the round a
-  // rewind scheduled, so it is in that round and its brewer gets the rewind's note (ADR 0481).
+  // rewind or a person's fix answer scheduled, so it is in that round and its brewer gets its note
+  // (ADR 0481, ADR 0491).
   z.strictObject({
     type: z.literal('step.scheduled'),
     ...step,
@@ -987,24 +988,36 @@ export const Event = z.discriminatedUnion('type', [
     // (ADR 0436).
     at: Timestamp,
   }),
-  z.strictObject({
-    type: z.literal('batch.resumed'),
-    batchId: BatchId,
-    by: NonEmpty,
-    via: Surface,
-    action: z.enum(['retry', 'skip', 'recipe', 'answer', 'lauter']),
-    // A retry of a batch Stuck on routing sends it back to Ordered with this deadline (ADR 0032).
-    routeBy: Timestamp.optional(),
-    // An answer to the open findings of a findings stop (ADR 0469): their numbers in the stop's
-    // list, each in exactly one of the two, and what the person wants from the fix round.
-    findings: z
-      .strictObject({
-        fix: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
-        ignore: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
-      })
-      .optional(),
-    note: NonEmpty.optional(),
-  }),
+  z
+    .strictObject({
+      type: z.literal('batch.resumed'),
+      batchId: BatchId,
+      by: NonEmpty,
+      via: Surface,
+      action: z.enum(['retry', 'skip', 'recipe', 'answer', 'lauter']),
+      // A retry of a batch Stuck on routing sends it back to Ordered with this deadline (ADR 0032).
+      routeBy: Timestamp.optional(),
+      // An answer to the open findings of a findings stop (ADR 0469): their numbers in the stop's
+      // list, each in exactly one of the two, and what the person wants from the fix round. Only an
+      // answer has them (ADR 0491).
+      findings: z
+        .strictObject({
+          fix: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
+          ignore: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
+        })
+        .optional(),
+      note: NonEmpty.optional(),
+    })
+    .superRefine(({ action, findings, note }, ctx) => {
+      const only = (path: string, message: string) =>
+        ctx.addIssue({ code: 'custom', message, path: [path] });
+      if (action !== 'answer' && findings !== undefined)
+        only('findings', 'Only an answer takes findings');
+      if (action !== 'answer' && note !== undefined) only('note', 'Only an answer takes a note');
+      if (findings?.fix.some((number) => findings.ignore.includes(number))) {
+        only('findings', 'Must put each finding in one list, fix or ignore');
+      }
+    }),
   // A person signed off the plan attempt `attempt` of `stepId` wrote, the batch Stuck for its
   // review; `plan`: the digest of that attempt's recorded out doc (ADR 0281). An older Foedrum
   // cannot read it.
