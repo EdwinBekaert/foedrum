@@ -821,14 +821,10 @@ export type EarlierRound = {
  * did not keep (ADR 0423). Each gets the dispositions of the attempt its findings route brought back, or of a
  * retry or an answered attempt that continued that one; a route of another step is never its own.
  * Each review round the batch ran before attempt `ref` is one more round, at its place among them,
- * with its remarks and what its brewer did with each (ADR 0432). Without an `attempt`, every round
- * of the step.
+ * with its remarks and what its brewer did with each (ADR 0432).
  */
-export function earlierRoundsOf(
-  batch: Batch,
-  ref: Pick<AttemptRef, 'stepId'> & Partial<AttemptRef>,
-): EarlierRound[] {
-  return roundsOf(batch, [ref.stepId], ref, false);
+export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
+  return roundsOf(batch, [ref.stepId], ref);
 }
 
 /**
@@ -836,15 +832,17 @@ export function earlierRoundsOf(
  * each review round once (ADR 0500).
  */
 export const earlierRoundsOfSteps = (batch: Batch, stepIds: readonly string[]): EarlierRound[] =>
-  roundsOf(batch, stepIds, undefined, true);
+  roundsOf(batch, stepIds, undefined);
 
-/** The rounds of `stepIds` before the attempt `before`, when it has one, else all of them. */
+/**
+ * The rounds of `stepIds` before the attempt `before`; without one, those of the current run.
+ */
 function roundsOf(
   batch: Batch,
   stepIds: readonly string[],
-  before: (Pick<AttemptRef, 'stepId'> & Partial<AttemptRef>) | undefined,
-  currentRun: boolean,
+  before: AttemptRef | undefined,
 ): EarlierRound[] {
+  const currentRun = before === undefined;
   // What a person ignored at a findings stop is settled for the rounds after it (ADR 0469). A stop
   // of a parallel group is recorded at its first child, so every step's rounds see all of them.
   const ignored = batch.ignored ?? [];
@@ -852,7 +850,7 @@ function roundsOf(
   const placeOf = (stepId: string, attempt: number) =>
     path.findIndex((each) => each.stepId === stepId && each.attempt === attempt);
   // An attempt not started yet is on no path: every review round before it counts.
-  const here = before?.attempt === undefined ? -1 : placeOf(before.stepId, before.attempt);
+  const here = before === undefined ? -1 : placeOf(before.stepId, before.attempt);
   const from = currentRun ? (batch.runFrom ?? 0) : 0;
   const lens = stepIds.flatMap((stepId) =>
     lensRounds(batch, stepId, before?.attempt)
