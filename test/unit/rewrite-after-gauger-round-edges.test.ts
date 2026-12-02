@@ -24,6 +24,7 @@ const G1 = 'e';
 const G2 = 'f';
 const I1 = '3';
 const F1 = '4';
+const I3 = '5';
 
 const graph = new Map<string, GraphCommit>([
   [sha(BASE), { parents: [], subject: 'Start', diff: '' }],
@@ -45,6 +46,14 @@ const graph = new Map<string, GraphCommit>([
     },
   ],
   [sha(G2), { parents: [sha(G1)], subject: 'Add the survivors', diff: '' }],
+  [
+    sha(I3),
+    {
+      parents: [sha(G2)],
+      subject: 'Write the wait again',
+      diff: 'diff --git a/src/wait.ts b/src/wait.ts\n--- a/src/wait.ts\n+++ b/src/wait.ts\n@@ -1 +1,2 @@\n+export const wait = 3;\n',
+    },
+  ],
 ]);
 
 const files = {
@@ -206,6 +215,37 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     assert.ok(inputText(prompt, 'leftOut').includes(short(I1)));
     assert.ok(!hasInput(prompt, 'earlierFindings'));
     assert.match(prompt, MUST_HOLD);
+  });
+
+  it("gives nothing to a round after the rewrite, though the first code's tip is still off its branch", async () => {
+    const events: Event[] = [
+      ...CODED,
+      scheduled('implement', 2),
+      started('implement', 2, I1),
+      blocked('implement', 2),
+      scheduled('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
+      started('gauge', 2, G1),
+      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      // The rewrite, which starts at the Gauger's tip and ends at I3.
+      scheduled('implement', 3),
+      started('implement', 3, G2),
+      succeeded('implement', 3, I3),
+      // A Taster's findings sent the batch back to the Cellarman, which starts at the rewrite's tip.
+      scheduled('implement', 4, { route: { from: 'taste', why: 'findings' } }),
+      started('implement', 4, I3),
+    ];
+    const prompt = await planPrompt(events, 'implement', 4);
+    assert.ok(!hasInput(prompt, 'leftOut'));
+    assert.ok(!hasInput(prompt, 'earlierFindings'));
+    assert.doesNotMatch(prompt, MUST_HOLD);
+    // The same rewrite, a start at the Gauger's tip instead, is given the first code's commit.
+    const again = await planPrompt(
+      [...events.slice(0, -2), scheduled('implement', 4), started('implement', 4, G2)],
+      'implement',
+      4,
+    );
+    assert.ok(inputText(again, 'leftOut').includes(short(I1)));
+    assert.ok(inputText(again, 'leftOut').includes(short(I3)));
   });
 
   it('lists no commit of an earlier attempt that never ended', async () => {

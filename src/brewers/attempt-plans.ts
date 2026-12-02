@@ -580,7 +580,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
 
   /**
    * For a Cellarman that writes the code again (ADR 0500): the commits of its earlier attempts in
-   * the batch's current run that its branch, started at `own.commit`, does not hold, oldest first,
+   * the batch's current run that its branch, started at `own.commit`, does not hold, none when it holds the latest one's tip, oldest first,
    * with their log and diff as git prints them. A Gauger round starts it at the Gauger's tip, so
    * those attempts' code is off the branch (ADR 0358). Each attempt's own line from where it
    * started to its tip, never a base merge or what it brought in (ADR 0164), read in the clone.
@@ -608,18 +608,25 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     const cut = { maxOutputBytes: 2 * MAX_ROUTE_INPUT_BYTES, keepCut: true };
     const commits: LeftOutCommit[] = [];
     const diffs: string[] = [];
-    for (const earlier of step.attempts.values()) {
-      // The tip an attempt recorded when it ended; one still running, or that left none, left no commit.
+    // The attempts of the current run that ended with a tip, in the order they ran; one still
+    // running, or that left none, left no commit.
+    const ended = [...step.attempts.values()].flatMap((earlier) => {
       const tip = earlier.phase === 'finished' ? earlier.tip : undefined;
       const ran = ranIn(step, earlier);
-      if (
-        tip === undefined ||
+      return tip === undefined ||
         ran === undefined ||
-        !inCurrentRun(batch, ref.stepId, earlier.attempt) ||
-        (await isAncestor(own.repo)(tip, own.commit))
-      ) {
-        continue;
-      }
+        !inCurrentRun(batch, ref.stepId, earlier.attempt)
+        ? []
+        : [{ tip, ran }];
+    });
+    // Code written again follows a Gauger round, which starts the branch off the attempt before
+    // it: a branch that holds that attempt's tip, as a round a Taster's findings sent back does, keeps its own.
+    const last = ended.at(-1);
+    if (last === undefined || (await isAncestor(own.repo)(last.tip, own.commit))) {
+      return { commits, diffs: '' };
+    }
+    for (const { tip, ran } of ended) {
+      if (await isAncestor(own.repo)(tip, own.commit)) continue;
       const range = `${ran.worktree.commit}..${tip}`;
       const read = gitIn(
         own.repo,
@@ -661,7 +668,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     );
     const rounds = [...tasters].flatMap((id) => earlierRoundsOf(batch, { stepId: id }, true));
     return [
-      ...(rounds.length === 0 ? [] : [earlierFindingsInput(ref.stepId, rounds)]),
+      // Named for the Tasters whose findings they are, not for this step.
+      ...(rounds.length === 0 ? [] : [earlierFindingsInput([...tasters].join(', '), rounds)]),
       leftOutInput(left.commits, left.diffs, ref.stepId),
     ];
   };
