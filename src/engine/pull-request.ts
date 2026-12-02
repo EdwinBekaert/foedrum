@@ -1119,6 +1119,7 @@ export const pullRequestText = ({
   siblings,
   handovers = [],
   testFirstOff,
+  login,
 }: PullRequestTextInput): PullRequestText => {
   const order = closes === undefined ? undefined : `${closes.repo}#${closes.issue}`;
   const oneLine = title.replace(/\s+/g, ' ').trim();
@@ -1219,10 +1220,11 @@ export const pullRequestText = ({
       ...(past === undefined || past.more === 0
         ? []
         : [`  left open by a skip: and ${past.more} more`]),
-      // What a person ignored of its findings, and who (ADR 0469).
+      // What a person ignored of its findings, and who: the login gh uses, else "a person", never
+      // the terminal user name the answer recorded (ADR 0469, ADR 0497).
       ...ignored.map(
-        ({ by, finding }) =>
-          `  ignored by ${flat(by, stepId)}: ${flat(findingText(finding), stepId)}: ${flat(finding.why, stepId)}`,
+        ({ finding }) =>
+          `  ignored by ${flat(login ?? 'a person', stepId)}: ${flat(findingText(finding), stepId)}: ${flat(finding.why, stepId)}`,
       ),
       // Brett's survivors, each with its edit, and what became of the rest (ADR 0319).
       ...mutantLines(mutants, (text) => flat(text, stepId)).map((line) => `  ${line}`),

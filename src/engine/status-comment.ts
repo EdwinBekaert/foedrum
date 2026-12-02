@@ -996,7 +996,19 @@ const outDocLabelled = (
   );
 };
 
-const stepLine = (batch: Batch, stepId: string, told: Told, stateBranchUrl?: string): string => {
+/**
+ * Who answered, as public text names them: the GitHub login gh uses, else "a person", never the
+ * terminal's user name an answer records (ADR 0497).
+ */
+const answerer = (login: string | undefined): string => plain(login ?? 'a person');
+
+const stepLine = (
+  batch: Batch,
+  stepId: string,
+  told: Told,
+  stateBranchUrl: string | undefined,
+  login: string | undefined,
+): string => {
   const id = code(stepId);
   if (batch.skipped?.has(stepId) === true) {
     // Every `when` the engine follows reads recipe.testFirst, so a skip of a batch whose plan
@@ -1037,8 +1049,7 @@ const stepLine = (batch: Batch, stepId: string, told: Told, stateBranchUrl?: str
       const asked = `- ❓ ${id}: attempt ${n} asked for input`;
       const input = answerOf(batch, stepId, n);
       if (input === undefined) return asked;
-      const { by, via } = input;
-      return `${asked}, answered by ${plain(by)} (${via}): ${told(answersText(input), stepId)}`;
+      return `${asked}, answered by ${answerer(login)} (${input.via}): ${told(answersText(input), stepId)}`;
     }
     case 'cancelled':
       return `- ⏹️ ${id}: attempt ${n} stopped`;
@@ -1137,7 +1148,7 @@ const pathHead = 'Steps run, in order (#n is the nth try of a step): ';
  * The batch's attempts in the order they ran, each marked, a line per round; none before its
  * first. Each is a code span: GitHub would link a bare `#1` to issue 1.
  */
-const pathLines = (batch: Batch, told: Told): string[] => {
+const pathLines = (batch: Batch, told: Told, login: string | undefined): string[] => {
   const { path = [] } = batch;
   // Stuck at an attempt that never started: the path ends there all the same.
   const stuckAt = stuckStep(batch);
@@ -1163,7 +1174,7 @@ const pathLines = (batch: Batch, told: Told): string[] => {
     const input = outcome.kind === 'needs_input' ? answerOf(batch, stepId, attempt) : undefined;
     if (input === undefined) return mark;
     const answer = told(answersText(input), stepId, mostAnswer);
-    return `${mark} → ${answer} (by ${plain(input.by)} via ${input.via})`;
+    return `${mark} → ${answer} (by ${answerer(login)} via ${input.via})`;
   });
   // An attempt a route scheduled starts a line, a round of its own; the attempts one route
   // scheduled together share it (ADR 0272).
@@ -1567,9 +1578,9 @@ export const renderStatus = (
     ],
     [
       recipeText(batch.recipe),
-      ...pathLines(batch, told),
+      ...pathLines(batch, told, login),
       ...stepIds.flatMap((stepId) => [
-        stepLine(batch, stepId, told, stateBranchUrl),
+        stepLine(batch, stepId, told, stateBranchUrl, login),
         ...nextStepLines(batch, stepId),
         ...allowedLines(batch, stepId, told),
         ...coverageLines(batch, stepId, told),
@@ -1687,6 +1698,7 @@ const statusDue = (
   steps?: readonly string[],
   stateBranchUrl?: string,
   planComment?: string,
+  login?: string,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   // A batch that ended is done: its comment showed that, and nothing reads a text it no longer has.
@@ -1715,6 +1727,7 @@ const statusDue = (
     issue,
     calledAs(state, batch),
     filedIssues(state, batchId),
+    login,
   );
   const digest = digestOf(text);
   if (previous?.digest === digest) return undefined;
@@ -1755,7 +1768,7 @@ const listedSteps = (recipe: Recipe | undefined): readonly string[] | undefined 
  * and one that shows it ended or Stuck, which are due at once (ADR 0072, ADR 0155, ADR 0330).
  */
 export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
-  const { brewery, comments, recipes, clock, stateBranchUrl, planComment } = options;
+  const { brewery, comments, recipes, clock, stateBranchUrl, planComment, login } = options;
   // When this driver last applied or found a revision of each batch.
   const lastAt = new Map<string, number>();
   const status = revisions.effects(brewery, comments, (due) =>
@@ -1771,6 +1784,7 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
         name === undefined ? undefined : listedSteps(recipes.find(name)),
         stateBranchUrl,
         planComment?.(state, batchId),
+        login,
       );
       if (batch === undefined || due === undefined) return [];
       // The lanes where a run may end, so no later pass shows them: `foedrum brew` exits at Stuck

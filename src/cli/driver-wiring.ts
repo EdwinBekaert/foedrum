@@ -220,6 +220,7 @@ export const wireDriver = async (
     recipes: setup.recipes,
     clock,
     stateBranchUrl,
+    login,
     // The plan comment, on the batch's Brewery issue, which the status comment links (ADR 0275).
     planComment: (state, batchId) => {
       const batch = state.batches.get(batchId);
@@ -259,6 +260,7 @@ export const wireDriver = async (
     },
     recipes: setup.recipes,
     redProof: (recipe) => setup.checks.redProof(recipe)?.id,
+    login,
   });
   // An approved plan's sub-orders, as Brewery sub-issues through the ledger (ADR 0285), first, so
   // a pass opens them all before the comments that name them are written.
@@ -308,6 +310,7 @@ export const wireDriver = async (
     host: pullRequests,
     orderTitle: githubOrderTitle(reads, setup.brewery),
     visibility: visibilities.of,
+    login,
   });
   const tools = new Map(setup.repositories.map(({ repo, tools }) => [repo.toLowerCase(), tools]));
   let driver: Driver | undefined;

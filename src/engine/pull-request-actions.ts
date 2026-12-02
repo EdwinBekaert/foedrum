@@ -256,7 +256,7 @@ const pushOfRound = (
 };
 
 export const pullRequestActions = (options: PullRequestActionsOptions): DriverActions => {
-  const { brewery, repositories, host, orderTitle, visibility } = options;
+  const { brewery, repositories, host, orderTitle, visibility, login } = options;
 
   const plan = (state: State, batchId: string): Plan => {
     const batch = state.batches.get(batchId);
@@ -352,6 +352,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       ...(siblings === undefined ? {} : { siblings }),
       handovers,
       ...(testFirstOff === undefined ? {} : { testFirstOff }),
+      ...(login === undefined ? {} : { login }),
     });
   };
 
