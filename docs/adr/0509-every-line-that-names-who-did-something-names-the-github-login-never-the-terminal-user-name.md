@@ -6,7 +6,7 @@ Date: 2026-12-02 · Status: Accepted · Amends [0497](0497-public-text-names-the
 [ADR 0497](0497-public-text-names-the-github-login-of-who-answered-never-the-terminal-user-name.md) has the status comment name who answered by the GitHub login, and says it never writes the `by` an answer recorded. Other lines still wrote the `by` a terminal command records, the computer's user name: the allowed-push line, the plan-approved and cancelled lines, the pause and stop lines, the plan comment's `Approved by` and `Changed in a session by`, and the Brewery issue's cancel comment. A team's Brewery shows one member's computer user name to the others, and 0497's "never" was false.
 
 ## Decision
-- **Every line of the status comment, the plan comment and the Brewery issue's comments that names who did something names the GitHub login gh uses**, as `answerer(login)` does: the pause, the stop (its first line and its `What happened` line), the cancel (the `Done` line and the Brewery issue's comment), the approved plan (the on-tap line and the plan comment's Gate), the plan changed in a session, and the allowed push. With no login known they say `a person`. The login is written as plain text, as any text on these comments is.
+- **Every line of the status comment, the plan comment and the Brewery issue's comments that names who did something names the GitHub login gh uses**, as `answerer(login)` does: the pause, the stop (its first line and its `What happened` line), the cancel (the `Done` line and the Brewery issue's comment), the approved plan (the on-tap line and the plan comment's Gate), the plan changed in a session, and the allowed push. With no login known they say `a person`. On the status comment and the plan comment the login is written as plain text, as any text on them is; the Brewery issue's cancel comment writes it as gh gave it, since a GitHub login holds only letters, digits and hyphens.
 - **The login is passed in**, as 0497 does: `renderStatus` takes it, `planEffects` has a `login` option, and the Brewery issue's cancel comment reads the claimant's login.
 - **What keeps the recorded `by`, on purpose**:
   - the events and the fold, as 0497 says;
@@ -18,6 +18,7 @@ Date: 2026-12-02 · Status: Accepted · Amends [0497](0497-public-text-names-the
 ## Consequences
 - As in 0497, the login is serve's, not the person's: where someone acts from another computer than the one serve runs on, the text names serve's login.
 - The `from where` (`terminal`, `plugin`) stays on every line.
+- An existing Brewery has nothing to change by hand. On upgrade, each plan comment that shows an approval or a session's change has new text, so its digest differs and the driver edits it once more; the status comments are written again with the login. Nothing else is rewritten.
 
 ## Alternatives considered
 - **Record the login on each command.** The terminal has no GitHub login, as 0497 found.
