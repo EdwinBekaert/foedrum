@@ -1487,29 +1487,24 @@ const withFindingsAnswer = (
   note: string | undefined,
   by: string,
 ): Batch => {
-  const marked = (numbers: readonly number[]) => open.filter((_, at) => numbers.includes(at + 1));
-  const fixed = marked(fix);
+  const fixed = open.filter((_, at) => fix.includes(at + 1));
+  // Every step blocked by its findings now, a group's other children too, whose stop this answers.
+  const blocked = [...batch.steps.values()].flatMap((step) => {
+    const latest = latestAttempt(step);
+    return latest?.phase === 'finished' && onFindings(latest.outcome) ? [{ step, latest }] : [];
+  });
   // A parallel group's stop lists the findings of every blocked child: each finding goes with the
   // child whose attempt recorded it, and with the stop's step when none did (ADR 0491).
-  const raised = [...batch.steps.values()].flatMap((step) => {
-    const latest = latestAttempt(step);
-    return latest?.phase === 'finished' && onFindings(latest.outcome)
-      ? (latest.findings?.kept ?? []).map((finding) => ({ stepId: step.id, finding }))
-      : [];
-  });
+  const raised = blocked.flatMap(({ step, latest }) =>
+    (latest.findings?.kept ?? []).map((finding) => ({ stepId: step.id, finding })),
+  );
   const ignored = open.flatMap((finding, at) => {
     const found = raised.findIndex((each) => isDeepStrictEqual(each.finding, finding));
     const [taken] = found < 0 ? [] : raised.splice(found, 1);
     return ignore.includes(at + 1) ? [{ stepId: taken?.stepId ?? stepId, by, finding }] : [];
   });
-  // Every step blocked by its findings now, a group's other children too, whose stop this answers.
   const answered = new Map(batch.answered);
-  for (const step of batch.steps.values()) {
-    const latest = latestAttempt(step);
-    if (latest?.phase === 'finished' && onFindings(latest.outcome)) {
-      answered.set(step.id, latest.attempt);
-    }
-  }
+  for (const { step, latest } of blocked) answered.set(step.id, latest.attempt);
   return {
     ...batch,
     ...(answered.size === 0 ? {} : { answered }),
