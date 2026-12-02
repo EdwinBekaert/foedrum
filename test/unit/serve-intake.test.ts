@@ -19,6 +19,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { clone, config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
+import { windDownCommand } from '../helpers/wind-down.ts';
 
 describe('runServe', () => {
   const f = serveFixture();
@@ -208,6 +209,109 @@ describe('runServe', () => {
         f.lines.join('\n'),
       );
       assert.deepStrictEqual(seen[0], { result: { label: 'foedrum:ordered' } });
+    });
+
+    describe('a wind-down left over by a serve that ended another way (#1239)', () => {
+      /** A store whose wind-down no serve ended, and a GitHub with one labelled Brewery issue. */
+      const left = () => {
+        f.store = empty();
+        f.setup = intakeSetup({ concurrency: 1 });
+        const decision = createCommandLog({ store: f.store, recipes: f.setup.recipes }).issue(
+          windDownCommand({ by: 'ann' }),
+          t0,
+        );
+        assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+        return fakeGitHubApi({
+          login: 'ann',
+          issues: {
+            'acme/brewery': [
+              { number: 12, labels: ['recipe:stout'], author: 'ann', body: 'Add it.' },
+            ],
+          },
+        });
+      };
+      const ordered = () => lane('12-1') === 'brewing';
+
+      it('is ended by the next serve at its start, which then orders as usual', async () => {
+        const github = left();
+        const ran = await runServe(
+          f.setup,
+          shell({ fetch: github.fetch, runner: () => hanging, ...ticking(ordered) }),
+        );
+        assert.equal(ran, 0, f.lines.join('\n'));
+        assert.equal(lane('12-1'), 'brewing', f.lines.join('\n'));
+        assert.deepStrictEqual(
+          f.types().filter((type) => type.startsWith('wind_down')),
+          ['wind_down.started', 'wind_down.ended'],
+        );
+      });
+
+      it('does not stop that serve, though nothing brews when it starts', async () => {
+        const github = left();
+        await runServe(
+          f.setup,
+          shell({ fetch: github.fetch, runner: () => hanging, ...ticking(ordered) }),
+        );
+        assert.ok(!f.lines.some((line) => /nothing brews/.test(line)), f.lines.join('\n'));
+        assert.ok(f.lines.includes('foedrum serve: ordered Acme/Brewery#12 as batch 12-1'));
+      });
+    });
+
+    it('orders nothing in a pass that is underway as the wind-down ends, which is recorded after the pass settled (#1239)', {
+      timeout: 60_000,
+    }, async () => {
+      f.store = empty();
+      f.setup = intakeSetup({ concurrency: 1 });
+      const github = fakeGitHubApi({
+        login: 'ann',
+        issues: {
+          'acme/brewery': [
+            { number: 12, labels: ['recipe:stout'], author: 'ann', body: 'Add it.' },
+          ],
+        },
+      });
+      // The pass's listing of the Brewery's issues answers a moment after the wind-down is typed:
+      // serve has found nothing brewing and stopped its loop by then.
+      let answer: () => void = () => {};
+      const listed = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        if (/^\/repos\/acme\/brewery\/issues$/i.test(new URL(String(input)).pathname)) {
+          await listed;
+        }
+        return github.fetch(input, init);
+      }) as typeof globalThis.fetch;
+      let typed = false;
+      const ran = await runServe(
+        f.setup,
+        shell({
+          fetch,
+          runner: () => hanging,
+          wait: async () => {
+            const decision = createCommandLog({ store: f.store, recipes: f.setup.recipes }).issue(
+              windDownCommand({ by: 'ann' }),
+              t0,
+            );
+            assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+            typed = true;
+          },
+          // A tick ends with a flush: the first one after the wind-down is the tick that finds
+          // nothing brewing, and serve breaks at its end. The pass goes on in a later turn, not
+          // after a measure of time.
+          stateBranch: () => ({
+            start: async () => ({ decision: 'ready' }),
+            flush: async () => {
+              if (typed) setImmediate(answer);
+              return { kind: 'unchanged' };
+            },
+          }),
+        }),
+      );
+      assert.equal(ran, 0, f.lines.join('\n'));
+      assert.equal(lane('12-1'), undefined, f.lines.join('\n'));
+      assert.deepStrictEqual(f.types(), ['wind_down.started', 'wind_down.ended']);
+      assert.match(f.lines.at(-1) ?? '', /^foedrum serve: .*nothing brews/);
     });
 
     describe('a pass that waits for a tick (ADR 0316)', () => {

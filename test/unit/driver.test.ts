@@ -45,6 +45,7 @@ import { defaultLimits } from '../helpers/brewing.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { FAKE_COMMIT, type FakeWorktrees, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { windDownCommand } from '../helpers/wind-down.ts';
 
 const minute = 60_000;
 const t0 = new Date('2026-10-15T12:00:00.000Z');
@@ -5063,6 +5064,50 @@ describe('openDriver', () => {
         driver.state().batches.get('b1')?.steps.get('plan')?.attempts.get(1)?.deadlineAt,
         at(260).toISOString(),
       );
+    });
+  });
+
+  describe('a wind-down (#1239)', () => {
+    const windDown = (): void => {
+      const decision = intake.issue(windDownCommand(), now);
+      assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    };
+    const implement = (batchId: string): AttemptRef => ({
+      batchId,
+      stepId: 'implement',
+      attempt: 1,
+    });
+
+    it('starts the scheduled attempt of a batch that brews, as it would without it', async () => {
+      const { runner, started } = handRunner();
+      order('b1');
+      windDown();
+      const driver = await open({ runner });
+      await driver.tick();
+      assert.deepStrictEqual(started, [plan('b1')]);
+    });
+
+    it('goes on to the next step of a running batch once its attempt ends', async () => {
+      const { runner, started, end } = handRunner();
+      order('b1');
+      const driver = await open({ runner });
+      await driver.drive();
+      windDown();
+      end(plan('b1'));
+      await driver.tick();
+      await driver.tick();
+      assert.deepStrictEqual(started, [plan('b1'), implement('b1')]);
+    });
+
+    it('stops no running attempt', async () => {
+      const { runner, started, stopped } = handRunner();
+      order('b1');
+      const driver = await open({ runner });
+      await driver.drive();
+      assert.deepStrictEqual(started, [plan('b1')]);
+      windDown();
+      await driver.tick();
+      assert.deepStrictEqual(stopped, []);
     });
   });
 
