@@ -142,8 +142,9 @@ async function stretches(
 /**
  * Every merge of the base on the first-parent line from `from`, where the proven step's commits
  * end, to `tip` (ADR 0501), the merges before the attempt and inside it: `paths` as they were where
- * main branched from the line and at the base's tip it brought in, read in `cwd`, the clone. Or why
- * git could not read them.
+ * main branched from the line and at the base's tip it brought in, read in `cwd`, the clone. A
+ * merge of a branch that holds `from`, such as one the brewer made from the line, is no merge of the
+ * base: the base never holds the proven step's commits. Or why git could not read them.
  */
 async function readBaseMerges(
   git: Git,
@@ -158,6 +159,9 @@ async function readBaseMerges(
   const merges: BaseMerge[] = [];
   for (const [, first = '', ...others] of line.commits) {
     for (const main of others) {
+      const own = await git(cwd, ['merge-base', '--is-ancestor', range.from, main], options);
+      if (own.code === 0) continue;
+      if (own.code !== 1) return { error: failure('merge-base', own) };
       const found = await git(cwd, ['merge-base', first, main], options);
       if (found.code !== 0) return { error: failure('merge-base', found) };
       const branched = await readTip(git, cwd, found.stdout.trim(), paths, signal);

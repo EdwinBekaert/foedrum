@@ -88,9 +88,14 @@ const gaugeDiff = [
  * A clone where `MAIN` is merged into `GAUGED`, and `fails` says what git cannot answer: the merge
  * base, or the read of the files at a commit.
  */
-const cloneGit = (fails?: { mergeBase: GitResult } | { readOf: string }): Git => {
+const cloneGit = (
+  fails?: { mergeBase: GitResult } | { readOf: string },
+  /** What git says of whether the Gauger's tip is in the merged commit: 1, not in it. */
+  holdsGaugerTip: GitResult = { code: 1, stdout: '', stderr: '' },
+): Git => {
   return (_cwd, args) => {
     if (args.includes('rev-list')) return Promise.resolve(ok(`${MERGED} ${GAUGED} ${MAIN}\n`));
+    if (args.includes('--is-ancestor')) return Promise.resolve(holdsGaugerTip);
     if (args[0] === 'merge-base') {
       return Promise.resolve(
         fails !== undefined && 'mergeBase' in fails ? fails.mergeBase : ok(`${BRANCHED}\n`),
@@ -163,6 +168,29 @@ describe('guardTests when git cannot read a merge of the base (#1306, ADR 0501)'
     assert.equal(lists, 2);
   });
 
+  it("is blocked on the environment when git cannot tell whether a merge's second parent holds the Gauger's tip", async () => {
+    const ending = await guarding(cloneGit(undefined, fatal('bad object'))).start({
+      ref,
+      limits: defaultLimits,
+    }).ended;
+    assert.deepEqual(ending.ending, blocked('bad object'));
+  });
+
+  it("reads no side of a merge whose second parent holds the Gauger's tip", async () => {
+    const reads: string[] = [];
+    const clone = cloneGit(undefined, { code: 0, stdout: '', stderr: '' });
+    const git: Git = (cwd, args, options) => {
+      if (args.includes('ls-tree') || args[0] === 'merge-base') reads.push(args.join(' '));
+      return clone(cwd, args, options);
+    };
+    await guarding(git).start({ ref, limits: defaultLimits }).ended;
+    // Of the merge's two parents, only the one ancestry question: no merge base, no read of a side.
+    assert.deepEqual(
+      reads.filter((read) => read.includes(MAIN) || read.includes(BRANCHED)),
+      [`merge-base --is-ancestor ${GAUGED} ${MAIN}`],
+    );
+  });
+
   it('cancels the attempt when it is stopped while git reads a merge of the base', async () => {
     let stop = () => {};
     const clone = cloneGit();
@@ -209,6 +237,21 @@ describe('takenByBase (ADR 0501)', () => {
       { branched: side([API, text('a')]), main: side([API, text('b')]) },
     ]);
     assert.equal(taken.get(API)?.get('a'), 2);
+  });
+
+  it('counts nothing for a line main took out and wrote again in a later merge', () => {
+    const taken = takenByBase([
+      { branched: side([API, text('a', 'a')]), main: side([API, text('a')]) },
+      { branched: side([API, text('a')]), main: side([API, text('a', 'a')]) },
+    ]);
+    assert.equal(taken.size, 0);
+  });
+
+  it('does not let a copy main added in one merge hide a copy it took out in another line', () => {
+    const taken = takenByBase([
+      { branched: side([API, text('a', 'b')]), main: side([API, text('a', 'a')]) },
+    ]);
+    assert.deepEqual(taken.get(API), new Map([['b', 1]]));
   });
 
   it('counts nothing for a file main added', () => {

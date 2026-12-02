@@ -36,22 +36,29 @@ export interface BaseMerge {
 
 /**
  * The copies of each line of each file that `merges` took out of it (ADR 0501): per merge, how many
- * more copies the file held where main branched than at main's tip, so a line main rewrote is main's
- * loss, and a line main wrote again in a later merge is not counted twice. A merge's own resolution
- * of a conflict is no part of it: it is read from the two sides, never from the merge commit.
+ * more copies the file held where main branched than at main's tip (fewer, when main wrote more),
+ * summed over the merges, so a line main rewrote is main's loss and a line main took out and wrote
+ * again in a later merge is none. Only a line with copies left over is named. A merge's own
+ * resolution of a conflict is no part of it: it is read from the two sides, never from the merge
+ * commit.
  */
 export function takenByBase(merges: readonly BaseMerge[]): Map<string, Map<string, number>> {
-  const taken = new Map<string, Map<string, number>>();
+  const net = new Map<string, Map<string, number>>();
   for (const { branched, main } of merges) {
-    for (const [path, text] of branched) {
+    for (const path of new Set([...branched.keys(), ...main.keys()])) {
+      const was = counts(branched.get(path)?.split(/\r?\n/) ?? []);
       const now = counts(main.get(path)?.split(/\r?\n/) ?? []);
-      const lines = taken.get(path) ?? new Map<string, number>();
-      for (const [line, copies] of counts(text.split(/\r?\n/))) {
-        const lost = copies - (now.get(line) ?? 0);
-        if (lost > 0) lines.set(line, (lines.get(line) ?? 0) + lost);
+      const lines = net.get(path) ?? new Map<string, number>();
+      for (const line of new Set([...was.keys(), ...now.keys()])) {
+        lines.set(line, (lines.get(line) ?? 0) + (was.get(line) ?? 0) - (now.get(line) ?? 0));
       }
-      taken.set(path, lines);
+      net.set(path, lines);
     }
+  }
+  const taken = new Map<string, Map<string, number>>();
+  for (const [path, lines] of net) {
+    const lost = new Map([...lines].filter(([, copies]) => copies > 0));
+    if (lost.size > 0) taken.set(path, lost);
   }
   return taken;
 }

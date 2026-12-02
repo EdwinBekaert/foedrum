@@ -1,6 +1,6 @@
 # 0501. A line main changed through a base merge is not the attempt's to keep
 
-Date: 2026-12-02 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (what a merge brings in, for the lines the Gauger added)
+Date: 2026-12-02 · Status: Accepted · Amends [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (what a merge brings in, for the lines the Gauger added) and [0458](0458-the-tests-guard-counts-a-line-the-proven-step-moved-once.md) (the copies the tip should hold: less those main took out)
 
 ## Context
 The testsUnchanged guard keeps every test line the Gauger committed in each later Cellarman or Finer attempt (ADR 0274, ADR 0358).
@@ -11,7 +11,8 @@ On 2026-11-30 Brewery #65 (#1177) started implement #12 and #13 at `842bb3ed`, a
 
 ## Decision
 - The guard leaves out a Gauger line that main took out through a base merge: every merge on the first-parent line from the Gauger's tip to the attempt's tip, the merges before the attempt (green's) and those inside it (a fix round's start merge), every one, not only the latest.
-- Per merge, in each guarded test file, a line's copies main took out are the copies the file held where main branched from the line (the merge base of the merge's two parents) less those it holds at the merge's second parent, when that is more than none. The merges' copies add up, and the guard subtracts them from the copies the tip should hold.
+- Per merge, in each guarded test file, a line's copies main took out are the copies the file held where main branched from the line (the merge base of the merge's two parents) less those it holds at the merge's second parent, when that is more than none. The merges' copies are summed per line, a copy main wrote in a later merge cancelling one it took out in an earlier one, and a line with copies left over is main's; the guard subtracts them from the copies the tip should hold (the count of ADR 0458).
+- A merge is one of the base when its second parent does not hold the Gauger's tip (`git merge-base --is-ancestor`): the base never holds the proven step's commits, while a branch the brewer made from the line does. A merge of such a branch is not read, so a Gauger line the brewer drops on it is the attempt's loss. The guard reads git, never the ledger's merge records, which name one merge per check attempt and none of the commits that make it.
 - The merge's own resolution is read from neither side. A Gauger line a kept merge's resolution drops (ADR 0244) is not main's: the guard still names it, as it names a line the attempt drops itself, so a line main rewrote and a line main never touched are told apart by the count.
 - The Gauger's tip is where the range of the Gauger's commits ends, which after a rewind is where the rewind put the batch (ADR 0495): the merges are read from there, never from a tip the rewind dropped.
 - The rule for older test files (ADR 0358) is unchanged: the attempt's own stretches between merges, the merge's resolution not read. A conflict of a base merge in a test file the base holds is still resolved in the merge commit (ADR 0485).
@@ -20,6 +21,7 @@ On 2026-11-30 Brewery #65 (#1177) started implement #12 and #13 at `842bb3ed`, a
 - An attempt that starts after a merge of main that rewrote a Gauger line, and changes no test, passes.
 - An attempt that itself drops a Gauger line after such a merge still fails: main's copies are counted once, so the attempt's own loss is the rest.
 - A merge whose resolution drops a Gauger line main never touched fails.
-- Cost: per merge on the line, one `git merge-base` and two reads of the guarded files (`ls-tree`, `cat-file`), bounded as the tip's are.
+- A brewer can still branch from before the Gauger's tip, rewrite an older test line there and merge it: that merge counts as main's, as what any merge brings in to the older test files already does (ADR 0358), and the guard still holds the tip to the copies main's side left.
+- Cost: per merge on the line, one `git merge-base --is-ancestor`, and for a merge of the base one `git merge-base` and two reads of the guarded files (`ls-tree`, `cat-file`), bounded as the tip's are.
 - Code: `readBaseMerges` and `guardTests` in `src/checks/tests-guard.ts`; `takenByBase` and `changedTestLines` in `src/checks/tests-unchanged.ts`.
 - By hand in an existing Brewery: nothing; an attempt stopped by this failure is retried once serve runs this change.
