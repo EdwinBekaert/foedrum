@@ -677,6 +677,9 @@ export const StuckReason = z.discriminatedUnion('kind', [
         // The same checks failed again on the same head after their one rerun, which the round's
         // brewer asked for by judging them not this change's (ADR 0432); `failed` names them.
         z.strictObject({ kind: z.literal('rerun') }),
+        // A round already went back for these checks on this head, and a failed one has no Actions
+        // run to run again, so no round that judges them not this change's can follow (ADR 0508).
+        z.strictObject({ kind: z.literal('no_rerun') }),
       ])
       .optional(),
   }),

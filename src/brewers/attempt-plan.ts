@@ -24,7 +24,7 @@ import {
 } from '../engine/fold.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
-import { checkPassed } from '../engine/pr-checks.ts';
+import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
 import type { BrewerOnStep, Lens, RecipeChoice, StepBrewer } from '../engine/recipe-files.ts';
 import type { ReleaseInput } from '../engine/release-input.ts';
 import {
@@ -1231,8 +1231,8 @@ export function findingsRouteOf(
 /**
  * The dispositions that answer a finding of attempt `ref`'s findings route with no commit (ADR
  * 0432): `not-this-changes` for the one finding of a round sent back for its failing checks, which
- * the engine then reruns; `dismissed` and `pre-existing` for the findings of any other route, which
- * act on nothing a rerun reaches.
+ * the engine then reruns, none when no rerun follows (ADR 0508); `dismissed` and `pre-existing` for
+ * the findings of any other route, which act on nothing a rerun reaches.
  */
 export function noCommitAnswersOf(
   batch: Batch,
@@ -1240,9 +1240,11 @@ export function noCommitAnswersOf(
 ): NonNullable<AttemptLimits['answers']> {
   const step = batch.steps.get(ref.stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
-  return route?.why === 'pull_request' && route.cause === undefined
-    ? ['not-this-changes']
-    : ['dismissed', 'pre-existing'];
+  if (route?.why !== 'pull_request' || route.cause !== undefined)
+    return ['dismissed', 'pre-existing'];
+  const { pullRequest, head } = route;
+  const failed = failedOn(batch, pullRequest, head);
+  return noRerunWhy(batch, { pullRequest, head, failed }) === undefined ? ['not-this-changes'] : [];
 }
 
 /**
@@ -1344,14 +1346,32 @@ const logLines = (log: HeadCheck['log']): string[] => {
 
 /**
  * What a failing-check round's brewer is told of its one finding, the failure as a whole (ADR
- * 0432): fix it, or judge it not this change's with its evidence, and commit nothing.
+ * 0432): fix it, or judge it not this change's with its evidence, and commit nothing; with no
+ * rerun to follow, only fix it or ask (ADR 0508), and the text says why.
  */
-const JUDGING_CHECKS = [
-  'The failure is one finding about the change as a whole. Give it one disposition in the `dispositions` of your out doc, with no file:',
-  '- `fixed`: you changed the code to fix it, with a commit.',
-  '- `not-this-changes`, with a `why` that names the evidence: a file the change does not touch, a limit of the runner. Commit nothing: the engine runs the failed check once more, and stops the batch if the same check fails again on the same head.',
-  'End with `needs_input` and a question for the person when you cannot tell which.',
-];
+const judgingChecks = (noRerun: ReturnType<typeof noRerunWhy>): string[] => {
+  const finding =
+    'The failure is one finding about the change as a whole. Give it one disposition in the `dispositions` of your out doc, with no file:';
+  const fixed = '- `fixed`: you changed the code to fix it, with a commit.';
+  if (noRerun === undefined) {
+    return [
+      finding,
+      fixed,
+      '- `not-this-changes`, with a `why` that names the evidence: a file the change does not touch, a limit of the runner. Commit nothing: the engine runs the failed check once more, and stops the batch if the same check fails again on the same head.',
+      'End with `needs_input` and a question for the person when you cannot tell which.',
+    ];
+  }
+  const why =
+    noRerun === 'no_run'
+      ? 'A failed check has no Actions run, such as a commit status or another app’s check, so it cannot run again and no rerun comes: you cannot judge the failure not this change’s.'
+      : 'The failed checks already ran again on this head and failed again, so no rerun comes: you cannot judge the failure not this change’s.';
+  return [
+    why,
+    finding,
+    fixed,
+    'End with `needs_input` and a question for the person when you cannot fix it.',
+  ];
+};
 
 /**
  * What sent a step back from its open pull request (ADR 0219): each check that failed on the head
@@ -1373,12 +1393,11 @@ function pullRequestRouteOf(
       text: `Pull request ${pullRequest} failed its checks on ${head}; the record of them is no longer the latest.`,
     };
   }
-  const failed = record.checks
-    .filter(({ conclusion }) => !checkPassed(conclusion))
-    .flatMap(({ name, kind, conclusion, url, log }) => [
-      `- ${name} (${checkKind[kind]}): ${conclusion}${url === undefined ? '' : `, ${url}`}`,
-      ...logLines(log),
-    ]);
+  const failedChecks = failedOn(batch, pullRequest, head);
+  const failed = failedChecks.flatMap(({ name, kind, conclusion, url, log }) => [
+    `- ${name} (${checkKind[kind]}): ${conclusion}${url === undefined ? '' : `, ${url}`}`,
+    ...logLines(log),
+  ]);
   const more =
     record.more === undefined ? [] : [`- and ${record.more} more checks the record left out`];
   const text = [
@@ -1386,7 +1405,7 @@ function pullRequestRouteOf(
     ...failed,
     ...more,
     "You cannot open these links. The recipe's own checks run on your change after this step.",
-    ...JUDGING_CHECKS,
+    ...judgingChecks(noRerunWhy(batch, { pullRequest, head, failed: failedChecks })),
   ].join('\n');
   return { source, text };
 }

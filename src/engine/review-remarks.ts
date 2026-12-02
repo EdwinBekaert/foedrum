@@ -57,8 +57,33 @@ export interface ReviewAnswer {
 }
 
 /**
+ * The dispositions at a file that the findings rounds after the path's place `at` gave, up to the
+ * next round sent back from the pull request: a Taster's finding contested a disposition, and the
+ * round that answered it again changed it (ADR 0508). A disposition with no file is the change as a
+ * whole's, never a remark's.
+ */
+const laterDispositions = (batch: Batch, at: number): Disposition[] => {
+  const later: Disposition[] = [];
+  for (const { stepId, attempt } of (batch.path ?? []).slice(at + 1)) {
+    const step = batch.steps.get(stepId);
+    const ran = step?.attempts.get(attempt);
+    const route = step === undefined ? undefined : roundRouteOf(step, attempt);
+    if (route?.why === 'pull_request') break;
+    if (
+      route?.why === 'findings' &&
+      ran?.phase === 'finished' &&
+      ran.outcome.kind === 'succeeded'
+    ) {
+      later.push(...dispositionsOf(ran.outcome.output).filter(({ file }) => file !== undefined));
+    }
+  }
+  return later;
+};
+
+/**
  * The review rounds of `batch` whose brewer succeeded, in the order they started: each remark with
- * the first disposition at its place not already taken, or none, which reads as open.
+ * its last disposition of the run, from a later findings round when it answered the remark again,
+ * else the first at its place not already taken, or none, which reads as open (ADR 0508).
  */
 export const reviewAnswers = (batch: Batch): ReviewAnswer[] =>
   (batch.path ?? []).flatMap(({ stepId, attempt }, at) => {
@@ -70,10 +95,12 @@ export const reviewAnswers = (batch: Batch): ReviewAnswer[] =>
     const route = roundRouteOf(step, attempt);
     if (route?.why !== 'pull_request' || route.cause !== 'review') return [];
     const { reviews } = reviewsOfRoute(batch, route);
-    const paired = withDispositions(remarksOf(reviews), dispositionsOf(ran.outcome.output));
-    const remarks = paired.map(({ finding, disposition }) => ({
-      remark: finding,
-      ...(disposition === undefined ? {} : { disposition }),
-    }));
+    const found = remarksOf(reviews);
+    const first = withDispositions(found, dispositionsOf(ran.outcome.output));
+    const last = withDispositions(found, laterDispositions(batch, at));
+    const remarks = first.map(({ finding, disposition }, number) => {
+      const answered = last[number]?.disposition ?? disposition;
+      return { remark: finding, ...(answered === undefined ? {} : { disposition: answered }) };
+    });
     return [{ stepId, attempt, at, pullRequest: route.pullRequest, reviews, remarks }];
   });
