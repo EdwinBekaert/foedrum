@@ -15,9 +15,11 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
+import { askedReview, reviewRoute } from '../helpers/answered-round.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { commitGraphGit, type GraphCommit } from '../helpers/commit-graph-git.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { fixPullRequest } from '../helpers/open-pull-request.ts';
 
 const deadline: TastingFinding = {
   file: 'src/wait.ts',
@@ -589,6 +591,38 @@ describe('the earlier rounds a rewriting Cellarman is given are those of the cur
         '  fixed',
       ].join('\n'),
     );
+  });
+
+  it("gives no review round of the run before, whose remark a person's review made", async () => {
+    // The run before sent its pull request's review 81 back to the Cellarman, which answered it.
+    const reviewed: Event[] = [
+      // The batch's order and recipe, the old run's tests, and its first code.
+      ...OLD_RUN.slice(0, 8),
+      {
+        type: 'pull_request.reviews_read',
+        batchId: BATCH,
+        pullRequest: fixPullRequest,
+        reviews: [askedReview],
+      },
+      scheduled('implement', 2, { route: reviewRoute([81]) }),
+      started('implement', 2, O2),
+      succeeded('implement', 2, O2),
+      ...OLD_RUN.slice(-1),
+    ];
+    const text = inputText(
+      await planRound([...reviewed, ...NEW_RUN], 'implement', 5),
+      'earlierFindings',
+    );
+    assert.equal(
+      text,
+      [
+        'Round taste#2:',
+        '- blocker in the change as a whole: The order asks for a log line',
+        '  fixed',
+      ].join('\n'),
+    );
+    assert.doesNotMatch(text, /Review round/);
+    assert.ok(!text.includes(askedReview.body), text);
   });
 
   it("gives only the commits of the run the Cellarman is in, leaving the run before's code out of the list", async () => {
