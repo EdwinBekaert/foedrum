@@ -42,22 +42,28 @@ describe('the answer to the open findings in batch.resumed (regression tests)', 
   });
 });
 
+/** The first key of each issue's path, when the parse of `input` fails; nothing when it succeeds. */
+function refusedAt(input: unknown): string[] | undefined {
+  const parsed = Event.safeParse(input);
+  return parsed.success ? undefined : parsed.error.issues.map((issue) => String(issue.path[0]));
+}
+
 describe('the findings and the note of batch.resumed (ADR 0491)', () => {
   for (const action of otherActions) {
-    it(`refuse the findings of a ${action}`, () => {
+    it(`refuse the findings of a ${action}, at the findings`, () => {
       const { note: _, ...withoutNote } = answer;
-      assert.equal(Event.safeParse({ ...withoutNote, action }).success, false);
+      assert.deepEqual(refusedAt({ ...withoutNote, action }), ['findings']);
     });
 
-    it(`refuse the note of a ${action}`, () => {
+    it(`refuse the note of a ${action}, at the note`, () => {
       const { findings: _, ...withoutFindings } = answer;
-      assert.equal(Event.safeParse({ ...withoutFindings, action }).success, false);
+      assert.deepEqual(refusedAt({ ...withoutFindings, action }), ['note']);
     });
   }
 
-  it('refuse a finding in both lists', () => {
+  it('refuse a finding in both lists, at the findings', () => {
     const both = { ...answer, findings: { fix: [1, 2], ignore: [2] } };
-    assert.equal(Event.safeParse(both).success, false);
+    assert.deepEqual(refusedAt(both), ['findings']);
   });
 
   it('are refused by the guard before append for a retry of a findings stop', () => {
