@@ -26,7 +26,7 @@ import type { Approval, Batch, State } from './fold.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { type OpenedSubIssue, openedSubIssues, SKIPS_TEST_FIRST } from './plan-applied.ts';
-import { digestOf, findingText, knownCommits, quoted } from './pull-request.ts';
+import { answerer, digestOf, findingText, knownCommits, quoted } from './pull-request.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
 import { code, labelled, plain, planNextLine, type StatusComments } from './status-comment.ts';
 
@@ -272,7 +272,7 @@ export interface PlanCommentParts {
   /** How its commands name its work (`calledAs`, ADR 0329); its batch id when left out. */
   called?: string;
   /** The GitHub login gh uses, which the comment names for who approved and who changed the plan; none says "a person". */
-  login?: string;
+  login?: string | undefined;
 }
 
 /**
@@ -292,6 +292,7 @@ export const renderPlan = (
     opened = [],
     review,
     called = batchId,
+    login,
   }: PlanCommentParts = {},
 ): string => {
   const told: Told = (text) => withoutSecrets(text, stepId, isCommit);
@@ -304,7 +305,7 @@ export const renderPlan = (
       ? []
       : [
           '',
-          `Changed in a session by ${plain(changed.by)} (${changed.via})${changed.at === undefined ? '' : ` at ${changed.at}`}.`,
+          `Changed in a session by ${plain(answerer(login))} (${changed.via})${changed.at === undefined ? '' : ` at ${changed.at}`}.`,
         ]),
   ];
   const table = [
@@ -324,7 +325,7 @@ export const renderPlan = (
   const gate =
     approval !== undefined
       ? [
-          `Approved by ${plain(approval.by)} (${approval.via}) at ${approval.at}.`,
+          `Approved by ${plain(answerer(login))} (${approval.via}) at ${approval.at}.`,
           ...(opened.length === 0
             ? []
             : [
@@ -459,6 +460,7 @@ const planDue = (
   state: State,
   batchId: string,
   stateBranchUrl?: string,
+  login?: string,
 ): DueRevision | undefined => {
   const batch = state.batches.get(batchId);
   if (batch === undefined) return undefined;
@@ -496,6 +498,7 @@ const planDue = (
     opened,
     review: reviewNotes(batch, stepId, attempt),
     called: calledAs(state, batch),
+    login,
   });
   const digest = digestOf(text);
   if (own?.digest === digest) return undefined;
@@ -522,11 +525,11 @@ export interface PlanEffectsOptions {
  * its Review when a plan lens round ends (ADR 0318).
  */
 export const planEffects = (options: PlanEffectsOptions): DriverEffects => {
-  const { brewery, comments, stateBranchUrl } = options;
+  const { brewery, comments, stateBranchUrl, login } = options;
   const plan = revisions.effects(brewery, comments);
   return {
     due: (state, batchId) => {
-      const due = planDue(state, batchId, stateBranchUrl);
+      const due = planDue(state, batchId, stateBranchUrl, login);
       return due === undefined ? [] : [plan.due(due)];
     },
     target: plan.target,
