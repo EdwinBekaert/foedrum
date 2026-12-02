@@ -19,6 +19,9 @@ function counts(lines: readonly string[]): Map<string, number> {
   return found;
 }
 
+/** How often each line of `text` occurs, trimmed; none for a file that is absent. */
+const linesOf = (text: string | undefined) => counts(text?.split(/\r?\n/) ?? []);
+
 /** What a guarded attempt left: each guarded test file's text at its tip, absent where it is gone. */
 export interface AttemptTip {
   files: ReadonlyMap<string, string>;
@@ -46,8 +49,8 @@ export function takenByBase(merges: readonly BaseMerge[]): Map<string, Map<strin
   const net = new Map<string, Map<string, number>>();
   for (const { branched, main } of merges) {
     for (const path of new Set([...branched.keys(), ...main.keys()])) {
-      const was = counts(branched.get(path)?.split(/\r?\n/) ?? []);
-      const now = counts(main.get(path)?.split(/\r?\n/) ?? []);
+      const was = linesOf(branched.get(path));
+      const now = linesOf(main.get(path));
       const lines = net.get(path) ?? new Map<string, number>();
       for (const line of new Set([...was.keys(), ...now.keys()])) {
         lines.set(line, (lines.get(line) ?? 0) + (was.get(line) ?? 0) - (now.get(line) ?? 0));
@@ -94,7 +97,6 @@ export function changedTestLines(
 ): ChangedTestLine[] {
   const guarded = guardedFiles(proven, modules, foldCase);
   const found: ChangedTestLine[] = [];
-  const linesOf = (text: string | undefined) => counts(text?.split(/\r?\n/) ?? []);
   for (const path of guarded) {
     const kept = proven
       .flatMap(({ newPath, added }) => (newPath === path ? added : []))
