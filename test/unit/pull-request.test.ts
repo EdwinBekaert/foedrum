@@ -1725,7 +1725,8 @@ describe("the body says it is Foedrum's (ADR 0227)", () => {
   });
 
   it('reads a body whose text changed, or whose marker is not on its last line, as edited', () => {
-    const edited = body.replace('Added --json', 'Added --json, and a person wrote this');
+    const edited = body.replace('Brewed by Foedrum', 'Brewed by Foedrum, and a person wrote this');
+    assert.notEqual(edited, body);
     assert.deepEqual(bodyOwner('12-1', edited), { kind: 'left', left: 'edited' });
     const appended = `${body}\n\n<!-- a bot's summary -->\nSummary by a bot`;
     assert.deepEqual(bodyOwner('12-1', appended), { kind: 'left', left: 'edited' });

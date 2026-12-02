@@ -1941,7 +1941,8 @@ describe('the merge brief (ADR 0225)', () => {
       assert.equal(comments.length, 2);
       const recorded = log.state().effects.get(effectKey.encode(key)) as { comment: number };
       assert.equal(recorded.comment, 102);
-      assert.match(comments[1]?.body ?? '', /ci\/late/);
+      assert.match(comments[0]?.body ?? '', /^- (?:\w+ )?1 check passed on `aaaaaaaa`\.$/m);
+      assert.match(comments[1]?.body ?? '', /^- All 2 checks passed on `aaaaaaaa`\.$/m);
     });
 
     it("takes this record's brief as posted when only its base moved after the kill", async () => {

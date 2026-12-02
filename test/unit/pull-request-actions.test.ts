@@ -2041,7 +2041,7 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
         bodies: { [url]: body },
       });
 
-    it("updates Foedrum's own body once, with the round's reports and the marker of body.2", async () => {
+    it("updates Foedrum's own body once, with its recipe line and the marker of body.2, and no reports or table (#1200)", async () => {
       const { actions, updates, requests } = onHost(await openedBody());
       assert.deepEqual(keysOf(pushedRound, actions), [push2, open, body2]);
       assert.equal(await actions.target.find(body2), undefined);
@@ -2049,9 +2049,9 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
       assert.equal(updates.length, 1);
       const [{ url: at, body } = { url: '', body: '' }] = updates;
       assert.equal(at, url);
-      assert.match(body, /implement: Fixed the test/);
-      assert.doesNotMatch(body, /implement: Added --json/);
-      assert.match(body, /\| `implement #2` \| succeeded \|/);
+      assert.match(body, /\nBrewed by Foedrum with the recipe ale\.\n/);
+      assert.doesNotMatch(body, /implement: Added --json|implement: Fixed the test/);
+      assert.doesNotMatch(body, /What each step reported|\| `implement #2` \|/);
       assert.doesNotMatch(body, /^Closes /m);
       const [, digest] = marker2.exec(body) ?? assert.fail(body);
       assert.deepEqual(result, { digest });
@@ -2088,7 +2088,7 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
     it('leaves alone a body someone edited, or whose marker is not on its last line, and records it so', async () => {
       const opened = await openedBody();
       for (const body of [
-        opened.replace('Added --json', 'Added --json, as a person put it'),
+        opened.replace('Brewed by Foedrum', 'Brewed by Foedrum, as a person put it'),
         `${opened}\n\n- [x] a box a bot ticked`,
       ]) {
         const { actions, updates } = onHost(body);
