@@ -62,9 +62,9 @@ export interface ReviewAnswer {
  * round that answered it again changed it (ADR 0508). A disposition with no file is the change as a
  * whole's, never a remark's.
  */
-const laterDispositions = (batch: Batch, at: number): Disposition[] => {
+const laterDispositions = (batch: Batch, after: NonNullable<Batch['path']>): Disposition[] => {
   const later: Disposition[] = [];
-  for (const { stepId, attempt } of (batch.path ?? []).slice(at + 1)) {
+  for (const { stepId, attempt } of after) {
     const step = batch.steps.get(stepId);
     const ran = step?.attempts.get(attempt);
     const route = step === undefined ? undefined : roundRouteOf(step, attempt);
@@ -85,8 +85,9 @@ const laterDispositions = (batch: Batch, at: number): Disposition[] => {
  * its last disposition of the run, from a later findings round when it answered the remark again,
  * else the first at its place not already taken, or none, which reads as open (ADR 0508).
  */
-export const reviewAnswers = (batch: Batch): ReviewAnswer[] =>
-  (batch.path ?? []).flatMap(({ stepId, attempt }, at) => {
+export const reviewAnswers = (batch: Batch): ReviewAnswer[] => {
+  const path = batch.path ?? [];
+  return path.flatMap(({ stepId, attempt }, at) => {
     const step = batch.steps.get(stepId);
     const ran = step?.attempts.get(attempt);
     if (step === undefined || ran?.phase !== 'finished' || ran.outcome.kind !== 'succeeded') {
@@ -97,10 +98,11 @@ export const reviewAnswers = (batch: Batch): ReviewAnswer[] =>
     const { reviews } = reviewsOfRoute(batch, route);
     const found = remarksOf(reviews);
     const first = withDispositions(found, dispositionsOf(ran.outcome.output));
-    const last = withDispositions(found, laterDispositions(batch, at));
+    const last = withDispositions(found, laterDispositions(batch, path.slice(at + 1)));
     const remarks = first.map(({ finding, disposition }, number) => {
       const answered = last[number]?.disposition ?? disposition;
       return { remark: finding, ...(answered === undefined ? {} : { disposition: answered }) };
     });
     return [{ stepId, attempt, at, pullRequest: route.pullRequest, reviews, remarks }];
   });
+};
