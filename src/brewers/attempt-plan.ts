@@ -1211,6 +1211,23 @@ export function findingsRouteOf(
 }
 
 /**
+ * The dispositions that answer a finding of attempt `ref`'s findings route with no commit (ADR
+ * 0432): `not-this-changes` for the one finding of a round sent back for its failing checks, which
+ * the engine then reruns; `dismissed` and `pre-existing` for the findings of any other route, which
+ * act on nothing a rerun reaches.
+ */
+export function noCommitAnswersOf(
+  batch: Batch,
+  ref: AttemptRef,
+): NonNullable<AttemptLimits['answers']> {
+  const step = batch.steps.get(ref.stepId);
+  const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
+  return route?.why === 'pull_request' && route.cause === undefined
+    ? ['not-this-changes']
+    : ['dismissed', 'pre-existing'];
+}
+
+/**
  * The findings of a round sent back from the open pull request (ADR 0432): each remark of its
  * reviews at its file and line, a review's body at the change as a whole; one finding about the
  * change as a whole for failing checks; none for a conflict or a merged-tree check, and none when

@@ -1389,7 +1389,7 @@ describe('the default Cellarman', () => {
   it('raises the version of the default Cellarman, whose prompt changed again for reviews and failing checks (#1177)', () => {
     const found = cellarman();
     assert.ok(found !== undefined, 'nip has no implement step');
-    assert.ok(found.brewer.version > 24, String(found.brewer.version));
+    assert.ok(found.brewer.version > 25, String(found.brewer.version));
   });
 
   it('asks the default Cellarman to give each remark of a review its disposition, and a failing check its own (#1177, ADR 0432)', () => {

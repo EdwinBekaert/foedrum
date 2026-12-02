@@ -16,7 +16,7 @@ The maintainer decided on 2026-11-26 and 2026-11-30.
 
 ## Consequences
 - A review with nothing to fix costs a dismiss-only round.
-- A failing check judged `not-this-changes` is offered `fixed`, `not-this-changes` or a question only: `dismissed` and `pre-existing` with no commit would send the batch back again on the same head, and are not offered.
+- A failing check judged `not-this-changes` is offered `fixed`, `not-this-changes` or a question only: `dismissed` and `pre-existing` with no commit would send the batch back again on the same head, and are not offered. The runner enforces it: a `done` with no commit is accepted for a failing check only with `not-this-changes`, and for a Taster's finding or a review's remark only with `dismissed` or `pre-existing`; any other answer is the divergence of ADR 0074.
 - A commit status, or a check that is no Actions job, has no run to run again: when any failed check is one, the whole failure goes back along the route as before, never half rerun.
 - An existing Brewery that keeps its own copy of the Cellarman prompt must take the new default's sections ("A review's remarks and a failing check", version 26) by hand, or its Cellarman never gives a remark or a failing check its disposition; its token must be allowed to run Actions jobs again (`actions: write`), or the rerun fails and the batch shows no failure until ADR 0335's hour.
 - The code host keeps no mark of a rerun, so a rerun a killed driver asked for is asked again until the checks are recorded as running.
