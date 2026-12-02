@@ -46,6 +46,18 @@ describe('noCommitAnswersOf', () => {
       'pre-existing',
     ]);
   });
+
+  it('names dismissed and pre-existing for a step the batch never ran', () => {
+    const batch = batchOf([
+      ...openedOnTap(),
+      checksFinished('b1', firstHead),
+      ...answeredRound(checksRoute(), doneWith([])),
+    ]);
+    assert.deepStrictEqual(noCommitAnswersOf(batch, { ...round, stepId: 'never-ran' }), [
+      'dismissed',
+      'pre-existing',
+    ]);
+  });
 });
 
 describe('settleAttempt with the answers of a route', () => {
