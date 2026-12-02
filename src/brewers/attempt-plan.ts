@@ -1027,12 +1027,18 @@ export interface LeftOutCommit {
 }
 
 /**
- * The commits of a `git log` printed with `--format=commit %H %s`: each with its subject and what
- * git printed after its line (its files, or its diff).
+ * The byte that opens a commit's line in the log `commitsOfLog` reads. Git prints a path with a
+ * control character quoted, so no file name starts a line with it (ADR 0500).
+ */
+export const LOG_COMMIT_MARK = '\u0001';
+
+/**
+ * The commits of a `git log` printed with `--format=${LOG_COMMIT_MARK}%H %s`: each with its
+ * subject and what git printed after its line (its files).
  */
 export function commitsOfLog(text: string): { sha: string; subject: string; after: string }[] {
   // The text before the first commit, then each commit's sha, subject, and what follows its line.
-  const [, ...parts] = text.split(/^commit (\S+) (.*)\n/m);
+  const [, ...parts] = text.split(new RegExp(`^${LOG_COMMIT_MARK}(\\S+) (.*)\\n`, 'm'));
   const commits: { sha: string; subject: string; after: string }[] = [];
   for (let at = 0; at < parts.length; at += 3) {
     const [sha = '', subject = '', after = ''] = parts.slice(at, at + 3);

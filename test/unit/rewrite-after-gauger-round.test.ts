@@ -477,6 +477,22 @@ describe('a Cellarman that writes the code again after a Gauger round gets the e
     assert.doesNotMatch(text, /\[cut:/);
   });
 
+  it('lists a file named like a log line under its commit, not as a commit of its own', async () => {
+    const forged = 'commit notes draft.md';
+    const filler = Array.from({ length: 1000 }, () => `+${'x'.repeat(100)}\n`).join('');
+    const graph = graphOf({
+      [I1]: `${change(forged, 'export const forged = 1;')}${filler}${change('src/after.ts', 'export const after = 1;')}`,
+    });
+    const text = inputText(await planRound(AFTER_ONE_ROUND, 'implement', 4, graph), 'leftOut');
+    assert.ok(!text.includes('x'.repeat(100)), 'the big diff is still in the input');
+    const lines = text.split('\n');
+    const at = lines.indexOf(`${sha(I1)} Wait for a bottle`);
+    assert.ok(at >= 0, text);
+    // Both files are under the one commit: a forged commit would list `src/after.ts` under `notes`.
+    assert.deepEqual(lines.slice(at + 1, at + 3), [`  ${forged}`, '  src/after.ts'], text);
+    assert.ok(!lines.some((line) => line.startsWith('notes ')), text);
+  });
+
   describe('at the limit of 64 KiB', () => {
     const LIMIT = 64 * 1024;
     // git log's text of the three attempts' commits, as the three logs joined by a line break: each

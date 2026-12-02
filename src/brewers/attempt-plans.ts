@@ -72,6 +72,7 @@ import {
   keptOutDocOf,
   type LaterRound,
   type LeftOutCommit,
+  LOG_COMMIT_MARK,
   leftOutInput,
   MAX_CHANGE_INPUT_BYTES,
   MAX_ROUTE_INPUT_BYTES,
@@ -605,7 +606,6 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       '--no-color',
       '--no-ext-diff',
       '--no-textconv',
-      '--format=commit %H %s',
     ];
     // Past twice the limit the diffs are cut, which the input gives up for the files alone.
     const cut = { maxOutputBytes: 2 * MAX_ROUTE_INPUT_BYTES, keepCut: true };
@@ -640,11 +640,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       if (earlier !== last && (await held(tip, own.commit))) continue;
       const range = `${ran.worktree.commit}..${tip}`;
       for (const { sha, subject, after } of commitsOfLog(
-        await read([...log, '--name-only', range]),
+        await read([...log, `--format=${LOG_COMMIT_MARK}%H %s`, '--name-only', range]),
       )) {
         commits.push({ sha, subject, files: after.split('\n').filter((file) => file !== '') });
       }
-      diffs.push(await read([...log, '-p', range], cut));
+      diffs.push(await read([...log, '--format=commit %H %s', '-p', range], cut));
     }
     return { commits, diffs: diffs.join('\n') };
   };
