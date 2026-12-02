@@ -12,7 +12,7 @@ import {
   routeOf,
 } from '../../src/brewers/attempt-plan.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, HeadCheck } from '../../src/schemas/events.ts';
 import {
   answeredRound,
   askedReview,
@@ -28,10 +28,12 @@ import {
 import {
   baseTip,
   checksFinished,
+  failedCheck,
   firstHead,
   fixPullRequest,
   OPEN,
   openedOnTap,
+  passedCheck,
 } from '../helpers/open-pull-request.ts';
 
 const round = { batchId: 'b1', stepId: 'plan', attempt: 2 };
@@ -178,6 +180,39 @@ describe('the route input of a failing-check round (#1177, ADR 0432)', () => {
     assert.ok(planned.text.includes('ci / test'), planned.text);
     assert.match(planned.text, /not-this-changes/);
     assert.match(planned.text, /evidence/);
+  });
+
+  const status: HeadCheck = { name: 'ci / status', kind: 'status', conclusion: 'failure' };
+  const textOfChecks = (checks: readonly HeadCheck[]): string => {
+    const batch = batchOf([
+      ...openedOnTap(),
+      checksFinished('b1', firstHead, checks),
+      ...answeredRound(checksRoute(), doneWith([])),
+    ]);
+    const planned = routeOf(batch, round, outDocOf);
+    assert.ok(planned, 'the check round has no route input');
+    return planned.text;
+  };
+
+  it('still promises a rerun of a failure whose every failed check has an Actions run: regression test', () => {
+    const text = textOfChecks([failedCheck, passedCheck]);
+    assert.match(text, /^- `not-this-changes`/m);
+    assert.match(text, /once more|again|rerun/i);
+  });
+
+  it('offers fixed or a question, and no not-this-changes, when a failed check is a commit status no rerun reaches (#1323)', () => {
+    const text = textOfChecks([failedCheck, status]);
+    assert.ok(text.includes('ci / status'), text);
+    assert.match(text, /^- `fixed`/m);
+    assert.match(text, /needs_input/);
+    assert.doesNotMatch(text, /^- `not-this-changes`/m);
+  });
+
+  it('says a failed check without an Actions run cannot run again, and promises no rerun (#1323)', () => {
+    const text = textOfChecks([failedCheck, status]);
+    assert.match(text, /Actions run/);
+    assert.doesNotMatch(text, /Foedrum runs the failed check|the engine runs the failed check/);
+    assert.doesNotMatch(text, /stops the batch if the same check fails again/);
   });
 });
 
