@@ -218,6 +218,27 @@ describe('guardTests when git cannot read a merge of the base (#1306, ADR 0501)'
     );
   });
 
+  it("is blocked on the environment when git cannot read a test file on the line before a merge's", async () => {
+    const ending = await guardedWhen({ readOf: GAUGED });
+    assert.deepEqual(ending, blocked('not a tree'));
+  });
+
+  it('is blocked on the environment when git cannot read a test file in the merge commit', async () => {
+    const ending = await guardedWhen({ readOf: MERGED });
+    assert.deepEqual(ending, blocked('not a tree'));
+  });
+
+  it("asks whether a merge's second parent holds the Gauger's oldest commit under the guard's 10 s deadline", async () => {
+    const clone = cloneGit();
+    let timeoutMs: number | undefined;
+    const git: Git = (cwd, args, options) => {
+      if (args.includes('--is-ancestor')) timeoutMs = options?.timeoutMs;
+      return clone(cwd, args, options);
+    };
+    await guarding(git).start({ ref, limits: defaultLimits }).ended;
+    assert.equal(timeoutMs, 10_000);
+  });
+
   it('cancels the attempt when it is stopped while git reads a merge of the base', async () => {
     let stop = () => {};
     const clone = cloneGit();
@@ -236,12 +257,16 @@ describe('takenByBase (ADR 0501)', () => {
   const text = (...lines: string[]) => `${lines.join('\n')}\n`;
   const side = (...entries: [string, string][]) => new Map(entries);
 
+  /** A merge that took all of main's change: the line was where main branched, the merge is main. */
+  const merge = (
+    branched: Map<string, string>,
+    main: Map<string, string>,
+    { first = branched, merged = main } = {},
+  ) => ({ branched, main, first, merged });
+
   it('counts the copies of a line main took out, and none it left or wrote', () => {
     const taken = takenByBase([
-      {
-        branched: side([API, text('a', 'a', 'b', 'c')]),
-        main: side([API, text('a', 'c', 'c', 'd')]),
-      },
+      merge(side([API, text('a', 'a', 'b', 'c')]), side([API, text('a', 'c', 'c', 'd')])),
     ]);
     assert.deepEqual(
       taken.get(API),
@@ -253,36 +278,78 @@ describe('takenByBase (ADR 0501)', () => {
   });
 
   it('counts every line of a file main removed', () => {
-    const taken = takenByBase([{ branched: side([API, text('a', 'b')]), main: side() }]);
+    const taken = takenByBase([merge(side([API, text('a', 'b')]), side())]);
     assert.equal(taken.get(API)?.get('a'), 1);
     assert.equal(taken.get(API)?.get('b'), 1);
   });
 
   it('adds up what each merge took out', () => {
     const taken = takenByBase([
-      { branched: side([API, text('a', 'a')]), main: side([API, text('a')]) },
-      { branched: side([API, text('a')]), main: side([API, text('b')]) },
+      merge(side([API, text('a', 'a')]), side([API, text('a')])),
+      merge(side([API, text('a')]), side([API, text('b')])),
     ]);
     assert.equal(taken.get(API)?.get('a'), 2);
   });
 
   it('counts nothing for a line main took out and wrote again in a later merge', () => {
     const taken = takenByBase([
-      { branched: side([API, text('a', 'a')]), main: side([API, text('a')]) },
-      { branched: side([API, text('a')]), main: side([API, text('a', 'a')]) },
+      merge(side([API, text('a', 'a')]), side([API, text('a')])),
+      merge(side([API, text('a')]), side([API, text('a', 'a')])),
     ]);
     assert.equal(taken.size, 0);
   });
 
   it('does not let a copy main added in one merge hide a copy it took out in another line', () => {
-    const taken = takenByBase([
-      { branched: side([API, text('a', 'b')]), main: side([API, text('a', 'a')]) },
-    ]);
+    const taken = takenByBase([merge(side([API, text('a', 'b')]), side([API, text('a', 'a')]))]);
     assert.deepEqual(taken.get(API), new Map([['b', 1]]));
   });
 
   it('counts nothing for a file main added', () => {
-    const taken = takenByBase([{ branched: side(), main: side([API, text('a')]) }]);
+    const taken = takenByBase([merge(side(), side([API, text('a')]))]);
+    assert.equal(taken.size, 0);
+  });
+
+  it('counts nothing of a copy main took out that the merge did not take out of the line', () => {
+    // The Gauger moved the line and took the older copy out itself: the merge, which holds the one
+    // copy the line held, lost none, though main's side holds one fewer than where it branched.
+    const taken = takenByBase([
+      merge(side([API, text('a', 'b')]), side([API, text('b')]), {
+        first: side([API, text('a')]),
+        merged: side([API, text('a')]),
+      }),
+    ]);
+    assert.equal(taken.size, 0);
+  });
+
+  it('counts no more of a line than the merge took out of the line', () => {
+    // Main took out two copies; the line held two and the merge lost one, the other being the Gauger's.
+    const taken = takenByBase([
+      merge(side([API, text('a', 'a')]), side([API, text('b')]), {
+        first: side([API, text('a', 'a')]),
+        merged: side([API, text('a')]),
+      }),
+    ]);
+    assert.equal(taken.get(API)?.get('a'), 1);
+  });
+
+  it('counts nothing of a line a merge gained though main took a copy out', () => {
+    const taken = takenByBase([
+      merge(side([API, text('a')]), side([API, text('b')]), {
+        first: side([API, text('a')]),
+        merged: side([API, text('a', 'a')]),
+      }),
+    ]);
+    assert.equal(taken.size, 0);
+  });
+
+  it('counts none of a line main never touched, however much the merge lost of it', () => {
+    // A kept merge's resolution dropped the line; main left it as it branched.
+    const taken = takenByBase([
+      merge(side([API, text('a')]), side([API, text('a')]), {
+        first: side([API, text('a')]),
+        merged: side(),
+      }),
+    ]);
     assert.equal(taken.size, 0);
   });
 });

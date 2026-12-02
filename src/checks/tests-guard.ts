@@ -11,7 +11,7 @@ import type { State } from '../engine/fold.ts';
 import { ranIn } from '../engine/session-resume.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
-import { lastLine, messageOf } from '../platform/errors.ts';
+import { lastLine } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
@@ -161,7 +161,7 @@ async function readBaseMerges(
   // commit of the step holds it.
   let oldest: string | undefined;
   const merges: BaseMerge[] = [];
-  for (const [, first = '', ...others] of line.commits) {
+  for (const [merge = '', first = '', ...others] of line.commits) {
     for (const main of others) {
       if (oldest === undefined) {
         const gauged = await firstParentLine(git, cwd, range.gauged.from, range.gauged.to, signal);
@@ -169,10 +169,14 @@ async function readBaseMerges(
         // None when the step committed nothing: then the base holds nothing of it.
         oldest = gauged.commits.at(-1)?.[0] ?? '';
       }
-      try {
-        if (oldest !== '' && (await isAncestorIn(git, cwd, signal)(oldest, main))) continue;
-      } catch (error) {
-        return { error: messageOf(error) };
+      if (oldest !== '') {
+        // Under the guard's own deadline, as every other read of the merges.
+        const args = ['merge-base', '--is-ancestor', oldest, main];
+        const held = await git(cwd, args, options);
+        if (held.code !== 0 && held.code !== 1) {
+          return { error: `git merge-base failed: ${failure('merge-base', held)}` };
+        }
+        if (held.code === 0) continue;
       }
       const found = await git(cwd, ['merge-base', first, main], options);
       if (found.code !== 0) return { error: failure('merge-base', found) };
@@ -180,7 +184,17 @@ async function readBaseMerges(
       if ('error' in branched) return branched;
       const atMain = await readTip(git, cwd, main, paths, signal);
       if ('error' in atMain) return atMain;
-      merges.push({ branched: branched.files, main: atMain.files });
+      // The line before the merge and the merge itself, which bound what main took (ADR 0501).
+      const onLine = await readTip(git, cwd, first, paths, signal);
+      if ('error' in onLine) return onLine;
+      const atMerge = await readTip(git, cwd, merge, paths, signal);
+      if ('error' in atMerge) return atMerge;
+      merges.push({
+        branched: branched.files,
+        main: atMain.files,
+        first: onLine.files,
+        merged: atMerge.files,
+      });
     }
   }
   return { merges };
@@ -314,7 +328,7 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
       if ('error' in files) return unreadable(files.error);
       if ('error' in before) return unreadable(before.error);
       // A line main changed through a merge of the base, one before the attempt or inside it, is
-      // main's, not the attempt's; a kept merge's own resolution is read from neither side (ADR 0501).
+      // main's, not the attempt's; a kept merge's own resolution only bounds it (ADR 0501).
       const merges = await readBaseMerges(git, cwd, { gauged: proven, tip }, paths, signal);
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in merges) return unreadable(merges.error);
