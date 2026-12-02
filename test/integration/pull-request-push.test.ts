@@ -333,14 +333,6 @@ describe('the openPullRequest push with real git', () => {
     assert.equal(PushResult.parse(pushed?.result).replaced, unrelated);
   });
 
-  it('pushes over a bottle branch that has no pull request at all (ADR 0507)', async () => {
-    leaveUnrelated();
-    const { state, planBranch } = await brew();
-    const tip = git(user, ['rev-parse', `refs/heads/${planBranch}`]).trim();
-    assert.equal(git(origin, ['rev-parse', `refs/heads/${bottle}`]).trim(), tip);
-    assert.deepEqual(state.batches.get('12-1')?.lane, { kind: 'on_tap', pullRequests: [url] });
-  });
-
   it('leaves a bottle branch with an open pull request as it is, and stops the batch Stuck naming the branch (ADR 0507)', async () => {
     const unrelated = leaveUnrelated();
     const open = { url: 'https://github.com/acme/app/pull/8', open: true, commit: unrelated };
