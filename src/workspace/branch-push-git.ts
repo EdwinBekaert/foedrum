@@ -277,6 +277,9 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
         timeoutMs: TRANSFER_TIMEOUT_MS,
       });
     },
+    replace: async () => {
+      throw new Error('not implemented');
+    },
     secretScan: async (base, commit, signal) => {
       for (const sha of [base, commit]) {
         fullSha(sha);

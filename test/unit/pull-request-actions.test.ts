@@ -12,6 +12,7 @@ import { withoutSecrets } from '../../src/engine/out-doc-text.ts';
 import { allowedPushKey, knownCommits, latestPush } from '../../src/engine/pull-request.ts';
 import {
   type BranchPush,
+  type FoundPullRequest,
   type PullRequestHost,
   type PullRequestRepository,
   type PullRequestRequest,
@@ -48,9 +49,15 @@ const fakePush = (
   commits: Record<string, string> = {},
   files: Record<string, string | { unread: string }> = {},
   sized: ChangedFile[] = [],
+  /**
+   * The commits that are in the batch's history already, and what the remote answers a push or a
+   * replace with when it refuses it (ADR 0507).
+   */
+  remotely: { history?: string[]; refuses?: string; replaceRefuses?: string } = {},
 ) => {
   const asked: string[] = [];
   const pushes: string[] = [];
+  const replaces: string[] = [];
   const scans: string[] = [];
   const diffs: string[] = [];
   const reads: string[] = [];
@@ -64,12 +71,24 @@ const fakePush = (
       asked.push(`fetch ${name}`);
       return fetched;
     },
-    // A commit is an ancestor of itself, and of the remote's base when it moved past it.
-    isAncestor: async (commit, of) => commit === of || (of === fetched && behind.includes(commit)),
+    // A commit is an ancestor of itself, and of the remote's base when it moved past it, and of
+    // the task tree's tip when it is in the batch's history.
+    isAncestor: async (commit, of) =>
+      commit === of ||
+      (of === fetched && behind.includes(commit)) ||
+      (of === tip && (remotely.history ?? []).includes(commit)),
     remoteTip: async (name) => remote[name],
     push: async (commit, name) => {
       pushes.push(`${commit} ${name}`);
+      if (remotely.refuses !== undefined) return { rejected: remotely.refuses };
       remote[name] = commit;
+      return undefined;
+    },
+    replace: async (commit, name, expected) => {
+      replaces.push(`${commit} ${name} over ${expected}`);
+      if (remotely.replaceRefuses !== undefined) return { rejected: remotely.replaceRefuses };
+      remote[name] = commit;
+      return undefined;
     },
     secretScan: async (from, to) => {
       scans.push(`${from}..${to}`);
@@ -89,19 +108,31 @@ const fakePush = (
       return typeof file === 'string' ? { text: file } : file;
     },
   };
-  return { target, asked, pushes, remote, scans, diffs, reads, sizes };
+  return { target, asked, pushes, replaces, remote, scans, diffs, reads, sizes };
 };
 
-/** A code host with the pull requests the Brewery opened, by head branch, and their bodies by URL. */
+/**
+ * A code host with the pull requests the Brewery opened, by head branch, and their bodies by URL.
+ * `opened` are open ones at the task tree's tip; `held` are others it lists, of any state, which it
+ * lists first.
+ */
 const fakeHost = (
   opened: Record<string, string> = {},
   answer = url,
   bodies: Record<string, string> = {},
+  held: Record<string, FoundPullRequest[]> = {},
 ) => {
   const requests: { repo: string; request: PullRequestRequest }[] = [];
   const updates: { url: string; body: string }[] = [];
   const host: PullRequestHost = {
-    find: async (repo, head) => (repo === 'acme/api' ? opened[head] : undefined),
+    find: async (repo, head) => {
+      if (repo !== 'acme/api') return [];
+      const own = opened[head];
+      return [
+        ...(held[head] ?? []),
+        ...(own === undefined ? [] : [{ url: own, open: true, commit: tip }]),
+      ];
+    },
     open: async (repo, request) => {
       requests.push({ repo, request });
       opened[request.head] = answer;
@@ -192,6 +223,10 @@ const actionsWith = (
     sized?: ChangedFile[];
     bodies?: Record<string, string>;
     visibility?: VisibilityOf;
+    held?: Record<string, FoundPullRequest[]>;
+    history?: string[];
+    refuses?: string;
+    replaceRefuses?: string;
   } = {},
 ) => {
   const pushed = fakePush(
@@ -204,8 +239,13 @@ const actionsWith = (
     options.commits,
     options.files,
     options.sized,
+    {
+      ...(options.history === undefined ? {} : { history: options.history }),
+      ...(options.refuses === undefined ? {} : { refuses: options.refuses }),
+      ...(options.replaceRefuses === undefined ? {} : { replaceRefuses: options.replaceRefuses }),
+    },
   );
-  const code = fakeHost(options.opened, options.answer, options.bodies);
+  const code = fakeHost(options.opened, options.answer, options.bodies, options.held);
   const titles: unknown[] = [];
   const actions = pullRequestActions({
     brewery: 'acme/brewery',
@@ -265,6 +305,183 @@ describe('pullRequestActions: the push', () => {
     const none = actionsWith();
     keysOf(brewing(), none.actions);
     assert.equal(await none.actions.target.find(push), undefined);
+  });
+});
+
+describe("pullRequestActions: the bottle branch an earlier batch's name left (ADR 0507)", () => {
+  const closedUrl = 'https://github.com/acme/api/pull/7';
+  const openUrl = 'https://github.com/acme/api/pull/8';
+  const closedAt = (commit: string): FoundPullRequest => ({ url: closedUrl, open: false, commit });
+  const openAt = (commit: string): FoundPullRequest => ({ url: openUrl, open: true, commit });
+  const history = '1'.repeat(40);
+  const declined = '! [remote rejected] cccc -> foedrum/x (pre-receive hook declined)';
+  const stale = '! [rejected] cccc -> foedrum/x (stale info)';
+  const pushedAs = (result: unknown) =>
+    fold([ordered({ issue: 12 }), ...brewed, ...opening, applied(push, result)]);
+
+  it('pushes over the branch of an ended batch, whose pull request is closed, with a lease on that exact tip, and records the tip it replaced', async () => {
+    const { actions, pushes, replaces, remote } = actionsWith({
+      remote: { [branch]: other },
+      held: { [branch]: [closedAt(other)] },
+    });
+    keysOf(brewing(), actions);
+    assert.deepEqual(await actions.target.apply(push), {
+      branch,
+      commit: tip,
+      from,
+      replaced: other,
+    });
+    assert.deepEqual(replaces, [`${tip} ${branch} over ${other}`]);
+    assert.deepEqual(pushes, []);
+    assert.equal(remote[branch], tip);
+  });
+
+  it('pushes over a branch that has no pull request at all, with a lease on its tip, and records it', async () => {
+    const { actions, pushes, replaces } = actionsWith({ remote: { [branch]: other } });
+    keysOf(brewing(), actions);
+    assert.deepEqual(await actions.target.apply(push), {
+      branch,
+      commit: tip,
+      from,
+      replaced: other,
+    });
+    assert.deepEqual(replaces, [`${tip} ${branch} over ${other}`]);
+    assert.deepEqual(pushes, []);
+  });
+
+  it('pushes a branch only closed pull requests are left on, whatever their number', async () => {
+    const older = { url: 'https://github.com/acme/api/pull/3', open: false, commit: history };
+    const { actions, replaces } = actionsWith({
+      remote: { [branch]: other },
+      held: { [branch]: [closedAt(other), older] },
+    });
+    keysOf(brewing(), actions);
+    assert.deepEqual(await actions.target.apply(push), {
+      branch,
+      commit: tip,
+      from,
+      replaced: other,
+    });
+    assert.deepEqual(replaces, [`${tip} ${branch} over ${other}`]);
+  });
+
+  it('leaves a branch with an open pull request as it is, and records whose it is', async () => {
+    const { actions, pushes, replaces, remote } = actionsWith({
+      remote: { [branch]: other },
+      held: { [branch]: [openAt(other)] },
+    });
+    keysOf(brewing(), actions);
+    assert.deepEqual(await actions.target.apply(push), {
+      branch,
+      commit: tip,
+      from,
+      held: { tip: other, pullRequest: openUrl },
+    });
+    assert.deepEqual(pushes, []);
+    assert.deepEqual(replaces, []);
+    assert.equal(remote[branch], other);
+  });
+
+  it('leaves a branch alone when an open pull request is listed with closed ones', async () => {
+    const { actions, pushes, replaces } = actionsWith({
+      remote: { [branch]: other },
+      held: { [branch]: [closedAt(history), openAt(other)] },
+    });
+    keysOf(brewing(), actions);
+    const result = (await actions.target.apply(push)) as { held?: unknown; replaced?: unknown };
+    assert.deepEqual(result.held, { tip: other, pullRequest: openUrl });
+    assert.equal(result.replaced, undefined);
+    assert.deepEqual([...pushes, ...replaces], []);
+  });
+
+  it("stops the batch Stuck on the branch's owner: naming the branch, the pull request that holds it and the line to type, with nothing more due", () => {
+    const { actions } = actionsWith();
+    const state = pushedAs({
+      branch,
+      commit: tip,
+      from,
+      held: { tip: other, pullRequest: openUrl },
+    });
+    assert.deepEqual(actions.due(state, action), []);
+    const ending = actions.ending(state, action);
+    assert.equal(ending.kind, 'blocked');
+    assert.equal(ending.kind === 'blocked' ? ending.blockerKind : undefined, 'environment');
+    const summary = ending.kind === 'blocked' ? ending.summary : '';
+    assert.ok(summary.includes(branch), summary);
+    assert.ok(summary.includes(openUrl), summary);
+    assert.match(summary, new RegExp(`git push \\S+ --delete ${branch}`));
+  });
+
+  it("records the remote's reason for a push it refuses, and pushes nothing else", async () => {
+    const { actions, pushes, replaces } = actionsWith({ refuses: declined });
+    keysOf(brewing(), actions);
+    assert.deepEqual(await actions.target.apply(push), {
+      branch,
+      commit: tip,
+      from,
+      rejected: declined,
+    });
+    assert.deepEqual(pushes, [`${tip} ${branch}`]);
+    assert.deepEqual(replaces, []);
+  });
+
+  it("records the remote's reason when the branch moved after the check, and has not replaced it", async () => {
+    const { actions, remote } = actionsWith({
+      remote: { [branch]: other },
+      held: { [branch]: [closedAt(other)] },
+      replaceRefuses: stale,
+    });
+    keysOf(brewing(), actions);
+    assert.deepEqual(await actions.target.apply(push), {
+      branch,
+      commit: tip,
+      from,
+      rejected: stale,
+    });
+    assert.equal(remote[branch], other);
+  });
+
+  it("stops the attempt on the remote's refusal, naming it and the branch, with nothing more due", () => {
+    const { actions } = actionsWith();
+    const state = pushedAs({ branch, commit: tip, from, rejected: declined });
+    assert.deepEqual(actions.due(state, action), []);
+    const ending = actions.ending(state, action);
+    assert.equal(ending.kind, 'blocked');
+    assert.equal(ending.kind === 'blocked' ? ending.blockerKind : undefined, 'environment');
+    const summary = ending.kind === 'blocked' ? ending.summary : '';
+    assert.ok(summary.includes(declined), summary);
+    assert.ok(summary.includes(branch), summary);
+  });
+
+  // Regression tests: what stays as it is.
+  it('pushes without force when the branch is at a commit of the batch history already (regression test)', async () => {
+    const { actions, pushes, replaces } = actionsWith({
+      remote: { [branch]: history },
+      history: [history],
+      held: { [branch]: [closedAt(history)] },
+    });
+    keysOf(brewing(), actions);
+    assert.deepEqual(await actions.target.apply(push), { branch, commit: tip, from });
+    assert.deepEqual(pushes, [`${tip} ${branch}`]);
+    assert.deepEqual(replaces, []);
+  });
+
+  it("scans the commits before it pushes over an ended batch's branch, and pushes nothing when they hold a secret (regression test)", async () => {
+    const found = [{ commit: tip, place: 'a.txt', kind: 'GitHub token' }];
+    const { actions, pushes, replaces, remote } = actionsWith({
+      remote: { [branch]: other },
+      held: { [branch]: [closedAt(other)] },
+      found,
+    });
+    keysOf(brewing(), actions);
+    assert.deepEqual(await actions.target.apply(push), {
+      branch,
+      commit: tip,
+      from,
+      refused: found,
+    });
+    assert.deepEqual([...pushes, ...replaces], []);
+    assert.equal(remote[branch], other);
   });
 });
 
@@ -638,6 +855,54 @@ describe('pullRequestActions: the pull request', () => {
     keysOf(brewing(), actions);
     assert.deepEqual(await actions.target.find(open), { result: url });
     assert.equal(requests.length, 0);
+  });
+
+  describe("the pull requests an earlier batch's name left on the branch (ADR 0507)", () => {
+    const earlier = 'https://github.com/acme/api/pull/7';
+    const pushedState = fold([
+      ordered({ issue: 12 }),
+      ...brewed,
+      ...opening,
+      applied(push, { branch, commit: tip, from }),
+    ]);
+
+    it("does not find a closed pull request of an ended batch as the batch's own, and opens a new one", async () => {
+      const { actions, requests } = actionsWith({
+        held: { [branch]: [{ url: earlier, open: false, commit: other }] },
+      });
+      keysOf(pushedState, actions);
+      assert.equal(await actions.target.find(open), undefined);
+      assert.equal(await actions.target.apply(open), url);
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0]?.request.head, branch);
+    });
+
+    it('finds the open pull request when closed ones of ended batches are listed before it', async () => {
+      const { actions, requests } = actionsWith({
+        opened: { [branch]: url },
+        held: { [branch]: [{ url: earlier, open: false, commit: other }] },
+      });
+      keysOf(pushedState, actions);
+      assert.deepEqual(await actions.target.find(open), { result: url });
+      assert.equal(requests.length, 0);
+    });
+
+    it('finds an open pull request from the branch whatever its head commit is (regression test)', async () => {
+      const { actions } = actionsWith({
+        held: { [branch]: [{ url: earlier, open: true, commit: other }] },
+      });
+      keysOf(pushedState, actions);
+      assert.deepEqual(await actions.target.find(open), { result: earlier });
+    });
+
+    it('finds a closed pull request whose head is the commit the batch pushed (regression test)', async () => {
+      const { actions, requests } = actionsWith({
+        held: { [branch]: [{ url: earlier, open: false, commit: tip }] },
+      });
+      keysOf(pushedState, actions);
+      assert.deepEqual(await actions.target.find(open), { result: earlier });
+      assert.equal(requests.length, 0);
+    });
   });
 
   it('refuses an answer that is not a pull request URL without credentials', async () => {
@@ -1876,6 +2141,34 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
     assert.deepEqual(await actions.target.apply(push2), { branch, commit: fixed, from: from2 });
     assert.deepEqual(pushes, [`${fixed} ${branch}`]);
     assert.deepEqual(requests, []);
+  });
+
+  it('pushes onto its own round before without force, whatever the pull request on the branch is: no lease, no replace (ADR 0507, regression test)', async () => {
+    const { actions, pushes, replaces } = actionsWith({
+      remote: { [branch]: tip },
+      commits: { [from2]: fixed },
+      opened: { [branch]: url },
+    });
+    keysOf(second, actions);
+    assert.deepEqual(await actions.target.apply(push2), { branch, commit: fixed, from: from2 });
+    assert.deepEqual(pushes, [`${fixed} ${branch}`]);
+    assert.deepEqual(replaces, []);
+  });
+
+  it("records the remote's reason for a later round's push it refuses (ADR 0507)", async () => {
+    const reason = '! [remote rejected] eeee -> foedrum/x (pre-receive hook declined)';
+    const { actions } = actionsWith({
+      remote: { [branch]: tip },
+      commits: { [from2]: fixed },
+      refuses: reason,
+    });
+    keysOf(second, actions);
+    assert.deepEqual(await actions.target.apply(push2), {
+      branch,
+      commit: fixed,
+      from: from2,
+      rejected: reason,
+    });
   });
 
   it('finds the push a kill left unrecorded, when the branch is at the new commit', async () => {

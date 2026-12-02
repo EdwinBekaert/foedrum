@@ -180,14 +180,23 @@ describe('openBranchPush: push', () => {
     assert.deepEqual(calls[0]?.options?.config, IN_CLONE);
   });
 
-  it("fails with git's reason, as a push the remote rejected", async () => {
+  it("answers with git's reason, as a push the remote rejected (ADR 0507)", async () => {
     const rejected = failed(
       ' ! [rejected]        cccc -> foedrum/x (non-fast-forward)\nerror: failed\n',
     );
     const push = openBranchPush({ git: recordingGit(() => rejected).git, clone });
-    await assert.rejects(push.push(TIP, branch), {
-      message: 'git push failed: ! [rejected]        cccc -> foedrum/x (non-fast-forward)',
+    assert.deepEqual(await push.push(TIP, branch), {
+      rejected: '! [rejected]        cccc -> foedrum/x (non-fast-forward)',
     });
+  });
+
+  it('still fails when git fails for no reason of the remote', async () => {
+    const down = failed('fatal: unable to access the remote: Could not resolve host\n');
+    const push = openBranchPush({ git: recordingGit(() => down).git, clone });
+    await assert.rejects(
+      push.push(TIP, branch),
+      /^Error: git push failed: fatal: unable to access/,
+    );
   });
 
   it('refuses a commit that is no full sha, and a branch outside foedrum/, before git runs', async () => {
@@ -204,6 +213,65 @@ describe('openBranchPush: push', () => {
     const push = openBranchPush({ git, clone });
     const message = `The pushes from ${clone} name no URL to reach the remote by`;
     await assert.rejects(push.baseTip('main'), { message });
+    assert.deepEqual(calls, []);
+  });
+});
+
+describe('openBranchPush: replace (ADR 0507)', () => {
+  const OLD = 'e'.repeat(40);
+
+  it('pushes the commit over the branch with a lease on the exact tip it expects, in the clone', async () => {
+    const { git, calls } = recordingGit();
+    const signal = new AbortController().signal;
+    assert.equal(await openBranchPush({ git, clone }).replace(TIP, branch, OLD, signal), undefined);
+    assert.deepEqual(
+      calls.map(({ cwd, args }) => [cwd, ...args]),
+      [
+        [
+          clone,
+          'push',
+          '--no-verify',
+          '--no-follow-tags',
+          '--no-recurse-submodules',
+          `--force-with-lease=refs/heads/${branch}:${OLD}`,
+          'origin',
+          `${TIP}:refs/heads/${branch}`,
+        ],
+      ],
+    );
+    assert.deepEqual(calls[0]?.options?.config, IN_CLONE);
+    assert.equal(calls[0]?.options?.signal, signal);
+    assert.equal(calls[0]?.options?.timeoutMs, 300_000);
+    const other = recordingGit();
+    await openBranchPush({ git: other.git, clone, remote: 'upstream' }).replace(TIP, branch, OLD);
+    assert.equal(other.calls[0]?.args.at(-2), 'upstream');
+  });
+
+  it("answers with git's reason when the branch moved since the lease was read", async () => {
+    const stale = failed(
+      ' ! [rejected]        cccc -> foedrum/x (stale info)\nerror: failed to push some refs\n',
+    );
+    const push = openBranchPush({ git: recordingGit(() => stale).git, clone });
+    assert.deepEqual(await push.replace(TIP, branch, OLD), {
+      rejected: '! [rejected]        cccc -> foedrum/x (stale info)',
+    });
+  });
+
+  it('fails when git fails for no reason of the remote', async () => {
+    const down = failed('fatal: unable to access the remote: Could not resolve host\n');
+    const push = openBranchPush({ git: recordingGit(() => down).git, clone });
+    await assert.rejects(
+      push.replace(TIP, branch, OLD),
+      /^Error: git push failed: fatal: unable to access/,
+    );
+  });
+
+  it('refuses a commit or a lease that is no full sha, and a branch outside foedrum/, before git runs', async () => {
+    const { git, calls } = recordingGit();
+    const push = openBranchPush({ git, clone });
+    await assert.rejects(push.replace('HEAD', branch, OLD), /HEAD is no full commit sha/);
+    await assert.rejects(push.replace(TIP, branch, 'HEAD'), /HEAD is no full commit sha/);
+    await assert.rejects(push.replace(TIP, '--force', OLD), /"--force" is no branch in foedrum\//);
     assert.deepEqual(calls, []);
   });
 });

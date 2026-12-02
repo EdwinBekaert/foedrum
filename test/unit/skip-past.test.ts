@@ -69,7 +69,7 @@ const brewed = async (scripts: Record<string, Behaviour[]>) => {
       },
     ],
     host: {
-      find: async () => undefined,
+      find: async () => [],
       open: async (_repo, request) => {
         opened.push({ draft: request.draft, body: request.body });
         return url;

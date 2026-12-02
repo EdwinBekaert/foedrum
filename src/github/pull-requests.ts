@@ -2,7 +2,6 @@
 // among the pull requests the Brewery's own login opened, and opened through the REST API; a later
 // round reads and updates the body only (ADR 0227).
 
-import { same } from '../engine/issue-claims.ts';
 import type { PullRequestHost } from '../engine/pull-request-actions.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
 import { pullRequestOf } from '../schemas/events.ts';
@@ -15,7 +14,7 @@ import {
 } from '../schemas/github.ts';
 import { checked, graphqlData, refused, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
-import { type GitHubReads, pageSize } from './reads.ts';
+import type { GitHubReads } from './reads.ts';
 
 export interface GitHubPullRequestsOptions {
   client: GitHubClient;
@@ -36,40 +35,9 @@ const refusesDrafts = (body: unknown): boolean => {
 
 export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequestHost => {
   const { client, reads } = options;
-  let login: Promise<string> | undefined;
-  const ours = (): Promise<string> => {
-    // A login that could not be read is asked again next time.
-    login ??= options.login().catch((error: unknown) => {
-      login = undefined;
-      throw error;
-    });
-    return login;
-  };
   return {
-    find: async (repo, head, signal) => {
-      const [owner] = repo.split('/');
-      const query = new URLSearchParams({
-        state: 'all',
-        head: `${owner}:${head}`,
-        per_page: String(pageSize),
-      });
-      const what = `the pull requests from ${head} in ${repo}`;
-      const items = await reads.pages(`/repos/${repoPath(repo)}/pulls?${query}`, what, signal);
-      const me = await ours();
-      for (const item of items) {
-        const found = checked(GitHubOpenedPullRequest, item, what);
-        // Only the Brewery's own, from the repository itself: a fork's branch can have any name.
-        if (
-          found.user !== null &&
-          same(found.user.login, me) &&
-          found.head.ref === head &&
-          found.head.repo !== null &&
-          same(found.head.repo.full_name, repo)
-        ) {
-          return found.html_url;
-        }
-      }
-      return undefined;
+    find: async () => {
+      throw new Error('not implemented');
     },
     open: async (repo, { head, base, title, body, draft = false }, signal) => {
       const what = `opening a pull request from ${head} in ${repo}`;

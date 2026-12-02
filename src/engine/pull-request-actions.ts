@@ -57,14 +57,22 @@ export interface PullRequestRequest {
   draft?: boolean;
 }
 
+/** A pull request the code host holds from a branch: where it is, whether it is open, its head. */
+export interface FoundPullRequest {
+  url: string;
+  open: boolean;
+  /** The commit the branch pointed at when the code host last read it. */
+  commit: string;
+}
+
 /** Where pull requests are opened (architecture §3.1). Every call stops when `signal` aborts. */
 export interface PullRequestHost {
   /**
-   * The URL of the pull request in `repo` whose head is its branch `head` and that the Brewery's
-   * own identity opened, open or not, or `undefined`: keys and branch names are predictable, so a
+   * Every pull request in `repo` whose head is its branch `head` and that the Brewery's own
+   * identity opened, open or closed, newest first: keys and branch names are predictable, so a
    * pull request anyone else opened never counts.
    */
-  find(repo: string, head: string, signal?: AbortSignal): Promise<string | undefined>;
+  find(repo: string, head: string, signal?: AbortSignal): Promise<readonly FoundPullRequest[]>;
   /** Opens the pull request; its URL. */
   open(repo: string, request: PullRequestRequest, signal?: AbortSignal): Promise<string>;
   /** The body of the pull request at `url`, empty when it has none (ADR 0227). */
@@ -72,6 +80,15 @@ export interface PullRequestHost {
   /** Replaces the body of the pull request at `url`, and nothing else of it (ADR 0227). */
   update(url: string, body: string, signal?: AbortSignal): Promise<void>;
 }
+
+/** A push the remote refused, with the reason it gave. */
+export interface RemoteRefusal {
+  rejected: string;
+}
+
+/** What a push answers: nothing when it went, or the remote's refusal (ADR 0507). */
+// biome-ignore lint/suspicious/noConfusingVoidType: a push that went answers nothing, and its fakes return no value
+export type PushAnswer = void | RemoteRefusal;
 
 /** The pushes of a repository's clone to its remote. Every call stops when `signal` aborts. */
 export interface BranchPush {
@@ -86,8 +103,23 @@ export interface BranchPush {
   baseTip(base: string, signal?: AbortSignal): Promise<string>;
   /** The commit the remote's branch `branch` points at, or `undefined` when it has no such branch. */
   remoteTip(branch: string, signal?: AbortSignal): Promise<string | undefined>;
-  /** Pushes `commit` to the remote's branch `branch`, never by force. */
-  push(commit: string, branch: string, signal?: AbortSignal): Promise<void>;
+  /**
+   * Pushes `commit` to the remote's branch `branch`, never by force: what the remote refuses
+   * (a branch that is not a fast-forward, a hook) comes back as its reason, and any other failure
+   * throws.
+   */
+  push(commit: string, branch: string, signal?: AbortSignal): Promise<PushAnswer>;
+  /**
+   * Pushes `commit` over the remote's branch `branch` by force, but only while the branch is still
+   * at `expected` (`--force-with-lease` on that exact tip): a branch that moved since comes back as
+   * the remote's refusal, and any other failure throws.
+   */
+  replace(
+    commit: string,
+    branch: string,
+    expected: string,
+    signal?: AbortSignal,
+  ): Promise<PushAnswer>;
   /**
    * What the commits from `base` to `commit` (both full shas) would publish that looks like a
    * secret, or that the scan cannot read: nothing when they may go (ADR 0079).
@@ -444,8 +476,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         const { repo, request, from } = effect;
         return {
           find: async (_key, signal) => {
-            const url = await host.find(repo, request.head, signal);
-            return url === undefined ? undefined : { result: pullRequestUrl(url) };
+            const [found] = await host.find(repo, request.head, signal);
+            return found === undefined ? undefined : { result: pullRequestUrl(found.url) };
           },
           apply: async (_key, signal) => {
             const text = await render(from, signal);

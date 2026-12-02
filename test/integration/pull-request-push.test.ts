@@ -13,6 +13,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import { type DriverNotice, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import {
+  type FoundPullRequest,
   type PullRequestHost,
   type PullRequestRequest,
   pullRequestActions,
@@ -84,17 +85,19 @@ describe('the openPullRequest push with real git', () => {
   /**
    * Brews batch 12-1 of the ale recipe, whose plan does `work`, to the end of one tick, in a
    * repository that names `sensitivePaths` when given; then, when `allow` is given, answers allow
-   * with it to a refused push and ticks once more (ADR 0420).
+   * with it to a refused push and ticks once more (ADR 0420). The code host already holds the pull
+   * requests `existing` from the bottle branch.
    */
   const brew = async (
     work: (path: string) => void = commitPlan,
     sensitivePaths?: string[],
     allow?: string,
+    existing: FoundPullRequest[] = [],
   ) => {
     const clock = () => new Date('2026-10-18T12:00:00.000Z');
     const requests: PullRequestRequest[] = [];
     const host: PullRequestHost = {
-      find: async () => undefined,
+      find: async () => existing,
       open: async (_repo, request) => {
         requests.push(request);
         return url;
@@ -309,22 +312,45 @@ describe('the openPullRequest push with real git', () => {
     });
   });
 
-  it('never forces: a bottle branch the origin has at another commit stops the push', async () => {
-    // Someone pushed an unrelated commit to the bottle branch's name first.
+  /** Pushes an unrelated commit to the bottle branch's name from another clone: the tip it leaves. */
+  const leaveUnrelated = (): string => {
     const other = join(dir.path, `other-${runs}`);
     git(dir.path, ['clone', '-q', origin, other]);
     git(other, ['commit', '-q', '--allow-empty', '-m', 'Unrelated']);
     git(other, ['push', '-q', 'origin', `HEAD:refs/heads/${bottle}`]);
-    const unrelated = git(other, ['rev-parse', 'HEAD']).trim();
-    const { state, requests, reported } = await brew();
+    return git(other, ['rev-parse', 'HEAD']).trim();
+  };
+
+  it('pushes over the bottle branch of an ended batch, whose pull request is closed, and keeps its tip (ADR 0507)', async () => {
+    const unrelated = leaveUnrelated();
+    const closed = { url: 'https://github.com/acme/app/pull/7', open: false, commit: unrelated };
+    const { state, requests, planBranch } = await brew(commitPlan, undefined, undefined, [closed]);
+    const tip = git(user, ['rev-parse', `refs/heads/${planBranch}`]).trim();
+    assert.equal(git(origin, ['rev-parse', `refs/heads/${bottle}`]).trim(), tip);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(state.batches.get('12-1')?.lane, { kind: 'on_tap', pullRequests: [url] });
+    const pushed = store.findEffect({ batchId: '12-1', effect: 'push' });
+    assert.equal(PushResult.parse(pushed?.result).replaced, unrelated);
+  });
+
+  it('pushes over a bottle branch that has no pull request at all (ADR 0507)', async () => {
+    leaveUnrelated();
+    const { state, planBranch } = await brew();
+    const tip = git(user, ['rev-parse', `refs/heads/${planBranch}`]).trim();
+    assert.equal(git(origin, ['rev-parse', `refs/heads/${bottle}`]).trim(), tip);
+    assert.deepEqual(state.batches.get('12-1')?.lane, { kind: 'on_tap', pullRequests: [url] });
+  });
+
+  it('leaves a bottle branch with an open pull request as it is, and stops the batch Stuck naming the branch (ADR 0507)', async () => {
+    const unrelated = leaveUnrelated();
+    const open = { url: 'https://github.com/acme/app/pull/8', open: true, commit: unrelated };
+    const { state, requests } = await brew(commitPlan, undefined, undefined, [open]);
     assert.equal(git(origin, ['rev-parse', `refs/heads/${bottle}`]).trim(), unrelated);
     assert.deepEqual(requests, []);
-    assert.equal(state.batches.get('12-1')?.lane.kind, 'brewing');
-    const failed = reported.find((notice) => notice.kind === 'effect_failed');
-    assert.match(
-      failed?.kind === 'effect_failed' ? (failed.error as Error).message : '',
-      /^git push failed: /,
-    );
+    const lane = state.batches.get('12-1')?.lane;
+    assert.equal(lane?.kind, 'stuck');
+    const reason = lane?.kind === 'stuck' ? lane.reason : undefined;
+    assert.match(reason?.kind === 'blocked' ? reason.summary : '', new RegExp(bottle));
   });
 
   describe('the base as the remote has it now (ADR 0090)', () => {
