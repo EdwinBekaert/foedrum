@@ -337,7 +337,11 @@ const stuckText = (
     case 'pull_request_failed': {
       const after = `after ${roundsText(reason.rounds)}`;
       // The check's name and command are the Brewery's configuration (ADR 0209).
-      if (reason.cause !== undefined && reason.cause.kind !== 'rerun') {
+      if (
+        reason.cause !== undefined &&
+        reason.cause.kind !== 'rerun' &&
+        reason.cause.kind !== 'no_rerun'
+      ) {
         // The files are the repository's names (ADR 0244).
         if (reason.cause.kind === 'conflict') {
           const { branch, tip, files } = reason.cause;
@@ -360,8 +364,12 @@ const stuckText = (
       const more = reason.more > 0 ? [`and ${reason.more} more`] : [];
       const failed = [...checks, ...more].join(', ');
       // Its round judged them not this change's, they ran again, and failed again (ADR 0432).
-      if (reason.cause !== undefined) {
+      if (reason.cause?.kind === 'rerun') {
         return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed again on ${code(reason.head)} when its checks ran again ${after}: ${failed}`;
+      }
+      // A failed check has no Actions run to run again, so no round can judge it not this change's (ADR 0508).
+      if (reason.cause?.kind === 'no_rerun') {
+        return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}, and a failed check has no Actions run to run again: ${failed}`;
       }
       return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}: ${failed}`;
     }

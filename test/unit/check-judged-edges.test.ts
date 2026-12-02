@@ -93,24 +93,66 @@ describe('what makes a failing check go back for another round instead of a reru
     assert.deepStrictEqual(kinds, ['fix_pull_request']);
   });
 
-  it('sends the batch back when a failed check is no Actions job, so only the job would run again', () => {
-    const status: HeadCheck = { name: 'ci / status', kind: 'status', conclusion: 'failure' };
-    const kinds = kindsAfter([
+  /** What deciding the one command of the tick after `events` gives: the events it appends. */
+  const decidedAfter = (events: readonly Event[]): Event[] => {
+    const opened = judgedLog(events);
+    store = opened.store;
+    const [command, ...rest] = tickOf(opened.log);
+    assert.ok(command, 'the tick gave no command');
+    assert.equal(rest.length, 0);
+    const decision = opened.log.issue(command as never, judgedNow);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    return decision.kind === 'accepted' ? [...decision.events] : [];
+  };
+  const stopOf = (events: readonly Event[]) => {
+    const stuck = events.at(-1);
+    assert.equal(
+      stuck?.type,
+      'batch.stuck',
+      `the batch was not stopped: ${JSON.stringify(events)}`,
+    );
+    return stuck?.type === 'batch.stuck' ? stuck.reason : undefined;
+  };
+  const status: HeadCheck = { name: 'ci / status', kind: 'status', conclusion: 'failure' };
+  const elsewhere = { ...failedCheck, url: 'https://ci.example.com/build/7' };
+
+  it('stops the batch at once when a failed check is no Actions job, so only the job would run again, instead of another round on the same head', () => {
+    const events = decidedAfter([
       ...openedOnTap(),
       failedWith(failedCheck, status),
       ...answeredRound(checksRoute(), notOurs),
     ]);
-    assert.deepStrictEqual(kinds, ['fix_pull_request']);
+    const reason = stopOf(events);
+    assert.equal(reason?.kind, 'pull_request_failed');
+    assert.ok(
+      events.every(({ type }) => type !== 'step.scheduled'),
+      'a round was scheduled',
+    );
+    // Its reason says no rerun reaches the check, not that the rounds were used up, nor that a rerun failed.
+    const cause = reason?.kind === 'pull_request_failed' ? reason.cause : undefined;
+    assert.ok(cause !== undefined, JSON.stringify(reason));
+    assert.notEqual(cause.kind, 'rerun');
   });
 
-  it('sends the batch back when no failed check has a run to run again', () => {
-    const elsewhere = { ...failedCheck, url: 'https://ci.example.com/build/7' };
-    const kinds = kindsAfter([
+  it('stops the batch at once when no failed check has a run to run again, instead of another round on the same head', () => {
+    const events = decidedAfter([
       ...openedOnTap(),
       failedWith(elsewhere, passedCheck),
       ...answeredRound(checksRoute(), notOurs),
     ]);
-    assert.deepStrictEqual(kinds, ['fix_pull_request']);
+    const reason = stopOf(events);
+    assert.equal(reason?.kind, 'pull_request_failed');
+    assert.ok(
+      events.every(({ type }) => type !== 'step.scheduled'),
+      'a round was scheduled',
+    );
+  });
+
+  it('sends the batch back for its first round when a failed check is no Actions job, since no round has seen this head yet: regression test', () => {
+    const events = decidedAfter([...openedOnTap(), failedWith(failedCheck, status)]);
+    const scheduled = events.at(-1);
+    assert.equal(scheduled?.type, 'step.scheduled');
+    assert.equal(scheduled?.type === 'step.scheduled' && scheduled.stepId, 'plan');
   });
 
   it('reruns the check when the judging attempt was the retry of a failed one, which carries no route', () => {

@@ -10,6 +10,7 @@ import type { AskedReview, GravityReading, HeadCheck } from '../schemas/events.t
 import { dispositionsOf } from '../schemas/out-doc.ts';
 import type { FixCause } from './decide.ts';
 import {
+  type Attempt,
   type BaseCheck,
   type Batch,
   baseChecksOn,
@@ -47,7 +48,7 @@ export const failedPullRequest = (state: State, batch: Batch): FailedPullRequest
   const rerun = batch.pullRequestRerun?.[open.url];
   if (rerun?.head === open.head && !rerun.ran) return undefined;
   // A record keeps the failed checks first, so the checks it left out never hide a failure.
-  const failed = latest.checks.filter(({ conclusion }) => !checkPassed(conclusion));
+  const failed = failedOn(batch, open.url, open.head);
   return failed.length === 0 ? undefined : { pullRequest: open.url, head: open.head, failed };
 };
 
@@ -117,32 +118,67 @@ export const runsOf = (checks: readonly HeadCheck[]): number[] => {
 };
 
 /**
+ * The checks of `pullRequest` that failed on `head`, from the latest record of them: none when the
+ * record is of another head or has not finished.
+ */
+export const failedOn = (batch: Batch, pullRequest: string, head: string): HeadCheck[] => {
+  const record = batch.pullRequestChecks?.[pullRequest];
+  if (record?.kind !== 'finished' || record.head !== head) return [];
+  return record.checks.filter(({ conclusion }) => !checkPassed(conclusion));
+};
+
+/**
+ * Why no rerun follows a failing-check round's `not-this-changes` for `failedChecks` (ADR 0508):
+ * `no_run` when a failed check has no Actions run to run again (a commit status, another app's
+ * check), else `ran` when they already ran again on this head; `undefined` when a rerun follows.
+ */
+export const noRerunWhy = (
+  batch: Batch,
+  { pullRequest, head, failed }: FailedPullRequest,
+): 'no_run' | 'ran' | undefined => {
+  if (failed.some((check) => runsOf([check]).length === 0)) return 'no_run';
+  return batch.pullRequestRerun?.[pullRequest]?.head === head ? 'ran' : undefined;
+};
+
+/**
+ * The attempts of the rounds that went back for the failing checks of `pullRequest` on `head`: a
+ * retry or an answered attempt is in the round of the attempt it follows (ADR 0117).
+ */
+const checksAttempts = (batch: Batch, pullRequest: string, head: string): Attempt[] =>
+  [...batch.steps.values()].flatMap((step) =>
+    [...step.attempts.entries()].flatMap(([number, attempt]) => {
+      const route = roundRouteOf(step, number);
+      return route?.why === 'pull_request' &&
+        route.cause === undefined &&
+        route.pullRequest === pullRequest &&
+        route.head === head
+        ? [attempt]
+        : [];
+    }),
+  );
+
+/** Whether a round already went back for the failing checks of `pullRequest` on `head` (ADR 0508). */
+export const wentBackFor = (batch: Batch, pullRequest: string, head: string): boolean =>
+  checksAttempts(batch, pullRequest, head).length > 0;
+
+/**
  * Whether the failure of `failedChecks` is the failing-check round's own judgment, that
  * no change of the batch causes it (ADR 0432): the round that went back for these checks on this
  * head ended with a `not-this-changes` disposition, and their runs have not run again for it yet.
  * Every failed check must have a run to run again: a failing commit status, which none runs again,
- * goes back along the route as before.
+ * is never judged so, and a round that goes back for it on the same head stops the batch with
+ * `no_rerun` (ADR 0508).
  */
 export const judgedNotOurs = (batch: Batch, failedChecks: FailedPullRequest): boolean => {
-  const { pullRequest, head, failed } = failedChecks;
-  if (batch.pullRequestRerun?.[pullRequest]?.head === head) return false;
-  if (failed.some((check) => runsOf([check]).length === 0)) return false;
-  return [...batch.steps.values()].some((step) =>
-    [...step.attempts.entries()].some(([number, attempt]) => {
-      // A retry or an answered attempt is in the round of the attempt it follows (ADR 0117).
-      const route = roundRouteOf(step, number);
-      return (
-        route?.why === 'pull_request' &&
-        route.cause === undefined &&
-        route.pullRequest === pullRequest &&
-        route.head === head &&
-        attempt.phase === 'finished' &&
-        attempt.outcome.kind === 'succeeded' &&
-        dispositionsOf(attempt.outcome.output).some(
-          ({ disposition }) => disposition === 'not-this-changes',
-        )
-      );
-    }),
+  if (noRerunWhy(batch, failedChecks) !== undefined) return false;
+  const { pullRequest, head } = failedChecks;
+  return checksAttempts(batch, pullRequest, head).some(
+    (attempt) =>
+      attempt.phase === 'finished' &&
+      attempt.outcome.kind === 'succeeded' &&
+      dispositionsOf(attempt.outcome.output).some(
+        ({ disposition }) => disposition === 'not-this-changes',
+      ),
   );
 };
 
