@@ -85,24 +85,35 @@ const gaugeDiff = [
 ].join('\n');
 
 /**
- * What the guard ends with when `MAIN` is merged into `GAUGED`, and `fails` says what git cannot
- * answer: the merge base, or the read of the files at a commit.
+ * A clone where `MAIN` is merged into `GAUGED`, and `fails` says what git cannot answer: the merge
+ * base, or the read of the files at a commit.
  */
-const guardedWhen = async (fails: { mergeBase: GitResult } | { readOf: string }) => {
-  const git: Git = (_cwd, args) => {
+const cloneGit = (fails?: { mergeBase: GitResult } | { readOf: string }): Git => {
+  return (_cwd, args) => {
     if (args.includes('rev-list')) return Promise.resolve(ok(`${MERGED} ${GAUGED} ${MAIN}\n`));
     if (args[0] === 'merge-base') {
-      return Promise.resolve('mergeBase' in fails ? fails.mergeBase : ok(`${BRANCHED}\n`));
+      return Promise.resolve(
+        fails !== undefined && 'mergeBase' in fails ? fails.mergeBase : ok(`${BRANCHED}\n`),
+      );
     }
     if (args.includes('diff')) return Promise.resolve(ok(gaugeDiff));
     if (args.includes('ls-tree')) {
       const commit = args[args.indexOf('--') - 1] ?? '';
-      if ('readOf' in fails && commit === fails.readOf) return Promise.resolve(fatal('not a tree'));
-      return Promise.resolve(ok(`100644 blob ${'f'.repeat(40)}\t${API}\0`));
+      if (fails !== undefined && 'readOf' in fails && commit === fails.readOf) {
+        return Promise.resolve(fatal('not a tree'));
+      }
+      // The Gauger's start holds a blob of its own, the others share one; the tip is a branch name.
+      const blob = commit === START ? START : 'f'.repeat(40);
+      return Promise.resolve(ok(`100644 blob ${blob}\t${API}\0`));
     }
-    return Promise.resolve(ok('  assert.ok(res.body.ok);\n'));
+    // The file where the Gauger started has not its line yet; everywhere else it holds it.
+    const blob = args[args.indexOf('blob') + 1];
+    return Promise.resolve(ok(blob === START ? '' : '  assert.ok(res.body.ok);\n'));
   };
-  const runner = guardTests({
+};
+
+const guarding = (git: Git) =>
+  guardTests({
     runner: fakeBrewerRunner(() => behave.succeed()),
     state: () => fold(events),
     protects: () => 'gauge',
@@ -111,6 +122,10 @@ const guardedWhen = async (fails: { mergeBase: GitResult } | { readOf: string })
     testMap: () => Promise.resolve(testMap),
     platform: 'linux',
   });
+
+/** What the guard ends with on that clone. */
+const guardedWhen = async (fails: { mergeBase: GitResult } | { readOf: string }) => {
+  const runner = guarding(cloneGit(fails));
   return (await runner.start({ ref, limits: defaultLimits }).ended).ending;
 };
 
@@ -134,6 +149,31 @@ describe('guardTests when git cannot read a merge of the base (#1306, ADR 0501)'
   it("is blocked on the environment when git cannot read a test file at main's tip", async () => {
     const ending = await guardedWhen({ readOf: MAIN });
     assert.deepEqual(ending, blocked('not a tree'));
+  });
+
+  it("is blocked on the environment when git cannot list the attempt's own commits, after listing the merges", async () => {
+    let lists = 0;
+    const clone = cloneGit();
+    const git: Git = (cwd, args, options) => {
+      if (args.includes('rev-list') && ++lists > 1) return Promise.resolve(fatal('bad revision'));
+      return clone(cwd, args, options);
+    };
+    const ending = await guarding(git).start({ ref, limits: defaultLimits }).ended;
+    assert.deepEqual(ending.ending, blocked('bad revision'));
+    assert.equal(lists, 2);
+  });
+
+  it('cancels the attempt when it is stopped while git reads a merge of the base', async () => {
+    let stop = () => {};
+    const clone = cloneGit();
+    const git: Git = (cwd, args, options) => {
+      if (args[0] === 'merge-base') stop();
+      return clone(cwd, args, options);
+    };
+    const running = guarding(git).start({ ref, limits: defaultLimits });
+    stop = () => running.stop();
+    const ended = await running.ended;
+    assert.deepEqual(ended.ending, { kind: 'cancelled' });
   });
 });
 
