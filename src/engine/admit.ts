@@ -234,9 +234,8 @@ function lauterable(state: State, batchId: string): string | undefined {
 
 function offered(state: State, batchId: string, option: string): string | undefined {
   const batch = state.batches.get(batchId);
-  const lane = batch?.lane;
-  if (batch === undefined || lane?.kind !== 'stuck') return undefined;
-  if (lane.options.some((offer) => offer === option)) return undefined;
+  if (batch?.lane.kind !== 'stuck') return undefined;
+  if (batch.lane.options.some((offer) => offer === option)) return undefined;
   // A findings stop that lists only some of its findings says why, and what to type (ADR 0491).
   return (
     (option === 'answer' ? whyNoAnswer(batch, calledAs(state, batch)) : undefined) ??
