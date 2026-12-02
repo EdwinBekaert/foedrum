@@ -1106,6 +1106,21 @@ describe('createIntake', () => {
         assert.deepStrictEqual(lanes(), ['web-7 ordered']);
       });
 
+      it('holds routing without a word: no unrouted notice for a labelled batch or a claimed one whose issue the pass read', async () => {
+        accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
+        accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
+        opened('web-7', 13);
+        windDown();
+        const { tracker } = fakeTracker({
+          [brewery]: [labelled(12), issue(13, { labels: [] })],
+          [web]: [],
+          [api]: [],
+        });
+        await breweryIntake(tracker, { defaultRecipe: { name: 'nip' } }).poll();
+        assert.deepStrictEqual(lanes(), ['12-1 ordered', 'web-7 ordered']);
+        assert.deepStrictEqual(notices, []);
+      });
+
       it('refuses the engine to order a new batch, with why, and leaves the batches it has', () => {
         accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
         windDown();
