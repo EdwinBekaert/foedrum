@@ -1356,6 +1356,36 @@ describe('createCheckRunner: the red proof runs the test files the step changed 
     );
   });
 
+  it('leaves a changed helper of a test area, whose name marks no test, out of the files-only run', async () => {
+    const { order, run } = setup({
+      ...wrote,
+      found: { 'web/out/*.tap': [webTap] },
+      checks: named,
+      diff: changing(webTest, 'test/helpers/build.mjs'),
+      maps: twoModules(),
+      report: null,
+      test: { exitCode: 1, stdout: '' },
+    });
+    const end = await run();
+    assert.deepEqual(execs(order), [`exec npm test -- ${webTest} in ${redTree}`]);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+  });
+
+  it('leaves a file whose name ends in Test.cs.snap out of the files-only run, as the Test suffix must end the name', async () => {
+    const { order, run } = setup({
+      ...wrote,
+      found: { 'web/out/*.tap': [webTap] },
+      checks: named,
+      diff: changing(webTest, 'test/fixtures/ServiceTest.cs.snap'),
+      maps: twoModules(),
+      report: null,
+      test: { exitCode: 1, stdout: '' },
+    });
+    const end = await run();
+    assert.deepEqual(execs(order), [`exec npm test -- ${webTest} in ${redTree}`]);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+  });
+
   it('refuses a changed test file a command line cannot carry as one word, running no test', async () => {
     const { order, run } = setup({
       ...onMap(),

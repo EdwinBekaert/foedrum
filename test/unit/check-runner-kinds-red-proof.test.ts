@@ -67,6 +67,14 @@ const moduleMap: MapRead = {
   kind: 'map',
   map: { derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] }, modules: [api] },
 };
+// The same module with every file under test/ in its test area, the kind's tests too.
+const wideMap: MapRead = {
+  kind: 'map',
+  map: {
+    derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
+    modules: [{ ...api, tests: { paths: ['test/**'] } }],
+  },
+};
 const testTap = join(redTree, 'test.tap');
 
 const repository: RepositoryChecks = {
@@ -105,6 +113,7 @@ const setup = ({
   kindExit = 1,
   kindOutput = '',
   checks = repository,
+  map = moduleMap,
 } = {}) => {
   const order: string[] = [];
   const exec: ExecProcess = (line, _args, options) => {
@@ -157,7 +166,7 @@ const setup = ({
     testMap: {
       at: async (_repo, rev) =>
         [gaugeStart, redStart].includes(rev) || rev.startsWith('refs/heads/')
-          ? moduleMap
+          ? map
           : { kind: 'none' },
       reports: (pattern) => ({ paths: found[pattern] ?? [] }),
       realPath: (path) => path,
@@ -254,6 +263,20 @@ describe('createCheckRunner: the red proof of a test of a kind (#1175)', () => {
     const { run, runs } = setup({
       checks: { ...repository, testFiles: 'npm test -- {files}' },
       diff: [adding(unit), adding(serve)].join(''),
+      tap: failingTap,
+      kindExit: 1,
+    });
+    const end = await run();
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    assert.deepEqual(runs(), [`npm test -- ${unit}`, kindLine(serve)]);
+  });
+
+  it("names a kind's changed test file only in the kind's run when the module's test area holds it too", async () => {
+    const unit = 'test/unit/add.test.ts';
+    const { run, runs } = setup({
+      checks: { ...repository, testFiles: 'npm test -- {files}' },
+      diff: [adding(unit), adding(serve)].join(''),
+      map: wideMap,
       tap: failingTap,
       kindExit: 1,
     });
