@@ -1,6 +1,6 @@
 # 0497. Public text names the GitHub login of who answered, never the terminal's user name
 
-Date: 2026-12-02 · Status: Accepted · Amends [0469](0469-a-person-answers-the-open-findings-of-a-findings-stop-with-fix-and-ignore-by-their-numbers.md) (who the pull request description and the merge brief name for an ignored finding)
+Date: 2026-12-02 · Status: Accepted · Amends [0469](0469-a-person-answers-the-open-findings-of-a-findings-stop-with-fix-and-ignore-by-their-numbers.md) (who the pull request description and the merge brief name for an ignored finding), [0261](0261-the-status-path-says-why-a-failed-attempt-failed-and-what-answered-a-question.md) (who the status comment names for an answer to a question)
 
 ## Context
 An answer records who gave it as `by`, which the terminal takes from the computer's user name. [ADR 0469](0469-a-person-answers-the-open-findings-of-a-findings-stop-with-fix-and-ignore-by-their-numbers.md) has the pull request description and the merge brief write each ignored finding as `ignored by <by>`, and the status comment writes the same `by` after an answer to a question (`answered by <by>`, `(by <by> via <surface>)`). On 2026-11-30 a pull request said `ignored by` with the maintainer's first name in its description and its merge brief, and both were edited by hand. Public text never names the maintainer, and a computer's user name is often a name.
