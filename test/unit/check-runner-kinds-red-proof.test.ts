@@ -249,6 +249,29 @@ describe('createCheckRunner: the red proof of a test of a kind (#1175)', () => {
     assert.deepEqual(runs(), ['npm test']);
   });
 
+  it("runs the test check's changed files through testFiles and the kind's command with its own, each once", async () => {
+    const unit = 'test/unit/add.test.ts';
+    const { run, runs } = setup({
+      checks: { ...repository, testFiles: 'npm test -- {files}' },
+      diff: [adding(unit), adding(serve)].join(''),
+      tap: failingTap,
+      kindExit: 1,
+    });
+    const end = await run();
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    assert.deepEqual(runs(), [`npm test -- ${unit}`, kindLine(serve)]);
+  });
+
+  it('runs no test line when only a test of a kind changed and the repository names testFiles, as it has no file to name', async () => {
+    const { run, runs } = setup({
+      checks: { ...repository, testFiles: 'npm test -- {files}' },
+      kindExit: 1,
+    });
+    const end = await run();
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    assert.deepEqual(runs(), [kindLine(serve)]);
+  });
+
   it('still refuses a step that changed no test file, of a kind or of the test check: regression test', async () => {
     const { run, runs } = setup({ diff: adding('src/serve.ts'), tap: failingTap });
     const end = await run();
