@@ -347,15 +347,23 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       {
         // The Cellar takes every free batch (ADR 0044).
         takes: () => true,
-        // A wind-down in force when the store opens is left over by a serve that ended another way:
-        // this one takes orders as usual, so it records the end once the store is caught up, before
-        // the setup that takes long. One typed after the store opened is this serve's, since serve
-        // holds its lock by then (ADR 0472).
+        // A wind-down a serve that ended another way left over, in the store or on the state branch,
+        // is ended once the store is caught up, before the setup that takes long: this serve takes
+        // orders as usual. One typed after the store opened is this serve's, since serve holds its
+        // lock by then: its event is after the store's last at open and, after a restore, after the
+        // events the restore brought in (ADR 0472).
         starting: (store) => {
           const first = createCommandLog({ store, recipes: setup.recipes });
-          const leftOver = first.state().windDown !== undefined;
-          return () => {
-            if (leftOver) first.issue({ kind: 'end-wind-down' }, clock());
+          const opened = store.lastEventId();
+          return ({ decision }) => {
+            const from =
+              decision === 'restore'
+                ? Math.max(opened, store.pushedThrough()?.eventId ?? 0)
+                : opened;
+            const typed = store.eventsAfter(from).some((e) => e.event.type === 'wind_down.started');
+            if (first.state().windDown !== undefined && !typed) {
+              first.issue({ kind: 'end-wind-down' }, clock());
+            }
           };
         },
         say,
