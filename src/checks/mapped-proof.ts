@@ -25,7 +25,12 @@ import {
   shortCommand,
   withFailing,
 } from './gravity.ts';
-import { coveragePath, type ModuleReports, type ReportFiles } from './module-reports.ts';
+import {
+  coveragePath,
+  kindCoveragePath,
+  type ModuleReports,
+  type ReportFiles,
+} from './module-reports.ts';
 import { unreportedNames, unreportedRecord } from './named-tests.ts';
 import {
   judgeMapped,
@@ -35,12 +40,21 @@ import {
   type SentBackRound,
 } from './red-proof.ts';
 import type { TimedRun } from './setup.ts';
-import { readDiff, readFilesAt, sentBackRound, stepCommits, stepTests } from './step-commits.ts';
+import {
+  keptPaths,
+  readDiff,
+  readFilesAt,
+  sentBackRound,
+  stepCommits,
+  stepTests,
+} from './step-commits.ts';
+import { type KindRun, planKinds } from './test-kinds.ts';
 import {
   areaOf,
   clearReportPaths,
   type EffectiveModule,
   effectiveMap,
+  kindFiles,
   type MapRead,
   reportPaths,
   unclearable,
@@ -87,6 +101,18 @@ export interface MappedProofOptions
     signal: AbortSignal,
   ) => Promise<GravityReading[]> | undefined;
 }
+
+/**
+ * A kind's run, which writes no test report, as a report: one failing test, named by its command
+ * and holding its output, when the run did not exit with code 0 (ADR 0430).
+ */
+const kindReport = (
+  command: string,
+  { exitCode, tail }: Extract<GravityReading, { result: 'exited' }>,
+): MappedReport => ({
+  tests: exitCode === 0 ? [] : [{ name: command, result: 'failed', leaf: true, detail: tail }],
+  other: '',
+});
 
 /** A line that says something: one with a letter or a digit, never only `});`. */
 const telling = (line: string): boolean => /[\p{L}\p{N}]/u.test(line);
@@ -217,6 +243,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     of: string,
     signal: AbortSignal,
     check: Extract<PlannedCheck, { kind: 'run' }>,
+    kinds: readonly KindRun[],
     before: GravityReading[],
     diff: readonly DiffFile[],
     named: GaugeReport | undefined,
@@ -226,6 +253,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const patterns = modules.flatMap(({ module }) => [
       module.testReport.path,
       ...coveragePath(module),
+      ...kindCoveragePath(module),
     ]);
     // A report an earlier run left must never stand for this run's, nor merge its hits into it.
     const unclear =
@@ -254,8 +282,30 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const stuck = (why: string): AttemptEnd => ({ ...blocked('environment', why), readings });
     const read: MappedReport[] = [];
     const unreported: string[] = [];
-    // Whether a module wrote nothing to read, so the run says nothing of the tests named (ADR 0342).
-    let silent = false;
+    // A kind's run writes no test report: it is read as one test that fails when the run does
+    // (ADR 0430), a load error in its output found as in a report's text. A run that wrote no
+    // coverage report ran no test, as a module's does (ADR 0274, ADR 0430).
+    const kindReports: MappedReport[] = [];
+    for (const { check: line, coverage } of kinds) {
+      const ran = readingIn(line, await runCheck(line, worktree, deadlineAt, signal));
+      readings.push(ran);
+      if (ran.result !== 'exited') return { ending: settleReadings(readings), readings };
+      kindReports.push(kindReport(line.command, ran));
+      const wrote = find(coverage.path, worktree.path);
+      if ('refused' in wrote) {
+        return stuck(
+          `the coverage report of "${shortCommand(line.command)}" cannot be looked for: ${wrote.refused}`,
+        );
+      }
+      if (wrote.paths.length === 0) {
+        unreported.push(
+          `"${shortCommand(line.command)}" wrote no coverage report at ${coverage.path}`,
+        );
+      }
+    }
+    // Whether a module wrote nothing to read, or a kind ran whose tests no report names, so the
+    // run says nothing of the tests named (ADR 0342, ADR 0430).
+    let silent = kinds.length > 0;
     for (const { module, added } of modules) {
       const { name, testReport } = module;
       const wrote = testReportsOf(module, worktree);
@@ -285,22 +335,29 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const missing = named === undefined || silent ? undefined : unreportedNames(named, read);
     const total = named === undefined ? 0 : named.tests.length + named.regressionTests.length;
     const foldCase = foldsCase(platform);
+    const judged = [...read, ...kindReports];
     const round =
       sentBack === undefined
         ? undefined
         : {
             ...sentBack,
-            addsTest: roundAddsTest(
-              read,
-              sentBack.diff,
-              worktree.path,
-              foldCase,
-              realRoot === worktree.path ? undefined : realRoot,
-              (path) => areaOf(modules, path, foldCase)?.module,
-            ),
+            // A kind's run names no test: a round that changed a test file of a kind, even an older
+            // one, is proven by the kind failing, never taken on trust (ADR 0430).
+            addsTest:
+              kindFiles(modules, keptPaths(sentBack.diff), foldCase).some(
+                ({ files }) => files.length > 0,
+              ) ||
+              roundAddsTest(
+                judged,
+                sentBack.diff,
+                worktree.path,
+                foldCase,
+                realRoot === worktree.path ? undefined : realRoot,
+                (path) => areaOf(modules, path, foldCase)?.module,
+              ),
           };
     const verdict = judgeMapped({
-      reports: read,
+      reports: judged,
       unreported,
       diff,
       modules,
@@ -315,7 +372,9 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
           }),
     });
     // The reading names the failing tests the reports name: its tail may hold none (#779).
-    const readingsNamed = [...before, withFailing(reading, read)];
+    const readingsNamed = readings.map((each) =>
+      each === reading ? withFailing(reading, read) : each,
+    );
     if (!verdict.proven) return { ...failed(verdict.why), readings: readingsNamed };
     // A round proven by passing names the red tests that show the behaviour missing (ADR 0474).
     const output = verdict.shownBy === undefined ? null : { shownBy: [...verdict.shownBy] };
@@ -422,6 +481,19 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     }
     const modules = await modulesOf(maps, worktree.repo, worktree.commit, signal);
     if ('ending' in modules) return modules;
+    // A test of a kind the test check does not run is proven by the kind's own run (ADR 0430).
+    const kinds = planKinds(
+      modules,
+      options.repositoryChecks(worktree.repo)?.kinds,
+      platform,
+      keptPaths(diff.files),
+      foldsCase(platform),
+    );
+    if ('blocked' in kinds) return blocked('environment', kinds.blocked);
+    if ('failed' in kinds) {
+      const reason = `the red proof of step ${of} failed: ${kinds.failed}`;
+      return { ending: { kind: 'failed', retryable: false, reason } };
+    }
     // The repository's setup once nothing else blocks the run, so the run finds what it
     // installed (ADR 0140).
     const preparing = prepare(worktree, deadlineAt, signal);
@@ -435,6 +507,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       of,
       signal,
       check,
+      kinds.runs,
       before,
       diff.files,
       named,
