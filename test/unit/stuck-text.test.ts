@@ -26,6 +26,10 @@ import {
 interface Surface {
   name: string;
   read: (each: StuckCase) => { parts: StuckParts; called: string };
+  /** Who a stop by a person names: the recorded user name in the terminal, the gh login in the comment (ADR 0497). */
+  who: string;
+  /** The recorded user name, which the status comment never writes. */
+  neverNames?: string;
 }
 
 const surfaces: Surface[] = [
@@ -38,15 +42,18 @@ const surfaces: Surface[] = [
         called: calledAs(state, batch),
       };
     },
+    who: 'ann',
   },
   {
     name: 'the status comment',
     read: ({ batch }) => {
       const called = calledAs(stateOf(batch), batch);
       // The comment of the Brewery issue `batch.issue`, which names its work by `called`.
-      const text = statusCommentOf(batch, { order: batch.issue, called });
+      const text = statusCommentOf(batch, { order: batch.issue, called, login: 'octocat' });
       return { parts: partsOf(text.split('\n')), called };
     },
+    who: 'octocat',
+    neverNames: 'ann',
   },
 ];
 
@@ -214,6 +221,14 @@ for (const surface of surfaces) {
       const recipe = lineOf(parts.options, `foedrum recipe ${called}`) ?? '';
       assert.ok(retry.includes('route it again'), retry);
       assert.ok(recipe.includes('brew it with this recipe'), recipe);
+    });
+
+    it('names who stopped the step as its surface does, the status comment by the gh login (ADR 0497)', () => {
+      const { happened = '' } = surface.read(caseOf('stopped')).parts;
+      assert.ok(happened.includes(`by ${surface.who} `), happened);
+      if (surface.neverNames !== undefined) {
+        assert.ok(!happened.includes(surface.neverNames), happened);
+      }
     });
 
     it('says of a stall that no line came from the brewer, and names no turn count (ADR 0457)', () => {
