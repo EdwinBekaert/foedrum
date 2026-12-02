@@ -75,6 +75,7 @@ import {
   MAX_CHANGE_INPUT_BYTES,
   MAX_ROUTE_INPUT_BYTES,
   mergeBranchOf,
+  noCommitAnswersOf,
   outDocCopyOf,
   type PlannedInput,
   planAttempt,
@@ -1169,7 +1170,9 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         );
       return {
         ...attemptLimits(found.brewer, start, found.blocking, lenses, choices),
-        ...(findingsRoute === undefined ? {} : { findingsRoute }),
+        ...(batch === undefined || findingsRoute === undefined
+          ? {}
+          : { findingsRoute, answers: noCommitAnswersOf(batch, ref) }),
       };
     },
     outDoc: outDocOf,

@@ -185,7 +185,13 @@ describe('the comments an order holds', () => {
   it('every kind of comment Foedrum posts stays out of the order', async () => {
     // Each kind's own key, as its poster builds it; the merge brief's marker follows its record's
     // line with no blank line between them.
-    const kinds: readonly (readonly [effect: string, text: string, gap?: string])[] = [
+    // The review reply's key is an attempt's: [batch, step, attempt, "reply"] (#1177, ADR 0432).
+    const kinds: readonly (readonly [
+      effect: string,
+      text: string,
+      gap?: string | undefined,
+      at?: { stepId: string; attempt: number },
+    ])[] = [
       ['claim.comment', 'The Brewery `acme/brewery` is brewing this issue as batch `web-7`.'],
       ['release.comment', 'The Brewery `acme/brewery` released its claim on this issue.'],
       ['status.10', '### Foedrum · batch `web-7`\n\n🍻 **On tap**'],
@@ -194,9 +200,15 @@ describe('the comments an order holds', () => {
       ['base_check_failed.1', 'A check failed on the merged tree.'],
       ['close.comment', 'Closed: its pull requests merged.'],
       ['brief.1', '### Merge? A title\n\n<!-- foedrum:brief https://x/pull/1 abc def -->', '\n'],
+      [
+        'reply',
+        'Foedrum went through the remarks of review 7 by ada:\n\n- `src/cli.ts:12`: fixed',
+        undefined,
+        { stepId: 'implement', attempt: 3 },
+      ],
     ];
-    const posted = kinds.map(([effect, text, gap]) =>
-      markedComment(text, effectKey.encode({ batchId: 'web-7', effect }), gap),
+    const posted = kinds.map(([effect, text, gap, at]) =>
+      markedComment(text, effectKey.encode({ batchId: 'web-7', effect, ...at }), gap),
     );
     const { read } = commentsWith([
       list(
@@ -228,6 +240,7 @@ describe('the comments an order holds', () => {
         'engine/claim-effects.ts',
         'engine/comment-revisions.ts',
         'engine/merge-brief-post.ts',
+        'engine/review-reply.ts',
       ],
     );
     // Only these post to an issue's comments, and each takes only a MarkedComment: a path that ends

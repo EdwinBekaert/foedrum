@@ -4,6 +4,7 @@
 // Everything it reads is untrusted input, checked field by field.
 
 import { jobLogExcerpt } from '../checks/job-log.ts';
+import type { ChecksRerunHost } from '../engine/checks-rerun.ts';
 import type { PullRequestCheckReader, ReadCheck } from '../engine/pr-checks.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -80,6 +81,21 @@ const refusedBecause = (status: number): string => {
       return `GitHub answered ${status}`;
   }
 };
+
+/** GitHub's run again of the failed jobs of an Actions run (ADR 0432). */
+export const githubChecksRerun = (client: GitHubClient): ChecksRerunHost => ({
+  rerunFailedJobs: async (repo, run, signal) => {
+    if (!Number.isSafeInteger(run) || run < 1) throw new Error(`${run} is no run id`);
+    const what = `running the failed jobs of run ${run} in ${repo} again`;
+    const answer = await client.rest(
+      'POST',
+      `/repos/${repoPath(repo)}/actions/runs/${run}/rerun-failed-jobs`,
+      undefined,
+      signal,
+    );
+    if (answer.status !== 201) throw refused(answer.status, answer.body, what);
+  },
+});
 
 /** GitHub's checks through the cached `reads`, and a job's log through `client` (ADR 0228). */
 export const githubCheckReader = (
