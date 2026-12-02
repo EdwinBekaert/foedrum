@@ -264,7 +264,7 @@ describe('foedrum status shows a time as a person reads it (ADR 0386)', () => {
     );
   });
 
-  it("foedrum stuck shows a stopped batch's reminder time without milliseconds or a T", () => {
+  it("foedrum status shows a stopped batch's one line, with no reminder time to show raw, and where the rest is", () => {
     const stopped = batch({
       kind: 'stuck',
       reason: { kind: 'stopped', stepId: 'plan', by: 'ann', via: 'terminal' },
@@ -273,6 +273,7 @@ describe('foedrum status shows a time as a person reads it (ADR 0386)', () => {
     });
     const state: State = { ...emptyState, batches: new Map([[stopped.id, stopped]]) };
     const { detail } = describeState(state, stopped);
-    assert.ok(detail.endsWith('at plan via terminal; reminder 2026-11-14 09:05 UTC'), detail);
+    assert.ok(detail.endsWith('via terminal (foedrum stuck)'), detail);
+    assert.ok(!detail.includes('reminder') && !detail.includes('.517Z'), detail);
   });
 });

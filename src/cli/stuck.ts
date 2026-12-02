@@ -1,5 +1,6 @@
-// `foedrum stuck`: every Stuck batch with why, what it offers, and the questions it asks, numbered
-// in the order `foedrum answer` takes their answers.
+// `foedrum stuck`: every Stuck batch with what happened and why, what the person decides, each
+// option it offers with its command and what it does, and the questions it asks, numbered in the
+// order `foedrum answer` takes their answers (ADR 0467).
 
 import { calledAs, orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
@@ -7,28 +8,28 @@ import { issueUrl, ORDER_CHANGED_QUESTION } from '../engine/order-changes.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import {
-  FINDINGS_ANSWER,
   gateNextStep,
   planNextStep,
   refusedLines,
   roundsText,
   STEP_BACK,
 } from '../engine/status-comment.ts';
+import { cannotTellText, decidesWhat, stuckLines } from '../engine/stuck-text.ts';
 import type { StuckOption, StuckReason } from '../schemas/events.ts';
 import { columns } from './columns.ts';
 import { findingLines } from './finding-lines.ts';
-import { describeState, failingParts, issueOf, unreadable } from './status.ts';
+import { describeState, failingParts, issueOf, oneLine, stuckOn, unreadable } from './status.ts';
 
-/** A Stuck batch's state (ADR 0385), what it waits for, and why. */
+/** A Stuck batch's state (ADR 0385) and what it waits for; what happened is under it (ADR 0467). */
 const stuckHead = (state: State, batch: Batch): string => {
-  const { state: now, detail } = describeState(state, batch);
-  return `${now}: ${detail}`;
+  const { state: now, short } = describeState(state, batch);
+  return `${now}: ${short}`;
 };
 
 /**
  * The open findings a findings route that ran out of rounds left, one line each with secrets left
- * out, and the recommendation to step back (ADR 0192), and the line to type when the stop offers
- * answer (ADR 0469); nothing for any other reason.
+ * out, numbered when the stop offers answer (ADR 0469), and the recommendation to step back
+ * (ADR 0192); nothing for any other reason.
  */
 const openLines = (
   state: State,
@@ -48,7 +49,6 @@ const openLines = (
       ? [`  still open after ${after}: no finding was recorded`]
       : [`  still open after ${after}:`, ...listed]),
     `  ${STEP_BACK}`,
-    ...(answers ? [`  answer: foedrum answer ${calledAs(state, batch)} ${FINDINGS_ANSWER}`] : []),
   ];
 };
 
@@ -88,40 +88,60 @@ export const formatStuck = (state: State): string => {
     ),
     '',
   );
-  const lines = stuck.flatMap(({ batch, lane }, i) => [
-    heads[i] ?? '',
-    `  options: ${lane.options.join(', ')}`,
-    ...(lane.reason.kind === 'needs_input'
-      ? lane.reason.questions.map(
-          ({ q, options, recommended }, n) =>
-            `  ${n + 1}. ${q} (${options.join(', ')}; recommended: ${recommended})`,
-        )
-      : []),
-    // The issue that changed since its approval, and the one question (ADR 0368).
-    ...(lane.reason.kind === 'order_changed' && batch.repo !== undefined
-      ? [
-          `  issue: ${issueUrl(batch.repo, batch.issue)}`,
-          `  1. ${ORDER_CHANGED_QUESTION} (continue, stop)`,
-        ]
-      : []),
-    // What the scan found, and the one question (ADR 0418, ADR 0420).
-    ...(lane.reason.kind === 'push_refused'
-      ? [
-          ...refusedLines(lane.reason).map((line) => `    ${line}`),
-          `  1. ${PUSH_REFUSED_QUESTION} (allow "<why>", stop)`,
-        ]
-      : []),
-    ...read(
-      () => openLines(state, batch, lane.reason, lane.options),
-      () => [],
-    ),
-    // What to do with a plan that waits for its review (ADR 0275, ADR 0281).
-    ...(lane.reason.kind === 'plan_review'
-      ? [
-          `  next: ${(atGate(batch, lane.reason) ? gateNextStep : planNextStep)(calledAs(state, batch), (command) => command)}`,
-        ]
-      : []),
-  ]);
+  const lines = stuck.flatMap(({ batch, lane }, i) => {
+    const called = calledAs(state, batch);
+    const { reason } = lane;
+    // The options of one whose sentence cannot be rendered are still its own (ADR 0335).
+    const offered = [
+      '  options:',
+      ...stuckLines(reason, lane.options, called).map(
+        ({ command, does }) => `    ${command} (${does})`,
+      ),
+    ];
+    return [
+      // `heads` has one line per batch, so the slice is that batch's own line.
+      ...heads.slice(i, i + 1),
+      ...read(
+        () => [
+          `  what happened: ${oneLine(stuckOn(reason, called, batch))}`,
+          ...(reason.kind === 'needs_input'
+            ? reason.questions.map(
+                ({ q, options, recommended }, n) =>
+                  `  ${n + 1}. ${q} (${options.join(', ')}; recommended: ${recommended})`,
+              )
+            : []),
+          // The issue that changed since its approval, and the one question (ADR 0368).
+          ...(reason.kind === 'order_changed' && batch.repo !== undefined
+            ? [
+                `  issue: ${issueUrl(batch.repo, batch.issue)}`,
+                `  1. ${ORDER_CHANGED_QUESTION} (continue, stop)`,
+              ]
+            : []),
+          // What the scan found, and the one question (ADR 0418, ADR 0420).
+          ...(reason.kind === 'push_refused'
+            ? [
+                ...refusedLines(reason).map((line) => `    ${line}`),
+                `  1. ${PUSH_REFUSED_QUESTION} (allow "<why>", stop)`,
+              ]
+            : []),
+          ...read(
+            () => openLines(state, batch, reason, lane.options),
+            () => [],
+          ),
+          // What to do with a plan that waits for its review (ADR 0275, ADR 0281).
+          ...(reason.kind === 'plan_review'
+            ? [
+                `  next: ${(atGate(batch, reason) ? gateNextStep : planNextStep)(called, (command) => command)}`,
+              ]
+            : []),
+          `  you decide: ${decidesWhat(reason)}`,
+          ...offered,
+          `  ${cannotTellText(batch, reason, called, (text) => text)}`,
+        ],
+        () => offered,
+      ),
+    ];
+  });
   const count = `${stuck.length} Stuck ${stuck.length === 1 ? 'batch' : 'batches'}`;
   return `${[count, '', ...lines, ...also].join('\n')}\n`;
 };

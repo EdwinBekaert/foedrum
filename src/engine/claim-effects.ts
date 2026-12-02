@@ -5,7 +5,7 @@
 // applied (ADR 0033), and the driver holds it to its deadline (#130). The Brewery issue that is the
 // claimed issue's order is opened, and closed with a merge, the same way (ADR 0144).
 
-import { claimOrderOf } from './claim-orders.ts';
+import { cancelReleased, claimOrderOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
@@ -94,6 +94,8 @@ export interface ClaimEffectsOptions {
   claimant: Claimant;
   marks: IssueMarks;
   claims: ClaimHost;
+  /** The intake label of `repo` (`owner/name`), which a cancel removes from the issue (ADR 0466). */
+  intakeLabel: (repo: string) => string;
   /** How long one effect may take; the driver's default when left out (`DriverEffects`). */
   deadlineMs?: number;
 }
@@ -208,7 +210,7 @@ export const claimEffectTarget = (
  * every pull request it opened has a recorded end (`claimEffectsDue`).
  */
 export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
-  const { claimant, marks, claims, deadlineMs } = options;
+  const { claimant, marks, claims, intakeLabel, deadlineMs } = options;
   // The effect behind each key `due` gave; the driver asks `due` before it applies a key.
   const effects = new Map<string, ClaimEffect>();
   const targetOf = (key: string): EffectTarget => {
@@ -219,11 +221,18 @@ export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
   return {
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
-      if (batch?.repo === undefined) return [];
+      if (batch?.repo === undefined || cancelReleased(state, batchId)) return [];
       const ends = batch.pullRequestEnds ?? {};
       const order = claimOrderOf(state, batchId);
       const due = claimEffectsDue(
-        { batchId, repo: batch.repo, issue: batch.issue, lane: batch.lane, order },
+        {
+          batchId,
+          repo: batch.repo,
+          issue: batch.issue,
+          lane: batch.lane,
+          order,
+          intakeLabel: intakeLabel(batch.repo),
+        },
         claimant,
         (url) => ends[url] ?? 'open',
       );

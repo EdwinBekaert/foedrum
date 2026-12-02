@@ -66,9 +66,14 @@ const attemptParts = (
   return parts;
 };
 
-/** `line` in ASCII only: every UTF-16 unit outside U+0020 to U+007E as a `\uXXXX` escape. */
+/**
+ * `line` in ASCII only: the ellipsis a cut text ends with as three dots (ADR 0467), every other
+ * UTF-16 unit outside U+0020 to U+007E as a `\uXXXX` escape.
+ */
 const ascii = (line: string): string =>
-  line.replace(/[^ -~]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  line
+    .replaceAll('…', '...')
+    .replace(/[^ -~]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 /**
  * `line` in ASCII only, cut from the end to one character less than the terminal's width
