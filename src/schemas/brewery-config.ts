@@ -7,6 +7,7 @@ import {
   Command,
   Duration,
   durationMs,
+  KindName,
   RelativePath,
   withinCeiling,
 } from './primitives.ts';
@@ -28,7 +29,8 @@ const holds =
 /**
  * Every check is required, so a missing one is always an explicit null (ADR 0023); `testChanged`,
  * the test of the changed code a check step runs in place of `test`, is not (ADR 0242), and nor is
- * `testFiles`, the command that runs a few test files, which a mutant's run uses (ADR 0489).
+ * `testFiles`, the command that runs a few test files, which a mutant's run uses (ADR 0489); nor is
+ * `kinds`, the command per kind of tests the test check does not run (ADR 0430).
  */
 const Checks = z
   .strictObject({
@@ -52,6 +54,18 @@ const Checks = z
       .optional()
       .describe(
         "The command that runs only the test files {files} names, separated by spaces; with it, a mutant's run runs only the test files Brett names for it and the test files the batch added or changed (ADR 0489)",
+      ),
+    kinds: z
+      .record(
+        KindName,
+        Command.refine(
+          holds('{files}'),
+          'Must hold {files}, where a check step puts the changed test files of the kind',
+        ),
+      )
+      .optional()
+      .describe(
+        "The command per test kind the test map lists, which runs only the test files {files} names and writes the kind's coverage report; a check step runs it right after test when the batch changed a test file of the kind (ADR 0430)",
       ),
   })
   .refine((checks) => checks.testChanged === undefined || checks.test !== null, {

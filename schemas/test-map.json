@@ -162,6 +162,54 @@
               }
             ],
             "description": "Where the coverage report is written, or \"none\" for a module with no coverage tool"
+          },
+          "kinds": {
+            "description": "Other kinds of tests of the module that the test check does not run (ADR 0430)",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                },
+                "paths": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Globs of the test files of the kind"
+                },
+                "coverage": {
+                  "type": "object",
+                  "properties": {
+                    "format": {
+                      "type": "string",
+                      "enum": [
+                        "lcov",
+                        "cobertura"
+                      ]
+                    },
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "format",
+                    "path"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Where the kind's run writes its coverage report"
+                }
+              },
+              "required": [
+                "kind",
+                "paths",
+                "coverage"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
