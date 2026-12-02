@@ -11,7 +11,7 @@ import type { State } from '../engine/fold.ts';
 import { ranIn } from '../engine/session-resume.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
-import { lastLine } from '../platform/errors.ts';
+import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
@@ -171,12 +171,17 @@ async function readBaseMerges(
       }
       if (oldest !== '') {
         // Under the guard's own deadline, as every other read of the merges.
-        const args = ['merge-base', '--is-ancestor', oldest, main];
-        const held = await git(cwd, args, options);
-        if (held.code !== 0 && held.code !== 1) {
-          return { error: `git merge-base failed: ${failure('merge-base', held)}` };
-        }
-        if (held.code === 0) continue;
+        const held = await isAncestorIn(
+          git,
+          cwd,
+          signal,
+          TIP_READ_MS,
+        )(oldest, main).then(
+          (answer) => ({ answer }),
+          (error: unknown) => ({ error: messageOf(error) }),
+        );
+        if ('error' in held) return held;
+        if (held.answer) continue;
       }
       const found = await git(cwd, ['merge-base', first, main], options);
       if (found.code !== 0) return { error: failure('merge-base', found) };

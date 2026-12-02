@@ -121,12 +121,15 @@ export function changedTestLines(
     // may go, and an older copy hides no red one.
     const atTip = linesOf(tip.files.get(path));
     const before = linesOf(tip.before.get(path));
-    // What main took out through a merge of the base is not the attempt's to keep (ADR 0501).
+    // What main took out through a merge of the base is not the attempt's to keep, but main can only
+    // have taken the copies the step left of those the file held before it, never the step's own
+    // (ADR 0501): a line the step moved, whose older copy main deleted, keeps the step's copy.
     const byBase = tip.takenByBase?.get(path);
     const short = new Map(
       [...counts(kept)].map(([line, copies]) => {
+        const older = Math.max((before.get(line) ?? 0) - (removed.get(line) ?? 0), 0);
         const left = (before.get(line) ?? 0) + copies - (removed.get(line) ?? 0);
-        const held = left - (atTip.get(line) ?? 0) - (byBase?.get(line) ?? 0);
+        const held = left - (atTip.get(line) ?? 0) - Math.min(byBase?.get(line) ?? 0, older);
         return [line, held] as const;
       }),
     );

@@ -15,6 +15,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { runGit } from '../../src/workspace/git.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
+import { gaugeFinishedAt, orderedBatch, startedIn } from '../helpers/guard-attempts.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const git = (cwd: string, args: string[]): string =>
@@ -38,7 +39,6 @@ const answers = ["test('answers', () => {", STATUS, OK, '});'];
 const creates = ["test('creates', () => {", STATUS, OK, '});'];
 const file = (...tests: string[][]): string => `${tests.flat().join('\n')}\n`;
 
-const deadlineAt = '2026-10-18T12:30:00.000Z';
 const branchOf = (stepId: string) => `foedrum/12-1/${stepId}/1`;
 
 describe('guardTests with real git after a merge the brewer made itself (#1306, ADR 0501)', () => {
@@ -53,17 +53,6 @@ describe('guardTests with real git after a merge the brewer made itself (#1306, 
     git(user, ['worktree', 'add', '-q', '-b', branchOf(stepId), path, from]);
     return path;
   };
-  const started = (stepId: string, path: string, at: string): Event[] => [
-    { type: 'step.scheduled', batchId: '12-1', stepId, attempt: 1, deadlineAt },
-    {
-      type: 'step.started',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '12-1',
-      stepId,
-      attempt: 1,
-      worktree: { repo: 'acme/app', path, branch: branchOf(stepId), commit: at },
-    },
-  ];
 
   beforeEach(() => {
     dir = makeTempDir('tests-guard-own-merge');
@@ -109,19 +98,10 @@ describe('guardTests with real git after a merge the brewer made itself (#1306, 
     git(implement, ['merge', '-q', '--no-ff', '--no-edit', 'own']);
     const merged = git(implement, ['rev-parse', 'HEAD']).trim();
     const events: Event[] = [
-      { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-      { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
-      ...started('gauge', join(dir.path, 'gauge'), start),
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '12-1',
-        stepId: 'gauge',
-        attempt: 1,
-        outcome: { kind: 'succeeded', output: null },
-        tip: gaugeTip,
-      },
-      ...started('implement', implement, gaugeTip),
+      ...orderedBatch,
+      ...startedIn('gauge', join(dir.path, 'gauge'), start),
+      gaugeFinishedAt(gaugeTip),
+      ...startedIn('implement', implement, gaugeTip),
     ];
     const runner = guardTests({
       runner: fakeBrewerRunner({ implement: [behave.succeed()] }),

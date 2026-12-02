@@ -13,6 +13,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
+import { gaugeFinishedAt, orderedBatch, startedIn } from '../helpers/guard-attempts.ts';
 
 const sha = (char: string) => char.repeat(40);
 const START = sha('a');
@@ -21,42 +22,17 @@ const MERGED = sha('2');
 const MAIN = sha('1');
 const BRANCHED = sha('b');
 const API = 'test/api.test.mjs';
-const deadlineAt = '2026-10-18T12:30:00.000Z';
-const at = '2026-10-15T12:00:00.000Z';
 const ref = { batchId: '12-1', stepId: 'implement', attempt: 1 };
 
 const ok = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 const fatal = (stderr: string): GitResult => ({ code: 128, stdout: '', stderr: `${stderr}\n` });
 
-const worktree = (stepId: string, commit: string) => ({
-  repo: 'acme/api',
-  path: join('/work', 'acme.api', 'attempts', '12-1', stepId, '1'),
-  branch: `foedrum/12-1/${stepId}/1`,
-  commit,
-});
+const pathOf = (stepId: string) => join('/work', 'acme.api', 'attempts', '12-1', stepId, '1');
 const events: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'gauge', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
-    at,
-    batchId: '12-1',
-    stepId: 'gauge',
-    attempt: 1,
-    worktree: worktree('gauge', START),
-  },
-  {
-    type: 'step.finished',
-    at,
-    batchId: '12-1',
-    stepId: 'gauge',
-    attempt: 1,
-    outcome: { kind: 'succeeded', output: null },
-    tip: GAUGED,
-  },
-  { type: 'step.scheduled', ...ref, deadlineAt },
-  { type: 'step.started', at, ...ref, worktree: worktree('implement', MERGED) },
+  ...orderedBatch,
+  ...startedIn('gauge', pathOf('gauge'), START, { repo: 'acme/api' }),
+  gaugeFinishedAt(GAUGED),
+  ...startedIn('implement', pathOf('implement'), MERGED, { repo: 'acme/api' }),
 ];
 
 const testMap: MapRead = {
