@@ -650,31 +650,33 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   /**
    * The inputs of a Cellarman that writes the code again after a Gauger round (ADR 0500): the
    * commits that round left off its branch, and the findings of every earlier round of the
-   * Tasters `isTaster` says its findings went back to it from, in the batch's current run; none
-   * when no commit was left out.
+   * Tasters whose findings went back to it, in the batch's current run; none when no commit was
+   * left out. `tastersOf` gives the Taster steps a route from a step stands for: a parallel
+   * group's route comes from its first blocked child, so it stands for every Taster of the group
+   * (ADR 0349), and none for a step that is no Taster.
    */
   const writesAgainInputs = async (
     batch: Batch,
     step: Step,
     ref: AttemptRef,
     own: WorktreeRef,
-    isTaster: (stepId: string) => boolean,
+    tastersOf: (stepId: string) => readonly string[],
   ): Promise<PromptInput[]> => {
     const left = await leftOutFor(batch, step, ref, own);
     if (left.commits.length === 0) return [];
     const tasters = new Set(
       [...step.attempts.values()].flatMap(({ attempt, route }) =>
-        route?.why === 'findings' &&
-        inCurrentRun(batch, ref.stepId, attempt) &&
-        isTaster(route.from)
-          ? [route.from]
+        route?.why === 'findings' && inCurrentRun(batch, ref.stepId, attempt)
+          ? tastersOf(route.from)
           : [],
       ),
     );
     const rounds = earlierRoundsOfSteps(batch, [...tasters]);
+    // Named for the steps whose rounds they are (a person's review round is of the step it went
+    // back from), not for this step.
+    const named = new Set(rounds.map(({ step: round }) => round.slice(0, round.lastIndexOf('#'))));
     return [
-      // Named for the Tasters whose findings they are, not for this step.
-      ...(rounds.length === 0 ? [] : [earlierFindingsInput([...tasters].join(', '), rounds)]),
+      ...(rounds.length === 0 ? [] : [earlierFindingsInput([...named].join(', '), rounds)]),
       leftOutInput(left.commits, left.diffs, ref.stepId),
     ];
   };
@@ -914,13 +916,16 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     // left off its branch, and the findings of the Tasters whose findings went back to it (ADR 0500).
     const rewrite =
       own !== undefined && routedStep !== undefined && found.brewer.output.schema === PULL_REQUEST
-        ? await writesAgainInputs(
-            batch,
-            routedStep,
-            ref,
-            own,
-            (id) => stepBrewer(id)?.brewer.output.schema === TASTING,
-          )
+        ? await writesAgainInputs(batch, routedStep, ref, own, (id) => {
+            const isTaster = (of: string) => stepBrewer(of)?.brewer.output.schema === TASTING;
+            if (!isTaster(id)) return [];
+            const group = groupOfStep(stepBrewer(id))?.group;
+            return group === undefined
+              ? [id]
+              : [...batch.steps.keys()].filter(
+                  (of) => isTaster(of) && groupOfStep(stepBrewer(of))?.group === group,
+                );
+          })
         : [];
     inputs.push(...rewrite);
     // Only where the driver gives the Brewery's rules: serve always does (ADR 0169).

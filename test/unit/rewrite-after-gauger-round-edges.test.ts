@@ -12,9 +12,11 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TastingFinding } from '../../src/schemas/out-doc.ts';
+import { askedReview, reviewRoute } from '../helpers/answered-round.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { commitGraphGit, type GraphCommit } from '../helpers/commit-graph-git.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { fixPullRequest } from '../helpers/open-pull-request.ts';
 
 // Commits are told apart by a letter, built at run time, never written as a literal.
 const sha = (letter: string): string => letter.repeat(40);
@@ -87,6 +89,31 @@ const files = {
             onFindings: { goto: 'implement', maxRounds: 3 },
           },
           { id: 'fine', brewer: 'finer' },
+          { action: 'openPullRequest' },
+        ],
+        { testFirst: true },
+      ),
+    },
+    {
+      path: 'recipes/porter.jsonc',
+      text: recipeText(
+        'porter',
+        [
+          { id: 'gauge', brewer: 'gauger' },
+          { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
+          {
+            id: 'implement',
+            brewer: 'cellarman',
+            onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
+          },
+          {
+            id: 'taste',
+            parallel: [
+              { id: 'correctness', brewer: 'taster', lens: 'diff/correctness' },
+              { id: 'security', brewer: 'taster', lens: 'diff/security' },
+            ],
+            onFindings: { goto: 'implement', maxRounds: 3 },
+          },
           { action: 'openPullRequest' },
         ],
         { testFirst: true },
@@ -325,6 +352,74 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
       [...places].sort((a, b) => a - b),
       text,
     );
+  });
+
+  it("lists the rounds of every child of a Taster group, though its route names only the first blocked child's step", async () => {
+    const finding = (why: string): TastingFinding => ({ severity: 'major', why, introduced: true });
+    const events: Event[] = [
+      ...ORDERED.map((event) =>
+        event.type === 'batch.recipe_chosen' ? { ...event, recipe: 'porter' } : event,
+      ),
+      scheduled('gauge', 1),
+      started('gauge', 1, BASE),
+      succeeded('gauge', 1, G1, { tests: ['waits'], regressionTests: [] }),
+      scheduled('implement', 1),
+      started('implement', 1, G1),
+      succeeded('implement', 1, I1),
+      scheduled('correctness', 1),
+      started('correctness', 1, I1),
+      blocked('correctness', 1, [finding('The poll has no deadline')]),
+      scheduled('security', 1),
+      started('security', 1, I1),
+      blocked('security', 1, [finding('The bottle name reaches a command')]),
+      // The group's route comes from its first blocked child; the other's finding is named by its step.
+      scheduled('implement', 2, { route: { from: 'correctness', why: 'findings' } }),
+      started('implement', 2, I1),
+      succeeded('implement', 2, F1, {
+        dispositions: [{ disposition: 'fixed' }, { step: 'security', disposition: 'fixed' }],
+      }),
+      scheduled('implement', 3),
+      started('implement', 3, F1),
+      blocked('implement', 3),
+      scheduled('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
+      started('gauge', 2, G1),
+      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      scheduled('implement', 4),
+      started('implement', 4, G2),
+    ];
+    const prompt = await planPrompt(events, 'implement', 4);
+    const text = inputText(prompt, 'earlierFindings');
+    assert.ok(text.includes('Round correctness#1:'), text);
+    assert.ok(text.includes('Round security#1:'), text);
+    assert.ok(text.includes('The bottle name reaches a command'), text);
+    assert.ok(prompt.includes('findings of step correctness, security, with what'), prompt);
+  });
+
+  it("names the earlier findings after the step a person's review went back to when no Taster's round is among them", async () => {
+    const events: Event[] = [
+      ...CODED,
+      {
+        type: 'pull_request.reviews_read',
+        batchId: BATCH,
+        pullRequest: fixPullRequest,
+        reviews: [askedReview],
+      },
+      scheduled('implement', 2, { route: reviewRoute([81]) }),
+      started('implement', 2, I1),
+      succeeded('implement', 2, F1),
+      scheduled('implement', 3),
+      started('implement', 3, F1),
+      blocked('implement', 3),
+      scheduled('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
+      started('gauge', 2, G1),
+      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      scheduled('implement', 4),
+      started('implement', 4, G2),
+    ];
+    const prompt = await planPrompt(events, 'implement', 4);
+    assert.ok(inputText(prompt, 'earlierFindings').includes('Review round implement#2:'), prompt);
+    assert.ok(prompt.includes('findings of step implement, with what'), prompt);
+    assert.ok(!prompt.includes('findings of step , with'), prompt);
   });
 
   it('lists no commit of an earlier attempt that never ended', async () => {
