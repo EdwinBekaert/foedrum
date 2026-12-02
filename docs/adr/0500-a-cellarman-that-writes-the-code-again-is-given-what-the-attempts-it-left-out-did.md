@@ -21,7 +21,7 @@ The same cost made Brewery #63 (#1233) and #70 (#1232) rebuild their code.
 
 ## Consequences
 - A rewrite starts with the fixes of the rounds before it listed, and a fix that a rewrite loses is named as a regression by the Taster.
-- A Cellarman after a Gauger round costs up to two git calls per earlier attempt that left commits, in the Brewery's clone, with no hook or textconv ([ADR 0137](0137-the-push-its-lookup-and-the-worktree-fetch-run-in-the-clone-again.md)).
+- A Cellarman after a Gauger round costs one ancestor check per earlier attempt that ended with a tip, and two `git log` calls for each of those it lists, in the Brewery's clone, with no hook or textconv ([ADR 0137](0137-the-push-its-lookup-and-the-worktree-fetch-run-in-the-clone-again.md)).
 - The Finer, whose attempts are also left off the branch by a Gauger round, is given nothing, and its commits are not in `leftOut`, which lists the Cellarman step's own attempts: the order is the Cellarman's, and what the Finer simplified shows in the Cellarman's later diffs only as the code they patch. A Finer's commits listed too is future work, if a rewrite is seen to lose a simplification.
 - No event, schema or recipe field changes. The Cellarman's brewer file is unchanged; the inputs and the text are the engine's.
 

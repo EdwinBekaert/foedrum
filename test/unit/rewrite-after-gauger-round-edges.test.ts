@@ -11,6 +11,7 @@ import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-fil
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { commitGraphGit, type GraphCommit } from '../helpers/commit-graph-git.ts';
 import { claudeModels } from '../helpers/models.ts';
@@ -73,6 +74,12 @@ const files = {
             brewer: 'cellarman',
             onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
           },
+          {
+            id: 'taste',
+            brewer: 'taster',
+            lens: 'diff/correctness',
+            onFindings: { goto: 'implement', maxRounds: 3 },
+          },
           { id: 'fine', brewer: 'finer' },
           { action: 'openPullRequest' },
         ],
@@ -118,7 +125,7 @@ const succeeded = (stepId: string, attempt: number, tip: string, output: object 
   tip: sha(tip),
 });
 
-const blocked = (stepId: string, attempt: number): Event => ({
+const blocked = (stepId: string, attempt: number, kept?: readonly TastingFinding[]): Event => ({
   type: 'step.finished',
   at: NOW,
   ...at(stepId, attempt),
@@ -127,6 +134,7 @@ const blocked = (stepId: string, attempt: number): Event => ({
     retryable: false,
     reason: 'blocked (findings): the step asks for changes',
   },
+  ...(kept === undefined ? {} : { findings: { kept: [...kept], more: 0 } }),
 });
 
 const ORDERED: Event[] = [
@@ -248,6 +256,24 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     );
     assert.ok(inputText(again, 'leftOut').includes(short(I1)));
     assert.ok(inputText(again, 'leftOut').includes(short(I3)));
+  });
+
+  it("names the earlier findings after the Taster's step, not the Cellarman's", async () => {
+    const events: Event[] = [
+      ...CODED,
+      scheduled('taste', 1),
+      started('taste', 1, I1),
+      blocked('taste', 1, [{ severity: 'major', why: 'The poll has no deadline', introduced: true }]),
+      scheduled('implement', 2, { route: { from: 'taste', why: 'findings' } }),
+      started('implement', 2, I1),
+      succeeded('implement', 2, F1, { dispositions: [{ disposition: 'fixed' }] }),
+      scheduled('implement', 3),
+      started('implement', 3, G2),
+    ];
+    const prompt = await planPrompt(events, 'implement', 3);
+    assert.ok(hasInput(prompt, 'earlierFindings'));
+    assert.ok(prompt.includes('findings of step taste, with what was done with them'), prompt);
+    assert.ok(!prompt.includes('findings of step implement'), prompt);
   });
 
   it('lists no commit of an earlier attempt that never ended', async () => {

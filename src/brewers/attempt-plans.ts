@@ -630,8 +630,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       own.repo,
       `the commits left out before ${ref.stepId}#${ref.attempt} were not read`,
     );
-    for (const { tip, ran } of ended) {
-      if (await held(tip, own.commit)) continue;
+    for (const earlier of ended) {
+      const { tip, ran } = earlier;
+      // The latest one's tip is known not held.
+      if (earlier !== last && (await held(tip, own.commit))) continue;
       const range = `${ran.worktree.commit}..${tip}`;
       for (const { sha, subject, after } of commitsOfLog(
         await read([...log, '--name-only', range]),
