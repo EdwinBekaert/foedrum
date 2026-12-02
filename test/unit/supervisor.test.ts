@@ -265,6 +265,18 @@ describe('planTick: routing deadlines (ADR 0032)', () => {
     const tick = planTick(input([ordered('b1', ahead)], { due: [dueAt('b1')] }));
     assert.deepStrictEqual(tick.commands, []);
   });
+
+  it('leaves an Ordered batch past its routing deadline while the Brewery winds down: nothing routes it (#1239)', () => {
+    const events = [ordered('b1', past), windDownStarted()];
+    const tick = planTick(input(events, { due: [dueAt('b1')] }));
+    assert.deepStrictEqual(tick.commands, []);
+  });
+
+  it('reports it as unrouted once the wind-down ended (#1239)', () => {
+    const events = [ordered('b1', past), windDownStarted(), windDownEnded()];
+    const tick = planTick(input(events, { due: [dueAt('b1')] }));
+    assert.deepStrictEqual(tick.commands, [{ kind: 'unrouted', batchId: 'b1' }]);
+  });
 });
 
 describe('planTick: expired leases (ADR 0027)', () => {

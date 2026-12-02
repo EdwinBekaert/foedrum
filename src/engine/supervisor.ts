@@ -222,6 +222,9 @@ function dueCommand(
       );
     }
     case 'ordered':
+      // A wind-down holds routing, so an Ordered batch's routing deadline waits for serve's stop
+      // (ADR 0472).
+      if (state.windDown !== undefined) return undefined;
       return isDue(lane.routeBy) ? { kind: 'unrouted', batchId: batch.id } : undefined;
     case 'conditioning':
     case 'stuck':

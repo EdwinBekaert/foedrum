@@ -10,7 +10,8 @@ import { createIntake, type TargetTracker } from '../../src/engine/intake.ts';
 import type { TargetIssue } from '../../src/engine/issue-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
-import { fakeGitHub } from '../helpers/fake-github.ts';
+import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
+import { createdOf } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
 import { windDownCommand } from '../helpers/wind-down.ts';
@@ -76,5 +77,57 @@ describe('an intake pass underway when a wind-down comes (ADR 0472)', () => {
       assert.deepStrictEqual(lanes(), ['12-1 ordered']);
     });
     assert.deepStrictEqual(lanes(), ['12-1 brewing']);
+  });
+});
+
+describe('an intake pass that walks its queue when a wind-down comes (ADR 0472)', () => {
+  const web = 'acme/web';
+  const targetIssue = (number: number, blockedBy: number): TargetIssue => ({
+    ...labelled(number),
+    labels: ['foedrum'],
+    created: createdOf(number),
+    blockedBy,
+  });
+  let store: EventStore;
+  let log: CommandLog;
+  let github: FakeGitHub;
+
+  beforeEach(() => {
+    store = openSqliteEventStore(':memory:');
+    log = createCommandLog({ store, recipes });
+    github = fakeGitHub();
+  });
+  afterEach(() => store.close());
+
+  it('claims no target issue after it: the claim would write on GitHub for an order that is refused', async () => {
+    let winding = false;
+    const walking: TargetTracker = {
+      issues: async (repo) => (repo === web ? [targetIssue(7, 0), targetIssue(8, 1)] : []),
+      pullRequest: async () => 'open',
+      labelsAdded: addedByAuthor(() => [targetIssue(7, 0), targetIssue(8, 1)]),
+      // The read of what blocks #8 is the wait between the walk's check and its claim.
+      blockers: async () => {
+        winding = log.issue(windDownCommand(), now).kind === 'accepted';
+        return [];
+      },
+    };
+    await createIntake({
+      log,
+      brewery,
+      tracker: walking,
+      claims: github.host,
+      claimant: { brewery, login: 'alice' },
+      authors: ['alice'],
+      repositories: [{ repo: web, alias: 'web', filter: { labels: ['foedrum'] } }],
+      capacity: 5,
+      clock: () => now,
+      report: () => {},
+    }).poll();
+    assert.equal(winding, true);
+    assert.deepStrictEqual(
+      [...log.state().batches.values()].map(({ id }) => id),
+      ['web-7'],
+    );
+    assert.deepStrictEqual([...github.refs.keys()], [`${web}#7`]);
   });
 });

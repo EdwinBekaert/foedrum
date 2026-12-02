@@ -563,6 +563,9 @@ export const createIntake = (options: IntakeOptions): Intake => {
         }
         continue;
       }
+      // A wind-down that came while the walk waited claims nothing more: its order would be refused
+      // after the claim wrote on the code host (ADR 0472).
+      if (log.state().windDown !== undefined) break;
       const { repo, alias } = repository;
       let outcome: ClaimOutcome;
       try {

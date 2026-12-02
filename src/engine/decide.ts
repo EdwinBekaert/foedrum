@@ -1040,9 +1040,7 @@ function fixPullRequest(
     );
   }
   if (fixHeld(draft.state, batch)) {
-    throw new Refusal(
-      `batch ${batchId} is paused: its pull request goes back once it is continued`,
-    );
+    throw new Refusal(fixHeldText(draft.state, batch, 'its pull request goes back'));
   }
   const recipe = recipeOf(draft, batch);
   const from = pullRequestRoute(recipe);
@@ -1099,10 +1097,21 @@ function rerunChecks(draft: Draft, command: Extract<Command, { kind: 'rerun_chec
     );
   }
   if (fixHeld(draft.state, batch)) {
-    throw new Refusal(`batch ${batchId} is paused: its checks run again once it is continued`);
+    throw new Refusal(fixHeldText(draft.state, batch, 'its checks run again'));
   }
   draft.push({ type: 'pull_request.checks_rerun', batchId, pullRequest, head });
 }
+
+/**
+ * Why `fixHeld` holds `batch`: a person's pause waits for its continue, a wind-down for the next
+ * serve (ADR 0472).
+ */
+const fixHeldText = (state: State, batch: Batch, goes: string): string => {
+  const { windDown: _winding, ...paused } = state;
+  return fixHeld(paused, batch)
+    ? `batch ${batch.id} is paused: ${goes} once it is continued`
+    : `the Brewery is winding down: ${goes} at the next serve`;
+};
 
 const sameCause = (a: FixCause, b: FixCause): boolean => {
   switch (a.kind) {

@@ -20,7 +20,8 @@ On 2026-11-26 the maintainer removed `foedrum:brew` from every unclaimed issue b
 - `foedrum status`'s first line and serve's live line say `winding down: n batches still brewing, nothing new starts; serve stops when none brews`.
 
 ## Consequences
-- An Ordered batch the wind-down holds keeps its `routeBy`: past it, the supervisor makes it `unrouted` as it does today, so it ends Stuck with its options rather than waiting without a deadline.
+- An Ordered batch the wind-down holds waits for the wind-down's end: the supervisor sends no `unrouted` for it while `state.windDown` is set, since nothing routes it. The wait has an end: an Ordered batch does not brew, so serve stops once the batches that brew are on tap, Stuck or done. Its `routeBy` then counts as it does after any serve stop, at the next serve.
+- A pass that walks its queue claims no target issue once a wind-down came during its walk, since the claim writes on the code host and the order after it would be refused. A fix round or a rerun that `decide` refuses for the wind-down says it is for the next serve, and a pause that holds the batch too is said first.
 - A batch on tap whose checks fail keeps its pull request failing until the next serve sends its fix round.
 - Code: `src/engine/wind-down.ts`, `windDown` in `src/engine/fold.ts`, the commands in `src/engine/decide.ts`, `work` in `src/engine/intake.ts`, `fixHeld` in `src/engine/pull-request-fix.ts`, `runServe` in `src/cli/serve.ts`, the live line in `src/cli/live-line.ts`.
 - By hand in an existing Brewery: nothing; the two events are new, and no file or setting is read differently.
