@@ -1,6 +1,6 @@
 # 0472. `foedrum wind-down` holds what is new, lets what brews go on, and has serve stop itself
 
-Date: 2026-12-02 · Status: Accepted · Amends [0202](0202-pause-and-continue-hold-an-order-or-the-whole-brewery-at-its-next-convenient-point.md) (a hold of the intake that leaves the running batches alone), [0063](0063-foedrum-serve-its-configuration-and-wiring.md) (serve may stop by itself), [0219](0219-a-failing-check-on-an-open-pull-request-sends-its-batch-back-to-a-fix-step.md) (a wind-down holds the fix round), [0068](0068-the-intake-in-foedrum-serve-brewery-orders-and-routing-by-label.md) (a wind-down holds the intake's routing)
+Date: 2026-12-02 · Status: Accepted · Amends [0202](0202-pause-and-continue-hold-an-order-or-the-whole-brewery-at-its-next-convenient-point.md) (a hold of the intake that leaves the running batches alone), [0063](0063-foedrum-serve-its-configuration-and-wiring.md) (serve may stop by itself), [0219](0219-a-failing-check-on-an-open-pull-request-sends-its-batch-back-to-a-fix-step.md) (a wind-down holds the fix round), [0068](0068-the-intake-in-foedrum-serve-brewery-orders-and-routing-by-label.md) (a wind-down holds the intake's routing), [0032](0032-routing-deadline-for-ordered-batches.md) (a wind-down holds an Ordered batch's routing deadline)
 
 ## Context
 To end a day of brewing without losing the work of the running batches, a person had nothing to type.

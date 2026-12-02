@@ -257,6 +257,52 @@ describe('runServe', () => {
       });
     });
 
+    it('orders nothing in a pass that is underway as the wind-down ends, which is recorded after the pass settled (#1239)', {
+      timeout: 60_000,
+    }, async () => {
+      f.store = empty();
+      f.setup = intakeSetup({ concurrency: 1 });
+      const github = fakeGitHubApi({
+        login: 'ann',
+        issues: {
+          'acme/brewery': [
+            { number: 12, labels: ['recipe:stout'], author: 'ann', body: 'Add it.' },
+          ],
+        },
+      });
+      // The pass's listing of the Brewery's issues answers a moment after the wind-down is typed:
+      // serve has found nothing brewing and stopped its loop by then.
+      let answer: () => void = () => {};
+      const listed = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      const fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+        if (/^\/repos\/acme\/brewery\/issues$/i.test(new URL(String(input)).pathname)) {
+          await listed;
+        }
+        return github.fetch(input, init);
+      }) as typeof globalThis.fetch;
+      const ran = await runServe(
+        f.setup,
+        shell({
+          fetch,
+          runner: () => hanging,
+          wait: async () => {
+            const decision = createCommandLog({ store: f.store, recipes: f.setup.recipes }).issue(
+              windDownCommand({ by: 'ann' }),
+              t0,
+            );
+            assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+            setTimeout(answer, 100);
+          },
+        }),
+      );
+      assert.equal(ran, 0, f.lines.join('\n'));
+      assert.equal(lane('12-1'), undefined, f.lines.join('\n'));
+      assert.deepStrictEqual(f.types(), ['wind_down.started', 'wind_down.ended']);
+      assert.match(f.lines.at(-1) ?? '', /^foedrum serve: .*nothing brews/);
+    });
+
     describe('a pass that waits for a tick (ADR 0316)', () => {
       const labelled = () =>
         fakeGitHubApi({

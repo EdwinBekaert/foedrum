@@ -517,7 +517,6 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       if (signal.aborted) break;
       // A wind-down ends with serve's stop, once no batch brews (ADR 0472).
       if (now.windDown !== undefined && brewingCount(now) === 0) {
-        log.issue({ kind: 'end-wind-down' }, clock());
         windDownOver = true;
         break;
       }
@@ -533,6 +532,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // Its deadline bounds the wait; a pass that waits for a tick gets none.
     ticksStopped();
     await polling;
+    // Its end comes after the pass underway settled: that pass still found the wind-down in force
+    // and claimed, ordered and routed nothing (ADR 0472).
+    if (windDownOver) log.issue({ kind: 'end-wind-down' }, clock());
     say(windDownOver ? 'stopped: nothing brews, as the wind-down asked' : 'stopped');
     return 0;
   } catch (error) {
