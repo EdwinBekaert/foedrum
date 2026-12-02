@@ -515,10 +515,22 @@ describe('claimEffectsDue', () => {
       if (comment?.kind !== 'comment') return;
       assert.deepEqual([comment.repo, comment.issue], ['alice/brewery', 200]);
       assert.match(comment.body, /cancelled/);
-      assert.match(comment.body, /ada/);
+      assert.match(comment.body, /alice/);
       assert.ok(
         indexOf(due, 'release_ref') > due.findIndex(({ key }) => key.effect === 'release.order'),
         'the ref goes after the close',
+      );
+    });
+
+    it("names the claimant's GitHub login on the Brewery issue, not the user name the cancel recorded (ADR 0509)", () => {
+      const recorded: Lane = { kind: 'cancelled', by: 'jdoe-mbp', via: 'terminal' };
+      const due = claimEffectsDue({ ...batch(recorded), order: { issue: 200 } }, alice, states({}));
+      const comment = due.find(({ key }) => key.effect === 'release.order_comment')?.effect;
+      assert.equal(comment?.kind, 'comment');
+      const body = comment?.kind === 'comment' ? comment.body : '';
+      assert.equal(
+        body,
+        'Batch `app-7-1` was cancelled by alice via terminal, so this issue is closed.',
       );
     });
 

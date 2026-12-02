@@ -58,6 +58,7 @@ import {
   type Attempt,
   type Batch,
   blockedBy,
+  inFixRound,
   inRewindRound,
   type Lane,
   latestAttempt,
@@ -78,14 +79,17 @@ import {
   causeOf,
   fixHeld,
   judgedNotOurs,
+  noRerunWhy,
   type PullRequestProblem,
   pullRequestProblem,
   pullRequestRoute,
+  wentBackFor,
 } from './pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { rankRefusal } from './ranks.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
+import { whyNoAnswer } from './stuck-text.ts';
 import { lostReason } from './supervisor.ts';
 import { type Reopen, scopeOf } from './usage-window.ts';
 
@@ -1042,6 +1046,16 @@ function fixPullRequest(
     stick(draft, batchId, { ...stuck, cause: { kind: 'rerun' } });
     return;
   }
+  // A round already saw these checks on this head and a failed one has no run to run again: another
+  // round would only offer the same choice again (ADR 0508).
+  if (
+    problem.kind === 'checks' &&
+    noRerunWhy(batch, problem) === 'no_run' &&
+    wentBackFor(batch, pullRequest, head)
+  ) {
+    stick(draft, batchId, { ...stuck, cause: { kind: 'no_rerun' } });
+    return;
+  }
   const back = recipe.loopBack(batch, from, 'pull_request');
   // A step its when skipped runs no round: the batch is Stuck on its pull request instead, which
   // the admission allows from on tap, where goBack's divergence is not (ADR 0219).
@@ -1106,6 +1120,7 @@ const routeCause = (
   switch (cause.kind) {
     case 'checks':
     case 'rerun':
+    case 'no_rerun':
       return {};
     case 'review':
       return {
@@ -1469,7 +1484,11 @@ function answerFindings(
 /** The answers to the questions that made the batch Stuck resume the step that asked them. */
 function answer(draft: Draft, command: Extract<Command, { kind: 'answer' }>): void {
   const { batchId, by, via, answers } = command;
-  const { reason } = stuckLane(draft.batch(batchId), 'answer');
+  const stopped = draft.batch(batchId);
+  // A findings stop that lists only some of its findings says why, and what to type (ADR 0491).
+  const noAnswer = whyNoAnswer(stopped, calledAs(draft.state, stopped));
+  if (noAnswer !== undefined) throw new Refusal(noAnswer);
+  const { reason } = stuckLane(stopped, 'answer');
   if (command.findings !== undefined) {
     answerFindings(draft, command, command.findings, reason);
     return;
@@ -1906,12 +1925,13 @@ function resumeGroup(draft: Draft, batchId: string, stepId: string): void {
 
 /**
  * The mark of an attempt scheduled in place of the latest of `stepId`, when that is in the round a
- * rewind scheduled: it stays in it, and gets the rewind's note (ADR 0481).
+ * rewind or a person's fix answer scheduled: it stays in it, and gets its note (ADR 0481, ADR 0491).
  */
 function inRewound(batch: Batch, stepId: string): { rewound?: true } {
   const step = batch.steps.get(stepId);
   const latest = step === undefined ? undefined : latestAttempt(step);
-  return latest !== undefined && inRewindRound(batch, stepId, latest.attempt)
+  return latest !== undefined &&
+    (inRewindRound(batch, stepId, latest.attempt) || inFixRound(batch, stepId, latest.attempt))
     ? { rewound: true }
     : {};
 }

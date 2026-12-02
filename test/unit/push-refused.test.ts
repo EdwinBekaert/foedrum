@@ -17,6 +17,7 @@ import { refusedLines, renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import type { ScanFinding } from '../../src/schemas/store.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { renderStatusAs } from '../helpers/status-render.ts';
 import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
 
 const tip = 'c'.repeat(40);
@@ -312,10 +313,27 @@ describe('a refused push a person allowed, as people see it (ADR 0420)', () => {
     const text = renderStatus(allowedBatch());
     assert.ok(
       text.includes(
-        '`open-pull-request`: brewing, attempt 2\n  - its push of `cccccccc` was allowed by ada (terminal): a fake token built in a test fixture',
+        '`open-pull-request`: brewing, attempt 2\n  - its push of `cccccccc` was allowed by a person (terminal): a fake token built in a test fixture',
       ),
       text,
     );
+  });
+
+  it('the status comment names the login gh uses for who allowed the push, not the user name the allowance recorded (ADR 0509)', () => {
+    const recorded = fold([
+      ...pushing,
+      refusedPush,
+      { ...(allowed[0] as Event & { type: 'push.allowed' }), by: 'jdoe-mbp' },
+      ...allowed.slice(1),
+    ]).batches.get('b1') as Batch;
+    const text = renderStatusAs(recorded, ['open-pull-request'], 'octocat');
+    assert.ok(
+      text.includes(
+        '`open-pull-request`: brewing, attempt 2\n  - its push of `cccccccc` was allowed by octocat (terminal): a fake token built in a test fixture',
+      ),
+      text,
+    );
+    assert.doesNotMatch(text, /jdoe-mbp/);
   });
 
   it("shows the allowance under the openPullRequest step's line alone", () => {
@@ -356,7 +374,7 @@ describe('a refused push a person allowed, as people see it (ADR 0420)', () => {
     ]).batches.get('b1') as Batch;
     const text = renderStatus(secret);
     assert.doesNotMatch(text, /A1b2/);
-    assert.match(text, /its push of `cccccccc` was allowed by ada \(terminal\): /);
+    assert.match(text, /its push of `cccccccc` was allowed by a person \(terminal\): /);
   });
 
   it('foedrum replay shows the allowance in the state', () => {

@@ -1790,6 +1790,54 @@ describe('the merge brief (ADR 0225)', () => {
         assert.doesNotMatch(body, /`taste`: left open by a skip/);
       });
 
+      it('lists ten of the findings ignored at a step and counts the rest (ADR 0491)', async () => {
+        // Ten findings a stop lists at most, so more come of a second stop after a rewind.
+        const asking = (word: string): Ending => ({
+          kind: 'blocked',
+          blockerKind: 'findings',
+          summary: 'A change is asked',
+          findings: Array.from({ length: 10 }, (_, n) => ({
+            severity: 'major',
+            why: `${word} ${n}`,
+            introduced: true,
+            file: `src/${word}${n}.ts`,
+          })),
+        });
+        const ignoreAll = (by: string): void =>
+          accept({
+            kind: 'answer',
+            batchId: 'web-7',
+            answers: [],
+            findings: { fix: [], ignore: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
+            by,
+            via: 'terminal',
+          });
+        order('tidied');
+        run('implement');
+        run('taste', asking('Alpha'));
+        ignoreAll('ann');
+        run('tidy', { kind: 'failed', retryable: false, reason: 'the tidy broke' });
+        accept({
+          kind: 'rewind',
+          batchId: 'web-7',
+          toStepId: 'implement',
+          shas: { 'acme/web': head },
+          by: 'bob',
+          via: 'terminal',
+        });
+        run('implement');
+        run('taste', asking('Beta'));
+        ignoreAll('bob');
+        run('tidy');
+        open();
+        finished([passed('ci/build')]);
+        const body = await brief('octocat');
+        assert.equal(body.match(/^- `taste`: ignored by /gm)?.length, 10, body);
+        assert.match(body, /^- `taste`: ignored by octocat: .*Alpha 9$/m);
+        assert.match(body, /^- `taste`: .*and 10 more$/m);
+        assert.doesNotMatch(body, /Beta 0/);
+      });
+
       it('lists the finding in the pull request description at its file and line, with the login of who ignored it', () => {
         ignored('ann');
         const batch = log.state().batches.get('web-7');

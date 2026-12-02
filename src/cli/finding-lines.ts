@@ -21,7 +21,11 @@ export const findingLines = (
 ): string[] => {
   const isCommit = knownCommits(state, batch.id);
   const shown = (text: string): string => {
-    const line = withoutSecrets(text, stepId, isCommit).replace(/\s+/g, ' ').trim();
+    // A finding's text is a model's: a control character in it (an escape that moves the cursor)
+    // is a space on the terminal's line, as whitespace is (ADR 0491).
+    const line = withoutSecrets(text, stepId, isCommit)
+      .replace(/[\p{Cc}\s]+/gu, ' ')
+      .trim();
     return line.length <= longest ? line : `${line.slice(0, longest - 1)}…`;
   };
   const listed = roundsOut.open.map(

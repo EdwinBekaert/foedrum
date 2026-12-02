@@ -870,6 +870,20 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       );
     });
 
+    it('names on the plan comment the login gh uses for who changed the plan, not the user name the session recorded (ADR 0509)', async () => {
+      assert.equal(await runBrew(setup, shell([planned]), request), 3, lines.join('\n'));
+      const asJdoe: BrewRequest = { ...lauter, by: 'jdoe-mbp' };
+      assert.equal(await runBrew(setup, shell([corrected]), asJdoe), 3, lines.join('\n'));
+      assert.deepStrictEqual(resumedBy(), ['lauter by jdoe-mbp via terminal']);
+      assert.ok(
+        planComment()?.includes(
+          'Changed in a session by ann (terminal) at 2026-10-28T12:00:00.000Z.',
+        ),
+        planComment(),
+      );
+      assert.doesNotMatch(planComment() ?? '', /jdoe-mbp/);
+    });
+
     it('waits for a session again when the session ends with an invalid plan (#589)', async () => {
       const { doneWhen: _, ...missing } = first ?? assert.fail();
       const invalid = behave.succeedWith({ subOrders: [missing, ...rest] }, 'Corrected');
