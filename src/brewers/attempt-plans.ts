@@ -621,17 +621,18 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     });
     // Code written again follows a Gauger round, which starts the branch off the attempt before
     // it: a branch that holds that attempt's tip, as a round a Taster's findings sent back does, keeps its own.
+    const held = isAncestor(own.repo);
     const last = ended.at(-1);
-    if (last === undefined || (await isAncestor(own.repo)(last.tip, own.commit))) {
+    if (last === undefined || (await held(last.tip, own.commit))) {
       return { commits, diffs: '' };
     }
+    const read = gitIn(
+      own.repo,
+      `the commits left out before ${ref.stepId}#${ref.attempt} were not read`,
+    );
     for (const { tip, ran } of ended) {
-      if (await isAncestor(own.repo)(tip, own.commit)) continue;
+      if (await held(tip, own.commit)) continue;
       const range = `${ran.worktree.commit}..${tip}`;
-      const read = gitIn(
-        own.repo,
-        `the commits left out before ${ref.stepId}#${ref.attempt} were not read`,
-      );
       for (const { sha, subject, after } of commitsOfLog(
         await read([...log, '--name-only', range]),
       )) {
