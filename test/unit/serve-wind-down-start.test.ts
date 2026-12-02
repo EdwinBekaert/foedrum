@@ -40,5 +40,33 @@ describe('runServe', () => {
         ['wind_down.started', 'wind_down.ended'],
       );
     });
+
+    it('is not ended as left over while the state branch starts either', async () => {
+      f.store = { ...openSqliteEventStore(':memory:'), close: () => {} };
+      const typed = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+      const ran = await runServe(
+        f.setup,
+        f.shell({
+          // The fetch of the state branch, after the lock is held: a person's command lands here.
+          stateBranch: () => ({
+            start: async () => {
+              const decision = typed.issue(windDownCommand({ by: 'ann' }), t0);
+              assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+              return { decision: 'ready' };
+            },
+            flush: async () => ({ kind: 'unchanged' }),
+          }),
+          wait: async () => {
+            if (f.calls.length > 40) f.controller.abort();
+          },
+        }),
+      );
+      assert.equal(ran, 0, f.lines.join('\n'));
+      assert.equal(f.lines.at(-1), 'foedrum serve: stopped: nothing brews, as the wind-down asked');
+      assert.deepStrictEqual(
+        f.types().filter((type) => type.startsWith('wind_down')),
+        ['wind_down.started', 'wind_down.ended'],
+      );
+    });
   });
 });
