@@ -127,11 +127,23 @@ describe('the state a person reads a batch as (ADR 0385)', () => {
   });
 
   it('a batch at a human gate reads waiting for you to give your go, not to approve a plan (ADR 0383)', () => {
-    assert.deepEqual(statusOf(gated(planReview)), ['waiting for you', 'give your go']);
+    const [state = '', detail = '', ...more] = statusOf(gated(planReview));
+    assert.equal(state, 'waiting for you');
+    assert.ok(detail.startsWith('give your go: '), detail);
+    assert.ok(detail.endsWith(' (foedrum stuck)'), detail);
+    assert.ok(detail.slice('give your go: '.length).includes('plan'), detail);
+    assert.deepEqual(more, []);
   });
 
   it('a plan waiting for review reads waiting for you in foedrum status', () => {
-    assert.deepEqual(statusOf(batch(planReview)), ['waiting for you', 'approve the plan']);
+    const [state = '', detail = '', ...more] = statusOf(batch(planReview));
+    assert.equal(state, 'waiting for you');
+    assert.ok(detail.startsWith('approve the plan: '), detail);
+    assert.ok(detail.endsWith(' (foedrum stuck)'), detail);
+    const sentence = detail.slice('approve the plan: '.length);
+    assert.ok(sentence.includes('plan'), detail);
+    assert.ok(sentence.includes('review'), detail);
+    assert.deepEqual(more, []);
   });
 
   it('a batch whose pull requests all merged reads done in foedrum status', () => {

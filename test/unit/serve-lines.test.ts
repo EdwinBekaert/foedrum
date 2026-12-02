@@ -157,24 +157,24 @@ describe('lastingLines', () => {
   });
 
   describe('a batch that got Stuck (ADR 0434)', () => {
-    it('says what it is Stuck for and each command to type to move it on', () => {
+    it('says in one line what it is Stuck for, and that foedrum stuck has the rest (ADR 0467)', () => {
       const lines = between(brewing, [stuck('12-1')]);
       assert.equal(lines.length, 1, lines.join('\n'));
       const [line = ''] = lines;
       assert.match(line, /^#12 is stuck\b/);
       assert.match(line, /blocked at brew/);
       assert.match(line, /claude is not installed/);
-      assert.ok(line.includes('foedrum retry 12'), line);
-      assert.ok(line.includes('foedrum cancel 12'), line);
+      assert.ok(line.endsWith(' (foedrum stuck)'), line);
     });
 
-    it('gives each command with what it needs after the number: a recipe and reason, a step and commit', () => {
+    it('gives no command to type, however many options the stop offers: foedrum stuck lists them (ADR 0467)', () => {
       const offered = stuck('12-1', at, ['retry', 'recipe', 'rewind', 'cancel']);
       const [line = ''] = between(brewing, [offered]);
-      assert.ok(line.includes('foedrum retry 12,'), line);
-      assert.ok(line.includes('foedrum recipe 12 <recipe> "<reason>"'), line);
-      assert.ok(line.includes('foedrum rewind 12 <step> <owner/name>=<commit>'), line);
-      assert.ok(line.endsWith('foedrum cancel 12'), line);
+      assert.ok(line.endsWith(' (foedrum stuck)'), line);
+      for (const typed of ['foedrum retry', 'foedrum recipe', 'foedrum rewind', 'foedrum cancel']) {
+        assert.ok(!line.includes(typed), line);
+      }
+      assert.ok(!line.includes('to move it on'), line);
     });
 
     it('numbers the open findings of a findings stop that offers answer, and gives the line to type (ADR 0469)', () => {

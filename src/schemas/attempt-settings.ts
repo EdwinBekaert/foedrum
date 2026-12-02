@@ -17,30 +17,64 @@ const SHELL_TOOLS = ['Bash', 'PowerShell'] as const;
 /** The git subcommands a committing brewer is granted that take `--pathspec-from-file` (ADR 0487). */
 const PATHSPEC_FILE_SUBCOMMANDS = ['add', 'rm', 'commit', 'restore'] as const;
 
+/** The short options of `git commit` that take no value, so a cluster may put `-F` or `-t` after one. */
+const COMMIT_FLAG_LETTERS = ['a', 'e', 'i', 'n', 'o', 'p', 'q', 's', 'v', 'z'] as const;
+
+/**
+ * The patterns, after the shell's `(`, that deny the options of `git commit` that read a file the
+ * brewer names: `-F`/`--file` for the message and `-t`/`--template` for a template (ADR 0498).
+ * `--fi` is a prefix of `--fixup` too, so it is denied with the `=` or the space that follows it,
+ * and so is `--fil`, which `--filter` in a message starts too; `--te` likewise, with `--tem` and
+ * longer denied as they stand. `-F` and `-t` need the space before them, or they would match
+ * `--trailer` and `X-Forwarded-For`, and a cluster (`-aF`, `-at`) is denied after each flag letter,
+ * with the dash right before it: a star between them would run into the message and deny
+ * `-m "Read the sourceFile once"`. A cluster of more flags is not denied.
+ */
+const COMMIT_MESSAGE_FILE_DENIES = [
+  '*commit* -F*',
+  ...COMMIT_FLAG_LETTERS.map((letter) => `*commit *-${letter}F*`),
+  '*commit *--fi=*',
+  '*commit *--fi *',
+  '*commit *--fil=*',
+  '*commit *--fil *',
+  '*commit *--file*',
+  '*commit* -t*',
+  ...COMMIT_FLAG_LETTERS.map((letter) => `*commit* -${letter}t*`),
+  '*commit *--te=*',
+  '*commit *--te *',
+  '*commit *--tem*',
+];
+
 /**
  * The deny rules every attempt has, given the rules it allows: in each shell where a rule may start
  * `git add`, `git rm`, `git commit` or `git restore` (in any spelling of the rule), its
  * `--pathspec-from-file`, which reads a file the brewer names, in any spelling git reads:
- * `--pathspec-f` is ambiguous with `--pathspec-file-nul`, so `--pathspec-fr` is its shortest. The
- * deny starts with a star, since claude matches it against the command as written and the allow
- * rule's program word may carry a folder or an extension (`/usr/bin/git`, `git.exe`) (ADR 0487).
+ * `--pathspec-f` is ambiguous with `--pathspec-file-nul`, so `--pathspec-fr` is its shortest. And in
+ * each shell that may start `git commit`, its `--file` and `--template` (ADR 0498). The deny starts
+ * with a star, since claude matches it against the command as written and the allow rule's program
+ * word may carry a folder or an extension (`/usr/bin/git`, `git.exe`) (ADR 0487).
  */
 export const alwaysDenied = (allow: readonly string[]): string[] => {
   const tools = new Set(allow.map((rule) => parseRule(rule).tool));
-  const pathspecFileDenies = PATHSPEC_FILE_SUBCOMMANDS.flatMap((subcommand) => {
+  const startingTools = (subcommand: string) => {
     const starting = new Set(
       allow
         .filter((rule) => mayStartGitSubcommand(rule, subcommand))
         .map((rule) => parseRule(rule).tool),
     );
-    return SHELL_TOOLS.filter((tool) => starting.has(tool)).map(
-      (tool) => `${tool}(*${subcommand} *--pathspec-f*)`,
-    );
-  });
+    return SHELL_TOOLS.filter((tool) => starting.has(tool));
+  };
+  const pathspecFileDenies = PATHSPEC_FILE_SUBCOMMANDS.flatMap((subcommand) =>
+    startingTools(subcommand).map((tool) => `${tool}(*${subcommand} *--pathspec-f*)`),
+  );
+  const messageFileDenies = startingTools('commit').flatMap((tool) =>
+    COMMIT_MESSAGE_FILE_DENIES.map((pattern) => `${tool}(${pattern})`),
+  );
   return [
     'AskUserQuestion',
     ...SHELL_TOOLS.filter((tool) => tools.has(tool)).map((tool) => `${tool}(git push *)`),
     ...pathspecFileDenies,
+    ...messageFileDenies,
   ];
 };
 
@@ -111,7 +145,7 @@ export const AttemptSettings = z
   })
   .refine(
     ({ permissions: { allow, deny } }) => alwaysDenied(allow).every((rule) => deny.includes(rule)),
-    'Must deny AskUserQuestion, git push in every shell it allows, and --pathspec-from-file of git add, rm, commit and restore in every shell that may start them (ADR 0487)',
+    'Must deny AskUserQuestion, git push in every shell it allows, --pathspec-from-file of git add, rm, commit and restore, and --file and --template of git commit, in every shell that may start them (ADR 0487, ADR 0498)',
   )
   .refine(
     ({ permissions, sandbox }) =>

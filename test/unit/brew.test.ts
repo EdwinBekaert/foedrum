@@ -1371,13 +1371,15 @@ describe('runBrew', () => {
     assert.equal(second.worktree, undefined);
   });
 
-  it('starts the answered attempt of a brewer with retryMode fresh in a session and worktree of its own (ADR 0118)', async () => {
+  it('resumes the session of a brewer with retryMode fresh once its questions are answered, in its worktree (ADR 0486)', async () => {
     const [first, second] = await answeredOnce(brewer);
     assert.equal(second?.attempt, 2);
-    assert.equal(second.session?.resumes, undefined);
-    assert.notEqual(second.session?.id, first?.session?.id);
-    assert.ok(second.worktree !== undefined);
-    assert.notEqual(second.worktree.path, first?.worktree?.path);
+    assert.deepStrictEqual(second.session, {
+      id: first?.session?.id,
+      resumes: first?.session?.id,
+      worktree: first?.worktree?.path,
+    });
+    assert.equal(second.worktree, undefined);
   });
 
   it('stops with who cancelled the batch when it is cancelled while it brews: exit 6', async () => {

@@ -284,7 +284,13 @@ describe('runBrew', () => {
       issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } });
       record('order.issue', 40);
       issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
-      for (const effect of ['release.label', 'release.comment', 'release.ref']) {
+      for (const effect of [
+        'release.label',
+        'release.comment',
+        'release.intake',
+        'release.order_comment',
+        'release.ref',
+      ]) {
         record(effect, 'done');
       }
       record('release.order', 'gone');
@@ -1073,14 +1079,34 @@ describe('runBrew', () => {
         const comments = host.comments.get('acme/web#7') ?? [];
         assert.match(comments.at(-1)?.body ?? '', /released its claim.*was cancelled/);
         assert.ok(!host.issue('acme/web', 7)?.labels.includes('foedrum:claimed'));
-        assert.notEqual(host.issue('acme/brewery', 40)?.state, 'closed');
+        // A cancel removes the intake label and closes the Brewery issue (ADR 0466).
+        assert.ok(!host.issue('acme/web', 7)?.labels.includes('foedrum'));
+        assert.equal(host.issue('acme/brewery', 40)?.state, 'closed');
+        assert.match(
+          (host.comments.get('acme/brewery#40') ?? []).at(-1)?.body ?? '',
+          /cancelled.*ann/s,
+        );
         assert.deepStrictEqual([...log().state().batches.keys()], ['web-7']);
         assert.deepStrictEqual(host.created, []);
         assert.equal(
           f.lines.at(-2),
-          'foedrum brew: claim on acme/web#7 released; Brewery issue #40 stays open, unassign it to make it available',
+          'foedrum brew: claim on acme/web#7 released; Brewery issue #40 closed, intake label removed: put it back to start over',
         );
         assert.match(f.lines.at(-1) ?? '', /^foedrum brew: #40 was cancelled/);
+      });
+
+      it('finishes the release of a cancelled batch with no Brewery issue, and says only that the intake label went: exit 6', async () => {
+        const host = github();
+        host.issue('acme/web', 7)?.labels.push('foedrum:claimed');
+        issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } });
+        issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
+        const brewing = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
+        assert.equal(await runBrew(targetSetup(), brewing, target), 6, f.lines.join('\n'));
+        assert.ok(!host.issue('acme/web', 7)?.labels.includes('foedrum'));
+        assert.equal(
+          f.lines.at(-2),
+          'foedrum brew: claim on acme/web#7 released; intake label removed: put it back to start over',
+        );
       });
 
       it('foedrum mash of a batch whose release is still due names foedrum brew', async () => {
@@ -1101,7 +1127,14 @@ describe('runBrew', () => {
       it('says foedrum order of the number for an ended batch', async () => {
         opened();
         issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
-        for (const effect of ['release.label', 'release.comment', 'release.ref']) {
+        for (const effect of [
+          'release.label',
+          'release.comment',
+          'release.intake',
+          'release.order_comment',
+          'release.order',
+          'release.ref',
+        ]) {
           const key = effectKey.encode({ batchId: 'web-7', effect });
           issue({ kind: 'record', event: { type: 'effect.applied', key, result: 'done' } });
         }
@@ -1137,14 +1170,20 @@ describe('runBrew', () => {
       const order = { issue: 7, repo: 'acme/web' };
       issue({ kind: 'order', batchId: 'web-7', order });
       record('web-7', 'order.issue', 40);
-      issue({ kind: 'cancel', batchId: 'web-7', by: 'ann', via: 'terminal' });
-      for (const effect of ['release.label', 'release.comment', 'release.ref']) {
+      // web-7's pull request merged, which closed its Brewery issue: a cancel's close would leave
+      // web-7-2 no earlier issue to find deleted (ADR 0466).
+      const pullRequest = 'https://github.com/acme/web/pull/90';
+      f.store.withTransaction((tx) => {
+        tx.append({ type: 'batch.on_tap', batchId: 'web-7', pullRequests: [pullRequest] });
+        tx.append({ type: 'pull_request.ended', batchId: 'web-7', pullRequest, state: 'merged' });
+      });
+      for (const effect of ['release.label', 'release.comment', 'release.order', 'release.ref']) {
         record('web-7', effect, 'done');
       }
       issue({ kind: 'order_again', batchId: 'web-7-2', order, by: 'ann', via: 'terminal' });
       record('web-7-2', 'order.reopen', 'gone');
       issue({ kind: 'cancel', batchId: 'web-7-2', by: 'ann', via: 'terminal' });
-      for (const effect of ['release.label', 'release.comment', 'release.ref']) {
+      for (const effect of ['release.label', 'release.comment', 'release.intake', 'release.ref']) {
         record('web-7-2', effect, 'done');
       }
       const claimed = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
