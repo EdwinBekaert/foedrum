@@ -179,6 +179,14 @@ describe('a fix that is no finding about a test file the Gauger committed (ADR 0
     );
   });
 
+  it('schedules the step’s findings route for a fix on a test file’s finding the answer does not mark as the Gauger’s', () => {
+    const events = accepted(stopWithOpenFindings(), answerFindings([1], [2]), withGauger());
+    assert.deepStrictEqual(
+      scheduledBy(events).map(({ stepId, route }) => ({ stepId, route })),
+      [{ stepId: 'implement', route: { from: 'taste', why: 'findings' } }],
+    );
+  });
+
   it('goes on past the step for an ignore of a test file’s finding, with the Gauger skipped', () => {
     const events = accepted(
       stopWithGaugerSkipped(),
