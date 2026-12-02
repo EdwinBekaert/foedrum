@@ -156,9 +156,28 @@ export const mergeRouteOf = (
   return route.cause === 'merged_check' || route.cause === 'conflict' ? route : undefined;
 };
 
-/** Whether attempt `ref` of `batch` merges the base at its start, keeping a conflict (ADR 0244). */
+/**
+ * Whether attempt `ref` of `batch` has a route that makes it merge the base at its start, keeping a
+ * conflict (ADR 0244). The driver starts the round of a failed check without that merge unless the
+ * check merges the base itself: `startsWithMerge` (ADR 0502).
+ */
 export const routedMerge = (batch: Batch, ref: AttemptRef): boolean =>
   mergeRouteOf(batch, ref) !== undefined;
+
+/**
+ * Whether a round merges the base at its start, keeping a conflict, given the route `mergeRouteOf`
+ * named for it: a route with a cause does, and a failed check's round, which names no conflict,
+ * only when that check merges the base itself (`mergesBase`, green): the round a red proof sent
+ * back starts at the task tree, as it did (ADR 0502).
+ */
+export const startsWithMerge = (
+  route: ReturnType<typeof mergeRouteOf>,
+  mergesBase: (stepId: string) => boolean,
+): boolean => {
+  if (route === undefined) return false;
+  if (route.why !== 'failed' || route.cause !== undefined) return true;
+  return mergesBase(route.from);
+};
 
 /** What the ledger recorded of the merge at the start of attempt `ref`, when it is one it records. */
 export const startMergeOf = (state: State, ref: AttemptRef): MergeResult | undefined => {
