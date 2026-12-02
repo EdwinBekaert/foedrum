@@ -191,7 +191,8 @@ export const wireDriver = async (
   // Rebuilds or catches up the store from the branch (ADR 0011, ADR 0024).
   const stateBranch = shell.stateBranch(store);
   const caughtUp = starting?.(store);
-  caughtUp?.(await stateBranch.start());
+  const started = await stateBranch.start();
+  caughtUp?.(started);
   const worktrees: RepositoryWorktrees[] = [];
   // Each repository's fetch, by its worktree manager: a plan's base it has no ref of (ADR 0233).
   const fetches = new Map<string, () => Promise<void>>();
