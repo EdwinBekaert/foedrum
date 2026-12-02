@@ -166,7 +166,8 @@ export const wentBackFor = (batch: Batch, pullRequest: string, head: string): bo
  * no change of the batch causes it (ADR 0432): the round that went back for these checks on this
  * head ended with a `not-this-changes` disposition, and their runs have not run again for it yet.
  * Every failed check must have a run to run again: a failing commit status, which none runs again,
- * goes back along the route as before.
+ * is never judged so, and a round that goes back for it on the same head stops the batch with
+ * `no_rerun` (ADR 0508).
  */
 export const judgedNotOurs = (batch: Batch, failedChecks: FailedPullRequest): boolean => {
   if (noRerunWhy(batch, failedChecks) !== undefined) return false;

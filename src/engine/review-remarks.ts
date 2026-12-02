@@ -58,9 +58,10 @@ export interface ReviewAnswer {
 
 /**
  * The dispositions at a file that the findings rounds of the path `after` a review round gave, up to
- * the next round sent back from the pull request: a Taster's finding contested a disposition, and
- * the round that answered it again changed it (ADR 0508). A disposition with no file is the change
- * as a whole's, never a remark's.
+ * the next round sent back from the pull request, the newest round first so the last answer to a
+ * remark is the one found first: a Taster's finding contested a disposition, and the round that
+ * answered it again changed it (ADR 0508). A disposition with no file is the change as a whole's,
+ * never a remark's.
  */
 const laterDispositions = (batch: Batch, after: NonNullable<Batch['path']>): Disposition[] => {
   const later: Disposition[] = [];
@@ -74,7 +75,7 @@ const laterDispositions = (batch: Batch, after: NonNullable<Batch['path']>): Dis
       ran?.phase === 'finished' &&
       ran.outcome.kind === 'succeeded'
     ) {
-      later.push(...dispositionsOf(ran.outcome.output).filter(({ file }) => file !== undefined));
+      later.unshift(...dispositionsOf(ran.outcome.output).filter(({ file }) => file !== undefined));
     }
   }
   return later;
