@@ -277,35 +277,35 @@ export const roundStartOf = (step: Step, n: number): number => {
 };
 
 /**
- * The number of the attempt that started the round attempt `n` of `step` is in, where an attempt a
- * resume scheduled in place of another counts as that one (ADR 0481, ADR 0491).
+ * Whether the round attempt `n` of `stepId` is the round that `scheduled` started, where an attempt
+ * a resume scheduled in place of another counts as that one (ADR 0481, ADR 0491).
  */
-const standInStartOf = (step: Step, n: number): number => {
+const inRoundOf = (
+  batch: Batch,
+  stepId: string,
+  n: number,
+  scheduled: { stepId: string; attempt: number } | undefined,
+): boolean => {
+  const step = batch.steps.get(stepId);
+  if (step === undefined || scheduled?.stepId !== stepId) return false;
   let start = roundStartOf(step, n);
   while (step.attempts.get(start)?.rewound === true) start = roundStartOf(step, start - 1);
-  return start;
+  return start === scheduled.attempt;
 };
 
 /**
  * Whether the round attempt `n` of `stepId` is in is the one the latest rewind scheduled (ADR 0470):
  * a resume's attempt in its place counts as part of it (ADR 0481).
  */
-export const inRewindRound = (batch: Batch, stepId: string, n: number): boolean => {
-  const step = batch.steps.get(stepId);
-  if (step === undefined || batch.rewindAttempt?.stepId !== stepId) return false;
-  return standInStartOf(step, n) === batch.rewindAttempt.attempt;
-};
+export const inRewindRound = (batch: Batch, stepId: string, n: number): boolean =>
+  inRoundOf(batch, stepId, n, batch.rewindAttempt);
 
 /**
  * Whether the round attempt `n` of `stepId` is in is the one a person's fix answer scheduled
  * (ADR 0469): a resume's attempt in its place counts as part of it, as in a rewind's (ADR 0491).
  */
-export const inFixRound = (batch: Batch, stepId: string, n: number): boolean => {
-  const step = batch.steps.get(stepId);
-  const scheduled = batch.fixing?.scheduled;
-  if (step === undefined || scheduled?.stepId !== stepId) return false;
-  return standInStartOf(step, n) === scheduled.attempt;
-};
+export const inFixRound = (batch: Batch, stepId: string, n: number): boolean =>
+  inRoundOf(batch, stepId, n, batch.fixing?.scheduled);
 
 /**
  * The recipe an attempt was scheduled under, which its batch may have left since (ADR 0260); its
