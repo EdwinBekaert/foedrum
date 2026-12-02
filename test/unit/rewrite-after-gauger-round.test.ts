@@ -492,6 +492,41 @@ describe('a Cellarman that writes the code again after a Gauger round gets the e
     assert.equal(inputText(retry, 'leftOut'), inputText(first, 'leftOut'));
     assert.match(retry, MUST_HOLD);
   });
+
+  it("gives the same inputs after a Gauger round that the Cellarman's own blocked findings started", async () => {
+    // The Cellarman's attempt after the Taster's rounds ended blocked by findings, which the recipe
+    // sends to the Gauger; the attempt left no commit, so its code is the three before it.
+    const events: Event[] = [
+      ...TESTS_ONLY,
+      ...TASTED,
+      scheduled('implement', 4),
+      started('implement', 4, I3),
+      blocked('implement', 4),
+      scheduled('gauge', 3, routedBy('implement')),
+      started('gauge', 3, G2),
+      succeeded('gauge', 3, G3, { tests: ['waits', 'gives up', 'is exact'] }),
+      scheduled('implement', 5),
+      started('implement', 5, G3),
+    ];
+    const prompt = await planRound(events, 'implement', 5);
+    assert.equal(inputText(prompt, 'earlierFindings'), EARLIER_ROUNDS);
+    assert.match(prompt, MUST_HOLD);
+    const text = inputText(prompt, 'leftOut');
+    let from = 0;
+    for (const [letter, line] of [
+      [I1, '+export const wait = 1;'],
+      [I2, '+export const backoff = 2;'],
+      [I3, '+export const logged = 3;'],
+    ] as const) {
+      const place = text.indexOf(short(letter), from);
+      assert.ok(place >= 0, `${short(letter)} is not listed after offset ${from} in: ${text}`);
+      assert.ok(text.indexOf(line, place) >= 0, `no diff of ${short(letter)} after it in: ${text}`);
+      from = place;
+    }
+    for (const letter of [MERGE, MAIN, G1, G2, G3]) {
+      assert.ok(!text.includes(short(letter)), `${short(letter)} is listed in: ${text}`);
+    }
+  });
 });
 
 describe('the earlier rounds a rewriting Cellarman is given are those of the current run (#1305, ADR 0500)', () => {
