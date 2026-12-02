@@ -356,7 +356,7 @@ describe('claimEffects', () => {
       assert.equal(github.refs.has(`${repo}#7`), false);
     });
 
-    it('closes it when the batch is cancelled, with a comment saying it was cancelled and by whom (ADR 0466)', async () => {
+    it('closes it when the batch is cancelled, with a comment saying it was cancelled and by the GitHub login of the claimant, not the recorded user name (ADR 0466, ADR 0497)', async () => {
       order();
       const driver = await open();
       await driver.tick();
@@ -369,7 +369,8 @@ describe('claimEffects', () => {
       assert.equal(more.length, 0, 'one comment');
       assert.equal(said?.author, 'alice');
       assert.match(said?.body ?? '', /cancelled/);
-      assert.match(said?.body ?? '', /ann/);
+      assert.match(said?.body ?? '', /cancelled by alice via terminal/);
+      assert.doesNotMatch(said?.body ?? '', /\bann\b/);
       assert.equal(github.refs.has(`${repo}#7`), false);
       assert.deepStrictEqual(notices, []);
     });

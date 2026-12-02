@@ -24,6 +24,7 @@ import {
   reviewsRead,
 } from '../helpers/answered-round.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { reviewThenFindingsRound } from '../helpers/later-findings-round.ts';
 import {
   checksFinished,
   firstHead,
@@ -151,6 +152,31 @@ describe('the review rounds that were answered (#1177, ADR 0432)', () => {
       reviewAnswers({ ...batch, path: [{ stepId: 'ghost', attempt: 1 }] }),
       [],
     );
+  });
+
+  const dispositionOf = (batch: Batch, file: string): string | undefined =>
+    reviewAnswers(batch)[0]?.remarks.find(({ remark }) => remark.file === file)?.disposition
+      ?.disposition;
+
+  it('gives a dismissed remark the last disposition of the run: the fix of a later findings round (#1323)', () => {
+    const batch = batchOf(
+      reviewThenFindingsRound(
+        [{ file: 'src/old.ts', disposition: 'dismissed', why: 'it is the demo entry point' }],
+        [{ file: 'src/old.ts', disposition: 'fixed' }],
+      ),
+    );
+    assert.equal(reviewAnswers(batch).length, 1);
+    assert.equal(dispositionOf(batch, 'src/old.ts'), 'fixed');
+  });
+
+  it('keeps the first disposition of a remark the later findings round did not answer: regression test (#1323)', () => {
+    const batch = batchOf(
+      reviewThenFindingsRound(
+        [{ file: 'src/old.ts', disposition: 'dismissed', why: 'it is the demo entry point' }],
+        [{ file: 'src/cli.ts', line: 12, disposition: 'fixed' }],
+      ),
+    );
+    assert.equal(dispositionOf(batch, 'src/old.ts'), 'dismissed');
   });
 });
 

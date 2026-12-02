@@ -10,6 +10,7 @@ import { type ReviewReplyHost, reviewReplyEffects } from '../../src/engine/revie
 import { findSecrets } from '../../src/formats/secrets.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { reviewRoundEvents } from '../helpers/answered-round.ts';
+import { reviewThenFindingsRound } from '../helpers/later-findings-round.ts';
 
 const fixedWhy = 'Renamed the flag in src/cli.ts:12';
 const dismissedWhy = 'src/old.ts is the demo entry point, see the order’s third sentence';
@@ -154,5 +155,46 @@ describe('the reply on the pull request of a review round (#1177, ADR 0432)', ()
     for (const part of parts) {
       assert.ok(own.includes(part), `${part} is not on the remark's line: ${body}`);
     }
+  });
+});
+
+describe('the reply when a later round of the run answered a remark again (#1323, ADR 0432)', () => {
+  const contestedWhy = 'The Taster showed src/old.ts is imported by src/index.ts:3, so it stays';
+  const fixedLater = 'Kept src/old.ts and renamed what src/index.ts:3 imports';
+
+  const bodyOf = async (later: readonly unknown[]): Promise<string> => {
+    const { posted, keys } = await applyDue(reviewThenFindingsRound(answers, later));
+    assert.equal(keys.length, 1);
+    return posted[0]?.body ?? '';
+  };
+  const lineOf = (body: string, place: string): string =>
+    body.split('\n').find((line) => line.includes(place)) ?? '';
+
+  it('gives a dismissed remark the fix a later findings round made of it, not the dismissal', async () => {
+    const body = await bodyOf([{ file: 'src/old.ts', disposition: 'fixed', why: fixedLater }]);
+    const own = lineOf(body, 'src/old.ts');
+    assert.match(own, /fixed/);
+    assert.ok(own.includes(fixedLater), body);
+    assert.doesNotMatch(own, /dismissed/);
+    assert.ok(!body.includes(dismissedWhy), body);
+  });
+
+  it('gives a fixed remark the dismissal a later findings round gave it', async () => {
+    const body = await bodyOf([
+      { file: 'src/cli.ts', line: 12, disposition: 'dismissed', why: contestedWhy },
+    ]);
+    const own = lineOf(body, 'src/cli.ts');
+    assert.match(own, /dismissed/);
+    assert.ok(own.includes(contestedWhy), body);
+    assert.doesNotMatch(own, /fixed/);
+  });
+
+  it('keeps the dismissal when the later round answered another remark: regression test', async () => {
+    const body = await bodyOf([
+      { file: 'src/cli.ts', line: 12, disposition: 'fixed', why: 'Renamed it again' },
+    ]);
+    const own = lineOf(body, 'src/old.ts');
+    assert.match(own, /dismissed/);
+    assert.ok(own.includes(dismissedWhy), body);
   });
 });

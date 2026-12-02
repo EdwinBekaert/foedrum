@@ -11,7 +11,7 @@ import {
   settleAttempt,
 } from '../../src/engine/brewer-runner.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, HeadCheck } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import {
   answeredRound,
@@ -20,7 +20,14 @@ import {
   reviewRoundEvents,
 } from '../helpers/answered-round.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
-import { checksFinished, firstHead, OPEN, openedOnTap } from '../helpers/open-pull-request.ts';
+import {
+  checksFinished,
+  failedCheck,
+  firstHead,
+  OPEN,
+  openedOnTap,
+  passedCheck,
+} from '../helpers/open-pull-request.ts';
 
 const round = { batchId: 'b1', stepId: 'plan', attempt: 2 };
 
@@ -38,6 +45,30 @@ describe('noCommitAnswersOf', () => {
       ...answeredRound(checksRoute(), doneWith([])),
     ]);
     assert.deepStrictEqual(noCommitAnswersOf(batch, round), ['not-this-changes']);
+  });
+
+  const status: HeadCheck = { name: 'ci / status', kind: 'status', conclusion: 'failure' };
+  const elsewhere: HeadCheck = { ...failedCheck, url: 'https://ci.example.com/build/7' };
+  const checksRound = (checks: readonly HeadCheck[]): Batch =>
+    batchOf([
+      ...openedOnTap(),
+      checksFinished('b1', firstHead, checks),
+      ...answeredRound(checksRoute(), doneWith([])),
+    ]);
+
+  it('names not-this-changes alone when a check that passed has no Actions run, as only a failed one needs a rerun: regression test', () => {
+    assert.deepStrictEqual(
+      noCommitAnswersOf(checksRound([failedCheck, { ...status, conclusion: 'success' }]), round),
+      ['not-this-changes'],
+    );
+  });
+
+  it('names no answer for a round whose failed checks include a commit status, which no rerun reaches (#1323)', () => {
+    assert.deepStrictEqual(noCommitAnswersOf(checksRound([failedCheck, status]), round), []);
+  });
+
+  it('names no answer for a round whose failed check has a link that is no Actions job (#1323)', () => {
+    assert.deepStrictEqual(noCommitAnswersOf(checksRound([elsewhere, passedCheck]), round), []);
   });
 
   it('names dismissed and pre-existing for a round sent back for a review', () => {

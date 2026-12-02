@@ -79,9 +79,11 @@ import {
   causeOf,
   fixHeld,
   judgedNotOurs,
+  noRerunWhy,
   type PullRequestProblem,
   pullRequestProblem,
   pullRequestRoute,
+  wentBackFor,
 } from './pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { rankRefusal } from './ranks.ts';
@@ -1044,6 +1046,16 @@ function fixPullRequest(
     stick(draft, batchId, { ...stuck, cause: { kind: 'rerun' } });
     return;
   }
+  // A round already saw these checks on this head and a failed one has no run to run again: another
+  // round would only offer the same choice again (ADR 0508).
+  if (
+    problem.kind === 'checks' &&
+    noRerunWhy(batch, problem) === 'no_run' &&
+    wentBackFor(batch, pullRequest, head)
+  ) {
+    stick(draft, batchId, { ...stuck, cause: { kind: 'no_rerun' } });
+    return;
+  }
   const back = recipe.loopBack(batch, from, 'pull_request');
   // A step its when skipped runs no round: the batch is Stuck on its pull request instead, which
   // the admission allows from on tap, where goBack's divergence is not (ADR 0219).
@@ -1108,6 +1120,7 @@ const routeCause = (
   switch (cause.kind) {
     case 'checks':
     case 'rerun':
+    case 'no_rerun':
       return {};
     case 'review':
       return {

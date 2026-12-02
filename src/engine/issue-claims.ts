@@ -396,7 +396,8 @@ export const claimEffectsDue = (
     due(orderEffects.close, { kind: 'issue_state', repo: brewery, issue: opened, state: 'closed' });
   const { lane } = batch;
   // A merge closes the target issue, and its Brewery issue with it; a cancel closes the Brewery
-  // issue with a comment saying who cancelled and takes the intake label off the target issue
+  // issue with a comment saying who cancelled, by gh's login and not the user name the cancel
+  // recorded (ADR 0509), and takes the intake label off the target issue
   // (ADR 0466); otherwise both stay open.
   const closing: DueClaimEffect[] = [];
   if (order !== undefined && release === 'merged') closing.push(closeOrder(order));
@@ -410,7 +411,7 @@ export const claimEffectsDue = (
           kind: 'comment',
           repo: brewery,
           issue: order,
-          body: `Batch \`${batchId}\` was cancelled by ${lane.by} via ${lane.via}, so this issue is closed.`,
+          body: `Batch \`${batchId}\` was cancelled by ${login} via ${lane.via}, so this issue is closed.`,
         }),
         closeOrder(order),
       );
