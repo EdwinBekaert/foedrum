@@ -574,6 +574,26 @@ describe('renderStatus', () => {
       assert.doesNotMatch(text, /jdoe-mbp/);
     });
 
+    const marked = '@octo_cat';
+
+    it('escapes the login on the lane line of a stop as any text, not as a mention or emphasis', () => {
+      const text = renderStatusAs(batch({ lane: stuck(stopped) }), steps, marked);
+      const line = text.split('\n').find((each) => each.includes('**Waiting for you**'));
+      assert.equal(
+        line,
+        '🔔 **Waiting for you**: stopped by &#64;octo\\_cat (retry or cancel): at `brew`, from the terminal: lunch',
+      );
+    });
+
+    it('escapes the login on the Done line of a cancelled batch as any text, not as a mention or emphasis', () => {
+      const cancelled = batch({ lane: { kind: 'cancelled', by: recorded, via: 'terminal' } });
+      const text = renderStatusAs(cancelled, steps, marked);
+      assert.ok(
+        text.split('\n').includes('🚫 **Done**: cancelled by &#64;octo\\_cat (terminal)'),
+        text,
+      );
+    });
+
     it('says a person on the stop and the cancel when no login is known, never the user name', () => {
       const stop = renderStatus(batch({ lane: stuck(stopped) }), steps);
       assert.match(stop, /\*\*What happened\*\*: stopped at `brew` by a person from the terminal/);
@@ -3585,6 +3605,30 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
       text,
     );
     assert.doesNotMatch(text, /jdoe-mbp/);
+  });
+
+  it('escapes on tap the login of who approved the plan as any text, not as a mention or emphasis (ADR 0509)', () => {
+    const approved = batch({
+      lane: { kind: 'on_tap', pullRequests: [] },
+      steps: new Map([step('plan', planned(2, ['Kept the flag.']))]),
+      approval: {
+        stepId: 'plan',
+        attempt: 2,
+        plan: '0123456789abcdef',
+        by: 'jdoe-mbp',
+        via: 'terminal',
+        at,
+      },
+    });
+    const text = renderStatusAs(approved, ['plan'], '@octo_cat');
+    assert.ok(
+      text
+        .split('\n')
+        .includes(
+          '🍺 **Running**: the sub-orders brew; plan approved by &#64;octo\\_cat (terminal)',
+        ),
+      text,
+    );
   });
 
   it('names on tap the sub-issues an approved plan opened, once all are (ADR 0285)', () => {
