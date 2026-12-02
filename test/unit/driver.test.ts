@@ -1857,6 +1857,40 @@ describe('openDriver', () => {
           why: 'failed',
         });
       });
+
+      it('starts the round a failed check of a step that does not merge the base sent back at the task tree, with no merge: regression test', async () => {
+        // A red proof's shape: a step before green, whose failed check goes back to implement.
+        const red = { batchId: 'b1', stepId: 'red', attempt: 1 };
+        const proving = {
+          recipes: fakeRecipes({
+            nip: fakeRecipe({
+              steps: ['implement', 'red', 'green', 'open'],
+              actions: { open: 'openPullRequest' },
+              merges: ['green'],
+              routes: { red: { failed: 'implement' } },
+              maxRounds: 1,
+              pullRequests: [],
+            }),
+          }),
+        };
+        const fake = fakeMerge(sequence(merged));
+        const { driver, hand } = await brewToGreen(fake.merge, proving);
+        assert.deepStrictEqual(hand.started, [implement, red]);
+        hand.end(red, failedGreen);
+        await driver.drive();
+        // The round did start, on a failed route from red, so a merge was possible at its start.
+        assert.deepStrictEqual(hand.started, [implement, red, implement2]);
+        assert.deepStrictEqual(
+          driver.state().batches.get('b1')?.steps.get('implement')?.attempts.get(2)?.route,
+          { from: 'red', why: 'failed' },
+        );
+        assert.deepStrictEqual(
+          fake.calls.filter((call) => call.startsWith('merge ')),
+          [],
+          fake.calls.join(', '),
+        );
+        assert.equal(ledgerOfRound(driver), undefined);
+      });
     });
 
     describe('at the start of a fix the merged tree sent back (ADR 0226)', () => {
