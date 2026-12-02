@@ -144,6 +144,29 @@ describe('planKinds: the runs of the kinds a change added test files of (ADR 043
     ]);
   });
 
+  it('blocks on a kind name two modules list with different coverage, the path or the format', () => {
+    const listing = (name: string, coverage: TestKind['coverage']): EffectiveModule =>
+      moduleOf(name, [
+        { ...integration, paths: [`${name}/test/integration/**/*.test.ts`], coverage },
+      ]);
+    const plan = (second: TestKind['coverage']) =>
+      planKinds(
+        [listing('api', { format: 'lcov', path: 'a.lcov' }), listing('web', second)],
+        { integration: commands.integration },
+        'linux',
+        ['web/test/integration/x.test.ts'],
+        false,
+      );
+    const expected = {
+      blocked:
+        'the test map lists the test kind "integration" with two coverage entries, and its one command writes one report (ADR 0430)',
+    };
+    assert.deepEqual(plan({ format: 'lcov', path: 'b.lcov' }), expected);
+    assert.deepEqual(plan({ format: 'cobertura', path: 'a.lcov' }), expected);
+    const same = plan({ format: 'lcov', path: 'a.lcov' });
+    assert.ok('runs' in same, JSON.stringify(same));
+  });
+
   it('plans nothing for a map without kinds and a repository without commands', () => {
     assert.deepEqual(planKinds([plain], undefined, 'linux', ['a.test.ts'], false), { runs: [] });
   });

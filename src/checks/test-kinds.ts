@@ -41,9 +41,18 @@ export const planKinds = (
   }
   // Modules that list one kind name share its one command and its one report: one run holds the
   // changed files of all of them, as a second run would overwrite the first one's report (ADR 0430).
+  // One command writes one report, so the modules must name the same one.
   const byKind = new Map<string, KindFiles>();
   for (const each of listed) {
     const have = byKind.get(each.kind);
+    if (
+      have !== undefined &&
+      (have.coverage.format !== each.coverage.format || have.coverage.path !== each.coverage.path)
+    ) {
+      return {
+        blocked: `the test map lists the test kind "${each.kind}" with two coverage entries, and its one command writes one report (ADR 0430)`,
+      };
+    }
     byKind.set(
       each.kind,
       have === undefined ? each : { ...have, files: [...have.files, ...each.files] },
