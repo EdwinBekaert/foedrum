@@ -5,9 +5,9 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import type { MapRead } from '../../src/checks/test-map.ts';
+import type { EffectiveModule, MapRead } from '../../src/checks/test-map.ts';
 import { guardTests } from '../../src/checks/tests-guard.ts';
-import { takenByBase } from '../../src/checks/tests-unchanged.ts';
+import { changedTestLines, takenByBase } from '../../src/checks/tests-unchanged.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
@@ -327,5 +327,45 @@ describe('takenByBase (ADR 0501)', () => {
       }),
     ]);
     assert.equal(taken.size, 0);
+  });
+});
+
+describe('changedTestLines with the copies main took out (ADR 0501)', () => {
+  const module: EffectiveModule = {
+    module: {
+      name: 'api',
+      code: ['src/**'],
+      tests: { paths: ['test/**'] },
+      testReport: { format: 'tap', path: 'api/report.tap' },
+      coverage: 'none',
+    },
+    added: false,
+  };
+  const text = (...lines: string[]) => `${lines.join('\n')}\n`;
+  const moved = [{ newPath: API, oldPath: API, added: ['x'], removed: ['x'] }];
+  const run = (
+    proven: typeof moved,
+    files: string,
+    before: string,
+    takenByBase: Map<string, Map<string, number>>,
+  ) =>
+    changedTestLines(
+      proven,
+      { files: new Map([[API, files]]), before: new Map([[API, before]]), takenByBase },
+      [module],
+      { foldCase: false },
+    );
+
+  it("keeps the step's own copy of a line it moved though main took the older copy", () => {
+    // The step took the older copy out and wrote it again; main's merge took the older one too, so
+    // the one copy the tip lacks is the step's.
+    const found = run(moved, text('y'), text('x', 'y'), new Map([[API, new Map([['x', 1]])]]));
+    assert.deepEqual(found, [{ path: API, line: 'x' }]);
+  });
+
+  it('counts none of a line the step removed though the file did not hold it before', () => {
+    // The floor of the older copies is none: a negative count would hide a copy of the step's.
+    const found = run(moved, text('y'), text('y'), new Map([[API, new Map([['x', 1]])]]));
+    assert.deepEqual(found, []);
   });
 });
