@@ -123,9 +123,10 @@ const holderOf = (path: string): DriverHolder | undefined => {
 
 /**
  * Whether a driver of any owner holds its lock in the work root now: the Cellar, or an interactive
- * session. It takes no lock for longer than its own look, and waits for none.
+ * session. It takes no lock for longer than its own look, and waits for none. Given an `owner`,
+ * whether that owner's driver holds its lock (ADR 0472).
  */
-export const driverRuns = (workRoot: string): boolean => {
+export const driverRuns = (workRoot: string, owner?: string): boolean => {
   let names: string[];
   try {
     names = readdirSync(join(workRoot, 'drivers'));
@@ -136,7 +137,7 @@ export const driverRuns = (workRoot: string): boolean => {
   // The lock files go through takeFileLock, as the header says (ADR 0429): a lock it takes is let
   // go at once.
   return names
-    .filter((name) => name.endsWith('.lock'))
+    .filter((name) => (owner === undefined ? name.endsWith('.lock') : name === `${owner}.lock`))
     .some((name) => {
       const taken = takeFileLock(join(workRoot, 'drivers', name), 0);
       taken?.release();

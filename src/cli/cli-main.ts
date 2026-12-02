@@ -163,9 +163,9 @@ export const cliFromCheckout = async (
       applyEffects: async (batchId) =>
         (await import('./apply-effects-main.ts')).applyEffectsFromCheckout(cwd, batchId, options),
       // The Brewery's work root, where serve and brew hold their locks (ADR 0037).
-      driverRuns: () => {
+      driverRuns: (owner) => {
         const workRoot = workRootOfFiles(configFiles(), homedir());
-        return workRoot !== undefined && driverRuns(workRoot);
+        return workRoot !== undefined && driverRuns(workRoot, owner);
       },
       // Loaded only for recipe and order: serve's reading of the Brewery's files, not its tools.
       setupProblems: async () => (await import('./serve-main.ts')).setupProblemsIn(cwd),
