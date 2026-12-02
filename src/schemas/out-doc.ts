@@ -33,12 +33,14 @@ const said = NonEmpty.max(MAX_DISPOSITION_WHY);
  * What the brewer a findings route brought back did with one finding of its route input
  * (ADR 0191), of the step that found it (ADR 0349), at the finding's place as the Taster wrote it, or the change as a whole without a
  * file: fixed, or with a `why`, dismissed as not a defect or left as there before the change
- * (ADR 0094), a `why` that names the evidence a later round checks (ADR 0204).
+ * (ADR 0094), a `why` that names the evidence a later round checks (ADR 0204). A failing check on
+ * the pull request may also be `not-this-changes`, with the evidence in its `why` (ADR 0432).
  */
 export const Disposition = z.discriminatedUnion('disposition', [
   z.strictObject({ ...place, disposition: z.literal('fixed'), why: said.exactOptional() }),
   z.strictObject({ ...place, disposition: z.literal('dismissed'), why: said }),
   z.strictObject({ ...place, disposition: z.literal('pre-existing'), why: said }),
+  z.strictObject({ ...place, disposition: z.literal('not-this-changes'), why: said }),
 ]);
 export type Disposition = z.infer<typeof Disposition>;
 

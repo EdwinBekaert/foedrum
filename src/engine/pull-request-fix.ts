@@ -7,8 +7,16 @@
 // on it.
 
 import type { AskedReview, GravityReading, HeadCheck } from '../schemas/events.ts';
+import { dispositionsOf } from '../schemas/out-doc.ts';
 import type { FixCause } from './decide.ts';
-import { type BaseCheck, type Batch, baseChecksOn, orderKey, type State } from './fold.ts';
+import {
+  type BaseCheck,
+  type Batch,
+  baseChecksOn,
+  orderKey,
+  roundRouteOf,
+  type State,
+} from './fold.ts';
 import { orderOfBatch } from './pauses.ts';
 import { checkPassed } from './pr-checks.ts';
 import { askedOf } from './pr-reviews.ts';
@@ -35,6 +43,9 @@ export const failedPullRequest = (state: State, batch: Batch): FailedPullRequest
   // A person's skip left this head as it is.
   const left = batch.pullRequestLeft;
   if (left?.pullRequest === open.url && left.head === open.head) return undefined;
+  // The record before the checks of this head run again says nothing of their rerun (ADR 0432).
+  const rerun = batch.pullRequestRerun?.[open.url];
+  if (rerun?.head === open.head && !rerun.ran) return undefined;
   // A record keeps the failed checks first, so the checks it left out never hide a failure.
   const failed = latest.checks.filter(({ conclusion }) => !checkPassed(conclusion));
   return failed.length === 0 ? undefined : { pullRequest: open.url, head: open.head, failed };
@@ -90,6 +101,49 @@ export const pullRequestProblem = (state: State, batch: Batch): PullRequestProbl
   const { reviews, more } = askedOf(batch, open.url);
   if (reviews.length === 0) return undefined;
   return { kind: 'review', pullRequest: open.url, head: open.head, reviews, more };
+};
+
+/**
+ * The GitHub Actions runs the failed `checks` belong to, each once: a job's link names its run
+ * (`…/actions/runs/<run>/job/<job>`); a check with another link, or none, has no run to run again.
+ */
+export const runsOf = (checks: readonly HeadCheck[]): number[] => {
+  const runs = new Set<number>();
+  for (const { url } of checks) {
+    const run = /\/actions\/runs\/(\d+)\/job\/\d+$/.exec(url ?? '')?.[1];
+    if (run !== undefined) runs.add(Number(run));
+  }
+  return [...runs];
+};
+
+/**
+ * Whether the failure of `failedChecks` is the failing-check round's own judgment, that
+ * no change of the batch causes it (ADR 0432): the round that went back for these checks on this
+ * head ended with a `not-this-changes` disposition, and their runs have not run again for it yet.
+ * Every failed check must have a run to run again: a failing commit status, which none runs again,
+ * goes back along the route as before.
+ */
+export const judgedNotOurs = (batch: Batch, failedChecks: FailedPullRequest): boolean => {
+  const { pullRequest, head, failed } = failedChecks;
+  if (batch.pullRequestRerun?.[pullRequest]?.head === head) return false;
+  if (failed.some((check) => runsOf([check]).length === 0)) return false;
+  return [...batch.steps.values()].some((step) =>
+    [...step.attempts.entries()].some(([number, attempt]) => {
+      // A retry or an answered attempt is in the round of the attempt it follows (ADR 0117).
+      const route = roundRouteOf(step, number);
+      return (
+        route?.why === 'pull_request' &&
+        route.cause === undefined &&
+        route.pullRequest === pullRequest &&
+        route.head === head &&
+        attempt.phase === 'finished' &&
+        attempt.outcome.kind === 'succeeded' &&
+        dispositionsOf(attempt.outcome.output).some(
+          ({ disposition }) => disposition === 'not-this-changes',
+        )
+      );
+    }),
+  );
 };
 
 /** The cause a fix command names for `problem`. */

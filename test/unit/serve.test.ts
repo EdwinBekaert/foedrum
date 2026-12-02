@@ -331,7 +331,7 @@ describe('runServe', () => {
    * merge-tree that conflicts (ADR 0198), on a git that records what it is asked and answers nothing.
    * With `passed`, the merge-tree is clean and every check on the head passed, until the merge brief
    * is posted (ADR 0225). With `reviewed` too, `bea` is in users, and once the pull request is open
-   * she, Foedrum's own login and a stranger each ask for changes on it (ADR 0382).
+   * she, Foedrum's own login and a stranger each ask for changes on it (ADR 0382, #1177).
    */
   const brewWithMovedBase = async (passed = false, reviewed = false) => {
     const porter = JSON.stringify({
@@ -694,11 +694,15 @@ describe('runServe', () => {
     );
   });
 
-  it("records the review of someone in users that asks for changes, never Foedrum's own or a stranger's (ADR 0382)", async () => {
+  it("records the review of someone in users that asks for changes, Foedrum's own login included, never a stranger's (ADR 0382, #1177)", async () => {
     const { code, pull, recorded } = await brewWithMovedBase(true, true);
     assert.equal(code, 0);
     assert.ok(pull?.reviews !== undefined);
-    assert.deepStrictEqual(recorded, [['5 Bea']], f.lines.join(String.fromCodePoint(0x0a)));
+    assert.deepStrictEqual(
+      recorded,
+      [['3 ann', '5 Bea']],
+      f.lines.join(String.fromCodePoint(0x0a)),
+    );
   });
 
   describe('a usage window per family (review of #555, ADR 0215)', () => {

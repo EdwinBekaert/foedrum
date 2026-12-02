@@ -557,6 +557,12 @@ export const findingText = (finding: TastingFinding): string => {
 };
 
 /**
+ * Who answered, as public text names them: the GitHub login gh uses, else "a person", never the
+ * terminal's user name an answer records (ADR 0497).
+ */
+export const answerer = (login: string | undefined): string => login ?? 'a person';
+
+/**
  * The findings the round of `attempt`, of a step a person's skip went past, recorded (ADR 0221), at
  * most `most`, and how many more: for the merge brief and the status comment alike, each text through
  * `told`, their filter; none unless they blocked it.
@@ -611,6 +617,8 @@ export interface PullRequestTextInput {
    * `stepId`, and the steps the batch skipped for it, at least one (ADR 0371).
    */
   testFirstOff?: { reason: string; stepId: string; skipped: readonly string[] };
+  /** The GitHub login gh uses, which the body names for who answered; none says "a person". */
+  login?: string;
 }
 
 export interface PullRequestText {
@@ -1117,6 +1125,7 @@ export const pullRequestText = ({
   siblings,
   handovers = [],
   testFirstOff,
+  login,
 }: PullRequestTextInput): PullRequestText => {
   const order = closes === undefined ? undefined : `${closes.repo}#${closes.issue}`;
   const oneLine = title.replace(/\s+/g, ' ').trim();
@@ -1217,10 +1226,10 @@ export const pullRequestText = ({
       ...(past === undefined || past.more === 0
         ? []
         : [`  left open by a skip: and ${past.more} more`]),
-      // What a person ignored of its findings, and who (ADR 0469).
+      // What a person ignored of its findings, and who (ADR 0469, ADR 0497).
       ...ignored.map(
-        ({ by, finding }) =>
-          `  ignored by ${flat(by, stepId)}: ${flat(findingText(finding), stepId)}: ${flat(finding.why, stepId)}`,
+        ({ finding }) =>
+          `  ignored by ${flat(answerer(login), stepId)}: ${flat(findingText(finding), stepId)}: ${flat(finding.why, stepId)}`,
       ),
       // Brett's survivors, each with its edit, and what became of the rest (ADR 0319).
       ...mutantLines(mutants, (text) => flat(text, stepId)).map((line) => `  ${line}`),
