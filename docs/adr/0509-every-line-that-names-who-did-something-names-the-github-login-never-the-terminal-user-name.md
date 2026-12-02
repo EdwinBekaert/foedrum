@@ -18,7 +18,7 @@ Date: 2026-12-02 · Status: Accepted · Amends [0497](0497-public-text-names-the
 ## Consequences
 - As in 0497, the login is serve's, not the person's: where someone acts from another computer than the one serve runs on, the text names serve's login.
 - The `from where` (`terminal`, `plugin`) stays on every line.
-- An existing Brewery has nothing to change by hand. On upgrade, each plan comment that shows an approval or a session's change has new text, so its digest differs and the driver edits it once more; the status comments are written again with the login. Nothing else is rewritten.
+- An existing Brewery has nothing to change by hand. On upgrade, each plan comment that shows an approval or a session's change has new text, so its digest differs and the driver edits it once more; the status comment of a batch that has not ended is written again with the login. The status comment of a batch whose end it already shows (a cancelled batch, for one) is never written again ([0345](0345-a-pull-request-past-a-skip-says-so-and-an-ended-batch-s-status-comment-is-left-alone.md)), so it keeps the user name it showed. Nothing else is rewritten.
 
 ## Alternatives considered
 - **Record the login on each command.** The terminal has no GitHub login, as 0497 found.
