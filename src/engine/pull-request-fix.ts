@@ -48,7 +48,7 @@ export const failedPullRequest = (state: State, batch: Batch): FailedPullRequest
   const rerun = batch.pullRequestRerun?.[open.url];
   if (rerun?.head === open.head && !rerun.ran) return undefined;
   // A record keeps the failed checks first, so the checks it left out never hide a failure.
-  const failed = latest.checks.filter(({ conclusion }) => !checkPassed(conclusion));
+  const failed = failedOn(batch, open.url, open.head);
   return failed.length === 0 ? undefined : { pullRequest: open.url, head: open.head, failed };
 };
 
