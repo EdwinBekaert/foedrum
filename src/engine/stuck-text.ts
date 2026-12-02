@@ -133,6 +133,22 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
   }
 };
 
+/**
+ * Why `batch` takes no answer, when it is at a findings stop that lists only some of its open
+ * findings, and the commands to type instead (ADR 0491); undefined at any other stop.
+ */
+export const whyNoAnswer = (batch: Batch, called: string): string | undefined => {
+  const { lane } = batch;
+  if (lane.kind !== 'stuck' || lane.options.includes('answer')) return undefined;
+  const { reason } = lane;
+  if (reason.kind !== 'blocked' || reason.roundsOut === undefined || reason.roundsOut.more === 0) {
+    return undefined;
+  }
+  const { open, more } = reason.roundsOut;
+  const instead = stuckLines(reason, ['skip', 'rewind'], called).map(({ command }) => command);
+  return `batch ${batch.id} does not offer answer: its stop has ${open.length + more} open findings and lists only ${open.length}, so none is answered by its number; type ${instead.join(' or ')}`;
+};
+
 /** Each option of a stop of `reason` that offers `options`, as its line for the batch `called`. */
 export const stuckLines = (
   reason: StuckReason,

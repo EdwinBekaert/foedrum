@@ -159,6 +159,9 @@ export const plainWithin = (text: string, most: number): string => {
 /** `text` as `plainWithin` shows it, within the longest a text may be. */
 export const plain = (text: string): string => plainWithin(text, longest);
 
+/** Who did something, as the comments name them: the login gh uses, else "a person", as plain text (ADR 0497, ADR 0509). */
+export const person = (login: string | undefined): string => plain(answerer(login));
+
 export const code = (id: string): string => `\`${id}\``;
 
 /**
@@ -332,7 +335,11 @@ const stuckText = (
     case 'pull_request_failed': {
       const after = `after ${roundsText(reason.rounds)}`;
       // The check's name and command are the Brewery's configuration (ADR 0209).
-      if (reason.cause !== undefined && reason.cause.kind !== 'rerun') {
+      if (
+        reason.cause !== undefined &&
+        reason.cause.kind !== 'rerun' &&
+        reason.cause.kind !== 'no_rerun'
+      ) {
         // The files are the repository's names (ADR 0244).
         if (reason.cause.kind === 'conflict') {
           const { branch, tip, files } = reason.cause;
@@ -355,8 +362,12 @@ const stuckText = (
       const more = reason.more > 0 ? [`and ${reason.more} more`] : [];
       const failed = [...checks, ...more].join(', ');
       // Its round judged them not this change's, they ran again, and failed again (ADR 0432).
-      if (reason.cause !== undefined) {
+      if (reason.cause?.kind === 'rerun') {
         return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed again on ${code(reason.head)} when its checks ran again ${after}: ${failed}`;
+      }
+      // A failed check has no Actions run to run again, so no round can judge it not this change's (ADR 0508).
+      if (reason.cause?.kind === 'no_rerun') {
+        return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}, and a failed check has no Actions run to run again: ${failed}`;
       }
       return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}: ${failed}`;
     }
@@ -395,6 +406,7 @@ const happenedText = (
   told: Told,
   called: string,
   batch: Batch,
+  login: string | undefined,
   planComment?: string,
 ): string => {
   switch (reason.kind) {
@@ -408,7 +420,7 @@ const happenedText = (
         : `the plan of ${code(reason.stepId)} #${reason.attempt} is ready for your review`;
     case 'stopped': {
       const why = reason.why === undefined ? '' : `: ${plain(reason.why)}`;
-      return `stopped at ${code(reason.stepId)} by ${plain(reason.by)} from the ${reason.via}${why}`;
+      return `stopped at ${code(reason.stepId)} by ${person(login)} from the ${reason.via}${why}`;
     }
     default:
       return stuckText(reason, told, called, batch, planComment);
@@ -419,12 +431,18 @@ const happenedText = (
  * What a Stuck batch says in full after its first block (ADR 0467): what happened, what the person
  * decides, each option with its command and what it does, and that Foedrum cannot tell which is right.
  */
-const stuckSection = (batch: Batch, told: Told, called: string, planComment?: string): string[] => {
+const stuckSection = (
+  batch: Batch,
+  told: Told,
+  called: string,
+  login: string | undefined,
+  planComment?: string,
+): string[] => {
   const { lane } = batch;
   if (lane.kind !== 'stuck') return [];
   const { reason, options } = lane;
   return [
-    `**What happened**: ${happenedText(reason, told, called, batch, planComment)}`,
+    `**What happened**: ${happenedText(reason, told, called, batch, login, planComment)}`,
     `**You decide**: ${decidesWhat(reason)}`,
     '**Options**:',
     ...stuckLines(reason, options, called).map(
@@ -716,6 +734,7 @@ const laneText = (
   batch: Batch,
   told: Told,
   called: string,
+  login: string | undefined,
   planComment?: string,
   subIssues?: readonly number[],
   rows: readonly SubOrderRow[] = [],
@@ -744,7 +763,7 @@ const laneText = (
       if (asked.length > questions.length) {
         questions.push(`- and ${asked.length - questions.length} more questions`);
       }
-      const what = state.kind === 'waiting' ? waitingWords(state.for, plain) : '';
+      const what = state.kind === 'waiting' ? waitingWords(state.for, () => person(login)) : '';
       return [
         `🔔 ${head}: ${what}: ${stuckText(reason, told, called, batch, planComment)}`,
         ...(reason.kind === 'attempts_exhausted' ? passedLines(batch, reason.stepId, told) : []),
@@ -761,10 +780,10 @@ const laneText = (
       // A plan a person signed off is on tap with no pull request (ADR 0281).
       const approval = planApproval(batch);
       const approved =
-        approval === undefined ? [] : [`plan approved by ${plain(approval.by)} (${approval.via})`];
+        approval === undefined ? [] : [`plan approved by ${person(login)} (${approval.via})`];
       switch (state.kind) {
         case 'waiting':
-          return [`🔔 ${head}: ${waitingWords(state.for, plain)}`];
+          return [`🔔 ${head}: ${waitingWords(state.for, () => person(login))}`];
         case 'running': {
           const numbers = (state.subOrders?.length ?? 0) > 0 ? state.subOrders : subIssues;
           const named =
@@ -772,7 +791,7 @@ const laneText = (
           return [`🍺 ${head}: ${[`the sub-orders brew${named}`, ...approved].join('; ')}`];
         }
         case 'done':
-          return [`🍻 ${head}: ${doneWords(state.how)}`];
+          return [`🍻 ${head}: ${doneWords(state.how, login)}`];
         // batchState never queues or readies an on-tap batch: shown as it would be, never thrown.
         case 'ready':
         case 'queued':
@@ -782,7 +801,7 @@ const laneText = (
       }
     }
     case 'cancelled':
-      return [`🚫 ${head}: ${doneWords({ kind: 'cancelled', by: lane.by, via: lane.via })}`];
+      return [`🚫 ${head}: ${doneWords({ kind: 'cancelled', by: lane.by, via: lane.via }, login)}`];
     default:
       return lane satisfies never;
   }
@@ -803,7 +822,7 @@ const passedLines = (batch: Batch, stepId: string, told: Told): string[] => {
 };
 
 /** How an on-tap batch ended, in the comment's words. */
-const doneWords = (how: DoneHow): string => {
+const doneWords = (how: DoneHow, login: string | undefined): string => {
   switch (how.kind) {
     case 'pull_requests':
       return [
@@ -817,7 +836,7 @@ const doneWords = (how: DoneHow): string => {
     case 'no_pull_request':
       return 'no pull request';
     case 'cancelled':
-      return `cancelled by ${plain(how.by)} (${how.via})`;
+      return `cancelled by ${person(login)} (${how.via})`;
     default:
       return how satisfies never;
   }
@@ -961,11 +980,11 @@ const planned = (batch: Batch): boolean =>
   );
 
 /** Who paused the batch, from where and why, and when what still runs is stopped (ADR 0202). */
-const pauseText = ({ by, via, why, stopAt }: Pause): string => {
+const pauseText = ({ via, why, stopAt }: Pause, login: string | undefined): string => {
   const reason = why === undefined ? '' : `: ${plain(why)}`;
   const stopped =
     stopAt === undefined ? '' : `, and what still runs at ${plain(stopAtText(stopAt))} is stopped`;
-  return `⏸️ **Paused** by ${plain(by)} (${via})${reason}. Nothing new starts; what runs ends at its next convenient point${stopped}.`;
+  return `⏸️ **Paused** by ${person(login)} (${via})${reason}. Nothing new starts; what runs ends at its next convenient point${stopped}.`;
 };
 
 /** What a brewing batch shows while a usage window is closed, a line each (ADR 0206, ADR 0215). */
@@ -1092,7 +1111,7 @@ const stepLine = (
       const asked = `- ❓ ${id}: attempt ${n} asked for input`;
       const input = answerOf(batch, stepId, n);
       if (input === undefined) return asked;
-      return `${asked}, answered by ${plain(answerer(login))} (${input.via}): ${told(answersText(input), stepId)}`;
+      return `${asked}, answered by ${person(login)} (${input.via}): ${told(answersText(input), stepId)}`;
     }
     case 'cancelled':
       return `- ⏹️ ${id}: attempt ${n} stopped`;
@@ -1124,12 +1143,17 @@ const nextStepLines = (batch: Batch, stepId: string): string[] => {
 };
 
 /** Who let the refused push of the step go, of which commit, and why, under its line (ADR 0420). */
-const allowedLines = (batch: Batch, stepId: string, told: Told): string[] => {
+const allowedLines = (
+  batch: Batch,
+  stepId: string,
+  told: Told,
+  login: string | undefined,
+): string[] => {
   const allowed = batch.pushAllowed;
   if (allowed?.stepId !== stepId) return [];
-  const { commit, by, via, why } = allowed;
+  const { commit, via, why } = allowed;
   return [
-    `  - its push of ${code(shortSha(commit))} was allowed by ${plain(by)} (${via}): ${told(why, stepId)}`,
+    `  - its push of ${code(shortSha(commit))} was allowed by ${person(login)} (${via}): ${told(why, stepId)}`,
   ];
 };
 
@@ -1217,7 +1241,7 @@ const pathLines = (batch: Batch, told: Told, login: string | undefined): string[
     const input = outcome.kind === 'needs_input' ? answerOf(batch, stepId, attempt) : undefined;
     if (input === undefined) return mark;
     const answer = told(answersText(input), stepId, mostAnswer);
-    return `${mark} → ${answer} (by ${plain(answerer(login))} via ${input.via})`;
+    return `${mark} → ${answer} (by ${person(login)} via ${input.via})`;
   });
   // An attempt a route scheduled starts a line, a round of its own; the attempts one route
   // scheduled together share it (ADR 0272).
@@ -1597,7 +1621,7 @@ export const renderStatus = (
   called: string = String(order),
   /** The Brewery issues its pre-existing findings opened once its pull requests merged (ADR 0356). */
   filed: readonly FiledIssue[] = [],
-  /** The GitHub login gh uses, which an answer's line names; none says "a person". */
+  /** The GitHub login gh uses, which the lines of who answered, approved, paused, stopped, cancelled or allowed a push name; none says "a person" (ADR 0509). */
   login?: string,
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
@@ -1608,15 +1632,15 @@ export const renderStatus = (
   };
   // The recipe's steps, then any the batch has that the recipe no longer lists.
   const stepIds = [...new Set([...(steps ?? []), ...batch.steps.keys(), ...(batch.skipped ?? [])])];
-  const stuck = stuckSection(batch, told, called, planComment);
+  const stuck = stuckSection(batch, told, called, login, planComment);
   const sections = [
     [`### Foedrum · batch ${code(batch.id)}`],
     [
-      ...laneText(batch, told, String(order), planComment, subIssues, subOrderPulls),
+      ...laneText(batch, told, String(order), login, planComment, subIssues, subOrderPulls),
       ...failingLines(batch, told),
       ...orderEndLines(subOrderPulls),
       ...subOrderPulls.map(subOrderPullLine),
-      ...(paused === undefined ? [] : [pauseText(paused)]),
+      ...(paused === undefined ? [] : [pauseText(paused, login)]),
       ...usageWindowLines(batch, usageWindows),
       ...nextLines(batch, subIssues, subOrderPulls, called, brief, open),
     ],
@@ -1627,7 +1651,7 @@ export const renderStatus = (
       ...stepIds.flatMap((stepId) => [
         stepLine(batch, stepId, told, stateBranchUrl, login),
         ...nextStepLines(batch, stepId),
-        ...allowedLines(batch, stepId, told),
+        ...allowedLines(batch, stepId, told, login),
         ...coverageLines(batch, stepId, told),
       ]),
     ],
@@ -1791,7 +1815,7 @@ export interface StatusEffectsOptions {
   stateBranchUrl?: string;
   /** The address of the plan comment of a batch's order, once it has one (ADR 0275). */
   planComment?: (state: State, batchId: string) => string | undefined;
-  /** The GitHub login gh uses, which the comment names for who answered; none says "a person". */
+  /** The GitHub login gh uses, which the comment names for who answered, approved, paused, stopped, cancelled or allowed a push; none says "a person" (ADR 0509). */
   login?: string;
 }
 

@@ -36,7 +36,7 @@ flowchart LR
   - `npm run check` runs the typecheck, the lint, the guards and the unit, property and chaos test files the change reaches, without coverage.
 - **The push gate** (`.claude/settings.json`, `scripts/precheck.ts`): before a `git push` in a Claude Code session, `npm run check -- --no-tests`, every step but the tests ([ADR 0249](../../adr/0249-the-push-gate-runs-no-tests.md)).
 - **A pull request** (`.github/workflows/ci.yml`, `package.yml`, `release.yml`):
-  - on Linux, Windows and macOS: `npm run check -- --all` (every unit, property and chaos file, with coverage and its thresholds), `npm run test:integration` and `npm audit signatures`;
+  - on Linux and Windows ([ADR 0510](../../adr/0510-a-pull-request-asks-for-no-macos-job.md)): `npm run check -- --all` (every unit, property and chaos file, with coverage and its thresholds), `npm run test:integration` and `npm audit signatures`;
   - on Linux only: the dependency guard with publish dates, the property tests with 500 seeds and the chaos tests with 200 runs;
   - on Linux and Windows: the tests against the installed `claude` that the change reaches, and the package built, installed and started;
   - once: `npm audit --omit=dev` and the CLA check;
@@ -60,8 +60,8 @@ npm run check -- --all
 npm run test:integration
 ```
 
-- **Cross-platform:** the unit, property, chaos and integration tests run on Windows, macOS and Linux in every CI run.
-  On a pull request the tests against the installed `claude` and the package leave out macOS, which the push to `main` runs ([ADR 0407](../../adr/0407-a-pull-request-asks-for-one-macos-job.md), [cross-platform rules](../platform/cross-platform.md)).
+- **Cross-platform:** the unit, property, chaos and integration tests run on Windows, macOS and Linux on every push to `main`.
+  A pull request leaves out macOS, which the push to `main` runs ([ADR 0407](../../adr/0407-a-pull-request-asks-for-one-macos-job.md), [ADR 0510](../../adr/0510-a-pull-request-asks-for-no-macos-job.md), [cross-platform rules](../platform/cross-platform.md)).
 - **Coverage:** `npm test` fails below 90% of lines, 85% of branches and 90% of functions (its script in `package.json`).
   CI runs it on every leg through `npm run check -- --all`.
 - **Evaluations** ([evaluation](../evaluation.md)) measure agent quality, separately from correctness tests.

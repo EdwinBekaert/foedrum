@@ -184,7 +184,9 @@ export const stuckCases: StuckCase[] = [
       { kind: 'stopped', stepId: 'implement', by: 'ann', via: 'terminal', why: 'lunch' },
       withoutAnswer,
     ),
-    facts: ['implement', 'ann', 'terminal', 'lunch'],
+    // Who stopped it is named by each surface in its own way: `foedrum stuck` by the recorded
+    // `ann`, the status comment by the gh login (ADR 0497), so it is not a shared fact.
+    facts: ['implement', 'terminal', 'lunch'],
     reads: 'foedrum replay 41',
   },
   {

@@ -116,12 +116,12 @@ describe('renderStatus', () => {
     assert.ok(lane > 0);
     assert.equal(
       lines[lane + 1],
-      '⏸️ **Paused** by ada (terminal): end of the day. Nothing new starts; what runs ends at its next convenient point, and what still runs at 15:30 UTC (17:30 Europe/Brussels, 18 October) is stopped.',
+      '⏸️ **Paused** by a person (terminal): end of the day. Nothing new starts; what runs ends at its next convenient point, and what still runs at 15:30 UTC (17:30 Europe/Brussels, 18 October) is stopped.',
     );
     const plain = renderStatus(batch(), steps, undefined, { by: 'ada', via: 'plugin' });
     assert.match(
       plain,
-      /⏸️ \*\*Paused\*\* by ada \(plugin\)\. Nothing new starts; what runs ends at its next convenient point\.\n/,
+      /⏸️ \*\*Paused\*\* by a person \(plugin\)\. Nothing new starts; what runs ends at its next convenient point\.\n/,
     );
     assert.doesNotMatch(renderStatus(batch(), steps), /Paused/);
   });
@@ -517,6 +517,104 @@ describe('renderStatus', () => {
       assert.match(text, /answered by a person \(terminal\): mash/);
       assert.match(text, /→ mash \(by a person via terminal\)/);
       assert.doesNotMatch(text, /jdoe-mbp/);
+    });
+  });
+
+  describe('who paused, stopped or cancelled is the login gh uses, never the terminal user name (ADR 0509)', () => {
+    const recorded = 'jdoe-mbp';
+
+    it('names the login on the Paused line, not the user name the pause recorded', () => {
+      const pause = { by: recorded, via: 'terminal', why: 'end of the day' } as const;
+      const text = renderStatusAs(batch(), steps, 'octocat', pause);
+      assert.ok(
+        text
+          .split('\n')
+          .includes(
+            '⏸️ **Paused** by octocat (terminal): end of the day. Nothing new starts; what runs ends at its next convenient point.',
+          ),
+        text,
+      );
+      assert.doesNotMatch(text, /jdoe-mbp/);
+    });
+
+    const stopped: StuckReason = {
+      kind: 'stopped',
+      stepId: 'brew',
+      by: recorded,
+      via: 'terminal',
+      why: 'lunch',
+    };
+    const stoppedText = (): string =>
+      renderStatusAs(batch({ lane: stuck(stopped) }), steps, 'octocat');
+
+    it('names the login on the lane line of a stop, not the user name the stop recorded', () => {
+      const text = stoppedText();
+      const line = text.split('\n').find((each) => each.includes('**Waiting for you**'));
+      assert.equal(
+        line,
+        '🔔 **Waiting for you**: stopped by octocat (retry or cancel): at `brew`, from the terminal: lunch',
+      );
+      assert.doesNotMatch(text, /jdoe-mbp/);
+    });
+
+    it('names the login on the What happened line of a stop, not the user name the stop recorded', () => {
+      const text = stoppedText();
+      const line = text.split('\n').find((each) => each.startsWith('**What happened**'));
+      assert.equal(
+        line,
+        '**What happened**: stopped at `brew` by octocat from the terminal: lunch',
+      );
+      assert.doesNotMatch(text, /jdoe-mbp/);
+    });
+
+    it('names the login on the Done line of a cancelled batch, not the user name the cancel recorded', () => {
+      const cancelled = batch({ lane: { kind: 'cancelled', by: recorded, via: 'terminal' } });
+      const text = renderStatusAs(cancelled, steps, 'octocat');
+      assert.ok(text.split('\n').includes('🚫 **Done**: cancelled by octocat (terminal)'), text);
+      assert.doesNotMatch(text, /jdoe-mbp/);
+    });
+
+    const marked = '@octo_cat';
+
+    it('escapes the login on the lane line of a stop as any text, not as a mention or emphasis', () => {
+      const text = renderStatusAs(batch({ lane: stuck(stopped) }), steps, marked);
+      const line = text.split('\n').find((each) => each.includes('**Waiting for you**'));
+      assert.equal(
+        line,
+        '🔔 **Waiting for you**: stopped by &#64;octo\\_cat (retry or cancel): at `brew`, from the terminal: lunch',
+      );
+    });
+
+    it('escapes the login on the Done line of a cancelled batch as any text, not as a mention or emphasis', () => {
+      const cancelled = batch({ lane: { kind: 'cancelled', by: recorded, via: 'terminal' } });
+      const text = renderStatusAs(cancelled, steps, marked);
+      assert.ok(
+        text.split('\n').includes('🚫 **Done**: cancelled by &#64;octo\\_cat (terminal)'),
+        text,
+      );
+    });
+
+    it('says a person on the stop and the cancel when no login is known, never the user name', () => {
+      const stop = renderStatus(batch({ lane: stuck(stopped) }), steps);
+      assert.match(stop, /\*\*What happened\*\*: stopped at `brew` by a person from the terminal/);
+      const cancelled = batch({ lane: { kind: 'cancelled', by: recorded, via: 'terminal' } });
+      assert.match(renderStatus(cancelled, steps), /Done\*\*: cancelled by a person \(terminal\)/);
+      assert.doesNotMatch(`${stop}${renderStatus(cancelled, steps)}`, /jdoe-mbp/);
+    });
+
+    it('names the reviewer by the login GitHub gave, whatever login gh uses: regression test', () => {
+      const reviewed: StuckReason = {
+        kind: 'pull_request_failed',
+        stepId: 'open-pull-request',
+        pullRequest: 'https://github.com/acme/api/pull/12',
+        head: 'c'.repeat(40),
+        rounds: 2,
+        failed: [],
+        more: 0,
+        cause: { kind: 'review', reviews: [{ id: 41, by: 'sam-reviewer' }], more: 0 },
+      };
+      const text = renderStatusAs(batch({ lane: stuck(reviewed) }), steps, 'octocat');
+      assert.match(text, /changes asked for on `c{8}` after 2 rounds: review 41 by sam-reviewer/);
     });
   });
 
@@ -1330,11 +1428,11 @@ describe('renderStatus', () => {
       ],
       [
         { kind: 'stopped', stepId: 'brew', by: 'ada', via: 'terminal', why: '@bob <b>lunch</b>' },
-        /stopped by ada \(retry or cancel\): at `brew`, from the terminal: &#64;bob &lt;b&gt;lunch&lt;\/b&gt;$/,
+        /stopped by a person \(retry or cancel\): at `brew`, from the terminal: &#64;bob &lt;b&gt;lunch&lt;\/b&gt;$/,
       ],
       [
         { kind: 'stopped', stepId: 'brew', by: 'ada', via: 'plugin' },
-        /stopped by ada \(retry or cancel\): at `brew`, from the plugin$/,
+        /stopped by a person \(retry or cancel\): at `brew`, from the plugin$/,
       ],
       [
         {
@@ -1418,8 +1516,8 @@ describe('renderStatus', () => {
       batch({ lane: { kind: 'cancelled', by: 'bob', via: 'terminal' } }),
       steps,
     );
-    assert.match(text, /Done\*\*: cancelled by/);
-    assert.match(text, /bob/);
+    assert.match(text, /Done\*\*: cancelled by a person \(terminal\)/);
+    assert.doesNotMatch(text, /bob/);
   });
 
   it("shows the assumptions of each step's latest out doc that succeeded", () => {
@@ -2406,7 +2504,7 @@ describe('statusEffects', () => {
     issue({ kind: 'pause', order: { issue: 7 }, by: 'ada', via: 'terminal', why: 'lunch' });
     later(minute);
     await driver.tick();
-    assert.match(only().body, /Paused\*\* by ada \(terminal\): lunch\./);
+    assert.match(only().body, /Paused\*\* by a person \(terminal\): lunch\./);
     issue({ kind: 'continue', order: { issue: 7 }, by: 'ada', via: 'terminal' });
     later(minute);
     await driver.tick();
@@ -3480,10 +3578,57 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
     assert.ok(
       text
         .split('\n')
-        .includes('🍺 **Running**: the sub-orders brew; plan approved by grace (plugin)'),
+        .includes('🍺 **Running**: the sub-orders brew; plan approved by a person (plugin)'),
       text,
     );
     assert.doesNotMatch(text, /Waiting for you/);
+  });
+
+  it('names on tap the login gh uses for who approved the plan, not the user name the approval recorded (ADR 0509)', () => {
+    const approved = batch({
+      lane: { kind: 'on_tap', pullRequests: [] },
+      steps: new Map([step('plan', planned(2, ['Kept the flag.']))]),
+      approval: {
+        stepId: 'plan',
+        attempt: 2,
+        plan: '0123456789abcdef',
+        by: 'jdoe-mbp',
+        via: 'terminal',
+        at,
+      },
+    });
+    const text = renderStatusAs(approved, ['plan'], 'octocat');
+    assert.ok(
+      text
+        .split('\n')
+        .includes('🍺 **Running**: the sub-orders brew; plan approved by octocat (terminal)'),
+      text,
+    );
+    assert.doesNotMatch(text, /jdoe-mbp/);
+  });
+
+  it('escapes on tap the login of who approved the plan as any text, not as a mention or emphasis (ADR 0509)', () => {
+    const approved = batch({
+      lane: { kind: 'on_tap', pullRequests: [] },
+      steps: new Map([step('plan', planned(2, ['Kept the flag.']))]),
+      approval: {
+        stepId: 'plan',
+        attempt: 2,
+        plan: '0123456789abcdef',
+        by: 'jdoe-mbp',
+        via: 'terminal',
+        at,
+      },
+    });
+    const text = renderStatusAs(approved, ['plan'], '@octo_cat');
+    assert.ok(
+      text
+        .split('\n')
+        .includes(
+          '🍺 **Running**: the sub-orders brew; plan approved by &#64;octo\\_cat (terminal)',
+        ),
+      text,
+    );
   });
 
   it('names on tap the sub-issues an approved plan opened, once all are (ADR 0285)', () => {
@@ -3519,14 +3664,14 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
       withSubIssues([8, 9, 10])
         .split('\n')
         .includes(
-          '🍺 **Running**: the sub-orders brew (#8, #9, #10); plan approved by grace (plugin)',
+          '🍺 **Running**: the sub-orders brew (#8, #9, #10); plan approved by a person (plugin)',
         ),
       withSubIssues([8, 9, 10]),
     );
     assert.ok(
       withSubIssues()
         .split('\n')
-        .includes('🍺 **Running**: the sub-orders brew; plan approved by grace (plugin)'),
+        .includes('🍺 **Running**: the sub-orders brew; plan approved by a person (plugin)'),
     );
   });
 
