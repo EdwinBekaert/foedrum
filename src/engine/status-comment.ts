@@ -158,6 +158,9 @@ export const plainWithin = (text: string, most: number): string => {
 /** `text` as `plainWithin` shows it, within the longest a text may be. */
 export const plain = (text: string): string => plainWithin(text, longest);
 
+/** Who did something, as the comments name them: the login gh uses, else "a person", as plain text (ADR 0497, ADR 0509). */
+export const person = (login: string | undefined): string => plain(answerer(login));
+
 export const code = (id: string): string => `\`${id}\``;
 
 /**
@@ -414,7 +417,7 @@ const happenedText = (
         : `the plan of ${code(reason.stepId)} #${reason.attempt} is ready for your review`;
     case 'stopped': {
       const why = reason.why === undefined ? '' : `: ${plain(reason.why)}`;
-      return `stopped at ${code(reason.stepId)} by ${plain(answerer(login))} from the ${reason.via}${why}`;
+      return `stopped at ${code(reason.stepId)} by ${person(login)} from the ${reason.via}${why}`;
     }
     default:
       return stuckText(reason, told, called, batch, planComment);
@@ -757,8 +760,7 @@ const laneText = (
       if (asked.length > questions.length) {
         questions.push(`- and ${asked.length - questions.length} more questions`);
       }
-      const what =
-        state.kind === 'waiting' ? waitingWords(state.for, () => plain(answerer(login))) : '';
+      const what = state.kind === 'waiting' ? waitingWords(state.for, () => person(login)) : '';
       return [
         `🔔 ${head}: ${what}: ${stuckText(reason, told, called, batch, planComment)}`,
         ...(reason.kind === 'attempts_exhausted' ? passedLines(batch, reason.stepId, told) : []),
@@ -775,12 +777,10 @@ const laneText = (
       // A plan a person signed off is on tap with no pull request (ADR 0281).
       const approval = planApproval(batch);
       const approved =
-        approval === undefined
-          ? []
-          : [`plan approved by ${plain(answerer(login))} (${approval.via})`];
+        approval === undefined ? [] : [`plan approved by ${person(login)} (${approval.via})`];
       switch (state.kind) {
         case 'waiting':
-          return [`🔔 ${head}: ${waitingWords(state.for, () => plain(answerer(login)))}`];
+          return [`🔔 ${head}: ${waitingWords(state.for, () => person(login))}`];
         case 'running': {
           const numbers = (state.subOrders?.length ?? 0) > 0 ? state.subOrders : subIssues;
           const named =
@@ -833,7 +833,7 @@ const doneWords = (how: DoneHow, login: string | undefined): string => {
     case 'no_pull_request':
       return 'no pull request';
     case 'cancelled':
-      return `cancelled by ${plain(answerer(login))} (${how.via})`;
+      return `cancelled by ${person(login)} (${how.via})`;
     default:
       return how satisfies never;
   }
@@ -981,7 +981,7 @@ const pauseText = ({ via, why, stopAt }: Pause, login: string | undefined): stri
   const reason = why === undefined ? '' : `: ${plain(why)}`;
   const stopped =
     stopAt === undefined ? '' : `, and what still runs at ${plain(stopAtText(stopAt))} is stopped`;
-  return `⏸️ **Paused** by ${plain(answerer(login))} (${via})${reason}. Nothing new starts; what runs ends at its next convenient point${stopped}.`;
+  return `⏸️ **Paused** by ${person(login)} (${via})${reason}. Nothing new starts; what runs ends at its next convenient point${stopped}.`;
 };
 
 /** What a brewing batch shows while a usage window is closed, a line each (ADR 0206, ADR 0215). */
@@ -1108,7 +1108,7 @@ const stepLine = (
       const asked = `- ❓ ${id}: attempt ${n} asked for input`;
       const input = answerOf(batch, stepId, n);
       if (input === undefined) return asked;
-      return `${asked}, answered by ${plain(answerer(login))} (${input.via}): ${told(answersText(input), stepId)}`;
+      return `${asked}, answered by ${person(login)} (${input.via}): ${told(answersText(input), stepId)}`;
     }
     case 'cancelled':
       return `- ⏹️ ${id}: attempt ${n} stopped`;
@@ -1150,7 +1150,7 @@ const allowedLines = (
   if (allowed?.stepId !== stepId) return [];
   const { commit, via, why } = allowed;
   return [
-    `  - its push of ${code(shortSha(commit))} was allowed by ${plain(answerer(login))} (${via}): ${told(why, stepId)}`,
+    `  - its push of ${code(shortSha(commit))} was allowed by ${person(login)} (${via}): ${told(why, stepId)}`,
   ];
 };
 
@@ -1238,7 +1238,7 @@ const pathLines = (batch: Batch, told: Told, login: string | undefined): string[
     const input = outcome.kind === 'needs_input' ? answerOf(batch, stepId, attempt) : undefined;
     if (input === undefined) return mark;
     const answer = told(answersText(input), stepId, mostAnswer);
-    return `${mark} → ${answer} (by ${plain(answerer(login))} via ${input.via})`;
+    return `${mark} → ${answer} (by ${person(login)} via ${input.via})`;
   });
   // An attempt a route scheduled starts a line, a round of its own; the attempts one route
   // scheduled together share it (ADR 0272).

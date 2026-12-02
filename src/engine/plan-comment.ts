@@ -26,9 +26,16 @@ import type { Approval, Batch, State } from './fold.ts';
 import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { type OpenedSubIssue, openedSubIssues, SKIPS_TEST_FIRST } from './plan-applied.ts';
-import { answerer, digestOf, findingText, knownCommits, quoted } from './pull-request.ts';
+import { digestOf, findingText, knownCommits, quoted } from './pull-request.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
-import { code, labelled, plain, planNextLine, type StatusComments } from './status-comment.ts';
+import {
+  code,
+  labelled,
+  person,
+  plain,
+  planNextLine,
+  type StatusComments,
+} from './status-comment.ts';
 
 /** The start of a plan comment's first line, before its batch; a status comment's never has it. */
 export const PLAN_HEADING = '### Foedrum · plan of batch';
@@ -305,7 +312,7 @@ export const renderPlan = (
       ? []
       : [
           '',
-          `Changed in a session by ${plain(answerer(login))} (${changed.via})${changed.at === undefined ? '' : ` at ${changed.at}`}.`,
+          `Changed in a session by ${person(login)} (${changed.via})${changed.at === undefined ? '' : ` at ${changed.at}`}.`,
         ]),
   ];
   const table = [
@@ -325,7 +332,7 @@ export const renderPlan = (
   const gate =
     approval !== undefined
       ? [
-          `Approved by ${plain(answerer(login))} (${approval.via}) at ${approval.at}.`,
+          `Approved by ${person(login)} (${approval.via}) at ${approval.at}.`,
           ...(opened.length === 0
             ? []
             : [
