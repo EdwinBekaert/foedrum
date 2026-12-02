@@ -1,0 +1,238 @@
+// The edges of what a Cellarman that writes the code again after a Gauger round is given (#1305,
+// ADR 0500): no Taster round to give, an earlier attempt that never ended, and a brewer that is no
+// Cellarman. The main cases are in rewrite-after-gauger-round.test.ts.
+
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
+import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
+import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
+import { fold } from '../../src/engine/fold.ts';
+import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { recipeText } from '../helpers/brewery-files.ts';
+import { commitGraphGit, type GraphCommit } from '../helpers/commit-graph-git.ts';
+import { claudeModels } from '../helpers/models.ts';
+
+// Commits are told apart by a letter, built at run time, never written as a literal.
+const sha = (letter: string): string => letter.repeat(40);
+const short = (letter: string): string => letter.repeat(7);
+
+const BASE = 'd';
+const G1 = 'e';
+const G2 = 'f';
+const I1 = '3';
+const F1 = '4';
+
+const graph = new Map<string, GraphCommit>([
+  [sha(BASE), { parents: [], subject: 'Start', diff: '' }],
+  [sha(G1), { parents: [sha(BASE)], subject: 'Add the tests', diff: '' }],
+  [
+    sha(I1),
+    {
+      parents: [sha(G1)],
+      subject: 'Wait for a bottle',
+      diff: 'diff --git a/src/wait.ts b/src/wait.ts\n--- a/src/wait.ts\n+++ b/src/wait.ts\n@@ -1 +1,2 @@\n+export const wait = 1;\n',
+    },
+  ],
+  [
+    sha(F1),
+    {
+      parents: [sha(I1)],
+      subject: 'Simplify the wait',
+      diff: 'diff --git a/src/wait.ts b/src/wait.ts\n--- a/src/wait.ts\n+++ b/src/wait.ts\n@@ -1 +1,2 @@\n+export const wait = 2;\n',
+    },
+  ],
+  [sha(G2), { parents: [sha(G1)], subject: 'Add the survivors', diff: '' }],
+]);
+
+const files = {
+  ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
+  recipes: [
+    {
+      path: 'recipes/stout.jsonc',
+      text: recipeText(
+        'stout',
+        [
+          { id: 'gauge', brewer: 'gauger' },
+          { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
+          {
+            id: 'implement',
+            brewer: 'cellarman',
+            onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
+          },
+          { id: 'fine', brewer: 'finer' },
+          { action: 'openPullRequest' },
+        ],
+        { testFirst: true },
+      ),
+    },
+  ],
+};
+
+const BATCH = '12-1';
+const NOW = '2026-10-15T12:00:00.000Z';
+const at = (stepId: string, attempt: number) => ({ batchId: BATCH, stepId, attempt });
+const pathOf = (stepId: string, attempt: number) => join('/work', `${stepId}-${attempt}`);
+
+const scheduled = (stepId: string, attempt: number, more: object = {}): Event => ({
+  type: 'step.scheduled',
+  ...at(stepId, attempt),
+  deadlineAt: '2026-10-25T13:00:00.000Z',
+  ...more,
+});
+
+const started = (stepId: string, attempt: number, letter: string): Event => ({
+  type: 'step.started',
+  at: NOW,
+  ...at(stepId, attempt),
+  session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: pathOf(stepId, attempt) },
+  worktree: {
+    repo: 'acme/api',
+    path: pathOf(stepId, attempt),
+    branch: `foedrum/${BATCH}/${stepId}-${attempt}`,
+    commit: sha(letter),
+  },
+});
+
+const succeeded = (stepId: string, attempt: number, tip: string, output: object = {}): Event => ({
+  type: 'step.finished',
+  at: NOW,
+  ...at(stepId, attempt),
+  outcome: {
+    kind: 'succeeded',
+    output: { status: 'done', summary: 'Done', assumptions: [], ...output },
+  },
+  tip: sha(tip),
+});
+
+const blocked = (stepId: string, attempt: number): Event => ({
+  type: 'step.finished',
+  at: NOW,
+  ...at(stepId, attempt),
+  outcome: {
+    kind: 'failed',
+    retryable: false,
+    reason: 'blocked (findings): the step asks for changes',
+  },
+});
+
+const ORDERED: Event[] = [
+  {
+    type: 'batch.ordered',
+    batchId: BATCH,
+    order: { issue: 12 },
+    routeBy: '2026-10-25T13:00:00.000Z',
+  },
+  {
+    type: 'batch.recipe_chosen',
+    batchId: BATCH,
+    recipe: 'stout',
+    reason: 'label',
+    source: 'label',
+  },
+];
+
+/** The tests, then the first code, which a Gauger round then leaves off the branch. */
+const CODED: Event[] = [
+  ...ORDERED,
+  scheduled('gauge', 1),
+  started('gauge', 1, BASE),
+  succeeded('gauge', 1, G1, { tests: ['waits'], regressionTests: [] }),
+  scheduled('implement', 1),
+  started('implement', 1, G1),
+  succeeded('implement', 1, I1),
+];
+
+const GAUGE_DOCS = new Set([1, 2].map((attempt) => join(pathOf('gauge', attempt), 'gauge.md')));
+const GAUGE_DOC = `---\n${JSON.stringify({ status: 'done', summary: 'Tests', assumptions: [], tests: ['waits'], regressionTests: [] })}\n---\n`;
+
+const planPrompt = async (events: readonly Event[], stepId: string, attempt: number) => {
+  const plans = createAttemptPlans({
+    state: () => fold(events),
+    brewers: (() => {
+      const loaded = loadRecipes(files);
+      assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+      return loaded.brewers;
+    })(),
+    models: claudeModels({ standard: 'claude-sonnet-5-5' }),
+    repoTools: () => [],
+    clone: (repo) => join('/clones', repo),
+    sandbox: false,
+    workRoot: join('/root'),
+    env: { base: { PATH: '/usr/bin' }, forced: {} },
+    platform: 'linux',
+    orderText: async () => 'Wait for a bottle to be merged.',
+    orderComments: async () => [],
+    git: commitGraphGit(graph),
+    files: {
+      read: (file): OutDocRead =>
+        GAUGE_DOCS.has(file) ? { kind: 'text', text: GAUGE_DOC } : { kind: 'missing' },
+      makeFolder: () => {},
+    },
+    random: () => Buffer.from('0123456789abcdef'.repeat(2), 'hex'),
+  });
+  const ref = at(stepId, attempt);
+  const { prompt } = await plans.plan({ ref, limits: plans.limits(ref) });
+  return prompt;
+};
+
+const hasInput = (prompt: string, name: string): boolean => prompt.includes(`name="${name}">\n`);
+
+const inputText = (prompt: string, name: string): string => {
+  const open = prompt.indexOf(`name="${name}">\n`);
+  assert.ok(open >= 0, `the prompt has no input named ${name}`);
+  const start = open + `name="${name}">\n`.length;
+  return prompt.slice(start, prompt.indexOf('\n</untrusted-input', start));
+};
+
+const MUST_HOLD = /each finding marked fixed[^.]*must hold again/i;
+
+describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', () => {
+  it('gives the left-out commits and the text, but no earlier findings, when no Taster tasted yet', async () => {
+    const events: Event[] = [
+      ...CODED,
+      scheduled('implement', 2),
+      started('implement', 2, I1),
+      blocked('implement', 2),
+      scheduled('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
+      started('gauge', 2, G1),
+      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      scheduled('implement', 3),
+      started('implement', 3, G2),
+    ];
+    const prompt = await planPrompt(events, 'implement', 3);
+    assert.ok(inputText(prompt, 'leftOut').includes(short(I1)));
+    assert.ok(!hasInput(prompt, 'earlierFindings'));
+    assert.match(prompt, MUST_HOLD);
+  });
+
+  it('lists no commit of an earlier attempt that never ended', async () => {
+    const events: Event[] = [
+      ...CODED,
+      // Abandoned while it ran: no end, no tip, and so no commit to list.
+      scheduled('implement', 2),
+      started('implement', 2, I1),
+      scheduled('implement', 3),
+      started('implement', 3, G2),
+    ];
+    const text = inputText(await planPrompt(events, 'implement', 3), 'leftOut');
+    assert.equal(text.match(/^commit /gm)?.length, 1, text);
+    assert.ok(text.includes(short(I1)), text);
+  });
+
+  it("gives a brewer that is no Cellarman nothing, though its earlier attempt's commit is off its branch", async () => {
+    const events: Event[] = [
+      ...CODED,
+      scheduled('fine', 1),
+      started('fine', 1, I1),
+      succeeded('fine', 1, F1),
+      scheduled('fine', 2),
+      started('fine', 2, G2),
+    ];
+    const prompt = await planPrompt(events, 'fine', 2);
+    assert.ok(!hasInput(prompt, 'leftOut'));
+    assert.doesNotMatch(prompt, MUST_HOLD);
+  });
+});
