@@ -89,6 +89,29 @@ async function readTip(
 }
 
 /**
+ * The commits on the first-parent line from `from` to `tip`, read in `cwd`, the clone, newest
+ * first, each with its parents: the first, then the others of a merge. Or why git could not list
+ * them.
+ */
+async function firstParentLine(
+  git: Git,
+  cwd: string,
+  from: string,
+  tip: string,
+  signal: AbortSignal,
+): Promise<{ commits: string[][] } | { error: string }> {
+  const options = { maxOutputBytes: MAX_TIP_BYTES, timeoutMs: TIP_READ_MS, signal };
+  const args = ['rev-list', '--first-parent', '--parents', `${from}..${tip}`, '--'];
+  const listed = await git(cwd, args, options);
+  if (listed.code !== 0) return { error: failure('rev-list', listed) };
+  const commits = listed.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim().split(' '))
+    .filter(([commit]) => commit !== undefined && commit !== '');
+  return { commits };
+}
+
+/**
  * The stretches of an attempt's own commits from `from` to `tip`, read in `cwd`, the clone (ADR
  * 0358): along the first-parent line, the commits between two merges, each read on its own, so
  * what a merge brought in (the moved base of a fix round's start merge, ADR 0244) is not the
@@ -101,19 +124,12 @@ async function stretches(
   tip: string,
   signal: AbortSignal,
 ): Promise<{ ranges: { from: string; to: string }[] } | { error: string }> {
-  const options = { maxOutputBytes: MAX_TIP_BYTES, timeoutMs: TIP_READ_MS, signal };
-  const args = ['rev-list', '--first-parent', '--parents', `${from}..${tip}`, '--'];
-  const listed = await git(cwd, args, options);
-  if (listed.code !== 0) return { error: failure('rev-list', listed) };
+  const line = await firstParentLine(git, cwd, from, tip, signal);
+  if ('error' in line) return line;
   const ranges: { from: string; to: string }[] = [];
   let start = from;
-  // rev-list lists the newest first.
-  const commits = listed.stdout
-    .split(/\r?\n/)
-    .map((line) => line.trim().split(' '))
-    .filter(([commit]) => commit !== undefined && commit !== '')
-    .reverse();
-  for (const [commit = '', first = '', ...others] of commits) {
+  // The oldest first.
+  for (const [commit = '', first = '', ...others] of line.commits.reverse()) {
     if (others.length === 0) continue;
     // A merge: the stretch before it, then on from it.
     if (first !== start) ranges.push({ from: start, to: first });
@@ -137,12 +153,10 @@ async function readBaseMerges(
   signal: AbortSignal,
 ): Promise<{ merges: BaseMerge[] } | { error: string }> {
   const options = { maxOutputBytes: MAX_TIP_BYTES, timeoutMs: TIP_READ_MS, signal };
-  const args = ['rev-list', '--first-parent', '--parents', `${range.from}..${range.tip}`, '--'];
-  const listed = await git(cwd, args, options);
-  if (listed.code !== 0) return { error: failure('rev-list', listed) };
+  const line = await firstParentLine(git, cwd, range.from, range.tip, signal);
+  if ('error' in line) return line;
   const merges: BaseMerge[] = [];
-  for (const line of listed.stdout.split(/\r?\n/)) {
-    const [, first = '', ...others] = line.trim().split(' ');
+  for (const [, first = '', ...others] of line.commits) {
     for (const main of others) {
       const found = await git(cwd, ['merge-base', first, main], options);
       if (found.code !== 0) return { error: failure('merge-base', found) };

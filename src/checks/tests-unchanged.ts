@@ -76,8 +76,8 @@ export const guardedFiles = (
  * The lines `proven` added to a separate test file of `modules` that the attempt's tip holds fewer
  * times than the step left them: the copies where it started, plus those it added, less those it
  * removed, so a line the step moved counts once (ADR 0458), and less the copies main took out
- * through a merge of the base (ADR 0501); a file in no test area, or in a module whose tests are inline, keeps none: the test-design lens reads
- * those (ADR 0274).
+ * through a merge of the base (ADR 0501); a file in no test area, or in a module whose tests are
+ * inline, keeps none: the test-design lens reads those (ADR 0274).
  */
 export function changedTestLines(
   proven: readonly DiffFile[],
