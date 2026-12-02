@@ -559,14 +559,21 @@ describe('routeOf: a pull request that failed its checks (ADR 0219)', () => {
   const opened = [...attempt('implement', 1), ...attempt(open, 1)];
   const told =
     "You cannot open these links. The recipe's own checks run on your change after this step.";
-  // The text the order keeps (#1177, ADR 0432), then a closing line that offers the disposition
-  // not-this-changes for a failure the change does not cause, with its evidence.
-  const assertEndsJudging = (text: string | undefined, kept: string): void => {
+  // The text the order keeps (#1177, ADR 0432), then a closing part for a round whose failed checks
+  // include a commit status, which has no Actions run to run again (#1323, ADR 0508): it offers
+  // fixed or a question, not not-this-changes, and says no rerun comes.
+  const assertEndsNoRerun = (text: string | undefined, kept: string): void => {
     assert.ok(text !== undefined, 'the pull request round has no route input');
     assert.ok(text.startsWith(`${kept}\n`), `the text does not go on after its kept part: ${text}`);
     const judging = text.slice(kept.length + 1);
-    assert.match(judging, /not-this-changes/);
-    assert.match(judging, /evidence/);
+    assert.match(judging, /^- `fixed`/m);
+    assert.match(judging, /needs_input/);
+    assert.doesNotMatch(judging, /^- `not-this-changes`/m);
+    assert.match(judging, /Actions run/);
+    assert.match(
+      judging,
+      /no rerun|not (be )?rerun|cannot (be )?rerun|cannot run again|does not run (it|the (failed )?check) again/i,
+    );
   };
 
   it('names each failed check of the record the route names, and none that passed', () => {
@@ -578,7 +585,7 @@ describe('routeOf: a pull request that failed its checks (ADR 0219)', () => {
       why: 'pull_request',
       pullRequest,
     });
-    assertEndsJudging(
+    assertEndsNoRerun(
       route?.text,
       [
         `Pull request ${pullRequest} failed its checks on ${head}:`,
@@ -607,7 +614,7 @@ describe('routeOf: a pull request that failed its checks (ADR 0219)', () => {
       'implement',
       2,
     );
-    assertEndsJudging(
+    assertEndsNoRerun(
       route?.text,
       [
         `Pull request ${pullRequest} failed its checks on ${head}:`,
