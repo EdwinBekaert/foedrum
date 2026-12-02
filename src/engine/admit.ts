@@ -205,6 +205,8 @@ function rule(state: State, event: Event): string | undefined {
       return lanes(state, event, ['stuck']);
     case 'pull_request.reviews_read':
       return checkable(state, event) ?? unreviewed(state, event);
+    case 'pull_request.checks_rerun':
+      return checkable(state, event);
     default: {
       const unhandled: never = event;
       throw new Error(`Unhandled event ${JSON.stringify(unhandled)}`);
@@ -422,7 +424,8 @@ function checkable(
         | 'pull_request.pair_checked'
         | 'pull_request.checks_pending'
         | 'pull_request.checks_finished'
-        | 'pull_request.reviews_read';
+        | 'pull_request.reviews_read'
+        | 'pull_request.checks_rerun';
     }
   >,
 ): string | undefined {

@@ -483,6 +483,18 @@ export interface Batch {
    */
   pullRequestReviews?: Readonly<Record<string, { reviews: readonly AskedReview[]; more?: number }>>;
   /**
+   * Every review recorded for each open pull request, by URL, each as it was recorded (ADR
+   * 0432): the latest record drops a review once a round answered it, and the remarks of that round
+   * are read after it; absent while none was.
+   */
+  reviewsKept?: Readonly<Record<string, readonly AskedReview[]>>;
+  /**
+   * The head whose failed checks of each open pull request were run again, by URL (ADR 0432), and
+   * whether a record of them running (`pending`) came since: the checks recorded finished after that
+   * ran again; absent while none was. A head's checks run again once.
+   */
+  pullRequestRerun?: Readonly<Record<string, { head: string; ran: boolean }>>;
+  /**
    * The latest merge-tree of its open pull request's head with each other open pull request's
    * head of the Brewery's in its repository, by the other's URL (ADR 0230); absent while none was.
    */
@@ -1247,6 +1259,14 @@ function apply(state: State, event: Event): State {
           ...batch.pullRequestChecks,
           [pullRequest]: { kind: 'pending', head, since },
         },
+        ...checksRan(batch, pullRequest, head),
+      }));
+    }
+    case 'pull_request.checks_rerun': {
+      const { batchId, pullRequest, head } = event;
+      return updateBatch(state, batchId, (batch) => ({
+        ...batch,
+        pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { head, ran: false } },
       }));
     }
     case 'pull_request.checks_finished': {
@@ -1262,6 +1282,9 @@ function apply(state: State, event: Event): State {
             ...(more === undefined ? {} : { more }),
           },
         },
+        // A pass records a finished record only when it differs from the latest: a rerun that
+        // ended between two passes shows as this one (ADR 0432).
+        ...checksRan(batch, pullRequest, head),
       }));
     }
     case 'order.paused': {
@@ -1368,6 +1391,15 @@ function apply(state: State, event: Event): State {
         pullRequestReviews: {
           ...batch.pullRequestReviews,
           [pullRequest]: { reviews, ...(more === undefined ? {} : { more }) },
+        },
+        reviewsKept: {
+          ...batch.reviewsKept,
+          [pullRequest]: [
+            ...(batch.reviewsKept?.[pullRequest] ?? []).filter(
+              ({ id }) => !reviews.some((each) => each.id === id),
+            ),
+            ...reviews,
+          ],
         },
       }));
     }
@@ -1507,6 +1539,15 @@ function skipping(batch: Batch, stepId: string, skipped: boolean): Batch {
 
 function updateBatch(state: State, batchId: string, update: (batch: Batch) => Batch): State {
   return { ...state, batches: put(state.batches, batchId, update(batchOf(state, batchId))) };
+}
+
+/**
+ * The rerun of the checks of `head` marked as run, once a record of that head follows it: what
+ * the checks say next is their rerun's (ADR 0432). Nothing when no rerun of this head waits.
+ */
+function checksRan(batch: Batch, pullRequest: string, head: string): Partial<Batch> {
+  if (batch.pullRequestRerun?.[pullRequest]?.head !== head) return {};
+  return { pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { head, ran: true } } };
 }
 
 function setLane(state: State, batchId: string, lane: Lane): State {
