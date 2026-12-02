@@ -7,8 +7,11 @@ import {
   calledAs,
   claimOfOrder,
   claimOrderOf,
+  liveOrderOf,
   namedBatchId,
+  namedWork,
   orderName,
+  orderSaid,
   saidAs,
 } from '../../src/engine/claim-orders.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
@@ -26,6 +29,13 @@ const applied = (batchId: string, effect: string, result: unknown = null): Event
   type: 'effect.applied',
   key: effectKey.encode({ batchId, effect }),
   result,
+});
+const cancelled = (batchId: string): Event => ({
+  type: 'batch.cancelled',
+  at: '2026-10-23T09:00:00.000Z',
+  batchId,
+  by: 'ann',
+  via: 'terminal',
 });
 const stateOf = (...events: Event[]): State => fold(events);
 
@@ -74,6 +84,44 @@ describe('claimOrderOf', () => {
     );
     assert.deepStrictEqual(claimOrderOf(state, 'web-7'), { issue: 200 });
     assert.deepStrictEqual(claimOrderOf(state, 'web-7-2'), {});
+  });
+
+  it('forgets one a cancel closed, so the next batch opens its own (ADR 0466)', () => {
+    const state = stateOf(
+      ordered('web-7', 7, 'acme/web'),
+      applied('web-7', 'order.issue', 200),
+      cancelled('web-7'),
+      applied('web-7', 'release.order'),
+      ordered('web-7-2', 7, 'acme/web'),
+    );
+    assert.deepStrictEqual(claimOrderOf(state, 'web-7'), { issue: 200 });
+    assert.deepStrictEqual(claimOrderOf(state, 'web-7-2'), {});
+    assert.equal(claimOfOrder(state, 200)?.id, 'web-7', 'the closed issue is still the first one');
+  });
+
+  it('forgets the one a cancel closed through the batches that came after it', () => {
+    const state = stateOf(
+      ordered('web-7', 7, 'acme/web'),
+      applied('web-7', 'order.issue', 200),
+      cancelled('web-7'),
+      applied('web-7', 'release.order'),
+      ordered('web-7-2', 7, 'acme/web'),
+      ordered('web-7-3', 7, 'acme/web'),
+    );
+    assert.deepStrictEqual(claimOrderOf(state, 'web-7-3'), {});
+  });
+
+  it('keeps the one a merge closed, to reopen: regression test', () => {
+    const pullRequest = 'https://github.com/acme/web/pull/12';
+    const state = stateOf(
+      ordered('web-7', 7, 'acme/web'),
+      applied('web-7', 'order.issue', 200),
+      { type: 'batch.on_tap', batchId: 'web-7', pullRequests: [pullRequest] },
+      { type: 'pull_request.ended', batchId: 'web-7', pullRequest, state: 'merged' },
+      applied('web-7', 'release.order'),
+      ordered('web-7-2', 7, 'acme/web'),
+    );
+    assert.deepStrictEqual(claimOrderOf(state, 'web-7-2'), { earlier: { issue: 200 }, issue: 200 });
   });
 
   it('says when the batch found the earlier one gone, and takes the one it opened instead', () => {
@@ -290,5 +338,52 @@ describe('namedBatchId', () => {
     const { refused } = namedBatchId(state, '99-1', 'retry');
     assert.match(refused, /99-1/);
     assert.doesNotMatch(refused, /foedrum retry \d/);
+  });
+});
+
+describe('the Brewery issue of a target issue that a cancel closed (ADR 0466)', () => {
+  const pullRequest = 'https://github.com/acme/web/pull/12';
+  const target = { issue: 7, repo: 'acme/web' };
+  const repoOf = (alias: string): string | undefined => (alias === 'web' ? 'acme/web' : undefined);
+  const live = stateOf(ordered('web-7', 7, 'acme/web'), applied('web-7', 'order.issue', 200));
+  const cancelClosed = fold([cancelled('web-7'), applied('web-7', 'release.order')], live);
+  const mergeClosed = fold(
+    [
+      { type: 'batch.on_tap', batchId: 'web-7', pullRequests: [pullRequest] },
+      { type: 'pull_request.ended', batchId: 'web-7', pullRequest, state: 'merged' },
+      applied('web-7', 'release.order'),
+    ],
+    live,
+  );
+
+  it('is alive while its batch is: regression test', () => {
+    assert.equal(liveOrderOf(live, target), 200);
+  });
+
+  it('is gone once a cancel closed it, as when it was deleted', () => {
+    assert.equal(liveOrderOf(cancelClosed, target), undefined);
+  });
+
+  it('is alive after a merge closed it, since a new order reopens it: regression test', () => {
+    assert.equal(liveOrderOf(mergeClosed, target), 200);
+  });
+
+  it('leaves <alias>#<n> the target issue once a cancel closed its Brewery issue', () => {
+    const named = namedWork(cancelClosed, { alias: 'web', issue: 7 }, repoOf, 'order');
+    assert.deepStrictEqual(named, {
+      order: target,
+      batch: cancelClosed.batches.get('web-7'),
+      name: 'web#7',
+    });
+  });
+
+  it('refuses <alias>#<n> with the number to use after a merge closed it: regression test', () => {
+    assert.deepStrictEqual(namedWork(mergeClosed, { alias: 'web', issue: 7 }, repoOf, 'order'), {
+      refused: 'web#7 is Brewery issue #200; foedrum order 200',
+    });
+  });
+
+  it('names the target issue by owner/name#<n> in a refusal once a cancel closed its Brewery issue', () => {
+    assert.equal(orderSaid(cancelClosed, target), 'acme/web#7');
   });
 });

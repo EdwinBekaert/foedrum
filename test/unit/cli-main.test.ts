@@ -454,7 +454,7 @@ describe('foedrum order through cliFromCheckout (ADR 0105)', () => {
         by: 'ann',
         via: 'comment',
       });
-      for (const effect of ['release.label', 'release.comment', 'release.ref']) {
+      for (const effect of ['release.label', 'release.comment', 'release.intake', 'release.ref']) {
         tx.append({
           type: 'effect.applied',
           key: effectKey.encode({ batchId, effect }),

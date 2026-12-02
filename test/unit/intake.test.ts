@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { claimEffects } from '../../src/engine/claim-effects.ts';
+import { claimOrderOf } from '../../src/engine/claim-orders.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
@@ -17,11 +18,12 @@ import {
   intakeRepositories,
   type TargetTracker,
 } from '../../src/engine/intake.ts';
-import type {
-  Claimant,
-  LabelAdded,
-  PullRequestState,
-  TargetIssue,
+import {
+  type Claimant,
+  claimEffectsDue,
+  type LabelAdded,
+  type PullRequestState,
+  type TargetIssue,
 } from '../../src/engine/issue-claims.ts';
 import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -216,15 +218,113 @@ describe('createIntake', () => {
     );
   });
 
-  it('never orders an issue with a batch here again, whatever its lane, nor one of another repository', async () => {
+  /** Applies the release of the cancelled claimed batch `batchId` of `repo#issue`, as the driver does. */
+  const released = (batchId: string, repo: string, issue: number, order?: number): void => {
+    const lane = { kind: 'cancelled', by: 'alice', via: 'terminal' } as const;
+    const batch = { batchId, repo, issue, lane, intakeLabel: 'foedrum' };
+    const due = claimEffectsDue(
+      order === undefined ? batch : { ...batch, order: { issue: order } },
+      alice,
+      () => 'open',
+    );
+    for (const { key } of due) {
+      accept({
+        kind: 'record',
+        event: { type: 'effect.applied', key: effectKey.encode(key), result: null },
+      });
+    }
+  };
+  const lanes = () => batches().map(({ id, lane }) => `${id} ${lane}`);
+
+  it('never orders an issue with a batch here that is not cancelled again, whatever its lane, nor one of another repository: regression test', async () => {
     accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'Acme/Web' } });
-    accept({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
     const { tracker } = fakeTracker({ [web]: [issue(7)], [api]: [issue(7)] });
     await intake(tracker).poll();
-    assert.deepStrictEqual(
-      batches().map(({ id, lane }) => `${id} ${lane}`),
-      ['web-7 cancelled', 'api-7 ordered'],
+    assert.deepStrictEqual(lanes(), ['web-7 ordered', 'api-7 ordered']);
+  });
+
+  it('never orders an issue again while its latest batch is not cancelled, though an earlier one was: regression test', async () => {
+    accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
+    accept({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
+    released('web-7', web, 7);
+    accept({
+      kind: 'order_again',
+      batchId: 'web-7-2',
+      order: { issue: 7, repo: web },
+      by: 'ann',
+      via: 'terminal',
+    });
+    const { tracker } = fakeTracker({ [web]: [issue(7)], [api]: [] });
+    await intake(tracker).poll();
+    assert.deepStrictEqual(lanes(), ['web-7 cancelled', 'web-7-2 ordered']);
+  });
+
+  it('orders an issue again as a new batch once its latest batch was cancelled and its label is back (ADR 0466)', async () => {
+    accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
+    accept({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
+    released('web-7', web, 7);
+    const { tracker } = fakeTracker({ [web]: [issue(7)], [api]: [issue(7)] });
+    await intake(tracker).poll();
+    assert.deepStrictEqual(lanes(), ['web-7 cancelled', 'web-7-2 ordered', 'api-7 ordered']);
+    assert.equal(github.refs.get(`${web}#7`), record(alice.brewery, 7));
+    assert.deepStrictEqual(notices, [
+      { kind: 'ordered', repo: web, issue: 7, batchId: 'web-7-2' },
+      { kind: 'ordered', repo: api, issue: 7, batchId: 'api-7' },
+    ]);
+  });
+
+  it('reads the labels added to an issue whose latest batch was cancelled, so a label a person put back counts (ADR 0359)', async () => {
+    accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
+    accept({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
+    released('web-7', web, 7);
+    const labelled = issue(7);
+    const { tracker, asked } = fakeTracker(
+      { [web]: [labelled], [api]: [] },
+      {},
+      // Put back by a user of this Brewery, after the cancel took it away.
+      { [`${web}#7`]: [{ label: 'foedrum', by: 'bob' }] },
     );
+    await intake(tracker).poll();
+    assert.ok(asked.includes(`labels ${web}#7`), asked.join(', '));
+    assert.deepStrictEqual(lanes(), ['web-7 cancelled', 'web-7-2 ordered']);
+  });
+
+  it('leaves an issue whose latest batch was cancelled alone while its label is not put back: regression test', async () => {
+    accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
+    accept({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
+    released('web-7', web, 7);
+    const { tracker } = fakeTracker({ [web]: [issue(7, { labels: ['bug'] })], [api]: [] });
+    await intake(tracker).poll();
+    assert.deepStrictEqual(lanes(), ['web-7 cancelled']);
+    assert.equal(github.refs.size, 0);
+  });
+
+  it('leaves an issue whose label was put back by someone outside users alone, as for an issue never brewed (ADR 0359): regression test', async () => {
+    accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
+    accept({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
+    released('web-7', web, 7);
+    const { tracker } = fakeTracker(
+      { [web]: [issue(7)], [api]: [] },
+      {},
+      { [`${web}#7`]: [{ label: 'foedrum', by: 'mallory' }] },
+    );
+    await intake(tracker).poll();
+    assert.deepStrictEqual(lanes(), ['web-7 cancelled']);
+    assert.equal(github.refs.size, 0);
+  });
+
+  it('orders the issue as if never brewed: its new batch has no Brewery issue of the cancelled one (ADR 0466)', async () => {
+    accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
+    accept({
+      kind: 'record',
+      event: { type: 'effect.applied', key: '["web-7","order.issue"]', result: 12 },
+    });
+    accept({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
+    released('web-7', web, 7, 12);
+    const { tracker } = fakeTracker({ [web]: [issue(7)], [api]: [] });
+    await intake(tracker).poll();
+    assert.equal(log.state().batches.get('web-7-2')?.lane.kind, 'ordered');
+    assert.deepStrictEqual(claimOrderOf(log.state(), 'web-7-2'), {});
   });
 
   it('lets exactly one of two Breweries that poll at the same time order an issue', async () => {
@@ -616,6 +716,7 @@ describe('createIntake', () => {
         claimant: alice,
         marks: github.marks('alice'),
         claims: github.host,
+        intakeLabel: () => 'foedrum',
       });
       assert.deepStrictEqual(marks.due(before, '1-1'), []);
       await intake(tracker).poll();
@@ -1036,25 +1137,28 @@ describe('createIntake', () => {
       ]);
     });
 
-    it('routes a claimed issue ordered again by the Brewery issue an earlier batch of it opened', async () => {
+    it('routes a claimed issue ordered again after a cancel by its own Brewery issue, never the one the cancel closed (ADR 0466)', async () => {
       accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
       opened('web-7', 12);
       accept({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
       // The cancel's release, applied by the driver, lets the issue be ordered again (ADR 0105).
-      for (const effect of ['release.label', 'release.comment', 'release.ref']) {
-        accept({
-          kind: 'record',
-          event: { type: 'effect.applied', key: `["web-7","${effect}"]`, result: null },
-        });
-      }
+      released('web-7', web, 7, 12);
       accept({ kind: 'order', batchId: 'web-7-2', order: { issue: 7, repo: web } });
-      const { tracker } = fakeTracker({
+      const stale = fakeTracker({
         [brewery]: [issue(12, { labels: ['recipe:nip'] })],
         [web]: [],
         [api]: [],
       });
-      await breweryIntake(tracker).poll();
-      assert.equal(recipeOf('web-7-2')?.name, 'nip');
+      await breweryIntake(stale.tracker).poll();
+      assert.deepStrictEqual(lanes(), ['web-7 cancelled', 'web-7-2 ordered']);
+      opened('web-7-2', 13);
+      const own = fakeTracker({
+        [brewery]: [issue(13, { labels: ['recipe:other'] })],
+        [web]: [],
+        [api]: [],
+      });
+      await breweryIntake(own.tracker).poll();
+      assert.equal(recipeOf('web-7-2')?.name, 'other');
     });
 
     it('orders the oldest Brewery issue first, whatever order the listing gives', async () => {

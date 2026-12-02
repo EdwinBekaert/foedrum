@@ -26,6 +26,7 @@ import { linux } from '../helpers/doctor-facts.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsEnding } from '../helpers/findings-stop.ts';
+import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
 
 const cwd = join(sep, 'work', 'brewery');
 const storePath = join(cwd, '.foedrum', 'index.db');
@@ -126,6 +127,10 @@ describe('foedrum: commands that change state', () => {
     // 14:00 there at t0.
     zone: () => 'Europe/Brussels',
     readKeptBranches: async () => assert.fail('no kept branch to read'),
+    // Git is not asked: the commits are taken as they were typed, which tests of a full sha rely on.
+    resolveRewindCommits: async (commits) => ({
+      commits: commits.map(([repo, sha]) => [repo, sha]),
+    }),
     config: () => assert.fail('no foedrum.jsonc to read'),
     claims: () => assert.fail('no claim host to reach'),
     queue: () => assert.fail('no queue to read'),
@@ -1016,13 +1021,23 @@ describe('foedrum: commands that change state', () => {
     it('shows a stopped batch in stuck, status and replay, with who and why', async () => {
       await run(['stop', '23', '--why', 'lunch'], { surface: 'plugin' });
       const said = /stopped at plan by ada via plugin: lunch/;
-      const shown = /stopped by ada \(retry or cancel\): at plan via plugin: lunch/;
       const { stdout: stuck } = await run(['stuck']);
-      assert.match(stuck, new RegExp(`23-1 +#23 +waiting for you: ${shown.source}; reminder `));
-      assert.match(stuck, /23-1[^\n]*\n {2}options: retry, skip, recipe, rewind, cancel\n/);
+      assert.match(stuck, /^23-1 +#23 +waiting for you: stopped by ada \(retry or cancel\)$/m);
+      const { happened, options } = partsOf(blockOf(stuck, '23-1'));
+      assert.match(happened ?? '', /at plan[^\n]*via plugin: lunch/);
+      assert.deepStrictEqual(
+        options.map((line) => line.split(' ').slice(0, 3).join(' ')),
+        [
+          'foedrum retry 23',
+          'foedrum skip 23',
+          'foedrum recipe 23',
+          'foedrum rewind 23',
+          'foedrum cancel 23',
+        ],
+      );
       assert.match(
         (await run(['status'])).stdout,
-        new RegExp(`23-1 +#23 +waiting for you +${shown.source}`),
+        /23-1 +#23 +waiting for you +stopped by ada \(retry or cancel\): [^\n]*at plan[^\n]*via plugin: lunch[^\n]* \(foedrum stuck\)\n/,
       );
       assert.match((await run(['replay', '23'])).stdout, said);
     });
@@ -1057,7 +1072,7 @@ describe('foedrum: commands that change state', () => {
       );
       assert.match(
         (await run(['stuck'])).stdout,
-        /23-1 +#23 +waiting for you: stopped by ada \(retry or cancel\): at plan via terminal; reminder /,
+        /23-1 +#23 +waiting for you: stopped by ada \(retry or cancel\)\n(?:.*\n)*? {2}what happened: [^\n]*at plan[^\n]*via terminal/,
       );
     });
   });
@@ -1835,17 +1850,86 @@ describe('foedrum: commands that change state', () => {
       );
     });
 
-    it('refuses a commit that names no repository or no full sha, as a command line error', async () => {
+    it('refuses a commit that names no repository or no commit of at least 7 hex characters, as a command line error (ADR 0459)', async () => {
       const invalid = (value: string) => ({
         exitCode: 2,
         stdout: '',
-        stderr: `foedrum rewind: invalid <commits> "${value}": Must be owner/name=<full commit sha>\n`,
+        stderr: `foedrum rewind: invalid <commits> "${value}": Must be owner/name=<commit of at least 7 hex characters>\n`,
       });
       assert.deepStrictEqual(await run(['rewind', '22', 'plan', 'acme/app']), invalid('acme/app'));
       assert.deepStrictEqual(
         await run(['rewind', '22', 'plan', `acme/app=${SHA}`, 'acme/lib=main']),
         invalid('acme/lib=main'),
       );
+    });
+
+    it('refuses a commit of 6 hex characters, as a command line error, and records nothing (ADR 0459)', async () => {
+      const before = lastId();
+      assert.deepStrictEqual(await run(['rewind', '22', 'plan', 'acme/app=b3c703']), {
+        exitCode: 2,
+        stdout: '',
+        stderr:
+          'foedrum rewind: invalid <commits> "acme/app=b3c703": Must be owner/name=<commit of at least 7 hex characters>\n',
+      });
+      assert.equal(lastId(), before);
+    });
+
+    describe('resolving the commits (ADR 0459)', () => {
+      const short = 'b3c7031';
+      const full = `${short}${'4'.repeat(33)}`;
+
+      it('records the full sha of a short commit, which the resolver answered for it', async () => {
+        const asked: (readonly (readonly [string, string])[])[] = [];
+        assert.deepStrictEqual(
+          await run(['rewind', '22', 'plan', `acme/app=${short}`], {
+            resolveRewindCommits: async (commits) => {
+              asked.push(commits);
+              return { commits: [['acme/app', full]] };
+            },
+          }),
+          ok('#22 brewing: plan #2 scheduled\n'),
+        );
+        assert.deepStrictEqual(asked, [[['acme/app', short]]]);
+        assert.deepStrictEqual(appended(2)[0], {
+          type: 'batch.rewound',
+          batchId: '22-1',
+          toStepId: 'plan',
+          by: 'ada',
+          via: 'terminal',
+          shas: { 'acme/app': full },
+        });
+      });
+
+      it('records the shas of several repositories as resolved, each under its repository', async () => {
+        const other = 'e'.repeat(40);
+        assert.deepStrictEqual(
+          await run(['rewind', '22', 'plan', `acme/app=${short}`, `acme/lib=${'e'.repeat(8)}`], {
+            resolveRewindCommits: async () => ({
+              commits: [
+                ['acme/app', full],
+                ['acme/lib', other],
+              ],
+            }),
+          }),
+          ok('#22 brewing: plan #2 scheduled\n'),
+        );
+        assert.deepStrictEqual((appended(2)[0] as Extract<Event, { type: 'batch.rewound' }>).shas, {
+          'acme/app': full,
+          'acme/lib': other,
+        });
+      });
+
+      it('refuses with the reason the resolver gives and records nothing, for a full sha too', async () => {
+        const before = lastId();
+        const reason = `acme/app: ${full} is not a commit of its clone: fatal: Needed a single revision`;
+        assert.deepStrictEqual(
+          await run(['rewind', '22', 'plan', `acme/app=${full}`], {
+            resolveRewindCommits: async () => ({ refused: reason }),
+          }),
+          refused('rewind', reason),
+        );
+        assert.equal(lastId(), before);
+      });
     });
 
     it('refuses a repository named twice', async () => {
@@ -1949,6 +2033,7 @@ describe('foedrum stuck', () => {
       now: () => t0,
       zone: () => 'UTC',
       readKeptBranches: async () => assert.fail('no kept branch to read'),
+      resolveRewindCommits: async () => assert.fail('no commit to resolve'),
       config: () => assert.fail('no foedrum.jsonc to read'),
       claims: () => assert.fail('no claim host to reach'),
       queue: () => assert.fail('no queue to read'),
@@ -2005,21 +2090,40 @@ describe('foedrum stuck', () => {
         remindAt: iso(2880),
       },
     );
-    assert.deepStrictEqual(await run(['stuck']), {
-      exitCode: 0,
-      stdout: [
-        '2 Stuck batches',
-        '',
-        `21-1  #21  waiting for you: answer a question: needs input at plan; reminder 2026-10-17 12:00 UTC`,
-        '  options: answer, retry, skip, recipe, rewind, cancel',
+    const { exitCode, stdout, stderr } = await run(['stuck']);
+    assert.deepStrictEqual([exitCode, stderr], [0, '']);
+    assert.ok(
+      stdout.startsWith('2 Stuck batches\n\n21-1  #21  waiting for you: answer a question\n'),
+    );
+    const question = blockOf(stdout, '21-1');
+    assert.ok(
+      question.includes(
         '  1. Which database should the cache use? (sqlite, redis; recommended: sqlite)',
-        '  2. Keep the old endpoint? (yes, no; recommended: yes)',
-        `25-1  #25  waiting for you: look at a failure: not routed by 2026-10-15 13:00 UTC; reminder 2026-10-17 12:00 UTC`,
-        '  options: retry, recipe, cancel',
-        '',
-      ].join('\n'),
-      stderr: '',
-    });
+      ),
+    );
+    assert.ok(question.includes('  2. Keep the old endpoint? (yes, no; recommended: yes)'));
+    assert.match(partsOf(question).happened ?? '', /needs input at plan/);
+    assert.deepStrictEqual(
+      partsOf(question).options.map((line) => line.split(' ').slice(0, 3).join(' ')),
+      [
+        'foedrum answer 21',
+        'foedrum retry 21',
+        'foedrum skip 21',
+        'foedrum recipe 21',
+        'foedrum rewind 21',
+        'foedrum cancel 21',
+      ],
+    );
+    const routing = partsOf(blockOf(stdout, '25-1'));
+    assert.match(
+      blockOf(stdout, '25-1')[0] ?? '',
+      /^25-1 +#25 +waiting for you: look at a failure$/,
+    );
+    assert.match(routing.happened ?? '', /not routed by 2026-10-15 13:00 UTC/);
+    assert.deepStrictEqual(
+      routing.options.map((line) => line.split(' ').slice(0, 3).join(' ')),
+      ['foedrum retry 25', 'foedrum recipe 25', 'foedrum cancel 25'],
+    );
   });
 
   it('lists a batch waiting at a human gate, with its go to give by hand (ADR 0383)', async () => {
@@ -2043,18 +2147,17 @@ describe('foedrum stuck', () => {
         remindAt: iso(2880),
       },
     );
-    assert.deepStrictEqual(await run(['stuck']), {
-      exitCode: 0,
-      stdout: [
-        '1 Stuck batch',
-        '',
-        '13-1  #13  waiting for you: give your go',
-        '  options: approve, retry, recipe, cancel',
-        '  next: go on with foedrum approve 13, or end it with foedrum cancel 13.',
-        '',
-      ].join('\n'),
-      stderr: '',
-    });
+    const { stdout } = await run(['stuck']);
+    assert.ok(
+      stdout.startsWith('1 Stuck batch\n\n13-1  #13  waiting for you: give your go\n'),
+      stdout,
+    );
+    const { happened, options } = partsOf(blockOf(stdout, '13-1'));
+    assert.match(happened ?? '', /approval/);
+    assert.deepStrictEqual(
+      options.map((line) => line.split(' ').slice(0, 3).join(' ')),
+      ['foedrum approve 13', 'foedrum retry 13', 'foedrum recipe 13', 'foedrum cancel 13'],
+    );
   });
 
   it('lists a batch whose plan is ready for review, with what to do next by hand (#658)', async () => {
@@ -2066,18 +2169,17 @@ describe('foedrum stuck', () => {
       options: ['retry', 'recipe', 'cancel'],
       remindAt: iso(2880),
     });
-    assert.deepStrictEqual(await run(['stuck']), {
-      exitCode: 0,
-      stdout: [
-        '1 Stuck batch',
-        '',
-        '12-1  #12  waiting for you: approve the plan',
-        '  options: retry, recipe, cancel',
-        '  next: read the plan and its assumptions; sign it off with foedrum approve 12, correct it in a session with foedrum lauter 12, plan it again with foedrum retry 12, or end it with foedrum cancel 12.',
-        '',
-      ].join('\n'),
-      stderr: '',
-    });
+    const { stdout } = await run(['stuck']);
+    assert.ok(
+      stdout.startsWith('1 Stuck batch\n\n12-1  #12  waiting for you: approve the plan\n'),
+      stdout,
+    );
+    const { happened, options } = partsOf(blockOf(stdout, '12-1'));
+    assert.match(happened ?? '', /plan of plan #2 is ready for your review/);
+    assert.deepStrictEqual(
+      options.map((line) => line.split(' ').slice(0, 3).join(' ')),
+      ['foedrum retry 12', 'foedrum recipe 12', 'foedrum cancel 12'],
+    );
   });
 
   it('says one round, that it recorded no finding, and keeps a commit the batch knows (review of #508)', async () => {
@@ -2127,20 +2229,26 @@ describe('foedrum stuck', () => {
       },
     );
     const { stdout } = await run(['stuck']);
-    const lines = stdout.split('\n');
-    const at12 = lines.findIndex((line) => line.startsWith('12-1'));
-    assert.deepStrictEqual(lines.slice(at12 + 1, at12 + 5), [
-      '  options: retry, cancel',
+    const lines = blockOf(stdout, '12-1');
+    const open12 = lines.indexOf('  still open after 1 round:');
+    assert.deepStrictEqual(lines.slice(open12, open12 + 3), [
       '  still open after 1 round:',
       `    major: ${commit} has no deadline`,
       '  Another round is unlikely to help: plan the order again, or split it.',
     ]);
-    const at13 = lines.findIndex((line) => line.startsWith('13-1'));
-    assert.deepStrictEqual(lines.slice(at13 + 1, at13 + 4), [
-      '  options: retry, cancel',
-      '  still open after 1 round: no finding was recorded',
+    const other = blockOf(stdout, '13-1');
+    const open13 = other.indexOf('  still open after 1 round: no finding was recorded');
+    assert.ok(open13 > 0, other.join('\n'));
+    assert.equal(
+      other[open13 + 1],
       '  Another round is unlikely to help: plan the order again, or split it.',
-    ]);
+    );
+    for (const block of [lines, other]) {
+      assert.match(
+        partsOf(block).happened ?? '',
+        /blocked at (correctness|implement) \(findings\)/,
+      );
+    }
   });
 
   it('lists the open findings of a findings route that ran out of rounds, and recommends stepping back (ADR 0192)', async () => {
@@ -2174,23 +2282,26 @@ describe('foedrum stuck', () => {
       options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
       remindAt: iso(2880),
     });
-    assert.deepStrictEqual(await run(['stuck']), {
-      exitCode: 0,
-      stdout: [
-        '1 Stuck batch',
-        '',
-        `11-1  #11  waiting for you: look at a failure: blocked at correctness (findings): the Taster asks for changes: no deadline; reminder 2026-10-17 12:00 UTC`,
-        '  options: retry, skip, recipe, rewind, cancel',
-        '  still open after 2 rounds:',
-        '    major in src/poll.ts:3: no deadline',
-        `    minor, there before the change: ${'x'.repeat(199)}…`,
-        '    blocker: [left out: a text of step correctness that looks like a secret]',
-        '    and 4 more',
-        '  Another round is unlikely to help: plan the order again, or split it.',
-        '',
-      ].join('\n'),
-      stderr: '',
-    });
+    const { exitCode, stdout, stderr } = await run(['stuck']);
+    assert.deepStrictEqual([exitCode, stderr], [0, '']);
+    assert.ok(
+      stdout.startsWith('1 Stuck batch\n\n11-1  #11  waiting for you: look at a failure\n'),
+      stdout,
+    );
+    const lines = blockOf(stdout, '11-1');
+    assert.match(
+      partsOf(lines).happened ?? '',
+      /blocked at correctness \(findings\): the Taster asks for changes: no deadline/,
+    );
+    const open = lines.indexOf('  still open after 2 rounds:');
+    assert.deepStrictEqual(lines.slice(open, open + 6), [
+      '  still open after 2 rounds:',
+      '    major in src/poll.ts:3: no deadline',
+      `    minor, there before the change: ${'x'.repeat(199)}…`,
+      '    blocker: [left out: a text of step correctness that looks like a secret]',
+      '    and 4 more',
+      '  Another round is unlikely to help: plan the order again, or split it.',
+    ]);
   });
 
   it('numbers the open findings of a findings stop that offers answer, and says the line to type (ADR 0469)', async () => {
@@ -2223,9 +2334,8 @@ describe('foedrum stuck', () => {
     });
     const { stdout } = await run(['stuck']);
     const lines = stdout.split('\n');
-    const at11 = lines.findIndex((line) => line.startsWith('11-1'));
-    assert.deepStrictEqual(lines.slice(at11 + 1, at11 + 5), [
-      '  options: answer, retry, skip, recipe, rewind, cancel',
+    const at11 = lines.indexOf('  still open after 2 rounds:');
+    assert.deepStrictEqual(lines.slice(at11, at11 + 3), [
       '  still open after 2 rounds:',
       '    1. major in src/poll.ts:3: no deadline',
       '    2. minor, there before the change: a long name',
@@ -2251,17 +2361,19 @@ describe('foedrum stuck', () => {
       options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
       remindAt: iso(2880),
     });
-    assert.deepStrictEqual(await run(['stuck']), {
-      exitCode: 0,
-      stdout: [
-        '1 Stuck batch',
-        '',
-        `11-1  #11  waiting for you: look at a failure: blocked at correctness (findings): the Taster asks for changes: no deadline; reminder 2026-10-17 12:00 UTC`,
-        '  options: retry, skip, recipe, rewind, cancel',
-        '',
-      ].join('\n'),
-      stderr: '',
-    });
+    const { exitCode, stdout, stderr } = await run(['stuck']);
+    assert.deepStrictEqual([exitCode, stderr], [0, '']);
+    assert.ok(
+      stdout.startsWith('1 Stuck batch\n\n11-1  #11  waiting for you: look at a failure\n'),
+      stdout,
+    );
+    const lines = blockOf(stdout, '11-1');
+    assert.match(
+      partsOf(lines).happened ?? '',
+      /blocked at correctness \(findings\): the Taster asks for changes: no deadline/,
+    );
+    assert.ok(!lines.some((line) => line.includes('still open')), lines.join('\n'));
+    assert.ok(!lines.some((line) => line.includes('Another round is unlikely')), lines.join('\n'));
   });
 });
 
@@ -2294,6 +2406,7 @@ describe('foedrum brewers', () => {
       now: () => t0,
       zone: () => 'UTC',
       readKeptBranches: async () => assert.fail('no kept branch to read'),
+      resolveRewindCommits: async () => assert.fail('no commit to resolve'),
       config: () => assert.fail('no foedrum.jsonc to read'),
       claims: () => assert.fail('no claim host to reach'),
       queue: () => assert.fail('no queue to read'),
@@ -2419,6 +2532,7 @@ describe('foedrum lenses (ADR 0221)', () => {
       now: () => t0,
       zone: () => 'UTC',
       readKeptBranches: async () => assert.fail('no kept branch to read'),
+      resolveRewindCommits: async () => assert.fail('no commit to resolve'),
       config: () => assert.fail('no foedrum.jsonc to read'),
       claims: () => assert.fail('no claim host to reach'),
       queue: () => assert.fail('no queue to read'),
@@ -2555,7 +2669,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     const cancel = (batchId: string) =>
       issue({ kind: 'cancel', batchId, by: 'octocat', via: 'comment' });
     const release = (batchId: string) => {
-      for (const effect of ['release.label', 'release.comment', 'release.ref']) {
+      for (const effect of ['release.label', 'release.comment', 'release.intake', 'release.ref']) {
         const key = effectKey.encode({ batchId, effect });
         issue({ kind: 'record', event: { type: 'effect.applied', key, result: null } });
       }
@@ -2593,6 +2707,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     now: () => t0,
     zone: () => 'UTC',
     readKeptBranches: async () => assert.fail('no kept branch to read'),
+    resolveRewindCommits: async () => assert.fail('no commit to resolve'),
     config: () => config,
     claims: (given) => {
       assert.equal(given, config);
@@ -2842,19 +2957,32 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
     });
   });
 
-  // web-7's Brewery issue is #40, the order the driver opened for it (ADR 0144).
+  // web-7's Brewery issue is #40, the order the driver opened for it (ADR 0144). Its cancel was
+  // released before, so the comment on #40 and its close, which a cancel's release also does with
+  // an opened Brewery issue (ADR 0466), were applied too.
   const orderedAs40 = () => {
-    const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-    createCommandLog({ store, recipes }).issue(
-      { kind: 'record', event: { type: 'effect.applied', key, result: 40 } },
-      t0,
-    );
+    const log = createCommandLog({ store, recipes });
+    const record = (effect: string, result: number | string) =>
+      log.issue(
+        {
+          kind: 'record',
+          event: {
+            type: 'effect.applied',
+            key: effectKey.encode({ batchId: 'web-7', effect }),
+            result,
+          },
+        },
+        t0,
+      );
+    record('order.issue', 40);
+    record('release.order_comment', 'done');
+    record('release.order', 'done');
   };
 
   describe("a claimed order's Brewery issue (ADR 0240)", () => {
     it('orders the claimed issue again, as its alias form does', async () => {
       orderedAs40();
-      assert.deepStrictEqual(await run(['order', '#40']), ok(`#40 ${ordered}\n`));
+      assert.deepStrictEqual(await run(['order', '#40']), ok(`web#7 ${ordered}\n`));
       assert.deepStrictEqual(last(), {
         type: 'batch.ordered',
         batchId: 'web-7-2',
@@ -2991,7 +3119,7 @@ describe('foedrum order: order an issue again (ADR 0105)', () => {
       orderedAs40();
       assert.deepStrictEqual(
         await run(['recipe', '#40', 'pint', 'the plan has one sub-order']),
-        ok('ordered #40\n#40 brewing: plan #1 scheduled\n'),
+        ok('ordered #40\nweb#7 brewing: plan #1 scheduled\n'),
       );
     });
 

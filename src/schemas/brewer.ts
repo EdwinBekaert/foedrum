@@ -113,6 +113,7 @@ const shared = {
   // only turn limit (ADR 0457).
   stall: z.strictObject({ minutes: Count }).optional(),
   maxAttempts: Count,
+  // What a retry after a failure does; an answer resumes the session that asked either way (ADR 0486).
   retryMode: z.enum(['resume', 'fresh']).default('fresh'),
   maxDenials: Count.optional(),
   // Once a session that committed ends done, the runner runs the repository's quick checks and

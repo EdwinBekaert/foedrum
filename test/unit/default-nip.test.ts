@@ -1389,7 +1389,7 @@ describe('the default Cellarman', () => {
   it('raises the version of the default Cellarman, whose prompt changed again for reviews and failing checks (#1177)', () => {
     const found = cellarman();
     assert.ok(found !== undefined, 'nip has no implement step');
-    assert.ok(found.brewer.version > 25, String(found.brewer.version));
+    assert.ok(found.brewer.version > 26, String(found.brewer.version));
   });
 
   it('asks the default Cellarman to give each remark of a review its disposition, and a failing check its own (#1177, ADR 0432)', () => {
@@ -1757,6 +1757,61 @@ describe('the decision record of git restore for a committing brewer (#1269)', (
     assert.match(text, /--no-index/);
     assert.match(text, /--pathspec-from-file/);
     assert.match(text, /\]\(0062-[^)]+\.md\)/);
+  });
+});
+
+describe('the committing default brewers and the message of a commit (#1298)', () => {
+  const brewerOf = (step: string) => valid(loadRecipes(noFiles)).brewers.find('nip', step);
+
+  /** The line that tells a brewer how to write a commit message: with `-m`, never from a file. */
+  const messageRule = (instructions: string): string =>
+    instructions
+      .split('\n')
+      .find((line) => line.includes('`-m`') && /commit message/i.test(line)) ?? '';
+
+  for (const [step, name, before] of [
+    ['survey', 'Maltster', 7],
+    ['gauge', 'Gauger', 21],
+    ['implement', 'Cellarman', 25],
+    ['fine', 'Finer', 10],
+  ] as const) {
+    it(`tells the ${name} to write a commit message with -m`, () => {
+      const found = brewerOf(step);
+      assert.ok(found !== undefined, `nip has no ${step} step`);
+      assert.notEqual(
+        messageRule(found.instructions),
+        '',
+        'no line names the commit message and -m',
+      );
+    });
+
+    it(`raises the version of the default ${name}, whose prompt changed for the commit message (#1298)`, () => {
+      assert.ok((brewerOf(step)?.brewer.version ?? 0) > before);
+    });
+  }
+
+  describe('its decision record', () => {
+    const adrFolder = join(FOEDRUM_DEFAULTS, '..', 'docs', 'adr');
+    const record = () => {
+      const [name] = readdirSync(adrFolder).filter((file) => /^0498-.+\.md$/.test(file));
+      assert.ok(name !== undefined, 'docs/adr has no record 0498');
+      return readFileSync(join(adrFolder, name), 'utf8');
+    };
+
+    it('is ADR 0498, amending ADR 0487 in its status line', () => {
+      const lines = record().split('\n');
+      assert.match(lines[0] ?? '', /^# 0498\. \S/);
+      assert.match(lines[2] ?? '', /^Date: \d{4}-\d{2}-\d{2} · Status: Accepted/);
+      assert.match(lines[2] ?? '', /Amends \[0487\]\(0487-[^)]+\.md\)/);
+    });
+
+    it('names the options of git commit that read a file, and the message option a brewer uses', () => {
+      const text = record();
+      assert.match(text, /git commit/);
+      assert.match(text, /--file/);
+      assert.match(text, /--template/);
+      assert.match(text, /`-m`/);
+    });
   });
 });
 

@@ -63,6 +63,7 @@ describe('the line that nothing runs the batch', () => {
       now: () => t0,
       zone: () => 'UTC',
       readKeptBranches: async () => assert.fail('no kept branch to read'),
+      resolveRewindCommits: async () => assert.fail('no commit to resolve'),
       config: () => assert.fail('no foedrum.jsonc to read'),
       claims: () => assert.fail('no claim host to reach'),
       queue: () => assert.fail('no queue to read'),

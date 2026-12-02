@@ -46,6 +46,7 @@ describe('foedrum answer: the words for the open findings (ADR 0469)', () => {
       now: () => t0,
       zone: () => 'Europe/Brussels',
       readKeptBranches: async () => assert.fail('no kept branch to read'),
+      resolveRewindCommits: async () => assert.fail('no commit to resolve'),
       config: () => assert.fail('no foedrum.jsonc to read'),
       claims: () => assert.fail('no claim host to reach'),
       queue: () => assert.fail('no queue to read'),

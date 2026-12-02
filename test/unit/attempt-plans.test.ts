@@ -1929,6 +1929,64 @@ describe('createAttemptPlans: plan', () => {
       );
     });
 
+    it("tells an answered attempt that fell back fresh, before the answers, that it starts again from the task tree's commit without the asking run's commits and changes (ADR 0486)", async () => {
+      const own = join('/work', 'brew-2');
+      const events: Event[] = [
+        ...ordered,
+        started,
+        asked,
+        received('Which flag?', '--json'),
+        { type: 'step.scheduled', ...second, deadlineAt, answered: true },
+        {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          ...second,
+          session: {
+            id: sessionId,
+            worktree: own,
+            fallback: 'the worktree of brew#1 could not be recreated: gone',
+          },
+          worktree: {
+            repo: 'acme/api',
+            path: own,
+            branch: 'foedrum/12-1/brew/2',
+            commit: 'c'.repeat(40),
+          },
+        },
+      ];
+      const { plans } = setup(events);
+      const { prompt } = await plans.plan({ ...start, ref: second });
+      const again = /starts again from the task tree's commit/.exec(prompt);
+      assert.ok(again !== null, prompt);
+      assert.match(prompt, /commits and changes are not there/);
+      const answers = prompt.indexOf('name="answers"');
+      assert.ok(answers > 0, 'the answers are still in the prompt');
+      assert.ok(again.index < answers, 'the line comes before the answers');
+      assert.match(prompt, /name="answers">\nQ: Which flag\?\nA: --json\n<\//);
+    });
+
+    it('gives an attempt no starts-again line when no answer scheduled it: regression test (ADR 0486)', async () => {
+      const { plans } = setup([...ordered, started]);
+      const { prompt } = await plans.plan(start);
+      assert.match(prompt, /source="file docs\/guide\.md" name="guide">/);
+      assert.doesNotMatch(prompt, /starts again/);
+    });
+
+    it("gives a resumed answered attempt no starts-again line: its session holds the asking run's work: regression test (ADR 0486)", async () => {
+      const events: Event[] = [
+        ...ordered,
+        started,
+        asked,
+        received('Which flag?', '--json'),
+        { type: 'step.scheduled', ...second, deadlineAt, answered: true },
+        resumed,
+      ];
+      const { plans } = setup(events);
+      const { prompt } = await plans.plan({ ...start, ref: second });
+      assert.match(prompt, /name="answers">\nQ: Which flag\?\nA: --json\n<\//);
+      assert.doesNotMatch(prompt, /starts again/);
+    });
+
     it("resumes the session of an answered attempt with this round's answers alone (#327, ADR 0118)", async () => {
       const events: Event[] = [
         ...ordered,

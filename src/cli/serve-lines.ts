@@ -5,15 +5,14 @@ import { calledAs, orderName } from '../engine/claim-orders.ts';
 import type { DriverNotice } from '../engine/driver.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import type { IntakeNotice } from '../engine/intake.ts';
-import { FINDINGS_ANSWER } from '../engine/status-comment.ts';
 import { messageOf } from '../platform/errors.ts';
-import { pullRequestOf, type StuckReason } from '../schemas/events.ts';
+import { pullRequestOf } from '../schemas/events.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { openTaskTreeReason } from '../workspace/attempt-worktrees.ts';
 import { number } from './brewer-report.ts';
 import { numberedFindings } from './finding-lines.ts';
 import { elapsed } from './live-line.ts';
-import { stuckOn } from './status.ts';
+import { stuckOn, stuckOneLine } from './status.ts';
 
 /** The attempts of `batch`, each named `<step> #<n>`; none for a batch the other tick did not know. */
 const attemptNames = (batch: Batch | undefined): Set<string> =>
@@ -26,9 +25,6 @@ const attemptNames = (batch: Batch | undefined): Set<string> =>
 /** The pull requests of `batch` while it is on tap; none in another lane, or for a batch not known. */
 const onTap = (batch: Batch | undefined): readonly string[] =>
   batch?.lane.kind === 'on_tap' ? batch.lane.pullRequests : [];
-
-/** Text a model wrote, on one line: whitespace of any kind, a line break too, becomes one space. */
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ');
 
 /** How a step's attempt ended, in words: a new outcome kind is a compile error until it has them. */
 const OUTCOME_WORDS: Record<StepOutcome['kind'], string> = {
@@ -56,23 +52,6 @@ const endedLines = (name: string, batch: Batch, before: Batch | undefined): stri
     }),
   );
 
-/** What an option needs after the batch's number, as `foedrum --help` names it; none for the others. */
-const OPTION_ARGUMENTS: Readonly<Record<string, string>> = {
-  recipe: '<recipe> "<reason>"',
-  rewind: '<step> <owner/name>=<commit>',
-  answer: '<answers>...',
-};
-
-/**
- * The command a person types for `option` of the batch called `called` that is Stuck for `reason`,
- * with what it needs: the answer to a findings stop takes its findings by number (ADR 0469).
- */
-export const typedOption = (option: string, called: string, reason: StuckReason): string => {
-  const more =
-    option === 'answer' && reason.kind === 'blocked' ? FINDINGS_ANSWER : OPTION_ARGUMENTS[option];
-  return `foedrum ${option} ${called}${more === undefined ? '' : ` ${more}`}`;
-};
-
 /**
  * The lines for what changed in each batch from `before` to `after`, the folded states of two ticks:
  * a step that ended, a batch that got Stuck, a pull request that opened, merged or closed. No line
@@ -97,7 +76,7 @@ export const lastingLines = (
       lane.kind !== 'stuck' || (earlier?.lane.kind === 'stuck' && !movedOn)
         ? []
         : [
-            `${name} is stuck: ${[oneLine(stuckOn(lane.reason, called, batch)), ...numberedFindings(after, batch)].join('; ')}; to move it on: ${lane.options.map((option) => typedOption(option, called, lane.reason)).join(', ')}`,
+            `${name} is stuck: ${[stuckOneLine(stuckOn(lane.reason, called, batch)), ...numberedFindings(after, batch)].join('; ')}`,
           ];
     // A batch sent back to brew a fix, or skipped back from Stuck, goes on tap again with the pull
     // request it had: `announced` holds each one a tick has shown on tap, so it opens once.

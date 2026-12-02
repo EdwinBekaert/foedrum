@@ -33,7 +33,7 @@ import {
   reviewAnswers,
   reviewsOfRoute,
 } from '../engine/review-remarks.ts';
-import { ranIn } from '../engine/session-resume.ts';
+import { followsAnswer, ranIn } from '../engine/session-resume.ts';
 import { outDocPath } from '../engine/state-branch.ts';
 import { cappedMap, type MappedRepository, mapLines } from '../engine/system-map.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -247,7 +247,8 @@ export function familyOfBrewer(
 export function gitRulesOf(brewer: BrewerFrontmatter): string[] {
   // `git diff --no-index` and `git log --output` reach any file: a brewer names them itself. So
   // does `--pathspec-from-file` of `git add`, `rm`, `commit` and `restore`, which every attempt
-  // denies (ADR 0487).
+  // denies (ADR 0487), and `git commit`'s `-F`/`--file` and `-t`/`--template`, which read a message
+  // or a template from any file, so a brewer writes its message with `-m` (ADR 0498).
   return commits(brewer)
     ? [
         'Bash(git status *)',
@@ -605,8 +606,25 @@ export function inputsOf(
 }
 
 /**
+ * What an attempt that starts a new session after an answer is told, before the answers (ADR 0486):
+ * the session that asked could not be got back, whether the answered attempt found none or a retry
+ * of it starts fresh, so it starts again from the task tree's commit, without the asking run's
+ * commits and changes; none for an attempt no answer led to, and none for an interactive step,
+ * whose session opens anew with the whole prompt (ADR 0222).
+ */
+export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
+  const attempt = batch.steps.get(ref.stepId)?.attempts.get(ref.attempt);
+  if (attempt?.phase === 'scheduled' || attempt?.interactiveSince !== undefined) return undefined;
+  if (!followsAnswer(batch, ref)) return undefined;
+  return {
+    source: { kind: 'starts-again', step: ref.stepId },
+    text: "The run that asked the questions answered below could not be continued: this attempt starts again from the task tree's commit, and the asking run's commits and changes are not there. Do again what its work needs, as the answers say.",
+  };
+}
+
+/**
  * The answers a human gave to the questions of `stepId`, every round in order, as the in-doc of
- * its next attempt, which starts a new session (ADR 0006); or only the latest round's, for an
+ * an attempt that starts a new session (ADR 0006, ADR 0486); or only the latest round's, for an
  * attempt that resumes the session that holds the rounds before (ADR 0118). None when nobody
  * answered.
  */

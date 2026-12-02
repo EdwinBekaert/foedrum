@@ -47,49 +47,70 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
       denylist: noDenylist,
     });
 
-  describe('the work root of the drivers', () => {
-    // 12-1 brews pale and got Stuck at its roaster step; retry schedules it again.
-    beforeEach(() => {
-      writeFileSync(join(brewery.path, 'foedrum.jsonc'), config());
-      writeFileSync(join(brewery.path, '.foedrum', 'local.jsonc'), JSON.stringify({ workRoot }));
-      mkdirSync(join(brewery.path, 'brewers'));
-      mkdirSync(join(brewery.path, 'recipes'));
-      writeFileSync(join(brewery.path, 'brewers', 'roaster.md'), brewerText('roaster'));
-      writeFileSync(
-        join(brewery.path, 'recipes', 'pale.jsonc'),
-        recipeText('pale', [{ brewer: 'roaster' }]),
-      );
-      const writer = openSqliteEventStore(store);
-      writer.withTransaction((tx) => {
-        tx.append({
-          type: 'batch.ordered',
-          batchId: '12-1',
-          order: { issue: 12 },
-          routeBy: '2026-12-31T00:00:00.000Z',
-        });
-        tx.append({
-          type: 'batch.recipe_chosen',
-          batchId: '12-1',
-          recipe: 'pale',
-          reason: 'label recipe:pale',
-          source: 'label',
-        });
-        tx.append({
-          type: 'batch.stuck',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId: '12-1',
-          reason: {
-            kind: 'attempts_exhausted',
-            stepId: 'roaster',
-            attempts: 2,
-            lastReason: 'tests fail',
-          },
-          options: ['retry', 'cancel'],
-          remindAt: '2026-12-31T00:00:00.000Z',
-        });
+  // 12-1 brews pale and got Stuck at its roaster step, with the answers `options` offers. With
+  // `ran` the roaster was scheduled and started once, the step a rewind goes back to; without it
+  // a retry schedules the roaster's first attempt.
+  const stuckAtRoaster = (
+    options: ('retry' | 'rewind' | 'cancel')[],
+    local: object,
+    ran = false,
+  ) => {
+    writeFileSync(join(brewery.path, 'foedrum.jsonc'), config());
+    writeFileSync(join(brewery.path, '.foedrum', 'local.jsonc'), JSON.stringify(local));
+    mkdirSync(join(brewery.path, 'brewers'));
+    mkdirSync(join(brewery.path, 'recipes'));
+    writeFileSync(join(brewery.path, 'brewers', 'roaster.md'), brewerText('roaster'));
+    writeFileSync(
+      join(brewery.path, 'recipes', 'pale.jsonc'),
+      recipeText('pale', [{ brewer: 'roaster' }]),
+    );
+    const writer = openSqliteEventStore(store);
+    const attempt = { batchId: '12-1', stepId: 'roaster', attempt: 1 };
+    writer.withTransaction((tx) => {
+      tx.append({
+        type: 'batch.ordered',
+        batchId: '12-1',
+        order: { issue: 12 },
+        routeBy: '2026-12-31T00:00:00.000Z',
       });
-      writer.close();
+      tx.append({
+        type: 'batch.recipe_chosen',
+        batchId: '12-1',
+        recipe: 'pale',
+        reason: 'label recipe:pale',
+        source: 'label',
+      });
+      if (ran) {
+        tx.append({ type: 'step.scheduled', ...attempt, deadlineAt: '2026-12-31T00:00:00.000Z' });
+        tx.append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...attempt });
+      }
+      tx.append({
+        type: 'batch.stuck',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '12-1',
+        reason: {
+          kind: 'attempts_exhausted',
+          stepId: 'roaster',
+          attempts: 2,
+          lastReason: 'tests fail',
+        },
+        options,
+        remindAt: '2026-12-31T00:00:00.000Z',
+      });
     });
+    writer.close();
+  };
+  const lastEventId = (): number => {
+    const reader = openSqliteEventStore(store, { readOnly: true });
+    try {
+      return reader.lastEventId();
+    } finally {
+      reader.close();
+    }
+  };
+
+  describe('the work root of the drivers', () => {
+    beforeEach(() => stuckAtRoaster(['retry', 'cancel'], { workRoot }));
 
     it('says nothing runs the batch when no driver holds the work root local.jsonc names', async () => {
       const { exitCode, stdout, stderr } = await foedrum('retry', '12');
@@ -107,6 +128,92 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
       assert.equal(exitCode, 0);
       assert.match(stdout, /^#12 brewing: roaster #1 scheduled/);
       assert.equal(stdout.includes('nothing runs it'), false, stdout);
+    });
+  });
+
+  describe("the clone of a rewind's commit (ADR 0459)", () => {
+    const short = 'b3c7031';
+    const clone = () => join(brewery.path, 'clones', 'web');
+    beforeEach(() =>
+      stuckAtRoaster(['retry', 'rewind', 'cancel'], { clones: { 'acme/web': clone() } }, true),
+    );
+
+    it('refuses a repository the files name no clone for, before git runs, and records nothing', async () => {
+      const before = lastEventId();
+      const { exitCode, stdout, stderr } = await foedrum(
+        'rewind',
+        '12',
+        'roaster',
+        `acme/docs=${short}`,
+      );
+      assert.equal(stdout, '');
+      assert.match(
+        stderr,
+        /^foedrum rewind: .*acme\/docs.*no clone|^foedrum rewind: .*no clone.*acme\/docs/,
+      );
+      assert.equal(exitCode, 1);
+      assert.equal(lastEventId(), before);
+    });
+
+    it('refuses a clone local.jsonc names that is not there yet, before git runs, and records nothing', async () => {
+      const before = lastEventId();
+      const { exitCode, stdout, stderr } = await foedrum(
+        'rewind',
+        '12',
+        'roaster',
+        `acme/web=${short}`,
+      );
+      assert.equal(stdout, '');
+      assert.match(
+        stderr,
+        /^foedrum rewind: .*acme\/web.*no clone|^foedrum rewind: .*no clone.*acme\/web/,
+      );
+      assert.equal(exitCode, 1);
+      assert.equal(lastEventId(), before);
+    });
+
+    // The git of the factory is the one `exec` gives, as doctor's and init's are, so the commit is
+    // resolved by a fake that starts nothing, and the event keeps what git answered.
+    it('resolves a short commit through the git the factory passes on, in the clone, and records the full sha', async () => {
+      mkdirSync(clone(), { recursive: true });
+      const full = `${short}${'0'.repeat(33)}`;
+      const calls: { file: string; args: readonly string[]; cwd: string | undefined }[] = [];
+      const gitAnswers: ExecProcess = async (file, args, options) => {
+        const line = `${file} ${args.join(' ')}`;
+        if (file !== 'git' || args[0] !== 'rev-parse') throw new Error(`${line} has no answer`);
+        calls.push({ file, args, cwd: options?.cwd });
+        const output = `${full}\n`;
+        return { exitCode: 0, stdout: output, stderr: '', output };
+      };
+      const before = lastEventId();
+      const { exitCode, stdout, stderr } = await cliFromCheckout(
+        ['rewind', '12', 'roaster', `acme/web=${short}`],
+        brewery.path,
+        { exec: cannedGhLogin(gitAnswers), resolve: madeUpPath, denylist: noDenylist },
+      );
+      assert.equal(stderr, '');
+      assert.equal(exitCode, 0);
+      assert.match(stdout, /^#12 brewing: roaster/);
+      assert.deepEqual(calls, [
+        {
+          file: 'git',
+          args: ['rev-parse', '--verify', '--end-of-options', `${short}^{commit}`],
+          cwd: clone(),
+        },
+      ]);
+      const reader = openSqliteEventStore(store, { readOnly: true });
+      try {
+        const rewound = reader
+          .eventsAfter(before)
+          .map(({ event }) => event)
+          .filter((event) => event.type === 'batch.rewound');
+        assert.deepEqual(
+          rewound.map((event) => event.shas),
+          [{ 'acme/web': full }],
+        );
+      } finally {
+        reader.close();
+      }
     });
   });
 

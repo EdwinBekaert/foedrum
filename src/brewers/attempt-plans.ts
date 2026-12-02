@@ -80,6 +80,7 @@ import {
   routeOf,
   scanRetryOf,
   settingsFileOf,
+  startsAgainOf,
 } from './attempt-plan.ts';
 import type { ClaudeAttemptPlan, OutDocRead } from './claude-runner.ts';
 import {
@@ -811,6 +812,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           )
         : undefined;
     if (rules !== undefined) inputs.push(...rules.inputs);
+    const again = startsAgainOf(batch, ref);
+    if (again !== undefined) inputs.push(again);
     const answers = answersOf(batch, ref.stepId);
     if (answers !== undefined) inputs.push(answers);
     const route = routeOf(
