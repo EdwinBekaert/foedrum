@@ -84,7 +84,11 @@ describe('the round a person retries after the rerun failed again (#1323, ADR 04
     const planned = routeOf(batchOf(log), ref, () => undefined);
     assert.ok(planned, 'the retried round has no route input');
     assert.ok(planned.text.includes('ci / test'), planned.text);
-    assert.match(planned.text, /rerun/i);
+    assert.match(
+      planned.text,
+      /no rerun|not (be )?rerun|cannot (be )?rerun|does not run (it|the (failed )?check) again/i,
+    );
+    assert.doesNotMatch(planned.text, /once more/);
     assert.match(planned.text, /^- `fixed`/m);
     assert.match(planned.text, /needs_input/);
     assert.doesNotMatch(planned.text, /^- `not-this-changes`/m);

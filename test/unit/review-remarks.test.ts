@@ -211,7 +211,11 @@ describe('the route input of a failing-check round (#1177, ADR 0432)', () => {
   it('says a failed check without an Actions run cannot run again, and promises no rerun (#1323)', () => {
     const text = textOfChecks([failedCheck, status]);
     assert.match(text, /Actions run/);
-    assert.doesNotMatch(text, /Foedrum runs the failed check|the engine runs the failed check/);
+    assert.match(
+      text,
+      /no rerun|not (be )?rerun|cannot (be )?rerun|cannot run again|does not run (it|the (failed )?check) again/i,
+    );
+    assert.doesNotMatch(text, /once more/);
     assert.doesNotMatch(text, /stops the batch if the same check fails again/);
   });
 });
