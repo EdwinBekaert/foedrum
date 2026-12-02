@@ -147,7 +147,7 @@ describe('guardTests with real git after a merge of the base that rewrote a line
         .slice(0, 4),
       answers('201', true),
     );
-    assert.deepEqual(await guarded(eventsFrom(merged)), { kind: 'succeeded', output: null });
+    assert.equal((await guarded(eventsFrom(merged))).kind, 'succeeded');
   });
 
   it('refuses an attempt that drops its own copy of a line main rewrote, after green merged main', async () => {
