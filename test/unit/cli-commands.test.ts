@@ -27,6 +27,7 @@ import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsEnding } from '../helpers/findings-stop.ts';
 import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
+import { windDownStarted } from '../helpers/wind-down.ts';
 
 const cwd = join(sep, 'work', 'brewery');
 const storePath = join(cwd, '.foedrum', 'index.db');
@@ -788,9 +789,7 @@ describe('foedrum: commands that change state', () => {
       const result = await run(['wind-down'], { surface: 'plugin', user: () => 'grace' });
       assert.equal(result.exitCode, 0, result.stderr);
       assert.match(result.stdout, /winding down/i);
-      assert.deepStrictEqual(appended(1), [
-        { type: 'wind_down.started', by: 'grace', via: 'plugin' },
-      ]);
+      assert.deepStrictEqual(appended(1), [windDownStarted({ by: 'grace', via: 'plugin' })]);
     });
 
     it('is refused with why while no serve runs, appending nothing', async () => {

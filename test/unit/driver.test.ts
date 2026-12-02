@@ -45,6 +45,7 @@ import { defaultLimits } from '../helpers/brewing.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { FAKE_COMMIT, type FakeWorktrees, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { windDownCommand } from '../helpers/wind-down.ts';
 
 const minute = 60_000;
 const t0 = new Date('2026-10-15T12:00:00.000Z');
@@ -4969,7 +4970,7 @@ describe('openDriver', () => {
 
   describe('a wind-down (#1239)', () => {
     const windDown = (): void => {
-      const decision = intake.issue({ kind: 'wind-down', by: 'ada', via: 'terminal' }, now);
+      const decision = intake.issue(windDownCommand(), now);
       assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
     };
     const implement = (batchId: string): AttemptRef => ({

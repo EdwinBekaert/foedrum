@@ -19,6 +19,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { clone, config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
+import { windDownCommand } from '../helpers/wind-down.ts';
 
 describe('runServe', () => {
   const f = serveFixture();
@@ -216,7 +217,7 @@ describe('runServe', () => {
         f.store = empty();
         f.setup = intakeSetup({ concurrency: 1 });
         const decision = createCommandLog({ store: f.store, recipes: f.setup.recipes }).issue(
-          { kind: 'wind-down', by: 'ann', via: 'terminal' },
+          windDownCommand({ by: 'ann' }),
           t0,
         );
         assert.equal(decision.kind, 'accepted', JSON.stringify(decision));

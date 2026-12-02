@@ -40,6 +40,7 @@ import {
   openedOnTap,
   secondHead,
 } from '../helpers/open-pull-request.ts';
+import { endWindDownCommand, windDownCommand } from '../helpers/wind-down.ts';
 
 const web = 'acme/web';
 const api = 'acme/api';
@@ -1061,8 +1062,8 @@ describe('createIntake', () => {
     });
 
     describe('a wind-down (#1239)', () => {
-      const windDown = (): void => accept({ kind: 'wind-down', by: 'alice', via: 'terminal' });
-      const windDownEnded = (): void => accept({ kind: 'end-wind-down' });
+      const windDown = (): void => accept(windDownCommand({ by: 'alice' }));
+      const windDownEnded = (): void => accept(endWindDownCommand());
 
       it('claims and orders nothing, a labelled Brewery issue and a target issue alike', async () => {
         accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });

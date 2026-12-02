@@ -12,6 +12,7 @@ import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeScreen } from '../helpers/fake-screen.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { virtualTimeline } from '../helpers/virtual-timeline.ts';
+import { windDownCommand } from '../helpers/wind-down.ts';
 
 const LINE =
   'winding down: 2 batches still brewing, nothing new starts; serve stops when none brews';
@@ -23,7 +24,7 @@ describe('runServe while the Brewery winds down (#1239)', () => {
   const lane = (batchId: string) => log().state().batches.get(batchId)?.lane.kind;
   /** The wind-down a person typed in another terminal: serve reads it from the store. */
   const windDown = (): void => {
-    const decision = log().issue({ kind: 'wind-down', by: 'ann', via: 'terminal' }, t0);
+    const decision = log().issue(windDownCommand({ by: 'ann' }), t0);
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
   };
   /** Orders #13 and routes it to stout, beside the fixture's 12-1. */
@@ -98,6 +99,31 @@ describe('runServe while the Brewery winds down (#1239)', () => {
     assert.match(lastLine(), /^foedrum serve: .*nothing brews/);
   });
 
+  it('stops by itself while a batch is still Ordered and another waits on it: neither brews', async () => {
+    // 13-1 stays Ordered, which a wind-down never routes; 14-1 waits on it as a sibling.
+    for (const command of [
+      { kind: 'order', batchId: '13-1', order: { issue: 13 } },
+      { kind: 'order', batchId: '14-1', order: { issue: 14 } },
+      { kind: 'wait', batchId: '14-1', on: { kind: 'sibling', batchId: '13-1' } },
+    ] as const) {
+      assert.equal(log().issue(command, t0).kind, 'accepted', JSON.stringify(command));
+    }
+    let waits = 0;
+    const wait = async () => {
+      waits++;
+      if (waits === 1) windDown();
+      if (waits > 80) f.controller.abort();
+    };
+    const ran = await runServe(f.setup, f.shell({ wait }));
+    assert.equal(ran, 0, f.lines.join('\n'));
+    assert.equal(f.controller.signal.aborted, false, 'serve stopped itself, not Ctrl+C');
+    assert.deepStrictEqual(
+      [lane('12-1'), lane('13-1'), lane('14-1')],
+      ['on_tap', 'ordered', 'conditioning'],
+    );
+    assert.match(lastLine(), /^foedrum serve: .*nothing brews/);
+  });
+
   it('records the end of the wind-down as it stops, so the next serve takes orders', async () => {
     let waits = 0;
     const wait = async () => {
@@ -114,8 +140,9 @@ describe('runServe while the Brewery winds down (#1239)', () => {
 
   describe('on a terminal, over batches that hang', () => {
     /** Serves for 30 s of a virtual clock; the wind-down comes at 10 s when `winding` is set. */
-    const served = async (winding: boolean) => {
+    const served = async (winding: boolean, beside: () => void = () => {}) => {
       orderThirteen();
+      beside();
       const screen = fakeScreen(220);
       const timeline = virtualTimeline(t0, 30_000);
       const runner = fakeBrewerRunner(() =>
@@ -151,6 +178,29 @@ describe('runServe while the Brewery winds down (#1239)', () => {
         screen.rewrites().some((line) => line.includes(LINE)),
         screen.rewrites().join('\n'),
       );
+    });
+
+    it('counts only the batches that brew, not one that is Ordered or waits as a sibling', async () => {
+      const { code, screen } = await served(true, () => {
+        for (const command of [
+          { kind: 'order', batchId: '14-1', order: { issue: 14 } },
+          { kind: 'order', batchId: '15-1', order: { issue: 15 } },
+          { kind: 'wait', batchId: '15-1', on: { kind: 'sibling', batchId: '12-1' } },
+        ] as const) {
+          assert.equal(log().issue(command, t0).kind, 'accepted', JSON.stringify(command));
+        }
+      });
+      assert.equal(code, 0, f.lines.join('\n'));
+      assert.deepStrictEqual(
+        [lane('12-1'), lane('13-1'), lane('14-1'), lane('15-1')],
+        ['brewing', 'brewing', 'ordered', 'conditioning'],
+      );
+      const winding = screen.rewrites().filter((line) => /winding down/.test(line));
+      assert.ok(
+        winding.some((line) => line.includes(LINE)),
+        screen.rewrites().join('\n'),
+      );
+      assert.ok(!winding.some((line) => /winding down: [^2]/.test(line)), winding.join('\n'));
     });
 
     it('stops at once on Ctrl+C while batches brew, saying only that it stopped', async () => {

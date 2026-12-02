@@ -12,12 +12,12 @@ import { pauseOf } from '../../src/engine/pauses.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { planTick } from '../../src/engine/supervisor.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { windDownCommand, windDownStarted } from '../helpers/wind-down.ts';
 
 const minute = 60_000;
 const t0 = new Date('2026-10-26T12:00:00.000Z');
 const at = (minutes: number): Date => new Date(t0.getTime() + minutes * minute);
 const recipes = fakeRecipes({ pint: fakeRecipe({ steps: ['plan', 'implement'], maxAttempts: 2 }) });
-const who = { by: 'ada', via: 'terminal' } as const;
 
 describe('wind-down (#1239)', () => {
   let store: EventStore;
@@ -51,21 +51,21 @@ describe('wind-down (#1239)', () => {
 
   it('records who wound the Brewery down and from where', () => {
     order(12);
-    assert.deepStrictEqual(accept({ kind: 'wind-down', ...who }), [
-      { type: 'wind_down.started', by: 'ada', via: 'terminal' },
+    assert.deepStrictEqual(accept(windDownCommand({ by: 'ada', via: 'terminal' })), [
+      windDownStarted({ by: 'ada', via: 'terminal' }),
     ]);
   });
 
   it('holds no batch of the Brewery: a batch that brews is paused by nothing', () => {
     order(12);
-    accept({ kind: 'wind-down', ...who });
+    accept(windDownCommand());
     assert.equal(pauseOf(log.state(), batch('b12')), undefined);
     assert.equal(batch('b12').lane.kind, 'brewing');
   });
 
   it('lets the supervisor expire the scheduled attempt of a batch that brews, as without it', () => {
     order(12);
-    accept({ kind: 'wind-down', ...who });
+    accept(windDownCommand());
     now = at(2 * 60);
     const plan = planTick({
       state: log.state(),

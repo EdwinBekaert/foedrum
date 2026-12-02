@@ -22,6 +22,7 @@ import {
   unsafeEntries,
 } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
 
 const pullRequest = 'https://github.com/acme/api/pull/7';
 const ordered = (batchId: string): Event => ({
@@ -231,11 +232,8 @@ describe('logPathOf', () => {
       'events.jsonl',
     ],
     // A wind-down names no batch: it holds the whole Brewery's intake (#1239).
-    'wind_down.started': [
-      { type: 'wind_down.started', by: 'ada', via: 'terminal' },
-      'events.jsonl',
-    ],
-    'wind_down.ended': [{ type: 'wind_down.ended' }, 'events.jsonl'],
+    'wind_down.started': [windDownStarted(), 'events.jsonl'],
+    'wind_down.ended': [windDownEnded(), 'events.jsonl'],
     'step.rescheduled': [
       {
         type: 'step.rescheduled',

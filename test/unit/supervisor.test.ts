@@ -29,6 +29,7 @@ import {
   pushed,
   secondHead,
 } from '../helpers/open-pull-request.ts';
+import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
 
 const minute = 60_000;
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -774,8 +775,8 @@ describe('planTick: a failing check on an open pull request (ADR 0219)', () => {
 
   describe('while the Brewery winds down (#1239)', () => {
     const failed = [...openedOnTap(), checksFinished('b1', firstHead)];
-    const winding: Event = { type: 'wind_down.started', by: 'ada', via: 'terminal' };
-    const ended: Event = { type: 'wind_down.ended' };
+    const winding = windDownStarted();
+    const ended = windDownEnded();
 
     it('sends nothing for a failing check of a batch on tap: its fix round waits for the next serve', () => {
       assert.deepStrictEqual(tick([...failed, winding]), []);
