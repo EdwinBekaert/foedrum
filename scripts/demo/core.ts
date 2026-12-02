@@ -343,6 +343,7 @@ export const lifeEndOf = (events: readonly { event: Event }[]): LifeEnd | undefi
       case 'pull_request.checks_pending':
       case 'pull_request.checks_finished':
       case 'pull_request.reviews_read':
+      case 'pull_request.checks_rerun':
       case 'order.paused':
       case 'order.continued':
       case 'order.ranked':

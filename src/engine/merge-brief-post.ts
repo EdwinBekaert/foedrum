@@ -39,6 +39,7 @@ import {
 import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import {
+  answerer,
   findingText,
   knownCommits,
   latestPush,
@@ -78,6 +79,8 @@ export interface MergeBriefEffectsOptions {
   recipes: Recipes;
   /** The red proof step of the recipe `recipe`, when it has one (ADR 0078). */
   redProof?: (recipe: string) => string | undefined;
+  /** The GitHub login gh uses, which the brief names for who answered; none says "a person". */
+  login?: string;
 }
 
 /** How much of a model's text is read for secrets: what `plain` shows, and room past it. */
@@ -420,18 +423,18 @@ const skippedOpenLines = (steps: Steps, told: Told): string[] => {
 };
 
 /**
- * The findings a person ignored in their answers to findings stops, with who ignored each (ADR 0469):
- * the first of each step, and a count of the rest (ADR 0491).
+ * The findings a person ignored in their answers to findings stops, with who ignored each, as the
+ * login names them (ADR 0469, ADR 0497): the first of each step, and a count of the rest (ADR 0491).
  */
-const ignoredLines = ({ batch }: Steps, told: Told): string[] => {
+const ignoredLines = ({ batch }: Steps, told: Told, login: string | undefined): string[] => {
   const ignored = batch.ignored ?? [];
   return [...new Set(ignored.map(({ stepId }) => stepId))].flatMap((stepId) =>
     capped(
       stepId,
       ignored.filter((each) => each.stepId === stepId),
       mostFindings,
-      ({ by, finding }) =>
-        `ignored by ${told(by, stepId)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
+      ({ finding }) =>
+        `ignored by ${told(answerer(login), stepId)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
     ),
   );
 };
@@ -490,6 +493,7 @@ const briefRest = (
   ready: ReadyRecord,
   recipes: Recipes,
   redProof: (recipe: string) => string | undefined,
+  login: string | undefined,
 ): string => {
   const isCommit: IsCommit = knownCommits(state, batch.id);
   // Only what can be shown is read, on one line: then no secret, no keyword or mention, no markup.
@@ -529,7 +533,7 @@ const briefRest = (
     ...dispositionLines(onHead, told),
     ...openLines(steps, told),
     ...skippedOpenLines(steps, told),
-    ...ignoredLines(steps, told),
+    ...ignoredLines(steps, told, login),
   ];
   const risks = [
     ...riskLines(steps, told),
@@ -655,7 +659,7 @@ interface DueHide {
  * outdated before the next brief is posted (ADR 0229): found when its comment is hidden or gone.
  */
 export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffects => {
-  const { host, recipes, redProof = () => undefined } = options;
+  const { host, recipes, redProof = () => undefined, login } = options;
   // The brief, or the brief to hide, behind each key `due` gave; the driver asks `due` before it
   // applies a key.
   const briefs = new Map<string, DueBrief>();
@@ -708,7 +712,7 @@ export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffe
       const where = whereOf(ready.pullRequest);
       if (where === undefined) return outdated;
       const key = briefKey(batchId, latestBrief(state, batchId).next);
-      const rest = briefRest(state, batch, ready, recipes, redProof);
+      const rest = briefRest(state, batch, ready, recipes, redProof, login);
       briefs.set(effectKey.encode(key), { ...where, rest, ready });
       return [...outdated, key];
     },

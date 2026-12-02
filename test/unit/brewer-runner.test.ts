@@ -650,6 +650,26 @@ describe('settleAttempt: a done with no commit after a findings route (#1181, AD
     assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });
 
+  it('succeeds with no commit for a failing check its brewer judged not this change’s, which is no divergence (#1177)', () => {
+    const judged = {
+      disposition: 'not-this-changes',
+      why: 'test/unit/mash.test.ts used 5.15 s of CPU, over its 5 s budget',
+    };
+    const ending = settle(dismissing(judged), route({}));
+    assert.deepEqual(ending, {
+      kind: 'succeeded',
+      output: { status: 'done', summary: 'Dismissed', assumptions: [], dispositions: [judged] },
+    });
+  });
+
+  it('is still a divergence when its not-this-changes disposition has no finding at its place (#1177)', () => {
+    const judged = {
+      disposition: 'not-this-changes',
+      why: 'test/unit/mash.test.ts used 5.15 s of CPU, over its 5 s budget',
+    };
+    assert.deepEqual(settle(dismissing(judged), route({ file: 'src/a.ts', line: 1 })), diverged);
+  });
+
   it('succeeds for a finding another step of the group found, when its disposition names that step', () => {
     const doc = dismissing(
       dismissal({ file: 'src/a.ts', line: 1 }),
