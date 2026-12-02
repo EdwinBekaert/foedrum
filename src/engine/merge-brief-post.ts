@@ -39,6 +39,7 @@ import {
 import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import {
+  answerer,
   findingText,
   knownCommits,
   latestPush,
@@ -421,14 +422,11 @@ const skippedOpenLines = (steps: Steps, told: Told): string[] => {
   });
 };
 
-/**
- * Each finding a person ignored in their answer to a findings stop, with who ignored it: the login
- * gh uses, else "a person", never the terminal user name the answer recorded (ADR 0469, ADR 0497).
- */
+/** Each finding a person ignored in their answer to a findings stop, with who ignored it (ADR 0469, ADR 0497). */
 const ignoredLines = ({ batch }: Steps, told: Told, login: string | undefined): string[] =>
   (batch.ignored ?? []).map(
     ({ stepId, finding }) =>
-      `- ${code(stepId)}: ignored by ${told(login ?? 'a person', stepId)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
+      `- ${code(stepId)}: ignored by ${told(answerer(login), stepId)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
   );
 
 /**

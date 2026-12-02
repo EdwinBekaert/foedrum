@@ -557,6 +557,12 @@ export const findingText = (finding: TastingFinding): string => {
 };
 
 /**
+ * Who answered, as public text names them: the GitHub login gh uses, else "a person", never the
+ * terminal's user name an answer records (ADR 0497).
+ */
+export const answerer = (login: string | undefined): string => login ?? 'a person';
+
+/**
  * The findings the round of `attempt`, of a step a person's skip went past, recorded (ADR 0221), at
  * most `most`, and how many more: for the merge brief and the status comment alike, each text through
  * `told`, their filter; none unless they blocked it.
@@ -1220,11 +1226,10 @@ export const pullRequestText = ({
       ...(past === undefined || past.more === 0
         ? []
         : [`  left open by a skip: and ${past.more} more`]),
-      // What a person ignored of its findings, and who: the login gh uses, else "a person", never
-      // the terminal user name the answer recorded (ADR 0469, ADR 0497).
+      // What a person ignored of its findings, and who (ADR 0469, ADR 0497).
       ...ignored.map(
         ({ finding }) =>
-          `  ignored by ${flat(login ?? 'a person', stepId)}: ${flat(findingText(finding), stepId)}: ${flat(finding.why, stepId)}`,
+          `  ignored by ${flat(answerer(login), stepId)}: ${flat(findingText(finding), stepId)}: ${flat(finding.why, stepId)}`,
       ),
       // Brett's survivors, each with its edit, and what became of the rest (ADR 0319).
       ...mutantLines(mutants, (text) => flat(text, stepId)).map((line) => `  ${line}`),

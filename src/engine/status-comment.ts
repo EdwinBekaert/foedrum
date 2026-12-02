@@ -52,6 +52,7 @@ import { allSubIssues, atGate, planApproval } from './plan-applied.ts';
 import { checkPassed } from './pr-checks.ts';
 import { type FiledIssue, filedIssues } from './pre-existing-issues.ts';
 import {
+  answerer,
   changeText,
   digestOf,
   findingText,
@@ -996,12 +997,6 @@ const outDocLabelled = (
   );
 };
 
-/**
- * Who answered, as public text names them: the GitHub login gh uses, else "a person", never the
- * terminal's user name an answer records (ADR 0497).
- */
-const answerer = (login: string | undefined): string => plain(login ?? 'a person');
-
 const stepLine = (
   batch: Batch,
   stepId: string,
@@ -1049,7 +1044,7 @@ const stepLine = (
       const asked = `- ❓ ${id}: attempt ${n} asked for input`;
       const input = answerOf(batch, stepId, n);
       if (input === undefined) return asked;
-      return `${asked}, answered by ${answerer(login)} (${input.via}): ${told(answersText(input), stepId)}`;
+      return `${asked}, answered by ${plain(answerer(login))} (${input.via}): ${told(answersText(input), stepId)}`;
     }
     case 'cancelled':
       return `- ⏹️ ${id}: attempt ${n} stopped`;
@@ -1174,7 +1169,7 @@ const pathLines = (batch: Batch, told: Told, login: string | undefined): string[
     const input = outcome.kind === 'needs_input' ? answerOf(batch, stepId, attempt) : undefined;
     if (input === undefined) return mark;
     const answer = told(answersText(input), stepId, mostAnswer);
-    return `${mark} → ${answer} (by ${answerer(login)} via ${input.via})`;
+    return `${mark} → ${answer} (by ${plain(answerer(login))} via ${input.via})`;
   });
   // An attempt a route scheduled starts a line, a round of its own; the attempts one route
   // scheduled together share it (ADR 0272).
