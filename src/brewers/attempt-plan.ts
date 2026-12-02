@@ -17,9 +17,9 @@ import {
   type Batch,
   blockedBy,
   type Fixing,
+  inFixRound,
   inRewindRound,
   roundRouteOf,
-  roundStartOf,
   type State,
 } from '../engine/fold.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
@@ -649,16 +649,11 @@ export function answersOf(
 
 /**
  * What a person's fix answer to a findings stop sent attempt `ref` back for, when it scheduled the
- * round the attempt is in, a retry or answer of it included (ADR 0469, ADR 0325); none for another.
+ * round the attempt is in, a retry or answer of it included (ADR 0469, ADR 0325), and so is the
+ * attempt a resume schedules in its place (ADR 0491); none for another.
  */
 const fixedFor = (batch: Batch, ref: AttemptRef): Fixing | undefined => {
-  const { fixing } = batch;
-  const step = batch.steps.get(ref.stepId);
-  return step !== undefined &&
-    fixing?.scheduled?.stepId === ref.stepId &&
-    fixing.scheduled.attempt === roundStartOf(step, ref.attempt)
-    ? fixing
-    : undefined;
+  return inFixRound(batch, ref.stepId, ref.attempt) ? batch.fixing : undefined;
 };
 
 /**
