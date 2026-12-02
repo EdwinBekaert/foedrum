@@ -419,12 +419,22 @@ const skippedOpenLines = (steps: Steps, told: Told): string[] => {
   });
 };
 
-/** Each finding a person ignored in their answer to a findings stop, with who ignored it (ADR 0469). */
-const ignoredLines = ({ batch }: Steps, told: Told): string[] =>
-  (batch.ignored ?? []).map(
-    ({ stepId, by, finding }) =>
-      `- ${code(stepId)}: ignored by ${told(by, stepId)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
+/**
+ * The findings a person ignored in their answers to findings stops, with who ignored each (ADR 0469):
+ * the first of each step, and a count of the rest (ADR 0491).
+ */
+const ignoredLines = ({ batch }: Steps, told: Told): string[] => {
+  const ignored = batch.ignored ?? [];
+  return [...new Set(ignored.map(({ stepId }) => stepId))].flatMap((stepId) =>
+    capped(
+      stepId,
+      ignored.filter((each) => each.stepId === stepId),
+      mostFindings,
+      ({ by, finding }) =>
+        `ignored by ${told(by, stepId)}: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
+    ),
   );
+};
 
 /**
  * The file of each finding every finished attempt of a Taster's step recorded, once per round, as

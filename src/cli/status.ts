@@ -363,7 +363,10 @@ export const boardRow = (
     const { state: now, short, message } = describeState(state, batch, at);
     const pause = pauseOf(state, batch);
     const paused = pause === undefined ? [] : [`paused ${pauseLine(pause)}`];
-    const rest = [message, ...failing, ...paused].filter((part) => part !== '').join('; ');
+    // A findings stop numbers its open findings and says the line to type, as the status row does
+    // (ADR 0469, ADR 0491).
+    const open = numberedFindings(state, batch);
+    const rest = [message, ...open, ...failing, ...paused].filter((part) => part !== '').join('; ');
     // The total short, without its splits, so the columns stay in view (ADR 0436).
     return { cells: [now, short, totalParts(batch, at, true).join(' / ')], message: rest };
   } catch (error) {

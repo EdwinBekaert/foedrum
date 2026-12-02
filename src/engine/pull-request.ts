@@ -1182,6 +1182,12 @@ export const pullRequestText = ({
       ignored = [],
     }) => [
       `${stepId}: ${shown(summary, stepId)}`,
+      // What a person ignored of its findings, and who (ADR 0469): first, so a long report cuts
+      // them last (ADR 0491).
+      ...ignored.map(
+        ({ by, finding }) =>
+          `  ignored by ${flat(by, stepId)}: ${flat(findingText(finding), stepId)}: ${flat(finding.why, stepId)}`,
+      ),
       ...assumptions.map((assumption) => `  assumed: ${flat(assumption, stepId)}`),
       ...(gauge?.tests ?? []).map((name) => `  test: ${flat(name, stepId)}`),
       ...(gauge?.regressionTests ?? []).map((name) => `  regression test: ${flat(name, stepId)}`),
@@ -1217,11 +1223,6 @@ export const pullRequestText = ({
       ...(past === undefined || past.more === 0
         ? []
         : [`  left open by a skip: and ${past.more} more`]),
-      // What a person ignored of its findings, and who (ADR 0469).
-      ...ignored.map(
-        ({ by, finding }) =>
-          `  ignored by ${flat(by, stepId)}: ${flat(findingText(finding), stepId)}: ${flat(finding.why, stepId)}`,
-      ),
       // Brett's survivors, each with its edit, and what became of the rest (ADR 0319).
       ...mutantLines(mutants, (text) => flat(text, stepId)).map((line) => `  ${line}`),
     ],
