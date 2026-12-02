@@ -461,6 +461,12 @@ function run(draft: Draft, command: Command): Event[] {
       if (draft.state.pauses.all !== undefined && !draft.state.batches.has(batchId)) {
         throw new Refusal('the Brewery is paused: nothing is ordered until foedrum continue --all');
       }
+      // A wind-down holds the intake the same way, until serve stops on it (#1239).
+      if (draft.state.windDown !== undefined && !draft.state.batches.has(batchId)) {
+        throw new Refusal(
+          'the Brewery is winding down: nothing is ordered until serve has stopped',
+        );
+      }
       draft.push({
         type: 'batch.ordered',
         batchId,
@@ -683,8 +689,14 @@ function run(draft: Draft, command: Command): Event[] {
       stop(draft, command);
       break;
     case 'wind-down':
+      if (draft.state.windDown !== undefined) {
+        throw new Refusal('the Brewery is already winding down: serve stops when no batch brews');
+      }
+      draft.push({ type: 'wind_down.started', by: command.by, via: command.via });
+      break;
     case 'end-wind-down':
-      throw new Error('not implemented');
+      draft.push({ type: 'wind_down.ended' });
+      break;
     case 'reopen':
       reopen(draft);
       break;

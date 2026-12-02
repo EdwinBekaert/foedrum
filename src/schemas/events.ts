@@ -1211,21 +1211,14 @@ export const Event = z.discriminatedUnion('type', [
     via: Surface,
   }),
   // A person wound the Brewery down (#1239): serve claims and starts nothing new, the batches
-  // that brew go on, and serve stops once none brews. The schema is a stub: parsing it throws
-  // until the wind-down is built.
-  z
-    .strictObject({
-      type: z.literal('wind_down.started'),
-      by: NonEmpty,
-      via: Surface,
-    })
-    .refine(() => {
-      throw new Error('not implemented');
-    }),
-  // The wind-down ended: serve stopped on it, or the next serve found it left over (#1239).
-  z.strictObject({ type: z.literal('wind_down.ended') }).refine(() => {
-    throw new Error('not implemented');
+  // that brew go on, and serve stops once none brews.
+  z.strictObject({
+    type: z.literal('wind_down.started'),
+    by: NonEmpty,
+    via: Surface,
   }),
+  // The wind-down ended: serve stopped on it, or the next serve found it left over (#1239).
+  z.strictObject({ type: z.literal('wind_down.ended') }),
   // A scheduled attempt that had not started when its batch was paused gets a new deadline as
   // its pause is lifted (ADR 0202).
   z.strictObject({ type: z.literal('step.rescheduled'), ...step, deadlineAt: Timestamp }),

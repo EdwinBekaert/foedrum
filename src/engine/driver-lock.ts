@@ -127,7 +127,6 @@ const holderOf = (path: string): DriverHolder | undefined => {
  * whether that owner's driver holds its lock (#1239).
  */
 export const driverRuns = (workRoot: string, owner?: string): boolean => {
-  if (owner !== undefined) throw new Error('not implemented');
   let names: string[];
   try {
     names = readdirSync(join(workRoot, 'drivers'));
@@ -138,7 +137,7 @@ export const driverRuns = (workRoot: string, owner?: string): boolean => {
   // The lock files go through takeFileLock, as the header says (ADR 0429): a lock it takes is let
   // go at once.
   return names
-    .filter((name) => name.endsWith('.lock'))
+    .filter((name) => (owner === undefined ? name.endsWith('.lock') : name === `${owner}.lock`))
     .some((name) => {
       const taken = takeFileLock(join(workRoot, 'drivers', name), 0);
       taken?.release();

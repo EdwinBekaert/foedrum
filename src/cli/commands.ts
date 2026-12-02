@@ -1295,8 +1295,24 @@ export const commands: readonly RegisteredCommand[] = [
     changesState: true,
     positionals: [],
     schema: WindDownCommand,
-    handler: async () => {
-      throw new Error('not implemented');
+    handler: async (_input, context) => {
+      // Serve's own lock: an interactive brew is a driver too, but it ends no wind-down (#1239).
+      if (!context.driverRuns(CELLAR_OWNER)) {
+        return failed(
+          'wind-down',
+          'foedrum serve does not run, so nothing would end the wind-down: start foedrum serve first',
+        );
+      }
+      return writeBrewery('wind-down', context, async (log) => {
+        const decision = log.issue(
+          { kind: 'wind-down', by: context.user(), via: context.surface },
+          context.now(),
+        );
+        if (decision.kind === 'refused') return failed('wind-down', decision.reason);
+        return done(
+          'The Brewery is winding down: nothing new starts, the batches that brew go on, and serve stops when none brews\n',
+        );
+      });
     },
   }),
   define({

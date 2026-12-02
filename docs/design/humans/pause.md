@@ -1,6 +1,6 @@
-# Pause, continue and stop
+# Pause, continue, wind-down and stop
 
-An engineer halts work with `foedrum pause` and goes on with `foedrum continue`, for one order or for the whole Brewery ([ADR 0202](../../adr/0202-pause-and-continue-hold-an-order-or-the-whole-brewery-at-its-next-convenient-point.md)), or ends an order's work at once with `foedrum stop` ([stop](#stop)).
+An engineer halts work with `foedrum pause` and goes on with `foedrum continue`, for one order or for the whole Brewery ([ADR 0202](../../adr/0202-pause-and-continue-hold-an-order-or-the-whole-brewery-at-its-next-convenient-point.md)), lets what brews finish while nothing new starts with `foedrum wind-down` ([wind-down](#wind-down)), or ends an order's work at once with `foedrum stop` ([stop](#stop)).
 
 ```mermaid
 flowchart LR
@@ -23,6 +23,23 @@ flowchart LR
 - The status comment says **Paused** with who, from where, why and the `--by` instant in UTC with the time in its zone; `foedrum status` adds `paused by …` to the batch's line, and `foedrum replay` lists the pause and continue events that held it and the pause in its state.
 - Only a person continues, until the Innkeeper's planning job (#227); `stop` kills at once.
 - A closed usage window holds brewers, or those of its family, beside a pause, and reopens by itself: a paused batch's attempt starts once both are lifted, and gets its new deadline at `continue` ([the usage window](../engine/usage-window.md)).
+
+## Wind-down
+
+`foedrum wind-down` ends a day of brewing without losing the work of the running batches: nothing new starts, what brews goes on, and serve stops itself ([ADR 0472](../../adr/0472-foedrum-wind-down-holds-what-is-new-lets-what-brews-go-on-and-has-serve-stop-itself.md)).
+
+```mermaid
+flowchart LR
+  W["wind-down"] --> H["the intake claims, orders and routes nothing,<br/>no fix round starts"]
+  W --> B["batches that brew go on<br/>to their next step"]
+  B -->|"none brews"| S["serve records the end and stops"]
+  X["serve ends another way"] --> L["the next serve ends the wind-down at its start"]
+```
+
+- `wind_down.started` carries who and from where, and is written to the store as `pause --all` is, so the serve that runs reads it at its next tick. It is refused with why while serve's own lock is not held, since an interactive brew is a driver but ends no wind-down, and while a wind-down is in force.
+- The intake claims no issue, orders no Brewery issue, starts no sub-order a release frees and routes no Ordered batch; the engine's `order` of a new batch is refused. A batch on tap whose checks fail starts no fix round until the next serve. Running batches are not held, and a person's commands on them work as before.
+- A batch that comes to wait for a person (Stuck, a question, a plan review or a gate) stays there. Serve stops after the tick in which no batch is brewing, records `wind_down.ended` and says on its last line that it stopped because nothing brews; Ctrl+C stops at once and records no end, and the next serve ends a wind-down it finds at its start and takes orders as usual.
+- `foedrum status`'s first line and serve's live line say `winding down: n batches still brewing, nothing new starts; serve stops when none brews`.
 
 ## Stop
 

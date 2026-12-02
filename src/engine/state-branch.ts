@@ -45,6 +45,9 @@ export const batchOf = (event: Event): string | undefined => {
     case 'order.paused':
     case 'order.continued':
     case 'order.ranked':
+    // A wind-down holds the whole Brewery's intake (#1239).
+    case 'wind_down.started':
+    case 'wind_down.ended':
     // The usage window holds every batch's brewers (ADR 0206).
     case 'usage.window_closed':
     case 'usage.window_opened':
@@ -77,9 +80,6 @@ export const batchOf = (event: Event): string | undefined => {
     case 'order.approved':
     case 'push.allowed':
       return event.batchId;
-    case 'wind_down.started':
-    case 'wind_down.ended':
-      throw new Error('not implemented');
     default: {
       const unhandled: never = event;
       throw new Error(`Unhandled event ${JSON.stringify(unhandled)}`);
