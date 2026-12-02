@@ -33,7 +33,7 @@ import {
   reviewAnswers,
   reviewsOfRoute,
 } from '../engine/review-remarks.ts';
-import { followsAnswer, ranIn } from '../engine/session-resume.ts';
+import { followsAnswer, followsResumedAnswer, ranIn } from '../engine/session-resume.ts';
 import { outDocPath } from '../engine/state-branch.ts';
 import { cappedMap, type MappedRepository, mapLines } from '../engine/system-map.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -609,16 +609,20 @@ export function inputsOf(
  * What an attempt that starts a new session after an answer is told, before the answers (ADR 0486):
  * the session that asked could not be got back, whether the answered attempt found none or a retry
  * of it starts fresh, so it starts again from the task tree's commit, without the asking run's
- * commits and changes; none for an attempt no answer led to, and none for an interactive step,
+ * commits and changes; a fresh retry of an answered attempt that did resume it and failed says that
+ * instead (ADR 0505); none for an attempt no answer led to, and none for an interactive step,
  * whose session opens anew with the whole prompt (ADR 0222).
  */
 export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const attempt = batch.steps.get(ref.stepId)?.attempts.get(ref.attempt);
   if (attempt?.phase === 'scheduled' || attempt?.interactiveSince !== undefined) return undefined;
   if (!followsAnswer(batch, ref)) return undefined;
+  const why = followsResumedAnswer(batch, ref)
+    ? 'The run that asked the questions answered below was continued, and that attempt failed'
+    : 'The run that asked the questions answered below could not be continued';
   return {
     source: { kind: 'starts-again', step: ref.stepId },
-    text: "The run that asked the questions answered below could not be continued: this attempt starts again from the task tree's commit, and the asking run's commits and changes are not there. Do again what its work needs, as the answers say.",
+    text: `${why}: this attempt starts again from the task tree's commit, and the asking run's commits and changes are not there. Do again what its work needs, as the answers say.`,
   };
 }
 
