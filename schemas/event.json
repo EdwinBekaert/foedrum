@@ -4351,6 +4351,47 @@
       "properties": {
         "type": {
           "type": "string",
+          "const": "wind_down.started"
+        },
+        "by": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "via": {
+          "type": "string",
+          "enum": [
+            "plugin",
+            "terminal",
+            "comment",
+            "dashboard"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "by",
+        "via"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "wind_down.ended"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
           "const": "step.rescheduled"
         },
         "batchId": {

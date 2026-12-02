@@ -29,6 +29,7 @@ import {
   pushed,
   secondHead,
 } from '../helpers/open-pull-request.ts';
+import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
 
 const minute = 60_000;
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -263,6 +264,18 @@ describe('planTick: routing deadlines (ADR 0032)', () => {
   it('leaves an Ordered batch whose routing deadline is not due yet', () => {
     const tick = planTick(input([ordered('b1', ahead)], { due: [dueAt('b1')] }));
     assert.deepStrictEqual(tick.commands, []);
+  });
+
+  it('leaves an Ordered batch past its routing deadline while the Brewery winds down: nothing routes it (#1239)', () => {
+    const events = [ordered('b1', past), windDownStarted()];
+    const tick = planTick(input(events, { due: [dueAt('b1')] }));
+    assert.deepStrictEqual(tick.commands, []);
+  });
+
+  it('reports it as unrouted once the wind-down ended (#1239)', () => {
+    const events = [ordered('b1', past), windDownStarted(), windDownEnded()];
+    const tick = planTick(input(events, { due: [dueAt('b1')] }));
+    assert.deepStrictEqual(tick.commands, [{ kind: 'unrouted', batchId: 'b1' }]);
   });
 });
 
@@ -770,6 +783,27 @@ describe('planTick: a failing check on an open pull request (ADR 0219)', () => {
     const continued: Event = { type: 'order.continued', by: 'ada', via: 'terminal' };
     assert.deepStrictEqual(tick([...failed, all]), []);
     assert.deepStrictEqual(tick([...failed, all, continued]), [fix('b1')]);
+  });
+
+  describe('while the Brewery winds down (#1239)', () => {
+    const failed = [...openedOnTap(), checksFinished('b1', firstHead)];
+    const winding = windDownStarted();
+    const ended = windDownEnded();
+
+    it('sends nothing for a failing check of a batch on tap: its fix round waits for the next serve', () => {
+      assert.deepStrictEqual(tick([...failed, winding]), []);
+    });
+
+    it('sends nothing for a failure that came after the wind-down began', () => {
+      assert.deepStrictEqual(
+        tick([...openedOnTap(), winding, checksFinished('b1', firstHead)]),
+        [],
+      );
+    });
+
+    it('sends the fix round it held once the wind-down ended', () => {
+      assert.deepStrictEqual(tick([...failed, winding, ended]), [fix('b1')]);
+    });
   });
 
   it("sends nothing once a person's skip left the failed head as it is, nor for a person's head after it", () => {

@@ -238,6 +238,44 @@ describe('driverRuns: whether any driver holds the work root (#1174)', () => {
     assert.equal(driverRuns(workRoot), false);
   });
 
+  describe("of one owner: whether serve's own lock is held (#1239)", () => {
+    it('says the Cellar runs while it holds its lock, and not once it released it', () => {
+      const cellarLock = lock();
+      assert.equal(driverRuns(workRoot, 'cellar'), true);
+      cellarLock.release();
+      assert.equal(driverRuns(workRoot, 'cellar'), false);
+    });
+
+    it('says the Cellar does not run when only an interactive session holds a lock', () => {
+      lock('session-7');
+      assert.equal(driverRuns(workRoot, 'cellar'), false);
+      assert.equal(driverRuns(workRoot), true);
+    });
+
+    it('says the Cellar runs beside an interactive session', () => {
+      lock('session-7');
+      lock();
+      assert.equal(driverRuns(workRoot, 'cellar'), true);
+    });
+
+    it('says an owner runs only while it holds its own lock, whichever other does', () => {
+      lock();
+      assert.equal(driverRuns(workRoot, 'session-7'), false);
+    });
+
+    it('says the Cellar does not run in a work root no driver ever took', () => {
+      assert.equal(driverRuns(workRoot, 'cellar'), false);
+    });
+
+    it('takes no lock from the owner that holds it, and keeps none after it asked', () => {
+      const first = lock();
+      assert.equal(driverRuns(workRoot, 'cellar'), true);
+      assert.equal(first.held, true);
+      first.release();
+      assert.equal(lock().held, true, 'asking left no lock behind');
+    });
+  });
+
   it('takes no lock from the driver that holds it, and keeps none after it asked', () => {
     const first = lock();
     assert.equal(driverRuns(workRoot), true);
