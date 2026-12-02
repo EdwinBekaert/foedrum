@@ -25,6 +25,7 @@ import {
   shortCommand,
   withFailing,
 } from './gravity.ts';
+import type { BaseOnce } from './map-agreement.ts';
 import {
   coveragePath,
   kindCoveragePath,
@@ -74,6 +75,7 @@ export interface MappedProof {
     deadlineAt: string,
     of: string,
     signal: AbortSignal,
+    baseOnce: BaseOnce,
   ) => Promise<AttemptEnd>;
 }
 
@@ -83,8 +85,6 @@ export interface MappedProofOptions
   platform: NodeJS.Platform;
   reports: ReportFiles;
   testReportsOf: ModuleReports;
-  /** Where the batch's change in the worktree's repository starts (ADR 0164, ADR 0452). */
-  baseOf: (batch: Batch, worktree: WorktreeRef) => Promise<string | undefined>;
   /** What one run of `check` read on this platform (ADR 0076). */
   readingIn: (check: Extract<PlannedCheck, { kind: 'run' }>, result: TimedRun) => GravityReading;
   /** Runs one check in the worktree through the checks' process runner, its sandbox (ADR 0076). */
@@ -137,8 +137,7 @@ const rewritesFirstRound = (round: readonly DiffFile[], first: readonly DiffFile
 };
 
 export function createMappedProof(options: MappedProofOptions): MappedProof {
-  const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare, baseOf } =
-    options;
+  const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare } = options;
 
   /**
    * The test maps of a red proof's repository at the batch's base and at the proven tip (ADR 0274),
@@ -146,14 +145,14 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
    * when the batch's own map cannot be, as after any test check.
    */
   const mapsOf = async (
-    batch: Batch,
     worktree: WorktreeRef,
     signal: AbortSignal,
+    baseOnce: BaseOnce,
   ): Promise<Maps | AttemptEnd> => {
     const { testMap } = options;
     if (testMap === undefined) return { kind: 'none' };
     const { repo } = worktree;
-    const base = await baseOf(batch, worktree);
+    const base = await baseOnce();
     const before: MapRead =
       base === undefined ? { kind: 'none' } : await testMap.at(repo, base, signal);
     if (before.kind === 'unreadable') {
@@ -439,11 +438,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     deadlineAt: string,
     of: string,
     signal: AbortSignal,
+    baseOnce: BaseOnce,
   ): Promise<AttemptEnd> => {
     const recipe = batch.recipe?.name ?? '';
     // The red proof reads its modules' reports where the test map says, never a test's name
     // (ADR 0274); a batch with no map was refused before its first step (ADR 0297).
-    const maps = await mapsOf(batch, worktree, signal);
+    const maps = await mapsOf(worktree, signal, baseOnce);
     if ('ending' in maps) return maps;
     if (maps.kind === 'none') {
       const kept = options.testMap?.keptIn?.(worktree.repo) ?? 'repo';
