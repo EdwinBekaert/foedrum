@@ -1303,6 +1303,35 @@ describe('createCheckRunner: the red proof runs the test files the step changed 
     );
   });
 
+  it("keeps the files-only run's reading, with its own command, when a load error in a changed test file refuses the proof", async () => {
+    const { run } = setup({ ...onMap(compileError), checks: named });
+    const end = await run();
+    assert.equal(end.ending.kind, 'failed');
+    assert.deepEqual(
+      end.readings?.map((reading) => 'command' in reading && reading.command),
+      ['npm test -- test/add.test.mjs'],
+    );
+  });
+
+  it("keeps the files-only run's reading, with its own command, when a module whose files it named wrote no report", async () => {
+    const { run } = setup({
+      ...wrote,
+      found: { 'web/out/*.tap': [webTap] },
+      checks: named,
+      diff: changing(webTest, apiTest),
+      maps: twoModules(),
+      report: null,
+      test: { exitCode: 1, stdout: '' },
+    });
+    const end = await run();
+    assert.equal(end.ending.kind, 'failed');
+    assert.equal(end.readings?.length, 1);
+    const [reading] = end.readings ?? [];
+    const command = reading !== undefined && 'command' in reading ? reading.command : '';
+    assert.ok(command.startsWith('npm test -- '), command);
+    assert.deepEqual(command.slice('npm test -- '.length).split(' ').sort(), [apiTest, webTest]);
+  });
+
   it("runs the Gauger's tests of two modules in one files-only run, and reads both modules' reports", async () => {
     const { order, run } = setup({
       ...wrote,
