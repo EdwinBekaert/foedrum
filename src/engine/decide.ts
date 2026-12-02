@@ -329,7 +329,7 @@ export interface RankOrder {
 }
 
 /**
- * A person's wind-down of the Brewery (#1239): the intake starts nothing new, what brews goes on.
+ * A person's wind-down of the Brewery (ADR 0472): the intake starts nothing new, what brews goes on.
  * Serve ends it, as it stops on it, or at its start when an earlier serve ended another way.
  */
 export type WindDown = { kind: 'wind-down'; by: string; via: Surface } | { kind: 'end-wind-down' };
@@ -461,7 +461,7 @@ function run(draft: Draft, command: Command): Event[] {
       if (draft.state.pauses.all !== undefined && !draft.state.batches.has(batchId)) {
         throw new Refusal('the Brewery is paused: nothing is ordered until foedrum continue --all');
       }
-      // A wind-down holds the intake the same way, until serve stops on it (#1239).
+      // A wind-down holds the intake the same way, until serve stops on it (ADR 0472).
       if (draft.state.windDown !== undefined && !draft.state.batches.has(batchId)) {
         throw new Refusal(
           'the Brewery is winding down: nothing is ordered until serve has stopped',

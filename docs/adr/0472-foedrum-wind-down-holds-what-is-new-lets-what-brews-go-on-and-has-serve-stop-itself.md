@@ -1,6 +1,6 @@
 # 0472. `foedrum wind-down` holds what is new, lets what brews go on, and has serve stop itself
 
-Date: 2026-12-02 · Status: Accepted · Amends [0202](0202-pause-and-continue-hold-an-order-or-the-whole-brewery-at-its-next-convenient-point.md) (a hold of the intake that leaves the running batches alone), [0063](0063-foedrum-serve-its-configuration-and-wiring.md) (serve may stop by itself)
+Date: 2026-12-02 · Status: Accepted · Amends [0202](0202-pause-and-continue-hold-an-order-or-the-whole-brewery-at-its-next-convenient-point.md) (a hold of the intake that leaves the running batches alone), [0063](0063-foedrum-serve-its-configuration-and-wiring.md) (serve may stop by itself), [0219](0219-a-failing-check-on-an-open-pull-request-sends-its-batch-back-to-a-fix-step.md) (a wind-down holds the fix round), [0068](0068-the-intake-in-foedrum-serve-brewery-orders-and-routing-by-label.md) (a wind-down holds the intake's routing)
 
 ## Context
 To end a day of brewing without losing the work of the running batches, a person had nothing to type.
@@ -12,7 +12,9 @@ On 2026-11-26 the maintainer removed `foedrum:brew` from every unclaimed issue b
 - While it is in force the intake claims no issue, orders no Brewery issue, starts no sub-order a release frees, and routes no Ordered batch (`pause --all` still routes); the engine's `order` of a new batch is refused. A pass still records pull request ends, checks and releases.
 - A batch that brews is not held: `pauseOf` does not read it, so each goes on through its steps until it is on tap, Stuck or done, and a person's commands on a batch work as before. A batch that comes to wait for a person stays there.
 - An on-tap batch's fix round (`fixHeld`) waits for the next serve, so a failing check during a wind-down starts none.
-- Serve checks after each tick: when the Brewery winds down and no batch is in the brewing lane, it records `wind_down.ended`, stops, and its last line says it stopped because nothing brews. Ctrl+C still stops at once and ends nothing.
+- Serve checks after each tick: when the Brewery winds down and no batch brews, it records `wind_down.ended`, stops, and its last line says it stopped because nothing brews. Ctrl+C still stops at once and ends nothing.
+- A batch brews when it is in the brewing lane and no person's pause holds it, or its attempt has started: a paused batch with no attempt started waits for a person's `continue` and does not keep serve going.
+- A pass that began before the wind-down reads it again before it routes, so it routes nothing a wind-down came to while the pass waited for the tick.
 - A wind-down in force when a serve starts was left by a serve that ended another way: that serve records `wind_down.ended` first and takes orders as usual.
 - A typed wind-down is refused with why unless serve's own lock (`drivers/cellar.lock`) is held: `driverRuns` takes an owner, since it is true for an interactive brew too, which ends no wind-down.
 - `foedrum status`'s first line and serve's live line say `winding down: n batches still brewing, nothing new starts; serve stops when none brews`.

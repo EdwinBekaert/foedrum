@@ -136,7 +136,7 @@ export interface CliContext {
    * Whether a driver, `foedrum serve` or a `foedrum brew <n>`, holds the Brewery's work root now
    * (ADR 0037); `recipe`, `retry`, `skip` and `answer` say on their last line that nothing runs the
    * batch when none does. Given an `owner`, whether that driver does: `foedrum wind-down` asks for
-   * serve's (`cellar`), which an interactive brew does not stand for (#1239).
+   * serve's (`cellar`), which an interactive brew does not stand for (ADR 0472).
    */
   driverRuns: (owner?: string) => boolean;
   /**

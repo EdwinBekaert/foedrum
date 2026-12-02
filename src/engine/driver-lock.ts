@@ -124,7 +124,7 @@ const holderOf = (path: string): DriverHolder | undefined => {
 /**
  * Whether a driver of any owner holds its lock in the work root now: the Cellar, or an interactive
  * session. It takes no lock for longer than its own look, and waits for none. Given an `owner`,
- * whether that owner's driver holds its lock (#1239).
+ * whether that owner's driver holds its lock (ADR 0472).
  */
 export const driverRuns = (workRoot: string, owner?: string): boolean => {
   let names: string[];

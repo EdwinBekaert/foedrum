@@ -348,7 +348,7 @@ export const ContinueCommand = z
 export type ContinueCommand = z.infer<typeof ContinueCommand>;
 
 /**
- * `foedrum wind-down` (#1239): serve takes no new order and starts no Ordered batch, the batches
+ * `foedrum wind-down` (ADR 0472): serve takes no new order and starts no Ordered batch, the batches
  * that brew go on, and serve stops once none brews.
  */
 export const WindDownCommand = z.strictObject({ command: z.literal('wind-down') });

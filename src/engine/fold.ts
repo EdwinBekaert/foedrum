@@ -652,7 +652,7 @@ export interface Pause {
   stopAt?: { at: string; zone: string };
 }
 
-/** A person's wind-down of the Brewery: serve claims and starts nothing new until it stops (#1239). */
+/** A person's wind-down of the Brewery: serve claims and starts nothing new until it stops (ADR 0472). */
 export interface WindDown {
   by: string;
   via: Surface;
@@ -691,7 +691,7 @@ export interface State {
   /** The idempotency ledger: result by effect key (invariant I4). */
   effects: ReadonlyMap<string, unknown>;
   pauses: Pauses;
-  /** A person's wind-down of the Brewery in force, until serve ends it (#1239). */
+  /** A person's wind-down of the Brewery in force, until serve ends it (ADR 0472). */
   windDown?: WindDown;
   /** The ranks in force, by `orderKey` (ADR 0208). */
   ranks: ReadonlyMap<string, Rank>;

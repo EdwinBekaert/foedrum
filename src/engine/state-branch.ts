@@ -45,7 +45,7 @@ export const batchOf = (event: Event): string | undefined => {
     case 'order.paused':
     case 'order.continued':
     case 'order.ranked':
-    // A wind-down holds the whole Brewery's intake (#1239).
+    // A wind-down holds the whole Brewery's intake (ADR 0472).
     case 'wind_down.started':
     case 'wind_down.ended':
     // The usage window holds every batch's brewers (ADR 0206).

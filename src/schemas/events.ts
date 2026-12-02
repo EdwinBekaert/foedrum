@@ -1210,14 +1210,14 @@ export const Event = z.discriminatedUnion('type', [
     by: NonEmpty,
     via: Surface,
   }),
-  // A person wound the Brewery down (#1239): serve claims and starts nothing new, the batches
+  // A person wound the Brewery down (ADR 0472): serve claims and starts nothing new, the batches
   // that brew go on, and serve stops once none brews.
   z.strictObject({
     type: z.literal('wind_down.started'),
     by: NonEmpty,
     via: Surface,
   }),
-  // The wind-down ended: serve stopped on it, or the next serve found it left over (#1239).
+  // The wind-down ended: serve stopped on it, or the next serve found it left over (ADR 0472).
   z.strictObject({ type: z.literal('wind_down.ended') }),
   // A scheduled attempt that had not started when its batch was paused gets a new deadline as
   // its pause is lifted (ADR 0202).

@@ -121,7 +121,7 @@ export const sentBackFrom = (batch: Batch): ReadonlySet<string> => {
 /**
  * Whether a person's pause holds the order of `batch` or the whole Brewery (ADR 0202). `pauseOf`
  * passes over a batch on tap, which runs nothing; this is the pause of the fix it would start. A
- * wind-down holds it too: the fix round waits for the next serve (#1239).
+ * wind-down holds it too: the fix round waits for the next serve (ADR 0472).
  */
 export const fixHeld = (state: State, batch: Batch): boolean =>
   state.pauses.all !== undefined ||

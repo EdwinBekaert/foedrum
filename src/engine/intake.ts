@@ -711,7 +711,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
       await recordReleases({ log, reader: releases, clock, released, failed }, signal);
     }
     // pause --all holds the intake: it orders and claims nothing, and still routes (ADR 0202). A
-    // wind-down holds routing too, and with it the sub-order a release freed (#1239).
+    // wind-down holds routing too, and with it the sub-order a release freed (ADR 0472).
     const winding = log.state().windDown !== undefined;
     const free =
       log.state().pauses.all === undefined && !winding ? freeCapacity(log.state(), capacity) : 0;
@@ -730,8 +730,9 @@ export const createIntake = (options: IntakeOptions): Intake => {
     if (options.ordered !== undefined && !signal.aborted && ordered > 0 && awaitsRouting()) {
       await options.ordered();
     }
-    // A pass given up at its deadline routes nothing.
-    if (!signal.aborted && !winding) route(listed);
+    // A pass given up at its deadline routes nothing, nor one a wind-down came to while it waited
+    // for the tick (ADR 0472).
+    if (!signal.aborted && log.state().windDown === undefined) route(listed);
   };
 
   /** Runs one pass until `deadlineMs`, then aborts its signal, reports it and settles. */

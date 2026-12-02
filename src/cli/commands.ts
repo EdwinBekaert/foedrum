@@ -1296,7 +1296,7 @@ export const commands: readonly RegisteredCommand[] = [
     positionals: [],
     schema: WindDownCommand,
     handler: async (_input, context) => {
-      // Serve's own lock: an interactive brew is a driver too, but it ends no wind-down (#1239).
+      // Serve's own lock: an interactive brew is a driver too, but it ends no wind-down (ADR 0472).
       if (!context.driverRuns(CELLAR_OWNER)) {
         return failed(
           'wind-down',
