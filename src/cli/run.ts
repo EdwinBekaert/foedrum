@@ -135,9 +135,10 @@ export interface CliContext {
   /**
    * Whether a driver, `foedrum serve` or a `foedrum brew <n>`, holds the Brewery's work root now
    * (ADR 0037); `recipe`, `retry`, `skip` and `answer` say on their last line that nothing runs the
-   * batch when none does.
+   * batch when none does. Given an `owner`, whether that driver does: `foedrum wind-down` asks for
+   * serve's (`cellar`), which an interactive brew does not stand for (#1239).
    */
-  driverRuns: () => boolean;
+  driverRuns: (owner?: string) => boolean;
   /**
    * The problems of the Brewery's own files, as serve's setup finds them but for gh's login, one
    * line each, none when they pass; `recipe` and `order` refuse with them before they record

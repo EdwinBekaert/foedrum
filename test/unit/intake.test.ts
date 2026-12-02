@@ -1060,6 +1060,74 @@ describe('createIntake', () => {
       assert.deepStrictEqual(lanes(), ['12-1 brewing', 'web-7 ordered', '13-1 brewing']);
     });
 
+    describe('a wind-down (#1239)', () => {
+      const windDown = (): void => accept({ kind: 'wind-down', by: 'alice', via: 'terminal' });
+      const windDownEnded = (): void => accept({ kind: 'end-wind-down' });
+
+      it('claims and orders nothing, a labelled Brewery issue and a target issue alike', async () => {
+        accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
+        accept({
+          kind: 'route',
+          batchId: '12-1',
+          recipe: 'half',
+          reason: 'label',
+          source: 'label',
+        });
+        windDown();
+        const { tracker } = fakeTracker({
+          [brewery]: [labelled(12), labelled(13)],
+          [web]: [issue(7)],
+          [api]: [],
+        });
+        await breweryIntake(tracker).poll();
+        assert.deepStrictEqual(lanes(), ['12-1 brewing']);
+        assert.equal(github.refs.size, 0);
+      });
+
+      it('routes no Ordered batch, whoever ordered it, and leaves it Ordered', async () => {
+        accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
+        windDown();
+        const { tracker } = fakeTracker({ [brewery]: [labelled(12)], [web]: [], [api]: [] });
+        await breweryIntake(tracker).poll();
+        assert.deepStrictEqual(lanes(), ['12-1 ordered']);
+      });
+
+      it('routes no claimed batch to the default recipe either', async () => {
+        accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
+        opened('web-7', 12);
+        windDown();
+        const { tracker } = fakeTracker({
+          [brewery]: [issue(12, { labels: [] })],
+          [web]: [],
+          [api]: [],
+        });
+        await breweryIntake(tracker, { defaultRecipe: { name: 'nip' } }).poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+      });
+
+      it('refuses the engine to order a new batch, with why, and leaves the batches it has', () => {
+        accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
+        windDown();
+        const decision = log.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, now);
+        assert.equal(decision.kind, 'refused');
+        assert.match(decision.kind === 'refused' ? decision.reason : '', /winding down/);
+        assert.deepStrictEqual(lanes(), ['12-1 ordered']);
+      });
+
+      it('orders and routes as usual once the wind-down ended', async () => {
+        accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
+        windDown();
+        windDownEnded();
+        const { tracker } = fakeTracker({
+          [brewery]: [labelled(12), labelled(13)],
+          [web]: [],
+          [api]: [],
+        });
+        await breweryIntake(tracker).poll();
+        assert.deepStrictEqual(lanes(), ['12-1 brewing', '13-1 brewing']);
+      });
+    });
+
     it('routes an Ordered batch it did not order in this pass: a killed pass left it, or a retry', async () => {
       accept({ kind: 'order', batchId: '12-1', order: { issue: 12 } });
       accept({ kind: 'order', batchId: '13-1', order: { issue: 13 } });

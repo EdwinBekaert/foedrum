@@ -328,7 +328,13 @@ export interface RankOrder {
   why?: string;
 }
 
-export type Command = HumanCommand | PauseOrContinue | Stop | RankOrder | EngineCommand;
+/**
+ * A person's wind-down of the Brewery (#1239): the intake starts nothing new, what brews goes on.
+ * Serve ends it, as it stops on it, or at its start when an earlier serve ended another way.
+ */
+export type WindDown = { kind: 'wind-down'; by: string; via: Surface } | { kind: 'end-wind-down' };
+
+export type Command = HumanCommand | PauseOrContinue | Stop | WindDown | RankOrder | EngineCommand;
 
 export interface Context {
   now: Date;
@@ -676,6 +682,9 @@ function run(draft: Draft, command: Command): Event[] {
     case 'stop':
       stop(draft, command);
       break;
+    case 'wind-down':
+    case 'end-wind-down':
+      throw new Error('not implemented');
     case 'reopen':
       reopen(draft);
       break;

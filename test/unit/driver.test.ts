@@ -4967,6 +4967,49 @@ describe('openDriver', () => {
     });
   });
 
+  describe('a wind-down (#1239)', () => {
+    const windDown = (): void => {
+      const decision = intake.issue({ kind: 'wind-down', by: 'ada', via: 'terminal' }, now);
+      assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    };
+    const implement = (batchId: string): AttemptRef => ({
+      batchId,
+      stepId: 'implement',
+      attempt: 1,
+    });
+
+    it('starts the scheduled attempt of a batch that brews, as it would without it', async () => {
+      const { runner, started } = handRunner();
+      order('b1');
+      windDown();
+      const driver = await open({ runner });
+      await driver.tick();
+      assert.deepStrictEqual(started, [plan('b1')]);
+    });
+
+    it('goes on to the next step of a running batch once its attempt ends', async () => {
+      const { runner, started, end } = handRunner();
+      order('b1');
+      const driver = await open({ runner });
+      await driver.drive();
+      windDown();
+      end(plan('b1'));
+      await driver.tick();
+      await driver.tick();
+      assert.deepStrictEqual(started, [plan('b1'), implement('b1')]);
+    });
+
+    it('stops no running attempt', async () => {
+      const { runner, stopped } = handRunner();
+      order('b1');
+      const driver = await open({ runner });
+      await driver.drive();
+      windDown();
+      await driver.tick();
+      assert.deepStrictEqual(stopped, []);
+    });
+  });
+
   describe('the usage window (ADR 0206)', () => {
     const limited: Ending = {
       kind: 'blocked',

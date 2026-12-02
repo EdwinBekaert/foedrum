@@ -77,6 +77,9 @@ export const batchOf = (event: Event): string | undefined => {
     case 'order.approved':
     case 'push.allowed':
       return event.batchId;
+    case 'wind_down.started':
+    case 'wind_down.ended':
+      throw new Error('not implemented');
     default: {
       const unhandled: never = event;
       throw new Error(`Unhandled event ${JSON.stringify(unhandled)}`);

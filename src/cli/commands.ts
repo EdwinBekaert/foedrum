@@ -82,6 +82,7 @@ import {
   StopCommand,
   StuckCommand,
   TakeoverCommand,
+  WindDownCommand,
 } from '../schemas/commands.ts';
 import type { Event, OrderRef, Surface, UsageScope } from '../schemas/events.ts';
 import { NonEmpty } from '../schemas/step-outcome.ts';
@@ -1286,6 +1287,16 @@ export const commands: readonly RegisteredCommand[] = [
           `${givenName(target)} stopped: ${stuck.join(', ')}; foedrum retry continues ${them}\n`,
         );
       });
+    },
+  }),
+  define({
+    name: 'wind-down',
+    summary: 'Wind the Brewery down: nothing new starts, what brews goes on, and serve then stops',
+    changesState: true,
+    positionals: [],
+    schema: WindDownCommand,
+    handler: async () => {
+      throw new Error('not implemented');
     },
   }),
   define({

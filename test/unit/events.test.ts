@@ -283,6 +283,8 @@ const valid: Record<Event['type'], Event> = {
     zone: 'Europe/Brussels',
   },
   'order.continued': { type: 'order.continued', by: 'ada', via: 'plugin' },
+  'wind_down.started': { type: 'wind_down.started', by: 'ada', via: 'terminal' },
+  'wind_down.ended': { type: 'wind_down.ended' },
   'order.ranked': {
     type: 'order.ranked',
     order: { issue: 7, repo: 'acme/web' },

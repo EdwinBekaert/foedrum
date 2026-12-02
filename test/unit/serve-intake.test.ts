@@ -210,6 +210,52 @@ describe('runServe', () => {
       assert.deepStrictEqual(seen[0], { result: { label: 'foedrum:ordered' } });
     });
 
+    describe('a wind-down left over by a serve that ended another way (#1239)', () => {
+      /** A store whose wind-down no serve ended, and a GitHub with one labelled Brewery issue. */
+      const left = () => {
+        f.store = empty();
+        f.setup = intakeSetup({ concurrency: 1 });
+        const decision = createCommandLog({ store: f.store, recipes: f.setup.recipes }).issue(
+          { kind: 'wind-down', by: 'ann', via: 'terminal' },
+          t0,
+        );
+        assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+        return fakeGitHubApi({
+          login: 'ann',
+          issues: {
+            'acme/brewery': [
+              { number: 12, labels: ['recipe:stout'], author: 'ann', body: 'Add it.' },
+            ],
+          },
+        });
+      };
+      const ordered = () => lane('12-1') === 'brewing';
+
+      it('is ended by the next serve at its start, which then orders as usual', async () => {
+        const github = left();
+        const ran = await runServe(
+          f.setup,
+          shell({ fetch: github.fetch, runner: () => hanging, ...ticking(ordered) }),
+        );
+        assert.equal(ran, 0, f.lines.join('\n'));
+        assert.equal(lane('12-1'), 'brewing', f.lines.join('\n'));
+        assert.deepStrictEqual(
+          f.types().filter((type) => type.startsWith('wind_down')),
+          ['wind_down.started', 'wind_down.ended'],
+        );
+      });
+
+      it('does not stop that serve, though nothing brews when it starts', async () => {
+        const github = left();
+        await runServe(
+          f.setup,
+          shell({ fetch: github.fetch, runner: () => hanging, ...ticking(ordered) }),
+        );
+        assert.ok(!f.lines.some((line) => /nothing brews/.test(line)), f.lines.join('\n'));
+        assert.ok(f.lines.includes('foedrum serve: ordered Acme/Brewery#12 as batch 12-1'));
+      });
+    });
+
     describe('a pass that waits for a tick (ADR 0316)', () => {
       const labelled = () =>
         fakeGitHubApi({

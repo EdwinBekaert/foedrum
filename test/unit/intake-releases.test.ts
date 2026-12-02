@@ -496,6 +496,24 @@ describe('the intake records the releases a release blocker waits on (ADR 0223)'
     assert.ok(!started());
   });
 
+  it('records the release of a Brewery that winds down, without ordering the sub-order it frees (#1239)', async () => {
+    recorded(...waiting, { type: 'wind_down.started', by: 'ada', via: 'terminal' });
+    const { reader } = fakeReader({ [lib]: v1 }, { [v1.version]: [pr(5)] });
+    await poll(reader);
+    assert.deepStrictEqual(releases(), [`${lib} lib-core v1.0.0`]);
+    assert.ok(!started());
+  });
+
+  it('orders the sub-order a release freed once the wind-down ended (#1239)', async () => {
+    recorded(...waiting, { type: 'wind_down.started', by: 'ada', via: 'terminal' });
+    const { reader } = fakeReader({ [lib]: v1 }, { [v1.version]: [pr(5)] });
+    await poll(reader);
+    assert.ok(!started());
+    recorded({ type: 'wind_down.ended' });
+    await poll(reader);
+    assert.ok(started());
+  });
+
   it('reports a read that fails, reads the next repository, and records it on the next pass', async () => {
     recorded(
       ...decomposed(

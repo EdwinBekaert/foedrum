@@ -1296,6 +1296,9 @@ function apply(state: State, event: Event): State {
       orders.delete(key);
       return { ...state, pauses: { ...pauses, orders } };
     }
+    case 'wind_down.started':
+    case 'wind_down.ended':
+      throw new Error('not implemented');
     case 'step.rescheduled': {
       const { batchId, stepId, attempt, deadlineAt } = event;
       return updateBatch(state, batchId, (batch) => {

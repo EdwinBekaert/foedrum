@@ -772,6 +772,27 @@ describe('planTick: a failing check on an open pull request (ADR 0219)', () => {
     assert.deepStrictEqual(tick([...failed, all, continued]), [fix('b1')]);
   });
 
+  describe('while the Brewery winds down (#1239)', () => {
+    const failed = [...openedOnTap(), checksFinished('b1', firstHead)];
+    const winding: Event = { type: 'wind_down.started', by: 'ada', via: 'terminal' };
+    const ended: Event = { type: 'wind_down.ended' };
+
+    it('sends nothing for a failing check of a batch on tap: its fix round waits for the next serve', () => {
+      assert.deepStrictEqual(tick([...failed, winding]), []);
+    });
+
+    it('sends nothing for a failure that came after the wind-down began', () => {
+      assert.deepStrictEqual(
+        tick([...openedOnTap(), winding, checksFinished('b1', firstHead)]),
+        [],
+      );
+    });
+
+    it('sends the fix round it held once the wind-down ended', () => {
+      assert.deepStrictEqual(tick([...failed, winding, ended]), [fix('b1')]);
+    });
+  });
+
   it("sends nothing once a person's skip left the failed head as it is, nor for a person's head after it", () => {
     const skipped: Event[] = [
       ...openedOnTap(),

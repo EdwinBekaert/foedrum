@@ -230,6 +230,12 @@ describe('logPathOf', () => {
       { type: 'order.continued', order: { issue: 12 }, by: 'ada', via: 'terminal' },
       'events.jsonl',
     ],
+    // A wind-down names no batch: it holds the whole Brewery's intake (#1239).
+    'wind_down.started': [
+      { type: 'wind_down.started', by: 'ada', via: 'terminal' },
+      'events.jsonl',
+    ],
+    'wind_down.ended': [{ type: 'wind_down.ended' }, 'events.jsonl'],
     'step.rescheduled': [
       {
         type: 'step.rescheduled',
