@@ -602,7 +602,9 @@ describe('renderPlan (ADR 0233)', () => {
   });
 
   // Each digest was read on main before #862 changed how renderPlan takes its parts, so no plan
-  // comment becomes due again (ADR 0361).
+  // comment becomes due again (ADR 0361). The three digests of a text that names who approved or
+  // who changed the plan, with no login given, are read again after ADR 0509: the text says "a
+  // person" where it named the recorded user name.
   describe("its text's digest, as before (#862)", () => {
     const approval = {
       stepId: 'plan',
@@ -653,7 +655,7 @@ describe('renderPlan (ADR 0233)', () => {
 
     it('of an approved plan: regression test (#862)', () => {
       const text = renderPlan('7-1', 'plan', three, { fullPlan, approval });
-      assert.equal(digest(text), '6da1bbfa98c39653');
+      assert.equal(digest(text), 'fdc900207b3e8646');
     });
 
     it('of an approved plan with its sub-issues opened: regression test (#862)', () => {
@@ -662,13 +664,13 @@ describe('renderPlan (ADR 0233)', () => {
         { id: 'ui', number: 9 },
       ];
       const text = renderPlan('7-1', 'plan', three, { fullPlan, approval, opened });
-      assert.equal(digest(text), '2128e51539eba324');
+      assert.equal(digest(text), 'a559982bc7039420');
     });
 
     it('of a plan changed in a session: regression test (#862)', () => {
       const changed = { by: 'ann', via: 'terminal', at: '2026-10-28T09:00:00.000Z' } as const;
       const text = renderPlan('7-1', 'lauter', three, { waitsForReview: { options: [] }, changed });
-      assert.equal(digest(text), '802f683f464f97fb');
+      assert.equal(digest(text), '326514fc96943de3');
     });
 
     it('of a plan whose lenses left no note: regression test (#862)', () => {
