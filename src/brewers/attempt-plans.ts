@@ -63,6 +63,7 @@ import {
   commitsOfLog,
   earlierFindingsInput,
   earlierRoundsOf,
+  earlierRoundsOfSteps,
   findingsRouteOf,
   groupOfStep,
   type InputRead,
@@ -670,7 +671,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           : [],
       ),
     );
-    const rounds = [...tasters].flatMap((id) => earlierRoundsOf(batch, { stepId: id }, true));
+    const rounds = earlierRoundsOfSteps(batch, [...tasters]);
     return [
       // Named for the Tasters whose findings they are, not for this step.
       ...(rounds.length === 0 ? [] : [earlierFindingsInput([...tasters].join(', '), rounds)]),

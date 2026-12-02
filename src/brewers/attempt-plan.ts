@@ -822,12 +822,28 @@ export type EarlierRound = {
  * retry or an answered attempt that continued that one; a route of another step is never its own.
  * Each review round the batch ran before attempt `ref` is one more round, at its place among them,
  * with its remarks and what its brewer did with each (ADR 0432). Without an `attempt`, every round
- * of the step; with `currentRun`, those of the batch's current run alone (ADR 0500).
+ * of the step.
  */
 export function earlierRoundsOf(
   batch: Batch,
   ref: Pick<AttemptRef, 'stepId'> & Partial<AttemptRef>,
-  currentRun = false,
+): EarlierRound[] {
+  return roundsOf(batch, [ref.stepId], ref, false);
+}
+
+/**
+ * The rounds of the current run of several lens steps together, in the order they started, with
+ * each review round once (ADR 0500).
+ */
+export const earlierRoundsOfSteps = (batch: Batch, stepIds: readonly string[]): EarlierRound[] =>
+  roundsOf(batch, stepIds, undefined, true);
+
+/** The rounds of `stepIds` before the attempt `before`, when it has one, else all of them. */
+function roundsOf(
+  batch: Batch,
+  stepIds: readonly string[],
+  before: (Pick<AttemptRef, 'stepId'> & Partial<AttemptRef>) | undefined,
+  currentRun: boolean,
 ): EarlierRound[] {
   // What a person ignored at a findings stop is settled for the rounds after it (ADR 0469). A stop
   // of a parallel group is recorded at its first child, so every step's rounds see all of them.
@@ -836,23 +852,25 @@ export function earlierRoundsOf(
   const placeOf = (stepId: string, attempt: number) =>
     path.findIndex((each) => each.stepId === stepId && each.attempt === attempt);
   // An attempt not started yet is on no path: every review round before it counts.
-  const here = ref.attempt === undefined ? -1 : placeOf(ref.stepId, ref.attempt);
+  const here = before?.attempt === undefined ? -1 : placeOf(before.stepId, before.attempt);
   const from = currentRun ? (batch.runFrom ?? 0) : 0;
-  const lens = lensRounds(batch, ref.stepId, ref.attempt)
-    .filter(({ attempt }) => !currentRun || inCurrentRun(batch, ref.stepId, attempt))
-    .map(({ attempt, ran, dispositions }) => {
-      const step = `${ref.stepId}#${attempt}`;
-      const at = placeOf(ref.stepId, attempt);
-      if (ran.outcome.kind === 'succeeded') {
-        return { at, round: { step, dispositions, ignored, findings: roundFindings(ran) } };
-      }
-      // A blocked round's findings as its event records them, with the engine's marks (ADR 0423).
-      const round =
-        ran.findings === undefined
-          ? { step, dispositions, ignored, unread: 'no findings of it are recorded' }
-          : { step, dispositions, ignored, findings: ran.findings.kept, more: ran.findings.more };
-      return { at, round };
-    });
+  const lens = stepIds.flatMap((stepId) =>
+    lensRounds(batch, stepId, before?.attempt)
+      .filter(({ attempt }) => !currentRun || inCurrentRun(batch, stepId, attempt))
+      .map(({ attempt, ran, dispositions }) => {
+        const step = `${stepId}#${attempt}`;
+        const at = placeOf(stepId, attempt);
+        if (ran.outcome.kind === 'succeeded') {
+          return { at, round: { step, dispositions, ignored, findings: roundFindings(ran) } };
+        }
+        // A blocked round's findings as its event records them, with the engine's marks (ADR 0423).
+        const round =
+          ran.findings === undefined
+            ? { step, dispositions, ignored, unread: 'no findings of it are recorded' }
+            : { step, dispositions, ignored, findings: ran.findings.kept, more: ran.findings.more };
+        return { at, round };
+      }),
+  );
   const reviews = reviewAnswers(batch)
     .filter(({ at }) => (here < 0 || at < here) && at >= from)
     .map(({ at, stepId, attempt, remarks }) => ({

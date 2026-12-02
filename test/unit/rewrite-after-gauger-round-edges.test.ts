@@ -80,6 +80,12 @@ const files = {
             lens: 'diff/correctness',
             onFindings: { goto: 'implement', maxRounds: 3 },
           },
+          {
+            id: 'taste-security',
+            brewer: 'taster',
+            lens: 'diff/security',
+            onFindings: { goto: 'implement', maxRounds: 3 },
+          },
           { id: 'fine', brewer: 'finer' },
           { action: 'openPullRequest' },
         ],
@@ -276,6 +282,49 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     assert.ok(hasInput(prompt, 'earlierFindings'));
     assert.ok(prompt.includes('findings of step taste, with what was done with them'), prompt);
     assert.ok(!prompt.includes('findings of step implement'), prompt);
+  });
+
+  it("lists the rounds of several Tasters in the order they ran, not one Taster's rounds after another's", async () => {
+    const finding = (why: string): TastingFinding => ({ severity: 'major', why, introduced: true });
+    const events: Event[] = [
+      ...CODED,
+      scheduled('taste', 1),
+      started('taste', 1, I1),
+      blocked('taste', 1, [finding('The poll has no deadline')]),
+      scheduled('implement', 2, { route: { from: 'taste', why: 'findings' } }),
+      started('implement', 2, I1),
+      succeeded('implement', 2, F1, { dispositions: [{ disposition: 'fixed' }] }),
+      scheduled('taste-security', 1),
+      started('taste-security', 1, F1),
+      blocked('taste-security', 1, [finding('The bottle name reaches a command')]),
+      scheduled('implement', 3, { route: { from: 'taste-security', why: 'findings' } }),
+      started('implement', 3, F1),
+      succeeded('implement', 3, I3, { dispositions: [{ disposition: 'fixed' }] }),
+      scheduled('taste', 2),
+      started('taste', 2, I3),
+      blocked('taste', 2, [finding('The wait is not exact')]),
+      scheduled('implement', 4, { route: { from: 'taste', why: 'findings' } }),
+      started('implement', 4, I3),
+      blocked('implement', 4),
+      scheduled('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
+      started('gauge', 2, G1),
+      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      scheduled('implement', 5),
+      started('implement', 5, G2),
+    ];
+    const text = inputText(await planPrompt(events, 'implement', 5), 'earlierFindings');
+    const places = ['Round taste#1:', 'Round taste-security#1:', 'Round taste#2:'].map((round) =>
+      text.indexOf(round),
+    );
+    assert.ok(
+      places.every((place) => place >= 0),
+      text,
+    );
+    assert.deepEqual(
+      places,
+      [...places].sort((a, b) => a - b),
+      text,
+    );
   });
 
   it('lists no commit of an earlier attempt that never ended', async () => {
