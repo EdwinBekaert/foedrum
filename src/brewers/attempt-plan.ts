@@ -241,7 +241,8 @@ export function familyOfBrewer(
 export function gitRulesOf(brewer: BrewerFrontmatter): string[] {
   // `git diff --no-index` and `git log --output` reach any file: a brewer names them itself. So
   // does `--pathspec-from-file` of `git add`, `rm`, `commit` and `restore`, which every attempt
-  // denies (ADR 0487).
+  // denies (ADR 0487), and `git commit`'s `-F`/`--file` and `-t`/`--template`, which read a message
+  // or a template from any file, so a brewer writes its message with `-m` (ADR 0498).
   return commits(brewer)
     ? [
         'Bash(git status *)',

@@ -2,7 +2,7 @@
 {
   "name": "maltster-survey",
   "description": "Proposes the repository's test map from its manifests, when it has none or a stale one; changes nothing else.",
-  "version": 7,
+  "version": 8,
   "output": { "doc": "survey.md", "schema": "survey" },
   "inputs": [{ "name": "testLine", "from": "test-line" }],
   "produces": "commits",
@@ -35,7 +35,7 @@ Survey this repository and write its test map, `.foedrum/test-map.jsonc`. Foedru
 
 1. Read `.foedrum/test-map.jsonc` when there is one: keep what still holds, and update what the manifests changed.
 2. Read `testLine`, then find the manifests, then for each project its code, its tests, the test runner and coverage tool the test line runs, and where they write their reports: read its manifest, its test configuration and the scripts the test line runs.
-3. Write the map, as JSON with comments allowed, with `"$schema"` left out, and commit it with a message that says what the map covers.
+3. Write the map, as JSON with comments allowed, with `"$schema"` left out, and commit it with a message that says what the map covers. Write the commit message with `-m`, never from a file: `git commit -F` and `-t` are denied.
 
 ## Done when
 
