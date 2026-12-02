@@ -18,6 +18,7 @@ import {
 } from '../../src/schemas/events.ts';
 import { MAX_CONFLICTS } from '../../src/schemas/store.ts';
 import { notCovered } from '../helpers/not-covered.ts';
+import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
 
 const sha = 'a'.repeat(40);
 const pullRequest = 'https://github.com/acme/lib-core/pull/7';
@@ -289,6 +290,8 @@ const valid: Record<Event['type'], Event> = {
     zone: 'Europe/Brussels',
   },
   'order.continued': { type: 'order.continued', by: 'ada', via: 'plugin' },
+  'wind_down.started': windDownStarted(),
+  'wind_down.ended': windDownEnded(),
   'order.ranked': {
     type: 'order.ranked',
     order: { issue: 7, repo: 'acme/web' },

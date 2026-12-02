@@ -152,6 +152,7 @@ Commands:
   pause [<order>] [--by <time>] [--why <reason>] [--all]  Pause an order, or all with --all: nothing new starts; --by stops what runs
   continue [<order>] [--all]                              Lift the pause of an order, or every pause with --all
   stop <order> [--why <reason>]                           Stop an order now: what runs of it is killed, and its batches are Stuck until retry
+  wind-down                                               Wind the Brewery down: nothing new starts, what brews goes on, and serve then stops
   order <issue>                                           Order an issue, or an ended one again: <alias>#<n> of a target repository, #<n> of the Brewery
   brew <issue> [--as <name>] [--take] [--new-window]      Brew an issue's batch here until it is on tap, Stuck or needs input
   mash <issue> [--as <name>] [--take] [--override]        Ask which recipe brews a Brewery issue, with a suggestion and its reason

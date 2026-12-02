@@ -48,7 +48,7 @@ import { recipeLabelEffects } from '../engine/recipe-label.ts';
 import { reviewReplyEffects } from '../engine/review-reply.ts';
 import { siblingEffects } from '../engine/sibling-pull-requests.ts';
 import { StateBranchStopError } from '../engine/state-branch.ts';
-import { STATE_BRANCH } from '../engine/state-branch-git.ts';
+import { STATE_BRANCH, type StartResult } from '../engine/state-branch-git.ts';
 import { statusEffects } from '../engine/status-comment.ts';
 import { stepRunner } from '../engine/step-runner.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -150,6 +150,11 @@ export interface WiringOptions {
   holds?: (batchId: string) => boolean;
   /** Whether it opens an interactive step's session: `foedrum brew` on a terminal (ADR 0222). */
   sessions?: boolean;
+  /**
+   * Told the store before the state branch starts; what it returns runs with the start's result
+   * once the store is caught up, before the setup that takes long.
+   */
+  starting?: (store: EventStore) => (started: StartResult) => void;
   /** Prints one line of the driver's own, a notice or a report. */
   say: (line: string) => void;
   /** Reports a driver's notice. */
@@ -166,7 +171,18 @@ export const wireDriver = async (
   setup: ServeSetup,
   shell: ServeShell,
   opened: Opened,
-  { takes, drivesOn, resumes, opensResumed, holds, sessions, say, report, doing }: WiringOptions,
+  {
+    takes,
+    drivesOn,
+    resumes,
+    opensResumed,
+    holds,
+    sessions,
+    starting,
+    say,
+    report,
+    doing,
+  }: WiringOptions,
 ): Promise<Wired> => {
   const { signal, clock } = shell;
   const { lock } = opened;
@@ -174,7 +190,9 @@ export const wireDriver = async (
   opened.store = store;
   // Rebuilds or catches up the store from the branch (ADR 0011, ADR 0024).
   const stateBranch = shell.stateBranch(store);
-  await stateBranch.start();
+  const caughtUp = starting?.(store);
+  const started = await stateBranch.start();
+  caughtUp?.(started);
   const worktrees: RepositoryWorktrees[] = [];
   // Each repository's fetch, by its worktree manager: a plan's base it has no ref of (ADR 0233).
   const fetches = new Map<string, () => Promise<void>>();

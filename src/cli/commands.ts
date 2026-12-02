@@ -82,6 +82,7 @@ import {
   StopCommand,
   StuckCommand,
   TakeoverCommand,
+  WindDownCommand,
 } from '../schemas/commands.ts';
 import type { Event, OrderRef, Surface, UsageScope } from '../schemas/events.ts';
 import { NonEmpty } from '../schemas/step-outcome.ts';
@@ -1284,6 +1285,32 @@ export const commands: readonly RegisteredCommand[] = [
         const them = stuck.length === 1 ? 'it' : 'each';
         return done(
           `${givenName(target)} stopped: ${stuck.join(', ')}; foedrum retry continues ${them}\n`,
+        );
+      });
+    },
+  }),
+  define({
+    name: 'wind-down',
+    summary: 'Wind the Brewery down: nothing new starts, what brews goes on, and serve then stops',
+    changesState: true,
+    positionals: [],
+    schema: WindDownCommand,
+    handler: async (_input, context) => {
+      // Serve's own lock: an interactive brew is a driver too, but it ends no wind-down (ADR 0472).
+      if (!context.driverRuns(CELLAR_OWNER)) {
+        return failed(
+          'wind-down',
+          'foedrum serve does not run, so nothing would end the wind-down: start foedrum serve first',
+        );
+      }
+      return writeBrewery('wind-down', context, async (log) => {
+        const decision = log.issue(
+          { kind: 'wind-down', by: context.user(), via: context.surface },
+          context.now(),
+        );
+        if (decision.kind === 'refused') return failed('wind-down', decision.reason);
+        return done(
+          'The Brewery is winding down: nothing new starts, the batches that brew go on, and serve stops when none brews\n',
         );
       });
     },

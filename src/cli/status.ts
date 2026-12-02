@@ -28,6 +28,7 @@ import { plainReason } from '../engine/supervisor.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { usageWindowsText } from '../engine/usage-window.ts';
 import { utcMinute } from '../engine/wall-clock.ts';
+import { windDownLine } from '../engine/wind-down.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import type { OrderRef, StuckReason, Usage, WaitCondition } from '../schemas/events.ts';
 import { addUsage, number } from './brewer-report.ts';
@@ -407,7 +408,12 @@ export const formatStatus = (
   const batches = [...state.batches.values()];
   // Above the board: each holds every batch's brewers, or those of its family (ADR 0206, ADR 0215),
   // then each limit that holds what the intake starts (ADR 0217).
-  const lines = [...usageWindowsText(state.usageWindows), ...held];
+  const winding = windDownLine(state);
+  const lines = [
+    ...(winding === undefined ? [] : [winding]),
+    ...usageWindowsText(state.usageWindows),
+    ...held,
+  ];
   const window = lines.length === 0 ? [] : [...lines, ''];
   if (batches.length === 0) return `${[...window, 'No batches.'].join('\n')}\n`;
   const rows = batches.map((batch) => statusRow(state, batch, interactive, now));
