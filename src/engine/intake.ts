@@ -563,6 +563,9 @@ export const createIntake = (options: IntakeOptions): Intake => {
         }
         continue;
       }
+      // A wind-down that came while the walk waited claims nothing more: its order would be refused
+      // after the claim wrote on the code host (ADR 0472).
+      if (log.state().windDown !== undefined) break;
       const { repo, alias } = repository;
       let outcome: ClaimOutcome;
       try {
@@ -710,8 +713,11 @@ export const createIntake = (options: IntakeOptions): Intake => {
         report({ kind: 'released', repo, version });
       await recordReleases({ log, reader: releases, clock, released, failed }, signal);
     }
-    // pause --all holds the intake: it orders and claims nothing, and still routes (ADR 0202).
-    const free = log.state().pauses.all === undefined ? freeCapacity(log.state(), capacity) : 0;
+    // pause --all holds the intake: it orders and claims nothing, and still routes (ADR 0202). A
+    // wind-down holds routing too, and with it the sub-order a release freed (ADR 0472).
+    const winding = log.state().windDown !== undefined;
+    const free =
+      log.state().pauses.all === undefined && !winding ? freeCapacity(log.state(), capacity) : 0;
     // The Brewery's issues read in this pass, for routing: target issues never route (ADR 0156).
     let listed: readonly TargetIssue[] = [];
     if (brewery !== undefined && (free > 0 || awaitsRouting())) {
@@ -727,8 +733,9 @@ export const createIntake = (options: IntakeOptions): Intake => {
     if (options.ordered !== undefined && !signal.aborted && ordered > 0 && awaitsRouting()) {
       await options.ordered();
     }
-    // A pass given up at its deadline routes nothing.
-    if (!signal.aborted) route(listed);
+    // A pass given up at its deadline routes nothing, nor one a wind-down came to while it waited
+    // for the tick (ADR 0472).
+    if (!signal.aborted && log.state().windDown === undefined) route(listed);
   };
 
   /** Runs one pass until `deadlineMs`, then aborts its signal, reports it and settles. */

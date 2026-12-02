@@ -684,6 +684,12 @@ export interface Pause {
   stopAt?: { at: string; zone: string };
 }
 
+/** A person's wind-down of the Brewery: serve claims and starts nothing new until it stops (ADR 0472). */
+export interface WindDown {
+  by: string;
+  via: Surface;
+}
+
 /**
  * A person's rank of an order of the intake's queue (ADR 0208): its place, and `seq`, which says
  * which of the ranks in force came later.
@@ -717,6 +723,8 @@ export interface State {
   /** The idempotency ledger: result by effect key (invariant I4). */
   effects: ReadonlyMap<string, unknown>;
   pauses: Pauses;
+  /** A person's wind-down of the Brewery in force, until serve ends it (ADR 0472). */
+  windDown?: WindDown;
   /** The ranks in force, by `orderKey` (ADR 0208). */
   ranks: ReadonlyMap<string, Rank>;
   /** The usage windows closed now, by scope: no brewer attempt they hold starts (ADR 0206, ADR 0215). */
@@ -1332,6 +1340,14 @@ function apply(state: State, event: Event): State {
       const orders = new Map(pauses.orders);
       orders.delete(key);
       return { ...state, pauses: { ...pauses, orders } };
+    }
+    case 'wind_down.started': {
+      const { by, via } = event;
+      return { ...state, windDown: { by, via } };
+    }
+    case 'wind_down.ended': {
+      const { windDown: _ended, ...rest } = state;
+      return rest;
     }
     case 'step.rescheduled': {
       const { batchId, stepId, attempt, deadlineAt } = event;
