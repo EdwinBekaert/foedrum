@@ -1,0 +1,178 @@
+// The testsUnchanged guard's reads of the merges of the base on an attempt's line (#1306, ADR 0501):
+// what it makes of git failing on one of them, and which copies of a line main took out through the
+// merges it counts. The graph cases are in tests-guard-base-merges.test.ts.
+
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import type { MapRead } from '../../src/checks/test-map.ts';
+import { guardTests } from '../../src/checks/tests-guard.ts';
+import { takenByBase } from '../../src/checks/tests-unchanged.ts';
+import { fold } from '../../src/engine/fold.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { defaultLimits } from '../helpers/brewing.ts';
+import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
+
+const sha = (char: string) => char.repeat(40);
+const START = sha('a');
+const GAUGED = sha('d');
+const MERGED = sha('2');
+const MAIN = sha('1');
+const BRANCHED = sha('b');
+const API = 'test/api.test.mjs';
+const deadlineAt = '2026-10-18T12:30:00.000Z';
+const at = '2026-10-15T12:00:00.000Z';
+const ref = { batchId: '12-1', stepId: 'implement', attempt: 1 };
+
+const ok = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
+const fatal = (stderr: string): GitResult => ({ code: 128, stdout: '', stderr: `${stderr}\n` });
+
+const worktree = (stepId: string, commit: string) => ({
+  repo: 'acme/api',
+  path: join('/work', 'acme.api', 'attempts', '12-1', stepId, '1'),
+  branch: `foedrum/12-1/${stepId}/1`,
+  commit,
+});
+const events: Event[] = [
+  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
+  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+  { type: 'step.scheduled', batchId: '12-1', stepId: 'gauge', attempt: 1, deadlineAt },
+  {
+    type: 'step.started',
+    at,
+    batchId: '12-1',
+    stepId: 'gauge',
+    attempt: 1,
+    worktree: worktree('gauge', START),
+  },
+  {
+    type: 'step.finished',
+    at,
+    batchId: '12-1',
+    stepId: 'gauge',
+    attempt: 1,
+    outcome: { kind: 'succeeded', output: null },
+    tip: GAUGED,
+  },
+  { type: 'step.scheduled', ...ref, deadlineAt },
+  { type: 'step.started', at, ...ref, worktree: worktree('implement', MERGED) },
+];
+
+const testMap: MapRead = {
+  kind: 'map',
+  map: {
+    derivedFrom: { globs: ['package.json'], paths: ['package.json'] },
+    modules: [
+      {
+        name: 'api',
+        code: ['src/**'],
+        tests: { paths: ['test/**'] },
+        testReport: { format: 'tap', path: 'report.tap' },
+        coverage: 'none',
+      },
+    ],
+  },
+};
+
+const gaugeDiff = [
+  `diff --git a/${API} b/${API}`,
+  `--- a/${API}`,
+  `+++ b/${API}`,
+  '@@ -1,0 +1,1 @@',
+  '+  assert.ok(res.body.ok);',
+  '',
+].join('\n');
+
+/**
+ * What the guard ends with when `MAIN` is merged into `GAUGED`, and `fails` says what git cannot
+ * answer: the merge base, or the read of the files at a commit.
+ */
+const guardedWhen = async (fails: { mergeBase: GitResult } | { readOf: string }) => {
+  const git: Git = (_cwd, args) => {
+    if (args.includes('rev-list')) return Promise.resolve(ok(`${MERGED} ${GAUGED} ${MAIN}\n`));
+    if (args[0] === 'merge-base') {
+      return Promise.resolve('mergeBase' in fails ? fails.mergeBase : ok(`${BRANCHED}\n`));
+    }
+    if (args.includes('diff')) return Promise.resolve(ok(gaugeDiff));
+    if (args.includes('ls-tree')) {
+      const commit = args[args.indexOf('--') - 1] ?? '';
+      if ('readOf' in fails && commit === fails.readOf) return Promise.resolve(fatal('not a tree'));
+      return Promise.resolve(ok(`100644 blob ${'f'.repeat(40)}\t${API}\0`));
+    }
+    return Promise.resolve(ok('  assert.ok(res.body.ok);\n'));
+  };
+  const runner = guardTests({
+    runner: fakeBrewerRunner(() => behave.succeed()),
+    state: () => fold(events),
+    protects: () => 'gauge',
+    git,
+    clone: () => join('/work', 'acme.api', 'clone.git'),
+    testMap: () => Promise.resolve(testMap),
+    platform: 'linux',
+  });
+  return (await runner.start({ ref, limits: defaultLimits }).ended).ending;
+};
+
+const blocked = (summary: string) => ({
+  kind: 'blocked',
+  blockerKind: 'environment',
+  summary: `the guard testsUnchanged cannot read the commits of step implement: ${summary}`,
+});
+
+describe('guardTests when git cannot read a merge of the base (#1306, ADR 0501)', () => {
+  it('is blocked on the environment when git finds no merge base of a merge', async () => {
+    const ending = await guardedWhen({ mergeBase: fatal('no merge base') });
+    assert.deepEqual(ending, blocked('no merge base'));
+  });
+
+  it('is blocked on the environment when git cannot read a test file where main branched', async () => {
+    const ending = await guardedWhen({ readOf: BRANCHED });
+    assert.deepEqual(ending, blocked('not a tree'));
+  });
+
+  it("is blocked on the environment when git cannot read a test file at main's tip", async () => {
+    const ending = await guardedWhen({ readOf: MAIN });
+    assert.deepEqual(ending, blocked('not a tree'));
+  });
+});
+
+describe('takenByBase (ADR 0501)', () => {
+  const text = (...lines: string[]) => `${lines.join('\n')}\n`;
+  const side = (...entries: [string, string][]) => new Map(entries);
+
+  it('counts the copies of a line main took out, and none it left or wrote', () => {
+    const taken = takenByBase([
+      {
+        branched: side([API, text('a', 'a', 'b', 'c')]),
+        main: side([API, text('a', 'c', 'c', 'd')]),
+      },
+    ]);
+    assert.deepEqual(
+      taken.get(API),
+      new Map([
+        ['a', 1],
+        ['b', 1],
+      ]),
+    );
+  });
+
+  it('counts every line of a file main removed', () => {
+    const taken = takenByBase([{ branched: side([API, text('a', 'b')]), main: side() }]);
+    assert.equal(taken.get(API)?.get('a'), 1);
+    assert.equal(taken.get(API)?.get('b'), 1);
+  });
+
+  it('adds up what each merge took out', () => {
+    const taken = takenByBase([
+      { branched: side([API, text('a', 'a')]), main: side([API, text('a')]) },
+      { branched: side([API, text('a')]), main: side([API, text('b')]) },
+    ]);
+    assert.equal(taken.get(API)?.get('a'), 2);
+  });
+
+  it('counts nothing for a file main added', () => {
+    const taken = takenByBase([{ branched: side(), main: side([API, text('a')]) }]);
+    assert.equal(taken.size, 0);
+  });
+});

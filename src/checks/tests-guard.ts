@@ -20,7 +20,13 @@ import type { Git, GitResult } from '../workspace/git.ts';
 import { cut } from './red-proof.ts';
 import { readDiff, stepCommits } from './step-commits.ts';
 import { areaOf, type EffectiveModule, effectiveMap, type ReadTestMapAt } from './test-map.ts';
-import { changedTestLines, guardedFiles, olderTestFiles } from './tests-unchanged.ts';
+import {
+  type BaseMerge,
+  changedTestLines,
+  guardedFiles,
+  olderTestFiles,
+  takenByBase,
+} from './tests-unchanged.ts';
 
 /** As much as a diff of the step may hold: a test file at the tip is read with the same bound. */
 const MAX_TIP_BYTES = 16 * 1024 * 1024;
@@ -115,6 +121,39 @@ async function stretches(
   }
   ranges.push({ from: start, to: tip });
   return { ranges };
+}
+
+/**
+ * Every merge of the base on the first-parent line from `from`, where the proven step's commits
+ * end, to `tip` (ADR 0501), the merges before the attempt and inside it: `paths` as they were where
+ * main branched from the line and at the base's tip it brought in, read in `cwd`, the clone. Or why
+ * git could not read them.
+ */
+async function readBaseMerges(
+  git: Git,
+  cwd: string,
+  range: { from: string; tip: string },
+  paths: readonly string[],
+  signal: AbortSignal,
+): Promise<{ merges: BaseMerge[] } | { error: string }> {
+  const options = { maxOutputBytes: MAX_TIP_BYTES, timeoutMs: TIP_READ_MS, signal };
+  const args = ['rev-list', '--first-parent', '--parents', `${range.from}..${range.tip}`, '--'];
+  const listed = await git(cwd, args, options);
+  if (listed.code !== 0) return { error: failure('rev-list', listed) };
+  const merges: BaseMerge[] = [];
+  for (const line of listed.stdout.split(/\r?\n/)) {
+    const [, first = '', ...others] = line.trim().split(' ');
+    for (const main of others) {
+      const found = await git(cwd, ['merge-base', first, main], options);
+      if (found.code !== 0) return { error: failure('merge-base', found) };
+      const branched = await readTip(git, cwd, found.stdout.trim(), paths, signal);
+      if ('error' in branched) return branched;
+      const atMain = await readTip(git, cwd, main, paths, signal);
+      if ('error' in atMain) return atMain;
+      merges.push({ branched: branched.files, main: atMain.files });
+    }
+  }
+  return { merges };
 }
 
 export interface TestsGuardOptions {
@@ -244,7 +283,16 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in files) return unreadable(files.error);
       if ('error' in before) return unreadable(before.error);
-      const left = { files: files.files, before: before.files };
+      // A line main changed through a merge of the base, one before the attempt or inside it, is
+      // main's, not the attempt's; a kept merge's own resolution is read from neither side (ADR 0501).
+      const merges = await readBaseMerges(git, cwd, { from: proven.to, tip }, paths, signal);
+      if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
+      if ('error' in merges) return unreadable(merges.error);
+      const left = {
+        files: files.files,
+        before: before.files,
+        takenByBase: takenByBase(merges.merges),
+      };
       const changed = changedTestLines(tests.files, left, kept.modules, { foldCase });
       const [first] = changed;
       if (first !== undefined) {

@@ -24,6 +24,36 @@ export interface AttemptTip {
   files: ReadonlyMap<string, string>;
   /** The same files where the proven step started, absent where they were not yet. */
   before: ReadonlyMap<string, string>;
+  /** The copies of each line, by file, that main took out through a merge of the base (ADR 0501). */
+  takenByBase?: ReadonlyMap<string, ReadonlyMap<string, number>>;
+}
+
+/** A merge of the base on the attempt's line: the guarded files where main branched, and at main. */
+export interface BaseMerge {
+  branched: ReadonlyMap<string, string>;
+  main: ReadonlyMap<string, string>;
+}
+
+/**
+ * The copies of each line of each file that `merges` took out of it (ADR 0501): per merge, how many
+ * more copies the file held where main branched than at main's tip, so a line main rewrote is main's
+ * loss, and a line main wrote again in a later merge is not counted twice. A merge's own resolution
+ * of a conflict is no part of it: it is read from the two sides, never from the merge commit.
+ */
+export function takenByBase(merges: readonly BaseMerge[]): Map<string, Map<string, number>> {
+  const taken = new Map<string, Map<string, number>>();
+  for (const { branched, main } of merges) {
+    for (const [path, text] of branched) {
+      const now = counts(main.get(path)?.split(/\r?\n/) ?? []);
+      const lines = taken.get(path) ?? new Map<string, number>();
+      for (const [line, copies] of counts(text.split(/\r?\n/))) {
+        const lost = copies - (now.get(line) ?? 0);
+        if (lost > 0) lines.set(line, (lines.get(line) ?? 0) + lost);
+      }
+      taken.set(path, lines);
+    }
+  }
+  return taken;
 }
 
 /** The files of `proven` whose every line the map keeps: in a test area of a module, never inline. */
@@ -45,8 +75,8 @@ export const guardedFiles = (
 /**
  * The lines `proven` added to a separate test file of `modules` that the attempt's tip holds fewer
  * times than the step left them: the copies where it started, plus those it added, less those it
- * removed, so a line the step moved counts once (ADR 0458); a file in
- * no test area, or in a module whose tests are inline, keeps none: the test-design lens reads
+ * removed, so a line the step moved counts once (ADR 0458), and less the copies main took out
+ * through a merge of the base (ADR 0501); a file in no test area, or in a module whose tests are inline, keeps none: the test-design lens reads
  * those (ADR 0274).
  */
 export function changedTestLines(
@@ -71,10 +101,12 @@ export function changedTestLines(
     // may go, and an older copy hides no red one.
     const atTip = linesOf(tip.files.get(path));
     const before = linesOf(tip.before.get(path));
+    // What main took out through a merge of the base is not the attempt's to keep (ADR 0501).
+    const byBase = tip.takenByBase?.get(path);
     const short = new Map(
       [...counts(kept)].map(([line, copies]) => {
         const left = (before.get(line) ?? 0) + copies - (removed.get(line) ?? 0);
-        const held = left - (atTip.get(line) ?? 0);
+        const held = left - (atTip.get(line) ?? 0) - (byBase?.get(line) ?? 0);
         return [line, held] as const;
       }),
     );
