@@ -263,7 +263,7 @@ describe('driverRuns: whether any driver holds the work root (#1174)', () => {
       assert.equal(driverRuns(workRoot, 'session-7'), false);
     });
 
-    it('says none runs in a work root no driver ever took', () => {
+    it('says the Cellar does not run in a work root no driver ever took', () => {
       assert.equal(driverRuns(workRoot, 'cellar'), false);
     });
 
