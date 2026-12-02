@@ -250,7 +250,7 @@ describe('what a mixed answer leaves for the rounds after it (ADR 0469)', () => 
     assert.equal(reports[0]?.ignored?.length, 1);
   });
 
-  it('leaves the ignored findings behind a recipe choice, as the skips of the run before', () => {
+  it('keeps the ignored findings and the fix list behind a recipe choice, as a rewind does and as the merge brief keeps the commits of every run', () => {
     const batch = afterMixed({
       type: 'batch.recipe_chosen',
       batchId: 'b1',
@@ -258,9 +258,9 @@ describe('what a mixed answer leaves for the rounds after it (ADR 0469)', () => 
       reason: 'a person chose',
       source: 'label',
     });
-    assert.equal(batch.ignored, undefined);
-    assert.equal(batch.fixing, undefined);
-    assert.equal(stepReports(batch).filter(({ ignored }) => ignored !== undefined).length, 0);
+    assert.deepStrictEqual(batch.ignored, [{ stepId: 'taste', by: 'octocat', finding: longName }]);
+    assert.deepStrictEqual(batch.fixing?.findings, [noDeadline]);
+    assert.equal(stepReports(batch).filter(({ ignored }) => ignored !== undefined).length, 1);
   });
 
   describe('ties the fix answer to the round it schedules', () => {

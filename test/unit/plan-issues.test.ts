@@ -592,7 +592,7 @@ describe('planIssueEffects (ADR 0285)', () => {
     assert.ok(plan.includes('\n\nSub-issues: `api` #8, `ui` #9, `cli` #10.\n'), plan);
     const status = texts.find((body) => !body.startsWith(PLAN_HEADING)) ?? '';
     const onTap =
-      '🍺 **Running**: the sub-orders brew (#8, #9, #10); plan approved by grace (terminal)';
+      '🍺 **Running**: the sub-orders brew (#8, #9, #10); plan approved by a person (terminal)';
     assert.ok(status.split('\n').includes(onTap), status);
   });
 });

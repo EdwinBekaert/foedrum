@@ -1,6 +1,7 @@
 // The fold: current state from the event log (architecture §4.1, invariant I3).
 // Pure: no clock, randomness or I/O, and neither the events nor the state passed in are changed.
 
+import { isDeepStrictEqual } from 'node:util';
 import type {
   Answer,
   AskedReview,
@@ -89,7 +90,7 @@ export type Attempt =
       retry?: true;
       /** Scheduled because a human answered the questions of the attempt before it (ADR 0118). */
       answered?: true;
-      /** Scheduled by a resume in place of an attempt of a rewind's round, so in it (ADR 0481). */
+      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it (ADR 0481, ADR 0491). */
       rewound?: true;
       /** The recipe its batch brewed when it was scheduled (#657); absent without one. */
       recipe?: string;
@@ -112,7 +113,7 @@ export type Attempt =
       retry?: true;
       /** Scheduled because a human answered the questions of the attempt before it (ADR 0118). */
       answered?: true;
-      /** Scheduled by a resume in place of an attempt of a rewind's round, so in it (ADR 0481). */
+      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it (ADR 0481, ADR 0491). */
       rewound?: true;
       /** The recipe its batch brewed when it was scheduled (#657); absent without one. */
       recipe?: string;
@@ -144,7 +145,7 @@ export type Attempt =
       retry?: true;
       /** Scheduled because a human answered the questions of the attempt before it (ADR 0118). */
       answered?: true;
-      /** Scheduled by a resume in place of an attempt of a rewind's round, so in it (ADR 0481). */
+      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it (ADR 0481, ADR 0491). */
       rewound?: true;
       /** The recipe its batch brewed when it was scheduled (#657); absent without one. */
       recipe?: string;
@@ -276,16 +277,35 @@ export const roundStartOf = (step: Step, n: number): number => {
 };
 
 /**
+ * Whether the round attempt `n` of `stepId` is the round that `scheduled` started, where an attempt
+ * a resume scheduled in place of another counts as that one (ADR 0481, ADR 0491).
+ */
+const inRoundOf = (
+  batch: Batch,
+  stepId: string,
+  n: number,
+  scheduled: { stepId: string; attempt: number } | undefined,
+): boolean => {
+  const step = batch.steps.get(stepId);
+  if (step === undefined || scheduled?.stepId !== stepId) return false;
+  let start = roundStartOf(step, n);
+  while (step.attempts.get(start)?.rewound === true) start = roundStartOf(step, start - 1);
+  return start === scheduled.attempt;
+};
+
+/**
  * Whether the round attempt `n` of `stepId` is in is the one the latest rewind scheduled (ADR 0470):
  * a resume's attempt in its place counts as part of it (ADR 0481).
  */
-export const inRewindRound = (batch: Batch, stepId: string, n: number): boolean => {
-  const step = batch.steps.get(stepId);
-  if (step === undefined || batch.rewindAttempt?.stepId !== stepId) return false;
-  let start = roundStartOf(step, n);
-  while (step.attempts.get(start)?.rewound === true) start = roundStartOf(step, start - 1);
-  return start === batch.rewindAttempt.attempt;
-};
+export const inRewindRound = (batch: Batch, stepId: string, n: number): boolean =>
+  inRoundOf(batch, stepId, n, batch.rewindAttempt);
+
+/**
+ * Whether the round attempt `n` of `stepId` is in is the one a person's fix answer scheduled
+ * (ADR 0469): a resume's attempt in its place counts as part of it, as in a rewind's (ADR 0491).
+ */
+export const inFixRound = (batch: Batch, stepId: string, n: number): boolean =>
+  inRoundOf(batch, stepId, n, batch.fixing?.scheduled);
 
 /**
  * The recipe an attempt was scheduled under, which its batch may have left since (ADR 0260); its
@@ -840,19 +860,13 @@ function apply(state: State, event: Event): State {
       const { recipe: name, recipeType: type } = event;
       // Its type, when the choice recorded one (ADR 0365).
       const chose = { name, reason: event.reason, ...(type === undefined ? {} : { type }) };
-      // The skips belonged to the run of the recipe before (ADR 0064), and so did the answers to
-      // its findings stops (ADR 0469).
+      // The skips belonged to the run of the recipe before (ADR 0064), and so did the marks of its
+      // answered findings stops (ADR 0469). The findings a person ignored and the fix list stay, as
+      // they do after a rewind: the commits of every run are on the head (ADR 0491).
       return updateBatch(
         state,
         event.batchId,
-        ({
-          skipped: _,
-          skips: _past,
-          ignored: _ignored,
-          fixing: _fixing,
-          answered: _answered,
-          ...batch
-        }) => ({
+        ({ skipped: _, skips: _past, answered: _answered, ...batch }) => ({
           ...batch,
           ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
           runStarts: runStartsOf(batch),
@@ -1521,17 +1535,24 @@ const withFindingsAnswer = (
   note: string | undefined,
   by: string,
 ): Batch => {
-  const marked = (numbers: readonly number[]) => open.filter((_, at) => numbers.includes(at + 1));
-  const fixed = marked(fix);
-  const ignored = marked(ignore).map((finding) => ({ stepId, by, finding }));
+  const fixed = open.filter((_, at) => fix.includes(at + 1));
   // Every step blocked by its findings now, a group's other children too, whose stop this answers.
-  const answered = new Map(batch.answered);
-  for (const step of batch.steps.values()) {
+  const blocked = [...batch.steps.values()].flatMap((step) => {
     const latest = latestAttempt(step);
-    if (latest?.phase === 'finished' && onFindings(latest.outcome)) {
-      answered.set(step.id, latest.attempt);
-    }
-  }
+    return latest?.phase === 'finished' && onFindings(latest.outcome) ? [{ step, latest }] : [];
+  });
+  // A parallel group's stop lists the findings of every blocked child: each finding goes with the
+  // child whose attempt recorded it, and with the stop's step when none did (ADR 0491).
+  const raised = blocked.flatMap(({ step, latest }) =>
+    (latest.findings?.kept ?? []).map((finding) => ({ stepId: step.id, finding })),
+  );
+  const ignored = open.flatMap((finding, at) => {
+    const found = raised.findIndex((each) => isDeepStrictEqual(each.finding, finding));
+    const [taken] = found < 0 ? [] : raised.splice(found, 1);
+    return ignore.includes(at + 1) ? [{ stepId: taken?.stepId ?? stepId, by, finding }] : [];
+  });
+  const answered = new Map(batch.answered);
+  for (const { step, latest } of blocked) answered.set(step.id, latest.attempt);
   return {
     ...batch,
     ...(answered.size === 0 ? {} : { answered }),

@@ -258,6 +258,7 @@ export const wireDriver = async (
     brewery: setup.brewery,
     comments,
     stateBranchUrl,
+    login,
   });
   const marks = githubIssueMarks({ client, reads, login });
   // Each Brewery issue's lane label, through the ledger as its status comment (ADR 0154).

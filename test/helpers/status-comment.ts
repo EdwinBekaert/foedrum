@@ -26,6 +26,8 @@ export interface StatusCommentOptions {
   /** How the comment's `Next:` line names the batch's work. */
   called?: Arguments[15];
   filed?: Arguments[16];
+  /** The gh login of the driver that writes the comment, which names who answered or stopped (ADR 0497). */
+  login?: Arguments[17];
 }
 
 /** The text of the status comment `renderStatus` writes for `batch`. */
@@ -48,4 +50,5 @@ export const statusCommentOf = (batch: Batch, given: StatusCommentOptions = {}):
     given.order,
     given.called,
     given.filed,
+    given.login,
   );
