@@ -38,13 +38,15 @@ export const inClone =
 
 /**
  * git's answer in the clone `cwd` whether a commit is on the line to `of` (ADR 0452): exit 0 says
- * it is, 1 that it is not, and any other end is git failing.
+ * it is, 1 that it is not, and any other end is git failing, also when it is killed after
+ * `timeoutMs`, which defaults to git's own.
  */
 export const isAncestorIn =
-  (git: Git, cwd: string, signal?: AbortSignal) =>
+  (git: Git, cwd: string, signal?: AbortSignal, timeoutMs?: number) =>
   async (commit: string, of: string): Promise<boolean> => {
     const args = ['merge-base', '--is-ancestor', commit, of];
-    const result = await inClone(git)(cwd, args, aborts(signal));
+    const options = { ...aborts(signal), ...(timeoutMs === undefined ? {} : { timeoutMs }) };
+    const result = await inClone(git)(cwd, args, options);
     if (result.code === 0 || result.code === 1) return result.code === 0;
     throw new Error(`git merge-base failed: ${gitFailure(result)}`);
   };
