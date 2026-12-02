@@ -22,7 +22,7 @@ export const crashed: Extract<StepOutcome, { kind: 'failed' }> = {
   retryable: true,
   reason: 'crashed',
 };
-export const ordered: Event = {
+const ordered: Event = {
   type: 'batch.ordered',
   batchId: 'b1',
   order: { issue: 1 },
