@@ -11,7 +11,7 @@ import type { State } from '../engine/fold.ts';
 import { ranIn } from '../engine/session-resume.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
-import { lastLine } from '../platform/errors.ts';
+import { lastLine, messageOf } from '../platform/errors.ts';
 import { foldsCase } from '../platform/paths.ts';
 import type { TestMap } from '../schemas/test-map.ts';
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
@@ -140,28 +140,40 @@ async function stretches(
 }
 
 /**
- * Every merge of the base on the first-parent line from `from`, where the proven step's commits
+ * Every merge of the base on the first-parent line from `gauged.to`, where the proven step's commits
  * end, to `tip` (ADR 0501), the merges before the attempt and inside it: `paths` as they were where
  * main branched from the line and at the base's tip it brought in, read in `cwd`, the clone. A
- * merge of a branch that holds `from`, such as one the brewer made from the line, is no merge of the
- * base: the base never holds the proven step's commits. Or why git could not read them.
+ * merge of a branch that holds a commit of the proven step (`gauged.from` to `gauged.to`), such as
+ * one the brewer made from the line, is no merge of the base: the base never holds the proven
+ * step's commits. Or why git could not read them.
  */
 async function readBaseMerges(
   git: Git,
   cwd: string,
-  range: { from: string; tip: string },
+  range: { gauged: { from: string; to: string }; tip: string },
   paths: readonly string[],
   signal: AbortSignal,
 ): Promise<{ merges: BaseMerge[] } | { error: string }> {
   const options = { maxOutputBytes: MAX_TIP_BYTES, timeoutMs: TIP_READ_MS, signal };
-  const line = await firstParentLine(git, cwd, range.from, range.tip, signal);
+  const line = await firstParentLine(git, cwd, range.gauged.to, range.tip, signal);
   if ('error' in line) return line;
+  // The proven step's oldest commit, read once a merge needs it: any branch of the brewer's from a
+  // commit of the step holds it.
+  let oldest: string | undefined;
   const merges: BaseMerge[] = [];
   for (const [, first = '', ...others] of line.commits) {
     for (const main of others) {
-      const own = await git(cwd, ['merge-base', '--is-ancestor', range.from, main], options);
-      if (own.code === 0) continue;
-      if (own.code !== 1) return { error: failure('merge-base', own) };
+      if (oldest === undefined) {
+        const gauged = await firstParentLine(git, cwd, range.gauged.from, range.gauged.to, signal);
+        if ('error' in gauged) return gauged;
+        // None when the step committed nothing: then the base holds nothing of it.
+        oldest = gauged.commits.at(-1)?.[0] ?? '';
+      }
+      try {
+        if (oldest !== '' && (await isAncestorIn(git, cwd, signal)(oldest, main))) continue;
+      } catch (error) {
+        return { error: messageOf(error) };
+      }
       const found = await git(cwd, ['merge-base', first, main], options);
       if (found.code !== 0) return { error: failure('merge-base', found) };
       const branched = await readTip(git, cwd, found.stdout.trim(), paths, signal);
@@ -303,7 +315,7 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
       if ('error' in before) return unreadable(before.error);
       // A line main changed through a merge of the base, one before the attempt or inside it, is
       // main's, not the attempt's; a kept merge's own resolution is read from neither side (ADR 0501).
-      const merges = await readBaseMerges(git, cwd, { from: proven.to, tip }, paths, signal);
+      const merges = await readBaseMerges(git, cwd, { gauged: proven, tip }, paths, signal);
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in merges) return unreadable(merges.error);
       const left = {

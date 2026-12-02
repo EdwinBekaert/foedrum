@@ -45,6 +45,7 @@ describe('guardTests with real git after a merge the brewer made itself (#1306, 
   let dir: TempDir;
   let user: string;
   let start: string;
+  let red: string;
   let gaugeTip: string;
 
   const addWorktree = (stepId: string, from: string): string => {
@@ -70,7 +71,7 @@ describe('guardTests with real git after a merge the brewer made itself (#1306, 
     git(dir.path, ['init', '-q', '-b', 'main', user]);
     start = commit(user, { [TESTS]: file(answers) }, 'The older test');
     const gauge = addWorktree('gauge', start);
-    commit(gauge, { [TESTS]: file(answers, creates) }, 'Red: test creates');
+    red = commit(gauge, { [TESTS]: file(answers, creates) }, 'Red: test creates');
     mkdirSync(join(gauge, '.foedrum'));
     const map = {
       derivedFrom: { globs: ['package.json'], paths: [] },
@@ -90,9 +91,10 @@ describe('guardTests with real git after a merge the brewer made itself (#1306, 
     await removeTree(dir.path);
   });
 
-  it("refuses a Gauger line the brewer dropped on a branch of its own that it merged into the attempt's line", async () => {
+  /** What the guard ends with when the brewer drops a line on a branch made at `branchedAt`. */
+  const endingAfterOwnMerge = async (branchedAt: string) => {
     const implement = addWorktree('implement', gaugeTip);
-    git(implement, ['switch', '-q', '-c', 'own']);
+    git(implement, ['switch', '-q', '-c', 'own', branchedAt]);
     commit(
       implement,
       {
@@ -138,10 +140,21 @@ describe('guardTests with real git after a merge the brewer made itself (#1306, 
     const ref = { batchId: '12-1', stepId: 'implement', attempt: 1 };
     const { ending } = await runner.start({ ref, limits: defaultLimits }).ended;
     assert.notEqual(merged, gaugeTip);
-    assert.deepEqual(ending, {
-      kind: 'failed',
-      retryable: true,
-      reason: `the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, ${TESTS}: ${STATUS.trim()}`,
-    });
+    return ending;
+  };
+
+  const refused = {
+    kind: 'failed',
+    retryable: true,
+    reason: `the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, ${TESTS}: ${STATUS.trim()}`,
+  };
+
+  it("refuses a Gauger line the brewer dropped on a branch of its own that it merged into the attempt's line", async () => {
+    assert.deepEqual(await endingAfterOwnMerge(gaugeTip), refused);
+  });
+
+  it("refuses a Gauger line the brewer dropped on a branch it made from an earlier commit of the Gauger's", async () => {
+    // The red commit holds the line; the map commit after it is the Gauger's tip.
+    assert.deepEqual(await endingAfterOwnMerge(red), refused);
   });
 });

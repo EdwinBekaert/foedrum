@@ -90,11 +90,16 @@ const gaugeDiff = [
  */
 const cloneGit = (
   fails?: { mergeBase: GitResult } | { readOf: string },
-  /** What git says of whether the Gauger's tip is in the merged commit: 1, not in it. */
+  /** What git says of whether the Gauger's oldest commit is in the merged commit: 1, not in it. */
   holdsGaugerTip: GitResult = { code: 1, stdout: '', stderr: '' },
+  /** The commits of the Gauger's range, newest first, each with its parent. */
+  gauged = `${GAUGED} ${START}\n`,
 ): Git => {
   return (_cwd, args) => {
-    if (args.includes('rev-list')) return Promise.resolve(ok(`${MERGED} ${GAUGED} ${MAIN}\n`));
+    if (args.includes('rev-list')) {
+      const gauge = args.includes(`${START}..${GAUGED}`);
+      return Promise.resolve(ok(gauge ? gauged : `${MERGED} ${GAUGED} ${MAIN}\n`));
+    }
     if (args.includes('--is-ancestor')) return Promise.resolve(holdsGaugerTip);
     if (args[0] === 'merge-base') {
       return Promise.resolve(
@@ -160,23 +165,45 @@ describe('guardTests when git cannot read a merge of the base (#1306, ADR 0501)'
     let lists = 0;
     const clone = cloneGit();
     const git: Git = (cwd, args, options) => {
-      if (args.includes('rev-list') && ++lists > 1) return Promise.resolve(fatal('bad revision'));
+      if (args.includes('rev-list') && ++lists > 2) return Promise.resolve(fatal('bad revision'));
       return clone(cwd, args, options);
     };
     const ending = await guarding(git).start({ ref, limits: defaultLimits }).ended;
     assert.deepEqual(ending.ending, blocked('bad revision'));
-    assert.equal(lists, 2);
+    assert.equal(lists, 3);
   });
 
-  it("is blocked on the environment when git cannot tell whether a merge's second parent holds the Gauger's tip", async () => {
+  it("is blocked on the environment when git cannot list the Gauger's own commits", async () => {
+    const clone = cloneGit();
+    const git: Git = (cwd, args, options) =>
+      args.includes('rev-list') && args.includes(`${START}..${GAUGED}`)
+        ? Promise.resolve(fatal('bad range'))
+        : clone(cwd, args, options);
+    const ending = await guarding(git).start({ ref, limits: defaultLimits }).ended;
+    assert.deepEqual(ending.ending, blocked('bad range'));
+  });
+
+  it("is blocked on the environment when git cannot tell whether a merge's second parent holds a commit of the Gauger", async () => {
     const ending = await guarding(cloneGit(undefined, fatal('bad object'))).start({
       ref,
       limits: defaultLimits,
     }).ended;
-    assert.deepEqual(ending.ending, blocked('bad object'));
+    assert.deepEqual(ending.ending, blocked('git merge-base failed: bad object'));
   });
 
-  it("reads no side of a merge whose second parent holds the Gauger's tip", async () => {
+  it("takes the base to hold none of the Gauger's commits when the Gauger committed none", async () => {
+    // Were the empty range taken for a commit, the ancestry answer (it holds it) would skip the merge.
+    const clone = cloneGit(undefined, { code: 0, stdout: '', stderr: '' }, '');
+    const reads: string[] = [];
+    const git: Git = (cwd, args, options) => {
+      if (args[0] === 'merge-base') reads.push(args.join(' '));
+      return clone(cwd, args, options);
+    };
+    await guarding(git).start({ ref, limits: defaultLimits }).ended;
+    assert.deepEqual(reads, [`merge-base ${GAUGED} ${MAIN}`]);
+  });
+
+  it("reads no side of a merge whose second parent holds the Gauger's oldest commit", async () => {
     const reads: string[] = [];
     const clone = cloneGit(undefined, { code: 0, stdout: '', stderr: '' });
     const git: Git = (cwd, args, options) => {
