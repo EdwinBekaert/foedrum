@@ -282,6 +282,7 @@ describe('runServe', () => {
         }
         return github.fetch(input, init);
       }) as typeof globalThis.fetch;
+      let typed = false;
       const ran = await runServe(
         f.setup,
         shell({
@@ -293,8 +294,18 @@ describe('runServe', () => {
               t0,
             );
             assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
-            setTimeout(answer, 100);
+            typed = true;
           },
+          // A tick ends with a flush: the first one after the wind-down is the tick that finds
+          // nothing brewing, and serve breaks at its end. The pass goes on in a later turn, not
+          // after a measure of time.
+          stateBranch: () => ({
+            start: async () => ({ decision: 'ready' }),
+            flush: async () => {
+              if (typed) setImmediate(answer);
+              return { kind: 'unchanged' };
+            },
+          }),
         }),
       );
       assert.equal(ran, 0, f.lines.join('\n'));
