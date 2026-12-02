@@ -48,6 +48,37 @@ describe('the rewind line of a stop (ADR 0467)', () => {
   }
 });
 
+describe('the Next line of the status comment fills in what the options list fills in (ADR 0467)', () => {
+  const nextOf = (name: Parameters<typeof caseOf>[0]): string => {
+    const line = (surfaces[1]?.lines(name) ?? []).find((each) => each.startsWith('Next:'));
+    assert.ok(line !== undefined, `${name} has no Next line`);
+    return line;
+  };
+
+  it('fills in the repository and the full head of a pull request that failed in its rewind', () => {
+    assert.ok(
+      nextOf('pull_request_failed').includes(`\`foedrum rewind 41 <step> acme/api=${tip}\` (`),
+      nextOf('pull_request_failed'),
+    );
+  });
+
+  it('writes the reason of its recipe option as "...", as the options list does', () => {
+    assert.ok(
+      nextOf('pull_request_failed').includes('`foedrum recipe 41 <recipe> "..."` ('),
+      nextOf('pull_request_failed'),
+    );
+  });
+
+  it('leaves the repository and the commit of its rewind to a person where the stop records no pull request: regression test', () => {
+    for (const name of ['failing', 'attempts_exhausted'] as const) {
+      assert.ok(
+        nextOf(name).includes('`foedrum rewind 41 <step> <owner/name>=<commit>` ('),
+        nextOf(name),
+      );
+    }
+  });
+});
+
 describe('the end of the options in the status comment (ADR 0467)', () => {
   it('ends the option list with a blank line before the line that Foedrum cannot tell', () => {
     for (const { name } of [caseOf('blocked'), caseOf('pull_request_failed')]) {

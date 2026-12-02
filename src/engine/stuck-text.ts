@@ -55,10 +55,10 @@ const TAKES: Readonly<Record<Moving, string>> = {
 /**
  * What `option` takes after the batch's number at a stop of `reason`: a rewind at a pull request that
  * failed its checks has its repository and the full commit of the head recorded, so only the step is
- * left to choose (ADR 0467). A refused push records a commit but not its repository, and that commit
- * holds what the scan refused, so its rewind keeps both for the person to name.
+ * left to choose (ADR 0467); every other stop leaves the repository and the commit to the person. The
+ * `Next:` line of the status comment fills in the same (ADR 0505).
  */
-const takes = (reason: StuckReason, option: Moving): string =>
+export const takes = (reason: StuckReason, option: Moving): string =>
   option === 'rewind' && reason.kind === 'pull_request_failed'
     ? ` <step> ${pullRequestOf(reason.pullRequest).repo}=${reason.head}`
     : TAKES[option];
