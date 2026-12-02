@@ -523,6 +523,7 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     assert.ok(!text.includes(short(I1)), text);
   });
 
+  // A regression test: it pins what main already does (no `leftOut` input for any brewer) and passes there.
   it("gives a brewer that is no Cellarman nothing, though its earlier attempt's commit is off its branch", async () => {
     const events: Event[] = [
       ...CODED,
