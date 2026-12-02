@@ -8,7 +8,7 @@ import { describe, it } from 'node:test';
 import { runServe } from '../../src/cli/serve.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
-import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
+import { behave, fakeBrewerRunner, question } from '../helpers/fake-brewer-runner.ts';
 import { fakeScreen } from '../helpers/fake-screen.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { virtualTimeline } from '../helpers/virtual-timeline.ts';
@@ -96,6 +96,41 @@ describe('runServe while the Brewery winds down (#1239)', () => {
     assert.equal(ran, 0, f.lines.join('\n'));
     assert.equal(f.controller.signal.aborted, false, 'serve stopped itself, not Ctrl+C');
     assert.deepStrictEqual([lane('12-1'), lane('13-1')], ['on_tap', 'stuck']);
+    assert.match(lastLine(), /^foedrum serve: .*nothing brews/);
+  });
+
+  it('stops by itself once a batch that asked a question waits for its answer: it does not brew', async () => {
+    orderThirteen();
+    // 12-1 brews to its end; 13-1's brewer asks a question and the batch waits for a person.
+    const asking: BrewerRunner = {
+      start: ({ ref }) => ({
+        ended: Promise.resolve(
+          ref.batchId === '13-1'
+            ? { ending: { kind: 'needs_input', questions: [question] } as const }
+            : {
+                ending: {
+                  kind: 'succeeded',
+                  output: { status: 'done', summary: 'Brewed', assumptions: [] },
+                } as const,
+              },
+        ),
+        stop: () => {},
+      }),
+      progress: () => undefined,
+    };
+    let waits = 0;
+    const wait = async () => {
+      waits++;
+      if (waits === 1) windDown();
+      if (waits > 80) f.controller.abort();
+    };
+    const ran = await runServe(f.setup, f.shell({ runner: () => asking, wait }));
+    assert.equal(ran, 0, f.lines.join('\n'));
+    assert.equal(f.controller.signal.aborted, false, 'serve stopped itself, not Ctrl+C');
+    const asked = log().state().batches.get('13-1')?.lane;
+    assert.equal(asked?.kind, 'stuck');
+    assert.equal(asked?.kind === 'stuck' ? asked.reason.kind : undefined, 'needs_input');
+    assert.equal(lane('12-1'), 'on_tap');
     assert.match(lastLine(), /^foedrum serve: .*nothing brews/);
   });
 

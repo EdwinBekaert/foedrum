@@ -5001,10 +5001,11 @@ describe('openDriver', () => {
     });
 
     it('stops no running attempt', async () => {
-      const { runner, stopped } = handRunner();
+      const { runner, started, stopped } = handRunner();
       order('b1');
       const driver = await open({ runner });
       await driver.drive();
+      assert.deepStrictEqual(started, [plan('b1')]);
       windDown();
       await driver.tick();
       assert.deepStrictEqual(stopped, []);
