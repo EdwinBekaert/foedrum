@@ -114,6 +114,13 @@ const files = {
             ],
             onFindings: { goto: 'implement', maxRounds: 3 },
           },
+          // A Taster outside the group, whose findings go to the Gauger, not to the Cellarman.
+          {
+            id: 'taste-late',
+            brewer: 'taster',
+            lens: 'diff/design-conformance',
+            onFindings: { goto: 'gauge', maxRounds: 1 },
+          },
           { action: 'openPullRequest' },
         ],
         { testFirst: true },
@@ -393,6 +400,43 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     assert.ok(text.includes('Round security#1:'), text);
     assert.ok(text.includes('The bottle name reaches a command'), text);
     assert.ok(prompt.includes('findings of step correctness, security, with what'), prompt);
+  });
+
+  it("leaves out the rounds of a Taster outside the group the route came from, as it lists the group's", async () => {
+    const finding = (why: string): TastingFinding => ({ severity: 'major', why, introduced: true });
+    const events: Event[] = [
+      ...ORDERED.map((event) =>
+        event.type === 'batch.recipe_chosen' ? { ...event, recipe: 'porter' } : event,
+      ),
+      scheduled('gauge', 1),
+      started('gauge', 1, BASE),
+      succeeded('gauge', 1, G1, { tests: ['waits'], regressionTests: [] }),
+      scheduled('implement', 1),
+      started('implement', 1, G1),
+      succeeded('implement', 1, I1),
+      scheduled('correctness', 1),
+      started('correctness', 1, I1),
+      blocked('correctness', 1, [finding('The poll has no deadline')]),
+      scheduled('security', 1),
+      started('security', 1, I1),
+      blocked('security', 1, [finding('The bottle name reaches a command')]),
+      scheduled('implement', 2, { route: { from: 'correctness', why: 'findings' } }),
+      started('implement', 2, I1),
+      succeeded('implement', 2, F1, {
+        dispositions: [{ disposition: 'fixed' }, { step: 'security', disposition: 'fixed' }],
+      }),
+      scheduled('taste-late', 1),
+      started('taste-late', 1, F1),
+      blocked('taste-late', 1, [finding('The page about the wait is out of date')]),
+      scheduled('gauge', 2, { route: { from: 'taste-late', why: 'findings' } }),
+      started('gauge', 2, G1),
+      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      scheduled('implement', 3),
+      started('implement', 3, G2),
+    ];
+    const text = inputText(await planPrompt(events, 'implement', 3), 'earlierFindings');
+    assert.ok(text.includes('The bottle name reaches a command'), text);
+    assert.ok(!text.includes('The page about the wait is out of date'), text);
   });
 
   it("names the earlier findings after the step a person's review went back to when no Taster's round is among them", async () => {
