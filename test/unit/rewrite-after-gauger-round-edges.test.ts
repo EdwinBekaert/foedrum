@@ -422,6 +422,33 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     assert.ok(!prompt.includes('findings of step , with'), prompt);
   });
 
+  it("leaves out the rounds of a step that is no Taster, though its findings went back to the Cellarman, as it lists a Taster's", async () => {
+    const finding = (why: string): TastingFinding => ({ severity: 'major', why, introduced: true });
+    const events: Event[] = [
+      ...CODED,
+      scheduled('fine', 1),
+      started('fine', 1, I1),
+      blocked('fine', 1, [finding('The wait could be simpler')]),
+      scheduled('implement', 2, { route: { from: 'fine', why: 'findings' } }),
+      started('implement', 2, I1),
+      succeeded('implement', 2, F1, { dispositions: [{ disposition: 'fixed' }] }),
+      scheduled('taste', 1),
+      started('taste', 1, F1),
+      blocked('taste', 1, [finding('The poll has no deadline')]),
+      scheduled('implement', 3, { route: { from: 'taste', why: 'findings' } }),
+      started('implement', 3, F1),
+      blocked('implement', 3),
+      scheduled('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
+      started('gauge', 2, G1),
+      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      scheduled('implement', 4),
+      started('implement', 4, G2),
+    ];
+    const text = inputText(await planPrompt(events, 'implement', 4), 'earlierFindings');
+    assert.ok(text.includes('The poll has no deadline'), text);
+    assert.ok(!text.includes('The wait could be simpler'), text);
+  });
+
   it('lists no commit of an earlier attempt that never ended', async () => {
     const events: Event[] = [
       ...CODED,
