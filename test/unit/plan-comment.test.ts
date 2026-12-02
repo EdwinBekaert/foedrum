@@ -69,7 +69,40 @@ describe('renderPlan (ADR 0233)', () => {
   it('says who changed the plan in a session without a time when it has none: regression test (#589)', () => {
     const changed = { by: 'ann', via: 'terminal' } as const;
     const text = renderPlan('7-1', 'lauter', three, { waitsForReview: { options: [] }, changed });
-    assert.match(text, /\nChanged in a session by ann \(terminal\)\.\n/);
+    assert.match(text, /\nChanged in a session by a person \(terminal\)\.\n/);
+  });
+
+  it('says who changed the plan in a session by the login gh uses, not the user name the session recorded (ADR 0509)', () => {
+    const changed = { by: 'jdoe-mbp', via: 'terminal', at: '2026-10-28T12:00:00.000Z' } as const;
+    const text = renderPlan('7-1', 'lauter', three, {
+      waitsForReview: { options: [] },
+      changed,
+      login: 'octocat',
+    });
+    assert.match(
+      text,
+      /\nChanged in a session by octocat \(terminal\) at 2026-10-28T12:00:00\.000Z\.\n/,
+    );
+    assert.doesNotMatch(text, /jdoe-mbp/);
+  });
+
+  it('says who approved the plan by the login gh uses, not the user name the approval recorded (ADR 0509)', () => {
+    const approval = {
+      stepId: 'plan',
+      attempt: 2,
+      plan: '0123456789abcdef',
+      by: 'jdoe-mbp',
+      via: 'terminal',
+      at: '2026-10-28T10:30:00.000Z',
+    } as const;
+    const text = renderPlan('7-1', 'plan', three, { approval, login: 'octocat' });
+    assert.ok(
+      text.endsWith(
+        '**Gate**\n\nApproved by octocat (terminal) at 2026-10-28T10:30:00.000Z.\n\nNot ready: `cli`.',
+      ),
+      text.slice(-120),
+    );
+    assert.doesNotMatch(text, /jdoe-mbp/);
   });
 
   const next =
@@ -313,7 +346,7 @@ describe('renderPlan (ADR 0233)', () => {
     const text = renderPlan('7-1', 'plan', three, { fullPlan, approval });
     assert.ok(
       text.endsWith(
-        '**Gate**\n\nApproved by grace (plugin) at 2026-10-28T10:30:00.000Z.\n\nNot ready: `cli`.',
+        '**Gate**\n\nApproved by a person (plugin) at 2026-10-28T10:30:00.000Z.\n\nNot ready: `cli`.',
       ),
       text.slice(-120),
     );
@@ -333,7 +366,7 @@ describe('renderPlan (ADR 0233)', () => {
     const text = renderPlan('7-1', 'plan', four, { fullPlan, approval });
     assert.ok(
       text.endsWith(
-        '**Gate**\n\nApproved by grace (plugin) at 2026-10-28T10:30:00.000Z.\n\nNot ready: `cli`, `docs`.',
+        '**Gate**\n\nApproved by a person (plugin) at 2026-10-28T10:30:00.000Z.\n\nNot ready: `cli`, `docs`.',
       ),
       text.slice(-160),
     );
@@ -355,7 +388,7 @@ describe('renderPlan (ADR 0233)', () => {
     const text = renderPlan('7-1', 'plan', three, { fullPlan, approval, opened });
     assert.ok(
       text.endsWith(
-        '**Gate**\n\nApproved by grace (plugin) at 2026-10-28T10:30:00.000Z.\n\nSub-issues: `api` #8, `ui` #9.\n\nNot ready: `cli`.',
+        '**Gate**\n\nApproved by a person (plugin) at 2026-10-28T10:30:00.000Z.\n\nSub-issues: `api` #8, `ui` #9.\n\nNot ready: `cli`.',
       ),
       text.slice(-200),
     );
@@ -862,7 +895,7 @@ describe('planEffects (ADR 0233)', () => {
     store.close();
   });
 
-  const open = async (): Promise<Driver> => {
+  const open = async (login?: string): Promise<Driver> => {
     const driver = await openDriver({
       store,
       runner: { start: () => assert.fail('no attempt starts'), progress: () => undefined },
@@ -872,7 +905,11 @@ describe('planEffects (ADR 0233)', () => {
       takes: () => true,
       stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
       limits: () => defaultLimits,
-      effects: planEffects({ brewery, comments: comments.host }),
+      effects: planEffects({
+        brewery,
+        comments: comments.host,
+        ...(login === undefined ? {} : { login }),
+      }),
       report: () => {},
     });
     drivers.push(driver);
@@ -961,10 +998,27 @@ describe('planEffects (ADR 0233)', () => {
     await driver.applyEffects();
     assert.ok(
       only().body.endsWith(
-        `**Gate**\n\nApproved by grace (terminal) at ${at}.\n\nNot ready: \`cli\`.\n\n${marker(2)}`,
+        `**Gate**\n\nApproved by a person (terminal) at ${at}.\n\nNot ready: \`cli\`.\n\n${marker(2)}`,
       ),
       only().body.slice(-200),
     );
+  });
+
+  it('edits the plan comment to name the login the driver was given for who approved, not the user name the approval recorded (ADR 0509)', async () => {
+    const driver = await open('octocat');
+    issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
+    issue({ kind: 'route', batchId: '7-1', recipe: 'pale', reason: 'label', source: 'label' });
+    step('plan', planned(three));
+    await driver.applyEffects();
+    issue({ kind: 'approve', batchId: '7-1', by: 'jdoe-mbp', via: 'terminal' });
+    await driver.applyEffects();
+    assert.ok(
+      only().body.endsWith(
+        `**Gate**\n\nApproved by octocat (terminal) at ${at}.\n\nNot ready: \`cli\`.\n\n${marker(2)}`,
+      ),
+      only().body.slice(-200),
+    );
+    assert.doesNotMatch(only().body, /jdoe-mbp/);
   });
 
   it('makes no comment before a plan succeeded, nor for a plan that asks a question', async () => {

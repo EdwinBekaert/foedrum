@@ -271,6 +271,8 @@ export interface PlanCommentParts {
   review?: readonly ReviewNote[] | undefined;
   /** How its commands name its work (`calledAs`, ADR 0329); its batch id when left out. */
   called?: string;
+  /** The GitHub login gh uses, which the comment names for who approved and who changed the plan; none says "a person". */
+  login?: string;
 }
 
 /**
@@ -507,6 +509,8 @@ export interface PlanEffectsOptions {
   comments: StatusComments;
   /** The state branch on the code host, `https://<host>/<brewery>/blob/foedrum/state` (ADR 0266). */
   stateBranchUrl?: string;
+  /** The GitHub login gh uses, which the comment names for who approved and who changed the plan; none says "a person". */
+  login?: string;
 }
 
 /**

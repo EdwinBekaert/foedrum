@@ -256,17 +256,17 @@ describe('the state a person reads a batch as (ADR 0385)', () => {
     const running = '🍺 **Running**: the sub-orders brew';
     assert.equal(
       stateBlockOf(split, rows, [8, 9])[0],
-      `${running} (#16, #15); plan approved by ann (terminal)`,
+      `${running} (#16, #15); plan approved by a person (terminal)`,
     );
     assert.equal(
       stateBlockOf(split, [], [8, 9])[0],
-      `${running} (#8, #9); plan approved by ann (terminal)`,
+      `${running} (#8, #9); plan approved by a person (terminal)`,
     );
   });
 
   it('a cancelled batch reads done, cancelled', () => {
     const cancelled = batch({ kind: 'cancelled', by: 'ann', via: 'terminal' });
     assert.deepEqual(statusOf(cancelled), ['done', 'cancelled by ann via terminal']);
-    assert.equal(stateBlockOf(cancelled)[0], '🚫 **Done**: cancelled by ann (terminal)');
+    assert.equal(stateBlockOf(cancelled)[0], '🚫 **Done**: cancelled by a person (terminal)');
   });
 });
