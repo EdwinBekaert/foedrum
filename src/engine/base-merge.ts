@@ -138,9 +138,10 @@ export const baseMergeTarget = (
 /**
  * The route that makes attempt `ref` of `batch` merge the base at its start: a `pull_request`
  * route whose cause is a failing check on the pull request's merged tree (ADR 0226) or its conflict
- * with the base (ADR 0244), or a `failed` route whose cause is a check step's conflict with the
- * base (ADR 0461), of it or of the attempt it retries or answers; never a review's, which names no
- * base (ADR 0382).
+ * with the base (ADR 0244), or a `failed` route, whatever its cause: a check step's conflict with
+ * the base (ADR 0461) or its failed check, whose round starts on the merge so that a failure only
+ * the merge causes fails there too (ADR 0502); of it or of the attempt it retries or answers; never
+ * a review's, which names no base (ADR 0382).
  */
 export const mergeRouteOf = (
   batch: Batch,
@@ -150,7 +151,7 @@ export const mergeRouteOf = (
   // A retry, or an answer that starts fresh, starts as the attempt before it did (ADR 0117,
   // ADR 0118).
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
-  if (route?.why === 'failed') return route.cause === undefined ? undefined : route;
+  if (route?.why === 'failed') return route;
   if (route?.why !== 'pull_request') return undefined;
   return route.cause === 'merged_check' || route.cause === 'conflict' ? route : undefined;
 };

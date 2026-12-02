@@ -1130,16 +1130,18 @@ export function routeOf(
           ].join('\n'),
         ];
   // A conflict at the base merge of the step that routed, which this attempt's start merge kept
-  // for it to resolve (ADR 0461); where it kept none, what became of the base (ADR 0480).
+  // for it to resolve (ADR 0461); where it kept none, what became of the base (ADR 0480). A failed
+  // check's round merges the base at its start too, which it names once the ledger recorded it
+  // (ADR 0502).
   const merge = mergeOf(ref);
-  const conflicted = route.why === 'failed' && route.cause !== undefined;
+  const checkFailed = route.why === 'failed' && (route.cause !== undefined || merge !== undefined);
   const text = [
     `Step ${from} ended: ${said}`,
     ...readings.flatMap(failedReading),
     ...unfound,
     ...(merge?.kept !== undefined
       ? [keptLines(merge.kept), RESOLVE]
-      : conflicted
+      : checkFailed
         ? [`At this step's start, ${baseMergeOf(merge)}.`]
         : []),
   ].join('\n\n');
