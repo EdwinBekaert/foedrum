@@ -18,8 +18,8 @@ import type { CheckRunnerOptions } from './check-runner.ts';
 import { blocked, ranChanged } from './gravity.ts';
 import type { ModuleReports } from './module-reports.ts';
 import { cut, type MappedReport, skipInAddedLines } from './red-proof.ts';
-import { checkedTip, readDiff, readFilesAt } from './step-commits.ts';
-import { areaOf, effectiveMap, type MapRead, reportPaths } from './test-map.ts';
+import { checkedTip, keptPaths, readDiff, readFilesAt } from './step-commits.ts';
+import { areaOf, effectiveMap, kindFiles, type MapRead, reportPaths } from './test-map.ts';
 import { type CoverageVerdict, judgeCoverage, uncoveredReason } from './uncovered.ts';
 
 /**
@@ -194,6 +194,26 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
             );
           }
           return failed(`${cannot} be read: ${report.reason}`);
+        }
+        reportsRead.push(report.report);
+      }
+    }
+    // A kind the change added test files of ran right after the test check: its report is read
+    // beside the modules', so a line either run reached is tested (ADR 0430).
+    const kinds = measured
+      ? kindFiles(modules, keptPaths(diff.files), foldCase).filter(({ files }) => files.length > 0)
+      : [];
+    for (const { kind, coverage } of kinds) {
+      const cannot = `the coverage report of test kind "${kind}" cannot`;
+      // As a module's: the kind's run may have made a folder past what a pattern may match (ADR 0274).
+      const found = find(coverage.path, worktree.path);
+      if ('refused' in found) return stuck(`${cannot} be looked for: ${found.refused}`);
+      for (const root of roots) {
+        const report = read(coverage.format, coverage.path, root);
+        if (!report.readable) {
+          return (report.environment === true ? stuck : failed)(
+            `${cannot} be read: ${report.reason}`,
+          );
         }
         reportsRead.push(report.report);
       }

@@ -38,6 +38,11 @@ export const RelativePath = z
 export const CheckName = z.enum(['build', 'typecheck', 'lint', 'format', 'test']);
 export type CheckName = z.infer<typeof CheckName>;
 
+/** A kind of tests the `test` check does not run, as a test map and foedrum.jsonc name it (ADR 0430). */
+export const KindName = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'Must be a kind name such as "integration"');
+
 const CommandLine = NonEmpty.regex(/^[^\r\n]*$/, 'Must be one line');
 
 /** A command with optional per-OS overrides, run through the platform shell (architecture §13). */
