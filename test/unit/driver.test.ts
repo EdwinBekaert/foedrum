@@ -46,6 +46,7 @@ import { defaultLimits } from '../helpers/brewing.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { FAKE_COMMIT, type FakeWorktrees, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 import { windDownCommand } from '../helpers/wind-down.ts';
 
 const minute = 60_000;
@@ -4975,15 +4976,12 @@ describe('openDriver', () => {
   });
 
   describe('a continued order and the open-order limit (ADR 0464)', () => {
-    const who = { by: 'ada', via: 'terminal' } as const;
     const accept = (command: Parameters<CommandLog['issue']>[0]): void => {
       const decision = intake.issue(command, now);
       assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
     };
-    const pause = (issue?: number): void =>
-      accept({ kind: 'pause', ...(issue === undefined ? {} : { order: { issue } }), ...who });
-    const resume = (issue?: number): void =>
-      accept({ kind: 'continue', ...(issue === undefined ? {} : { order: { issue } }), ...who });
+    const pause = (issue?: number): void => accept(pauseCommand(issue));
+    const resume = (issue?: number): void => accept(continueCommand(issue));
     /** Orders `batchId` and routes it to `recipe`: its first step is scheduled. */
     const orderAs = (batchId: string, recipe: string): void => {
       const issue = Number(batchId.slice(1));

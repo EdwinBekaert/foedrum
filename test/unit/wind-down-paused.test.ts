@@ -11,6 +11,7 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { brewingCount, windDownLine } from '../../src/engine/wind-down.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { windDownCommand } from '../helpers/wind-down.ts';
 
@@ -132,8 +133,8 @@ describe('runServe over a continued order that waits for a slot, while the Brewe
     // 13-1 was paused, and its continue finds the limit full.
     accept({ kind: 'order', batchId: '13-1', order: { issue: 13 } });
     accept({ kind: 'route', batchId: '13-1', recipe: 'stout', reason: 'label', source: 'label' });
-    accept({ kind: 'pause', order: { issue: 13 }, ...who });
-    accept({ kind: 'continue', order: { issue: 13 }, ...who });
+    accept(pauseCommand(13));
+    accept(continueCommand(13));
     let waits = 0;
     const wait = async () => {
       waits++;

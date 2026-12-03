@@ -21,6 +21,7 @@ import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
+import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 
 const brewery = 'alice/brewery';
 const web = 'acme/web';
@@ -531,19 +532,8 @@ describe('the limits of a pass (ADR 0217)', () => {
   });
 
   describe('a paused order and the open-order limit (ADR 0464)', () => {
-    const who = { by: 'alice', via: 'terminal' } as const;
-    const pause = (number?: number): void =>
-      accept({
-        kind: 'pause',
-        ...(number === undefined ? {} : { order: { issue: number } }),
-        ...who,
-      });
-    const resume = (number?: number): void =>
-      accept({
-        kind: 'continue',
-        ...(number === undefined ? {} : { order: { issue: number } }),
-        ...who,
-      });
+    const pause = (number?: number): void => accept(pauseCommand(number));
+    const resume = (number?: number): void => accept(continueCommand(number));
     const start = (batchId: string): void =>
       accept({
         kind: 'record',
