@@ -33,6 +33,7 @@ import {
 } from './base-merge.ts';
 import { defaultLeaseMs, holdBatch, releaseBatch } from './batch-leases.ts';
 import type { AttemptEnd, AttemptLimits, BrewerRunner, RunningAttempt } from './brewer-runner.ts';
+import { checkSlots, waitsForSlot } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
 import type { DriverLock } from './driver-lock.ts';
@@ -439,6 +440,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     sessionId = randomUUID,
     drivesOn = () => true,
     holds = () => true,
+    checkConcurrency,
     sessions = false,
     alsoCleans = [],
     effects,
@@ -531,10 +533,13 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   // The batches other drivers hold, as of the start of the current tick.
   let others = new Set<string>();
+  // The Brewery's cap on check steps that run at once, if it sets one (ADR 0526).
+  const slots = checkSlots(recipes, checkConcurrency);
   const supervisor = createSupervisor({
     store,
     stateBranch,
     recipes,
+    ...(slots === undefined ? {} : { checkSlots: slots }),
     progress: runner,
     clock,
     reminderMs,
@@ -1181,6 +1186,10 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (held && actionOf(log.state(), recipes, ref) === undefined) continue;
       const key = attemptKey.encode(ref);
       if (refused.has(key)) continue;
+      // Under the Brewery's cap, a check waits while the slots are full or taken by the checks
+      // that wait before it; a brewer step or an action never waits for it (ADR 0526).
+      const capped = slots?.isCheck(batch, stepId) === true ? slots : undefined;
+      if (capped !== undefined && waitsForSlot(log.state(), capped, ref)) continue;
       const lease = stepLease(leases, ref);
       if (lease !== undefined) {
         if (!saidWaiting.has(key)) {
@@ -1208,6 +1217,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       const action = actionOf(log.state(), recipes, ref);
       if (action !== undefined) {
         if (!startAction(ref, action)) refused.add(key);
+        continue;
+      }
+      // Its deadline counts from its start, not from when it was scheduled (ADR 0526).
+      if (capped !== undefined && !issue({ kind: 'check_slot', ...ref })) {
+        refused.add(key);
         continue;
       }
       let run: RunningAttempt;

@@ -532,6 +532,9 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       },
       // This machine's word before the Brewery's (ADR 0195).
       keepAwake: local?.keepAwake ?? config.keepAwake ?? true,
+      ...(config.checkConcurrency === undefined
+        ? {}
+        : { checkConcurrency: config.checkConcurrency }),
     },
   };
 };

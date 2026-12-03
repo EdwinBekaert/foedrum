@@ -102,7 +102,7 @@ export interface TickPlan {
 
 /** The commands one tick issues: deadlines first (invariant I5), then lost, then stalled attempts. */
 export const planTick = (input: TickInput): TickPlan => {
-  const { state, due, expiredLeases, progress, recipes, now } = input;
+  const { state, due, expiredLeases, progress, recipes, now, checkSlots } = input;
   // One command per batch: the first one decided makes the others moot.
   const commands = new Map<string, BatchCommand>();
   const issue = (command: BatchCommand | undefined): void => {
@@ -123,7 +123,8 @@ export const planTick = (input: TickInput): TickPlan => {
   };
   for (const { batchId } of due) {
     const batch = state.batches.get(batchId);
-    if (batch !== undefined) reading(batchId, () => dueCommand(state, batch, now, recipes));
+    if (batch !== undefined)
+      reading(batchId, () => dueCommand(state, batch, now, recipes, checkSlots));
   }
   // The expired leases of lost attempts this tick leaves to the next: a batch's other children
   // of a parallel group, or one of a batch that threw, which would otherwise wait out their
@@ -197,6 +198,7 @@ function dueCommand(
   batch: Batch,
   now: Date,
   recipes: Recipes,
+  checkSlots?: CheckSlots,
 ): BatchCommand | undefined {
   const { lane } = batch;
   const isDue = (at: string): boolean => Date.parse(at) <= now.getTime();
@@ -214,11 +216,13 @@ function dueCommand(
         attempt.phase === 'started' &&
         recipe?.has(attempt.stepId) === true &&
         recipe.interactive(attempt.stepId);
+      // Under a cap on check steps, a check that has not started waits for a slot, and its
+      // deadline counts from its start (ADR 0526).
+      const waits = (attempt: { phase: string; stepId: string }): boolean =>
+        attempt.phase === 'scheduled' &&
+        (held || checkSlots?.isCheck(batch, attempt.stepId) === true);
       const [late] = running(batch)
-        .filter(
-          (attempt) =>
-            isDue(attempt.deadlineAt) && !(held && attempt.phase === 'scheduled') && !open(attempt),
-        )
+        .filter((attempt) => isDue(attempt.deadlineAt) && !waits(attempt) && !open(attempt))
         .sort((a, b) => Date.parse(a.deadlineAt) - Date.parse(b.deadlineAt));
       return (
         late && { kind: 'expire', batchId: batch.id, stepId: late.stepId, attempt: late.attempt }

@@ -5,6 +5,7 @@
 
 import { messageOf } from '../platform/errors.ts';
 import { attemptKey } from './attempt-key.ts';
+import type { CheckSlots } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import type { EngineCommand } from './decide.ts';
 import type { EventStore } from './event-store.ts';
@@ -58,6 +59,8 @@ export interface SupervisorOptions {
    * another driver holds (ADR 0019). Default every batch.
    */
   acts?: (batchId: string) => boolean;
+  /** The Brewery's cap on check steps, if it sets one: a check that waits for it does not expire (ADR 0526). */
+  checkSlots?: CheckSlots;
 }
 
 export interface TickReport {
@@ -157,6 +160,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
         progress,
         recipes,
         now,
+        ...(options.checkSlots === undefined ? {} : { checkSlots: options.checkSlots }),
       });
       // Before the batches' commands, which were planned while the window was closed (ADR 0206).
       if (reopen === true) appended += apply({ kind: 'reopen' }, now) ?? 0;

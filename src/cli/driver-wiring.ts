@@ -581,6 +581,8 @@ export const wireDriver = async (
     takes,
     ...(drivesOn === undefined ? {} : { drivesOn }),
     ...(holds === undefined ? {} : { holds }),
+    // The Brewery's cap on check steps that run at once (ADR 0526).
+    ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
     ...(sessions === undefined ? {} : { sessions }),
     stateBranch,
     limits: plans.limits,
