@@ -4911,6 +4911,22 @@ describe('statusEffects: a state it has read (#1356)', () => {
     assert.deepEqual(asked, ['7-1', '7-1']);
   });
 
+  it('keeps the revision of each batch of a state apart', () => {
+    const { status, asked } = source({ at: new Date(at) });
+    const state: State = {
+      ...emptyState,
+      batches: new Map([
+        ['8-1', batch({ id: '8-1', issue: 8 })],
+        ['7-1', brewing],
+      ]),
+    };
+    const keys = (batchId: string) => status.due(state, batchId).map(({ batchId: of }) => of);
+    assert.deepEqual(keys('8-1'), ['8-1']);
+    assert.deepEqual(keys('7-1'), ['7-1']);
+    assert.deepEqual(keys('8-1'), ['8-1']);
+    assert.deepEqual(asked, ['8-1', '7-1']);
+  });
+
   it('asks for no plan comment of a batch whose end was shown', () => {
     const { status, asked } = source({ at: new Date(at) });
     const ended = batch({
