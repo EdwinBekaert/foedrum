@@ -72,7 +72,11 @@ describe('planTestChanged for a change that reaches every test file', () => {
   it('runs every test file, as npm test does', async () => {
     const args = await argsFor(everything);
     assert.equal(args.at(-1), TEST_GLOB);
-    assert.equal(args.filter((arg) => arg.endsWith('.test.ts')).length, 0);
+    // TEST_GLOB itself ends with .test.ts: no single file is listed beside it.
+    assert.deepEqual(
+      args.filter((arg) => arg.endsWith('.test.ts') && arg !== TEST_GLOB),
+      [],
+    );
   });
 
   it('runs them with the options of a run of some files', async () => {
