@@ -258,9 +258,19 @@ export const runCheck = async ({
   return 1;
 };
 
+/**
+ * The test files the change in the checkout at `cwd` reaches through the whole chain of imports,
+ * since `base` or the merge base with origin/main: npm run check's reach (ADR 0540).
+ */
+export const checkTestsIn =
+  (cwd: string) =>
+  async (base?: string): Promise<Affected> => {
+    const { affectedInCheckout } = await import('./affected-tests.ts');
+    return affectedInCheckout(cwd, base, 'chain');
+  };
+
 if (import.meta.main) {
   const { spawnProcess } = await import('./process-runner.ts');
-  const { affectedInCheckout } = await import('./affected-tests.ts');
   const cwd = process.cwd();
   // Outside Windows the steps lead process groups of their own, which a Ctrl+C in the terminal
   // does not reach, and on Windows npm's children would outlive it: kill their trees instead.
@@ -275,7 +285,6 @@ if (import.meta.main) {
     signal: stopOnSignals(),
     // Below normal outside CI, so the steps leave the desktop responsive (#140).
     lowerPriority: () => lowerOwnPriority(process.env),
-    // Every test file the change reaches through the whole chain of imports (ADR 0540).
-    ...checkMode(process.argv.slice(2), (base) => affectedInCheckout(cwd, base, 'chain')),
+    ...checkMode(process.argv.slice(2), checkTestsIn(cwd)),
   });
 }
