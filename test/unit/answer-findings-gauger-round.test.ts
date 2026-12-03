@@ -46,8 +46,8 @@ const answered = (): Event[] => {
   const stop = stopWithOpenFindings();
   return [...stop, ...accepted(stop, answerFindings([1, 2], [], { gauger: [1] }), on)];
 };
-/** The answer whose Gauger round failed, and the person rewound the batch to the Gauger. */
-const rewoundAfterFailure = (): Event[] => {
+/** The answer whose Gauger round failed, and the person rewound the batch to `toStepId`. */
+const rewoundAfterFailure = (toStepId = 'gauge'): Event[] => {
   const failedRound = ended(answered(), 'gauge', failed);
   return [
     ...failedRound,
@@ -56,7 +56,7 @@ const rewoundAfterFailure = (): Event[] => {
       {
         kind: 'rewind',
         batchId,
-        toStepId: 'gauge',
+        toStepId,
         shas: { 'acme/api': sha },
         by: 'octocat',
         via: 'comment',
@@ -107,6 +107,17 @@ describe('the code findings a person’s answer leaves waiting for the Gauger’
       [undefined],
     );
     assert.equal(inFixRound(batchOf(events), 'implement', code[0]?.attempt ?? 0), false);
+  });
+
+  it('gives a step other than the Gauger that succeeds in the rewound run no code round with them', () => {
+    const rewound = rewoundAfterFailure('implement');
+    const events = ended(rewound, 'implement', succeeded);
+    // The step that succeeded is not the Gauger's round: the run goes on to taste, and the answer's
+    // code findings are handed to no implement round.
+    assert.deepStrictEqual(
+      scheduledBy(events.slice(rewound.length)).map(({ stepId, route }) => [stepId, route]),
+      [['taste', undefined]],
+    );
   });
 
   it('does not take them for the findings round of the step that stopped, later in the rewound run', () => {
