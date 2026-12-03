@@ -184,6 +184,18 @@ const wallMs = (batch: Batch, now: Date | undefined): number | undefined => {
   return end === undefined ? undefined : Math.max(0, end - Date.parse(batch.orderedAt));
 };
 
+/** The model sessions among `lines`. */
+const sessionsIn = (lines: readonly ReceiptLine[]) =>
+  lines.flatMap((line) => (line.kind === 'session' ? [line] : []));
+
+/** The usages `sessions` recorded. */
+const usagesIn = (sessions: readonly AttemptReceipt[]): Usage[] =>
+  sessions.flatMap(({ usage }) => (usage === undefined ? [] : [usage]));
+
+/** How many attempts `lines` belong to, each counted once. */
+const attemptsIn = (lines: readonly ReceiptLine[]): number =>
+  new Set(lines.map(({ stepId, attempt }) => `${stepId} #${attempt}`)).size;
+
 /** What the pull request's one-line "How this was brewed" counts of a batch (#1200). */
 export interface Brewed {
   /** The attempts with a receipt line, as `totalParts` counts them. */
@@ -198,10 +210,10 @@ export interface Brewed {
 export function brewedOf(batch: Batch): Brewed | undefined {
   const lines = receiptLinesOf(batch);
   if (lines.length === 0) return undefined;
-  const sessions = lines.flatMap((line) => (line.kind === 'session' ? [line] : []));
-  const usages = sessions.flatMap(({ usage }) => (usage === undefined ? [] : [usage]));
+  const sessions = sessionsIn(lines);
+  const usages = usagesIn(sessions);
   return {
-    attempts: new Set(lines.map(({ stepId, attempt }) => `${stepId} #${attempt}`)).size,
+    attempts: attemptsIn(lines),
     ...(sessions.length === 0
       ? {}
       : {
@@ -230,17 +242,17 @@ export const brewedText = ({ attempts, brewersMs, tokens: used }: Brewed): strin
 export function totalParts(batch: Batch, now?: Date, short = false): string[] {
   const lines = receiptLinesOf(batch);
   if (lines.length === 0) return [];
-  const sessions = lines.flatMap((line) => (line.kind === 'session' ? [line] : []));
+  const sessions = sessionsIn(lines);
   const sum = (of: (each: AttemptReceipt) => number): number =>
     sessions.reduce((total, each) => total + of(each), 0);
-  const attempts = new Set(lines.map(({ stepId, attempt }) => `${stepId} #${attempt}`)).size;
+  const attempts = attemptsIn(lines);
   const engineMs = lines.reduce(
     (total, line) => total + (line.kind === 'session' ? 0 : line.durationMs),
     0,
   );
   const split = `(brewers ${duration(sum(({ receipt }) => receipt.durationMs ?? 0))}, engine ${duration(engineMs)})`;
   const wall = wallMs(batch, now);
-  const usages = sessions.flatMap(({ usage }) => (usage === undefined ? [] : [usage]));
+  const usages = usagesIn(sessions);
   const of = (kind: keyof Usage): number => usages.reduce((total, each) => total + each[kind], 0);
   const kinds = [
     `output ${amount(of('outputTokens'))}`,
