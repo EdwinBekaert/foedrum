@@ -14,11 +14,11 @@ import {
   roundsText,
   STEP_BACK,
 } from '../engine/status-comment.ts';
-import { cannotTellText, decidesWhat, stuckLines } from '../engine/stuck-text.ts';
+import { cannotTellText, decidesWhat, oneLine, stuckLines } from '../engine/stuck-text.ts';
 import type { StuckOption, StuckReason } from '../schemas/events.ts';
 import { columns } from './columns.ts';
 import { findingLines } from './finding-lines.ts';
-import { describeState, failingParts, issueOf, oneLine, stuckOn, unreadable } from './status.ts';
+import { describeState, failingParts, issueOf, stuckOn, unreadable } from './status.ts';
 
 /** A Stuck batch's state (ADR 0385) and what it waits for; what happened is under it (ADR 0467). */
 const stuckHead = (state: State, batch: Batch): string => {
