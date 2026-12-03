@@ -142,11 +142,12 @@ export const noRerunWhy = (
 
 /**
  * Whether the checks of `pullRequest` on `head` ran again for a round's judgment (ADR 0432), not
- * because they never ran the tests (ADR 0530): a head's checks run again once for it.
+ * because they never ran the tests (ADR 0530): a head's checks run again once for it, and a rerun for
+ * checks that never ran the tests after it leaves it so.
  */
 export const judgedRerunOf = (batch: Batch, pullRequest: string, head: string): boolean => {
   const rerun = batch.pullRequestRerun?.[pullRequest];
-  return rerun?.head === head && rerun.never === undefined;
+  return rerun?.head === head && rerun.judged;
 };
 
 /**

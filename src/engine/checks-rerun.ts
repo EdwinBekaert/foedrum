@@ -1,7 +1,9 @@
 // The rerun of the failed checks of an open pull request's head, asked once through the ledger
-// (ADR 0432): `pull_request.checks_rerun` says the batch's brewer judged them not this change's, and
-// the effect `[batch, "rerun.<head>"]` has the code host run the failed Actions jobs of each of
-// their runs again. The checks recorded after that are the rerun's.
+// (ADR 0432): `pull_request.checks_rerun` says the batch's brewer judged them not this change's, or
+// that they never ran the tests (ADR 0530), and the effect `[batch, "rerun.<head>"]` has the code
+// host run the failed Actions jobs of each of their runs again; the head's later reruns, which only
+// checks that never ran the tests have, are `[batch, "rerun.<head>.<n>"]`. The checks recorded after
+// that are the rerun's.
 
 import { pullRequestOf } from '../schemas/events.ts';
 import type { DriverEffects } from './driver.ts';
@@ -37,8 +39,9 @@ export const checksRerunEffects = (options: ChecksRerunEffectsOptions): DriverEf
   return {
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
-      return Object.entries(batch?.pullRequestRerun ?? {}).flatMap(([url, { head, ran }]) => {
-        const key = { batchId, effect: `rerun.${head}` };
+      return Object.entries(batch?.pullRequestRerun ?? {}).flatMap(([url, rerun]) => {
+        const { head, ran, reruns: count } = rerun;
+        const key = { batchId, effect: count === 1 ? `rerun.${head}` : `rerun.${head}.${count}` };
         const record = batch?.pullRequestChecks?.[url];
         if (ran || state.effects.has(effectKey.encode(key))) return [];
         if (record?.kind !== 'finished' || record.head !== head) return [];

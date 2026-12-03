@@ -511,11 +511,16 @@ export interface Batch {
   /**
    * The head whose failed checks of each open pull request were run again, by URL (ADR 0432), and
    * whether a record of them running (`pending`) came since: the checks recorded finished after that
-   * ran again; absent while none was. A head's checks run again once, unless they never ran the
-   * tests: `never` names those, which run again with no round counted (ADR 0530).
+   * ran again; absent while none was. A head's checks run again once for a round's judgment
+   * (`judged`), and any number of times when they never ran the tests: `never` names those of the
+   * latest rerun, which runs again with no round counted, and `reruns` counts the head's reruns, so
+   * that each has its own effect (ADR 0530).
    */
   pullRequestRerun?: Readonly<
-    Record<string, { head: string; ran: boolean; never?: readonly string[] }>
+    Record<
+      string,
+      { head: string; ran: boolean; reruns: number; judged: boolean; never?: readonly string[] }
+    >
   >;
   /**
    * The latest merge-tree of its open pull request's head with each other open pull request's
@@ -1289,13 +1294,24 @@ function apply(state: State, event: Event): State {
     }
     case 'pull_request.checks_rerun': {
       const { batchId, pullRequest, head, never } = event;
-      return updateBatch(state, batchId, (batch) => ({
-        ...batch,
-        pullRequestRerun: {
-          ...batch.pullRequestRerun,
-          [pullRequest]: { head, ran: false, ...(never === undefined ? {} : { never }) },
-        },
-      }));
+      return updateBatch(state, batchId, (batch) => {
+        const before = batch.pullRequestRerun?.[pullRequest];
+        const same = before?.head === head ? before : undefined;
+        return {
+          ...batch,
+          pullRequestRerun: {
+            ...batch.pullRequestRerun,
+            [pullRequest]: {
+              head,
+              ran: false,
+              reruns: (same?.reruns ?? 0) + 1,
+              // A rerun for checks that never ran the tests keeps the mark of a judged one before it.
+              judged: never === undefined || same?.judged === true,
+              ...(never === undefined ? {} : { never }),
+            },
+          },
+        };
+      });
     }
     case 'pull_request.checks_finished': {
       const { batchId, pullRequest, head, checks, more } = event;
