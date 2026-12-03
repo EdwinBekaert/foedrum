@@ -5,6 +5,7 @@
 // no process starts (ADR 0021).
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
@@ -19,7 +20,7 @@ import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
 const t0 = new Date('2026-10-15T12:00:00.000Z');
 const first = '0f8fad5b-d9cb-469f-a165-708677289500';
 const second = '0f8fad5b-d9cb-469f-a165-708677289501';
-const folder = 'work/acme.app/attempts/b1/plan/1';
+const folder = join('work', 'acme.app', 'attempts', 'b1', 'plan', '1');
 // One attempt only: what a restart cuts off has no other to go on with, unless it is not counted.
 const recipes = fakeRecipes({
   pint: fakeRecipe({ steps: ['plan'], maxAttempts: 1 }),
