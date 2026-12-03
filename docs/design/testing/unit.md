@@ -25,6 +25,9 @@ flowchart LR
   M -->|"no"| P["The check passes"]
 ```
 
+A unit test drives the serve or brew loop (`serveFixture`, `brewFixture`) only when the loop is its subject; a test of one rendering or one decision calls that function (the house-yeast rule `loop-drives-only-tests-of-the-loop`).
+Both fixtures parse the test Brewery once per test file and give each test its own work root (`workRootSetup`, `test/helpers/serve-brewery.ts`, [ADR 0522](../../adr/0522-a-driver-reuses-what-it-worked-out-from-a-state-it-reads-again.md)).
+
 The budget catches costly files, not a file that only waits.
 That is left to the 20 s goal, the wall time the check lists beside the CPU time, and review.
 
@@ -34,7 +37,8 @@ A process started through an imported module fails the test instead ([ADR 0038](
 
 `npm run check` runs only the test files the change reaches, without coverage ([ADR 0241](../../adr/0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md)).
 Those are the files whose relative imports lead to a file changed since the merge base with `origin/main`, untracked files included.
-- A change to the package files, `tsconfig.json`, `scripts/`, `test/fixtures/` or any other file that is not TypeScript outside the docs runs every test file.
+- A change to the package files, `tsconfig.json`, `scripts/`, `test/fixtures/` or any other file that is not TypeScript outside the docs and `schemas/` runs every test file.
+- A change to a generated JSON schema under `schemas/` runs the test files whose text names that folder, and those that import such a file ([ADR 0525](../../adr/0525-a-changed-generated-schema-reaches-only-the-test-files-that-read-the-schemas.md)).
 - A change to a file under `test/helpers/` runs the test files that import it, directly or through other files ([ADR 0515](../../adr/0515-a-changed-test-helper-reaches-only-the-test-files-that-import-it.md)).
 - A change only to the docs runs none.
 
