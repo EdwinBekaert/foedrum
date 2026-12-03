@@ -9,7 +9,8 @@ After a pass over a batch, the record of what its effects call for (ADR 0285) as
 In the 36 unit test files that drive the whole serve or brew loop, the sources' `due` and that record were 11–40 % of the CPU time: 22.5 % of `serve.test.ts`, of which the status comment's render was 15 % (#1356).
 Each of those tests also parsed the test Brewery again: 4–8.5 % of the files.
 
-The command log keeps the state it folded and gives the same object back until an event is appended (ADR 0019); the fold never changes a state, it makes a new one.
+The command log (`createCommandLog`, `src/engine/command-log.ts`, ADR 0044) keeps the state it folded and gives the same object back until an event is appended or a batch is forgotten; the fold never changes a state, it makes a new one.
+No record said so before: this one records it, since the reuse below depends on it.
 
 ## Decision
 - **The status comment's source works out each state's revision once per batch**, in a `WeakMap` keyed by the state object, so a state the driver reads again (a pass with no new event, the record after a pass) is not rendered again.
