@@ -372,6 +372,19 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
     );
   });
 
+  it('reaches a test file through several helpers from a changed helper', () => {
+    const texts = tree({
+      'test/helpers/base.ts': 'export const base = 1;\n',
+      'test/helpers/mid.ts': "import { base } from './base.ts';\n",
+      'test/helpers/outer.ts': "import { base } from './mid.ts';\n",
+      'test/unit/deep.test.ts': "import '../helpers/outer.ts';\n",
+    });
+    assert.deepEqual(
+      affectedTests(['test/helpers/base.ts'], texts, isTestFile, 'direct'),
+      some('test/unit/deep.test.ts'),
+    );
+  });
+
   it("runs the batch's own test files, whatever they import", () => {
     assert.deepEqual(
       affectedTests(
