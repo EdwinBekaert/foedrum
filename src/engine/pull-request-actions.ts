@@ -89,14 +89,9 @@ export interface PullRequestHost {
   update(url: string, body: string, signal?: AbortSignal): Promise<void>;
 }
 
-/** A push the remote refused, with the reason it gave. */
-export interface RemoteRefusal {
-  rejected: string;
-}
-
-/** What a push answers: nothing when it went, or the remote's refusal (ADR 0507). */
+/** What a push answers: nothing when it went, or the reason the remote refused it (ADR 0507). */
 // biome-ignore lint/suspicious/noConfusingVoidType: a push that went answers nothing, and its fakes return no value
-export type PushAnswer = void | RemoteRefusal;
+export type PushAnswer = void | { rejected: string };
 
 /** The pushes of a repository's clone to its remote. Every call stops when `signal` aborts. */
 export interface BranchPush {
