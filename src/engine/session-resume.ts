@@ -4,6 +4,7 @@
 
 import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
+import { UNRESUMED_REASON } from './brewer-runner.ts';
 import { type Attempt, attemptBefore, type Batch, type Step } from './fold.ts';
 import { lostToStoppedDriver } from './supervisor.ts';
 
@@ -137,6 +138,24 @@ export function afterDriverStop(batch: Batch, ref: AttemptRef): boolean {
   const previous = step && attemptBefore(step, ref.attempt);
   return (
     step?.attempts.get(ref.attempt)?.retry === true &&
+    previous?.phase === 'finished' &&
+    lostToStoppedDriver(previous.outcome)
+  );
+}
+
+/**
+ * Whether the finished `attempt` of `step` is the retry of an attempt lost because its driver
+ * stopped, and claude could not resume its session: the stop came before claude set the session up,
+ * while the repository's setup ran. The loss spent no attempt, so this failure spends none either;
+ * the attempt after it starts fresh, as it has no claude report (ADR 0117, ADR 0529).
+ */
+export function unresumedAfterDriverStop(step: Step, attempt: Attempt): boolean {
+  if (attempt.phase !== 'finished') return false;
+  const { outcome } = attempt;
+  const previous = attemptBefore(step, attempt.attempt);
+  return (
+    outcome.kind === 'failed' &&
+    outcome.reason.startsWith(UNRESUMED_REASON) &&
     previous?.phase === 'finished' &&
     lostToStoppedDriver(previous.outcome)
   );

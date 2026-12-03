@@ -32,6 +32,7 @@ import type { PlanRepository } from '../engine/plan-touches.ts';
 import { MAX_INPUT_BYTES, type StepBrewer, type StepBrewers } from '../engine/recipe-files.ts';
 import { releaseInput } from '../engine/release-input.ts';
 import {
+  afterDriverStop,
   afterLimitStop,
   afterOverrun,
   checkoutsOf,
@@ -1020,9 +1021,11 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             : overran
               ? 'turns'
               : 'retry';
-      // So does a retry after a deadline or a hung process, which killed the run (ADR 0457).
+      // So does a retry after a deadline, a hung process or a stopped driver, which killed the run
+      // (ADR 0457, ADR 0529).
       const outDocFrom =
-        resumes === 'turns' || (resumes !== undefined && afterLimitStop(batch, ref))
+        resumes === 'turns' ||
+        (resumes !== undefined && (afterLimitStop(batch, ref) || afterDriverStop(batch, ref)))
           ? outDocCopyOf(settingsFileOf(workRoot, { ...ref, attempt: attempt - 1 }))
           : undefined;
       // A retry's session is told why the attempt before it failed (ADR 0248).

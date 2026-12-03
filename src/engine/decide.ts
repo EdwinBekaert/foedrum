@@ -90,7 +90,7 @@ import {
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { rankRefusal } from './ranks.ts';
 import type { Recipe, Recipes } from './recipes.ts';
-import { ranIn } from './session-resume.ts';
+import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
 import { lostReason, lostToStoppedDriver } from './supervisor.ts';
@@ -2255,7 +2255,8 @@ function stoppedByPause(draft: Draft, command: Extract<Command, { kind: 'finish'
  * `batch` as a recipe counts the attempts of `stepId`: without those a pause stopped (ADR 0202),
  * those a usage limit ended (ADR 0206), those a Stuck abandoned before they started (ADR 0222), and
  * those a person's stop abandoned, whether their end was recorded or not (ADR 0302), and those lost
- * because their driver stopped (ADR 0529).
+ * because their driver stopped, and the resume of one of those that claude could not set up
+ * (ADR 0529).
  */
 function countedAttempts(batch: Batch, stepId: string): Batch {
   const step = batch.steps.get(stepId);
@@ -2267,7 +2268,8 @@ function countedAttempts(batch: Batch, stepId: string): Batch {
       (attempt.phase === 'finished'
         ? attempt.paused !== true &&
           attempt.usageLimited !== true &&
-          !lostToStoppedDriver(attempt.outcome)
+          !lostToStoppedDriver(attempt.outcome) &&
+          !unresumedAfterDriverStop(step, attempt)
         : attempt.phase !== 'scheduled' || attempt.abandoned !== true),
   );
   if (attempts.length === step.attempts.size) return batch;
