@@ -1,6 +1,6 @@
 # 0514. A round that commits nothing skips the steps that already checked its tree
 
-Date: 2026-12-03 · Status: Accepted · Amends [0435](0435-a-driver-moves-an-unstarted-attempt-s-deadline-on-a-round-that-dismisses-every-finding-needs-no-commit-and-a-brewer-may-git-rm.md) (a round that dismisses every finding and commits nothing goes back to the step whose findings sent it, where it went on to the Finer before).
+Date: 2026-12-03 · Status: Accepted · Amends [0435](0435-a-driver-moves-an-unstarted-attempt-s-deadline-on-a-round-that-dismisses-every-finding-needs-no-commit-and-a-brewer-may-git-rm.md) (a round that dismisses every finding and commits nothing goes back to the step whose findings sent it, where it went on to the Finer before) and [0164](0164-a-batch-merges-its-base-before-its-last-check.md) (a check that passed on the tree a step left is not run, and so merges the base no more, where each round merged it again).
 
 ## Context
 A findings round ran every step after `implement`, whether or not a commit landed. On Brewery batch #76 (#1305), the Cellarman dismissed its one minor finding and committed nothing, and the Finer, green's full checks, Brett and the Tasters all ran on the tree they had already checked. Over that batch 2 of 14 Cellarman attempts and 9 of 12 Finer runs changed nothing, and green and red then ran the full test line for about two hours in total.
@@ -15,6 +15,7 @@ A findings round ran every step after `implement`, whether or not a commit lande
 ## Consequences
 - A batch whose Cellarman dismisses every finding returns to its Tasters at once, and a Finer that finds nothing to simplify no longer costs a second full green.
 - A recipe that puts a check step directly after a step that commits nothing gets the skip too, except a red proof after the step it proves; nothing else in the recipe turns it off.
+- A round that skips green does not merge the base again: a base that moved since green's last merge is brought in by the next green that runs, as ADR 0164 says, in a round that commits or after a failing check.
 - ADR 0435's rule for what ends such a round (every finding dismissed or `pre-existing`, no commit) is unchanged, and so is the default Cellarman.
 - An existing Brewery has nothing to change by hand: the rule is the engine's, read from the batch's events and the recipe's step order, so its recipes and brewers keep working as they are and their batches take the shorter path from the next round on.
 
