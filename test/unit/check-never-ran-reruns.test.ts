@@ -111,4 +111,29 @@ describe('a rerun for checks that never ran the tests after a judged one (#1373,
     assert.equal(cause, 'rerun');
     assert.equal(log.state().batches.get('b1')?.lane.kind, 'stuck');
   });
+
+  it('stops the batch with no_runner when the check never runs again after the judged rerun', () => {
+    const opened = judgedLog([
+      ...openedOnTap(),
+      checksFinished('b1', firstHead),
+      ...answeredRound(
+        checksRoute(),
+        doneWith([{ disposition: 'not-this-changes', why: 'a runner limit' }]),
+      ),
+    ]);
+    stores.push(opened.store);
+    const { log } = opened;
+    issue(log, 'rerun_checks');
+    recorded(log, checksPending('b1', firstHead));
+    recorded(log, checksFinished('b1', firstHead, [cancelledTest, passedCheck]));
+    issue(log, 'rerun_checks');
+    recorded(log, checksPending('b1', firstHead));
+    recorded(log, checksFinished('b1', firstHead, [cancelledTest, passedCheck]));
+    const events = issue(log, 'fix_pull_request');
+    assert.ok(!events.some((event) => event.type === 'step.scheduled'));
+    const stuck = events.at(-1);
+    const reason = stuck?.type === 'batch.stuck' ? stuck.reason : undefined;
+    const cause = reason?.kind === 'pull_request_failed' ? reason.cause?.kind : undefined;
+    assert.equal(cause, 'no_runner');
+  });
 });

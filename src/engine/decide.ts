@@ -1117,16 +1117,17 @@ function fixPullRequest(
     rounds: recipe.rounds(batch, from, 'pull_request') ?? 0,
     ...stuckChecks(problem),
   };
+  // Checks that never ran the tests never ran them on their rerun either: no round counted, however
+  // many are left (ADR 0530). Before the judged stop, which a judged rerun's kept mark would
+  // otherwise give for a check that never ran.
+  if (problem.kind === 'checks' && neverRanAgain(batch, problem)) {
+    stick(draft, batchId, { ...stuck, cause: { kind: 'no_runner' } });
+    return;
+  }
   // The checks its round's brewer judged not this change's ran again and failed again: no further
   // round, however many are left (ADR 0432).
   if (problem.kind === 'checks' && judgedRerunOf(batch, pullRequest, head)) {
     stick(draft, batchId, { ...stuck, cause: { kind: 'rerun' } });
-    return;
-  }
-  // Checks that never ran the tests never ran them on their rerun either: no round counted, however
-  // many are left (ADR 0530).
-  if (problem.kind === 'checks' && neverRanAgain(batch, problem)) {
-    stick(draft, batchId, { ...stuck, cause: { kind: 'no_runner' } });
     return;
   }
   // A round already saw these checks on this head and a failed one has no run to run again: another
