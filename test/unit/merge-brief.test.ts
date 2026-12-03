@@ -1512,6 +1512,105 @@ describe('the merge brief (ADR 0225)', () => {
       );
     });
 
+    /** A mutant of `src/a.ts` Brett's step left unjudged, with the edit it made and why. */
+    const unjudged = (line: number, edit: [string, string], why: string): MutantRecord => ({
+      file: 'src/a.ts',
+      line,
+      description: `edit ${line}`,
+      original: edit[0],
+      replacement: edit[1],
+      verdict: { kind: 'notJudged', why },
+      durationMs: 0,
+    });
+    const deadline = "the step's deadline came before its run ended";
+
+    it("the merge brief's risk left names each mutant left unjudged, with its edit and why", async () => {
+      order('mutated');
+      run('implement');
+      run('mutants', done, {
+        commit: head,
+        mutants: [
+          unjudged(12, ['if (n >= 1)', 'if (n > 1)'], deadline),
+          unjudged(
+            4,
+            ['while (i < n)', 'while (i <= n)'],
+            'the baseline did not run: npm ci failed',
+          ),
+        ],
+      });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(
+        body,
+        /\*\*Risk left\*\*\n- `mutants`: not judged: src\/a\.ts:12 if \(n &gt;= 1\) → if \(n &gt; 1\): the step's deadline came before its run ended\n- `mutants`: not judged: src\/a\.ts:4 while \(i &lt; n\) → while \(i &lt;= n\): the baseline did not run: npm ci failed$/m,
+      );
+    });
+
+    it("the merge brief's risk left shows ten unjudged mutants and counts the rest", async () => {
+      const edit = (line: number): [string, string] => [`limit = ${line}`, `limit = ${line + 1}`];
+      const all = Array.from({ length: 12 }, (_, at) => unjudged(at + 1, edit(at + 1), deadline));
+      order('mutated');
+      run('implement');
+      run('mutants', done, { commit: head, mutants: all });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      const shown = all
+        .slice(0, 10)
+        .map(
+          ({ line }) =>
+            `- \`mutants\`: not judged: src/a.ts:${line} limit = ${line} → limit = ${line + 1}: ${deadline}`,
+        );
+      assert.ok(
+        body.includes(
+          `**Risk left**\n${[...shown, '- `mutants`: and 2 more not judged'].join('\n')}`,
+        ),
+        body,
+      );
+      assert.doesNotMatch(body, /src\/a\.ts:1[12] /);
+    });
+
+    it("the merge brief's risk left tells a mutant's why as a finding's text is told", async () => {
+      const shaped = ['ghp', 'A1b2'.repeat(9)].join('_');
+      order('mutated');
+      run('implement');
+      run('mutants', done, {
+        commit: head,
+        mutants: [unjudged(12, ['if (n >= 1)', 'if (n > 1)'], `its test check printed ${shaped}`)],
+      });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.doesNotMatch(body, /ghp|A1b2/);
+      assert.match(
+        body,
+        /- `mutants`: not judged: src\/a\.ts:12 if \(n &gt;= 1\) → if \(n &gt; 1\): /,
+      );
+    });
+
+    it("a Brett step with no unjudged mutant adds nothing to the merge brief's risk left (regression test)", async () => {
+      order('mutated');
+      run('implement');
+      run('mutants', done, {
+        commit: head,
+        mutants: [
+          {
+            file: 'src/a.ts',
+            line: 12,
+            description: 'clamp at zero',
+            verdict: { kind: 'killed', by: 'clamps big numbers' },
+            durationMs: 0,
+          },
+        ],
+      });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(body, /\*\*Risk left\*\*\nNone recorded\.$/m);
+      assert.doesNotMatch(body, /not judged/);
+    });
+
     it("the merge brief's risk left says which named tests the test run reports under no name (ADR 0342)", async () => {
       order('bare');
       run('implement', done, { unreported: { tests: ['adds', 'subtracts'], more: 3 } });
