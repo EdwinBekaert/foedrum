@@ -7,6 +7,7 @@
 
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
+import { type CheckSlots, checkSlots } from '../engine/check-slots.ts';
 import {
   calledAs,
   latestBatch,
@@ -187,6 +188,21 @@ const limitsHeld = (state: State, { config, recipes }: CliContext): string[] => 
 const openOrdersLimit = ({ config }: CliContext): number | undefined => {
   try {
     return config().openOrders ?? DEFAULT_OPEN_ORDERS;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * The Brewery's cap on check steps, from foedrum.jsonc and its recipes (ADR 0526); none when it
+ * sets none or they cannot be read, which the limits' line above the board already says.
+ */
+export const breweryCheckSlots = ({
+  config,
+  recipes,
+}: Pick<CliContext, 'config' | 'recipes'>): CheckSlots | undefined => {
+  try {
+    return checkSlots(recipes(), config().checkConcurrency);
   } catch {
     return undefined;
   }
@@ -793,6 +809,7 @@ export const commands: readonly RegisteredCommand[] = [
               limitsHeld(state, context),
               context.now(),
               openOrdersLimit(context),
+              breweryCheckSlots(context),
             ),
           );
         },

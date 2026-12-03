@@ -1414,7 +1414,7 @@ function apply(state: State, event: Event): State {
             state.orders.get(batch.issue)?.batchIds.at(-1) === batch.id &&
             (pauses.all !== undefined || pauses.orders.has(orderKey({ issue: batch.issue }))) &&
             (state.orders.get(batch.issue)?.subOrders ?? []).some(
-              (issue) => (state.subOrders.get(issue)?.batchIds.length ?? 0) === 0,
+              (issue) => state.subOrders.get(issue)?.batchIds.length === 0,
             )),
       );
       // --all lifts every pause (ADR 0202).

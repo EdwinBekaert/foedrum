@@ -36,7 +36,7 @@ import {
   recordEndsOf,
 } from '../engine/intake.ts';
 import { orderEffects } from '../engine/issue-claims.ts';
-import { slotWaitText, waitsForSlot } from '../engine/limits.ts';
+import { slotWaitText, waitsForOpenSlot } from '../engine/limits.ts';
 import { orderOfBatch, pauseOf } from '../engine/pauses.ts';
 import { planCommentOf } from '../engine/plan-comment.ts';
 import { MASH_IN } from '../engine/recipe-label.ts';
@@ -415,7 +415,7 @@ export const runBrew = async (
     // A continued order waits for a slot of the open-order limit: its driver starts nothing of it
     // until one frees, so brew would only wait with no word (ADR 0464).
     const { openOrders } = setup.intake;
-    if (latest !== undefined && waitsForSlot(log.state(), latest, openOrders)) {
+    if (latest !== undefined && waitsForOpenSlot(log.state(), latest, openOrders)) {
       return refuse(`${named} waits for a slot: ${slotWaitText(openOrders)}`);
     }
     // The batch it drives on: none when a re-mash orders an ended issue again (ADR 0374).

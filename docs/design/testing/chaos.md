@@ -1,7 +1,8 @@
 # Chaos tests
 
-**Chaos tests** (`test/chaos/`, `test/helpers/chaos.ts`): the engine scenarios of the property tests played against the real driver (`openDriver`) on an SQLite file.
-The driver is killed at random points and restarted on the same file, with a new driver, supervisor and fake runner and its lock freed.
+**Chaos tests** (`test/chaos/`, `test/helpers/chaos.ts`): the engine scenarios of the property tests played against the real driver (`openDriver`) on an SQLite store in memory, one connection for the whole run ([ADR 0523](../../adr/0523-chaos-trials-play-on-a-store-in-memory.md)).
+The driver is killed at random points and restarted on the same store, with a new driver, supervisor and fake runner and its lock freed.
+The pull request chaos tests (`test/chaos/pull-requests.test.ts`) play on a file instead, closed at a kill and opened again from it, and one kill test plays the same seeds on a file and in memory.
 It is killed:
 - before every write in a transaction;
 - after every commit;
@@ -13,13 +14,13 @@ A kill is an exception the driver cannot catch, so no process is started or kill
 sequenceDiagram
   participant T as The test
   participant D as Driver
-  participant S as SQLite file
+  participant S as SQLite store
   participant H as Fake code host
   T->>D: play a move
   D->>S: write in a transaction
   T--xD: kill at a site
   T->>D: a new driver, supervisor and fake runner, its lock freed
-  D->>S: read the same file
+  D->>S: read the same store
   D->>H: drive on, effects found by key
   T->>T: check after the move, after the tick and at the end
 ```

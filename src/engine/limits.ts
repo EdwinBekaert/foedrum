@@ -108,7 +108,7 @@ export const waitingOrders = (state: State, limit: number): Map<string, string> 
   slots(state, limit).waiting;
 
 /** Whether the order of `batch` continued and waits for a slot of the limit `limit` (ADR 0464). */
-export const waitsForSlot = (state: State, batch: Batch, limit: number): boolean =>
+export const waitsForOpenSlot = (state: State, batch: Batch, limit: number): boolean =>
   waitingOrders(state, limit).has(orderKey(orderOfBatch(state, batch)));
 
 /** Why an order waits for a slot, and what frees one: said by `foedrum status` and by `continue` (ADR 0464). */

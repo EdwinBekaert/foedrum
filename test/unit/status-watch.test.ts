@@ -8,6 +8,7 @@ import { columns } from '../../src/cli/columns.ts';
 import type { BoardTerminal } from '../../src/cli/live-terminal.ts';
 import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
 import { issueLine, type WatchShell, watchStatus } from '../../src/cli/status-watch.ts';
+import { type CheckSlots, checkSlots } from '../../src/engine/check-slots.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
@@ -15,6 +16,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { StatusCommand } from '../../src/schemas/commands.ts';
 import type { Event, Receipt, Usage } from '../../src/schemas/events.ts';
+import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 
 const T0 = Date.parse('2026-10-25T10:00:00.000Z');
@@ -146,6 +148,8 @@ interface Watching {
   /** The wait that aborts the signal, as Ctrl+C does. */
   waits?: number;
   onWait?: (n: number, board: ReturnType<typeof fakeBoard>) => void;
+  /** The Brewery's cap on check steps, as the shell reads it. */
+  slots?: CheckSlots | undefined;
 }
 
 /** Runs the watch on a fake terminal, clock and store until the `waits`-th wait stops it. */
@@ -175,6 +179,7 @@ const watched = async (watching: Watching = {}) => {
       onWait?.(waited.length, board);
       if (waited.length >= waits) controller.abort();
     },
+    ...(watching.slots === undefined ? {} : { slots: () => watching.slots }),
   };
   // A watch that throws is a result the tests compare too, so it fails as an assertion.
   const result = await watchStatus(shell).catch((error: unknown) => ({ thrown: String(error) }));
@@ -182,6 +187,16 @@ const watched = async (watching: Watching = {}) => {
 };
 
 describe('foedrum status --watch: the board of the live batches (ADR 0188)', () => {
+  it('names a check that waits for a slot under the cap the shell reads (ADR 0526)', async () => {
+    const later = '2026-12-03T13:00:00.000Z';
+    const state = fold([
+      ...stepBatch('91-1', { deadlineAt: later, startedAt: later }),
+      ...stepBatch('92-1', { deadlineAt: later }),
+    ]);
+    const { frames } = await watched({ states: [state], slots: checkSlots(checkRecipes, 1) });
+    assert.match(frames[0]?.join('\n') ?? '', /green #1 waits for a check slot \(1 of 1 running\)/);
+  });
+
   it('says there are no live batches when the store has none', async () => {
     const { frames } = await watched({ states: [stateOf([])] });
     assert.deepEqual(frames[0], ['No live batches.']);

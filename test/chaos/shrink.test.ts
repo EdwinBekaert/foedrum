@@ -3,7 +3,7 @@
 // failures here come from checks that fail on purpose, at faults of each kind a schedule holds.
 
 import assert from 'node:assert/strict';
-import { after, before, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import type { ChaosChecks, ChaosOptions } from '../helpers/chaos.ts';
 import {
   type ChaosSchedule,
@@ -16,13 +16,6 @@ import {
 } from '../helpers/chaos-shrink.ts';
 import { generateScenario } from '../helpers/event-sequences.ts';
 import { describeEvent, runsIn } from '../helpers/property.ts';
-import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
-
-let dir: TempDir;
-before(() => {
-  dir = makeTempDir('chaos-shrink');
-});
-after(() => dir.remove());
 
 /** How many seeds a test may try for a run that fails its check. */
 const maxSeeds = 30;
@@ -52,7 +45,7 @@ const found = new Map<ChaosChecks, Promise<FoundFailure>>();
 const firstFailure = (checks: ChaosChecks, options: ChaosOptions): Promise<FoundFailure> => {
   const search = async (): Promise<FoundFailure> => {
     for (let seed = 1; seed <= maxSeeds; seed++) {
-      const failure = await trialChaos(dir.path, { seed }, checks, options);
+      const failure = await trialChaos({ seed }, checks, options);
       if (failure !== undefined) return { seed, failure };
     }
     throw new Error(`No seed up to ${maxSeeds} fails the check`);
@@ -69,7 +62,7 @@ const failsAs = async (
   checks: ChaosChecks,
   options: ChaosOptions,
 ): Promise<boolean> => {
-  const failure = await trialChaos(dir.path, { schedule }, checks, options);
+  const failure = await trialChaos({ schedule }, checks, options);
   return failure !== undefined && failureKind(failure.error) === kind;
 };
 
@@ -143,7 +136,7 @@ interface Played {
 }
 
 /** Plays `play` with two drivers, checking nothing, and returns what it did. */
-const played = async (play: Parameters<typeof trialChaos>[1]): Promise<Played> => {
+const played = async (play: Parameters<typeof trialChaos>[0]): Promise<Played> => {
   let result: Played | undefined;
   const noting: ChaosChecks = {
     atEnd: ({ engine, scenario }) => {
@@ -167,7 +160,7 @@ const played = async (play: Parameters<typeof trialChaos>[1]): Promise<Played> =
       };
     },
   };
-  const failure = await trialChaos(dir.path, play, noting, { drivers });
+  const failure = await trialChaos(play, noting, { drivers });
   if (failure !== undefined) throw failure.error;
   assert.ok(result, 'the run came to rest');
   return result;
@@ -176,7 +169,7 @@ const played = async (play: Parameters<typeof trialChaos>[1]): Promise<Played> =
 describe('a failing chaos run', () => {
   it('shrinks to the moves and faults it fails by, the kill after an effect at the site it had', async () => {
     const found = await firstFailure(killedAfterAnEffect, scenarios);
-    const shrunk = await shrinkChaos(dir.path, found, killedAfterAnEffect, scenarios);
+    const shrunk = await shrinkChaos(found, killedAfterAnEffect, scenarios);
     const { moves, faults } = shrunk.failure.schedule;
     const kill = faults.find(({ kind }) => kind === 'kill after an effect reached its target');
     assert.ok(kill, 'the kill after an effect is kept');
@@ -192,7 +185,7 @@ describe('a failing chaos run', () => {
   it('with two drivers, keeps the kill and the downtime a takeover needs, and nothing else', async () => {
     const options = { ...scenarios, drivers };
     const found = await firstFailure(tookOverFromTheKilled, options);
-    const shrunk = await shrinkChaos(dir.path, found, tookOverFromTheKilled, options);
+    const shrunk = await shrinkChaos(found, tookOverFromTheKilled, options);
     const kinds = shrunk.failure.schedule.faults.map(({ kind }) => kind);
     assert.ok(
       kinds.some((kind) => kind.startsWith('kill ')),
@@ -232,7 +225,7 @@ describe('a failing chaos run', () => {
 
   it('stops at its budget of runs and says so', async () => {
     const found = await firstFailure(killedAfterAnEffect, scenarios);
-    const shrunk = await shrinkChaos(dir.path, found, killedAfterAnEffect, scenarios, 3);
+    const shrunk = await shrinkChaos(found, killedAfterAnEffect, scenarios, 3);
     assert.equal(shrunk.runs, 3);
     assert.equal(shrunk.exhausted, true);
   });
@@ -249,22 +242,19 @@ describe('a failing chaos run', () => {
 
   it('is reported with its seed and the schedule it shrank to', async () => {
     const { seed } = await firstFailure(killedAfterAnEffect, scenarios);
-    await assert.rejects(
-      checkSeed(dir.path, seed, killedAfterAnEffect, scenarios),
-      (error: Error) => {
-        assert.match(error.message, /^a driver was killed after an effect reached its target/);
-        assert.match(
-          error.message,
-          new RegExp(
-            `\\nSeed ${seed}, shrunk in \\d+ runs from \\d+ moves and \\d+ faults? to \\d+ moves? and \\d+ faults?\\.`,
-          ),
-        );
-        assert.match(
-          error.message,
-          /\n +\d+\. move \d+, cellar: killed after an effect reached its target/,
-        );
-        return true;
-      },
-    );
+    await assert.rejects(checkSeed(seed, killedAfterAnEffect, scenarios), (error: Error) => {
+      assert.match(error.message, /^a driver was killed after an effect reached its target/);
+      assert.match(
+        error.message,
+        new RegExp(
+          `\\nSeed ${seed}, shrunk in \\d+ runs from \\d+ moves and \\d+ faults? to \\d+ moves? and \\d+ faults?\\.`,
+        ),
+      );
+      assert.match(
+        error.message,
+        /\n +\d+\. move \d+, cellar: killed after an effect reached its target/,
+      );
+      return true;
+    });
   });
 });

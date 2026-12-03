@@ -2,7 +2,7 @@
 // batch brews; a batch that is Ordered, waits for a person or is on tap does not.
 
 import { type Batch, hasRunningAttempt, type State } from './fold.ts';
-import { waitsForSlot } from './limits.ts';
+import { waitsForOpenSlot } from './limits.ts';
 import { pauseOf } from './pauses.ts';
 
 /**
@@ -13,7 +13,7 @@ import { pauseOf } from './pauses.ts';
  */
 const brews = (state: State, batch: Batch, openOrders: number): boolean =>
   batch.lane.kind === 'brewing' &&
-  ((pauseOf(state, batch) === undefined && !waitsForSlot(state, batch, openOrders)) ||
+  ((pauseOf(state, batch) === undefined && !waitsForOpenSlot(state, batch, openOrders)) ||
     hasRunningAttempt(batch));
 
 /** How many batches brew now, with no limit on the open orders unless `openOrders` says. */

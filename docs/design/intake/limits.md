@@ -36,3 +36,15 @@ flowchart LR
   The listing's `issue_dependencies_summary.blocked_by` says whether an issue has open blockers (`TargetIssue.blockedBy`); only then the walk reads its links (`blockers`, `src/github/tracker.ts`), once it reaches the issue with a free slot and no limit holding it, and a read that fails holds the issue for that pass and is reported.
   The issue is not claimed, nothing is written on it and nothing is recorded in the store, so `foedrum status` shows no line for it.
   A sub-order (`foedrum:sub-order`) is left to the ledger, which holds it until its blockers merged ([ADR 0211](../../adr/0211-the-intake-starts-ready-sub-orders-at-their-order-s-rank-once-their-blockers-merged.md)): a sub-order waits for a merge, an issue for a close, since an issue's pull request closes it when it merges.
+
+## The cap on check steps
+
+The intake's limits pace what starts; `checkConcurrency` paces what runs ([ADR 0526](../../adr/0526-a-brewery-caps-how-many-check-steps-run-at-once.md)).
+- **What it counts:** the check-step attempts started and not ended, across every batch, from the folded state (`runningChecks`, `src/engine/check-slots.ts`), so `serve`, each `foedrum brew` and the status board read one count; and, in a driver, a Brett step's attempt, whose mutants run the repository's tests (its brewer's output says so, which the board does not read).
+  Other brewer steps and actions are not counted and never wait for it, nor does the check of a pull request's merged tree, which the intake runs outside any step.
+- **Who waits:** a due check while the cap is full, or while the checks that wait before it take the free slots; they wait in the order of their deadlines, the ones they were scheduled with unless a take, a continue or a reopen gave them a later one (`waitsForSlot`).
+  A check waits only behind the checks of batches a driver holds with a live lease, and not behind a Brett step a closed usage window holds; so a batch no driver drives, or a Brett step that waits for the window, holds no slot back; a paused batch's check takes no place among them, and its row says nothing of a slot.
+- **Its deadline:** while a check waits in that queue, the supervisor does not expire it; when its slot comes, its driver records a deadline from now (`check_slot`, `step.rescheduled`), once per attempt, from the recipe the attempt was scheduled under, and from then on its deadline holds as any other, so a start that keeps failing still runs out.
+- **Two drivers:** each counts before it starts a check, so two that start one in the same instant can run one over the cap.
+- **Where it shows:** `foedrum status` and the watch board say `green #3 waits for a check slot (2 of 2 running)`, counting every batch as held and Brett's attempts not; `foedrum doctor` names the setting and its value.
+  `serve` reads the cap at its start, as it reads the rest of foedrum.jsonc.
