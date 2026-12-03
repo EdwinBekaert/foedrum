@@ -55,7 +55,8 @@ export const affectedTests = (
 ): Affected => {
   const everything = changed.find(reachesEverything);
   if (everything !== undefined) return { kind: 'all', why: `${everything} changed` };
-  // Tests read such files by path: fixtures, TypeScript ones too, and every other file outside docs.
+  // Tests read such files by path: fixtures, TypeScript ones too, and every other file outside docs
+  // and the generated schemas, which reach only the files that read them (ADR 0525).
   const byPath = changed.find(
     (path) =>
       path.startsWith('test/fixtures/') ||
