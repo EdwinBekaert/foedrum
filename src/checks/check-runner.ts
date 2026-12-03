@@ -37,6 +37,7 @@ import {
 } from './gravity.ts';
 import {
   agreed,
+  type BaseOnce,
   createStaleMap,
   type Fresh,
   surveyNeedsNoRun,
@@ -277,7 +278,6 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     readingIn,
     runCheck,
     prepare,
-    baseOf,
   });
 
   /**
@@ -424,7 +424,10 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     // Without maps and without a merge nothing is awaited (ADR 0452), so the first check starts at
     // once, before the engine could stop the attempt.
     const reads = options.testMap !== undefined && (of !== undefined || refs.includes('test'));
-    const fresh = reads ? await manifests(batch, worktree, signal) : {};
+    // The merged base, asked of git once for the attempt, by whichever reader needs it first.
+    let merged: Promise<string | undefined> | undefined;
+    const baseOnce: BaseOnce = () => (merged ??= baseOf(batch, worktree));
+    const fresh = reads ? await manifests(worktree, signal, baseOnce) : {};
     if ('end' in fresh) {
       return survey === undefined ? fresh.end : agreed(batch, ref, worktree, survey, fresh.end);
     }
@@ -433,7 +436,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     // this run's or adds its hits to it.
     const maps =
       of === undefined && options.testMap !== undefined && refs.includes('test')
-        ? await stepMapsOf(batch, worktree, signal, fresh.tip)
+        ? await stepMapsOf(worktree, signal, baseOnce, fresh.tip)
         : undefined;
     // The test kinds the batch changed test files of run right after the test check (ADR 0430).
     const kinds = maps === undefined ? { runs: [] } : await plannedKinds(worktree, maps, signal);
@@ -468,12 +471,20 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
         ? undefined
         : mergedBase(state(), batch.id) === undefined
           ? startOf(batch, worktree)
-          : await baseOf(batch, worktree);
+          : await baseOnce();
     const end =
       of !== undefined
-        ? await proveRed(batch, ref, worktree, current.deadlineAt, of, signal)
+        ? await proveRed(batch, ref, worktree, current.deadlineAt, of, signal, baseOnce)
         : await checksOf(refs, worktree, current.deadlineAt, signal, { base, kinds: kinds.runs });
-    const judged = await afterRun(batch, worktree, end, fresh, maps, signal, survey !== undefined);
+    const judged = await afterRun(
+      worktree,
+      end,
+      fresh,
+      maps,
+      signal,
+      baseOnce,
+      survey !== undefined,
+    );
     if (survey !== undefined) return agreed(batch, ref, worktree, survey, judged);
     // A kind's run names no tests, so a step that ran one says nothing of the tests named (ADR 0430).
     return maps === undefined || kinds.runs.length > 0
@@ -485,7 +496,6 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     ...options,
     platform,
     testReportsOf,
-    baseOf,
   });
 
   /**
@@ -493,12 +503,12 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
    * before the run or a passing run disagrees with it (ADR 0282).
    */
   const afterRun = async (
-    batch: Batch,
     worktree: WorktreeRef,
     end: AttemptEnd,
     { tip, stale }: Fresh,
     read: StepMaps | undefined,
     signal: AbortSignal,
+    baseOnce: BaseOnce,
     surveying: boolean,
   ): Promise<AttemptEnd> => {
     const named = [...(stale?.named ?? [])];
@@ -510,7 +520,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       tip?.kind === 'map' && !changed
         ? (modules: readonly EffectiveModule[]) => named.push(...staleByRun(worktree, modules))
         : undefined;
-    const judged = await afterTest(batch, worktree, end, read, signal, byRun, surveying);
+    const judged = await afterTest(worktree, end, read, signal, baseOnce, byRun, surveying);
     return withStale(judged, worktree.repo, kept, named);
   };
 
@@ -519,15 +529,15 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
    * `tip` holds when the freshness read already read it.
    */
   const stepMapsOf = async (
-    batch: Batch,
     worktree: WorktreeRef,
     signal: AbortSignal,
+    baseOnce: BaseOnce,
     tip?: MapRead,
   ): Promise<StepMaps | undefined> => {
     const { testMap } = options;
     if (testMap === undefined) return undefined;
     const { repo } = worktree;
-    const base = await baseOf(batch, worktree);
+    const base = await baseOnce();
     const before: MapRead =
       base === undefined ? { kind: 'none' } : await testMap.at(repo, base, signal);
     const after = tip ?? (await testMap.at(repo, checkedTip(worktree), signal));
@@ -565,11 +575,11 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
    * the effective map's modules, for freshness by the run (ADR 0282).
    */
   const afterTest = async (
-    batch: Batch,
     worktree: WorktreeRef,
     end: AttemptEnd,
     read: StepMaps | undefined,
     signal: AbortSignal,
+    baseOnce: BaseOnce,
     reached?: (modules: readonly EffectiveModule[]) => void,
     /** A survey's check, which sends a module no line reaches back to the survey (ADR 0298). */
     surveying = false,
@@ -588,7 +598,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     const { repo } = worktree;
     const ended = (ending: AttemptEnd['ending']): AttemptEnd => ({ ...end, ending });
     const stuck = (why: string): AttemptEnd => ended(blocked('environment', why).ending);
-    const maps = read ?? (await stepMapsOf(batch, worktree, signal));
+    const maps = read ?? (await stepMapsOf(worktree, signal, baseOnce));
     if (maps === undefined) return end;
     const { base, before, after } = maps;
     if (before.kind === 'unreadable') {
