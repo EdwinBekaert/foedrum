@@ -6,7 +6,8 @@ A seeded generator (`test/helpers/event-sequences.ts`, no dependency) writes two
 - event sequences for the fold;
 - engine scenarios for the invariants: commands chosen from the folded state, supervisor ticks that move a controllable clock, and what the fake brewer runner does in each attempt (hangs, lost attempts, stalls, denial storms).
 
-A scenario runs through `decide`, the guard, the fold, the supervisor and the fake runner on an in-memory store (`test/helpers/simulation.ts`), with one property per invariant in `test/property/`.
+A scenario runs through `decide`, the guard, the fold, the supervisor and the fake runner on an in-memory store (`test/helpers/simulation.ts`).
+Each scenario is played once and checks I1–I6 on that play, with one test per invariant in `test/property/invariants.test.ts` (`invariantsInScenarios`, [ADR 0524](../../adr/0524-each-scenario-and-seed-is-played-once-for-every-check.md)).
 
 ```mermaid
 flowchart LR
@@ -21,12 +22,12 @@ flowchart LR
 ```
 
 Each run starts from a fresh seed.
-A failure is shrunk to fewer moves and simpler attempts and reported with its seed, moves and events.
+A failure is shrunk to fewer moves and simpler attempts and reported with the invariant it broke, its seed, moves and events; the other invariants are still checked on every scenario.
 Setting the environment variable `FOEDRUM_SEED` to that seed replays it, in a POSIX shell (Git Bash on Windows) or in PowerShell:
 
 ```
-FOEDRUM_SEED=<seed> node --test test/property/invariant-i2.test.ts
-$env:FOEDRUM_SEED = <seed>; node --test test/property/invariant-i2.test.ts; Remove-Item Env:FOEDRUM_SEED
+FOEDRUM_SEED=<seed> node --test test/property/invariants.test.ts
+$env:FOEDRUM_SEED = <seed>; node --test test/property/invariants.test.ts; Remove-Item Env:FOEDRUM_SEED
 ```
 
 `FOEDRUM_RUNS` sets how many seeds each property runs (ADR 0134):
