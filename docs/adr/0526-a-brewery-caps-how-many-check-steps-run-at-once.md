@@ -18,7 +18,7 @@ A scheduled attempt's deadline is set when it is scheduled and kept at its start
   Two drivers that each start a check in the same instant can run one over the cap; each counts again before its next start.
 - **A due check waits** while the cap is full, or while the checks that wait before it take the free slots (`waitsForSlot`).
   They wait in the order of their deadlines: the ones they were scheduled with, unless a take, a continue or a reopen gave one a later deadline.
-  A check waits only behind the checks of batches a driver holds with a live lease, so a batch no driver drives (a `foedrum brew` that stopped) holds no slot back, and its own check is not spared: its deadline holds as before; a paused batch's check takes no place among them.
+  A check waits only behind the checks a driver will start now: those of batches a driver holds with a live lease, and not a Brett step a closed usage window holds ([ADR 0206](0206-a-run-out-usage-window-holds-every-brewer-attempt-until-it-reopens.md)), which waits for the window, not for a slot. So a batch no driver drives (a `foedrum brew` that stopped) holds no slot back, and its own check is not spared: its deadline holds as before; a held Brett step whose deadline passed while it waited does not take the first place; a paused batch's check takes no place among them.
 - **Its deadline counts from its start**: while a check waits in that queue, the supervisor does not expire it; when its slot comes, the driver records `step.rescheduled` with a deadline from now (`check_slot`), from the recipe the attempt was scheduled under ([ADR 0260](0260-an-attempt-s-out-doc-comes-from-the-recipe-it-was-scheduled-under.md)), once per attempt and driver.
   From then on its deadline holds as any other's, so a start that keeps failing runs it out and the batch goes Stuck.
   The wait is not without one: a check waits only on started checks and on the waiting checks of batches a driver holds, each with its deadline.
@@ -30,6 +30,9 @@ A scheduled attempt's deadline is set when it is scheduled and kept at its start
   The maintainer sets `"checkConcurrency": 2` in the Brewery's foedrum.jsonc by hand after the merge; serve reads it at its next start.
 - Under a cap every check start records one `step.rescheduled` more.
 - A check that waits keeps its batch Brewing; the status comment shows it scheduled as before.
+- A start refused after its slot came (a lease another driver holds, a worktree that cannot be made) keeps its slot's deadline, once per attempt, so a start that keeps failing still runs out.
+  Its deadline is then later than it was, and the supervisor no longer spares it, so it can expire while it waits behind others for a slot again; that wait is bounded by its own deadline, and rare.
+- A Brett step that waits for its slot while its order's issue cannot be read is not started and is spared; the batch is marked failing and goes Stuck as [ADR 0335](0335-a-batch-that-keeps-failing-is-marked-after-an-hour-and-stuck-when-a-reading-hides-its-deadline.md) says, since the reading hides its deadline.
 
 ## Alternatives considered
 - **A cap per driver, in its memory.** `serve` and `foedrum brew` would each allow the cap, and the board could not say who waits.
