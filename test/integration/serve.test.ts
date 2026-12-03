@@ -360,10 +360,18 @@ describe('foedrum serve brews one real step', { skip: real.kind === 'skip' && re
       pulls.map(({ head, base, title }) => ({ head, base, title })),
       [{ head: branch, base: 'main', title: 'Add a --json flag' }],
     );
+    // How this was brewed is one line (ADR 0451): no reports, no handovers, so the body ends with the
+    // draft line and the marker. The brewers' time is not pinned: it differs from one machine to the next.
+    const body = pulls[0]?.body ?? '';
     assert.match(
-      pulls[0]?.body ?? '',
-      /\n<\/details>\n\n<!-- foedrum:\[[^\]]*\] sha256:[0-9a-f]{16} -->$/i,
+      body,
+      /^## How this was brewed\n\nBrewed by Foedrum with the recipe stout: 1 attempt, /,
     );
+    assert.match(
+      body,
+      /\nOpens as a draft: Foedrum marks it ready for review once its merge brief is posted\.\n\n<!-- foedrum:\[[^\]]*\] sha256:[0-9a-f]{16} -->$/i,
+    );
+    assert.doesNotMatch(body, /<details>|What each step reported|What the brewers handed over/);
     // Opened through the ledger, and the batch went on tap with the URL GitHub answered.
     const events = pushed()
       .split('\n')

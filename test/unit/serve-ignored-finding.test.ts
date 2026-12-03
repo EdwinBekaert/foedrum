@@ -170,9 +170,10 @@ describe('runServe', () => {
     assert.equal(log.state().batches.get('13-1')?.lane.kind, 'on_tap', f.lines.join('\n'));
     const [pull] = github.pulls;
     assert.ok(pull !== undefined, 'a pull request is opened');
+    assert.match(pull.body, /\n## What the review left\n/);
     assert.match(
       pull.body,
-      /\n {2}ignored by ann: major in src\/a\.ts:3: The helper has a long name\n/,
+      /\ntaste: ignored by ann: major in src\/a\.ts:3: The helper has a long name\n/,
     );
     assert.doesNotMatch(pull.body, /jdoe-mbp/);
     // The merge brief names the same login (ADR 0497).

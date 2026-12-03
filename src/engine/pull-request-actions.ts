@@ -20,16 +20,13 @@ import { type DriverActions, repositoryOf } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import type { Batch, State } from './fold.ts';
-import { type Handover, handoversOf } from './handover.ts';
 import { type FileAt, lookOf } from './look-before-merging.ts';
 import { matchesWithDots } from './path-globs.ts';
 import {
-  type AttemptRow,
   allowedPushKey,
   bodyKey,
   bodyOwner,
   bottleBranch,
-  brewLog,
   knownCommits,
   openedPullRequest,
   type PullRequestTextInput,
@@ -43,6 +40,7 @@ import {
 } from './pull-request.ts';
 import type { PushRefusal } from './push-refused.ts';
 import { type ChangedFile, sizeOf } from './read-first.ts';
+import { type Brewed, brewedOf } from './receipt.ts';
 import { siblingSection, type VisibilityOf } from './sibling-pull-requests.ts';
 import { taskTreeStart } from './task-tree.ts';
 
@@ -144,13 +142,12 @@ interface BodyFrom {
   reports: readonly StepReport[];
   isCommit: IsCommit;
   recipe?: string;
-  attempts: readonly AttemptRow[];
+  /** What the batch took, for the one line of how it was brewed (ADR 0451). */
+  brewed?: Brewed;
   /** The effect that writes it, which its marker names (ADR 0227). */
   key: BatchEffectKey;
   /** The section that names the order's other pull requests, for a sub-order's (ADR 0292). */
   siblings?: string;
-  /** What the batch's brewers handed over (ADR 0340). */
-  handovers: readonly Handover[];
   /** Why the approved plan turned test-first off, and what the batch skipped for it (ADR 0371). */
   testFirstOff?: PullRequestTextInput['testFirstOff'];
 }
@@ -338,8 +335,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
   };
 
   const render = async (from: BodyFrom, signal?: AbortSignal) => {
-    const { order, reports, isCommit, recipe, attempts, key, siblings, handovers, testFirstOff } =
-      from;
+    const { order, reports, isCommit, recipe, brewed, key, siblings, testFirstOff } = from;
     return pullRequestText({
       title: await orderTitle(order, signal),
       // Only a claimed target issue: a Brewery issue is private (ADR 0296).
@@ -347,10 +343,9 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       reports,
       isCommit,
       ...(recipe === undefined ? {} : { recipe }),
-      attempts,
+      ...(brewed === undefined ? {} : { brewed }),
       key,
       ...(siblings === undefined ? {} : { siblings }),
-      handovers,
       ...(testFirstOff === undefined ? {} : { testFirstOff }),
       ...(login === undefined ? {} : { login }),
     });
@@ -529,15 +524,15 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         ...(allowed === undefined ? {} : { allowed }),
       });
       const siblings = siblingSection(state, batchId, visibility);
+      const brewed = brewedOf(batch);
       const from = (key: BatchEffectKey): BodyFrom => ({
         order,
         reports: stepReports(batch),
         isCommit: knownCommits(state, batchId),
         ...(batch.recipe === undefined ? {} : { recipe: batch.recipe.name }),
-        attempts: brewLog(batch),
+        ...(brewed === undefined ? {} : { brewed }),
         key,
         ...(siblings === undefined ? {} : { siblings }),
-        handovers: handoversOf(batch),
         // Only a batch that skipped a step for it: one that ran them before the plan could turn
         // them off says nothing of it (ADR 0371).
         ...(batch.testFirstOff === undefined ||

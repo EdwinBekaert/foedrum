@@ -296,7 +296,7 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
     assert.ok(comment.body.startsWith('### Merge? Add a --json flag @ `aaaaaaaa`\n'));
     assert.ok(comment.body.endsWith(marker));
     assert.match(comment.body, /\*\*Ready to merge\.\*\*/);
-    assert.match(comment.body, /- ✅ ci\/build \(success\)/);
+    assert.match(comment.body, /^- (?:\w+ )?1 check passed on `aaaaaaaa`\.$/m);
     assert.doesNotMatch(comment.body, /`innkeep`: (not run|did not pass)/);
   });
 

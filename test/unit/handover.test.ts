@@ -573,94 +573,10 @@ describe('formatHandovers', () => {
 });
 
 describe('the pull request body', () => {
-  const text = (handovers?: { stepId: string; attempt: number; text: string }[]) =>
-    pullRequestText({
-      title: 'Clamp at ten',
-      reports: [],
-      ...(handovers === undefined ? {} : { handovers }),
-    }).body;
-
   it('is byte for byte as before with no handover: regression test', () => {
     assert.equal(
-      text([]),
+      pullRequestText({ title: 'Clamp at ten', reports: [] }).body,
       '## How this was brewed\n\nBrewed by Foedrum.\n\nNo How it works: the Cellarman wrote none.\n\nOpens as a draft: Foedrum marks it ready for review once its merge brief is posted.',
     );
-  });
-
-  it('lists each line by its step and attempt in a folded fence', () => {
-    const body = text([
-      { stepId: 'gauge', attempt: 2, text: LESSON },
-      { stepId: 'taste', attempt: 1, text: 'Another' },
-    ]);
-    assert.match(body, /<details><summary>What the brewers handed over<\/summary>/);
-    assert.match(
-      body,
-      /```text\ngauge#2: The fixture parser drops the last line of a file\ntaste#1: Another\n```/,
-    );
-  });
-
-  it('sets its fence apart with blank lines, so GitHub reads a fence and not an HTML block', () => {
-    const body = text([{ stepId: 'gauge', attempt: 1, text: '@someone Closes #12 <img src=x>' }]);
-    assert.ok(
-      body.includes(
-        '<details><summary>What the brewers handed over</summary>\n\n```text\ngauge#1: @someone Closes #12 <img src=x>\n```\n\n</details>',
-      ),
-      body,
-    );
-  });
-
-  it('keeps a run of backticks inside its fence', () => {
-    const body = text([{ stepId: 'gauge', attempt: 1, text: 'see ```` and `````' }]);
-    assert.match(body, /``````text\n/);
-  });
-
-  describe('beside the reports', () => {
-    const reports = [{ stepId: 'brew', summary: 'y'.repeat(40_000), assumptions: [] }];
-    const lines = Array.from({ length: 5 }, (_, at) => ({
-      stepId: 'gauge',
-      attempt: at + 1,
-      text: 'a line',
-    }));
-    const bodyOf = (handovers: typeof lines) =>
-      pullRequestText({ title: 'Clamp', reports, handovers, closes: { repo: 'a/b', issue: 7 } })
-        .body;
-    const between = (body: string, from: string, to: string) =>
-      body.slice(body.indexOf(from), body.indexOf(to, body.indexOf(from)) + to.length);
-
-    it('comes after the reports and before the closing line', () => {
-      const body = bodyOf(lines);
-      const reported = body.indexOf('What each step reported');
-      const handed = body.indexOf('What the brewers handed over');
-      assert.ok(reported >= 0 && reported < handed);
-      assert.ok(handed < body.indexOf('Closes a/b#7'));
-    });
-
-    it("takes its room out of the reports', by its own length", () => {
-      const reportsOf = (body: string) => between(body, 'What each step reported', '</details>');
-      const blockOf = (body: string) =>
-        between(body, '<details><summary>What the brewers', '</details>');
-      const without = reportsOf(bodyOf([]));
-      const withIt = bodyOf(lines);
-      assert.equal(reportsOf(withIt).length, without.length - blockOf(withIt).length);
-    });
-  });
-
-  it('cuts the newest lines past its room, says how many, and names the command', () => {
-    const line = 'x'.repeat(300);
-    const lines = Array.from({ length: 30 }, (_, at) => ({
-      stepId: 'gauge',
-      attempt: at + 1,
-      text: line,
-    }));
-    const body = text(lines);
-    assert.match(body, /gauge#1: x/);
-    assert.doesNotMatch(body, /gauge#30: x/);
-    const [, left] = /\((\d+) more: foedrum handover\)/.exec(body) ?? [];
-    assert.ok(left !== undefined);
-    const shown = [...body.matchAll(/gauge#\d+: x/g)].length;
-    assert.equal(shown + Number(left), 30);
-    const start = body.indexOf('<details><summary>What the brewers handed over');
-    const block = body.slice(start, body.indexOf('</details>', start) + '</details>'.length);
-    assert.ok(block.length <= 4_000, `${block.length}`);
   });
 });
