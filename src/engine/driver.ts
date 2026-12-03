@@ -446,6 +446,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     drivesOn = () => true,
     holds = () => true,
     checkConcurrency,
+    takesCheckSlot = () => false,
     sessions = false,
     alsoCleans = [],
     effects,
@@ -538,13 +539,33 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   // The batches other drivers hold, as of the start of the current tick.
   let others = new Set<string>();
-  // The Brewery's cap on check steps that run at once, if it sets one (ADR 0526).
-  const slots = checkSlots(recipes, checkConcurrency);
+  // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
+  // mutant runs under it (ADR 0526).
+  const slots = checkSlots(recipes, checkConcurrency, (batch, stepId) => {
+    const step = batch.steps.get(stepId);
+    const attempt = step === undefined ? undefined : runningAttempt(step);
+    return (
+      attempt !== undefined &&
+      takesCheckSlot({ batchId: batch.id, stepId, attempt: attempt.attempt })
+    );
+  });
+  // The checks this driver gave their slot and their deadline from it: once per attempt, so a
+  // start that keeps failing still runs out the deadline it got (ADR 0526).
+  const slotted = new Set<string>();
+  // Whether a driver holds the batch with a live lease, so its checks will start.
+  const leased = (batchId: string): boolean =>
+    store.batchLeases(clock()).some((lease) => lease.batchId === batchId);
   const supervisor = createSupervisor({
     store,
     stateBranch,
     recipes,
-    ...(slots === undefined ? {} : { checkSlots: slots }),
+    ...(slots === undefined
+      ? {}
+      : {
+          checkSlots: slots,
+          slotGiven: (ref: AttemptRef) => slotted.has(attemptKey.encode(ref)),
+          leased,
+        }),
     progress: runner,
     clock,
     reminderMs,
@@ -1194,7 +1215,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       // Under the Brewery's cap, a check waits while the slots are full or taken by the checks
       // that wait before it; a brewer step or an action never waits for it (ADR 0526).
       const capped = slots?.isCheck(batch, stepId) === true ? slots : undefined;
-      if (capped !== undefined && waitsForSlot(log.state(), capped, ref)) continue;
+      if (capped !== undefined && waitsForSlot(log.state(), capped, ref, leased)) continue;
       const lease = stepLease(leases, ref);
       if (lease !== undefined) {
         if (!saidWaiting.has(key)) {
@@ -1225,9 +1246,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         continue;
       }
       // Its deadline counts from its start, not from when it was scheduled (ADR 0526).
-      if (capped !== undefined && !issue({ kind: 'check_slot', ...ref })) {
-        refused.add(key);
-        continue;
+      if (capped !== undefined && !slotted.has(key)) {
+        if (!issue({ kind: 'check_slot', ...ref })) {
+          refused.add(key);
+          continue;
+        }
+        slotted.add(key);
       }
       let run: RunningAttempt;
       try {

@@ -2224,12 +2224,16 @@ function rescheduleCheck(
   if (current?.phase !== 'scheduled' || current.abandoned === true) {
     throw new Refusal(`${attemptName(batch, stepId, attempt)} is not waiting to start`);
   }
+  // The recipe the attempt was scheduled under, which a later choice does not change (ADR 0260).
+  const named =
+    current.recipe === undefined ? undefined : draft.context.recipes.find(current.recipe);
+  const recipe = named?.has(stepId) === true ? named : recipeOf(draft, batch);
   draft.push({
     type: 'step.rescheduled',
     batchId,
     stepId,
     attempt,
-    deadlineAt: draft.after(recipeOf(draft, batch).deadlineMs(stepId)),
+    deadlineAt: draft.after(recipe.deadlineMs(stepId)),
   });
 }
 

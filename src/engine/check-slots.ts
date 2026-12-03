@@ -14,18 +14,25 @@ export interface CheckSlots {
   isCheck: (batch: Batch, stepId: string) => boolean;
 }
 
-/** The slots of a cap of `cap` check steps over `recipes`; none without a cap. */
-export const checkSlots = (recipes: Recipes, cap: number | undefined): CheckSlots | undefined => {
+/**
+ * The slots of a cap of `cap` check steps over `recipes`; none without a cap. `alsoTakes` names
+ * the other steps whose attempts run the repository's tests, a Brett step's mutants (ADR 0526).
+ */
+export const checkSlots = (
+  recipes: Recipes,
+  cap: number | undefined,
+  alsoTakes: (batch: Batch, stepId: string) => boolean = () => false,
+): CheckSlots | undefined => {
   if (cap === undefined) return undefined;
   return {
     cap,
     isCheck: (batch, stepId) => {
       const step = batch.steps.get(stepId);
-      // The recipe the attempt was scheduled under, which a later choice does not change (#657).
+      // The recipe the attempt was scheduled under, which a later choice does not change (ADR 0260).
       const name =
         (step === undefined ? undefined : runningAttempt(step)?.recipe) ?? batch.recipe?.name;
       const recipe = name === undefined ? undefined : recipes.find(name);
-      return recipe?.has(stepId) === true && recipe.check(stepId);
+      return (recipe?.has(stepId) === true && recipe.check(stepId)) || alsoTakes(batch, stepId);
     },
   };
 };
@@ -58,24 +65,47 @@ const checksIn = (
 export const runningChecks = (state: State, slots: CheckSlots): number =>
   checksIn(state, slots, 'started').length;
 
+/** Whether a driver holds `batchId` with a live lease, and so will start its checks. */
+export type Leased = (batchId: string) => boolean;
+
 /**
- * Whether the scheduled check attempt `ref` waits for a slot: the cap is full, or the checks that
- * wait before it take the slots that are free. They wait in the order of their deadlines, which
- * under a cap are the ones they were scheduled with, so the check scheduled first starts first.
+ * The place of the scheduled check attempt `ref` among the checks that wait for a slot, or -1 when
+ * it waits for none: a paused batch's check. They wait in the order of their deadlines, and only
+ * behind the checks of batches a driver holds, so a batch no driver drives holds no slot back.
  */
-export const waitsForSlot = (state: State, slots: CheckSlots, ref: AttemptRef): boolean => {
-  const free = slots.cap - runningChecks(state, slots);
-  if (free <= 0) return true;
+const placeOf = (state: State, slots: CheckSlots, ref: AttemptRef, leased: Leased): number => {
   // Sorted by deadline; the batches' order breaks a tie, as the drive meets them.
   const waiting = checksIn(state, slots, 'scheduled')
+    .filter(({ batchId }) => batchId === ref.batchId || leased(batchId))
     .map((check, order) => ({ check, order }))
     .sort(
       (a, b) =>
         Date.parse(a.check.deadlineAt) - Date.parse(b.check.deadlineAt) || a.order - b.order,
     );
-  const place = waiting.findIndex(
+  return waiting.findIndex(
     ({ check }) =>
       check.batchId === ref.batchId && check.stepId === ref.stepId && check.attempt === ref.attempt,
   );
-  return place === -1 || place >= free;
 };
+
+/**
+ * Whether the scheduled check attempt `ref` waits for a slot: the cap is full, or the checks that
+ * wait before it take the slots that are free. Every batch counts as held by default.
+ */
+export const waitsForSlot = (
+  state: State,
+  slots: CheckSlots,
+  ref: AttemptRef,
+  leased: Leased = () => true,
+): boolean => {
+  const place = placeOf(state, slots, ref, leased);
+  return place !== -1 && place >= slots.cap - runningChecks(state, slots);
+};
+
+/** Whether the scheduled check attempt `ref` is among the checks that wait for a slot. */
+export const queuedForSlot = (
+  state: State,
+  slots: CheckSlots,
+  ref: AttemptRef,
+  leased: Leased = () => true,
+): boolean => placeOf(state, slots, ref, leased) !== -1;
