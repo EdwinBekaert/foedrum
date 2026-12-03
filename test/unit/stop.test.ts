@@ -15,8 +15,7 @@ import {
 import type { Command, Ending } from '../../src/engine/decide.ts';
 import { openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import type { Batch } from '../../src/engine/fold.ts';
-import { pauseOf } from '../../src/engine/pauses.ts';
+import { type Batch, pauseOf } from '../../src/engine/fold.ts';
 import { resumeOf } from '../../src/engine/session-resume.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
