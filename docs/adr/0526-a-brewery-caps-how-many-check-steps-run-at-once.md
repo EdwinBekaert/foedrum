@@ -13,7 +13,7 @@ A scheduled attempt's deadline is set when it is scheduled and kept at its start
 ## Decision
 - **`checkConcurrency` in foedrum.jsonc** (1 to 20; no cap without it) caps the check-step attempts that run at once, across every batch, and a Brett step's, whose mutants run the repository's tests (`takesCheckSlot`, its brewer's output schema).
   Other brewer steps and actions are not counted and never wait for it.
-  The check of a pull request's merged tree (`src/cli/merged-check-run.ts`), which the intake runs outside any step, is not counted either; a follow-up issue is to bring it under the cap.
+  The check of a pull request's merged tree (`src/cli/merged-check-run.ts`), which the intake runs outside any step, is not counted either; when #1382 comes, it will bring it under the cap, and test the Brett step through serve's wiring.
 - **The count is the folded state's**: the check-step attempts started and not ended, of every brewing batch (`runningChecks`, `src/engine/check-slots.ts`). `serve`, each `foedrum brew` and the status board read the same count with no event of their own.
   Two drivers that each start a check in the same instant can run one over the cap; each counts again before its next start.
 - **A due check waits** while the cap is full, or while the checks that wait before it take the free slots (`waitsForSlot`).
