@@ -8,6 +8,8 @@ import {
   type CheckConclusion,
   type CheckLog,
   type HeadCheck,
+  LOG_EMPTY,
+  LOG_NOT_KEPT,
   MAX_HEAD_CHECKS,
   MOST_FAILED_CHECKS,
 } from '../schemas/events.ts';
@@ -71,13 +73,17 @@ export const checkPassed = (conclusion: CheckConclusion): boolean => {
 
 /**
  * Whether a failed `check` never ran the tests: GitHub gave its job no runner, or cancelled it before
- * it had a log (ADR 0530). A cancelled job with a log excerpt started, and a time limit cancels a
- * job that ran its tests the same way, so it counts a round with its log. Every other failed
- * conclusion ran the tests or says nothing of it.
+ * it had a log (ADR 0530): none recorded, GitHub kept none, or it came back empty. A cancelled job
+ * with a log excerpt started, and a time limit cancels a job that ran its tests the same way, so it
+ * counts a round with its log, as does one whose log may exist but was not read (a refused login,
+ * an expired log, a failed read, the pass's minute up). Every other failed conclusion ran the tests
+ * or says nothing of it.
  */
 export const neverRan = ({ conclusion, log }: Pick<HeadCheck, 'conclusion' | 'log'>): boolean =>
   conclusion === 'startup_failure' ||
-  (conclusion === 'cancelled' && (log === undefined || 'unread' in log));
+  (conclusion === 'cancelled' &&
+    (log === undefined ||
+      ('unread' in log && (log.unread === LOG_NOT_KEPT || log.unread === LOG_EMPTY))));
 
 /** The checks a record keeps: the failed first, then the rest, each in the order read. */
 const kept = <T extends HeadCheck>(checks: readonly T[]): { checks: T[]; more?: number } => {

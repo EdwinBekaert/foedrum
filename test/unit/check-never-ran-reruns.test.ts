@@ -10,7 +10,7 @@ import type { CommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
-import type { Event, HeadCheck } from '../../src/schemas/events.ts';
+import { type Event, type HeadCheck, LOG_EMPTY, LOG_NOT_KEPT } from '../../src/schemas/events.ts';
 import { answeredRound, checksRoute, doneWith } from '../helpers/answered-round.ts';
 import { judgedLog, judgedNow, recorded, tickOf } from '../helpers/judged-checks-log.ts';
 import {
@@ -88,9 +88,26 @@ describe('a cancelled job by its log (#1373, ADR 0530)', () => {
     assert.equal(commandOn({ ...cancelledTest, log: excerpt })?.kind, 'fix_pull_request');
   });
 
-  it('reruns a cancelled job whose log could not be read, as it has no excerpt', () => {
-    const log = { unread: 'it has no log' };
-    assert.equal(commandOn({ ...cancelledTest, log })?.kind, 'rerun_checks');
+  for (const unread of [LOG_NOT_KEPT, LOG_EMPTY]) {
+    it(`reruns a cancelled job whose log is unread because ${unread}, as it never started`, () => {
+      assert.equal(commandOn({ ...cancelledTest, log: { unread } })?.kind, 'rerun_checks');
+    });
+  }
+
+  for (const unread of [
+    "gh's login may not read it (403)",
+    'it has expired (410)',
+    'GitHub answered 500',
+    'spawn gh ENOENT',
+    'it was not read within the minute a pass gives job logs',
+  ]) {
+    it(`sends the batch back for a round when a cancelled job's log is unread because ${unread}, as it may have run its tests`, () => {
+      assert.equal(commandOn({ ...cancelledTest, log: { unread } })?.kind, 'fix_pull_request');
+    });
+  }
+
+  it('reruns a cancelled job with no log recorded', () => {
+    assert.equal(commandOn(cancelledTest)?.kind, 'rerun_checks');
   });
 
   it('reruns a job GitHub gave no runner, whatever its log holds', () => {

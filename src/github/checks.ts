@@ -11,6 +11,8 @@ import { messageOf } from '../platform/errors.ts';
 import {
   CheckConclusion,
   HeadCheck,
+  LOG_EMPTY,
+  LOG_NOT_KEPT,
   MAX_HEAD_CHECK_NAME_LENGTH,
   MAX_LOG_UNREAD_LENGTH,
   pullRequestOf,
@@ -72,7 +74,7 @@ const failedBecause = (error: unknown): string => {
 const refusedBecause = (status: number): string => {
   switch (status) {
     case 404:
-      return 'GitHub has no log of it (404)';
+      return LOG_NOT_KEPT;
     case 410:
       return 'it has expired (410)';
     case 403:
@@ -162,7 +164,7 @@ export const githubCheckReader = (
     }
     if (answer.status !== 200) return { unread: refusedBecause(answer.status) };
     // What gh printed of a log it refused for its escape sequences, or a log with nothing in it.
-    if (answer.text.trim() === '') return { unread: 'it came back empty' };
+    if (answer.text.trim() === '') return { unread: LOG_EMPTY };
     return { excerpt: jobLogExcerpt(answer.text) };
   },
 });

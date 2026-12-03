@@ -108,6 +108,12 @@ export const MOST_FAILING_TESTS = 10;
 export const MAX_TEST_NAME_LENGTH = 200;
 /** The longest line a record keeps of why a failed job's log could not be read (ADR 0228). */
 export const MAX_LOG_UNREAD_LENGTH = 200;
+/**
+ * Why a log is unread when the job left none: GitHub answered 404, or the log came back empty. A
+ * cancelled job with either never started, any other reason is a log that may exist (ADR 0530).
+ */
+export const LOG_NOT_KEPT = 'GitHub has no log of it (404)';
+export const LOG_EMPTY = 'it came back empty';
 
 /**
  * A failed GitHub Actions job's log as a record keeps it (ADR 0228): the end of its failing step up
