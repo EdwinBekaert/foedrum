@@ -46,8 +46,8 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
     return known;
   };
   return {
-    // Stub (ADR 0507): the first pull request of the Brewery's login from the head, as before, with
-    // no state and no head commit yet: those throw when read.
+    // Every pull request of the branch, newest first as GitHub lists them, closed ones too: whether
+    // one is the batch's own is for the action to say (ADR 0507).
     find: async (repo, head, signal) => {
       const what = `looking for a pull request from ${head} in ${repo}`;
       const login = (await loginOnce()).toLowerCase();
@@ -55,24 +55,18 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
       const query = `state=all&head=${encodeURIComponent(`${owner}:${head}`)}&per_page=10`;
       const answer = await reads.get(`/repos/${repoPath(repo)}/pulls?${query}`, signal);
       if (answer.status !== 200) throw refused(answer.status, answer.body, what);
-      const own = checked(z.array(GitHubOpenedPullRequest), answer.body, what).find(
-        (each) =>
-          each.user?.login.toLowerCase() === login &&
-          each.head.ref === head &&
-          each.head.repo?.full_name.toLowerCase() === repo.toLowerCase(),
-      );
-      if (own === undefined) return [];
-      return [
-        {
-          url: own.html_url,
-          get open(): boolean {
-            throw new Error('not implemented');
-          },
-          get commit(): string {
-            throw new Error('not implemented');
-          },
-        },
-      ];
+      return checked(z.array(GitHubOpenedPullRequest), answer.body, what)
+        .filter(
+          (each) =>
+            each.user?.login.toLowerCase() === login &&
+            each.head.ref === head &&
+            each.head.repo?.full_name.toLowerCase() === repo.toLowerCase(),
+        )
+        .map((each) => ({
+          url: each.html_url,
+          open: each.state === 'open',
+          commit: each.head.sha,
+        }));
     },
     open: async (repo, { head, base, title, body, draft = false }, signal) => {
       const what = `opening a pull request from ${head} in ${repo}`;

@@ -4,7 +4,9 @@
 // pushes twice or opens two pull requests (I4). The attempt ends once both are recorded. A later
 // round of the pull request, after a failure on it sent the batch back, pushes again under a key of
 // its own onto the round before, and opens nothing (ADR 0219); once that push went, it renders the
-// body again, unless someone edited it (ADR 0227).
+// body again, unless someone edited it (ADR 0227). A first push onto a branch an ended batch's name
+// left goes over it by lease, and one a pull request holds, or the remote refuses, stops the batch
+// (ADR 0507).
 
 import { TEST_MAP_PATH } from '../checks/test-map.ts';
 import type { IsCommit } from '../formats/secrets.ts';
@@ -191,6 +193,7 @@ interface BodyFrom {
 type ActionEffect =
   | {
       kind: 'push';
+      repo: string;
       push: BranchPush;
       revision: string;
       base: string;
@@ -217,6 +220,8 @@ type ActionEffect =
       kind: 'open';
       repo: string;
       request: Omit<PullRequestRequest, 'title' | 'body' | 'draft'>;
+      /** The commit the batch pushed, when the ledger recorded it: its closed pull request is its own (ADR 0507). */
+      pushed?: string;
       from: BodyFrom;
     }
   /** A later round's body, rendered again on the pull request at `url` (ADR 0227). */
@@ -240,8 +245,11 @@ type Plan =
       ended?: true;
     }
   | { kind: 'fail'; reason: string }
-  /** The secret scan stopped the push: the batch waits on a human (ADR 0079, ADR 0418). */
-  | { kind: 'blocked'; summary: string; refused: PushRefusal };
+  /**
+   * The push stopped, and the batch waits on a human: the secret scan refused it, with what it found
+   * (ADR 0079, ADR 0418); or the branch is another's, or the remote refused the push (ADR 0507).
+   */
+  | { kind: 'blocked'; summary: string; refused?: PushRefusal };
 
 /** The findings the blocked summary names; it counts the rest. */
 const NAMED_FINDINGS = 3;
@@ -258,6 +266,15 @@ const refusal = (batchId: string, findings: readonly ScanFinding[]): string => {
     ...(more > 0 ? [`and ${more} more`] : []),
   ].join('; ')}`;
 };
+
+// A first push found the branch another's (ADR 0507): whose it is, and the line to type. The batch
+// cannot push again over it, so once it is gone a new batch of the order pushes.
+const heldText = (batchId: string, branch: string, pullRequest: string): string =>
+  `the push of batch ${batchId} stopped: the bottle branch ${branch} is not left by an ended batch, since ${pullRequest} holds it, so nothing was pushed (ADR 0507). If it is a leftover, delete the branch with "git push origin --delete ${branch}", cancel this batch and order the issue again`;
+
+// The remote refused a push, and said why (ADR 0507).
+const rejectedText = (batchId: string, branch: string, reason: string): string =>
+  `the push of batch ${batchId} to ${branch} was refused by the remote, so nothing was pushed (ADR 0507): ${reason}`;
 
 // The URL the code host answered, which the ledger keeps for good and `batch.on_tap` carries.
 const pullRequestUrl = (url: string): string => {
@@ -322,6 +339,12 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           summary: refusal(batchId, why.refused),
           refused: { commit: why.commit, findings: why.refused },
         };
+      }
+      if (why?.held !== undefined) {
+        return { kind: 'blocked', summary: heldText(batchId, why.branch, why.held.pullRequest) };
+      }
+      if (why?.rejected !== undefined) {
+        return { kind: 'blocked', summary: rejectedText(batchId, why.branch, why.rejected) };
       }
       if (why?.empty === true) {
         return {
@@ -391,7 +414,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
   const targetOf = (effect: ActionEffect): EffectTarget => {
     switch (effect.kind) {
       case 'push': {
-        const { push, revision, base, branch, change, previous, allowed } = effect;
+        const { repo, push, revision, base, branch, change, previous, allowed } = effect;
         // The files of the change that match a sensitive path, what to look at before merging
         // (ADR 0384) and how large the change is (ADR 0422), read once for commits that go.
         const touched = async (commit: string, signal?: AbortSignal) => {
@@ -441,6 +464,22 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           };
           return { result, base: from };
         };
+        // What a branch the batch's name found on the remote means for the first push (ADR 0507): a
+        // tip in the batch's history is its own, to push onto; any other tip is an ended batch's, to
+        // push over, unless a pull request holds it: an open one, or the newest ended at another tip.
+        const leftOnBranch = async (
+          commit: string,
+          signal?: AbortSignal,
+        ): Promise<{ replace?: string; held?: NonNullable<PushResult['held']> }> => {
+          const tip = await push.remoteTip(branch, signal);
+          if (tip === undefined || (await push.isAncestor(tip, commit, signal))) return {};
+          const listed = await host.find(repo, branch, signal);
+          const [newest] = listed;
+          const holder =
+            listed.find(({ open }) => open) ?? (newest?.commit === tip ? undefined : newest);
+          if (holder === undefined) return { replace: tip };
+          return { held: { tip, pullRequest: pullRequestUrl(holder.url) } };
+        };
         return {
           // Pushed by a run before that was killed before it recorded the push.
           find: async (_key, signal) => {
@@ -461,22 +500,36 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
               if (tip === undefined) return { ...result, gone: true };
               if (tip !== previous) return { ...result, moved: tip };
             }
+            // The first push onto a branch an earlier batch of the name left (ADR 0507).
+            const left = previous === undefined ? await leftOnBranch(result.commit, signal) : {};
+            if (left.held !== undefined) return { ...result, held: left.held };
             // Any other commit than the one a person allowed is scanned (ADR 0420).
             if (result.commit !== allowed) {
               const found = await push.secretScan(start, result.commit, signal);
               if (found.length > 0) return { ...result, refused: found.slice(0, MAX_REFUSED) };
             }
             const matched = await touched(result.commit, signal);
-            await push.push(result.commit, branch, signal);
-            return { ...result, ...matched };
+            const answer =
+              left.replace === undefined
+                ? await push.push(result.commit, branch, signal)
+                : await push.replace(result.commit, branch, left.replace, signal);
+            if (answer !== undefined) return { ...result, rejected: answer.rejected };
+            return {
+              ...result,
+              ...matched,
+              ...(left.replace === undefined ? {} : { replaced: left.replace }),
+            };
           },
         };
       }
       case 'open': {
-        const { repo, request, from } = effect;
+        const { repo, request, pushed, from } = effect;
         return {
+          // An open pull request, or one that ended at the commit this batch pushed: a closed one of
+          // an ended batch of the same branch name is never this batch's own (ADR 0507).
           find: async (_key, signal) => {
-            const [found] = await host.find(repo, request.head, signal);
+            const listed = await host.find(repo, request.head, signal);
+            const found = listed.find(({ open, commit }) => open || commit === pushed);
             return found === undefined ? undefined : { result: pullRequestUrl(found.url) };
           },
           apply: async (_key, signal) => {
@@ -536,6 +589,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       const paths = repository.sensitivePaths ?? [];
       effects.set(effectKey.encode(pushed), {
         kind: 'push',
+        repo,
         push: repository.push,
         revision,
         base: repository.base,
@@ -585,10 +639,12 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
             }),
       });
       const opened = pullRequestKey(batchId);
+      const first = PushResult.safeParse(recordedPushes(state, batchId)[0]);
       effects.set(effectKey.encode(opened), {
         kind: 'open',
         repo,
         request: { head: branch, base: repository.base },
+        ...(first.success ? { pushed: first.data.commit } : {}),
         from: from(opened),
       });
       // A later round renders the body again once its push went, while the pull request is open.
@@ -618,7 +674,12 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         return { kind: 'failed', retryable: false, reason: planned.reason };
       if (planned.kind === 'blocked') {
         const { summary, refused } = planned;
-        return { kind: 'blocked', blockerKind: 'environment', summary, refused };
+        return {
+          kind: 'blocked',
+          blockerKind: 'environment',
+          summary,
+          ...(refused === undefined ? {} : { refused }),
+        };
       }
       const url = openedPullRequest(state, batchId);
       if (url === undefined) {
