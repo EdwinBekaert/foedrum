@@ -39,17 +39,26 @@ export const inClone =
 /**
  * git's answer in the clone `cwd` whether a commit is on the line to `of` (ADR 0452): exit 0 says
  * it is, 1 that it is not, and any other end is git failing, also when it is killed after
- * `timeoutMs`, which defaults to git's own.
+ * `timeoutMs`, which defaults to git's own: its result then, for a caller that words the failure.
  */
-export const isAncestorIn =
+export const ancestryIn =
   (git: Git, cwd: string, signal?: AbortSignal, timeoutMs?: number) =>
-  async (commit: string, of: string): Promise<boolean> => {
+  async (commit: string, of: string): Promise<boolean | GitResult> => {
     const args = ['merge-base', '--is-ancestor', commit, of];
     const options = { ...aborts(signal), ...(timeoutMs === undefined ? {} : { timeoutMs }) };
     const result = await inClone(git)(cwd, args, options);
-    if (result.code === 0 || result.code === 1) return result.code === 0;
-    throw new Error(`git merge-base failed: ${gitFailure(result)}`);
+    return result.code === 0 || result.code === 1 ? result.code === 0 : result;
   };
+
+/** `ancestryIn`, which throws when git fails. */
+export const isAncestorIn = (git: Git, cwd: string, signal?: AbortSignal, timeoutMs?: number) => {
+  const ask = ancestryIn(git, cwd, signal, timeoutMs);
+  return async (commit: string, of: string): Promise<boolean> => {
+    const answer = await ask(commit, of);
+    if (typeof answer === 'boolean') return answer;
+    throw new Error(`git merge-base failed: ${gitFailure(answer)}`);
+  };
+};
 
 /** No hook, gc or maintenance in Foedrum's own git directory: a gc would prune the clone's objects. */
 const OWN_CONFIG = { 'core.hooksPath': devNull, 'gc.auto': '0', 'maintenance.auto': 'false' };

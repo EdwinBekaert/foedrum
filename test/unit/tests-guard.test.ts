@@ -180,8 +180,11 @@ const setup = ({
       }
       if (args.includes('rev-list')) return Promise.resolve(ok(revList));
       if (args[0] === 'merge-base') {
+        // A merge is on the line to the attempt's branch, which holds it; the commit the attempt
+        // started at, which the driver recorded before the merge, gets the opposite answer.
+        const off = offLine.includes(args[2] ?? '');
         return Promise.resolve({
-          code: offLine.includes(args[2] ?? '') ? 1 : 0,
+          code: (args[3] === implementStart ? off : !off) ? 0 : 1,
           stdout: '',
           stderr: '',
         });
@@ -634,6 +637,26 @@ describe('guardTests: regression tests', () => {
       'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, test/add.test.mjs: });',
     );
     assert.deepEqual(mapReads[0], ['acme/api', gaugeStart]);
+  });
+
+  it("asks git whether the batch's merge of the base is on the line to the attempt's branch, not to the commit it started at: regression test", async () => {
+    const moved = 'd'.repeat(40);
+    const mergeCommit = 'e'.repeat(40);
+    const merged: Event = {
+      type: 'effect.applied',
+      key: effectKey.encode(baseMergeKey(ref)),
+      result: { base: moved, merged: mergeCommit },
+    };
+    const { calls, runner } = setup({
+      events: [...ordered, ...gauged, ...implementing, merged],
+      maps: { [moved]: mapOf('test/**') },
+      tip: tips.closing,
+    });
+    await runner.start({ ref, limits: defaultLimits }).ended;
+    assert.deepEqual(
+      calls.map(({ args }) => args.join(' ')).filter((args) => args.startsWith('merge-base')),
+      [`merge-base --is-ancestor ${mergeCommit} refs/heads/foedrum/12-1/implement/1`],
+    );
   });
 
   it("lets no map the proven step committed narrow the base's", async () => {

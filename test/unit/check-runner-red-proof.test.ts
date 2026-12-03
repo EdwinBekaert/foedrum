@@ -172,11 +172,11 @@ const setup = ({
     if (args.includes('--diff-filter=D')) return Promise.resolve(listed(deleted));
     if (args[0] === 'ls-tree') return Promise.resolve(listed(atBase));
     if (args[0] === 'merge-base') {
-      return Promise.resolve({
-        code: offLine.includes(args[2] ?? '') ? 1 : 0,
-        stdout: '',
-        stderr: '',
-      });
+      // A merge is on the line to the step's branch, and to no other head, such as the commit the
+      // step started at: that head gets the opposite answer.
+      const off = offLine.includes(args[2] ?? '');
+      const onLine = args[3] === 'b'.repeat(40) ? off : !off;
+      return Promise.resolve({ code: onLine ? 0 : 1, stdout: '', stderr: '' });
     }
     return Promise.resolve(diff);
   };
@@ -1027,6 +1027,43 @@ describe('createCheckRunner: the red proof reads every module of the test map (A
       ),
       order.join('\n'),
     );
+  });
+
+  describe('the merge of the base on the line to the red step branch, asked of git (#1225, ADR 0452)', () => {
+    const merged = 'e'.repeat(40);
+    const mergeCommit = 'f'.repeat(40);
+    const merge: Event = {
+      type: 'effect.applied',
+      key: effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'gauge', attempt: 1 })),
+      result: { base: merged, merged: mergeCommit },
+    };
+    // The manifests are stale, so the freshness read and the red proof's maps both read the merged
+    // base: the readers a red proof has.
+    const proof = () =>
+      setup({
+        ...wrote,
+        events: [...ordered, ...gauged, merge, ...redStarted],
+        maps: { [gaugeStart]: mapOf(api), [merged]: mapOf(web), [tip]: mapOf(web) },
+        manifests: { kind: 'stale', added: ['api/package.json'], removed: [] },
+        touched: [],
+      });
+    const asked = (order: readonly string[]) =>
+      order.filter((line) => line.startsWith('git merge-base'));
+
+    it('asks git once for one red proof with one recorded merge, whoever reads the merged base', async () => {
+      const { order, run } = proof();
+      assert.deepEqual((await run()).ending, { kind: 'succeeded', output: null });
+      assert.equal(asked(order).length, 1, order.join('\n'));
+    });
+
+    it("asks of the step's branch and not of the commit it started at: regression test", async () => {
+      const { order, run } = proof();
+      await run();
+      assert.deepEqual(
+        [...new Set(asked(order))],
+        [`git merge-base --is-ancestor ${mergeCommit} refs/heads/foedrum/12-1/red/1 in ${clone}`],
+      );
+    });
   });
 
   it('is blocked on the environment when git cannot list the deleted files or the files at the base: regression test', async () => {
