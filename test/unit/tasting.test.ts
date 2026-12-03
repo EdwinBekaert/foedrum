@@ -193,12 +193,7 @@ describe('the tasting room: one lens step per lens, one after another (#26)', ()
     });
     for (const lens of LENSES) {
       const { file, line, severity, why } = PLANTED[lens] ?? {};
-      assert.ok(
-        body.includes(
-          `${lens}: One finding through diff/${lens}\n  verdict: changes\n  finding: ${severity} in ${file}:${line}: ${why}`,
-        ),
-        body,
-      );
+      assert.ok(body.includes(`${lens}: open: ${severity} in ${file}:${line}: ${why}`), body);
     }
     const status = renderStatus(
       batch,
@@ -1228,12 +1223,13 @@ describe('a step of several lenses together, brewed (#560, ADR 0220)', () => {
     });
     assert.ok(
       body.includes(
-        `  finding: diff/security, major in ${PLANTED.security?.file}:${PLANTED.security?.line}: ${PLANTED.security?.why}`,
+        `taste: open: diff/security, major in ${PLANTED.security?.file}:${PLANTED.security?.line}: ${PLANTED.security?.why}`,
       ),
       body,
     );
     assert.ok(
-      body.includes(`  finding: diff/correctness, minor in ${PLANTED.correctness?.file}:12: `),
+      body.includes(`taste: open: diff/correctness, minor in ${PLANTED.correctness?.file}:12: `),
+      body,
     );
     const status = renderStatus(batch, valid(loadRecipes(files)).recipes.find('porter')?.steps);
     const lines = status.split('\n').filter((line) => line.startsWith('- `taste`: diff/'));
