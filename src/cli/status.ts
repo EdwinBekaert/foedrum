@@ -149,16 +149,16 @@ export const stuckOneLine = (sentence: string): string => {
   return `${kept} (foedrum stuck)`;
 };
 
-// The latest attempt of each step that is still under way; an abandoned one never will be.
 /** What a check that waits for a slot under the Brewery's cap says (ADR 0526). */
 const CHECK_SLOT = 'waits for a check slot';
 
 /** The Brewery's cap on check steps, with the state its slots are counted in (ADR 0526). */
-export interface SlotsIn {
+interface SlotsIn {
   state: State;
   slots: CheckSlots;
 }
 
+// The latest attempt of each step that is still under way; an abandoned one never will be.
 const underWay = (batch: Batch, checks?: SlotsIn): string[] =>
   [...batch.steps.values()].flatMap((step) => {
     const attempt = runningAttempt(step);
