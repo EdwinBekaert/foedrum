@@ -1162,8 +1162,8 @@ describe('openDriver', () => {
 
     it('starts a Gauger sent back after the code at its own success, and the code again after the red proof (ADR 0358)', async () => {
       const { runner, end } = handRunner();
-      // The Gauger's second round commits the older test's update: one that commits nothing goes
-      // back to the step that sent it (ADR 0514).
+      // The Gauger's second round commits the older test's update, as a real one does; its red
+      // proof runs after it whatever its tip (ADR 0514).
       const manager = fakeWorktrees({ tips: { 'foedrum/b1/gauge/2': 'e'.repeat(40) } });
       intake.issue({ kind: 'order', batchId: 'b1', order: { issue: 1 } }, now);
       const route = { kind: 'route', batchId: 'b1', recipe: 'brut', reason: 'label' } as const;

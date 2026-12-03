@@ -121,7 +121,7 @@ describe('the step after a Cellarman round that committed nothing (ADR 0514)', (
     assert.deepStrictEqual(scheduledBy(events), ['taste#2']);
   });
 
-  it('runs the Finer, green and Brett after a round that committed (regression test)', () => {
+  it('runs the Finer next after a round that committed (regression test)', () => {
     const events = finishing('implement', 2, SECOND, [
       ...tasted,
       scheduled('implement', 2, taste),
