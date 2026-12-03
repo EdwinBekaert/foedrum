@@ -86,17 +86,18 @@ export const affectedTests = (
       importers.set(imported, [...(importers.get(imported) ?? []), path]);
     }
   }
-  const reached = new Set(changed.filter((path) => path.endsWith('.ts')));
-  if (changed.some(isGeneratedSchema)) {
-    for (const [path, text] of texts) if (READS_SCHEMAS.test(text)) reached.add(path);
-  }
-  if (reach === 'chain') {
+  // Every file that imports one of `from`, and every one that imports those, to the end.
+  const chainFrom = (from: Iterable<string>): Set<string> => {
+    const reached = new Set(from);
     for (const path of reached) {
       for (const importer of importers.get(path) ?? []) reached.add(importer);
     }
-  } else {
-    // Green's reach (ADR 0540): from a changed helper through the helpers that import it, then one
-    // step to the files that import a reached file themselves, never through a module between.
+    return reached;
+  };
+  // Green's reach (ADR 0540): from a changed helper through the helpers that import it, then one
+  // step to the files that import a reached file themselves, never through a module between.
+  const directFrom = (from: Iterable<string>): Set<string> => {
+    const reached = new Set(from);
     for (const path of reached) {
       if (!isHelper(path)) continue;
       for (const importer of importers.get(path) ?? [])
@@ -105,11 +106,31 @@ export const affectedTests = (
     for (const path of [...reached]) {
       for (const importer of importers.get(path) ?? []) reached.add(importer);
     }
-  }
+    return reached;
+  };
   // A deleted or moved test file is no longer there to run.
-  const files = [...reached].filter((path) => {
-    const text = texts.get(path);
-    return text !== undefined && isTest(path, text);
-  });
-  return { kind: 'some', files: files.sort() };
+  const testsIn = (paths: Iterable<string>): string[] =>
+    [...paths].filter((path) => {
+      const text = texts.get(path);
+      return text !== undefined && isTest(path, text);
+    });
+  const code = changed.filter((path) => path.endsWith('.ts'));
+  // The files that read the generated schemas reach their importers through the chain (ADR 0525).
+  const readers = changed.some(isGeneratedSchema)
+    ? [...texts].filter(([, text]) => READS_SCHEMAS.test(text)).map(([path]) => path)
+    : [];
+  const files = new Set(testsIn(chainFrom(readers)));
+  if (reach === 'chain') {
+    for (const file of testsIn(chainFrom(code))) files.add(file);
+  } else {
+    for (const file of testsIn(directFrom(code))) files.add(file);
+    // A changed code file no closest test reaches gets its whole chain, so green never passes a
+    // changed file on no test (ADR 0540).
+    for (const path of code) {
+      if (texts.has(path) && testsIn(directFrom([path])).length === 0) {
+        for (const file of testsIn(chainFrom([path]))) files.add(file);
+      }
+    }
+  }
+  return { kind: 'some', files: [...files].sort() };
 };
