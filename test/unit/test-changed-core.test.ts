@@ -68,6 +68,17 @@ describe('planTestChanged for the files a change reaches', () => {
   });
 });
 
+describe("planTestChanged's reach (#1383)", () => {
+  it('asks for the test files closest to the change, not the whole chain', async () => {
+    const asked: string[] = [];
+    await planTestChanged(['--base', SHA1], async (_base, reach) => {
+      asked.push(reach);
+      return { kind: 'some', files: [] };
+    });
+    assert.deepEqual(asked, ['direct']);
+  });
+});
+
 describe('planTestChanged for a change that reaches every test file', () => {
   it('runs every test file, as npm test does', async () => {
     const args = await argsFor(everything);

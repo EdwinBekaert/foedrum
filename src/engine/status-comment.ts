@@ -1843,18 +1843,35 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
   const status = revisions.effects(brewery, comments, (due) =>
     lastAt.set(due.key.batchId, clock().getTime()),
   );
+  // The revision each state calls for, by batch. A state is never changed, only replaced, so one
+  // the driver reads again (its next pass with no new event, the record after a pass) is rendered
+  // once; the minute below reads the clock at every call (ADR 0522).
+  const worked = new WeakMap<State, Map<string, DueRevision | undefined>>();
+  const revisionOf = (state: State, batchId: string): DueRevision | undefined => {
+    const byBatch = worked.get(state) ?? new Map<string, DueRevision | undefined>();
+    worked.set(state, byBatch);
+    if (byBatch.has(batchId)) return byBatch.get(batchId);
+    const batch = state.batches.get(batchId);
+    const name = batch?.recipe?.name;
+    // A batch whose end was shown has no revision due, so nothing renders its plan comment either.
+    const due =
+      batch === undefined || batch.endShown === true
+        ? undefined
+        : statusDue(
+            state,
+            batchId,
+            name === undefined ? undefined : listedSteps(recipes.find(name)),
+            stateBranchUrl,
+            planComment?.(state, batchId),
+            login,
+          );
+    byBatch.set(batchId, due);
+    return due;
+  };
   return {
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
-      const name = batch?.recipe?.name;
-      const due = statusDue(
-        state,
-        batchId,
-        name === undefined ? undefined : listedSteps(recipes.find(name)),
-        stateBranchUrl,
-        planComment?.(state, batchId),
-        login,
-      );
+      const due = revisionOf(state, batchId);
       if (batch === undefined || due === undefined) return [];
       // The lanes where a run may end, so no later pass shows them: `foedrum brew` exits at Stuck
       // too, and only a person's command takes a batch out of Stuck (ADR 0072, ADR 0330).

@@ -1,9 +1,9 @@
-// What `node scripts/test-changed.ts --base <commit>` runs: the test files the change since the
-// commit reaches, with a TAP report and LCOV in .foedrum/tmp. The shell (scripts/test-changed.ts)
+// What `node scripts/test-changed.ts --base <commit>` runs: the test files closest to the change
+// since the commit (ADR 0540), with a TAP report and LCOV in .foedrum/tmp. The shell (scripts/test-changed.ts)
 // finds the change, writes the reports and starts node (ADR 0021).
 
 import { parseArgs } from 'node:util';
-import type { Affected } from '../affected-tests/core.ts';
+import type { Affected, Reach } from '../affected-tests/core.ts';
 import { assertFullCommitId, TEST_COMMAND, TEST_GLOB } from '../check.ts';
 
 /**
@@ -35,12 +35,13 @@ const OPTIONS = [
  */
 export const planTestChanged = async (
   argv: string[],
-  affected: (base: string) => Promise<Affected>,
+  affected: (base: string, reach: Reach) => Promise<Affected>,
 ): Promise<TestChangedPlan> => {
   const { base } = parseArgs({ args: argv, options: { base: { type: 'string' } } }).values;
   if (base === undefined) throw new Error('--base <commit> is needed');
   assertFullCommitId(base);
-  const reached = await affected(base);
+  // The test files closest to the change; the pull request's checks run every one (ADR 0540).
+  const reached = await affected(base, 'direct');
   if (reached.kind === 'all') return { kind: 'run', args: [...OPTIONS, TEST_GLOB] };
   if (reached.files.length === 0) {
     return {
