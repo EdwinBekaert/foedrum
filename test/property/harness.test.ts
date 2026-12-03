@@ -3,8 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { generateScenario, type Move } from '../helpers/event-sequences.ts';
-import { holdsInScenarios, invariantsInScenarios, runsIn } from '../helpers/property.ts';
+import { generateScenario, type Move, type MoveSource } from '../helpers/event-sequences.ts';
+import { holdsInScenarios, invariantsInScenarios, runsIn, trialEach } from '../helpers/property.ts';
 import { type Engine, openEngine, runScenario } from '../helpers/simulation.ts';
 
 describe('holdsInScenarios', () => {
@@ -186,31 +186,26 @@ describe('invariantsInScenarios after every move', () => {
   });
 });
 
-describe('invariantsInScenarios with one error for two invariants', () => {
-  it('reports each invariant on its own error, naming only that invariant', async () => {
-    // One object thrown for both, as an error of the play itself is, and only in the first play, so
-    // shrinking finds nothing smaller and reports that object.
+describe('trialEach', () => {
+  it('breaks every invariant still holding when the play itself throws, each with an error of its own', async () => {
     const broke = new Error('the play broke');
-    let first: Engine | undefined;
-    const playBroke = (engine: Engine): void => {
-      first ??= engine;
-      if (engine === first) throw broke;
+    const breaking: MoveSource = {
+      move: () => {
+        throw broke;
+      },
+      play: () => ({ kind: 'succeed' }),
     };
-    const holds = invariantsInScenarios({ A: { atEnd: playBroke }, B: { atEnd: playBroke } }, few);
-    const messageOf = async (name: string): Promise<string> => {
-      try {
-        await holds(name);
-      } catch (error) {
-        return error instanceof Error ? error.message : String(error);
-      }
-      return assert.fail(`${name} held`);
-    };
-    const a = await messageOf('A');
-    const b = await messageOf('B');
-    assert.match(a, /\nInvariant: A\n/);
-    assert.doesNotMatch(a, /Invariant: B/);
-    assert.match(b, /\nInvariant: B\n/);
-    assert.doesNotMatch(b, /Invariant: A/);
+    const failures = await trialEach(breaking, [
+      ['A', {}],
+      ['B', {}],
+    ]);
+    const a = failures.get('A')?.error;
+    const b = failures.get('B')?.error;
+    assert.ok(a instanceof Error && b instanceof Error, 'A and B broke');
+    assert.equal(a.message, 'the play broke');
+    assert.equal(b.message, 'the play broke');
+    // `noted` adds each invariant's report to its own error's message.
+    assert.notEqual(a, b);
   });
 });
 

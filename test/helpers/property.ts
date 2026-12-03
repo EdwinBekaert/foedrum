@@ -186,7 +186,7 @@ const allBroken = Symbol('every invariant broke');
  * One that broke is not checked again in the play; an error of the play itself breaks every one
  * still holding.
  */
-const trialEach = async (
+export const trialEach = async (
   source: MoveSource,
   invariants: readonly (readonly [string, Invariant])[],
 ): Promise<Map<string, Failure>> => {
