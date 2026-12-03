@@ -355,7 +355,10 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
       affectedTests(['src/cli/status.ts'], texts, isTestFile, 'direct'),
       some('test/unit/status.test.ts'),
     );
-    assert.deepEqual(affectedTests(['src/cli/format.ts'], texts, isTestFile, 'direct'), some());
+    assert.deepEqual(
+      affectedTests(['src/cli/format.ts'], texts, isTestFile, 'direct'),
+      some('test/unit/fixture.test.ts', 'test/unit/status.test.ts'),
+    );
   });
 
   it('reaches through helpers from a changed helper, and not through a module under src/', () => {
@@ -382,6 +385,30 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
     assert.deepEqual(
       affectedTests(['test/helpers/base.ts'], texts, isTestFile, 'direct'),
       some('test/unit/deep.test.ts'),
+    );
+  });
+
+  it('reaches the whole chain of a changed file no test imports itself, and only of that file', () => {
+    const texts = tree({
+      'test/helpers/status-fixture.ts': "import { status } from '../../src/cli/status.ts';\n",
+      'test/unit/fixture.test.ts': "import '../helpers/status-fixture.ts';\n",
+    });
+    // format.ts has no closest test; order.ts has one, so its chain is not followed.
+    assert.deepEqual(
+      affectedTests(['src/cli/format.ts', 'src/schemas/order.ts'], texts, isTestFile, 'direct'),
+      some('test/unit/fixture.test.ts', 'test/unit/order.test.ts', 'test/unit/status.test.ts'),
+    );
+  });
+
+  it('reaches the whole chain from the files that read a changed generated schema', () => {
+    const texts = tree({
+      'src/cli/schema-path.ts': "export const path = 'schemas/event.json';\n",
+      'src/cli/schema-user.ts': "import { path } from './schema-path.ts';\n",
+      'test/unit/schema-user.test.ts': "import '../../src/cli/schema-user.ts';\n",
+    });
+    assert.deepEqual(
+      affectedTests(['schemas/event.json'], texts, isTestFile, 'direct'),
+      some('test/unit/schema-user.test.ts'),
     );
   });
 
