@@ -189,6 +189,8 @@ export interface Diagnosis {
   systemMap?: readonly string[];
   /** Each repository's test in the check step and its full gate, when foedrum.jsonc reads (ADR 0242). */
   testGates?: readonly string[];
+  /** How many check steps run at once, when foedrum.jsonc reads (ADR 0526). */
+  checkConcurrency?: string;
   /** No required problem. */
   ok: boolean;
 }
@@ -856,6 +858,12 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
         ([repo, { checks }]) => `- ${testGateOf(repo, checks, facts.platform)}`,
       )
     : [];
+  // The Brewery's cap on check steps that run at once (ADR 0526).
+  const checkConcurrency = !read?.valid
+    ? undefined
+    : read.value.checkConcurrency === undefined
+      ? 'Check steps at once: no cap (checkConcurrency unset, ADR 0526)'
+      : `Check steps at once: at most ${read.value.checkConcurrency} (checkConcurrency, ADR 0526)`;
   return {
     tools: [
       { name: 'node', version: facts.node, path: undefined },
@@ -883,6 +891,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
       ? {}
       : { systemMap: systemMapLines(facts.systemMap) }),
     ...(testGates.length === 0 ? {} : { testGates }),
+    ...(checkConcurrency === undefined ? {} : { checkConcurrency }),
     ok: problems.every((problem) => !problem.required),
   };
 };
@@ -1004,6 +1013,7 @@ export const formatDiagnosis = ({
   tasting,
   systemMap = [],
   testGates = [],
+  checkConcurrency,
   ok,
 }: Diagnosis): string => {
   const lines = [
@@ -1035,6 +1045,7 @@ export const formatDiagnosis = ({
         ]),
     ...(denylist === undefined ? [] : [denylistLine(denylist)]),
     ...(keepAwake === undefined ? [] : [keepAwakeLine(keepAwake)]),
+    ...(checkConcurrency === undefined ? [] : [checkConcurrency]),
     ...(tasting === undefined ? [] : [tasting]),
     '',
   ];

@@ -5,7 +5,12 @@
 
 import { join } from 'node:path';
 import type { OkGit } from '../src/workspace/worktree-removal-git.ts';
-import { type Affected, affectedTests, isRealClaudeTest } from './affected-tests/core.ts';
+import {
+  type Affected,
+  affectedTests,
+  isRealClaudeTest,
+  type Reach,
+} from './affected-tests/core.ts';
 
 export interface ChangeOptions {
   // The checkout's root; git's paths are relative to it.
@@ -32,6 +37,7 @@ const output = async (git: OkGit, cwd: string, args: string[]): Promise<string> 
 export const affectedByChange = async (
   { cwd, git, read, base: given }: ChangeOptions,
   isTest?: (path: string, text: string) => boolean,
+  reach?: Reach,
 ): Promise<Affected> => {
   let base = given;
   if (base === undefined) {
@@ -63,7 +69,7 @@ export const affectedByChange = async (
         if (text !== undefined) texts.set(path, text);
       }),
     );
-    return affectedTests([...paths(changed), ...paths(untracked)], texts, isTest);
+    return affectedTests([...paths(changed), ...paths(untracked)], texts, isTest, reach);
   } catch (error) {
     return { kind: 'all', why: error instanceof Error ? error.message : String(error) };
   }
@@ -106,8 +112,16 @@ const inCheckout = async (cwd: string): Promise<ChangeOptions> => {
  * affectedByChange with the real git and file reads, for the checkout at cwd, from `base` when
  * given (ADR 0242).
  */
-export const affectedInCheckout = async (cwd: string, base?: string): Promise<Affected> =>
-  affectedByChange({ ...(await inCheckout(cwd)), ...(base === undefined ? {} : { base }) });
+export const affectedInCheckout = async (
+  cwd: string,
+  base?: string,
+  reach?: Reach,
+): Promise<Affected> =>
+  affectedByChange(
+    { ...(await inCheckout(cwd)), ...(base === undefined ? {} : { base }) },
+    undefined,
+    reach,
+  );
 
 // With --real-claude, the tests against the installed claude the change reaches, as CI runs them
 // on a pull request; with --all too, every one, as the nightly run does.

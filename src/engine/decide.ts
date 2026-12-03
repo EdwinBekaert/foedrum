@@ -282,6 +282,11 @@ export type EngineCommand =
    */
   | { kind: 'take'; batchId: string }
   /**
+   * A check step's scheduled attempt gets a slot under the Brewery's cap on check steps: its
+   * deadline counts from now, its start, not from when it was scheduled (ADR 0526).
+   */
+  | { kind: 'check_slot'; batchId: string; stepId: string; attempt: number }
+  /**
    * The supervisor found the batch's open pull request failed on `head`, the commit of its latest
    * push: the batch goes back along its recipe's onPullRequestFail route, or Stuck (ADR 0219).
    */
@@ -718,6 +723,9 @@ function run(draft: Draft, command: Command): Event[] {
       break;
     case 'take':
       rescheduleWaiting(draft, command.batchId);
+      break;
+    case 'check_slot':
+      rescheduleCheck(draft, command);
       break;
     default: {
       const unhandled: never = command;
@@ -2204,6 +2212,27 @@ function rescheduleWaiting(draft: Draft, batchId: string): void {
       deadlineAt: draft.after(recipe.deadlineMs(stepId)),
     });
   }
+}
+
+/** Gives the scheduled attempt a check slot was given a deadline from now (ADR 0526). */
+function rescheduleCheck(
+  draft: Draft,
+  { batchId, stepId, attempt }: Extract<Command, { kind: 'check_slot' }>,
+): void {
+  const batch = draft.batch(batchId);
+  const current = batch.steps.get(stepId)?.attempts.get(attempt);
+  // The recipe the attempt was scheduled under, which a later choice does not change (ADR 0260).
+  // The fold refuses the event for an attempt that is not waiting to start.
+  const named =
+    current?.recipe === undefined ? undefined : draft.context.recipes.find(current.recipe);
+  const recipe = named?.has(stepId) === true ? named : recipeOf(draft, batch);
+  draft.push({
+    type: 'step.rescheduled',
+    batchId,
+    stepId,
+    attempt,
+    deadlineAt: draft.after(recipe.deadlineMs(stepId)),
+  });
 }
 
 /**

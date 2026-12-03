@@ -4,7 +4,8 @@
 // state branch's flush. The clock and store are injected.
 
 import { messageOf } from '../platform/errors.ts';
-import { attemptKey } from './attempt-key.ts';
+import { type AttemptRef, attemptKey } from './attempt-key.ts';
+import type { CheckSlots, Starts } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import type { EngineCommand } from './decide.ts';
 import type { EventStore } from './event-store.ts';
@@ -58,6 +59,12 @@ export interface SupervisorOptions {
    * another driver holds (ADR 0019). Default every batch.
    */
   acts?: (batchId: string) => boolean;
+  /** The Brewery's cap on check steps, if it sets one: a check that waits for it does not expire (ADR 0526). */
+  checkSlots?: CheckSlots;
+  /** Whether the driver gave a check its slot already (ADR 0526). */
+  slotGiven?: (ref: AttemptRef) => boolean;
+  /** Whether a driver would start a scheduled attempt (ADR 0526). */
+  starts?: Starts;
 }
 
 export interface TickReport {
@@ -157,6 +164,9 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
         progress,
         recipes,
         now,
+        ...(options.checkSlots === undefined ? {} : { checkSlots: options.checkSlots }),
+        ...(options.slotGiven === undefined ? {} : { slotGiven: options.slotGiven }),
+        ...(options.starts === undefined ? {} : { starts: options.starts }),
       });
       // Before the batches' commands, which were planned while the window was closed (ADR 0206).
       if (reopen === true) appended += apply({ kind: 'reopen' }, now) ?? 0;

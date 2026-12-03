@@ -8,6 +8,7 @@ import {
   stateWords,
   waitingWords,
 } from '../engine/batch-state.ts';
+import { type CheckSlots, runningChecks, waitsForSlot } from '../engine/check-slots.ts';
 import { calledAs, claimOfOrder, claimOrderOf, orderName } from '../engine/claim-orders.ts';
 import {
   attemptRecipeTypeOf,
@@ -146,11 +147,32 @@ export const stuckOneLine = (sentence: string): string => {
   return `${kept} (foedrum stuck)`;
 };
 
+/** What a check that waits for a slot under the Brewery's cap says (ADR 0526). */
+const CHECK_SLOT = 'waits for a check slot';
+
+/** The Brewery's cap on check steps, with the state its slots are counted in (ADR 0526). */
+interface SlotsIn {
+  state: State;
+  slots: CheckSlots;
+}
+
 // The latest attempt of each step that is still under way; an abandoned one never will be.
-const underWay = (batch: Batch): string[] =>
+const underWay = (batch: Batch, checks?: SlotsIn): string[] =>
   [...batch.steps.values()].flatMap((step) => {
     const attempt = runningAttempt(step);
     if (attempt === undefined) return [];
+    const ref = { batchId: batch.id, stepId: step.id, attempt: attempt.attempt };
+    if (
+      checks !== undefined &&
+      attempt.phase === 'scheduled' &&
+      checks.slots.isCheck(batch, step.id) &&
+      waitsForSlot(checks.state, checks.slots, ref)
+    ) {
+      const running = runningChecks(checks.state, checks.slots);
+      return [
+        `${step.id} #${attempt.attempt} ${CHECK_SLOT} (${running} of ${checks.slots.cap} running)`,
+      ];
+    }
     return [`${step.id} #${attempt.attempt} ${attempt.phase}`];
   });
 
@@ -161,13 +183,15 @@ export const describeLane = (
   called: string,
   /** The time its `since` counts from, as `(4 min)` after it (ADR 0428). */
   now?: Date,
+  /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
+  checks?: SlotsIn,
 ): { lane: string; detail: string } => {
   const { lane } = batch;
   switch (lane.kind) {
     case 'ordered':
       return { lane: 'ordered', detail: `to be routed by ${utcMinute(lane.routeBy)}` };
     case 'brewing':
-      return { lane: 'brewing', detail: underWay(batch).join(', ') || 'between steps' };
+      return { lane: 'brewing', detail: underWay(batch, checks).join(', ') || 'between steps' };
     case 'conditioning':
       return {
         lane: 'conditioning',
@@ -240,20 +264,29 @@ export const describeState = (
   batch: Batch,
   /** The time its `since` counts from, as `(4 min)` after it (ADR 0428). */
   at?: Date,
+  /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
+  slots?: CheckSlots,
 ): DescribedState => {
   const rows = batch.decomposed === true ? subOrderRows(state, batch.issue) : [];
   const now = batchState(batch, rows);
   const words = stateWords[now.kind];
   const { lane } = batch;
   switch (now.kind) {
-    case 'ready':
-      return only(words, readyWords);
+    case 'ready': {
+      // A check that waits for a slot under the Brewery's cap says so (ADR 0526).
+      const waiting =
+        slots === undefined
+          ? []
+          : underWay(batch, { state, slots }).filter((line) => line.includes(CHECK_SLOT));
+      return only(words, waiting.length === 0 ? readyWords : waiting.join(', '));
+    }
     case 'running':
     case 'queued': {
       // A split order runs while its sub-orders brew (ADR 0293).
       const numbers = now.kind === 'running' ? (now.subOrders ?? []) : [];
       if (lane.kind !== 'on_tap') {
-        return only(words, describeLane(batch, calledAs(state, batch), at).detail);
+        const checks = slots === undefined ? undefined : { state, slots };
+        return only(words, describeLane(batch, calledAs(state, batch), at, checks).detail);
       }
       const named = numbers.length === 0 ? '' : ` (${issueNumbers(numbers)})`;
       return only(words, `the sub-orders brew${named}`);
@@ -335,11 +368,13 @@ export const statusRow = (
   interactive: ReadonlyMap<string, string> = new Map(),
   /** The time its `since` counts from, as `(4 min)` after it (ADR 0428). */
   at?: Date,
+  /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
+  slots?: CheckSlots,
 ): string[] => {
   const failing = failingParts(batch, at);
   // A batch whose rendering throws is still shown, with its mark, and the board goes on (ADR 0335).
   try {
-    const { state: now, detail } = describeState(state, batch, at);
+    const { state: now, detail } = describeState(state, batch, at, slots);
     const pause = pauseOf(state, batch);
     const paused = pause === undefined ? [] : [`paused ${pauseLine(pause)}`];
     const owner = interactive.get(batch.id);
@@ -371,11 +406,13 @@ export const boardRow = (
   state: State,
   batch: Batch,
   at: Date,
+  /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
+  slots?: CheckSlots,
 ): { cells: [string, string, string]; message: string; paused?: string } => {
   const failing = failingParts(batch, at);
   // A batch whose rendering throws is still shown, with its mark, and the board goes on (ADR 0335).
   try {
-    const { state: now, short, message } = describeState(state, batch, at);
+    const { state: now, short, message } = describeState(state, batch, at, slots);
     const pause = pauseOf(state, batch);
     // A findings stop numbers its open findings and says the line to type, as the status row does
     // (ADR 0469, ADR 0491).
@@ -406,6 +443,8 @@ export const formatStatus = (
   held: readonly string[] = [],
   /** The time a `since` is counted from, as `(4 min)` after it (ADR 0428). */
   now?: Date,
+  /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
+  slots?: CheckSlots,
 ): string => {
   const batches = [...state.batches.values()];
   // Above the board: each holds every batch's brewers, or those of its family (ADR 0206, ADR 0215),
@@ -418,7 +457,7 @@ export const formatStatus = (
   ];
   const window = lines.length === 0 ? [] : [...lines, ''];
   if (batches.length === 0) return `${[...window, 'No batches.'].join('\n')}\n`;
-  const rows = batches.map((batch) => statusRow(state, batch, interactive, now));
+  const rows = batches.map((batch) => statusRow(state, batch, interactive, now, slots));
   const count = `${batches.length} ${batches.length === 1 ? 'batch' : 'batches'}`;
   const after = kept.length === 0 ? [] : ['', ...kept];
   return `${[...window, count, '', ...columns(rows), ...after].join('\n')}\n`;
