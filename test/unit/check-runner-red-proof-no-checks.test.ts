@@ -11,51 +11,20 @@ import type { StepChecks } from '../../src/engine/recipe-files.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { gaugeFinishedAt, orderedBatch, startedIn } from '../helpers/guard-attempts.ts';
 
 const ref = { batchId: '12-1', stepId: 'red', attempt: 1 };
-const deadlineAt = '2026-10-18T12:30:00.000Z';
 const gaugeStart = 'a'.repeat(40);
 const gaugeTip = 'e'.repeat(40);
 const redTree = join('/work', 'acme.api', 'attempts', '12-1', 'red', '1');
 
 const events: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'gauge', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '12-1',
-    stepId: 'gauge',
-    attempt: 1,
-    worktree: {
-      repo: 'acme/api',
-      path: join('/work', 'acme.api', 'attempts', '12-1', 'gauge', '1'),
-      branch: 'foedrum/12-1/gauge/1',
-      commit: gaugeStart,
-    },
-  },
-  {
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '12-1',
-    stepId: 'gauge',
-    attempt: 1,
-    outcome: { kind: 'succeeded', output: null },
-    tip: gaugeTip,
-  },
-  { type: 'step.scheduled', ...ref, deadlineAt },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
-    ...ref,
-    worktree: {
-      repo: 'acme/api',
-      path: redTree,
-      branch: 'foedrum/12-1/red/1',
-      commit: 'b'.repeat(40),
-    },
-  },
+  ...orderedBatch,
+  ...startedIn('gauge', join('/work', 'acme.api', 'attempts', '12-1', 'gauge', '1'), gaugeStart, {
+    repo: 'acme/api',
+  }),
+  gaugeFinishedAt(gaugeTip),
+  ...startedIn('red', redTree, 'b'.repeat(40), { repo: 'acme/api' }),
 ];
 
 const moduleMap: MapRead = {

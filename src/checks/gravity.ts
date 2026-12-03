@@ -108,12 +108,17 @@ export const listable = (path: string): boolean => LISTABLE.test(path);
  */
 const TEST_NAME = /(?:^|[._-])(?:tests?|specs?)(?:[._-]|$)|(?:Tests?|Specs?)\.[^.]+$/;
 
+/** A data file's extension: a fixture whose name holds `.test.` is no test, and a runner cannot load it. */
+const DATA_NAME = /\.(?:jsonc?|ya?ml|toml|xml|csv|txt|md|snap|snapshot)$/i;
+
 /**
  * Whether the file name of `path` marks a test, as a runner given a fixture or a helper would report
  * it as a failing test: the files-only red proof names only such files (ADR 0512).
  */
-export const namesTestFile = (path: string): boolean =>
-  TEST_NAME.test(path.slice(path.lastIndexOf('/') + 1));
+export const namesTestFile = (path: string): boolean => {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return TEST_NAME.test(name) && !DATA_NAME.test(name);
+};
 
 const LINE_SEPARATOR = String.fromCodePoint(0x2028);
 const PARAGRAPH_SEPARATOR = String.fromCodePoint(0x2029);

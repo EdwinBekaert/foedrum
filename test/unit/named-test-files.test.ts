@@ -19,8 +19,29 @@ describe('namesTestFile (ADR 0512)', () => {
       'src/FooTest.java',
       'src/ServiceSpec.scala',
       'test/a-tests.js',
+      'pkg/a_test',
+      'spec',
     ]) {
       assert.equal(namesTestFile(path), true, path);
+    }
+  });
+
+  it('leaves out a data file whose name holds test or spec, which a runner reports as a load failure', () => {
+    for (const path of [
+      'test/fixtures/order.test.json',
+      'test/fixtures/order.test.jsonc',
+      'test/fixtures/openapi.spec.yaml',
+      'test/fixtures/openapi.spec.yml',
+      'test/fixtures/a.test.toml',
+      'test/fixtures/a.test.xml',
+      'test/fixtures/a.test.csv',
+      'test/fixtures/a.test.txt',
+      'test/fixtures/a.test.md',
+      'test/a.test.ts.snap',
+      'test/a.test.ts.snapshot',
+      'test/fixtures/ORDER.TEST.JSON',
+    ]) {
+      assert.equal(namesTestFile(path), false, path);
     }
   });
 
