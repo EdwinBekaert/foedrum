@@ -6,17 +6,9 @@ import { describe, it } from 'node:test';
 import type { Attempt, Batch } from '../../src/engine/fold.ts';
 import { cannotTellText } from '../../src/engine/stuck-text.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
+import { failedAttempt as failed } from '../helpers/failed-attempt.ts';
 import { statusCommentOf } from '../helpers/status-comment.ts';
 import { stuckBatch } from '../helpers/stuck-reasons.ts';
-
-const failed = (attempt: number, reason: string): Extract<Attempt, { phase: 'finished' }> => ({
-  phase: 'finished',
-  attempt,
-  deadlineAt: '2026-11-29T21:00:00.000Z',
-  startedAt: '2026-11-29T20:00:00.000Z',
-  finishedAt: '2026-11-29T20:01:00.000Z',
-  outcome: { kind: 'failed', retryable: true, reason },
-});
 
 /** A batch Stuck on the attempts of `green`, which ran `attempts` in the order given. */
 const greenRan = (attempts: readonly Attempt[]): Batch =>

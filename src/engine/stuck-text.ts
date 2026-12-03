@@ -4,7 +4,7 @@
 // right, with what to read. `foedrum stuck` and the status comment write these lines each in their
 // own markup.
 
-import { passed } from '../checks/gravity.ts';
+import { decisiveReading } from '../checks/gravity.ts';
 import type { StuckOption, StuckReason } from '../schemas/events.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import type { Attempt, Batch } from './fold.ts';
@@ -181,7 +181,7 @@ export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim(
  */
 const failedFor = (attempt: Attempt | undefined): string | undefined => {
   if (attempt?.phase !== 'finished' || attempt.outcome.kind !== 'failed') return undefined;
-  const decisive = attempt.readings?.find((reading) => !passed(reading));
+  const decisive = decisiveReading(attempt.readings ?? []);
   return decisive?.result === 'killed' && decisive.killed === 'timed-out'
     ? undefined
     : attempt.outcome.reason;

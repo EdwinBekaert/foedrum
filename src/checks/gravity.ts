@@ -362,9 +362,13 @@ function settleSetup(
   }
 }
 
+/** The reading that decides a step's outcome: the first that did not pass (ADR 0069). */
+export const decisiveReading = (readings: readonly GravityReading[]): GravityReading | undefined =>
+  readings.find((reading) => !passed(reading));
+
 /** The step's outcome from its readings: the first that did not pass decides (ADR 0069). */
 export function settleReadings(readings: readonly GravityReading[]): Ending {
-  const decisive = readings.find((reading) => !passed(reading));
+  const decisive = decisiveReading(readings);
   if (decisive === undefined) return { kind: 'succeeded', output: null };
   if (decisive.result !== 'skipped' && decisive.setup === true) {
     return settleSetup(decisive, `the setup "${decisive.command}"`);

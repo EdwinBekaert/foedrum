@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import type { Attempt, Batch } from '../../src/engine/fold.ts';
 import { cannotTellText } from '../../src/engine/stuck-text.ts';
 import type { GravityReading } from '../../src/schemas/events.ts';
+import { failedAttempt } from '../helpers/failed-attempt.ts';
 import { exitedReading } from '../helpers/readings.ts';
 import { stuckBatch } from '../helpers/stuck-reasons.ts';
 
@@ -22,18 +23,8 @@ const timedOut: GravityReading = {
 
 const failedCheck: GravityReading = exitedReading({ check: 'test', exitCode: 1 });
 
-const failed = (
-  attempt: number,
-  readings: readonly GravityReading[],
-): Extract<Attempt, { phase: 'finished' }> => ({
-  phase: 'finished',
-  attempt,
-  deadlineAt: '2026-11-29T21:00:00.000Z',
-  startedAt: '2026-11-29T20:00:00.000Z',
-  finishedAt: '2026-11-29T20:01:00.000Z',
-  outcome: { kind: 'failed', retryable: false, reason: REASON },
-  readings,
-});
+const failed = (attempt: number, readings: readonly GravityReading[]): Attempt =>
+  failedAttempt(attempt, REASON, { readings });
 
 const textOf = (attempts: readonly Attempt[]): string => {
   const batch: Batch = stuckBatch(
