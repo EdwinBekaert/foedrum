@@ -53,6 +53,17 @@ describe('the attempts a recommendation reads (#1283)', () => {
     assert.ok(text.startsWith(CANNOT_TELL), text);
   });
 
+  it('counts the reason of an attempt only when its outcome is a failure', () => {
+    // No outcome but a failed one holds a reason; a stray one shows the kind decides, not the reason.
+    const stray = { reason: 'tests fail' };
+    const cancelled: Attempt = {
+      ...failed(2, 'tests fail'),
+      outcome: { kind: 'cancelled', ...stray },
+    };
+    const text = textOf(greenRan([failed(1, 'tests fail'), cancelled]));
+    assert.ok(text.startsWith(CANNOT_TELL), text);
+  });
+
   it('reads the attempts by their numbers, whatever order they were recorded in', () => {
     const text = textOf(
       greenRan([failed(3, 'tests fail'), failed(1, 'lint fails'), failed(2, 'tests fail')]),
