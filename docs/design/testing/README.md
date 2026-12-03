@@ -32,7 +32,7 @@ flowchart LR
 ```
 
 - **While writing** (`scripts/check.ts`, `scripts/affected-tests.ts`, `scripts/test-changed.ts`):
-  - a red or green step runs the test files it changes with `node --test`, in Foedrum's own Brewery with `node scripts/test-changed.ts --base <commit>`, which runs the files the change since the commit reaches and writes a TAP report and LCOV to `.foedrum/tmp`;
+  - a red or green step runs the test files it changes with `node --test`, in Foedrum's own Brewery with `node scripts/test-changed.ts --base <commit>`, which runs the test files closest to the change since the commit (the batch's own, those whose own imports name a changed file, and through helpers from a changed helper) and writes a TAP report and LCOV to `.foedrum/tmp`, while the pull request's CI runs every test ([ADR 0540](../../adr/0540-green-runs-the-tests-closest-to-the-change-and-the-pull-request-s-ci-stays-the-full-gate.md));
   - `npm run check` runs the typecheck, the lint, the guards and the unit, property and chaos test files the change reaches, without coverage.
 - **The push gate** (`.claude/settings.json`, `scripts/precheck.ts`): before a `git push` in a Claude Code session, `npm run check -- --no-tests`, every step but the tests ([ADR 0249](../../adr/0249-the-push-gate-runs-no-tests.md)).
 - **A pull request** (`.github/workflows/ci.yml`, `package.yml`, `release.yml`):
