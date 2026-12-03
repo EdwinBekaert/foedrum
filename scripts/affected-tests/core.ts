@@ -127,7 +127,7 @@ export const affectedTests = (
     // A changed code file no closest test reaches gets its whole chain, so green never passes a
     // changed file on no test (ADR 0540).
     for (const path of code) {
-      if (texts.has(path) && testsIn(directFrom([path])).length === 0) {
+      if (testsIn(directFrom([path])).length === 0) {
         for (const file of testsIn(chainFrom([path]))) files.add(file);
       }
     }
