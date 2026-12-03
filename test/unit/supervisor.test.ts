@@ -161,6 +161,18 @@ describe('planTick: a cap on check steps (ADR 0526)', () => {
     assert.deepStrictEqual(tick(waiting(), checkSlots(checkRecipes, 1)).commands, []);
   });
 
+  it('expires a check of a batch no driver holds, though it would wait for a slot', () => {
+    const plan = planTick(
+      input(waiting(), {
+        due: [dueAt('b2')],
+        recipes: checkRecipes,
+        checkSlots: checkSlots(checkRecipes, 1) ?? assert.fail('a cap of 1'),
+        leased: (batchId) => batchId !== 'b2',
+      }),
+    );
+    assert.deepStrictEqual(plan.commands, [green('b2')]);
+  });
+
   it('still expires a brewer step that has not started past its deadline', () => {
     const events = stepBatch('b2', { recipe: 'planned', deadlineAt: past });
     const plan2 = { kind: 'expire', batchId: 'b2', stepId: 'plan', attempt: 1 } as const;
