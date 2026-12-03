@@ -42,7 +42,7 @@ const chaos = async <T>(
   scenario: Scenario,
   replay: boolean,
   what: (run: ChaosRun) => T,
-  store: 'file' | 'memory' = 'file',
+  store: 'file' | 'memory' = 'memory',
 ): Promise<T> => {
   // A database of its own: a run that found another's events would not start from scratch.
   const path =
