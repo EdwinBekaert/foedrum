@@ -12,11 +12,11 @@ The status comment and the pull request's step report only counted them (`1 not 
 - **The status comment** lists the same, as `  - not judged: …` lines under the Brett step's own line, while the batch brews and after.
 - **At most ten** are listed in each, then a line `and N more not judged`; a step with none says nothing new.
 - **Every text is model or repository text**, told through the filters of a finding's text ([ADR 0088](0088-out-doc-text-that-looks-like-a-secret-is-left-out-of-the-pull-request-and-the-status-comment.md)).
-- **A `notJudged` record keeps its edit**, as a survivor's does, so the reports can show it; a record without one says its description in the edit's place.
+- **A `notJudged` record keeps its edit**, as a survivor's does, so the reports can show it.
 
 ## Consequences
 - The pull request's step report counts them as before and does not list them.
-- A record written before this change has no edit and shows its description.
+- Nothing from before the first publish is kept: a `notJudged` record always carries its edit.
 
 ## Alternatives considered
 - **Under Findings in the status comment.** It would mix a mutant nobody judged with findings a person must act on.

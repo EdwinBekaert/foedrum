@@ -10,21 +10,23 @@ describe('unjudgedTexts', () => {
     file: 'src/a.ts',
     line: 7,
     description: 'drop the check',
+    original: 'check();',
+    replacement: 'skip();',
     verdict: { kind: 'notJudged', why: 'the baseline did not run' },
     durationMs: 0,
     ...extra,
   });
 
-  it('says a mutant recorded with no edit by its description', () => {
+  it('names the unjudged mutants only, each with its edit and why', () => {
     assert.deepEqual(
       unjudgedTexts([record({}), record({ verdict: { kind: 'survived' } })], (text) => text),
-      ['not judged: src/a.ts:7 drop the check: the baseline did not run'],
+      ['not judged: src/a.ts:7 check(); → skip();: the baseline did not run'],
     );
   });
 
   it('says the edit of a mutant that deletes a line, whose replacement is empty', () => {
     assert.deepEqual(
-      unjudgedTexts([record({ original: 'check();' })], (text) => text),
+      unjudgedTexts([record({ replacement: '' })], (text) => text),
       ['not judged: src/a.ts:7 check(); → : the baseline did not run'],
     );
   });

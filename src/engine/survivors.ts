@@ -22,7 +22,6 @@ const MOST_UNJUDGED = 10;
 /**
  * The mutants left unjudged, each as `not judged: file:line original → replacement: why`, at most
  * `MOST_UNJUDGED` and then a count of the rest (ADR 0531): they never block, but a reader sees each.
- * A record without its edit says its description in the edit's place.
  */
 export const unjudgedTexts = (
   mutants: readonly MutantRecord[] = [],
@@ -32,10 +31,7 @@ export const unjudgedTexts = (
     mutant.verdict.kind === 'notJudged' ? [{ mutant, why: mutant.verdict.why }] : [],
   );
   const shown = all.slice(0, MOST_UNJUDGED).map(({ mutant, why }) => {
-    const edit =
-      mutant.original === undefined
-        ? told(mutant.description)
-        : `${told(mutant.original)} → ${told(mutant.replacement ?? '')}`;
+    const edit = `${told(mutant.original ?? '')} → ${told(mutant.replacement ?? '')}`;
     return `not judged: ${told(mutant.file)}:${mutant.line} ${edit}: ${told(why)}`;
   });
   const more = all.length - shown.length;
