@@ -102,6 +102,19 @@ const LISTABLE = /^(?!-)[\w./@+-]+$/;
  */
 export const listable = (path: string): boolean => LISTABLE.test(path);
 
+/**
+ * A name that marks a test: `test(s)` or `spec(s)` between separators, or a `Test(s)` or
+ * `Spec(s)` suffix right before the extension (`add.test.mjs`, `tests.py`, `CalculatorTests.cs`).
+ */
+const TEST_NAME = /(?:^|[._-])(?:tests?|specs?)(?:[._-]|$)|(?:Tests?|Specs?)\.[^.]+$/;
+
+/**
+ * Whether the file name of `path` marks a test, as a runner given a fixture or a helper would report
+ * it as a failing test: the files-only red proof names only such files (ADR 0512).
+ */
+export const namesTestFile = (path: string): boolean =>
+  TEST_NAME.test(path.slice(path.lastIndexOf('/') + 1));
+
 const LINE_SEPARATOR = String.fromCodePoint(0x2028);
 const PARAGRAPH_SEPARATOR = String.fromCodePoint(0x2029);
 
