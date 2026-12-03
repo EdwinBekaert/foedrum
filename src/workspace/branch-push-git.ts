@@ -16,6 +16,7 @@ import {
 import { COMMIT_HEX, isCommitSha, noCommitSha } from '../schemas/store.ts';
 import {
   aborts,
+  ancestryIn,
   fullSha,
   gitOutput,
   inClone,
@@ -243,15 +244,13 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
       for (const sha of [commit, of]) {
         fullSha(sha);
       }
-      const args = ['merge-base', '--is-ancestor', commit, of];
-      const result = await local(clone, args, aborts(signal));
-      // 0: an ancestor, 1: not one; anything else is git failing.
-      if (result.code === 0 || result.code === 1) return result.code === 0;
+      const answer = await ancestryIn(git, clone, signal)(commit, of);
+      if (typeof answer === 'boolean') return answer;
       // A commit the clone never fetched, such as the tip a remote branch was left at, is in no
       // history of the clone's: `cat-file -e` exits 1 for an object that is not there (ADR 0507).
       const lacking = await local(clone, ['cat-file', '-e', commit], aborts(signal));
       if (lacking.code === 1) return false;
-      throw new Error(`git merge-base failed: ${gitFailure(result)}`);
+      throw new Error(`git merge-base failed: ${gitFailure(answer)}`);
     },
     // The fetch runs in a git directory of its own (ADR 0090): no fetch at the same time, and
     // nothing a fetch killed at its deadline left (a ref's lock, a ref of a commit the clone has

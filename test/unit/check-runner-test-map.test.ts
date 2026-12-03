@@ -165,6 +165,8 @@ const setup = ({
   checksOf = repository,
 } = {}) => {
   const asked: string[] = [];
+  /** Each question git was asked whether a commit is on the line to a head, as git's arguments. */
+  const mergeBases: string[] = [];
   /** Each command line the runner started, with the environment it started it in. */
   const spawned: { line: string; env: NodeJS.ProcessEnv | undefined }[] = [];
   // A branch is read at the commit its head is at, as git reads it.
@@ -195,11 +197,17 @@ const setup = ({
     testReport: () => testReport,
     exec,
     // The batch's change is empty: the uncovered-line check has no line to judge. Every commit is
-    // on the line to the tip (ADR 0452).
-    git: async (_cwd, args) =>
-      args.includes('diff') || args.includes('merge-base')
+    // on the line to the attempt's branch, and to no other head, such as the commit the attempt
+    // started at (ADR 0452).
+    git: async (_cwd, args) => {
+      if (args[0] === 'merge-base') {
+        mergeBases.push(args.join(' '));
+        return { code: args[3] === tip ? 1 : 0, stdout: '', stderr: '' };
+      }
+      return args.includes('diff')
         ? { code: 0, stdout: '', stderr: '' }
-        : Promise.reject(new Error('the maps come from testMap')),
+        : Promise.reject(new Error('the maps come from testMap'));
+    },
     reports: {
       clear: (file) => {
         asked.push(`clear ${file}`);
@@ -239,7 +247,7 @@ const setup = ({
   });
   const run = () =>
     runner.start({ ref, limits: { outDoc: { file: 'out.md', schema: undefined as never } } }).ended;
-  return { run, asked, runner, spawned };
+  return { run, asked, runner, spawned, mergeBases };
 };
 
 describe('createCheckRunner: a module no confirmed line reaches (ADR 0274)', () => {
@@ -622,6 +630,38 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
         `map of acme/api at ${merged}`,
       ],
     );
+  });
+
+  describe('the merge of the base on the line to the attempt branch, asked of git (#1225, ADR 0452)', () => {
+    const merged = 'e'.repeat(40);
+    const merge = 'f'.repeat(40);
+    const branch = 'refs/heads/foedrum/12-1/green/1';
+    const key = effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'green', attempt: 1 }));
+    const more: Event[] = [
+      { type: 'effect.applied', key, result: { base: merged, merged: merge } },
+    ];
+    // The step reads the merged base for its checks, its maps and, the manifests being stale, the
+    // freshness of its map: every reader the green attempt has.
+    const attempt = () =>
+      setup({
+        more,
+        maps: { [base]: mapOf(web), [merged]: mapOf(web), [tip]: mapOf(web) },
+        manifests: stale,
+        touched: [],
+      });
+
+    it('asks git once for one green attempt with one recorded merge, whoever reads the merged base', async () => {
+      const { run, mergeBases } = attempt();
+      const end = await run();
+      assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+      assert.equal(mergeBases.length, 1, mergeBases.join('\n'));
+    });
+
+    it("asks of the attempt's branch and not of the commit it started at: regression test", async () => {
+      const { run, mergeBases } = attempt();
+      await run();
+      assert.deepEqual([...new Set(mergeBases)], [`merge-base --is-ancestor ${merge} ${branch}`]);
+    });
   });
 
   it('records a map the batch did not make stale without failing the step', async () => {

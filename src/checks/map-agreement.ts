@@ -114,24 +114,28 @@ export const agreed = (
 /** What the stale map reads of a check step: its manifests before the run, and the run's reports. */
 export interface StaleMapReads {
   manifests: (
-    batch: Batch,
     worktree: WorktreeRef,
     signal: AbortSignal,
+    baseOnce: BaseOnce,
   ) => Promise<{ end: AttemptEnd } | Fresh>;
   staleByRun: (worktree: WorktreeRef, modules: readonly EffectiveModule[]) => string[];
 }
+
+/**
+ * Where the batch's change in the attempt's repository starts (ADR 0164, ADR 0452): the attempt
+ * asks git for it once, however many of its readers want it.
+ */
+export type BaseOnce = () => Promise<string | undefined>;
 
 /** What the stale map uses of the check runner. */
 export interface StaleMapOptions
   extends Pick<CheckRunnerOptions, 'git' | 'clone' | 'testMap' | 'testReport'> {
   platform: NodeJS.Platform;
   testReportsOf: ModuleReports;
-  /** Where the batch's change in the worktree's repository starts (ADR 0164, ADR 0452). */
-  baseOf: (batch: Batch, worktree: WorktreeRef) => Promise<string | undefined>;
 }
 
 export function createStaleMap(options: StaleMapOptions): StaleMapReads {
-  const { git, clone, platform, testReportsOf, baseOf } = options;
+  const { git, clone, platform, testReportsOf } = options;
 
   /**
    * The test map at the step's tip and how it compares with its manifests before the run (ADR 0282):
@@ -141,9 +145,9 @@ export function createStaleMap(options: StaleMapOptions): StaleMapReads {
    * change, is only named.
    */
   const manifests = async (
-    batch: Batch,
     worktree: WorktreeRef,
     signal: AbortSignal,
+    baseOnce: BaseOnce,
   ): Promise<{ end: AttemptEnd } | Fresh> => {
     const { testMap } = options;
     if (testMap === undefined) return {};
@@ -163,7 +167,7 @@ export function createStaleMap(options: StaleMapOptions): StaleMapReads {
       ...found.removed.map((path) => `${path} (removed)`),
     ];
     const kept = testMap.keptIn?.(repo) ?? 'repo';
-    const base = await baseOf(batch, worktree);
+    const base = await baseOnce();
     if (kept === 'repo' && base !== undefined) {
       const touched = testMap.touched ?? touchedPaths(git, clone);
       const paths = [TEST_MAP_PATH, ...tip.map.derivedFrom.globs];
