@@ -326,6 +326,39 @@ describe('openDriver', () => {
       assert.deepStrictEqual(brewer.started, [green('b2')]);
     });
 
+    it('waits behind no Brett step a closed usage window holds, even one past its deadline', async () => {
+      const brewer = handRunner();
+      order('b3');
+      const driver = await open({
+        runner: brewer.runner,
+        checkConcurrency: 1,
+        zone: () => 'UTC',
+        brews: (ref) => ref.stepId !== 'green',
+        takesCheckSlot: (ref) => ref.batchId === 'b2' && ref.stepId === 'plan',
+      });
+      await driver.drive();
+      brewer.end(plan('b3'), {
+        kind: 'blocked',
+        blockerKind: 'environment',
+        summary: 'claude hit its session limit, which resets 3:45pm',
+        usageLimit: { limit: 'session', resets: '3:45pm' },
+      });
+      await driver.tick();
+      assert.ok(driver.state().usageWindows.all, 'the window is closed');
+      // b2's Brett step waits for the window, and its deadline passes while it does.
+      order('b2', 'half');
+      await driver.tick();
+      now = at(100);
+      await driver.tick();
+      checks('b1');
+      await driver.tick();
+      assert.deepStrictEqual(brewer.started, [plan('b3'), green('b1')]);
+      assert.equal(
+        driver.state().batches.get('b2')?.steps.get('plan')?.attempts.get(1)?.phase,
+        'scheduled',
+      );
+    });
+
     it('moves the deadline of a check once, so a start that keeps failing still runs out', async () => {
       const brewer = handRunner();
       checks('b1');
