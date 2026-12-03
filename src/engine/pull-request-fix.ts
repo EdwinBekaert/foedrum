@@ -156,7 +156,7 @@ export const judgedRerunOf = (batch: Batch, pullRequest: string, head: string): 
  * as before.
  */
 const neverRanNames = ({ failed }: FailedPullRequest): string[] | undefined =>
-  failed.every((check) => neverRan(check.conclusion) && runsOf([check]).length === 1)
+  failed.every((check) => neverRan(check) && runsOf([check]).length === 1)
     ? failed.map(({ name }) => name)
     : undefined;
 

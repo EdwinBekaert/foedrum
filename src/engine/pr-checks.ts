@@ -70,11 +70,14 @@ export const checkPassed = (conclusion: CheckConclusion): boolean => {
 };
 
 /**
- * Whether a check that finished with `conclusion` never ran the tests: its job was cancelled or
- * GitHub gave it no runner (ADR 0530). Every other failed conclusion ran them or says nothing of it.
+ * Whether a failed `check` never ran the tests: GitHub gave its job no runner, or cancelled it before
+ * it had a log (ADR 0530). A cancelled job with a log excerpt started, and a time limit cancels a
+ * job that ran its tests the same way, so it counts a round with its log. Every other failed
+ * conclusion ran the tests or says nothing of it.
  */
-export const neverRan = (conclusion: CheckConclusion): boolean =>
-  conclusion === 'cancelled' || conclusion === 'startup_failure';
+export const neverRan = ({ conclusion, log }: Pick<HeadCheck, 'conclusion' | 'log'>): boolean =>
+  conclusion === 'startup_failure' ||
+  (conclusion === 'cancelled' && (log === undefined || 'unread' in log));
 
 /** The checks a record keeps: the failed first, then the rest, each in the order read. */
 const kept = <T extends HeadCheck>(checks: readonly T[]): { checks: T[]; more?: number } => {

@@ -69,6 +69,36 @@ describe('the effect of a head rerun more than once (#1373, ADR 0530)', () => {
   });
 });
 
+describe('a cancelled job by its log (#1373, ADR 0530)', () => {
+  const stores: EventStore[] = [];
+  afterEach(() => {
+    for (const store of stores.splice(0)) store.close();
+  });
+
+  const commandOn = (check: HeadCheck): ReturnType<typeof tickOf>[number] | undefined => {
+    const opened = judgedLog([...openedOnTap(), checksFinished('b1', firstHead, [check])]);
+    stores.push(opened.store);
+    const commands = tickOf(opened.log);
+    assert.equal(commands.length, 1, JSON.stringify(commands));
+    return commands[0];
+  };
+  const excerpt = { excerpt: '##[group]Run npm test\n##[error]The operation was canceled.' };
+
+  it('sends the batch back for a round when its log has an excerpt, as a time limit ends the job', () => {
+    assert.equal(commandOn({ ...cancelledTest, log: excerpt })?.kind, 'fix_pull_request');
+  });
+
+  it('reruns a cancelled job whose log could not be read, as it has no excerpt', () => {
+    const log = { unread: 'it has no log' };
+    assert.equal(commandOn({ ...cancelledTest, log })?.kind, 'rerun_checks');
+  });
+
+  it('reruns a job GitHub gave no runner, whatever its log holds', () => {
+    const check: HeadCheck = { ...failedCheck, conclusion: 'startup_failure', log: excerpt };
+    assert.equal(commandOn(check)?.kind, 'rerun_checks');
+  });
+});
+
 describe('a rerun for checks that never ran the tests after a judged one (#1373, ADR 0530)', () => {
   const stores: EventStore[] = [];
   afterEach(() => {

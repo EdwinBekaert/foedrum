@@ -1,9 +1,9 @@
 // The rerun of the failed checks of an open pull request's head, asked once through the ledger
 // (ADR 0432): `pull_request.checks_rerun` says the batch's brewer judged them not this change's, or
 // that they never ran the tests (ADR 0530), and the effect `[batch, "rerun.<head>"]` has the code
-// host run the failed Actions jobs of each of their runs again; the head's later reruns, which only
-// checks that never ran the tests have, are `[batch, "rerun.<head>.<n>"]`. The checks recorded after
-// that are the rerun's.
+// host run the failed Actions jobs of each of their runs again; the head's later reruns, which come
+// after a rerun for checks that never ran the tests, are `[batch, "rerun.<head>.<n>"]`, a judged one
+// included. The checks recorded after that are the rerun's.
 
 import { pullRequestOf } from '../schemas/events.ts';
 import type { DriverEffects } from './driver.ts';
