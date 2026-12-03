@@ -1263,13 +1263,11 @@ export const commands: readonly RegisteredCommand[] = [
         // An order that finds the open orders at the limit waits for a slot (ADR 0464). Without a
         // limit to read, `foedrum status` says why, and the continue says nothing of it.
         const limit = openOrdersLimit(context);
-        const waits =
-          limit === undefined
-            ? []
-            : [...waitingOrders(log.state(), limit)]
-                .filter(([key]) => order === undefined || key === orderKey(order))
-                .map(([, name]) => name);
-        if (limit === undefined || waits.length === 0) return done(`${said}\n`);
+        if (limit === undefined) return done(`${said}\n`);
+        const waits = [...waitingOrders(log.state(), limit)]
+          .filter(([key]) => order === undefined || key === orderKey(order))
+          .map(([, name]) => name);
+        if (waits.length === 0) return done(`${said}\n`);
         const says = waits.map((name) => `${name} waits for a slot`).join('; ');
         return done(`${said}; ${says}: ${slotWaitText(limit)}\n`);
       });
