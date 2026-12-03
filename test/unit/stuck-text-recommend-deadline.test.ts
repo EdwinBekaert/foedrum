@@ -66,6 +66,18 @@ describe('the attempts killed at the deadline a recommendation does not count (#
     assert.match(text, /^Foedrum does not recommend foedrum retry 41/);
   });
 
+  it('still recommends for two attempts whose deciding reading was killed for too much output', () => {
+    const tooMuch: GravityReading = { ...timedOut, killed: 'too-much-output' };
+    const text = textOf([failed(1, [tooMuch]), failed(2, [tooMuch])]);
+    assert.match(text, /^Foedrum does not recommend foedrum retry 41/);
+  });
+
+  it('still recommends for two attempts whose deciding reading was stopped', () => {
+    const stopped: GravityReading = { ...timedOut, killed: 'stopped' };
+    const text = textOf([failed(1, [stopped]), failed(2, [stopped])]);
+    assert.match(text, /^Foedrum does not recommend foedrum retry 41/);
+  });
+
   it('still recommends for two attempts that recorded no readings', () => {
     const text = textOf([failed(1, []), failed(2, [])]);
     assert.match(text, /^Foedrum does not recommend foedrum retry 41/);
