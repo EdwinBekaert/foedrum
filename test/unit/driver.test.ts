@@ -3983,6 +3983,26 @@ describe('openDriver', () => {
           '["b2","plan",1,"comment"]',
         ]);
       });
+
+      it('asks for the due effects of a batch once in a pass that finds none, though it records after them (#1356)', async () => {
+        twoSucceeded();
+        const host = fakeHost();
+        const asked: string[] = [];
+        const driver = await open({
+          effects: {
+            due: (state, batchId) => {
+              asked.push(batchId);
+              return commentsDue(state, batchId);
+            },
+            target: host.target,
+            recorded: () => [],
+          },
+        });
+        await driver.applyEffects();
+        asked.length = 0;
+        await driver.applyEffects();
+        assert.deepStrictEqual(asked.sort(), ['b1', 'b2']);
+      });
     });
   });
 

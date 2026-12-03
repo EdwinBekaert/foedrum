@@ -4899,6 +4899,28 @@ describe('statusEffects: a state it has read (#1356)', () => {
     effects: new Map(effects),
   });
 
+  it('works out the revision of a state it has read once, and again for a new state', () => {
+    const { status, asked } = source({ at: new Date(at) });
+    const state = stateOf(brewing);
+    const first = status.due(state, '7-1');
+    assert.equal(first.length, 1);
+    assert.deepEqual(status.due(state, '7-1'), first);
+    assert.deepEqual(asked, ['7-1']);
+    // The same batch in a new state: worked out again, to the same revision.
+    assert.deepEqual(status.due(stateOf(brewing), '7-1'), first);
+    assert.deepEqual(asked, ['7-1', '7-1']);
+  });
+
+  it('asks for no plan comment of a batch whose end was shown', () => {
+    const { status, asked } = source({ at: new Date(at) });
+    const ended = batch({
+      lane: { kind: 'cancelled', by: 'ann', via: 'terminal' },
+      endShown: true,
+    });
+    assert.deepEqual(status.due(stateOf(ended), '7-1'), []);
+    assert.deepEqual(asked, []);
+  });
+
   it('holds back a revision of a state it has read within the minute, and gives it once the minute is over', async () => {
     const now = { at: new Date(at) };
     const { status } = source(now);
