@@ -564,8 +564,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     brews(ref) &&
     windowHolds(log.state().usageWindows, family(ref)) &&
     actionOf(log.state(), recipes, ref) === undefined;
-  // Whether a driver will start the scheduled attempt now: it holds the batch with a live lease,
-  // and no closed window holds it, so a check waits behind no attempt that cannot start (ADR 0526).
+  // Whether a driver would start the scheduled attempt: it holds the batch with a live lease,
+  // and no closed window holds it, so a check waits behind no Brett step a closed window holds (ADR 0526).
   const starts = (ref: AttemptRef): boolean =>
     store.batchLeases(clock()).some((lease) => lease.batchId === ref.batchId) && !heldByWindow(ref);
   const supervisor = createSupervisor({

@@ -66,7 +66,7 @@ export const runningChecks = (state: State, slots: CheckSlots): number =>
   checksIn(state, slots, 'started').length;
 
 /**
- * Whether a driver will start the scheduled attempt `ref` now: it holds its batch with a live
+ * Whether a driver would start the scheduled attempt `ref`: it holds its batch with a live
  * lease, and no closed usage window holds its brewer.
  */
 export type Starts = (ref: AttemptRef) => boolean;
@@ -74,7 +74,7 @@ export type Starts = (ref: AttemptRef) => boolean;
 /**
  * The place of the scheduled check attempt `ref` among the checks that wait for a slot, or -1 when
  * it waits for none: a paused batch's check. They wait in the order of their deadlines, and only
- * behind the checks a driver will start now, so a batch no driver drives, or a Brett step a closed
+ * behind the checks a driver would start, so a batch no driver drives, or a Brett step a closed
  * usage window holds, holds no slot back.
  */
 const placeOf = (state: State, slots: CheckSlots, ref: AttemptRef, starts: Starts): number => {

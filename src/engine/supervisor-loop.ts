@@ -63,7 +63,7 @@ export interface SupervisorOptions {
   checkSlots?: CheckSlots;
   /** Whether the driver gave a check its slot already (ADR 0526). */
   slotGiven?: (ref: AttemptRef) => boolean;
-  /** Whether a driver will start a scheduled attempt now (ADR 0526). */
+  /** Whether a driver would start a scheduled attempt (ADR 0526). */
   starts?: Starts;
 }
 

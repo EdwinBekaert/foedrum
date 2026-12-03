@@ -86,7 +86,7 @@ export interface TickInput {
   checkSlots?: CheckSlots;
   /** Whether the driver gave the check `ref` its slot already, moving its deadline; none by default. */
   slotGiven?: (ref: AttemptRef) => boolean;
-  /** Whether a driver will start a scheduled attempt now; every one by default (ADR 0526). */
+  /** Whether a driver would start a scheduled attempt; every one by default (ADR 0526). */
   starts?: Starts;
 }
 
@@ -111,7 +111,7 @@ export const planTick = (input: TickInput): TickPlan => {
   const waitsForCheck = (batch: Batch, ref: AttemptRef): boolean => {
     if (checkSlots === undefined) return false;
     if (!checkSlots.isCheck(batch, ref.stepId) || input.slotGiven?.(ref) === true) return false;
-    // A check no driver will start now has nobody to give it the slot: its deadline holds.
+    // A check no driver would start has nobody to give it the slot: its deadline holds.
     if (input.starts?.(ref) === false) return false;
     return queuedForSlot(state, checkSlots, ref, input.starts);
   };
