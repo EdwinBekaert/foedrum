@@ -5,7 +5,7 @@ One function works it out from the batch's lane and attempts, `batchState` in `s
 
 | State | When | The few words after it |
 |---|---|---|
-| **Ready** | it is Brewing, and none of its unfinished attempts has started: nothing runs it yet, for example after `foedrum recipe` or `foedrum retry` with no `foedrum serve` or `foedrum brew <n>` running | `no step has started yet` |
+| **Ready** | it is Brewing, and none of its unfinished attempts has started: nothing runs it yet, for example after `foedrum recipe` or `foedrum retry` with no `foedrum serve` or `foedrum brew <n>` running | `no step has started yet`, or under the Brewery's cap on check steps `green #3 waits for a check slot (2 of 2 running)` ([the cap on check steps](../intake/limits.md#the-cap-on-check-steps)) |
 | **Running** | a brewer or a check works on it, it is Brewing between steps, or it is on tap with an approved plan whose sub-orders brew or are not opened yet | the steps under way, or `the sub-orders brew (#2, #3)` |
 | **Waiting for you** | it waits for a person | what for: `approve the plan`, `give your go` (a human gate, [ADR 0383](../../adr/0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md)), `answer a question`, `open its session`, `stopped by <who> (retry or cancel)`, `look at a failure`, `merge a pull request`, or `see to what keeps the order open` |
 | **Queued** | ordered and not routed yet, or conditioning on a merge, a release or another batch | what it waits for |

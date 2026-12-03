@@ -1,6 +1,6 @@
 # 0526. A Brewery caps how many check steps run at once
 
-Date: 2026-12-03 · Status: Accepted · Amends [0206](0206-a-run-out-usage-window-holds-every-brewer-attempt-until-it-reopens.md) (a check that waits for a slot is another wait the supervisor does not expire, and it gets its deadline at its start)
+Date: 2026-12-03 · Status: Accepted · Amends [0206](0206-a-run-out-usage-window-holds-every-brewer-attempt-until-it-reopens.md) (a check that waits for a slot is another wait the supervisor does not expire) and [0435](0435-a-driver-moves-an-unstarted-attempt-s-deadline-on-a-round-that-dismisses-every-finding-needs-no-commit-and-a-brewer-may-git-rm.md) (a check whose slot comes is another case that moves an unstarted attempt's deadline)
 
 ## Context
 The Brewery's `concurrency` ([ADR 0068](0068-the-intake-in-foedrum-serve-brewery-orders-and-routing-by-label.md)) caps how many batches brew at once, not what they run.
@@ -11,15 +11,19 @@ Brewers mostly wait on the model and cost little CPU; check steps are what satur
 A scheduled attempt's deadline is set when it is scheduled and kept at its start, so a check that waited for others would start with less of its time, or expire while it waits.
 
 ## Decision
-- **`checkConcurrency` in foedrum.jsonc** (1 to 20; no cap without it) caps the check-step attempts that run at once, across every batch.
-  Brewer steps and actions are not counted and never wait for it.
+- **`checkConcurrency` in foedrum.jsonc** (1 to 20; no cap without it) caps the check-step attempts that run at once, across every batch, and a Brett step's, whose mutants run the repository's tests (`takesCheckSlot`, its brewer's output schema).
+  Other brewer steps and actions are not counted and never wait for it.
+  The check of a pull request's merged tree (`src/cli/merged-check-run.ts`), which the intake runs outside any step, is not counted either: a follow-up issue brings it under the cap.
 - **The count is the folded state's**: the check-step attempts started and not ended, of every brewing batch (`runningChecks`, `src/engine/check-slots.ts`). `serve`, each `foedrum brew` and the status board read the same count with no event of their own.
   Two drivers that each start a check in the same instant can run one over the cap; each counts again before its next start.
 - **A due check waits** while the cap is full, or while the checks that wait before it take the free slots (`waitsForSlot`).
-  They start in the order of their deadlines, which under a cap are the ones they were scheduled with, so the check scheduled first starts first; a paused batch's check takes no place among them.
-- **Its deadline counts from its start**: under a cap, the supervisor expires no check that has not started, and the driver records `step.rescheduled` with a deadline from now (`check_slot`) right before the check starts.
-  The wait is not without one: a check waits only on started checks, each with its deadline.
-- **Where it shows:** `foedrum status` and the watch board say `green #3 waits for a check slot (2 of 2 running)` where they would say a batch is ready or a step scheduled, and `foedrum doctor` prints `Check steps at once: at most 2 (checkConcurrency, ADR 0526)`, or `no cap (checkConcurrency unset, …)`.
+  They wait in the order of their deadlines: the ones they were scheduled with, unless a take, a continue or a reopen gave one a later deadline.
+  A check waits only behind the checks of batches a driver holds with a live lease, so a batch no driver drives (a `foedrum brew` that stopped) holds no slot back; a paused batch's check takes no place among them.
+- **Its deadline counts from its start**: while a check waits in that queue, the supervisor does not expire it; when its slot comes, the driver records `step.rescheduled` with a deadline from now (`check_slot`), from the recipe the attempt was scheduled under ([ADR 0260](0260-an-attempt-s-out-doc-comes-from-the-recipe-it-was-scheduled-under.md)), once per attempt and driver.
+  From then on its deadline holds as any other's, so a start that keeps failing runs it out and the batch goes Stuck.
+  The wait is not without one: a check waits only on started checks and on the waiting checks of batches a driver holds, each with its deadline.
+- **Where it shows:** `foedrum status` and the watch board say `green #3 waits for a check slot (2 of 2 running)` where they would say a batch is ready or a step scheduled; they read the cap from foedrum.jsonc, count every batch as held and Brett's attempts not, and say nothing of a slot for a paused batch's check. `foedrum doctor` prints `Check steps at once: at most 2 (checkConcurrency, ADR 0526)`, or `no cap (checkConcurrency unset, …)`.
+- **`serve` reads the cap at its start**, as the rest of foedrum.jsonc: a change takes effect at its next start.
 
 ## Consequences
 - An existing Brewery runs as before until it sets the cap: with none, every due check starts at once and its deadline counts from when it was scheduled.
