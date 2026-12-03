@@ -1,6 +1,6 @@
 # 0515. A changed test helper reaches only the test files that import it
 
-Date: 2026-12-03 · Status: Accepted · Amends [0241](0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md) (a change to `test/helpers/` reaches the test files whose relative imports lead to it, where it reached every test file before).
+Date: 2026-12-03 · Status: Accepted · Amends [0241](0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md) and [0249](0249-the-push-gate-runs-no-tests.md) (a change to `test/helpers/` reaches the test files whose relative imports lead to it, where it reached every test file before).
 
 ## Context
 ADR 0241 made a change to `test/helpers/` reach every test file, like a change to `scripts/` or the package files. The test rules ask the Gauger to put shared shapes in `test/helpers/`, so most batches add or change a helper, and each then ran every unit, property and chaos test file at green: Brewery batch #84 (#1315) took 21.6 minutes there on 2026-12-03 with `testChanged` set.
