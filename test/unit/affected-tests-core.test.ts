@@ -85,7 +85,7 @@ describe('affectedTests', () => {
   for (const path of [
     'test/fixtures/brew-review/planted-demo/a.json',
     'defaults/recipes/default.jsonc',
-    'schemas/order.schema.json',
+    'src/formats/limits.json',
     'biome.json',
     'plugin/skills/status/SKILL.md',
   ]) {
@@ -104,6 +104,17 @@ describe('affectedTests', () => {
         "import { join } from 'node:path';\nconst committed = join(import.meta.dirname, '..', '..', 'schemas');\n",
       'test/helpers/event-schema.ts': "export const path = 'schemas/event.json';\n",
       'test/unit/event-schema.test.ts': "import { path } from '../helpers/event-schema.ts';\n",
+    });
+
+    it('reaches the test files that read the generated schemas, and not one that imports their source', () => {
+      assert.deepEqual(
+        affectedTests(['schemas/event.json'], reading),
+        some('test/unit/event-schema.test.ts', 'test/unit/json-schema.test.ts'),
+      );
+    });
+
+    it('reaches no test file when none reads the generated schemas', () => {
+      assert.deepEqual(affectedTests(['schemas/event.json'], tree()), some());
     });
 
     it('still reaches every test file when another file that is not TypeScript changed with it: regression test', () => {
