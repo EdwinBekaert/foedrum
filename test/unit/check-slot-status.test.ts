@@ -29,9 +29,10 @@ describe('a check that waits for a slot (ADR 0526)', () => {
     assert.equal(cells[1], waits);
   });
 
-  it('says a check is scheduled when it would start, though a cap is set', () => {
+  it('says nothing of a slot when the check would start, though a cap is set', () => {
+    // A brewing batch whose check has not started reads as ready (ADR 0429).
     const row = statusRow(state, b2, new Map(), now, checkSlots(checkRecipes, 2));
-    assert.match(row[3] ?? '', /green #1 scheduled/);
+    assert.match(row[3] ?? '', /no step has started yet/);
     assert.doesNotMatch(row[3] ?? '', /check slot/);
   });
 });
