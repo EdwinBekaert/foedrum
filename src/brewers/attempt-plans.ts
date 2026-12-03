@@ -17,7 +17,13 @@ import type { AttemptLimits, AttemptStart } from '../engine/brewer-runner.ts';
 import { checksInput } from '../engine/check-readings.ts';
 import { claimOrderOf } from '../engine/claim-orders.ts';
 import { earlierSectionsInput } from '../engine/earlier-sections.ts';
-import { attemptRecipeOf, type Batch, roundRouteOf, type State } from '../engine/fold.ts';
+import {
+  attemptRecipeOf,
+  type Batch,
+  roundRouteOf,
+  type State,
+  type Step,
+} from '../engine/fold.ts';
 import { UNREADABLE_FRONTMATTER, withoutHandover } from '../engine/handover.ts';
 import { mutantRoundBefore, mutantRoundSinceMerge } from '../engine/mutant-rounds.ts';
 import type { Approval } from '../engine/order-changes.ts';
@@ -34,7 +40,7 @@ import {
   ranIn,
 } from '../engine/session-resume.ts';
 import { entryOf, type MapModules, manifestsAt, modulesOf } from '../engine/system-map.ts';
-import { sameRepo } from '../engine/task-tree.ts';
+import { inCurrentRun, sameRepo } from '../engine/task-tree.ts';
 import type { OrderComment, OrderIssue } from '../github/order-text.ts';
 import { readOutDocFile } from '../platform/bounded-read.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
@@ -43,7 +49,7 @@ import type { RepositorySetup } from '../schemas/brewery-config.ts';
 import type { Event, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { ModelsConfig } from '../schemas/models.ts';
-import { FINING, MUTANTS, OutDocFrontmatter, TASTING } from '../schemas/out-doc.ts';
+import { FINING, MUTANTS, OutDocFrontmatter, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
 import { PLAN } from '../schemas/plan.ts';
 import { type Command, parseRule } from '../schemas/primitives.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
@@ -54,8 +60,10 @@ import {
   attemptLimits,
   changeInput,
   changeStart,
+  commitsOfLog,
   earlierFindingsInput,
   earlierRoundsOf,
+  earlierRoundsOfSteps,
   findingsRouteOf,
   groupOfStep,
   type InputRead,
@@ -63,7 +71,11 @@ import {
   keptMergeInput,
   keptOutDocOf,
   type LaterRound,
+  type LeftOutCommit,
+  LOG_COMMIT_MARK,
+  leftOutInput,
   MAX_CHANGE_INPUT_BYTES,
+  MAX_ROUTE_INPUT_BYTES,
   mergeBranchOf,
   noCommitAnswersOf,
   outDocCopyOf,
@@ -569,6 +581,108 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   };
 
   /**
+   * For a Cellarman that writes the code again (ADR 0500): the commits of its earlier attempts in
+   * the batch's current run that its branch, started at `own.commit`, does not hold, oldest first,
+   * with their log and diff as git prints them; none when it holds the latest one's tip. A Gauger
+   * round starts it at the Gauger's tip, so those attempts' code is off the branch (ADR 0358). Each
+   * attempt's own line from where it started to its tip, never a base merge or what it brought in
+   * (ADR 0164), read in the clone.
+   */
+  const leftOutFor = async (
+    batch: Batch,
+    step: Step,
+    ref: AttemptRef,
+    own: WorktreeRef,
+  ): Promise<{ commits: LeftOutCommit[]; diffs: string }> => {
+    const log = [
+      '-c',
+      'core.quotePath=false',
+      'log',
+      '--no-show-signature',
+      '--first-parent',
+      '--no-merges',
+      '--reverse',
+      '--no-color',
+      '--no-ext-diff',
+      '--no-textconv',
+    ];
+    // Past twice the limit the diffs are cut, which the input gives up for the files alone.
+    const cut = { maxOutputBytes: 2 * MAX_ROUTE_INPUT_BYTES, keepCut: true };
+    const commits: LeftOutCommit[] = [];
+    const diffs: string[] = [];
+    // The attempts of the current run that ended with a tip, in the order they ran; one still
+    // running, or that left none, left no commit.
+    const ended = [...step.attempts.values()].flatMap((earlier) => {
+      const tip = earlier.phase === 'finished' ? earlier.tip : undefined;
+      const ran = ranIn(step, earlier);
+      return tip === undefined ||
+        ran === undefined ||
+        !inCurrentRun(batch, ref.stepId, earlier.attempt)
+        ? []
+        : [{ tip, ran }];
+    });
+    // Code written again follows a Gauger round, which starts the branch off the attempt before
+    // it: a branch that holds that attempt's tip, as a round a Taster's findings sent back does,
+    // keeps its own.
+    const held = isAncestor(own.repo);
+    const last = ended.at(-1);
+    if (last === undefined || (await held(last.tip, own.commit))) {
+      return { commits, diffs: '' };
+    }
+    const read = gitIn(
+      own.repo,
+      `the commits left out before ${ref.stepId}#${ref.attempt} were not read`,
+    );
+    for (const earlier of ended) {
+      const { tip, ran } = earlier;
+      // The latest one's tip is known not held.
+      if (earlier !== last && (await held(tip, own.commit))) continue;
+      const range = `${ran.worktree.commit}..${tip}`;
+      for (const { sha, subject, after } of commitsOfLog(
+        await read([...log, `--format=${LOG_COMMIT_MARK}%H %s`, '--name-only', range]),
+      )) {
+        commits.push({ sha, subject, files: after.split('\n').filter((file) => file !== '') });
+      }
+      diffs.push(await read([...log, '--format=commit %H %s', '-p', range], cut));
+    }
+    return { commits, diffs: diffs.join('\n') };
+  };
+
+  /**
+   * The inputs of a Cellarman that writes the code again after a Gauger round (ADR 0500): the
+   * commits that round left off its branch, and the findings of every earlier round of the
+   * Tasters whose findings went back to it, in the batch's current run; none when no commit was
+   * left out. `tastersOf` gives the Taster steps a route from a step stands for: a parallel
+   * group's route comes from its first blocked child, so it stands for every Taster of the group
+   * (ADR 0349), and none for a step that is no Taster.
+   */
+  const writesAgainInputs = async (
+    batch: Batch,
+    step: Step,
+    ref: AttemptRef,
+    own: WorktreeRef,
+    tastersOf: (stepId: string) => readonly string[],
+  ): Promise<PromptInput[]> => {
+    const left = await leftOutFor(batch, step, ref, own);
+    if (left.commits.length === 0) return [];
+    const tasters = new Set(
+      [...step.attempts.values()].flatMap(({ attempt, route }) =>
+        route?.why === 'findings' && inCurrentRun(batch, ref.stepId, attempt)
+          ? tastersOf(route.from)
+          : [],
+      ),
+    );
+    const rounds = earlierRoundsOfSteps(batch, [...tasters]);
+    // Named for the steps whose rounds they are (a person's review round is of the step it went
+    // back from), not for this step.
+    const named = new Set(rounds.map(({ step: round }) => round.slice(0, round.lastIndexOf('#'))));
+    return [
+      ...(rounds.length === 0 ? [] : [earlierFindingsInput([...named].join(', '), rounds)]),
+      leftOutInput(left.commits, left.diffs, ref.stepId),
+    ];
+  };
+
+  /**
    * The house-yeast rules for an attempt with `stepLenses` in `repo`, whose change runs from
    * `since` to `head` (ADR 0169): the rules each lens would get apart, each once (ADR 0220), or
    * with no lens those of every lens (ADR 0268): the Brewery's, and the repository's, from the Brewery or with git in the
@@ -658,6 +772,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     houseYeast?: HouseYeastSelection;
     laterRound?: LaterRound;
     earlierFindings?: Reviewed;
+    writesAgain?: true;
   }> => {
     // The recipe this attempt brews; an earlier attempt's out doc is named by its own (ADR 0309).
     const recipe = attemptRecipeOf(state(), ref) ?? '';
@@ -798,6 +913,22 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     const earlier =
       found.brewer.output.schema === TASTING ? earlierFindingsFor(batch, ref, reviews) : undefined;
     if (earlier !== undefined) inputs.push(earlier);
+    // A Cellarman that writes the code again after a Gauger round is given the commits that round
+    // left off its branch, and the findings of the Tasters whose findings went back to it (ADR 0500).
+    const rewrite =
+      own !== undefined && routedStep !== undefined && found.brewer.output.schema === PULL_REQUEST
+        ? await writesAgainInputs(batch, routedStep, ref, own, (id) => {
+            const isTaster = (of: string) => stepBrewer(of)?.brewer.output.schema === TASTING;
+            if (!isTaster(id)) return [];
+            const group = groupOfStep(stepBrewer(id))?.group;
+            return group === undefined
+              ? [id]
+              : [...batch.steps.keys()].filter(
+                  (of) => isTaster(of) && groupOfStep(stepBrewer(of))?.group === group,
+                );
+          })
+        : [];
+    inputs.push(...rewrite);
     // Only where the driver gives the Brewery's rules: serve always does (ADR 0169).
     const { houseYeast } = options;
     const rules =
@@ -845,6 +976,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       ...(rules === undefined ? {} : { houseYeast: rules.record }),
       ...(laterRound === undefined ? {} : { laterRound }),
       ...(earlier === undefined ? {} : { earlierFindings: reviews }),
+      ...(rewrite.length === 0 ? {} : { writesAgain: true as const }),
     };
   };
 
@@ -914,7 +1046,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             heard: commentsHeardBy(step, session.id),
           })
         : [];
-      const { inputs, houseYeast, laterRound, earlierFindings } =
+      const { inputs, houseYeast, laterRound, earlierFindings, writesAgain } =
         resumes === undefined
           ? await inputsFor(batch, ref, found, worktree, checkouts)
           : { inputs: [latest, kept, ...since].filter((input) => input !== undefined) };
@@ -935,6 +1067,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         ...(outDocFrom === undefined ? {} : { outDocFrom }),
         ...(laterRound === undefined ? {} : { laterRound }),
         ...(earlierFindings === undefined ? {} : { earlierFindings }),
+        ...(writesAgain === undefined ? {} : { writesAgain }),
         ...(found.interactive === undefined ? {} : { interactive: found.interactive }),
         ...(found.together === undefined ? {} : { together: found.together }),
         env: { ...options.env, platform },

@@ -627,6 +627,12 @@ describe('createAttemptPlans: plan', () => {
       },
       { type: 'step.scheduled', ...second, deadlineAt, route: { from: 'green', why: 'failed' } },
       { ...started, attempt: 2 },
+      // The round's start merge, which the route input names (#1307, ADR 0502).
+      {
+        type: 'effect.applied',
+        key: effectKey.encode(baseMergeKey(second)),
+        result: { base: 'f'.repeat(40) },
+      },
     ];
     const { plans, reads } = setup(events);
     const { prompt } = await plans.plan({ ...start, ref: second });
@@ -634,7 +640,7 @@ describe('createAttemptPlans: plan', () => {
     assert.deepEqual(reads, [{ file: join(worktree, 'docs', 'guide.md'), root: worktree }]);
     assert.match(
       prompt,
-      /name="guide">[\s\S]*source="why step brew runs again: the failed checks of step green" name="route">\nStep green ended: the check "test" \(npm test\) failed with exit code 1[\s\S]*not ok 2 - prints --json\n<\/untrusted-input-[0-9a-f]+>$/,
+      /name="guide">[\s\S]*source="why step brew runs again: the failed checks of step green" name="route">\nStep green ended: the check "test" \(npm test\) failed with exit code 1[\s\S]*not ok 2 - prints --json[\s\S]*the base at f{40} is in this worktree already[^\n]*\n<\/untrusted-input-[0-9a-f]+>$/,
     );
   });
 

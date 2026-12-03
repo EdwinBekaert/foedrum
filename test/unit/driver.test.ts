@@ -1760,6 +1760,139 @@ describe('openDriver', () => {
       });
     });
 
+    describe('a failed check of green goes back to a round that merges the base at its start (#1307, ADR 0502)', () => {
+      const NEWER = 'f'.repeat(40);
+      const implement2 = { batchId: 'b1', stepId: 'implement', attempt: 2 };
+      const implement2Path = join('work', 'acme.app', 'attempts', 'b1', 'implement', '2');
+      // Nip with an onFail route from its green back to implement, once.
+      const routed = {
+        recipes: fakeRecipes({
+          nip: fakeRecipe({
+            steps: ['implement', 'green', 'open'],
+            actions: { open: 'openPullRequest' },
+            merges: ['green'],
+            routes: { green: { failed: 'implement' } },
+            maxRounds: 1,
+            pullRequests: [],
+          }),
+        }),
+      };
+      const failedGreen = {
+        kind: 'failed',
+        retryable: false,
+        reason: 'the check "test" failed',
+      } as const;
+      const merged: WorktreeMerged = { kind: 'merged', commit: MERGED };
+      const left: KeptFile[] = [{ path: 'a.ts', status: 'both modified' }];
+      /** The results of the merges in turn, the last again and again. */
+      const sequence = (...results: WorktreeMerged[]) => {
+        let next = 0;
+        return (): WorktreeMerged => {
+          const result = results[Math.min(next++, results.length - 1)];
+          if (result === undefined) throw new Error('no merge result');
+          return result;
+        };
+      };
+      /** Green merged the base and its check failed; the round it sent the batch back to starts. */
+      const failedOnMerged = async (merge: ReturnType<typeof fakeMerge>) => {
+        const brewed = await brewToGreen(merge.merge, routed);
+        assert.deepStrictEqual(brewed.hand.started, [implement, green]);
+        brewed.hand.end(green, failedGreen);
+        // The round starts at the task tree, which holds none of green's merge.
+        merge.move(FAKE_COMMIT);
+        await brewed.driver.drive();
+        return brewed;
+      };
+      const ledgerOfRound = (driver: Driver) =>
+        driver.state().effects.get(effectKey.encode(baseMergeKey(implement2)));
+
+      it("merges the base into the worktree of the round green's failed check sent the batch back to", async () => {
+        const fake = fakeMerge(sequence(merged));
+        const { driver, hand } = await failedOnMerged(fake);
+        assert.deepStrictEqual(hand.started, [implement, green, implement2]);
+        assert.ok(
+          fake.calls.includes(
+            `merge ${BASE} into ${implement2Path}: Merge main before implement, kept`,
+          ),
+          fake.calls.join(', '),
+        );
+        assert.deepStrictEqual(ledgerOfRound(driver), { base: BASE, merged: MERGED });
+      });
+
+      it('keeps a conflict that merge makes in progress for the round, never aborting it', async () => {
+        const fake = fakeMerge(sequence(merged, { kind: 'kept', files: left }));
+        const { driver, hand } = await failedOnMerged(fake);
+        assert.deepStrictEqual(hand.started, [implement, green, implement2]);
+        assert.deepStrictEqual(ledgerOfRound(driver), {
+          base: BASE,
+          kept: { files: left, more: 0 },
+        });
+        const mergeAt = fake.calls.findIndex((call) => call.includes(implement2Path));
+        assert.ok(mergeAt >= 0, fake.calls.join(', '));
+        assert.ok(!fake.calls.slice(mergeAt).includes('abort'), fake.calls.join(', '));
+      });
+
+      it('merges the base as it is then, when main moved after green merged it', async () => {
+        const fake = fakeMerge(sequence(merged));
+        fake.merge.push.baseTip = async () =>
+          fake.calls.some((call) => call.startsWith('merge ')) ? NEWER : BASE;
+        const { driver } = await failedOnMerged(fake);
+        assert.ok(
+          fake.calls.includes(
+            `merge ${NEWER} into ${implement2Path}: Merge main before implement, kept`,
+          ),
+          fake.calls.join(', '),
+        );
+        assert.deepStrictEqual(ledgerOfRound(driver), { base: NEWER, merged: MERGED });
+      });
+
+      it('sends a failed check back with no cause, to a batch that stays brewing: regression test', async () => {
+        const fake = fakeMerge(sequence(merged));
+        const { driver, hand } = await failedOnMerged(fake);
+        assert.deepStrictEqual(hand.started, [implement, green, implement2]);
+        const batch = driver.state().batches.get('b1');
+        assert.equal(batch?.lane.kind, 'brewing', JSON.stringify(batch?.lane));
+        assert.deepStrictEqual(batch?.steps.get('implement')?.attempts.get(2)?.route, {
+          from: 'green',
+          why: 'failed',
+        });
+      });
+
+      it('starts the round a failed check of a step that does not merge the base sent back at the task tree, with no merge: regression test', async () => {
+        // A red proof's shape: a step before green, whose failed check goes back to implement.
+        const red = { batchId: 'b1', stepId: 'red', attempt: 1 };
+        const proving = {
+          recipes: fakeRecipes({
+            nip: fakeRecipe({
+              steps: ['implement', 'red', 'green', 'open'],
+              actions: { open: 'openPullRequest' },
+              merges: ['green'],
+              routes: { red: { failed: 'implement' } },
+              maxRounds: 1,
+              pullRequests: [],
+            }),
+          }),
+        };
+        const fake = fakeMerge(sequence(merged));
+        const { driver, hand } = await brewToGreen(fake.merge, proving);
+        assert.deepStrictEqual(hand.started, [implement, red]);
+        hand.end(red, failedGreen);
+        await driver.drive();
+        // The round did start, on a failed route from red, so a merge was possible at its start.
+        assert.deepStrictEqual(hand.started, [implement, red, implement2]);
+        assert.deepStrictEqual(
+          driver.state().batches.get('b1')?.steps.get('implement')?.attempts.get(2)?.route,
+          { from: 'red', why: 'failed' },
+        );
+        assert.deepStrictEqual(
+          fake.calls.filter((call) => call.startsWith('merge ')),
+          [],
+          fake.calls.join(', '),
+        );
+        assert.equal(ledgerOfRound(driver), undefined);
+      });
+    });
+
     describe('at the start of a fix the merged tree sent back (ADR 0226)', () => {
       const PULL = 'https://github.com/acme/app/pull/3';
       const HEAD = 'd'.repeat(40);
