@@ -295,6 +295,54 @@ describe('openDriver', () => {
       assert.deepStrictEqual(brewer.started, [green('b1')]);
     });
 
+    it('counts an attempt the wiring says takes a check slot, as a Brett step does', async () => {
+      const brewer = handRunner();
+      checks('b1');
+      order('b2', 'half');
+      const driver = await open({
+        runner: brewer.runner,
+        checkConcurrency: 1,
+        takesCheckSlot: (ref) => ref.stepId === 'plan',
+      });
+      await driver.drive();
+      assert.deepStrictEqual(brewer.started, [green('b1')]);
+    });
+
+    it('waits behind no check of a batch that no driver holds', async () => {
+      const brewer = handRunner();
+      // b1's check is due first, but no driver drives b1.
+      checks('b1', 'b2');
+      const driver = await open({
+        runner: brewer.runner,
+        checkConcurrency: 1,
+        takes: (batchId) => batchId !== 'b1',
+      });
+      await driver.drive();
+      assert.deepStrictEqual(brewer.started, [green('b2')]);
+    });
+
+    it('moves the deadline of a check once, so a start that keeps failing still runs out', async () => {
+      const brewer = handRunner();
+      checks('b1');
+      // The worktree's commit is no sha, so the guard refuses every start.
+      const manager = fakeWorktrees({ commit: 'not-a-sha' });
+      const driver = await open({
+        runner: brewer.runner,
+        checkConcurrency: 1,
+        worktrees: [{ repo: 'acme/app', base: 'origin/main', manager }],
+      });
+      for (const minutes of [0, 5, 10]) {
+        now = at(minutes);
+        await driver.tick();
+      }
+      const moved = types(store, 'b1').filter((type) => type.startsWith('step.rescheduled'));
+      assert.deepStrictEqual(moved, ['step.rescheduled green#1']);
+      now = at(70);
+      await driver.tick();
+      const attempt = driver.state().batches.get('b1')?.steps.get('green')?.attempts.get(1);
+      assert.notEqual(attempt?.phase, 'scheduled');
+    });
+
     it('starts every due check at once when no cap is set: regression test', async () => {
       const brewer = handRunner();
       checks('b1', 'b2', 'b3');

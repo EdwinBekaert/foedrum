@@ -29,6 +29,16 @@ describe('a check that waits for a slot (ADR 0526)', () => {
     assert.equal(cells[1], waits);
   });
 
+  it("says nothing of a slot for a paused batch's check, which its pause holds", () => {
+    const paused = fold([
+      ...stepBatch('b2', { deadlineAt: later }),
+      { type: 'order.paused', by: 'ann', via: 'terminal' },
+    ]);
+    const batch = paused.batches.get('b2') ?? assert.fail('b2 is ordered');
+    const row = statusRow(paused, batch, new Map(), now, checkSlots(checkRecipes, 2));
+    assert.doesNotMatch(row[3] ?? '', /check slot/);
+  });
+
   it('says nothing of a slot when the check would start, though a cap is set', () => {
     // A brewing batch whose check has not started reads as ready (ADR 0429).
     const row = statusRow(state, b2, new Map(), now, checkSlots(checkRecipes, 2));

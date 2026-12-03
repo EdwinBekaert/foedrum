@@ -221,6 +221,11 @@ export interface DriverOptions {
    */
   checkConcurrency?: number;
   /**
+   * Whether an attempt that is not a check step takes a check slot too: a Brett step's, whose
+   * mutants run the repository's tests (ADR 0526). None by default.
+   */
+  takesCheckSlot?: (ref: AttemptRef) => boolean;
+  /**
    * Whether it opens an interactive step's session (ADR 0222): `foedrum brew` on a terminal. A
    * driver that opens none, by default, parks such a step's attempt Stuck, waiting for a session.
    */
