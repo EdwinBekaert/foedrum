@@ -150,11 +150,11 @@ export const judgedRerunOf = (batch: Batch, pullRequest: string, head: string): 
 };
 
 /**
- * The names of the failed checks of `failedChecks` when none of them ran the tests, and each has an
- * Actions run to run again (ADR 0530); `undefined` when a failed check ran its tests or has no run,
- * which count a round as before.
+ * The names of the failed checks when none of them ran the tests, and each has an Actions run to run
+ * again (ADR 0530); `undefined` when a failed check ran its tests or has no run, which count a round
+ * as before.
  */
-export const neverRanNames = ({ failed }: FailedPullRequest): string[] | undefined =>
+const neverRanNames = ({ failed }: FailedPullRequest): string[] | undefined =>
   failed.every((check) => neverRan(check.conclusion) && runsOf([check]).length === 1)
     ? failed.map(({ name }) => name)
     : undefined;
