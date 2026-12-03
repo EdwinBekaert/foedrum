@@ -855,9 +855,10 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
   const limited = usageLimitOf(draft, command);
   // The Gauger's round of an answer that fixes code findings too, read before its end is folded: the
   // code findings waiting for it go to the code round it hands on to (ADR 0506).
-  const { fixing } = draft.batch(batchId);
+  const waiting = draft.batch(batchId);
+  const { fixing } = waiting;
   const handOn =
-    fixing?.later !== undefined && inFixRound(draft.batch(batchId), stepId, attempt)
+    fixing?.later !== undefined && inFixRound(waiting, stepId, attempt)
       ? { from: fixing.stepId, back: recipe?.routesTo(fixing.stepId, 'findings') }
       : undefined;
   draft.push({
