@@ -4,6 +4,12 @@
 
 import { posix } from 'node:path';
 
+/**
+ * How far a change reaches: through the whole chain of relative imports (`chain`, npm run check's)
+ * or only to the files closest to it (`direct`, green's, ADR 0540).
+ */
+export type Reach = 'chain' | 'direct';
+
 /** Every test file, with why; or the test files the change reaches, sorted, perhaps none. */
 export type Affected = { kind: 'all'; why: string } | { kind: 'some'; files: string[] };
 
@@ -52,6 +58,7 @@ export const affectedTests = (
   changed: readonly string[],
   texts: ReadonlyMap<string, string>,
   isTest: (path: string, text: string) => boolean = isTestFile,
+  _reach: Reach = 'chain',
 ): Affected => {
   const everything = changed.find(reachesEverything);
   if (everything !== undefined) return { kind: 'all', why: `${everything} changed` };

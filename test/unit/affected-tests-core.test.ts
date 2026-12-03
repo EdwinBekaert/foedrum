@@ -332,3 +332,18 @@ describe('affectedTests with another kind of test file', () => {
     );
   });
 });
+
+describe('affectedTests through the whole chain, as npm run check reads it (#1383)', () => {
+  it('reaches a test file through the modules between, when asked for the chain: regression test', () => {
+    assert.deepEqual(
+      affectedTests(['src/cli/format.ts'], tree(), isTestFile, 'chain'),
+      some('test/unit/status.test.ts'),
+    );
+  });
+});
+
+describe('affectedTests for green, the files closest to the change (#1383)', () => {
+  it('still reaches every test file when package.json changed: regression test', () => {
+    assert.equal(affectedTests(['package.json'], tree(), isTestFile, 'direct').kind, 'all');
+  });
+});
