@@ -55,6 +55,20 @@ describe('affectedByChange', () => {
     assert.deepEqual(calls.slice(0, 1), [MERGE_BASE]);
   });
 
+  it("reaches only the test files closest to the change when asked for green's reach (ADR 0540)", async () => {
+    const { git } = fakeGit({
+      [MERGE_BASE]: ok(`${base}\n`),
+      [DIFF]: ok(z('src/cli/format.ts')),
+      [UNTRACKED]: ok(z('src/cli/new.ts', 'test/unit/new.test.ts')),
+      [TYPESCRIPT]: ok(z(...Object.keys(files))),
+    });
+    // status.test.ts reaches format.ts only through status.ts.
+    assert.deepEqual(await affectedByChange({ cwd, git, read }, undefined, 'direct'), {
+      kind: 'some',
+      files: ['test/unit/new.test.ts'],
+    });
+  });
+
   it('runs every test file, saying why, when there is no merge base with origin/main', async () => {
     const { git } = fakeGit({
       [MERGE_BASE]: {
