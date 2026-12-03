@@ -57,9 +57,9 @@ describe('brewedOf of a receipt without a duration', () => {
     });
   });
 
-  it('still has a brewers time of zero when its only session did not measure it', () => {
+  it('has no brewers time when its only session did not measure it, rather than zero', () => {
     const unmeasured = receipt();
     delete unmeasured.durationMs;
-    assert.deepEqual(brewedOf(batchOf(unmeasured)), { attempts: 1, brewersMs: 0 });
+    assert.deepEqual(brewedOf(batchOf(unmeasured)), { attempts: 1 });
   });
 });

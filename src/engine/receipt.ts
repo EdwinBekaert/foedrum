@@ -200,7 +200,7 @@ const attemptsIn = (lines: readonly ReceiptLine[]): number =>
 export interface Brewed {
   /** The attempts with a receipt line, as `totalParts` counts them. */
   attempts: number;
-  /** The time of the brewers' model sessions; none when no attempt had a session. */
+  /** The time of the brewers' model sessions; none when no session recorded a duration. */
   brewersMs?: number;
   /** The tokens of every session that recorded its usage; none when none did. */
   tokens?: number;
@@ -212,13 +212,12 @@ export function brewedOf(batch: Batch): Brewed | undefined {
   if (lines.length === 0) return undefined;
   const sessions = sessionsIn(lines);
   const usages = usagesIn(sessions);
+  const timed = sessions.flatMap(({ receipt }) =>
+    receipt.durationMs === undefined ? [] : [receipt.durationMs],
+  );
   return {
     attempts: attemptsIn(lines),
-    ...(sessions.length === 0
-      ? {}
-      : {
-          brewersMs: sessions.reduce((total, { receipt }) => total + (receipt.durationMs ?? 0), 0),
-        }),
+    ...(timed.length === 0 ? {} : { brewersMs: timed.reduce((total, ms) => total + ms, 0) }),
     ...(usages.length === 0
       ? {}
       : { tokens: usages.reduce((total, usage) => total + tokensOf(usage), 0) }),
