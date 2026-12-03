@@ -47,6 +47,7 @@ describe('affectedInCheckout with real git', () => {
       'src/cli/status.ts':
         "import { format } from './deep/format.ts';\nexport const status = format;\n",
       'test/unit/cli/status.test.ts': "import { status } from '../../../src/cli/status.ts';\n",
+      'test/unit/cli/format.test.ts': "import { format } from '../../../src/cli/deep/format.ts';\n",
       'src/schemas/order.ts': 'export const order = 1;\n',
       'test/unit/order.test.ts': "import { order } from '../../src/schemas/order.ts';\n",
       'src/gone.ts': 'export const gone = 1;\n',
@@ -89,10 +90,16 @@ describe('affectedInCheckout with real git', () => {
 
   it("reaches only the test files closest to the change through test-changed's reader, for green (ADR 0540)", async () => {
     const base = git(repo, ['merge-base', 'HEAD', 'origin/main']).trim();
-    // cli/status.test.ts reaches the changed deep/format.ts only through status.ts.
+    // cli/status.test.ts reaches the changed deep/format.ts only through status.ts, and
+    // cli/format.test.ts imports it itself.
     assert.deepEqual(await changedTestsIn(repo)(base, 'direct'), {
       kind: 'some',
-      files: ['test/unit/gone.test.ts', 'test/unit/new.test.ts', 'test/unit/order.test.ts'],
+      files: [
+        'test/unit/cli/format.test.ts',
+        'test/unit/gone.test.ts',
+        'test/unit/new.test.ts',
+        'test/unit/order.test.ts',
+      ],
     });
   });
 
@@ -100,6 +107,7 @@ describe('affectedInCheckout with real git', () => {
     assert.deepEqual(await affectedInCheckout(repo), {
       kind: 'some',
       files: [
+        'test/unit/cli/format.test.ts',
         'test/unit/cli/status.test.ts',
         'test/unit/gone.test.ts',
         'test/unit/new.test.ts',

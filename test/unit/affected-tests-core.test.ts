@@ -415,12 +415,12 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
   it("runs the batch's own test files, whatever they import", () => {
     assert.deepEqual(
       affectedTests(
-        ['test/property/fold.test.ts', 'src/cli/format.ts'],
+        ['test/property/fold.test.ts', 'src/cli/status.ts'],
         tree(),
         isTestFile,
         'direct',
       ),
-      some('test/property/fold.test.ts'),
+      some('test/property/fold.test.ts', 'test/unit/status.test.ts'),
     );
   });
 });
