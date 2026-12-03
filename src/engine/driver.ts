@@ -367,16 +367,16 @@ const finishOf = (
 };
 
 /** A live lease of an attempt, whose it is, and when it expires unless it is renewed. */
-/** The effects a pass found pending for a batch, and the state it read them from. */
-interface PendingRead {
-  state: State;
-  found: readonly unknown[];
-}
-
 interface AttemptLease {
   ref: AttemptRef;
   owner: string;
   expiresAt: Date;
+}
+
+/** The effects a pass found pending for a batch, and the state it read them from. */
+interface PendingRead {
+  state: State;
+  found: readonly unknown[];
 }
 
 /** The attempt `ref` in `state`, if it was scheduled. */
