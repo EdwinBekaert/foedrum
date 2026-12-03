@@ -1403,13 +1403,15 @@ function apply(state: State, event: Event): State {
       const { order } = event;
       const { pauses } = state;
       const { continued = [] } = pauses;
-      // The batches a pause holds from starting its next attempt: the orders they brew for wait
-      // for a slot once the pause lifts, in the order their batches were ordered, behind those
-      // that continued before (ADR 0464). So do the orders a pause holds whose sub-orders have no
-      // batch yet, by their latest batch.
+      // The batches a pause holds from starting their next attempt, Ordered, Brewing or
+      // Conditioning (a Stuck one has none waiting): the orders they are for wait for a slot once
+      // the pause lifts, in the order their batches were ordered, behind those that continued
+      // before (ADR 0464). So do the orders a pause holds whose sub-orders have no batch yet, by
+      // their latest batch.
       const held = [...state.batches.values()].filter(
         (batch) =>
-          (batch.lane.kind === 'brewing' && pauseOf(state, batch) !== undefined) ||
+          (['ordered', 'brewing', 'conditioning'].includes(batch.lane.kind) &&
+            pauseOf(state, batch) !== undefined) ||
           (batch.lane.kind !== 'cancelled' &&
             state.orders.get(batch.issue)?.batchIds.at(-1) === batch.id &&
             (pauses.all !== undefined || pauses.orders.has(orderKey({ issue: batch.issue }))) &&

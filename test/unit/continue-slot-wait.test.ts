@@ -10,6 +10,7 @@ import { type CommandLog, createCommandLog } from '../../src/engine/command-log.
 import type { Command } from '../../src/engine/decide.ts';
 import { type Driver, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { openOrders, waitingOrders } from '../../src/engine/limits.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { planTick } from '../../src/engine/supervisor.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
@@ -69,6 +70,17 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
       for (const number of [2, 1, 3]) accept(pauseCommand(number));
       for (const number of [2, 1, 3]) accept(continueCommand(number));
       assert.deepStrictEqual(waiting(), ['#2', '#1']);
+    });
+
+    it('keeps an order whose batch is still Ordered when it continues, and it waits at the limit', () => {
+      brewing(1);
+      accept({ kind: 'order', batchId: '2-1', order: { issue: 2 } });
+      assert.equal(log.state().batches.get('2-1')?.lane.kind, 'ordered');
+      accept(pauseCommand(2));
+      accept(continueCommand(2));
+      assert.deepStrictEqual(waiting(), ['#2']);
+      assert.deepStrictEqual([...waitingOrders(log.state(), 1).keys()], ['#2']);
+      assert.deepStrictEqual([...openOrders(log.state(), 1).keys()], ['#1']);
     });
 
     it('ends the wait of an order that is paused again, and of every order under --all', () => {
