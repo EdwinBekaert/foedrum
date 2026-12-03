@@ -1,7 +1,7 @@
 // `node scripts/test-changed.ts --base <commit>`: runs the test files the change since the commit
 // reaches, as npm run check -- --base picks them, with a TAP report in .foedrum/tmp/test-report.tap
-// and LCOV in .foedrum/tmp/coverage.lcov: a check step's testChanged line (ADR 0242). The choice
-// is planTestChanged's (scripts/test-changed/core.ts); this only wires it.
+// and LCOV in .foedrum/tmp/coverage.lcov: a check step's testChanged line (ADR 0513, ADR 0242).
+// The choice is planTestChanged's (scripts/test-changed/core.ts); this only wires it.
 
 if (import.meta.main) {
   const { spawn } = await import('node:child_process');
