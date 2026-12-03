@@ -166,6 +166,11 @@ export interface DriverOptions {
   /** The limits of an attempt: its brewer's, from the recipe its batch brews. */
   limits: (attempt: AttemptRef) => AttemptLimits;
   /**
+   * How many orders may be open at once: the Brewery's `openOrders` (ADR 0217). A continued order
+   * that finds them at the limit starts no attempt until a slot frees (ADR 0464); no limit by default.
+   */
+  openOrders?: number;
+  /**
    * The out doc of an attempt's brewer, in the recipe it was scheduled under, which the worktree
    * cleanup lets go (ADR 0081, ADR 0260).
    */

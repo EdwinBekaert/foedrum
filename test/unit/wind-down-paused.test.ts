@@ -97,3 +97,57 @@ describe('runServe over a batch a pause holds, while the Brewery winds down (ADR
     assert.match(f.lines.at(-1) ?? '', /^foedrum serve: .*nothing brews/);
   });
 });
+
+describe('runServe over a continued order that waits for a slot, while the Brewery winds down (ADR 0464)', () => {
+  const f = serveFixture();
+
+  it('stops by itself: the order does not brew until it has its slot', async () => {
+    f.setup = { ...f.setup, intake: { ...f.setup.intake, openOrders: 1 } };
+    const log = () => createCommandLog({ store: f.store, recipes: f.setup.recipes });
+    const accept = (command: Command): void =>
+      assert.equal(log().issue(command, t0).kind, 'accepted', JSON.stringify(command));
+    // 12-1 asks a question: it is Stuck, and keeps the one slot.
+    accept({
+      kind: 'record',
+      event: {
+        type: 'step.started',
+        at: t0.toISOString(),
+        batchId: '12-1',
+        stepId: 'brew',
+        attempt: 1,
+      },
+    });
+    accept({
+      kind: 'finish',
+      batchId: '12-1',
+      stepId: 'brew',
+      attempt: 1,
+      ending: {
+        kind: 'needs_input',
+        questions: [
+          { q: 'Keep it?', options: ['yes', 'no'], recommended: 'yes', whyBlocking: 'It decides' },
+        ],
+      },
+    });
+    // 13-1 was paused, and its continue finds the limit full.
+    accept({ kind: 'order', batchId: '13-1', order: { issue: 13 } });
+    accept({ kind: 'route', batchId: '13-1', recipe: 'stout', reason: 'label', source: 'label' });
+    accept({ kind: 'pause', order: { issue: 13 }, ...who });
+    accept({ kind: 'continue', order: { issue: 13 }, ...who });
+    let waits = 0;
+    const wait = async () => {
+      waits++;
+      if (waits === 1) assert.equal(log().issue(windDownCommand(), t0).kind, 'accepted');
+      if (waits > 80) f.controller.abort();
+    };
+    const ran = await runServe(f.setup, f.shell({ wait }));
+    assert.equal(ran, 0, f.lines.join('\n'));
+    assert.equal(f.controller.signal.aborted, false, 'serve stopped itself, not Ctrl+C');
+    assert.equal(log().state().batches.get('13-1')?.lane.kind, 'brewing');
+    const started = f.store
+      .eventsAfter(0)
+      .filter(({ event }) => event.type === 'step.started' && event.batchId === '13-1');
+    assert.deepStrictEqual(started, []);
+    assert.match(f.lines.at(-1) ?? '', /^foedrum serve: .*nothing brews/);
+  });
+});
