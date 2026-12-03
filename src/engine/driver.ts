@@ -555,7 +555,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   let others = new Set<string>();
   // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
   // mutant runs under it (ADR 0526).
-  const slots = checkSlots(recipes, checkConcurrency, (batch, stepId) => {
+  const slots = checkSlots(recipes, checkConcurrency, openOrders, (batch, stepId) => {
     const step = batch.steps.get(stepId);
     const attempt = step === undefined ? undefined : runningAttempt(step);
     return (
