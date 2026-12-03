@@ -20,6 +20,7 @@ import { stopOnSignals } from '../platform/processes.ts';
 import { z } from '../schemas/zod.ts';
 import { runGit, runGitWith } from '../workspace/git.ts';
 import { brewerSource } from './brewer-report.ts';
+import { breweryCheckSlots } from './commands.ts';
 import type { DoctorShell } from './doctor-facts.ts';
 import { doctorFromCheckout } from './doctor-main.ts';
 import { readKeptBranches } from './kept-branches-git.ts';
@@ -151,6 +152,12 @@ export const cliFromCheckout = async (
             signal: stopOnSignals(listening.listen),
             clock: () => new Date(),
             wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),
+            // The cap on check steps whose waiting checks the rows name (ADR 0526).
+            slots: () =>
+              breweryCheckSlots({
+                config: () => readBreweryConfig(readText('foedrum.jsonc'), cwd),
+                recipes: () => breweryRecipes(cwd),
+              }),
           });
         } finally {
           listening.stop();

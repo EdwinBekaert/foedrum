@@ -32,3 +32,7 @@ A test that a schema refuses a value checks the path of the issue it expects, an
 ## test-shapes-come-from-a-shared-builder (semantic)
 
 When a test writes out a shape the code defines (an event, a recipe step, a Brewery configuration, an out doc), it builds it with a builder in `test/helpers/`, adding one there if none exists, as soon as a second test file needs the same shape. A builder takes defaults the schema accepts and only the fields the test cares about. A test never keeps a private copy of a builder in its own file.
+
+## timeout-tested-by-value-and-expiry (semantic)
+
+A timeout, deadline, wait or retry limit is tested in two steps, never by waiting for it or looping up to it: one test pins the configured value (the constant, the option's default, the setting read from configuration), and another makes the time already up, through an injected clock, an injected sleep or a limit the test sets to its smallest value, and checks what the code does then. A test of the expiry runs at most a few iterations of any loop it ends, and no real timer or real lock runs once per iteration.
