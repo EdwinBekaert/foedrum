@@ -1002,11 +1002,14 @@ export const Event = z.discriminatedUnion('type', [
       routeBy: Timestamp.optional(),
       // An answer to the open findings of a findings stop (ADR 0469): their numbers in the stop's
       // list, each in exactly one of the two, and what the person wants from the fix round. Only an
-      // answer has them (ADR 0491).
+      // answer has them (ADR 0491). `gauger`: the numbers among `fix` about a test file the batch's
+      // Gauger committed, which go to its round first while the other `fix` numbers wait for the
+      // code round after it; only an answer that needs both rounds has it (ADR 0506).
       findings: z
         .strictObject({
           fix: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
           ignore: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
+          gauger: z.array(FindingNumber).max(MOST_OPEN_FINDINGS).optional(),
         })
         .optional(),
       note: NonEmpty.optional(),
@@ -1019,6 +1022,9 @@ export const Event = z.discriminatedUnion('type', [
       if (action !== 'answer' && note !== undefined) only('note', 'Only an answer takes a note');
       if (findings?.fix.some((number) => findings.ignore.includes(number))) {
         only('findings', 'Must put each finding in one list, fix or ignore');
+      }
+      if (findings?.gauger?.some((number) => !findings.fix.includes(number))) {
+        only('findings', 'Must take the Gauger’s findings from the fix list');
       }
     }),
   // A person signed off the plan attempt `attempt` of `stepId` wrote, the batch Stuck for its

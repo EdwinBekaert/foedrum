@@ -83,7 +83,7 @@ import {
   StuckCommand,
   TakeoverCommand,
 } from '../schemas/commands.ts';
-import type { Event, OrderRef, Surface, UsageScope } from '../schemas/events.ts';
+import type { Event, OpenFinding, OrderRef, Surface, UsageScope } from '../schemas/events.ts';
 import { NonEmpty } from '../schemas/step-outcome.ts';
 import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
@@ -435,7 +435,7 @@ const changeBatch = (
     batchId: string,
     issued: Issued,
     state: () => State,
-  ) => HumanCommand | { refused: string },
+  ) => HumanCommand | { refused: string } | Promise<HumanCommand | { refused: string }>,
   saysIdle = false,
 ): Promise<CliResult> =>
   changeBrewery(
@@ -640,15 +640,15 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
   return lane.reason.kind === 'needs_input' ? lane.reason.questions.map(({ q }) => q) : [];
 };
 
-/** Whether `batch` is Stuck at a findings stop that offers the answer to its open findings (ADR 0469). */
-const answersFindings = (state: State, batchId: string): boolean => {
+/**
+ * The open findings of `batch`'s findings stop when it offers the answer to them (ADR 0469); none
+ * for a batch that is not Stuck at one.
+ */
+const answerableFindings = (state: State, batchId: string): readonly OpenFinding[] | undefined => {
   const lane = state.batches.get(batchId)?.lane;
-  return (
-    lane?.kind === 'stuck' &&
-    lane.reason.kind === 'blocked' &&
-    lane.reason.roundsOut !== undefined &&
-    lane.options.includes('answer')
-  );
+  return lane?.kind === 'stuck' && lane.reason.kind === 'blocked' && lane.options.includes('answer')
+    ? lane.reason.roundsOut?.open
+    : undefined;
 };
 
 /** The target repository an order claims its issue in, and the Brewery the claim records. */
@@ -979,7 +979,7 @@ export const commands: readonly RegisteredCommand[] = [
         'answer',
         issue,
         context,
-        (batch, issued, state) => {
+        async (batch, issued, state) => {
           const asked = questionsOf(state(), batch);
           // The words after allow are its reason, which the engine checks (ADR 0420).
           const [first, ...reason] = answers;
@@ -988,15 +988,21 @@ export const commands: readonly RegisteredCommand[] = [
           // answer, other words are refused with the line to type.
           if (
             asked.length === 0 &&
-            (first === 'fix' || first === 'ignore' || answersFindings(state(), batch))
+            (first === 'fix' ||
+              first === 'ignore' ||
+              answerableFindings(state(), batch) !== undefined)
           ) {
             const findings = findingsWords(answers, calledOf(state(), batch));
             if ('refused' in findings) return findings;
+            // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger
+            // (ADR 0506): git says which, and the engine runs none.
+            const open = answerableFindings(state(), batch) ?? [];
+            const gauger = (await context.gaugerFixes?.(state(), batch, open, findings.fix)) ?? [];
             return {
               kind: 'answer',
               ...issued(batch),
               answers: [],
-              findings,
+              findings: { ...findings, ...(gauger.length === 0 ? {} : { gauger }) },
               ...(note === undefined ? {} : { note }),
             };
           }
