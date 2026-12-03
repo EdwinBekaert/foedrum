@@ -33,15 +33,20 @@ let runs = 0;
 /** How many seeds a coverage test may try before it fails. */
 const maxSeeds = 30;
 
-/** Runs `seed`'s scenario with its kill plan, recorded into `scenario`, or replays `scenario`. */
+/**
+ * Runs `seed`'s scenario with its kill plan, recorded into `scenario`, or replays `scenario`, on a
+ * database file of its own, or in memory.
+ */
 const chaos = async <T>(
   seed: number,
   scenario: Scenario,
   replay: boolean,
   what: (run: ChaosRun) => T,
+  store: 'file' | 'memory' = 'file',
 ): Promise<T> => {
   // A database of its own: a run that found another's events would not start from scratch.
-  const path = join(dir.path, `run-${++runs}-seed-${seed}.sqlite`);
+  const path =
+    store === 'memory' ? ':memory:' : join(dir.path, `run-${++runs}-seed-${seed}.sqlite`);
   const source = replay ? replaying(scenario) : recording(generateScenario(seed), scenario);
   const host = fakeCodeHost();
   const engine = await openChaosEngine(
@@ -176,6 +181,19 @@ describe('chaos runs', () => {
       const first = await chaos(seed, scenario, false, played);
       if (first.kills.length > 0) killed++;
       assert.deepStrictEqual(await chaos(seed, scenario, true, played), first, `seed ${seed}`);
+    }
+    assert.equal(killed, 2, 'both runs kill the engine');
+  });
+
+  it('append the same events and kill at the same points on a store in memory as on a file', async () => {
+    let killed = 0;
+    for (let seed = 2; seed <= 3; seed++) {
+      const scenario: Scenario = { moves: [], plays: [] };
+      const played = (run: ChaosRun) => ({ events: run.engine.events(), kills: run.engine.kills });
+      const onFile = await chaos(seed, scenario, false, played, 'file');
+      if (onFile.kills.length > 0) killed++;
+      const inMemory = await chaos(seed, scenario, true, played, 'memory');
+      assert.deepStrictEqual(inMemory, onFile, `seed ${seed}`);
     }
     assert.equal(killed, 2, 'both runs kill the engine');
   });
