@@ -69,6 +69,13 @@ export const checkPassed = (conclusion: CheckConclusion): boolean => {
   }
 };
 
+/**
+ * Whether a check that finished with `conclusion` never ran the tests: its job was cancelled or
+ * GitHub gave it no runner (ADR 0530). Every other failed conclusion ran them or says nothing of it.
+ */
+export const neverRan = (conclusion: CheckConclusion): boolean =>
+  conclusion === 'cancelled' || conclusion === 'startup_failure';
+
 /** The checks a record keeps: the failed first, then the rest, each in the order read. */
 const kept = <T extends HeadCheck>(checks: readonly T[]): { checks: T[]; more?: number } => {
   const failed = checks.filter(({ conclusion }) => !checkPassed(conclusion));

@@ -338,7 +338,8 @@ const stuckText = (
       if (
         reason.cause !== undefined &&
         reason.cause.kind !== 'rerun' &&
-        reason.cause.kind !== 'no_rerun'
+        reason.cause.kind !== 'no_rerun' &&
+        reason.cause.kind !== 'no_runner'
       ) {
         // The files are the repository's names (ADR 0244).
         if (reason.cause.kind === 'conflict') {
@@ -368,6 +369,10 @@ const stuckText = (
       // A failed check has no Actions run to run again, so no round can judge it not this change's (ADR 0508).
       if (reason.cause?.kind === 'no_rerun') {
         return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}, and a failed check has no Actions run to run again: ${failed}`;
+      }
+      // Checks that never ran the tests never ran them on their rerun either (ADR 0530).
+      if (reason.cause?.kind === 'no_runner') {
+        return `${code(reason.stepId)}: ${link(reason.pullRequest)} never ran the tests of its checks on ${code(reason.head)}, not even when they ran again ${after}: ${failed}`;
       }
       return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}: ${failed}`;
     }

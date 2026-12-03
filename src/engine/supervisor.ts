@@ -13,6 +13,7 @@ import {
   causeOf,
   fixHeld,
   judgedNotOurs,
+  neverRanDue,
   pullRequestProblem,
   pullRequestRoute,
 } from './pull-request-fix.ts';
@@ -272,8 +273,12 @@ function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand 
   const problem = pullRequestProblem(state, batch);
   if (problem === undefined) return undefined;
   const { pullRequest, head } = problem;
-  // A failure its round's brewer judged not this change's runs again once instead (ADR 0432).
-  if (problem.kind === 'checks' && judgedNotOurs(batch, problem)) {
+  // A failure its round's brewer judged not this change's runs again once instead (ADR 0432), and
+  // so do checks that never ran the tests, with no round counted (ADR 0530).
+  if (
+    problem.kind === 'checks' &&
+    (neverRanDue(batch, problem) !== undefined || judgedNotOurs(batch, problem))
+  ) {
     return { kind: 'rerun_checks', batchId: batch.id, pullRequest, head };
   }
   return {

@@ -81,6 +81,9 @@ import {
   causeOf,
   fixHeld,
   judgedNotOurs,
+  judgedRerunOf,
+  neverRanAgain,
+  neverRanDue,
   noRerunWhy,
   type PullRequestProblem,
   pullRequestProblem,
@@ -1116,8 +1119,14 @@ function fixPullRequest(
   };
   // The checks its round's brewer judged not this change's ran again and failed again: no further
   // round, however many are left (ADR 0432).
-  if (problem.kind === 'checks' && batch.pullRequestRerun?.[pullRequest]?.head === head) {
+  if (problem.kind === 'checks' && judgedRerunOf(batch, pullRequest, head)) {
     stick(draft, batchId, { ...stuck, cause: { kind: 'rerun' } });
+    return;
+  }
+  // Checks that never ran the tests never ran them on their rerun either: no round counted, however
+  // many are left (ADR 0530).
+  if (problem.kind === 'checks' && neverRanAgain(batch, problem)) {
+    stick(draft, batchId, { ...stuck, cause: { kind: 'no_runner' } });
     return;
   }
   // A round already saw these checks on this head and a failed one has no run to run again: another
@@ -1148,27 +1157,35 @@ function fixPullRequest(
 
 /**
  * A batch on tap whose failed checks on `head` the round that went back for them judged not this
- * change's runs them again, once (ADR 0432): `pull_request.checks_rerun` says so, and an effect asks
- * the code host. The facts the supervisor read are checked again on the state decided on.
+ * change's runs them again, once (ADR 0432), as do failed checks that never ran the tests, with no
+ * round counted (ADR 0530): `pull_request.checks_rerun` says so, and an effect asks the code host.
+ * The facts the supervisor read are checked again on the state decided on.
  */
 function rerunChecks(draft: Draft, command: Extract<Command, { kind: 'rerun_checks' }>): void {
   const { batchId, pullRequest, head } = command;
   const batch = requireLane(draft.batch(batchId), 'rerun_checks', ['on_tap']);
   const problem = pullRequestProblem(draft.state, batch);
+  const never = problem?.kind === 'checks' ? neverRanDue(batch, problem) : undefined;
   if (
     problem?.kind !== 'checks' ||
     problem.pullRequest !== pullRequest ||
     problem.head !== head ||
-    !judgedNotOurs(batch, problem)
+    (never === undefined && !judgedNotOurs(batch, problem))
   ) {
     throw new Refusal(
-      `pull request ${pullRequest} of batch ${batchId} has no failed checks on ${head} judged not this change's that have not run again`,
+      `pull request ${pullRequest} of batch ${batchId} has no failed checks on ${head} judged not this change's or that never ran the tests, that have not run again`,
     );
   }
   if (fixHeld(draft.state, batch)) {
     throw new Refusal(fixHeldText(draft.state, batch, 'its checks run again'));
   }
-  draft.push({ type: 'pull_request.checks_rerun', batchId, pullRequest, head });
+  draft.push({
+    type: 'pull_request.checks_rerun',
+    batchId,
+    pullRequest,
+    head,
+    ...(never === undefined ? {} : { never }),
+  });
 }
 
 /**
@@ -1206,6 +1223,7 @@ const routeCause = (
     case 'checks':
     case 'rerun':
     case 'no_rerun':
+    case 'no_runner':
       return {};
     case 'review':
       return {

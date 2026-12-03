@@ -511,9 +511,12 @@ export interface Batch {
   /**
    * The head whose failed checks of each open pull request were run again, by URL (ADR 0432), and
    * whether a record of them running (`pending`) came since: the checks recorded finished after that
-   * ran again; absent while none was. A head's checks run again once.
+   * ran again; absent while none was. A head's checks run again once, unless they never ran the
+   * tests: `never` names those, which run again with no round counted (ADR 0530).
    */
-  pullRequestRerun?: Readonly<Record<string, { head: string; ran: boolean }>>;
+  pullRequestRerun?: Readonly<
+    Record<string, { head: string; ran: boolean; never?: readonly string[] }>
+  >;
   /**
    * The latest merge-tree of its open pull request's head with each other open pull request's
    * head of the Brewery's in its repository, by the other's URL (ADR 0230); absent while none was.
@@ -1285,10 +1288,13 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'pull_request.checks_rerun': {
-      const { batchId, pullRequest, head } = event;
+      const { batchId, pullRequest, head, never } = event;
       return updateBatch(state, batchId, (batch) => ({
         ...batch,
-        pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { head, ran: false } },
+        pullRequestRerun: {
+          ...batch.pullRequestRerun,
+          [pullRequest]: { head, ran: false, ...(never === undefined ? {} : { never }) },
+        },
       }));
     }
     case 'pull_request.checks_finished': {
@@ -1583,8 +1589,11 @@ function updateBatch(state: State, batchId: string, update: (batch: Batch) => Ba
  * the checks say next is their rerun's (ADR 0432). Nothing when no rerun of this head waits.
  */
 function checksRan(batch: Batch, pullRequest: string, head: string): Partial<Batch> {
-  if (batch.pullRequestRerun?.[pullRequest]?.head !== head) return {};
-  return { pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { head, ran: true } } };
+  const rerun = batch.pullRequestRerun?.[pullRequest];
+  if (rerun?.head !== head) return {};
+  return {
+    pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { ...rerun, ran: true } },
+  };
 }
 
 function setLane(state: State, batchId: string, lane: Lane): State {
