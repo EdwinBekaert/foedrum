@@ -405,6 +405,16 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
     );
   });
 
+  it('reaches the whole chain of a deleted file that a module still imports', () => {
+    // format.ts is gone from the tree; status.ts still imports it, and status.test.ts imports status.ts.
+    const texts = tree();
+    texts.delete('src/cli/format.ts');
+    assert.deepEqual(
+      affectedTests(['src/cli/format.ts'], texts, isTestFile, 'direct'),
+      some('test/unit/status.test.ts'),
+    );
+  });
+
   it('reaches the whole chain from the files that read a changed generated schema', () => {
     const texts = tree({
       'src/cli/schema-path.ts': "export const path = 'schemas/event.json';\n",
