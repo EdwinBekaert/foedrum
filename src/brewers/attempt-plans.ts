@@ -53,7 +53,7 @@ import { FINING, MUTANTS, OutDocFrontmatter, PULL_REQUEST, TASTING } from '../sc
 import { PLAN } from '../schemas/plan.ts';
 import { type Command, parseRule } from '../schemas/primitives.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
-import { inClone, isAncestorIn } from '../workspace/clone-git.ts';
+import { ancestryIn, inClone, isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git, GitOptions } from '../workspace/git.ts';
 import {
   answersOf,
@@ -521,11 +521,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     off: string,
   ): Promise<string | undefined> => {
     if (options.git === undefined) throw new Error('the change since the round before: no git');
-    const args = ['merge-base', '--is-ancestor', ancestor, head];
-    const { code, killed } = await inClone(options.git)(options.clone(repo), args);
+    const answer = await ancestryIn(options.git, options.clone(repo))(ancestor, head);
     // Exit 1 alone says it is not an ancestor; any other end is git's failure (#506).
-    if (code === 0) return undefined;
-    if (code === 1) return off;
+    if (typeof answer === 'boolean') return answer ? undefined : off;
+    const { code, killed } = answer;
     return killed === undefined
       ? `git merge-base exited with code ${code}`
       : `git merge-base was killed (${killed})`;

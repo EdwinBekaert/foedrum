@@ -11,6 +11,7 @@ import { removeStaleLock } from '../platform/index-lock.ts';
 import { removeTree } from '../platform/remove.ts';
 import { type Rename, replaceFile } from '../platform/replace-file.ts';
 import { PathSafeId } from '../schemas/ids.ts';
+import { isAncestorIn } from '../workspace/clone-git.ts';
 import { type Git, type GitOptions, gitFailure } from '../workspace/git.ts';
 import type { EventStore } from './event-store.ts';
 import type { ArchiveShelf } from './rack.ts';
@@ -333,11 +334,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
     }
   };
 
-  const isAncestor = async (commit: string, of: string): Promise<boolean> => {
-    const result = await git(worktree, ['merge-base', '--is-ancestor', commit, of]);
-    if (result.code === 0 || result.code === 1) return result.code === 0;
-    throw new Error(`Cannot tell whether ${of} contains ${commit}: ${gitFailure(result)}`);
-  };
+  const isAncestor = isAncestorIn(git, worktree);
 
   const restore = async (localHead: string | undefined, remoteSha: string): Promise<void> => {
     const status = await must(worktree, ['status', '--porcelain', '-z', '--untracked-files=all']);
