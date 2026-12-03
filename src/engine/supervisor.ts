@@ -111,6 +111,8 @@ export const planTick = (input: TickInput): TickPlan => {
   const waitsForCheck = (batch: Batch, ref: AttemptRef): boolean => {
     if (checkSlots === undefined) return false;
     if (!checkSlots.isCheck(batch, ref.stepId) || input.slotGiven?.(ref) === true) return false;
+    // A batch no driver holds has nobody to give its check the slot: its deadline holds.
+    if (input.leased?.(ref.batchId) === false) return false;
     return queuedForSlot(state, checkSlots, ref, input.leased);
   };
   // One command per batch: the first one decided makes the others moot.
