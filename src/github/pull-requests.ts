@@ -48,7 +48,7 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
   return {
     // Every pull request of the branch, newest first as GitHub lists them, closed ones too: whether
     // one is the batch's own is for the action to say (ADR 0507).
-    find: async (repo, head, signal) => {
+    find: async (repo, head, signal, anyAuthor = false) => {
       const [owner] = repo.split('/');
       const query = new URLSearchParams({
         state: 'all',
@@ -61,10 +61,10 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
       const found: FoundPullRequest[] = [];
       for (const item of items) {
         const listed = checked(GitHubOpenedPullRequest, item, what);
-        // Only the Brewery's own, from the repository itself: a fork's branch can have any name.
+        // Only the Brewery's own unless asked for any author, from the repository itself: a fork's
+        // branch can have any name.
         if (
-          listed.user !== null &&
-          same(listed.user.login, me) &&
+          (anyAuthor || (listed.user !== null && same(listed.user.login, me))) &&
           listed.head.ref === head &&
           listed.head.repo !== null &&
           same(listed.head.repo.full_name, repo)

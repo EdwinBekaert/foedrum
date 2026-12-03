@@ -123,8 +123,8 @@ export const briefLine = (state: State, batch: Batch): BriefLine | undefined => 
 
 /**
  * The latest push of `batchId` that left its branch somewhere: at the commit it pushed, at someone
- * else's (`moved`), or gone. A push that pushed nothing (`empty`, `refused`) left it where the one
- * before did.
+ * else's (`moved`), or gone. A push that pushed nothing (`empty`, `refused`, `held`, or one the
+ * remote `rejected`, ADR 0507) left it where the one before did.
  */
 const latestMove = (state: State, batchId: string): PushResult | undefined =>
   recordedPushes(state, batchId)
@@ -132,7 +132,10 @@ const latestMove = (state: State, batchId: string): PushResult | undefined =>
       const parsed = PushResult.safeParse(recorded);
       return parsed.success ? [parsed.data] : [];
     })
-    .filter(({ empty, refused }) => empty !== true && refused === undefined)
+    .filter(
+      ({ empty, refused, held, rejected }) =>
+        empty !== true && refused === undefined && held === undefined && rejected === undefined,
+    )
     .at(-1);
 
 /** Whether `pushed` left the pull request's head at another commit than `head`, or at none. */

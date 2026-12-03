@@ -72,9 +72,15 @@ export interface PullRequestHost {
   /**
    * Every pull request in `repo` whose head is its branch `head` and that the Brewery's own
    * identity opened, open or closed, newest first: keys and branch names are predictable, so a
-   * pull request anyone else opened never counts.
+   * pull request anyone else opened never counts. With `anyAuthor`, those of any author count: a
+   * branch is held by whoever opened a pull request from it (ADR 0507).
    */
-  find(repo: string, head: string, signal?: AbortSignal): Promise<readonly FoundPullRequest[]>;
+  find(
+    repo: string,
+    head: string,
+    signal?: AbortSignal,
+    anyAuthor?: boolean,
+  ): Promise<readonly FoundPullRequest[]>;
   /** Opens the pull request; its URL. */
   open(repo: string, request: PullRequestRequest, signal?: AbortSignal): Promise<string>;
   /** The body of the pull request at `url`, empty when it has none (ADR 0227). */
@@ -473,7 +479,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         ): Promise<{ replace?: string; held?: NonNullable<PushResult['held']> }> => {
           const tip = await push.remoteTip(branch, signal);
           if (tip === undefined || (await push.isAncestor(tip, commit, signal))) return {};
-          const listed = await host.find(repo, branch, signal);
+          const listed = await host.find(repo, branch, signal, true);
           const [newest] = listed;
           const holder =
             listed.find(({ open }) => open) ?? (newest?.commit === tip ? undefined : newest);
