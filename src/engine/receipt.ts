@@ -195,9 +195,31 @@ export interface Brewed {
 }
 
 /** What `batch` took, for the pull request's one line (#1200); none when no attempt has a receipt line. */
-export const brewedOf = (_batch: Batch): Brewed | undefined => {
-  throw new Error('not implemented');
-};
+export function brewedOf(batch: Batch): Brewed | undefined {
+  const lines = receiptLinesOf(batch);
+  if (lines.length === 0) return undefined;
+  const sessions = lines.flatMap((line) => (line.kind === 'session' ? [line] : []));
+  const usages = sessions.flatMap(({ usage }) => (usage === undefined ? [] : [usage]));
+  return {
+    attempts: new Set(lines.map(({ stepId, attempt }) => `${stepId} #${attempt}`)).size,
+    ...(sessions.length === 0
+      ? {}
+      : {
+          brewersMs: sessions.reduce((total, { receipt }) => total + (receipt.durationMs ?? 0), 0),
+        }),
+    ...(usages.length === 0
+      ? {}
+      : { tokens: usages.reduce((total, usage) => total + tokensOf(usage), 0) }),
+  };
+}
+
+/** `3 attempts, 4m 5s of brewers' time, 1.23k tokens`: what `brewed` counts, for the one line (ADR 0451). */
+export const brewedText = ({ attempts, brewersMs, tokens: used }: Brewed): string =>
+  [
+    counted(attempts, 'attempt'),
+    ...(brewersMs === undefined ? [] : [`${duration(brewersMs)} of brewers' time`]),
+    ...(used === undefined ? [] : [tokens(used)]),
+  ].join(', ');
 
 /**
  * The parts of `batch`'s total over its receipt lines (ADR 0436): its attempts; its wall time split

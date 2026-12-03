@@ -33,10 +33,9 @@ import { repoFolder } from '../workspace/attempt-worktrees.ts';
 import { latestSections } from './earlier-sections.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import { type Attempt, type Batch, latestAttempt, type State, type Step } from './fold.ts';
-import type { Handover } from './handover.ts';
 import { keptRound } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
-import type { Brewed } from './receipt.ts';
+import { type Brewed, brewedText } from './receipt.ts';
 import {
   blockedByFindings,
   endedText,
@@ -44,7 +43,6 @@ import {
   pastBySkip,
   pastLine,
 } from './skip-past.ts';
-import { mutantLines } from './survivors.ts';
 
 /**
  * The effect that pushes the batch's task tree to its bottle branch in `round` of its pull request:
@@ -279,40 +277,6 @@ export interface StepReport {
   ignored?: readonly { by: string; finding: TastingFinding }[];
 }
 
-/** One finished attempt of a batch, as the pull request's brew table shows it (ADR 0167). */
-export interface AttemptRow {
-  stepId: string;
-  attempt: number;
-  /** The engine's word for how it ended, or a Taster's verdict. */
-  result: string;
-  /** Why a failed attempt failed: the engine's text, which may quote a model's words. */
-  reason?: string;
-}
-
-/** The finished attempts of `batch`, in the order they started (`Batch.path`). */
-export const brewLog = (batch: Batch): AttemptRow[] =>
-  (batch.path ?? []).flatMap(({ stepId, attempt }): AttemptRow[] => {
-    const ran = batch.steps.get(stepId)?.attempts.get(attempt);
-    if (ran === undefined) return [];
-    // A running attempt, the action's own among them, has no result yet.
-    if (ran.phase !== 'finished') {
-      return ran.abandoned === true ? [{ stepId, attempt, result: 'abandoned' }] : [];
-    }
-    const { outcome } = ran;
-    switch (outcome.kind) {
-      case 'succeeded':
-        return [{ stepId, attempt, result: tastingOf(outcome.output)?.verdict ?? 'succeeded' }];
-      case 'failed':
-        return [{ stepId, attempt, result: 'failed', reason: outcome.reason }];
-      case 'needs_input':
-        return [{ stepId, attempt, result: 'needs input' }];
-      case 'cancelled':
-        return [{ stepId, attempt, result: 'cancelled' }];
-      default:
-        return outcome satisfies never;
-    }
-  });
-
 // A keyword after anything but an ASCII letter or digit, the word boundary GitHub reads: emphasis
 // with `_` around it starts a word once GitHub renders it (`_fixes #3_`), and so does `é`.
 const KEYWORD =
@@ -472,7 +436,8 @@ export const stepReports = (batch: Batch): StepReport[] => {
     const sections = latestSections(batch, step.id)?.sections;
     const fining = finingOf(output);
     const gauge = gaugeOf(output);
-    const toFile = preExistingOf(step);
+    const toFile = keptDispositions(step, 'pre-existing');
+    const dismissed = keptDispositions(step, 'dismissed');
     return [
       {
         stepId: step.id,
@@ -484,6 +449,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
         ...(fining === undefined ? {} : { fining }),
         ...(gauge === undefined ? {} : { gauge }),
         ...(toFile.length === 0 ? {} : { toFile }),
+        ...(dismissed.length === 0 ? {} : { dismissed }),
         ...(mutants.length === 0 || leftOpen ? {} : { mutants }),
         ...(one === undefined ? {} : { past: pastOf(one) }),
       },
@@ -535,19 +501,24 @@ const testFirstOffLine = (
 };
 
 /**
- * The findings the succeeded attempts of `step` marked pre-existing (ADR 0191), in order, each
+ * The findings the succeeded attempts of `step` marked `kind` (ADR 0191, ADR 0451), in order, each
  * place and why once: every round's, since a later round never raises one again.
  */
-const preExistingOf = (step: Step): PreExisting[] => {
+const keptDispositions = <Kind extends Disposition['disposition']>(
+  step: Step,
+  kind: Kind,
+): Extract<Disposition, { disposition: Kind }>[] => {
   const seen = new Set<string>();
   return [...step.attempts.values()].flatMap((attempt) => {
     if (attempt.phase !== 'finished' || attempt.outcome.kind !== 'succeeded') return [];
-    return dispositionsOf(attempt.outcome.output).filter((found): found is PreExisting => {
-      const key = JSON.stringify([found.file, found.line, found.why]);
-      if (found.disposition !== 'pre-existing' || seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    return dispositionsOf(attempt.outcome.output).filter(
+      (found): found is Extract<Disposition, { disposition: Kind }> => {
+        const key = JSON.stringify([found.file, found.line, found.why]);
+        if (found.disposition !== kind || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      },
+    );
   });
 };
 
@@ -610,16 +581,12 @@ export interface PullRequestTextInput {
   isCommit?: IsCommit;
   /** The recipe the batch brewed with. */
   recipe?: string;
-  /** The batch's finished attempts, for the brew table (ADR 0167). */
-  attempts?: readonly AttemptRow[];
-  /** What the batch took, for the one line of how it was brewed (#1200). */
+  /** What the batch took, for the one line of how it was brewed (ADR 0451). */
   brewed?: Brewed;
   /** The effect that writes the body, which its last line names with a marker (ADR 0227). */
   key?: BatchEffectKey;
   /** The section that names the order's other pull requests and the merge order (ADR 0292). */
   siblings?: string;
-  /** What the brewers handed over, each line read for a secret (ADR 0340): model text, untrusted. */
-  handovers?: readonly Handover[];
   /**
    * The approved plan's reason for turning test-first off, model text written by the plan step
    * `stepId`, and the steps the batch skipped for it, at least one (ADR 0371).
@@ -640,63 +607,17 @@ export interface PullRequestText {
 const MAX_TITLE = 256;
 /** GitHub's longest body of a pull request. */
 const MAX_BODY = 65_536;
-/** The longest the reports are, when the sections leave room (ADR 0167). */
-const MAX_REPORTS = 25_000;
-/** Room for the lines around the reports: the details, the fences and the cut. */
+/** The longest what the review left is, when the sections leave room (ADR 0167, ADR 0451). */
+const MAX_LEFTOVERS = 25_000;
+/** Room for the lines around the leftovers: the heading, the fences and the cut. */
 const FRAME = 200;
 const CUT = '(cut short)';
 /** The longest sibling section (ADR 0292), which every body keeps room for. */
 export const MAX_SIBLINGS = 8_000;
-/** The longest the lines of what the brewers handed over are (ADR 0340). */
-const MAX_HANDOVERS = 4_000;
 /** How far past the cut a text is read for secrets: room for a match that starts before it. */
 const SCAN_PAST = 1_000;
-/** The most attempts the brew table lists, and the longest a reason or a cell it shows. */
-const MAX_ATTEMPTS = 50;
+/** The longest a cell of the before and after table is. */
 const MAX_CELL = 200;
-
-/** The control characters, and the line and paragraph separators, which end a line. */
-const UNPRINTABLE = new RegExp(
-  `[${String.fromCodePoint(0)}-${String.fromCodePoint(0x1f)}${String.fromCodePoint(0x7f)}-${String.fromCodePoint(0x9f)}${String.fromCodePoint(0x2028, 0x2029)}]`,
-  'g',
-);
-
-/** The line breaks and control characters of `text` as `\uXXXX` escapes, as `foedrum brew` shows. */
-const escapedLine = (text: string): string =>
-  text.replace(UNPRINTABLE, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
-
-/** `text` in a code span longer than any run of backticks in it, every pipe escaped for a table. */
-const codeCell = (text: string): string => {
-  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
-  const fence = '`'.repeat(longest + 1);
-  // A pipe after an even run of backslashes ends the cell, in a code span too.
-  const piped = text.replace(/(\\*)\|/g, (all, slashes: string) =>
-    slashes.length % 2 === 0 ? `${slashes}\\|` : all,
-  );
-  return `${fence} ${piped} ${fence}`;
-};
-
-/** The table of the batch's finished attempts, and a count of those it leaves out. */
-const brewTable = (attempts: readonly AttemptRow[], isCommit: IsCommit): string => {
-  const rows = attempts.slice(0, MAX_ATTEMPTS).map(({ stepId, attempt, result, reason }) => {
-    const why =
-      reason === undefined
-        ? ''
-        : `: ${codeCell(
-            escapedLine(withoutSecrets(reason.slice(0, MAX_CELL + SCAN_PAST), stepId, isCommit))
-              // A long run of backticks would make the code span's fence as long.
-              .replace(/`{4,}/g, '```')
-              .slice(0, MAX_CELL),
-          )}`;
-    // A code span, as the status comment writes it: GitHub links a bare `#1` to issue 1 (ADR 0184).
-    return `| \`${stepId} #${attempt}\` | ${result}${why} |`;
-  });
-  const more = attempts.length - rows.length;
-  return [
-    ['| Attempt | Result |', '|---|---|', ...rows].join('\n'),
-    ...(more > 0 ? [`And ${more} more attempts.`] : []),
-  ].join('\n\n');
-};
 
 const NEWLINE = String.fromCodePoint(0x0a);
 
@@ -1015,29 +936,6 @@ const fenceAround = (text: string): string => {
   return '`'.repeat(Math.max(3, longest + 1));
 };
 
-/**
- * What the brewers handed over, folded in a fence of its own, where nothing links, mentions or
- * closes (ADR 0340): each line by its step and attempt, as many as `room` holds, the last cut and
- * counted, since `foedrum handover` lists them all. Nothing when there is none, or no room.
- */
-const handedOver = (handovers: readonly Handover[], room: number): string[] => {
-  const lines = handovers.map(
-    ({ stepId, attempt, text }) => `${stepId}#${attempt}: ${shortRuns(text)}`,
-  );
-  const fence = fenceAround(lines.join('\n'));
-  const frame = (shown: readonly string[], more: number) =>
-    [
-      '<details><summary>What the brewers handed over</summary>',
-      `${fence}text\n${[...shown, ...(more > 0 ? [`(${more} more: foedrum handover)`] : [])].join('\n')}\n${fence}`,
-      '</details>',
-    ].join('\n\n');
-  for (let shown = lines.length; shown > 0; shown--) {
-    const block = frame(lines.slice(0, shown), lines.length - shown);
-    if (block.length <= room) return [block];
-  }
-  return [];
-};
-
 /** The model's sections, without secrets and with nothing GitHub would act on (ADR 0167). */
 const howItWorks = (stepId: string, sections: PullRequestSections, isCommit: IsCommit): string => {
   const shown = (text: string) => unlinked(withoutSecrets(text, stepId, isCommit));
@@ -1100,13 +998,13 @@ const draftLine = (reports: readonly StepReport[]): string => {
   const asking = reports.filter(({ tasting }) => tasting?.verdict === 'changes');
   const pastLines = reports
     .flatMap(({ past }) => (past === undefined ? [] : [past]))
-    .map(({ line, open }) => `- ${line}${open ? '; its findings are in the reports below' : ''}.`)
+    .map(({ line, open }) => `- ${line}${open ? '; its findings are listed below' : ''}.`)
     .join('\n');
   return [
     pastLines,
     asking.length === 0
       ? ''
-      : `A Taster asks for changes (${asking.map(({ stepId }) => stepId).join(', ')}); its findings are in the reports below.`,
+      : `A Taster asks for changes (${asking.map(({ stepId }) => stepId).join(', ')}); its findings are listed below.`,
     DRAFT,
   ]
     .filter((part) => part !== '')
@@ -1115,11 +1013,11 @@ const draftLine = (reports: readonly StepReport[]): string => {
 
 /**
  * The pull request's title and body, in one layout for every repository (ADR 0167): how it works,
- * before and after and See it from the sections a `pullRequest` brewer wrote, how it was brewed,
- * the reports folded, and `Closes` for a claimed target issue (ADR 0296). The sections are model text outside a fence, so mentions,
- * closing keywords and numeric character references are taken out of them, outside a code span
- * (`unlinked`, ADR 0184). The
- * reports are quoted in a fenced block, where GitHub links no issue, mentions nobody and reads no
+ * before and after and See it from the sections a `pullRequest` brewer wrote, how it was brewed in
+ * one line (ADR 0451), what the review left, and `Closes` for a claimed target issue (ADR 0296).
+ * The sections are model text outside a fence, so mentions, closing keywords and numeric character
+ * references are taken out of them, outside a code span (`unlinked`, ADR 0184). What the review
+ * left is quoted in a fenced block, where GitHub links no issue, mentions nobody and reads no
  * closing keyword. A text that looks like a secret is left out (ADR 0088).
  */
 export const pullRequestText = ({
@@ -1128,10 +1026,9 @@ export const pullRequestText = ({
   reports,
   isCommit = () => false,
   recipe,
-  attempts = [],
+  brewed,
   key,
   siblings,
-  handovers = [],
   testFirstOff,
   login,
 }: PullRequestTextInput): PullRequestText => {
@@ -1145,23 +1042,24 @@ export const pullRequestText = ({
       ? []
       : [howItWorks(written.stepId, written.sections, isCommit)]),
     '## How this was brewed',
-    `Brewed by Foedrum${order === undefined ? '' : ` from ${order}`}${recipe === undefined ? '' : ` with the recipe ${recipe}`}.`,
+    // One line (ADR 0451): the rest of how it was brewed stays on the Brewery issue's status comment.
+    `Brewed by Foedrum${order === undefined ? '' : ` from ${order}`}${recipe === undefined ? '' : ` with the recipe ${recipe}`}${brewed === undefined ? '' : `: ${brewedText(brewed)}`}.`,
     ...(testFirstOff === undefined ? [] : [testFirstOffLine(testFirstOff, isCommit)]),
     // Without how it works, a person reads the change first, whatever the Tasters say.
     ...(written?.sections?.howItWorks === undefined ? [NO_HOW] : []),
     draftLine(reports),
-    ...(attempts.length === 0 ? [] : [brewTable(attempts, isCommit)]),
   ].join('\n\n');
   // A Brewery issue is closed by the engine once its pull requests merged (ADR 0296).
   const closing = order === undefined ? [] : [`Closes ${order}`];
   // The marker, when there is one, is as long whatever the text above it (ADR 0227).
   const marking = key === undefined ? 0 : bodyMarker(key, '').length + 2;
-  // The reports get what the sections leave of GitHub's limit, at most MAX_REPORTS, less room for
-  // the longest sibling section, which a later revision may write in place of this one (ADR 0292).
-  const left = Math.max(
+  // What the review left gets what the sections leave of GitHub's limit, at most MAX_LEFTOVERS, less
+  // room for the longest sibling section, which a later revision may write in place of this one
+  // (ADR 0292).
+  const room = Math.max(
     0,
     Math.min(
-      MAX_REPORTS,
+      MAX_LEFTOVERS,
       MAX_BODY -
         head.length +
         (siblings?.length ?? 0) -
@@ -1171,10 +1069,7 @@ export const pullRequestText = ({
         FRAME,
     ),
   );
-  // What the brewers handed over comes out of the reports' room, at most MAX_HANDOVERS (ADR 0340).
-  const handed = handedOver(handovers, Math.min(MAX_HANDOVERS, left));
-  const room = Math.max(0, left - (handed[0]?.length ?? 0));
-  // Only what can be shown is read (ADR 0088): reports of 1 MiB would cost a second at every apply.
+  // Only what can be shown is read (ADR 0088): leftovers of 1 MiB would cost a second at every apply.
   let unread = room + SCAN_PAST;
   let cut = false;
   const shown = (text: string, stepId: string): string => {
@@ -1184,78 +1079,40 @@ export const pullRequestText = ({
     return withoutSecrets(read, stepId, isCommit);
   };
   const flat = (text: string, stepId: string) => shown(text, stepId).replace(/\s+/g, ' ');
-  const lines = reports.flatMap(
-    ({
-      stepId,
-      summary,
-      assumptions,
-      tasting,
-      round,
-      fining,
-      gauge,
-      toFile,
-      mutants = [],
-      past,
-      ignored = [],
-    }) => [
-      `${stepId}: ${shown(summary, stepId)}`,
-      // What a person ignored of its findings, and who, by the login (ADR 0469, ADR 0497): first,
-      // so a long report cuts them last (ADR 0491).
-      ...ignored.map(
-        ({ finding }) =>
-          `  ignored by ${flat(answerer(login), stepId)}: ${flat(findingText(finding), stepId)}: ${flat(finding.why, stepId)}`,
-      ),
-      ...assumptions.map((assumption) => `  assumed: ${flat(assumption, stepId)}`),
-      ...(gauge?.tests ?? []).map((name) => `  test: ${flat(name, stepId)}`),
-      ...(gauge?.regressionTests ?? []).map((name) => `  regression test: ${flat(name, stepId)}`),
-      // What a Finer changed, or why nothing (ADR 0166).
-      ...(fining?.changes ?? []).map(
-        (change) =>
-          `  simplified: ${flat(changeText(change), stepId)}: ${flat(change.why, stepId)}`,
-      ),
-      ...(fining?.unchanged === undefined
-        ? []
-        : [`  unchanged: ${flat(fining.unchanged, stepId)}`]),
-      // The findings it left as there before the change, for the reviewer to file (ADR 0191).
-      ...(toFile ?? []).map(
-        (found) => `  to file: ${flat(placeOf(found), stepId)}: ${flat(found.why, stepId)}`,
-      ),
-      // A Taster's findings are listed, never acted on, unless its step is blocking (ADR 0161).
-      ...(tasting === undefined
-        ? []
-        : [
-            `  verdict: ${tasting.verdict}${round === undefined ? '' : `, from round ${round}`}`,
-            ...tasting.findings.map(
-              (finding) =>
-                `  finding: ${flat(findingText(finding), stepId)}: ${flat(finding.why, stepId)}`,
-            ),
-            // What its review leaves, in its words (ADR 0214).
-            ...(tasting.riskLeft ?? []).map((risk) => `  risk left: ${flat(risk, stepId)}`),
-          ]),
-      // What a skip left open, by the words the merge brief lists it in (ADR 0345).
-      ...(past?.findings ?? []).map(
-        (finding) =>
-          `  left open by a skip: ${flat(findingText(finding), stepId)}: ${flat(finding.why, stepId)}`,
-      ),
-      ...(past === undefined || past.more === 0
-        ? []
-        : [`  left open by a skip: and ${past.more} more`]),
-      // Brett's survivors, each with its edit, and what became of the rest (ADR 0319).
-      ...mutantLines(mutants, (text) => flat(text, stepId)).map((line) => `  ${line}`),
-    ],
+  const finding = (stepId: string, what: string, found: TastingFinding) =>
+    `${stepId}: ${what}: ${flat(findingText(found), stepId)}: ${flat(found.why, stepId)}`;
+  // What a person ignored of the findings, and who, by the login (ADR 0469, ADR 0497): first, so
+  // the cut of a long list takes them last (ADR 0491).
+  const ignoring = reports.flatMap(({ stepId, ignored = [] }) =>
+    ignored.map((each) =>
+      finding(stepId, `ignored by ${flat(answerer(login), stepId)}`, each.finding),
+    ),
   );
+  const left = reports.flatMap(({ stepId, dismissed = [], toFile = [], tasting, past }) => [
+    // What its brewer dismissed as no defect, or left as there before the change (ADR 0191, ADR 0451).
+    ...dismissed.map(
+      (found) =>
+        `${stepId}: dismissed at ${flat(placeOf(found), stepId)}: ${flat(found.why, stepId)}`,
+    ),
+    ...toFile.map(
+      (found) =>
+        `${stepId}: pre-existing at ${flat(placeOf(found), stepId)}: ${flat(found.why, stepId)}`,
+    ),
+    // A Taster's findings are listed, never acted on, unless its step is blocking (ADR 0161).
+    ...(tasting?.findings ?? []).map((found) => finding(stepId, 'open', found)),
+    // What a skip left open, by the words the merge brief lists it in (ADR 0345).
+    ...(past?.findings ?? []).map((found) => finding(stepId, 'left open by a skip', found)),
+    ...(past === undefined || past.more === 0
+      ? []
+      : [`${stepId}: left open by a skip: and ${past.more} more`]),
+  ]);
+  const lines = [...ignoring, ...left];
   let quoted = shortRuns(lines.join('\n'));
   if (cut || quoted.length > room) quoted = `${quoted.slice(0, room)}\n${CUT}`;
   const fence = fenceAround(quoted);
-  const reported =
-    lines.length === 0
-      ? []
-      : [
-          '<details><summary>What each step reported</summary>',
-          `${fence}text\n${quoted}\n${fence}`,
-          '</details>',
-        ];
-  const body = [head, ...reported, ...handed, ...closing].join('\n\n');
+  const leftovers =
+    lines.length === 0 ? [] : [`## What the review left\n\n${fence}text\n${quoted}\n${fence}`];
+  const body = [head, ...leftovers, ...closing].join('\n\n');
   return {
     title: oneLine === '' ? (order ?? 'Brewed by Foedrum') : oneLine.slice(0, MAX_TITLE),
     body: key === undefined ? body : markedBody(key, body),
