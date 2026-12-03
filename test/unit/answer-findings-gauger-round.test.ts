@@ -120,6 +120,38 @@ describe('the code findings a person’s answer leaves waiting for the Gauger’
     );
   });
 
+  it('drops them once a rewind schedules another step in place, so a Gauger round rewound after it hands on none', () => {
+    // The Gauger's round failed; the person rewound to implement, whose attempt failed in turn, and
+    // then rewound to the Gauger. The attempt of implement between the two is not the Gauger's round:
+    // the answer's code findings are gone by the time the Gauger succeeds again.
+    const toImplement = rewoundAfterFailure('implement');
+    const failedImplement = ended(toImplement, 'implement', failed);
+    const rewound = [
+      ...failedImplement,
+      ...accepted(
+        failedImplement,
+        {
+          kind: 'rewind',
+          batchId,
+          toStepId: 'gauge',
+          shas: { 'acme/api': sha },
+          by: 'octocat',
+          via: 'comment',
+        },
+        on,
+      ),
+    ];
+    const events = ended(rewound, 'gauge', succeeded);
+    const code = scheduledBy(events.slice(rewound.length)).filter(
+      ({ stepId }) => stepId === 'implement',
+    );
+    assert.deepStrictEqual(
+      code.map(({ route }) => route),
+      [undefined],
+    );
+    assert.equal(inFixRound(batchOf(events), 'implement', code[0]?.attempt ?? 0), false);
+  });
+
   it('does not take them for the findings round of the step that stopped, later in the rewound run', () => {
     let events = ended(rewoundAfterFailure(), 'gauge', succeeded);
     events = ended(events, 'implement', succeeded);
