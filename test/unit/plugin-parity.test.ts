@@ -75,7 +75,7 @@ describe('the plugin and the terminal (ADR 0125)', () => {
       // A command line is an inline code span: a fenced block would go unread here.
       assert.doesNotMatch(text, /^```/m, `${name} has a fenced block`);
       // Every inline code span that names a command of the registry is a command line to run.
-      const runs = [...text.matchAll(/`foedrum ([a-z]+)\b[^`]*`/g)].filter(([, command]) =>
+      const runs = [...text.matchAll(/`foedrum ([a-z-]+)\b[^`]*`/g)].filter(([, command]) =>
         registry.has(command ?? ''),
       );
       assert.ok(

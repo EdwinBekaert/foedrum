@@ -346,6 +346,8 @@ export const lifeEndOf = (events: readonly { event: Event }[]): LifeEnd | undefi
       case 'pull_request.checks_rerun':
       case 'order.paused':
       case 'order.continued':
+      case 'wind_down.started':
+      case 'wind_down.ended':
       case 'order.ranked':
       case 'step.rescheduled':
       case 'batch.failing':

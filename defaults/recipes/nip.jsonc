@@ -87,7 +87,8 @@
       "onFail": { "goto": "implement", "maxRounds": 2 }
     },
     // Every finding of every Taster goes back to Cellarman once all four ended, fixed or dismissed
-    // there with a reason, through the Finer and green again: three rounds in each run, then the
+    // there with a reason, through the Finer and green again, unless Cellarman commits nothing (every
+    // finding dismissed), when the batch goes straight back to the Tasters (ADR 0514): three rounds in each run, then the
     // batch is Stuck with the findings still open (ADR 0192, ADR 0354, ADR 0369, ADR 0479). A round back runs correctness and
     // the Tasters that had findings again; one that found nothing keeps its approval (ADR 0357).
     {

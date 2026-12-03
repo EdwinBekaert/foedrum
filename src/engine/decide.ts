@@ -45,6 +45,7 @@ import {
   stoppedEnd,
 } from './admit.ts';
 import type { UsageLimit } from './brewer-runner.ts';
+import { passedOn } from './check-readings.ts';
 import {
   calledAs,
   claimedName,
@@ -64,6 +65,7 @@ import {
   latestAttempt,
   onFindings,
   orderKey,
+  roundRouteOf,
   runningAttempt,
   type State,
   type Step,
@@ -88,6 +90,7 @@ import {
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { rankRefusal } from './ranks.ts';
 import type { Recipe, Recipes } from './recipes.ts';
+import { ranIn } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
 import { lostReason } from './supervisor.ts';
@@ -338,7 +341,13 @@ export interface RankOrder {
   why?: string;
 }
 
-export type Command = HumanCommand | PauseOrContinue | Stop | RankOrder | EngineCommand;
+/**
+ * A person's wind-down of the Brewery (ADR 0472): the intake starts nothing new, what brews goes on.
+ * Serve ends it, as it stops on it, or at its start when an earlier serve ended another way.
+ */
+export type WindDown = { kind: 'wind-down'; by: string; via: Surface } | { kind: 'end-wind-down' };
+
+export type Command = HumanCommand | PauseOrContinue | Stop | WindDown | RankOrder | EngineCommand;
 
 export interface Context {
   now: Date;
@@ -464,6 +473,12 @@ function run(draft: Draft, command: Command): Event[] {
       // pause --all holds the intake: nothing is ordered or claimed (ADR 0202).
       if (draft.state.pauses.all !== undefined && !draft.state.batches.has(batchId)) {
         throw new Refusal('the Brewery is paused: nothing is ordered until foedrum continue --all');
+      }
+      // A wind-down holds the intake the same way, until serve stops on it (ADR 0472).
+      if (draft.state.windDown !== undefined && !draft.state.batches.has(batchId)) {
+        throw new Refusal(
+          'the Brewery is winding down: nothing is ordered until serve has stopped',
+        );
       }
       draft.push({
         type: 'batch.ordered',
@@ -689,6 +704,15 @@ function run(draft: Draft, command: Command): Event[] {
     case 'stop':
       stop(draft, command);
       break;
+    case 'wind-down':
+      if (draft.state.windDown !== undefined) {
+        throw new Refusal('the Brewery is already winding down: serve stops when no batch brews');
+      }
+      draft.push({ type: 'wind_down.started', by: command.by, via: command.via });
+      break;
+    case 'end-wind-down':
+      draft.push({ type: 'wind_down.ended' });
+      break;
     case 'reopen':
       reopen(draft);
       break;
@@ -860,7 +884,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         stick(draft, batchId, { kind: 'plan_review', stepId, attempt });
         return;
       }
-      continueAfter(draft, batchId, stepId);
+      succeedWithoutCommit(draft, batchId, stepId, attempt);
       return;
     case 'failed':
       retryOrStick(draft, batchId, stepId, ending.retryable, ending.reason, true);
@@ -928,6 +952,42 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       throw new Error(`Unhandled ending ${JSON.stringify(unhandled)}`);
     }
   }
+}
+
+/**
+ * Goes on after the success of attempt `attempt` of `stepId` (ADR 0514, amending ADR 0435). An
+ * attempt that committed nothing, its tip being the commit its worktree started at, leaves the tree
+ * the steps before it checked: a round that answered findings goes straight back to the step whose
+ * findings sent it, and the check step after it is skipped when it passed on that commit.
+ */
+function succeedWithoutCommit(
+  draft: Draft,
+  batchId: string,
+  stepId: string,
+  attempt: number,
+): void {
+  const batch = draft.batch(batchId);
+  const step = batch.steps.get(stepId);
+  const done = step?.attempts.get(attempt);
+  const recipe = recipeOf(draft, batch);
+  // The step a red proof proves is the Gauger's: its red proof runs after every round of it, since
+  // that proof expects a failure and no earlier success of it stands for this tree (ADR 0514). A
+  // resumed attempt records no worktree of its own: it started where the attempt it resumes did.
+  const unchanged =
+    done?.phase === 'finished' &&
+    step !== undefined &&
+    done.tip !== undefined &&
+    done.tip === ranIn(step, done)?.worktree.commit &&
+    !recipe.proven(stepId)
+      ? done.tip
+      : undefined;
+  const route =
+    unchanged === undefined || step === undefined ? undefined : roundRouteOf(step, attempt);
+  if (route?.why === 'findings') {
+    enter(draft, batchId, recipe.group(route.from) ?? route.from);
+    return;
+  }
+  continueAfter(draft, batchId, stepId, unchanged);
 }
 
 /**
@@ -1023,9 +1083,7 @@ function fixPullRequest(
     );
   }
   if (fixHeld(draft.state, batch)) {
-    throw new Refusal(
-      `batch ${batchId} is paused: its pull request goes back once it is continued`,
-    );
+    throw new Refusal(fixHeldText(draft.state, batch, 'its pull request goes back'));
   }
   const recipe = recipeOf(draft, batch);
   const from = pullRequestRoute(recipe);
@@ -1092,10 +1150,21 @@ function rerunChecks(draft: Draft, command: Extract<Command, { kind: 'rerun_chec
     );
   }
   if (fixHeld(draft.state, batch)) {
-    throw new Refusal(`batch ${batchId} is paused: its checks run again once it is continued`);
+    throw new Refusal(fixHeldText(draft.state, batch, 'its checks run again'));
   }
   draft.push({ type: 'pull_request.checks_rerun', batchId, pullRequest, head });
 }
+
+/**
+ * Why `fixHeld` holds `batch`: a person's pause waits for its continue, a wind-down for the next
+ * serve (ADR 0472).
+ */
+const fixHeldText = (state: State, batch: Batch, goes: string): string => {
+  const { windDown: _winding, ...paused } = state;
+  return fixHeld(paused, batch)
+    ? `batch ${batch.id} is paused: ${goes} once it is continued`
+    : `the Brewery is winding down: ${goes} at the next serve`;
+};
 
 const sameCause = (a: FixCause, b: FixCause): boolean => {
   switch (a.kind) {
@@ -1730,8 +1799,12 @@ function planStep(draft: Draft, batchId: string, stepId: string): string {
   return planned.stepId;
 }
 
-/** Enters the step that follows `stepId` in the batch's recipe, or puts the batch on tap. */
-function continueAfter(draft: Draft, batchId: string, stepId: string): void {
+/**
+ * Enters the step that follows `stepId` in the batch's recipe, or puts the batch on tap. A check
+ * step that follows is passed over when it already passed on `unchanged`, the commit `stepId`
+ * left as it found it (ADR 0514).
+ */
+function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?: string): void {
   const batch = draft.batch(batchId);
   requireStep(draft, batch, stepId);
   const recipe = recipeOf(draft, batch);
@@ -1744,6 +1817,14 @@ function continueAfter(draft: Draft, batchId: string, stepId: string): void {
   const next = recipe.after(batch, stepId);
   switch (next.kind) {
     case 'step':
+      if (
+        unchanged !== undefined &&
+        recipe.check(next.stepId) &&
+        passedOn(draft.state, batch, next.stepId, unchanged)
+      ) {
+        continueAfter(draft, batchId, next.stepId);
+        return;
+      }
       enter(draft, batchId, next.stepId);
       return;
     case 'done': {

@@ -24,6 +24,7 @@ import { MutantsOutDoc } from '../../src/schemas/out-doc.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import type { CommitTree } from '../../src/workspace/merge-tree-git.ts';
 import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
+import { onTheLineTo } from '../helpers/on-the-line-to.ts';
 
 const t0 = new Date('2026-11-03T12:00:00.000Z');
 const deadlineAt = '2026-11-03T12:20:00.000Z';
@@ -1590,9 +1591,8 @@ describe('mutated, round two', () => {
       result: { base: moved, merged: 'e'.repeat(40) },
     };
     // Only the merged base's diff is the change: one from the start would be refused. The merge is
-    // on the line to the head (ADR 0452).
-    const fromMoved: Git = async (cwd, args, options) => {
-      if (args.includes('merge-base')) return ok('');
+    // on the line to the commit Brett's worktree is at, and to no other head (ADR 0452, ADR 0488).
+    const fromMoved: Git = onTheLineTo(async (cwd, args, options) => {
       return args.includes('diff') && !args.includes(moved)
         ? { code: 128, stdout: '', stderr: 'fatal: the start\n' }
         : git(
@@ -1600,7 +1600,7 @@ describe('mutated, round two', () => {
             args.map((arg) => (arg === moved ? base : arg)),
             options,
           );
-    };
+    }, head);
     const { end } = setup({
       runner: brett([boundary]),
       events: [...eventsOf(), merged],
@@ -1618,9 +1618,9 @@ describe('mutated, round two', () => {
       key: effectKey.encode(baseMergeKey(ref)),
       result: { base: 'd'.repeat(40), merged: 'e'.repeat(40) },
     };
-    // Only the diff from the start is the change: one from the merged base would be refused.
-    const offLine: Git = async (cwd, args, options) =>
-      args.includes('merge-base') ? { code: 1, stdout: '', stderr: '' } : git(cwd, args, options);
+    // Only the diff from the start is the change: one from the merged base would be refused. The
+    // merge is off the line to the commit Brett's worktree is at, and on the line to any other head.
+    const offLine = onTheLineTo(git, head, ['e'.repeat(40)]);
     const { end } = setup({
       runner: brett([boundary]),
       events: [...eventsOf(), merged],
@@ -1630,6 +1630,28 @@ describe('mutated, round two', () => {
       (await end()).mutants?.map(({ verdict }) => verdict),
       [{ kind: 'survived' }],
     );
+  });
+
+  it("asks git whether the merge is on the line to the commit Brett's worktree is at, not to its branch: regression test (ADR 0488)", async () => {
+    const mergeCommit = 'e'.repeat(40);
+    const merged: Event = {
+      type: 'effect.applied',
+      key: effectKey.encode(baseMergeKey(ref)),
+      result: { base: 'd'.repeat(40), merged: mergeCommit },
+    };
+    const asked: string[] = [];
+    const answering = onTheLineTo(git, head);
+    const recording: Git = (cwd, args, options) => {
+      if (args[0] === 'merge-base') asked.push(args.join(' '));
+      return answering(cwd, args, options);
+    };
+    const { end } = setup({
+      runner: brett([boundary]),
+      events: [...eventsOf(), merged],
+      clonedGit: recording,
+    });
+    await end();
+    assert.deepStrictEqual(asked, [`merge-base --is-ancestor ${mergeCommit} ${head}`]);
   });
 
   it("cuts a mutant's description, leaves a secret out, and the event holds the record (regression test)", async () => {

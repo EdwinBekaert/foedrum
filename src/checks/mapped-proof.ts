@@ -1,6 +1,7 @@
 // The red proof in a repository with a test map (ADR 0274): the test maps at the batch's base and
 // at the proven tip, the effective map's modules, every report path cleared, the test check run
-// once, and each module's reports judged by the checks that read no test name. A batch with no map
+// once (or, with the repository's testFiles, only the test files the step changed, ADR 0512), and
+// each module's reports judged by the checks that read no test name. A batch with no map
 // is refused before its first step (ADR 0297). No model.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
@@ -17,14 +18,18 @@ import type { TestMap } from '../schemas/test-map.ts';
 import type { CheckRunnerOptions, TreeIn } from './check-runner.ts';
 import {
   blocked,
+  listable,
   NO_CHECKS,
   type PlannedCheck,
   passed,
   planChecks,
   settleReadings,
   shortCommand,
+  testFilesLine,
+  unlistable,
   withFailing,
 } from './gravity.ts';
+import type { BaseOnce } from './map-agreement.ts';
 import {
   coveragePath,
   kindCoveragePath,
@@ -48,7 +53,7 @@ import {
   stepCommits,
   stepTests,
 } from './step-commits.ts';
-import { type KindRun, planKinds } from './test-kinds.ts';
+import { type KindRun, namedTestFiles, planKinds } from './test-kinds.ts';
 import {
   areaOf,
   clearReportPaths,
@@ -74,6 +79,7 @@ export interface MappedProof {
     deadlineAt: string,
     of: string,
     signal: AbortSignal,
+    baseOnce: BaseOnce,
   ) => Promise<AttemptEnd>;
 }
 
@@ -83,8 +89,6 @@ export interface MappedProofOptions
   platform: NodeJS.Platform;
   reports: ReportFiles;
   testReportsOf: ModuleReports;
-  /** Where the batch's change in the worktree's repository starts (ADR 0164, ADR 0452). */
-  baseOf: (batch: Batch, worktree: WorktreeRef) => Promise<string | undefined>;
   /** What one run of `check` read on this platform (ADR 0076). */
   readingIn: (check: Extract<PlannedCheck, { kind: 'run' }>, result: TimedRun) => GravityReading;
   /** Runs one check in the worktree through the checks' process runner, its sandbox (ADR 0076). */
@@ -137,8 +141,7 @@ const rewritesFirstRound = (round: readonly DiffFile[], first: readonly DiffFile
 };
 
 export function createMappedProof(options: MappedProofOptions): MappedProof {
-  const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare, baseOf } =
-    options;
+  const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare } = options;
 
   /**
    * The test maps of a red proof's repository at the batch's base and at the proven tip (ADR 0274),
@@ -146,14 +149,14 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
    * when the batch's own map cannot be, as after any test check.
    */
   const mapsOf = async (
-    batch: Batch,
     worktree: WorktreeRef,
     signal: AbortSignal,
+    baseOnce: BaseOnce,
   ): Promise<Maps | AttemptEnd> => {
     const { testMap } = options;
     if (testMap === undefined) return { kind: 'none' };
     const { repo } = worktree;
-    const base = await baseOf(batch, worktree);
+    const base = await baseOnce();
     const before: MapRead =
       base === undefined ? { kind: 'none' } : await testMap.at(repo, base, signal);
     if (before.kind === 'unreadable') {
@@ -234,7 +237,10 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
    * A red proof in a repository with a test map (ADR 0274): every report path of the map cleared,
    * the confirmed test line run once, and each module's report read where the map says, judged by
    * the five checks that read no test's name. A module the base lists that wrote no report is a
-   * load error; one only the batch lists is left to the unreached rule after a passing run.
+   * load error; one only the batch lists is left to the unreached rule after a passing run. A
+   * files-only run (ADR 0512), which `only` gives as the names of the modules whose test files it
+   * named, reads those modules' test reports and asks no coverage of it; with no `check` it ran no
+   * test line, as only a test of a kind changed.
    */
   const proveMapped = async (
     modules: readonly EffectiveModule[],
@@ -242,7 +248,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     deadlineAt: string,
     of: string,
     signal: AbortSignal,
-    check: Extract<PlannedCheck, { kind: 'run' }>,
+    check: Extract<PlannedCheck, { kind: 'run' }> | undefined,
+    only: ReadonlySet<string> | undefined,
     kinds: readonly KindRun[],
     before: GravityReading[],
     diff: readonly DiffFile[],
@@ -267,10 +274,15 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       );
       return before.length === 0 ? end : { ...end, readings: before };
     }
-    const reading = readingIn(check, await runCheck(check, worktree, deadlineAt, signal));
-    const readings = [...before, reading];
+    const reading =
+      check === undefined
+        ? undefined
+        : readingIn(check, await runCheck(check, worktree, deadlineAt, signal));
+    const readings = reading === undefined ? [...before] : [...before, reading];
     // A check that did not exit read no report: it ends as any check does (ADR 0069).
-    if (reading.result !== 'exited') return { ending: settleReadings(readings), readings };
+    if (reading !== undefined && reading.result !== 'exited') {
+      return { ending: settleReadings(readings), readings };
+    }
     const failed = (why: string): AttemptEnd => ({
       ending: {
         kind: 'failed',
@@ -305,9 +317,11 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     }
     // Whether a module wrote nothing to read, or a kind ran whose tests no report names, so the
     // run says nothing of the tests named (ADR 0342, ADR 0430).
-    let silent = kinds.length > 0;
+    let silent = kinds.length > 0 || check === undefined;
     for (const { module, added } of modules) {
       const { name, testReport } = module;
+      // A module whose test files the files-only run did not name wrote nothing to read.
+      if (only !== undefined && !only.has(name)) continue;
       const wrote = testReportsOf(module, worktree);
       if ('stuck' in wrote) return stuck(wrote.stuck);
       if ('failed' in wrote) return failed(wrote.failed);
@@ -317,7 +331,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       if (added) continue;
       if (wrote.reports.length === 0)
         unreported.push(`module "${name}" wrote no test report at ${testReport.path}`);
-      if (module.coverage === 'none') continue;
+      if (module.coverage === 'none' || only !== undefined) continue;
       const coverage = find(module.coverage.path, worktree.path);
       if ('refused' in coverage) {
         return stuck(
@@ -365,7 +379,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       ...(realRoot === worktree.path ? {} : { realRoot }),
       foldCase,
       ...(round === undefined ? {} : { round }),
-      ...(missing === undefined || missing.length === 0
+      ...(missing === undefined || missing.length === 0 || check === undefined
         ? {}
         : {
             namedHint: `the run reports no test named as ${missing.length} of the ${total} tests step ${of} named, so "${shortCommand(check.command)}" may not run them`,
@@ -439,11 +453,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     deadlineAt: string,
     of: string,
     signal: AbortSignal,
+    baseOnce: BaseOnce,
   ): Promise<AttemptEnd> => {
     const recipe = batch.recipe?.name ?? '';
     // The red proof reads its modules' reports where the test map says, never a test's name
     // (ADR 0274); a batch with no map was refused before its first step (ADR 0297).
-    const maps = await mapsOf(batch, worktree, signal);
+    const maps = await mapsOf(worktree, signal, baseOnce);
     if ('ending' in maps) return maps;
     if (maps.kind === 'none') {
       const kept = options.testMap?.keptIn?.(worktree.repo) ?? 'repo';
@@ -470,11 +485,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       signal,
     );
     if (sentBack !== undefined && 'ending' in sentBack) return sentBack;
-    const [check] = planChecks(
-      ['test'],
-      options.repositoryChecks(worktree.repo) ?? NO_CHECKS,
-      platform,
-    );
+    const checks = options.repositoryChecks(worktree.repo) ?? NO_CHECKS;
+    const [check] = planChecks(['test'], checks, platform);
     // foedrum.jsonc's schema gives every repository with a test report its test check.
     if (check?.kind !== 'run') {
       return blocked('environment', `foedrum.jsonc gives ${worktree.repo} no test check`);
@@ -484,7 +496,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     // A test of a kind the test check does not run is proven by the kind's own run (ADR 0430).
     const kinds = planKinds(
       modules,
-      options.repositoryChecks(worktree.repo)?.kinds,
+      checks.kinds,
       platform,
       keptPaths(diff.files),
       foldsCase(platform),
@@ -494,6 +506,25 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       const reason = `the red proof of step ${of} failed: ${kinds.failed}`;
       return { ending: { kind: 'failed', retryable: false, reason } };
     }
+    // A repository with testFiles runs the test files the step changed, never the whole test check,
+    // and no test line when it changed none but a kind's (ADR 0512).
+    const { testFiles } = checks;
+    const byModule =
+      testFiles === undefined
+        ? undefined
+        : namedTestFiles(modules, keptPaths(diff.files), foldsCase(platform));
+    const files = [...(byModule?.values() ?? [])].flat();
+    const odd = files.find((file) => !listable(file));
+    if (odd !== undefined) {
+      const reason = `the red proof of step ${of} failed: ${unlistable(odd)}`;
+      return { ending: { kind: 'failed', retryable: false, reason } };
+    }
+    const testLine =
+      testFiles === undefined
+        ? check
+        : files.length === 0
+          ? undefined
+          : { ...check, command: testFilesLine(testFiles, platform, files) };
     // The repository's setup once nothing else blocks the run, so the run finds what it
     // installed (ADR 0140).
     const preparing = prepare(worktree, deadlineAt, signal);
@@ -506,7 +537,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       deadlineAt,
       of,
       signal,
-      check,
+      testLine,
+      byModule === undefined ? undefined : new Set(byModule.keys()),
       kinds.runs,
       before,
       diff.files,

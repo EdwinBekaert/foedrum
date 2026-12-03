@@ -29,6 +29,7 @@ import { recipeText } from '../helpers/brewery-files.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { onTheLineTo } from '../helpers/on-the-line-to.ts';
 
 // A Brewery with no files of its own but one recipe: the Taster, Cellarman and the default lenses
 // come from Foedrum's defaults.
@@ -674,7 +675,9 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
         },
       },
     ];
-    const { plan, calls } = await planTaster(answers, room, checked);
+    // The Taster commits nothing: its head is the commit its worktree is at, and no other head
+    // has the merge on its line (ADR 0452).
+    const { plan, calls } = await planTaster(onTheLineTo(answers, head), room, checked);
     const { prompt } = await plan;
     assert.ok(
       prompt.includes(`source="the change since commit ${merged}" name="change">`),
@@ -715,10 +718,8 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
         outcome: { kind: 'failed', retryable: true, reason: 'the check "test" failed' },
       },
     ];
-    const offLine: Git = async (cwd, args, options) =>
-      args.includes('merge-base')
-        ? { code: 1, stdout: '', stderr: '' }
-        : answers(cwd, args, options);
+    // Off the line to the commit the Taster's worktree is at, and on the line to any other head.
+    const offLine = onTheLineTo(answers, head, [mergeCommit]);
     const { plan, calls } = await planTaster(offLine, room, failed);
     const { prompt } = await plan;
     assert.ok(
@@ -730,6 +731,40 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
         .filter(({ args }) => args.includes('log') || args.includes('diff'))
         .map(({ args }) => args.filter((arg) => arg.includes('..') || /^[0-9a-f]{40}$/.test(arg))),
       [[`${base}..${head}`], [base, head]],
+    );
+  });
+
+  it("asks git whether the merge of the base is on the line to the commit the read-only Taster's worktree is at, not to a branch of its own: regression test (ADR 0452)", async () => {
+    const mergeCommit = 'd'.repeat(40);
+    const green = { batchId: '12-1', stepId: 'green', attempt: 1 };
+    const checked: Event[] = [
+      { type: 'step.scheduled', ...green, deadlineAt: '2026-10-23T13:00:00.000Z' },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        ...green,
+        worktree: worktree('green-1', base),
+      },
+      {
+        type: 'effect.applied',
+        key: '["12-1","green",1,"merge_base"]',
+        result: { base: 'c'.repeat(40), merged: mergeCommit },
+      },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        ...green,
+        outcome: {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Green', assumptions: [] },
+        },
+      },
+    ];
+    const { plan, calls } = await planTaster(onTheLineTo(answers, 'b'.repeat(40)), room, checked);
+    await plan;
+    assert.deepEqual(
+      calls.filter(({ args }) => args[0] === 'merge-base').map(({ args }) => args.join(' ')),
+      [`merge-base --is-ancestor ${mergeCommit} ${'b'.repeat(40)}`],
     );
   });
 
