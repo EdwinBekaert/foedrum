@@ -96,6 +96,21 @@ describe('affectedTests', () => {
     });
   }
 
+  describe('a generated schema under schemas/ (#1364)', () => {
+    // A test that reads the generated folder, as json-schema.test.ts does, and a helper that reads
+    // one generated file, which another test imports.
+    const reading = tree({
+      'test/unit/json-schema.test.ts':
+        "import { join } from 'node:path';\nconst committed = join(import.meta.dirname, '..', '..', 'schemas');\n",
+      'test/helpers/event-schema.ts': "export const path = 'schemas/event.json';\n",
+      'test/unit/event-schema.test.ts': "import { path } from '../helpers/event-schema.ts';\n",
+    });
+
+    it('still reaches every test file when another file that is not TypeScript changed with it: regression test', () => {
+      assert.equal(affectedTests(['schemas/event.json', 'biome.json'], reading).kind, 'all');
+    });
+  });
+
   it('reaches no test file for a change only to docs', () => {
     assert.deepEqual(
       affectedTests(['docs/adr/0241-x.md', 'docs/design/testing/unit.md', 'README.md'], tree()),
