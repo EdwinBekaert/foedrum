@@ -1164,6 +1164,16 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // does not (ADR 0464).
   const slotWaited = new Set<string>();
 
+  /** Moves the deadline of `batch`'s scheduled attempt on, when it has one and this driver takes it. */
+  const take = (batch: Batch): void => {
+    const waits = [...batch.steps.values()].some(
+      (step) => runningAttempt(step)?.phase === 'scheduled',
+    );
+    if (!waits || !claim(batch.id)) return;
+    issue({ kind: 'take', batchId: batch.id });
+    taken.add(batch.id);
+  };
+
   /** Starts the scheduled attempts of `batch` that may start; whether any step of it moved. */
   const driveBatch = async (
     batch: Batch,
@@ -1178,6 +1188,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (waitsForSlot(log.state(), batch, openOrders)) {
       slotWaited.add(batch.id);
       return moved;
+    }
+    // A slot that came in the middle of this drive: it takes the batch again before it starts, as
+    // the tick does, so the attempt does not start with the deadline it had before it waited.
+    if (slotWaited.has(batch.id)) {
+      take(batch);
+      slotWaited.delete(batch.id);
     }
     if (untaken.has(batch.id)) return moved;
     for (const [stepId, step] of batch.steps) {
@@ -1622,12 +1638,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (freed) slotWaited.delete(batch.id);
       else if (taken.has(batch.id)) continue;
       try {
-        const waits = [...batch.steps.values()].some(
-          (step) => runningAttempt(step)?.phase === 'scheduled',
-        );
-        if (!waits || !claim(batch.id)) continue;
-        issue({ kind: 'take', batchId: batch.id });
-        taken.add(batch.id);
+        take(batch);
       } catch (error) {
         untaken.add(batch.id);
         sayFailure({ kind: 'batch_failed', batchId: batch.id, pass: 'supervisor', error });

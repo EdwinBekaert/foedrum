@@ -226,6 +226,54 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
       );
       assert.equal(deadlineOf(driver, '3-1'), at(150).toISOString());
     });
+
+    it('gives the attempt a new deadline when the slot comes in the middle of a drive, after the old one ran out', async () => {
+      let now = t0;
+      const ends: Array<(end: AttemptEnd) => void> = [];
+      const runner: BrewerRunner = {
+        start: () => ({
+          ended: new Promise<AttemptEnd>((resolve) => ends.push(resolve)),
+          stop: () => {},
+        }),
+        progress: () => undefined,
+      };
+      brewing(1);
+      brewing(2);
+      accept(pauseCommand(2));
+      const driver = await openDriver({
+        store,
+        runner,
+        recipes,
+        clock: () => now,
+        lock: () => fakeLock('cellar'),
+        takes: () => true,
+        stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
+        limits: () => defaultLimits,
+        openOrders: 1,
+      });
+      drivers.push(driver);
+      await driver.tick();
+      assert.equal(ends.length, 1);
+      accept(continueCommand(2));
+      // A drive, not a tick: the supervisor would expire the running attempt of order 1 as well.
+      now = at(90);
+      await driver.drive();
+      assert.equal(ends.length, 1);
+      assert.equal(deadlineOf(driver, '2-1'), at(60).toISOString());
+      ends[0]?.({
+        ending: {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Done', assumptions: [] },
+        },
+      });
+      await driver.drive();
+      assert.equal(ends.length, 2);
+      assert.equal(
+        driver.state().batches.get('2-1')?.steps.get('plan')?.attempts.get(1)?.phase,
+        'started',
+      );
+      assert.equal(deadlineOf(driver, '2-1'), at(150).toISOString());
+    });
   });
 });
 
