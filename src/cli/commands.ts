@@ -204,11 +204,8 @@ export const breweryCheckSlots = ({
   recipes,
 }: Pick<CliContext, 'config' | 'recipes'>): CheckSlots | undefined => {
   try {
-    return checkSlots(
-      recipes(),
-      config().checkConcurrency,
-      config().openOrders ?? DEFAULT_OPEN_ORDERS,
-    );
+    const { checkConcurrency, openOrders = DEFAULT_OPEN_ORDERS } = config();
+    return checkSlots(recipes(), checkConcurrency, openOrders);
   } catch {
     return undefined;
   }
