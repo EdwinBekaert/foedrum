@@ -190,7 +190,8 @@ const failedFor = (attempt: Attempt | undefined): string | undefined => {
 /**
  * The reason the last two attempts of the step an exhausted stop is at both failed for, in the run
  * since its latest rewind or recipe choice (`runStarts`, ADR 0369); undefined when they did not fail
- * for one reason, a kill at the step's deadline excepted. A parallel group's children each have their own attempts, so each counts alone.
+ * for one reason, a kill at the step's deadline excepted. A parallel group's children each have
+ * their own attempts, so each counts alone.
  */
 const repeatedReason = (batch: Batch, reason: Exhausted): string | undefined => {
   const from = batch.runStarts?.[reason.stepId] ?? 1;
