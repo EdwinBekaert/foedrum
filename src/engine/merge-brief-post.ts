@@ -156,17 +156,14 @@ const changedLines = (state: State, batch: Batch): string[] => {
   return lines.length === 0 ? ['- Nothing.'] : lines;
 };
 
-/** Each check of the ready record, as the Stuck reason writes them, and how many more passed. */
-const checkLines = ({ checks, more }: ReadyRecord): string[] => {
-  if (checks.length === 0 && more === undefined) return ['- No check ran on this head.'];
-  // A check's name and link are whoever runs CI's words (ADR 0213).
-  return [
-    ...checks.map(
-      ({ name, conclusion, url }) =>
-        `- ✅ ${plain(name)} (${conclusion})${url === undefined ? '' : ` ${link(url)}`}`,
-    ),
-    ...(more === undefined ? [] : [`- and ${more} more checks, which passed`]),
-  ];
+/**
+ * The checks of the ready record in one line, each of which passed since the pull request is ready
+ * (ADR 0451): GitHub shows them with their links.
+ */
+const checkLine = ({ checks, more = 0 }: ReadyRecord, head: string): string => {
+  const count = checks.length + more;
+  if (count === 0) return '- No check ran on this head.';
+  return count === 1 ? `- 1 check passed on ${head}.` : `- All ${count} checks passed on ${head}.`;
 };
 
 /**
@@ -553,7 +550,7 @@ const briefRest = (
     ['**What changed since it opened**', ...changedLines(state, batch)],
     [
       `**Evidence on ${head}**`,
-      ...checkLines(ready),
+      checkLine(ready, head),
       baseLine(batch, ready.pullRequest, ready.head),
       ...pairLines(state, batch),
       redProofLine(steps, proof, told),

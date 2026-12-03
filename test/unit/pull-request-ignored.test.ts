@@ -1,6 +1,6 @@
-// The findings a person ignored in the pull request's description (ADR 0469, ADR 0491): the reports
-// are cut from their end when they are long, so what a person decided is not what a long report
-// cuts first. Pure.
+// The findings a person ignored in the pull request's description (ADR 0469, ADR 0491, #1200):
+// they are listed first in what the review left, which is cut from its end when it is long, so what
+// a person decided is not what a long list cuts first. Pure.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -27,7 +27,7 @@ const many = (count: number) =>
 
 /** Whether `body` has a line that matches `line`; a body of 25,000 characters is no failure message. */
 const has = (body: string, line: RegExp): boolean => line.test(body);
-const ignoredLine = /^ {2}ignored by ann: major in src\/flag\.ts:7: Breaks the flag$/m;
+const ignoredLine = /^taste: ignored by ann: major in src\/flag\.ts:7: Breaks the flag$/m;
 
 const report = (findings: number) => ({
   stepId: 'taste',
@@ -46,19 +46,34 @@ describe('the findings a person ignored in the description (ADR 0491)', () => {
       login: 'ann',
       reports: [report(60)],
     });
-    // The reports did not fit: their end is cut, which is what the test is about.
-    assert.ok(has(body, /\n\(cut short\)\n/), 'the reports are cut');
+    // The leftovers did not fit: their end is cut, which is what the test is about.
+    assert.ok(has(body, /\n\(cut short\)\n/), 'the leftovers are cut');
     assert.ok(has(body, ignoredLine), 'the line of the ignored finding is cut with them');
   });
 
-  it('are listed at their step when nothing is cut, as a regression test', () => {
+  it('are listed with their step when nothing is cut', () => {
     const { body } = pullRequestText({
       title: 'T',
       closes,
       login: 'ann',
       reports: [report(2)],
     });
-    assert.ok(!has(body, /\(cut short\)/), 'the reports are not cut');
+    assert.ok(!has(body, /\(cut short\)/), 'the leftovers are not cut');
     assert.ok(has(body, ignoredLine), 'the line of the ignored finding is missing');
+    assert.ok(has(body, /^taste: open: minor in src\/helper1\.ts:2: The helper 1 /m));
+  });
+
+  it('are listed before the findings the Taster left open', () => {
+    const { body } = pullRequestText({
+      title: 'T',
+      closes,
+      login: 'ann',
+      reports: [report(2)],
+    });
+    const lines = body.split('\n');
+    const ignored = lines.findIndex((line) => line.startsWith('taste: ignored by ann: '));
+    const open = lines.findIndex((line) => line.startsWith('taste: open: '));
+    assert.ok(ignored > 0, body);
+    assert.ok(open > ignored, body);
   });
 });

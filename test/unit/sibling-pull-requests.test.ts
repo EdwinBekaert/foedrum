@@ -417,8 +417,12 @@ describe('sibling pull requests (ADR 0292)', () => {
       reports: [
         {
           stepId: 'build',
-          summary: 'y'.repeat(100_000),
+          summary: 'Built it.',
           assumptions: [],
+          // What the review left is what grows the body now (#1200).
+          dismissed: [
+            { file: 'src/a.ts', disposition: 'dismissed' as const, why: 'y'.repeat(100_000) },
+          ],
           sections: {
             beforeAfter: Array.from({ length: 70 }, () => ({
               case: cell,

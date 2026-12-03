@@ -588,8 +588,14 @@ describe('runBrew', () => {
     // Its last line is the marker of the body (ADR 0227), after the layout.
     const body = pull?.body ?? '';
     assert.match(body, /\n\n<!-- foedrum:\[[^\]]*\] sha256:[0-9a-f]{16} -->$/);
+    // The counts after the recipe are the fake brewer's receipt (#1200): what they say is pinned by
+    // the body's own tests, so they are taken out here.
+    const withoutCounts = body.replace(
+      /^(Brewed by Foedrum with the recipe stout)(: .*)?\.$/m,
+      '$1.',
+    );
     assert.equal(
-      body.slice(0, body.lastIndexOf('\n\n')),
+      withoutCounts.slice(0, withoutCounts.lastIndexOf('\n\n')),
       [
         '## How it works',
         '',
@@ -606,18 +612,6 @@ describe('runBrew', () => {
         'Brewed by Foedrum with the recipe stout.',
         '',
         'Opens as a draft: Foedrum marks it ready for review once its merge brief is posted.',
-        '',
-        '| Attempt | Result |',
-        '|---|---|',
-        '| `brew #1` | succeeded |',
-        '',
-        '<details><summary>What each step reported</summary>',
-        '',
-        '```text',
-        'brew: Added --json',
-        '```',
-        '',
-        '</details>',
       ].join('\n'),
     );
   });
