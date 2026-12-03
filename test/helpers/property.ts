@@ -105,25 +105,70 @@ export const holdsInScenarios = async (invariant: Invariant): Promise<void> => {
   for (let seed = firstSeed; seed < firstSeed + runCount(scenarioRuns); seed++) {
     const scenario: Scenario = { moves: [], plays: [] };
     const failed = await trial(recording(generateScenario(seed, 40, true), scenario), invariant);
-    if (failed === undefined) continue;
-    const first = messageOf(failed.error);
-    const shrunk = await shrink(scenario, invariant, failed);
-    const report = counterexample(seed, scenario, shrunk);
-    // Shrinking keeps any failure, which may not be the one first found.
-    throw noted(
-      shrunk.failure.error,
-      messageOf(shrunk.failure.error) === first ? report : `${report}\nFirst found as: ${first}`,
-    );
+    if (failed !== undefined) throw await reported(seed, scenario, invariant, failed);
   }
 };
 
 /**
  * Plays each generated scenario once and checks every one of `invariants` on it, by name; what
- * it gives checks one of them: it fails with the first scenario that broke it, shrunk.
+ * it gives checks one of them: it fails with the first scenario that broke it, shrunk and reported
+ * as `holdsInScenarios` does, with the invariant's name. The scenarios are played at the first
+ * check, and an invariant is no longer checked once broken. The hooks run in the order of
+ * `invariants`, so one whose `atEnd` moves the engine on goes last.
  */
-export const invariantsInScenarios =
-  (_invariants: Readonly<Record<string, Invariant>>) =>
-  async (_name: string): Promise<void> => {};
+export const invariantsInScenarios = (invariants: Readonly<Record<string, Invariant>>) => {
+  let broken: Promise<Map<string, unknown>> | undefined;
+  return async (name: string): Promise<void> => {
+    if (invariants[name] === undefined) throw new Error(`No invariant named ${name}`);
+    broken ??= brokenInScenarios(invariants);
+    const error = (await broken).get(name);
+    if (error !== undefined) throw error;
+  };
+};
+
+/** The reported failure of each of `invariants` some scenario broke, by name. */
+const brokenInScenarios = async (
+  invariants: Readonly<Record<string, Invariant>>,
+): Promise<Map<string, unknown>> => {
+  const broken = new Map<string, unknown>();
+  for (let seed = firstSeed; seed < firstSeed + runCount(scenarioRuns); seed++) {
+    const holding = Object.entries(invariants).filter(([name]) => !broken.has(name));
+    if (holding.length === 0) break;
+    const scenario: Scenario = { moves: [], plays: [] };
+    const source = recording(generateScenario(seed, 40, true), scenario);
+    for (const [name, failed] of await trialEach(source, holding)) {
+      const invariant = invariants[name] ?? {};
+      broken.set(name, await reported(seed, scenario, invariant, failed, name));
+    }
+  }
+  return broken;
+};
+
+/** `failed`, shrunk and reported with `seed` and the name of the invariant it broke, if any. */
+const reported = async (
+  seed: number,
+  scenario: Scenario,
+  invariant: Invariant,
+  failed: Failure,
+  name?: string,
+): Promise<unknown> => {
+  const first = messageOf(failed.error);
+  const shrunk = await shrink(scenario, invariant, failed);
+  const report = counterexample(seed, scenario, shrunk);
+  const named =
+    name === undefined
+      ? report
+      : `Invariant: ${name}
+${report}`;
+  // Shrinking keeps any failure, which may not be the one first found.
+  return noted(
+    shrunk.failure.error,
+    messageOf(shrunk.failure.error) === first
+      ? named
+      : `${named}
+First found as: ${first}`,
+  );
+};
 
 interface Failure {
   error: unknown;
@@ -131,19 +176,51 @@ interface Failure {
 }
 
 /** Plays `source` and checks `invariant`; how it failed, or `undefined` when it held. */
-const trial = async (source: MoveSource, invariant: Invariant): Promise<Failure | undefined> => {
+const trial = async (source: MoveSource, invariant: Invariant): Promise<Failure | undefined> =>
+  (await trialEach(source, [['', invariant]])).get('');
+
+const allBroken = Symbol('every invariant broke');
+
+/**
+ * Plays `source` once and checks each of `invariants` on it; how each that broke failed, by name.
+ * One that broke is not checked again in the play; an error of the play itself breaks every one
+ * still holding.
+ */
+const trialEach = async (
+  source: MoveSource,
+  invariants: readonly (readonly [string, Invariant])[],
+): Promise<Map<string, Failure>> => {
+  const failures = new Map<string, Failure>();
   const engine = openEngine((attempt) => source.play(attempt));
+  const holding = () => invariants.filter(([name]) => !failures.has(name));
+  const failed = (name: string, error: unknown): void => {
+    failures.set(name, { error, events: engine.events() });
+  };
   try {
-    await runScenario(engine, source, (move, before) =>
-      invariant.afterMove?.(engine, move, before),
-    );
-    await invariant.atEnd?.(engine);
-    return undefined;
+    await runScenario(engine, source, (move, before) => {
+      for (const [name, invariant] of holding()) {
+        try {
+          invariant.afterMove?.(engine, move, before);
+        } catch (error) {
+          failed(name, error);
+        }
+      }
+      // Nothing is left to check: the rest of the play would only cost time.
+      if (holding().length === 0) throw allBroken;
+    });
+    for (const [name, invariant] of holding()) {
+      try {
+        await invariant.atEnd?.(engine);
+      } catch (error) {
+        failed(name, error);
+      }
+    }
   } catch (error) {
-    return { error, events: engine.events() };
+    if (error !== allBroken) for (const [name] of holding()) failed(name, error);
   } finally {
     engine.close();
   }
+  return failures;
 };
 
 /**
