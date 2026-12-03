@@ -52,7 +52,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   So is a `tools` rule that is a `Write`, `MultiEdit`, `NotebookEdit` or `Glob` path rule ([ADR 0093](../../adr/0093-brewers-file-tool-rules-are-read-and-edit-rules-scoped-to-the-worktree.md)).
 - `setup` runs in the worktree of every attempt of a brewer with a shell (a `Bash` or `PowerShell` rule, its own or from `tools`), before the brewer, and of every check step, before its checks, in the check sandbox with the network kept ([ADR 0158](../../adr/0158-a-repository-s-setup-runs-in-the-check-sandbox-with-the-network-kept.md), [ADR 0163](../../adr/0163-a-repository-s-setup-runs-before-a-brewer-attempt.md)).
   So a brewer can run the repository's format, lint, typecheck and tests itself, which the default Gauger and Cellarman do when `tools` allows the commands; the check step after them stays the gate.
-  Foedrum's own repository allows them within a ceiling that names them and nothing broader, and its check steps run only the test files the change reaches, since its CI runs every test:
+  Foedrum's own repository allows them within a ceiling that names them and nothing broader, and its check steps run only the test files closest to the change, since its CI runs every test:
 
   ```jsonc
   "permissionCeiling": ["Bash(npm run *)", "Bash(node --test *)"],
@@ -61,7 +61,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       "checks": {
         "build": null, "typecheck": "npm run typecheck", "lint": "npm run lint", "format": null,
         "test": "npm test",                                              // every test file with coverage, as its CI runs them
-        "testChanged": "node scripts/test-changed.ts --base {base}"      // the test files the change reaches, a TAP report and LCOV in .foedrum/tmp (ADR 0241, ADR 0242, ADR 0513)
+        "testChanged": "node scripts/test-changed.ts --base {base}"      // the test files closest to the change, a TAP report and LCOV in .foedrum/tmp (ADR 0242, ADR 0513, ADR 0540)
       },
       "setup": { "command": "npm ci", "timeout": "10m" },
       "tools": [

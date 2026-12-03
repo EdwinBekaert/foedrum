@@ -384,6 +384,12 @@ interface AttemptLease {
   expiresAt: Date;
 }
 
+/** The effects a pass found pending for a batch, and the state it read them from. */
+interface PendingRead {
+  state: State;
+  found: readonly unknown[];
+}
+
 /** The attempt `ref` in `state`, if it was scheduled. */
 const attemptOf = (state: State, ref: AttemptRef) =>
   state.batches.get(ref.batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
@@ -1441,9 +1447,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    * Records what the effects of `batchId` call for once every one is in the ledger, under the
    * batch's lease (ADR 0285). A driver killed before it leaves them to the next pass.
    */
-  const recordAfter = (batchId: string): void => {
+  const recordAfter = (batchId: string, read?: PendingRead): void => {
     const state = log.state();
-    if (effects?.recorded === undefined || pending(state, batchId).length > 0) return;
+    if (effects?.recorded === undefined) return;
+    // What the pass found pending in this state, unless ending its actions recorded more (ADR 0522).
+    const due = read?.state === state ? read.found : pending(state, batchId);
+    if (due.length > 0) return;
     const events = effects.recorded(state, batchId);
     if (events.length === 0 || !claim(batchId)) return;
     for (const event of events) issue({ kind: 'record', event });
@@ -1504,12 +1513,15 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     const tried = new Set<string>();
     // A source that could not be read: the others' effects are applied, and the pass fails at its
     // end, before anything reads "nothing pending" as all done (ADR 0335).
-    const latest: { unread?: UnreadSources } = {};
+    const latest: { unread?: UnreadSources; read?: PendingRead } = {};
     for (;;) {
       delete latest.unread;
-      const next = pending(log.state(), batchId, (error) => {
+      const state = log.state();
+      const found = pending(state, batchId, (error) => {
         latest.unread = error;
-      }).find(({ key }) => !tried.has(effectKey.encode(key)));
+      });
+      latest.read = { state, found };
+      const next = found.find(({ key }) => !tried.has(effectKey.encode(key)));
       if (next === undefined) break;
       const { key, target } = next;
       tried.add(effectKey.encode(key));
@@ -1529,7 +1541,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     }
     if (latest.unread !== undefined) throw latest.unread;
     finishActions(batchId);
-    recordAfter(batchId);
+    recordAfter(batchId, latest.read);
     return true;
   };
 

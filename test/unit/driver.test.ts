@@ -4109,6 +4109,32 @@ describe('openDriver', () => {
           '["b2","plan",1,"comment"]',
         ]);
       });
+
+      it('asks for the due effects of a batch once in a pass that finds none, though it records after them (#1356)', async () => {
+        twoSucceeded();
+        const host = fakeHost();
+        const asked: string[] = [];
+        const recorded: string[] = [];
+        const driver = await open({
+          effects: {
+            due: (state, batchId) => {
+              asked.push(batchId);
+              return commentsDue(state, batchId);
+            },
+            target: host.target,
+            recorded: (_state, batchId) => {
+              recorded.push(batchId);
+              return [];
+            },
+          },
+        });
+        await driver.applyEffects();
+        asked.length = 0;
+        recorded.length = 0;
+        await driver.applyEffects();
+        assert.deepStrictEqual(asked.sort(), ['b1', 'b2']);
+        assert.deepStrictEqual(recorded.sort(), ['b1', 'b2']);
+      });
     });
   });
 
@@ -4801,6 +4827,35 @@ describe('openDriver', () => {
       await driver.tick();
       assert.deepStrictEqual(applied, [push, pullRequest]);
       assert.deepStrictEqual(brewer.started, [plan('b1'), plan('b2')]);
+    });
+
+    it('records after the effects only once those the action ending calls for are applied too (#1356)', async () => {
+      const brewer = handRunner();
+      const { actions } = fakeActions();
+      const after = JSON.stringify(['b1', 'after']);
+      const onTap = (state: State): boolean => state.batches.get('b1')?.lane.kind === 'on_tap';
+      // At each record after a pass: whether the effect the batch's end calls for was due and not
+      // yet in the ledger, which no record may happen with.
+      const recordedWith: boolean[] = [];
+      const effects: DriverEffects = {
+        due: (state, batchId) => (onTap(state) ? [{ batchId, effect: 'after' }] : []),
+        target: { find: async () => undefined, apply: async () => ({}) },
+        recorded: (state) => {
+          recordedWith.push(onTap(state) && !state.effects.has(after));
+          return [];
+        },
+      };
+      orderAle('b1');
+      const driver = await open({ runner: brewer.runner, actions, effects });
+      await driver.drive();
+      brewer.end(plan('b1'));
+      await driver.tick();
+      assert.equal(driver.state().batches.get('b1')?.lane.kind, 'on_tap');
+      assert.ok(recordedWith.length > 0, 'the record after a pass ran');
+      assert.deepStrictEqual(
+        recordedWith.filter((early) => early),
+        [],
+      );
     });
 
     it('takes no lease for the action, so no supervisor loses it while its effects fail', async () => {
