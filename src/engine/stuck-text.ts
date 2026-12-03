@@ -4,6 +4,7 @@
 // right, with what to read. `foedrum stuck` and the status comment write these lines each in their
 // own markup.
 
+import { passed } from '../checks/gravity.ts';
 import type { StuckOption, StuckReason } from '../schemas/events.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import type { Attempt, Batch } from './fold.ts';
@@ -173,16 +174,23 @@ type Exhausted = Extract<StuckReason, { kind: 'attempts_exhausted' }>;
 /** `text` on one line: whitespace of any kind, a line break too, becomes one space. */
 export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
-/** How an attempt of a step failed, when it finished failed; undefined for any other attempt. */
-const failedFor = (attempt: Attempt | undefined): string | undefined =>
-  attempt?.phase === 'finished' && attempt.outcome.kind === 'failed'
-    ? attempt.outcome.reason
-    : undefined;
+/**
+ * How an attempt of a step failed, when it finished failed; undefined for any other attempt, and for
+ * one whose deciding reading was killed at the step's deadline: its reason reads the same each time,
+ * though a retry with a new deadline can pass (ADR 0494).
+ */
+const failedFor = (attempt: Attempt | undefined): string | undefined => {
+  if (attempt?.phase !== 'finished' || attempt.outcome.kind !== 'failed') return undefined;
+  const decisive = attempt.readings?.find((reading) => !passed(reading));
+  return decisive?.result === 'killed' && decisive.killed === 'timed-out'
+    ? undefined
+    : attempt.outcome.reason;
+};
 
 /**
  * The reason the last two attempts of the step an exhausted stop is at both failed for, in the run
  * since its latest rewind or recipe choice (`runStarts`, ADR 0369); undefined when they did not fail
- * for one reason. A parallel group's children each have their own attempts, so each counts alone.
+ * for one reason, a kill at the step's deadline excepted. A parallel group's children each have their own attempts, so each counts alone.
  */
 const repeatedReason = (batch: Batch, reason: Exhausted): string | undefined => {
   const from = batch.runStarts?.[reason.stepId] ?? 1;
