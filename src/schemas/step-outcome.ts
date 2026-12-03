@@ -30,6 +30,9 @@ export const StepOutcome = z.discriminatedUnion('kind', [
     // The run's commits hold what the push's secret scan would refuse: its retry is told why
     // (ADR 0187).
     secrets: z.literal(true).optional(),
+    // A check was killed at the step's deadline: its retry runs on the same tree, and once its
+    // attempts are used up the batch is Stuck, never sent along `onFail` (ADR 0511).
+    timedOut: z.literal(true).optional(),
   }),
   z.strictObject({ kind: z.literal('needs_input'), questions: z.array(Question).min(1) }),
   z.strictObject({ kind: z.literal('cancelled') }),

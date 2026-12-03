@@ -85,9 +85,12 @@ describe('runServe', () => {
     });
 
     type Call = { file: string; args: readonly string[]; options: ExecOptions };
-    /** Serve with a brewer that succeeds and a process runner that answers each check with `code`. */
+    /**
+     * Serve with a brewer that succeeds and a process runner that answers each check with `code`,
+     * or kills it at its deadline for `'timed-out'`.
+     */
     const brewWithChecks = async (
-      code: number,
+      code: number | 'timed-out',
       {
         serving = f.setup,
         prepare,
@@ -111,6 +114,9 @@ describe('runServe', () => {
       const exec: ExecProcess = async (file, args, options) => {
         checks.push({ file, args, options });
         steps.push(`${file} in ${options.cwd}`);
+        if (code === 'timed-out') {
+          return { exitCode: null, stdout: '', stderr: '', output: '', killed: 'timed-out' };
+        }
         const output = code === 0 ? 'ok 1\n' : 'not ok 1\n';
         return { exitCode: code, stdout: output, stderr: '', output };
       };
@@ -718,6 +724,28 @@ describe('runServe', () => {
         stepId: 'green',
         attempts: 1,
         lastReason: 'the check "test" (npm test) failed with exit code 1',
+      });
+    });
+
+    it('runs the check again, never back along onFail, when the test is killed at its deadline, then makes the batch Stuck naming the check and the deadline', async () => {
+      const { checks, events, batch } = await brewWithChecks('timed-out');
+      assert.deepStrictEqual(
+        events
+          .filter((event) => event.type === 'step.scheduled')
+          .map((event) => [event.stepId, event.attempt, event.route]),
+        [
+          ['brew', 1, undefined],
+          ['green', 1, undefined],
+          ['green', 2, undefined],
+          ['green', 3, undefined],
+        ],
+      );
+      assert.equal(checks.length, 3);
+      assert.deepStrictEqual(batch?.lane.kind === 'stuck' && batch.lane.reason, {
+        kind: 'attempts_exhausted',
+        stepId: 'green',
+        attempts: 3,
+        lastReason: 'the check "test" (npm test) did not finish within the step\'s deadline',
       });
     });
   });
