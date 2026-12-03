@@ -887,7 +887,15 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       succeedWithoutCommit(draft, batchId, stepId, attempt);
       return;
     case 'failed':
-      retryOrStick(draft, batchId, stepId, ending.retryable, ending.reason, true);
+      // A check killed at the step's deadline is never a failure of the tree, so never routed (ADR 0511).
+      retryOrStick(
+        draft,
+        batchId,
+        stepId,
+        ending.retryable,
+        ending.reason,
+        ending.timedOut !== true,
+      );
       return;
     case 'cancelled':
       retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);

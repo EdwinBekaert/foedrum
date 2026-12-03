@@ -457,15 +457,36 @@ describe('settleReadings', () => {
     );
   });
 
-  it("fails without a retry when a check ran past the step's deadline", () => {
-    assert.deepEqual(
-      settleReadings([{ result: 'killed', durationMs: 0, ...ran, killed: 'timed-out' }]),
-      {
-        kind: 'failed',
-        retryable: false,
-        reason: 'the check "test" (npm test) did not finish by the step\'s deadline',
-      },
+  it("fails retryably, naming the check and the deadline, when a check was killed at the step's deadline", () => {
+    const ending = settleReadings([
+      { result: 'killed', durationMs: 0, ...ran, killed: 'timed-out' },
+    ]);
+    assert.equal(ending.kind, 'failed');
+    assert.equal(ending.kind === 'failed' && ending.retryable, true);
+    assert.equal(
+      ending.kind === 'failed' && ending.reason,
+      'the check "test" (npm test) did not finish within the step\'s deadline',
     );
+  });
+
+  it("fails retryably when a check killed at the step's deadline follows a check that passed", () => {
+    const ending = settleReadings([
+      lintPassed,
+      { result: 'killed', durationMs: 0, ...ran, check: 'build', killed: 'timed-out' },
+    ]);
+    assert.equal(ending.kind === 'failed' && ending.retryable, true);
+    assert.equal(
+      ending.kind === 'failed' && ending.reason,
+      'the check "build" (npm test) did not finish within the step\'s deadline',
+    );
+  });
+
+  it('fails without a retry when a check exited with a failing code: it goes along onFail, regression test', () => {
+    assert.deepEqual(settleReadings([{ result: 'exited', durationMs: 0, ...ran, exitCode: 2 }]), {
+      kind: 'failed',
+      retryable: false,
+      reason: 'the check "test" (npm test) failed with exit code 2',
+    });
   });
 
   it('fails without a retry when a signal ended a check that ran: it goes along onFail', () => {
