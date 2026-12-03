@@ -7,10 +7,7 @@
 // move (`Fault`). Removing a move takes only its own faults along, and every other fault stays
 // where it was, which a count over the whole run would not do (#150).
 
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
-import { removeTree } from '../../src/platform/remove.ts';
 import {
   type ChaosChecks,
   type ChaosEngine,
@@ -67,21 +64,15 @@ export interface FoundFailure {
   failure: ChaosFailure;
 }
 
-let trials = 0;
-
 /**
  * Plays `seed`'s generated scenario with its kill plan, or replays `schedule`, on a database of
- * its own in `dir`, and checks `checks`: how it failed, or undefined when it held.
+ * its own in memory, and checks `checks`: how it failed, or undefined when it held.
  */
 export const trialChaos = async (
-  dir: string,
   play: { seed: number } | { schedule: ChaosSchedule },
   checks: ChaosChecks,
   options: ChaosOptions = {},
 ): Promise<ChaosFailure | undefined> => {
-  // A folder per run: the database, its -wal and -shm files go together.
-  const folder = join(dir, `run-${++trials}`);
-  mkdirSync(folder);
   const scenario: Scenario = { moves: [], plays: [] };
   let source: MoveSource;
   let sites: MoveSites;
@@ -101,7 +92,7 @@ export const trialChaos = async (
   const moves: Move[] = [];
   try {
     const plays = (attempt: AttemptRef) => source.play(attempt);
-    engine = await openChaosEngine(join(folder, 'events.sqlite'), plays, killPlan(seed), host, {
+    engine = await openChaosEngine(':memory:', plays, killPlan(seed), host, {
       ...options,
       ...(faults === undefined ? {} : { faults }),
     });
@@ -120,9 +111,6 @@ export const trialChaos = async (
     return { error, report: run, schedule };
   } finally {
     engine?.close();
-    // With retries for files Windows still holds; what is left goes with `dir`, and a failed
-    // removal never hides the run's own error.
-    await removeTree(folder).catch(() => {});
   }
 };
 
@@ -151,7 +139,6 @@ export interface Shrunk {
  * other fault at its site.
  */
 export const shrinkChaos = async (
-  dir: string,
   found: FoundFailure,
   checks: ChaosChecks,
   options: ChaosOptions = {},
@@ -163,7 +150,7 @@ export const shrinkChaos = async (
   const fails = async (schedule: ChaosSchedule): Promise<boolean> => {
     if (runs >= budget) return false;
     runs++;
-    const failure = await trialChaos(dir, { schedule }, checks, options);
+    const failure = await trialChaos({ schedule }, checks, options);
     if (failure === undefined || failureKind(failure.error) !== kind) return false;
     best = failure;
     return true;
@@ -213,30 +200,26 @@ export const shrinkChaos = async (
 };
 
 /**
- * Runs `seed`'s generated scenario with its kill plan on a database in `dir`, and checks
+ * Runs `seed`'s generated scenario with its kill plan, and checks
  * `checks`. A failure is shrunk, and thrown with the seed, the schedule left and its events.
  */
 export const checkSeed = async (
-  dir: string,
   seed: number,
   checks: ChaosChecks,
   options: ChaosOptions = {},
 ): Promise<void> => {
-  const failure = await trialChaos(dir, { seed }, checks, options);
+  const failure = await trialChaos({ seed }, checks, options);
   if (failure === undefined) return;
-  const shrunk = await shrinkChaos(dir, { seed, failure }, checks, options);
+  const shrunk = await shrinkChaos({ seed, failure }, checks, options);
   throw noted(shrunk.failure.error, counterexample(seed, failure, shrunk));
 };
 
 /**
- * Runs `checkSeed` for each seed, on databases in `dir`. A failure names the seed, which
+ * Runs `checkSeed` for each seed. A failure names the seed, which
  * FOEDRUM_SEED replays.
  */
-export const holdsAcrossKills = (
-  dir: string,
-  checks: ChaosChecks,
-  options: ChaosOptions = {},
-): Promise<void> => forEachSeedAsync(chaosRuns, (seed) => checkSeed(dir, seed, checks, options));
+export const holdsAcrossKills = (checks: ChaosChecks, options: ChaosOptions = {}): Promise<void> =>
+  forEachSeedAsync(chaosRuns, (seed) => checkSeed(seed, checks, options));
 
 const count = (n: number, what: string): string => `${n} ${what}${n === 1 ? '' : 's'}`;
 

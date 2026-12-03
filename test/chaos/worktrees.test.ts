@@ -5,7 +5,7 @@
 // is at rest. The run count is FOEDRUM_RUNS, as for restarts.test.ts.
 
 import assert from 'node:assert/strict';
-import { after, before, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import { attemptBranch } from '../../src/workspace/attempt-worktrees.ts';
 import type { ChaosChecks, ChaosEngine, ChaosRun } from '../helpers/chaos.ts';
@@ -19,13 +19,6 @@ import {
   seededRandom,
 } from '../helpers/event-sequences.ts';
 import { running } from '../helpers/simulation.ts';
-import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
-
-let dir: TempDir;
-before(() => {
-  dir = makeTempDir('chaos-worktrees');
-});
-after(() => dir.remove());
 
 /**
  * `seed`'s generated scenario, in which the terminal now and then cancels a batch while an attempt
@@ -210,7 +203,7 @@ const goals: Readonly<Record<string, (engine: ChaosEngine) => boolean>> = {
 
 describe('attempt worktrees across kills', () => {
   it('every attempt runs in its worktree, nothing claimed is removed, nothing of an ended batch is left', () =>
-    holdsAcrossKills(dir.path, checks, options));
+    holdsAcrossKills(checks, options));
 
   /** How many seeds the coverage test may try before it fails. */
   const maxSeeds = 30;
@@ -231,7 +224,7 @@ describe('attempt worktrees across kills', () => {
           }
         },
       };
-      const failure = await trialChaos(dir.path, { seed }, reaching, options);
+      const failure = await trialChaos({ seed }, reaching, options);
       if (failure !== undefined) throw failure.error;
     }
     assert.deepStrictEqual(

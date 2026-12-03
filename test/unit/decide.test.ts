@@ -4335,3 +4335,64 @@ describe('decide answer: the open findings of a findings stop (ADR 0469)', () =>
     refusedWith(command, /is not waiting for answers/);
   });
 });
+
+describe("check_slot: a check's deadline from its start (ADR 0526)", () => {
+  const recipes = fakeRecipes({
+    checked: fakeRecipe({ steps: ['green'], checks: ['green'] }),
+    slow: fakeRecipe({ steps: ['green'], checks: ['green'], deadlineMs: 2 * hour }),
+  });
+  // Scheduled under checked; the batch brews slow since.
+  const events: Event[] = [
+    { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: inAnHour },
+    {
+      type: 'batch.recipe_chosen',
+      batchId: 'b1',
+      recipe: 'checked',
+      reason: 'label',
+      source: 'label',
+    },
+    {
+      type: 'step.scheduled',
+      batchId: 'b1',
+      stepId: 'green',
+      attempt: 1,
+      deadlineAt: atNow,
+    },
+    {
+      type: 'batch.recipe_chosen',
+      batchId: 'b1',
+      recipe: 'slow',
+      reason: 'label',
+      source: 'label',
+    },
+  ];
+  const slot = { kind: 'check_slot', batchId: 'b1', stepId: 'green', attempt: 1 } as const;
+
+  it('refuses an attempt that has started', () => {
+    const started: Event = {
+      type: 'step.started',
+      at: atNow,
+      batchId: 'b1',
+      stepId: 'green',
+      attempt: 1,
+    };
+    const decision = decide(fold([...events, started]), slot, { ...context, recipes });
+    assert.deepStrictEqual(decision, {
+      kind: 'refused',
+      reason: 'attempt green#1 of batch b1 is not waiting to start',
+    });
+  });
+
+  it('gives the deadline of the recipe the attempt was scheduled under', () => {
+    const decision = decide(fold(events), slot, { ...context, recipes });
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    const [event] = decision.kind === 'accepted' ? decision.events : [];
+    assert.deepStrictEqual(event, {
+      type: 'step.rescheduled',
+      batchId: 'b1',
+      stepId: 'green',
+      attempt: 1,
+      deadlineAt: inAnHour,
+    });
+  });
+});

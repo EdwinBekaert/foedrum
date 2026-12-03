@@ -5,6 +5,7 @@
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
+import { type CheckSlots, queuedForSlot, type Starts } from './check-slots.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
 import { type Batch, runningAttempt, type State } from './fold.ts';
@@ -89,6 +90,12 @@ export interface TickInput {
   progress: ProgressSource;
   recipes: Recipes;
   now: Date;
+  /** The Brewery's cap on check steps that run at once, if it sets one (ADR 0526). */
+  checkSlots?: CheckSlots;
+  /** Whether the driver gave the check `ref` its slot already, moving its deadline; none by default. */
+  slotGiven?: (ref: AttemptRef) => boolean;
+  /** Whether a driver would start a scheduled attempt; every one by default (ADR 0526). */
+  starts?: Starts;
 }
 
 /** An engine command about one batch. */
@@ -107,7 +114,15 @@ export interface TickPlan {
 
 /** The commands one tick issues: deadlines first (invariant I5), then lost, then stalled attempts. */
 export const planTick = (input: TickInput): TickPlan => {
-  const { state, due, expiredLeases, progress, recipes, now } = input;
+  const { state, due, expiredLeases, progress, recipes, now, checkSlots } = input;
+  // A check that waits for a slot, until its driver gives it the slot and its deadline (ADR 0526).
+  const waitsForCheck = (batch: Batch, ref: AttemptRef): boolean => {
+    if (checkSlots === undefined) return false;
+    if (!checkSlots.isCheck(batch, ref.stepId) || input.slotGiven?.(ref) === true) return false;
+    // A check no driver would start has nobody to give it the slot: its deadline holds.
+    if (input.starts?.(ref) === false) return false;
+    return queuedForSlot(state, checkSlots, ref, input.starts);
+  };
   // One command per batch: the first one decided makes the others moot.
   const commands = new Map<string, BatchCommand>();
   const issue = (command: BatchCommand | undefined): void => {
@@ -128,7 +143,8 @@ export const planTick = (input: TickInput): TickPlan => {
   };
   for (const { batchId } of due) {
     const batch = state.batches.get(batchId);
-    if (batch !== undefined) reading(batchId, () => dueCommand(state, batch, now, recipes));
+    if (batch !== undefined)
+      reading(batchId, () => dueCommand(state, batch, now, recipes, waitsForCheck));
   }
   // The expired leases of lost attempts this tick leaves to the next: a batch's other children
   // of a parallel group, or one of a batch that threw, which would otherwise wait out their
@@ -202,6 +218,7 @@ function dueCommand(
   batch: Batch,
   now: Date,
   recipes: Recipes,
+  waitsForCheck: (batch: Batch, ref: AttemptRef) => boolean = () => false,
 ): BatchCommand | undefined {
   const { lane } = batch;
   const isDue = (at: string): boolean => Date.parse(at) <= now.getTime();
@@ -219,11 +236,12 @@ function dueCommand(
         attempt.phase === 'started' &&
         recipe?.has(attempt.stepId) === true &&
         recipe.interactive(attempt.stepId);
+      // Under a cap on check steps, a check that waits for a slot keeps waiting, and gets its
+      // deadline from its start (ADR 0526).
+      const waits = (attempt: AttemptRef & { phase: string }): boolean =>
+        attempt.phase === 'scheduled' && (held || waitsForCheck(batch, attempt));
       const [late] = running(batch)
-        .filter(
-          (attempt) =>
-            isDue(attempt.deadlineAt) && !(held && attempt.phase === 'scheduled') && !open(attempt),
-        )
+        .filter((attempt) => isDue(attempt.deadlineAt) && !waits(attempt) && !open(attempt))
         .sort((a, b) => Date.parse(a.deadlineAt) - Date.parse(b.deadlineAt));
       return (
         late && { kind: 'expire', batchId: batch.id, stepId: late.stepId, attempt: late.attempt }

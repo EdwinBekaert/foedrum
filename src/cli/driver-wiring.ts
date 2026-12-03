@@ -581,6 +581,10 @@ export const wireDriver = async (
     takes,
     ...(drivesOn === undefined ? {} : { drivesOn }),
     ...(holds === undefined ? {} : { holds }),
+    // The Brewery's cap on check steps that run at once (ADR 0526).
+    ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
+    // A Brett step's mutants run the repository's tests, so its attempt takes a check slot too.
+    takesCheckSlot: attempts.mutates,
     ...(sessions === undefined ? {} : { sessions }),
     stateBranch,
     limits: plans.limits,

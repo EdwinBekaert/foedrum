@@ -38,6 +38,8 @@ export interface FakeRecipe {
   routes?: Readonly<Record<string, Partial<Record<RouteWhy, string>>>>;
   /** The rounds of every route; default no limit. */
   maxRounds?: number;
+  /** The deadline of each of its steps, in milliseconds; default an hour. */
+  deadlineMs?: number;
   /** The check steps, whose checks the engine runs (ADR 0069); default none. */
   checks?: readonly string[];
   /** The steps that are actions the engine runs itself, by step id; default none (ADR 0071). */
@@ -82,6 +84,7 @@ export const fakeRecipe = ({
   chooses = [],
   chosen = {},
   maxRounds = Number.POSITIVE_INFINITY,
+  deadlineMs = hour,
 }: FakeRecipe): Recipe => {
   const [firstStep] = steps;
   if (firstStep === undefined) throw new Error('A recipe needs a step');
@@ -134,7 +137,7 @@ export const fakeRecipe = ({
     // As the loaded recipe does, a parallel group has no deadline: only its children are scheduled.
     deadlineMs: (stepId) => {
       if (groups[stepId] !== undefined) throw new Error(`${stepId} is a parallel group`);
-      return hour;
+      return deadlineMs;
     },
     stall: () => stall,
     skip: (_batch, stepId) => skips[stepId],

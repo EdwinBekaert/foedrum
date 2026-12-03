@@ -154,6 +154,62 @@ describe('runServe', () => {
     const worktreeOf = (attempt: number) =>
       join(f.dir.path, 'acme.web', 'attempts', '13-1', 'green', String(attempt));
 
+    it("starts one check at a time under the Brewery's cap of one, through serve's own wiring (ADR 0526)", async () => {
+      const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+      for (const issue of [13, 14]) {
+        const batchId = `${issue}-1`;
+        log.issue({ kind: 'order', batchId, order: { issue } }, t0);
+        log.issue(
+          { kind: 'route', batchId, recipe: 'porter', reason: 'label', source: 'label' },
+          t0,
+        );
+      }
+      const ran: string[] = [];
+      // A check that runs until serve stops, so its slot stays taken.
+      const exec: ExecProcess = (file, _args, options) => {
+        ran.push(`${file} in ${options.cwd}`);
+        return new Promise((resolve) => {
+          const stopped = {
+            exitCode: null,
+            stdout: '',
+            stderr: '',
+            output: '',
+            killed: 'stopped',
+          } as const;
+          if (f.controller.signal.aborted) resolve(stopped);
+          f.controller.signal.addEventListener('abort', () => resolve(stopped));
+        });
+      };
+      const succeeding: BrewerRunner = {
+        start: () => ({
+          ended: Promise.resolve({
+            ending: { kind: 'succeeded', output: { status: 'done', summary: 'Brewed' } },
+          }),
+          stop: () => {},
+        }),
+        progress: () => undefined,
+      };
+      // The clone has no test map, and the merge is on the line to the check's tip (ADR 0452).
+      const git: Git = async (_cwd, args) =>
+        args[0] === 'ls-tree' || args[0] === 'merge-base'
+          ? { code: 0, stdout: '', stderr: '' }
+          : Promise.reject(new Error('no red proof or guarded step runs here'));
+      const code = await runServe(
+        { ...f.setup, checkConcurrency: 1 },
+        shell({
+          runner: () => succeeding,
+          exec,
+          git,
+          wait: async () => {
+            f.calls.push('wait');
+            if (f.calls.length > 12) f.controller.abort();
+          },
+        }),
+      );
+      assert.equal(code, 0);
+      assert.equal(ran.filter((line) => line.startsWith('npm test')).length, 1, ran.join('\n'));
+    });
+
     it("merges the base into the check's worktree before its test command runs (ADR 0164)", async () => {
       const steps: string[] = [];
       const clean = fakeWorktreeMerge();

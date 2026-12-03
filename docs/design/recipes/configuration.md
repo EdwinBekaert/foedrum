@@ -52,7 +52,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
   So is a `tools` rule that is a `Write`, `MultiEdit`, `NotebookEdit` or `Glob` path rule ([ADR 0093](../../adr/0093-brewers-file-tool-rules-are-read-and-edit-rules-scoped-to-the-worktree.md)).
 - `setup` runs in the worktree of every attempt of a brewer with a shell (a `Bash` or `PowerShell` rule, its own or from `tools`), before the brewer, and of every check step, before its checks, in the check sandbox with the network kept ([ADR 0158](../../adr/0158-a-repository-s-setup-runs-in-the-check-sandbox-with-the-network-kept.md), [ADR 0163](../../adr/0163-a-repository-s-setup-runs-before-a-brewer-attempt.md)).
   So a brewer can run the repository's format, lint, typecheck and tests itself, which the default Gauger and Cellarman do when `tools` allows the commands; the check step after them stays the gate.
-  Foedrum's own repository allows them within a ceiling that names them and nothing broader, and its check steps run only the test files the change reaches, since its CI runs every test:
+  Foedrum's own repository allows them within a ceiling that names them and nothing broader, and its check steps run only the test files closest to the change, since its CI runs every test:
 
   ```jsonc
   "permissionCeiling": ["Bash(npm run *)", "Bash(node --test *)"],
@@ -61,7 +61,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
       "checks": {
         "build": null, "typecheck": "npm run typecheck", "lint": "npm run lint", "format": null,
         "test": "npm test",                                              // every test file with coverage, as its CI runs them
-        "testChanged": "node scripts/test-changed.ts --base {base}"      // the test files the change reaches, a TAP report and LCOV in .foedrum/tmp (ADR 0241, ADR 0242, ADR 0513)
+        "testChanged": "node scripts/test-changed.ts --base {base}"      // the test files closest to the change, a TAP report and LCOV in .foedrum/tmp (ADR 0242, ADR 0513, ADR 0540)
       },
       "setup": { "command": "npm ci", "timeout": "10m" },
       "tools": [
@@ -89,7 +89,7 @@ Both are JSONC with a `$schema` reference for editor autocompletion; unknown fie
 - `description` is one line of at most 200 characters on what the repository is for; the [system map](../intake/system-map.md) shows it to the planners and `foedrum doctor` ([ADR 0317](../../adr/0317-the-planners-read-a-system-map-computed-from-each-repository-s-manifests-with-no-model.md)).
 - `testMap` (`"repo"`, the default, or `"brewery"`) says where the repository's [test map](../checks/test-map.md) is kept: its own `.foedrum/test-map.jsonc`, or the Brewery's `test-maps/<owner>/<name>.jsonc` ([ADR 0274](../../adr/0274-the-red-proof-reads-line-coverage-of-the-change-and-a-test-map-not-test-names.md)).
   A map the repository keeps that a batch left stale sends the batch back to update it; a stale map the Brewery keeps is only named in the status comment, `The Brewery's test map of <repository> is stale: …` ([ADR 0282](../../adr/0282-a-stale-test-map-sends-back-the-change-that-made-it-and-the-maltster-surveys-a-new-one.md)).
-- At the top level, `concurrency` (1 to 20, default 1) is how many batches may be Ordered or Brewing at once ([ADR 0068](../../adr/0068-the-intake-in-foedrum-serve-brewery-orders-and-routing-by-label.md)), and `openOrders` (1 to 20, default 3) how many orders may be in progress at once ([limits](../intake/limits.md)).
+- At the top level, `concurrency` (1 to 20, default 1) is how many batches may be Ordered or Brewing at once ([ADR 0068](../../adr/0068-the-intake-in-foedrum-serve-brewery-orders-and-routing-by-label.md)), `openOrders` (1 to 20, default 3) how many orders may be in progress at once ([limits](../intake/limits.md)), and `checkConcurrency` (1 to 20, no cap by default) how many check steps may run at once across every batch ([the cap on check steps](../intake/limits.md#the-cap-on-check-steps)).
 - `defaultRecipe` (optional, default `mash-in`) names the recipe `foedrum brew` runs for an issue with no recipe label, and the recipe `foedrum serve` routes a claimed order's Brewery issue with none to; it must be a recipe of the Brewery of type `mash`, or `foedrum serve`, `foedrum brew` and `foedrum doctor` refuse it in one line ([ADR 0370](../../adr/0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md), [ADR 0449](../../adr/0449-foedrum-serve-routes-a-claimed-order-with-no-recipe-label-to-the-default-recipe.md)).
 - Durations (`timeout`, `deadline`) are a whole number with `s`, `m`, `h` or `d`: `"90s"`, `"30m"`, `"3d"`.
 

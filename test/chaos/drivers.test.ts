@@ -4,8 +4,7 @@
 // applied twice. The run count is FOEDRUM_RUNS, as for restarts.test.ts.
 
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
-import { after, before, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import { attemptKey } from '../../src/engine/attempt-key.ts';
 import {
   type ChaosChecks,
@@ -19,13 +18,6 @@ import {
 import { nothingLeftWaiting, restsWithEffectsOnce, theLogHolds } from '../helpers/chaos-checks.ts';
 import { type ChaosSchedule, holdsAcrossKills, trialChaos } from '../helpers/chaos-shrink.ts';
 import { generateScenario, recording, type Scenario } from '../helpers/event-sequences.ts';
-import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
-
-let dir: TempDir;
-before(() => {
-  dir = makeTempDir('chaos-drivers');
-});
-after(() => dir.remove());
 
 const drivers = ['cellar', 'session'] as const;
 
@@ -181,7 +173,7 @@ const checks: ChaosChecks = {
 
 describe('two drivers on one store', () => {
   it('start each attempt once, under its batch lease, and apply no effect twice', () =>
-    holdsAcrossKills(dir.path, checks, { drivers }));
+    holdsAcrossKills(checks, { drivers }));
 
   /** How many seeds the coverage test may try before it fails. */
   const maxSeeds = 30;
@@ -209,7 +201,7 @@ describe('two drivers on one store', () => {
   const withWorktrees = { drivers, worktrees: true };
 
   it('hold with worktrees too, where retries resume, never two attempts in one worktree', () =>
-    holdsAcrossKills(dir.path, inWorktrees, withWorktrees));
+    holdsAcrossKills(inWorktrees, withWorktrees));
 
   // Fixed seeds, as for the cases of #107: the runs must resume at all, or the check above proves
   // nothing (review of #371).
@@ -225,7 +217,7 @@ describe('two drivers on one store', () => {
             .some((event) => event.type === 'step.started' && event.session?.resumes !== undefined);
         },
       };
-      const failure = await trialChaos(dir.path, { seed }, reaching, withWorktrees);
+      const failure = await trialChaos({ seed }, reaching, withWorktrees);
       if (failure !== undefined) throw failure.error;
     }
     assert.ok(resumed, `no retry resumed a session in seeds 1 to ${maxSeeds}`);
@@ -237,12 +229,11 @@ describe('two drivers on one store', () => {
     // Fixed seeds, the first ones until every goal is reached: what the harness reaches does not
     // depend on FOEDRUM_SEED.
     for (let seed = 1; seed <= maxSeeds && wanted.some((what) => !seen.has(what)); seed++) {
-      const path = join(dir.path, `coverage-seed-${seed}.sqlite`);
       const scenario: Scenario = { moves: [], plays: [] };
       const source = recording(generateScenario(seed), scenario);
       const host = fakeCodeHost();
       const engine = await openChaosEngine(
-        path,
+        ':memory:',
         (attempt) => source.play(attempt),
         killPlan(seed),
         host,
@@ -366,7 +357,7 @@ describe('two drivers on one store', () => {
       },
       atEnd: (run) => checks.atEnd?.(run),
     };
-    const failure = await trialChaos(dir.path, { schedule }, watching, { drivers });
+    const failure = await trialChaos({ schedule }, watching, { drivers });
     if (failure !== undefined) throw failure.error;
     assert.deepStrictEqual(
       phases.slice(0, 2),
