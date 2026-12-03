@@ -2,7 +2,8 @@
 // among the pull requests the Brewery's own login opened, and opened through the REST API; a later
 // round reads and updates the body only (ADR 0227).
 
-import type { PullRequestHost } from '../engine/pull-request-actions.ts';
+import { same } from '../engine/issue-claims.ts';
+import type { FoundPullRequest, PullRequestHost } from '../engine/pull-request-actions.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import {
@@ -12,10 +13,9 @@ import {
   GitHubValidationErrors,
   MarkedReady,
 } from '../schemas/github.ts';
-import { z } from '../schemas/zod.ts';
 import { checked, graphqlData, refused, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
-import type { GitHubReads } from './reads.ts';
+import { type GitHubReads, pageSize } from './reads.ts';
 
 export interface GitHubPullRequestsOptions {
   client: GitHubClient;
@@ -36,37 +36,47 @@ const refusesDrafts = (body: unknown): boolean => {
 
 export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequestHost => {
   const { client, reads } = options;
-  // Read once, when first needed; read again after a read that failed.
-  let known: Promise<string> | undefined;
-  const loginOnce = (): Promise<string> => {
-    known ??= options.login().catch((error: unknown) => {
-      known = undefined;
+  let login: Promise<string> | undefined;
+  const ours = (): Promise<string> => {
+    // A login that could not be read is asked again next time.
+    login ??= options.login().catch((error: unknown) => {
+      login = undefined;
       throw error;
     });
-    return known;
+    return login;
   };
   return {
     // Every pull request of the branch, newest first as GitHub lists them, closed ones too: whether
     // one is the batch's own is for the action to say (ADR 0507).
     find: async (repo, head, signal) => {
-      const what = `looking for a pull request from ${head} in ${repo}`;
-      const login = (await loginOnce()).toLowerCase();
-      const [owner = ''] = repo.split('/');
-      const query = `state=all&head=${encodeURIComponent(`${owner}:${head}`)}&per_page=10`;
-      const answer = await reads.get(`/repos/${repoPath(repo)}/pulls?${query}`, signal);
-      if (answer.status !== 200) throw refused(answer.status, answer.body, what);
-      return checked(z.array(GitHubOpenedPullRequest), answer.body, what)
-        .filter(
-          (each) =>
-            each.user?.login.toLowerCase() === login &&
-            each.head.ref === head &&
-            each.head.repo?.full_name.toLowerCase() === repo.toLowerCase(),
-        )
-        .map((each) => ({
-          url: each.html_url,
-          open: each.state === 'open',
-          commit: each.head.sha,
-        }));
+      const [owner] = repo.split('/');
+      const query = new URLSearchParams({
+        state: 'all',
+        head: `${owner}:${head}`,
+        per_page: String(pageSize),
+      });
+      const what = `the pull requests from ${head} in ${repo}`;
+      const items = await reads.pages(`/repos/${repoPath(repo)}/pulls?${query}`, what, signal);
+      const me = await ours();
+      const found: FoundPullRequest[] = [];
+      for (const item of items) {
+        const listed = checked(GitHubOpenedPullRequest, item, what);
+        // Only the Brewery's own, from the repository itself: a fork's branch can have any name.
+        if (
+          listed.user !== null &&
+          same(listed.user.login, me) &&
+          listed.head.ref === head &&
+          listed.head.repo !== null &&
+          same(listed.head.repo.full_name, repo)
+        ) {
+          found.push({
+            url: listed.html_url,
+            open: listed.state === 'open',
+            commit: listed.head.sha,
+          });
+        }
+      }
+      return found;
     },
     open: async (repo, { head, base, title, body, draft = false }, signal) => {
       const what = `opening a pull request from ${head} in ${repo}`;
