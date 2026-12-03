@@ -120,6 +120,31 @@ describe('affectedTests', () => {
     it('still reaches every test file when another file that is not TypeScript changed with it: regression test', () => {
       assert.equal(affectedTests(['schemas/event.json', 'biome.json'], reading).kind, 'all');
     });
+
+    it('reaches a test that names the folder in double quotes', () => {
+      const texts = tree({
+        'test/unit/schemas.test.ts': 'const dir = join(root, "schemas");\n',
+      });
+      assert.deepEqual(
+        affectedTests(['schemas/event.json'], texts),
+        some('test/unit/schemas.test.ts'),
+      );
+    });
+
+    it('reaches no test that names a schema file under src/ or in a folder whose name ends in schemas', () => {
+      const texts = tree({
+        'test/unit/source.test.ts': "const file = 'src/schemas/order.json';\n",
+        'test/unit/other.test.ts': "const file = 'myschemas/order.json';\n",
+      });
+      assert.deepEqual(affectedTests(['schemas/event.json'], texts), some());
+    });
+
+    it('reaches no reader of the generated schemas for a change outside schemas/', () => {
+      assert.deepEqual(
+        affectedTests(['src/cli/format.ts'], reading),
+        some('test/unit/status.test.ts'),
+      );
+    });
   });
 
   it('reaches no test file for a change only to docs', () => {
