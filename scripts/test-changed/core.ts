@@ -1,5 +1,5 @@
-// What `node scripts/test-changed.ts --base <commit>` runs: the test files the change since the
-// commit reaches, with a TAP report and LCOV in .foedrum/tmp. The shell (scripts/test-changed.ts)
+// What `node scripts/test-changed.ts --base <commit>` runs: the test files closest to the change
+// since the commit (ADR 0540), with a TAP report and LCOV in .foedrum/tmp. The shell (scripts/test-changed.ts)
 // finds the change, writes the reports and starts node (ADR 0021).
 
 import { parseArgs } from 'node:util';

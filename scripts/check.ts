@@ -275,6 +275,7 @@ if (import.meta.main) {
     signal: stopOnSignals(),
     // Below normal outside CI, so the steps leave the desktop responsive (#140).
     lowerPriority: () => lowerOwnPriority(process.env),
-    ...checkMode(process.argv.slice(2), (base) => affectedInCheckout(cwd, base)),
+    // Every test file the change reaches through the whole chain of imports (ADR 0540).
+    ...checkMode(process.argv.slice(2), (base) => affectedInCheckout(cwd, base, 'chain')),
   });
 }

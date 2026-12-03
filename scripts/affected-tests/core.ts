@@ -1,6 +1,7 @@
 // Which test files a change reaches (ADR 0241): the test files under test/{unit,property,chaos}/
-// whose relative imports lead to a changed file, read as text with no dependency and no type
-// checker. The shell (scripts/affected-tests.ts) finds the change with git and reads the files.
+// whose relative imports lead to a changed file, through the whole chain for npm run check, or
+// only the files closest to the change for green (ADR 0540); read as text with no dependency and
+// no type checker. The shell (scripts/affected-tests.ts) finds the change with git and reads them.
 
 import { posix } from 'node:path';
 
