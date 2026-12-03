@@ -26,7 +26,7 @@ import { openDriver } from '../../src/engine/driver.ts';
 import { type Batch, fold } from '../../src/engine/fold.ts';
 import { freeCapacity } from '../../src/engine/intake.ts';
 import { lensRounds } from '../../src/engine/lens-rounds.ts';
-import { brewLog, pullRequestText, stepReports } from '../../src/engine/pull-request.ts';
+import { pullRequestText, stepReports } from '../../src/engine/pull-request.ts';
 import { type LoadedRecipes, loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
@@ -939,13 +939,11 @@ describe('the default Nip', () => {
         /- ❌ `correctness`: attempt 1 failed: blocked \(findings\): An Ordered sub-order holds nothing/,
       );
       assert.doesNotMatch(comment, /\*\*Findings\*\*/);
-      const { body } = pullRequestText({
-        title: 'A title',
-        reports,
-        attempts: brewLog(batch),
-      });
+      const { body } = pullRequestText({ title: 'A title', reports });
       assert.doesNotMatch(body, /every Taster approved/);
-      assert.match(body, /`correctness #1` \| [^\n]*An Ordered sub-order holds nothing/);
+      // The attempt table is on the status comment only (#1200).
+      assert.doesNotMatch(body, /`correctness #1`|\| Attempt/);
+      assert.match(body, /`correctness` is left open by a skip: its attempt 1 was blocked/);
     });
 
     it('a pull request past a skipped blocking Taster does not say every Taster approved', async () => {
@@ -953,19 +951,15 @@ describe('the default Nip', () => {
       log.accept({ kind: 'skip', ...person });
       const batch = log.batch();
       assert.ok(batch !== undefined);
-      const { body, draft } = pullRequestText({
-        title: 'A title',
-        reports: stepReports(batch),
-        attempts: brewLog(batch),
-      });
+      const { body, draft } = pullRequestText({ title: 'A title', reports: stepReports(batch) });
       assert.equal(draft, true);
       assert.doesNotMatch(body, /every Taster approved/);
       const left =
         /`correctness` is left open by a skip: its attempt 1 was blocked by its findings/;
       assert.match(body, left);
       assert.match(renderStatus(batch), left);
-      // The summary its out doc gave, in the reports, since its round recorded no finding.
-      assert.match(body, /correctness: blocked \(findings\): An Ordered sub-order holds nothing/);
+      // The summary its out doc gave stays on the status comment: the body lists findings only.
+      assert.doesNotMatch(body, /An Ordered sub-order holds nothing/);
       // The Taster the fourth lens's arrival held back never ran.
       const never = /`design-conformance` did not run, and a person's skip went past it/;
       assert.match(body, never);

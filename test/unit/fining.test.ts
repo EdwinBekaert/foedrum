@@ -251,7 +251,7 @@ describe('a batch through the Finer (ADR 0166)', () => {
     );
   });
 
-  it("lists the Finer's changes in the status comment and the pull request's step reports", async () => {
+  it("lists the Finer's changes in the status comment, and leaves them out of the pull request's body (#1200)", async () => {
     const batch = await brew({
       implement: [behave.succeed()],
       fine: [fined({ changes: [duplicate, { file: 'src/a.ts', why: 'Dropped a wrapper' }] }, 1)],
@@ -268,13 +268,8 @@ describe('a batch through the Finer (ADR 0166)', () => {
       closes: { repo: 'acme/brewery', issue: 1 },
       reports: stepReports(batch),
     });
-    const reported = body.split('\n');
-    const from = reported.indexOf('fine: Fined');
-    assert.deepEqual(reported.slice(from, from + 3), [
-      'fine: Fined',
-      '  simplified: src/slug.ts:4: slugOf repeated toSlug in src/text.ts:12; it now calls it',
-      '  simplified: src/a.ts: Dropped a wrapper',
-    ]);
+    assert.match(body, /^## How this was brewed\n\nBrewed by Foedrum from acme\/brewery#1/m);
+    assert.doesNotMatch(body, /simplified|slugOf repeated|Dropped a wrapper|fine: Fined/);
   });
 
   it('makes the batch Stuck on a divergence when the Finer lists changes but committed none', async () => {

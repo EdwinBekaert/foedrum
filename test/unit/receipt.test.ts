@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { formatStatus } from '../../src/cli/status.ts';
 import { type Attempt, type Batch, emptyState, type Step } from '../../src/engine/fold.ts';
-import { receiptParts, receiptsOf, totalParts } from '../../src/engine/receipt.ts';
+import { brewedOf, receiptParts, receiptsOf, totalParts } from '../../src/engine/receipt.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 import { Receipt, type Usage } from '../../src/schemas/events.ts';
 import { exitedReading, mutantRecord } from '../helpers/readings.ts';
@@ -452,6 +452,40 @@ describe("a batch's receipts", () => {
     assert.deepEqual(totalParts(unreceipted), []);
   });
 
+  // #1200: the pull request's one line of how it was brewed counts what the total counts.
+  it('counts the attempts with a receipt, the time of the brewers, and the tokens, for the pull request', () => {
+    assert.deepEqual(brewedOf(ran), { attempts: 2, brewersMs: 178_000, tokens: 1_540_000 });
+  });
+
+  it('leaves the tokens out of what a pull request counts when no receipt recorded its usage', () => {
+    const unmetered = batch({
+      steps: new Map([step('plan', finished(1, { receipt: receipt({ durationMs: 60_000 }) }))]),
+      path: [{ stepId: 'plan', attempt: 1 }],
+    });
+    assert.deepEqual(brewedOf(unmetered), { attempts: 1, brewersMs: 60_000 });
+  });
+
+  it('counts an attempt that only the engine worked in, and leaves the brewers time out', () => {
+    const checked = batch({
+      steps: new Map([
+        step(
+          'green',
+          finished(1, { readings: [exitedReading({ check: 'test', durationMs: 5_000 })] }),
+        ),
+      ]),
+      path: [{ stepId: 'green', attempt: 1 }],
+    });
+    assert.deepEqual(brewedOf(checked), { attempts: 1 });
+  });
+
+  it('has nothing to count for a batch without a receipt line', () => {
+    const unreceipted = batch({
+      steps: new Map([step('plan', finished(1))]),
+      path: [{ stepId: 'plan', attempt: 1 }],
+    });
+    assert.equal(brewedOf(unreceipted), undefined);
+  });
+
   it('shows one receipt line per attempt in the status comment, under Receipts', () => {
     const text = renderStatus(ran, ['plan', 'implement']);
     const lines = text.split('\n');
@@ -652,6 +686,12 @@ describe("a step's engine work in the receipts (ADR 0436)", () => {
       receiptLinesOf(timed).at(-1),
       '- **Total** · 3 attempts · 20m 0s wall (brewers 3m 38s, engine 7m 33s) · 35 turns · 1.54M tokens (output 78k, cache read 1.26M, cache write 200k, fresh input 2k)',
     );
+  });
+
+  // #1200: seven lines of three attempts, and engine work (setup, checks, mutant runs) that is no
+  // brewers' time.
+  it("counts an attempt once over its setup, session and mutant lines, and the brewers' time as the sessions' only (#1200)", () => {
+    assert.deepEqual(brewedOf(timed), { attempts: 3, brewersMs: 218_000, tokens: 1_540_000 });
   });
 
   it("splits the wall time of the total into the brewers' sessions and the engine's work", () => {

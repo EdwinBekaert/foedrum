@@ -184,6 +184,56 @@ const wallMs = (batch: Batch, now: Date | undefined): number | undefined => {
   return end === undefined ? undefined : Math.max(0, end - Date.parse(batch.orderedAt));
 };
 
+/** The model sessions among `lines`. */
+const sessionsIn = (lines: readonly ReceiptLine[]) =>
+  lines.flatMap((line) => (line.kind === 'session' ? [line] : []));
+
+/** The usages `sessions` recorded. */
+const usagesIn = (sessions: readonly AttemptReceipt[]): Usage[] =>
+  sessions.flatMap(({ usage }) => (usage === undefined ? [] : [usage]));
+
+/** The tokens `usages` add up to. */
+const tokensIn = (usages: readonly Usage[]): number =>
+  usages.reduce((total, usage) => total + tokensOf(usage), 0);
+
+/** How many attempts `lines` belong to, each counted once. */
+const attemptsIn = (lines: readonly ReceiptLine[]): number =>
+  new Set(lines.map(({ stepId, attempt }) => `${stepId} #${attempt}`)).size;
+
+/** What the pull request's one-line "How this was brewed" counts of a batch (#1200). */
+export interface Brewed {
+  /** The attempts with a receipt line, as `totalParts` counts them. */
+  attempts: number;
+  /** The time of the brewers' model sessions; none when no session recorded a duration. */
+  brewersMs?: number;
+  /** The tokens of every session that recorded its usage; none when none did. */
+  tokens?: number;
+}
+
+/** What `batch` took, for the pull request's one line (#1200); none when no attempt has a receipt line. */
+export function brewedOf(batch: Batch): Brewed | undefined {
+  const lines = receiptLinesOf(batch);
+  if (lines.length === 0) return undefined;
+  const sessions = sessionsIn(lines);
+  const usages = usagesIn(sessions);
+  const timed = sessions.flatMap(({ receipt }) =>
+    receipt.durationMs === undefined ? [] : [receipt.durationMs],
+  );
+  return {
+    attempts: attemptsIn(lines),
+    ...(timed.length === 0 ? {} : { brewersMs: timed.reduce((total, ms) => total + ms, 0) }),
+    ...(usages.length === 0 ? {} : { tokens: tokensIn(usages) }),
+  };
+}
+
+/** `3 attempts, 4m 5s of brewers' time, 1.23k tokens`: what `brewed` counts, for the one line (ADR 0451). */
+export const brewedText = ({ attempts, brewersMs, tokens: used }: Brewed): string =>
+  [
+    counted(attempts, 'attempt'),
+    ...(brewersMs === undefined ? [] : [`${duration(brewersMs)} of brewers' time`]),
+    ...(used === undefined ? [] : [tokens(used)]),
+  ].join(', ');
+
 /**
  * The parts of `batch`'s total over its receipt lines (ADR 0436): its attempts; its wall time split
  * into the brewers' sessions and the engine's own work, the rest being waiting (for a slot, CI or
@@ -193,17 +243,17 @@ const wallMs = (batch: Batch, now: Date | undefined): number | undefined => {
 export function totalParts(batch: Batch, now?: Date, short = false): string[] {
   const lines = receiptLinesOf(batch);
   if (lines.length === 0) return [];
-  const sessions = lines.flatMap((line) => (line.kind === 'session' ? [line] : []));
+  const sessions = sessionsIn(lines);
   const sum = (of: (each: AttemptReceipt) => number): number =>
     sessions.reduce((total, each) => total + of(each), 0);
-  const attempts = new Set(lines.map(({ stepId, attempt }) => `${stepId} #${attempt}`)).size;
+  const attempts = attemptsIn(lines);
   const engineMs = lines.reduce(
     (total, line) => total + (line.kind === 'session' ? 0 : line.durationMs),
     0,
   );
   const split = `(brewers ${duration(sum(({ receipt }) => receipt.durationMs ?? 0))}, engine ${duration(engineMs)})`;
   const wall = wallMs(batch, now);
-  const usages = sessions.flatMap(({ usage }) => (usage === undefined ? [] : [usage]));
+  const usages = usagesIn(sessions);
   const of = (kind: keyof Usage): number => usages.reduce((total, each) => total + each[kind], 0);
   const kinds = [
     `output ${amount(of('outputTokens'))}`,
@@ -211,7 +261,7 @@ export function totalParts(batch: Batch, now?: Date, short = false): string[] {
     `cache write ${amount(of('cacheWriteTokens'))}`,
     `fresh input ${amount(of('inputTokens'))}`,
   ].join(', ');
-  const used = usages.reduce((total, each) => total + tokensOf(each), 0);
+  const used = tokensIn(usages);
   const denied = sum(({ receipt }) => deniedCount(receipt));
   return [
     counted(attempts, 'attempt'),
