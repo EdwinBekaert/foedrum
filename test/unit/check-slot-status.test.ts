@@ -40,12 +40,15 @@ describe('a check that waits for a slot (ADR 0526)', () => {
   });
 
   it("says nothing of a slot for a paused batch's check, which its pause holds", () => {
+    // b1's check takes the one slot, so b2's would wait were it not paused.
     const paused = fold([
+      ...stepBatch('b1', { deadlineAt: later, startedAt: now.toISOString() }),
       ...stepBatch('b2', { deadlineAt: later }),
-      { type: 'order.paused', by: 'ann', via: 'terminal' },
+      { type: 'order.paused', order: { issue: 2 }, by: 'ann', via: 'terminal' },
     ]);
     const batch = paused.batches.get('b2') ?? assert.fail('b2 is ordered');
-    const row = statusRow(paused, batch, new Map(), now, checkSlots(checkRecipes, 2));
+    const row = statusRow(paused, batch, new Map(), now, checkSlots(checkRecipes, 1));
+    assert.match(row[3] ?? '', /paused by ann/);
     assert.doesNotMatch(row[3] ?? '', /check slot/);
   });
 
