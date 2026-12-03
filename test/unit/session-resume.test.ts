@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { afterOverrun, ranIn, resumeOf } from '../../src/engine/session-resume.ts';
+import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import {
@@ -233,6 +234,90 @@ describe('resumeOf', () => {
         session: id(2),
         from: plan(2),
         worktree: worktree(2),
+      });
+    });
+  });
+
+  // The attempt a stopped driver left (its lease ran out with its owner gone) ran a session in a
+  // worktree, as a limit stop's did, and its end carries no claude report: the retry the next serve
+  // schedules continues the session (#1372).
+  describe('after an attempt whose driver stopped (#1372)', () => {
+    const lostFor = (reason: string): StepOutcome => ({
+      kind: 'failed',
+      retryable: true,
+      reason: lostReason(reason),
+    });
+    const stopped = lostFor(expiredLeaseReason('cellar', new Date('2026-10-15T12:30:00.000Z')));
+    /** Attempt `n` as `fresh` runs it, but ended by its lost lease: no claude report. */
+    const cutOff = (n: number, outcome: StepOutcome = stopped): Event[] =>
+      fresh(n, outcome, n > 1).map((event) => {
+        if (event.type !== 'step.finished') return event;
+        const { claude: _report, ...bare } = event;
+        return bare;
+      });
+
+    it('resumes the session of the attempt, in the worktree that made it', () => {
+      assert.deepStrictEqual(resumeOf(batchOf([...cutOff(1), scheduled(2)]), plan(2)), {
+        kind: 'resume',
+        session: id(1),
+        from: plan(1),
+        worktree: worktree(1),
+      });
+    });
+
+    it('resumes the session again after a second restart, in the worktree its first attempt made', () => {
+      const resumed: Event[] = [
+        { type: 'step.scheduled', ...plan(2), deadlineAt, retry: true },
+        {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          ...plan(2),
+          session: { id: id(1), resumes: id(1), worktree: worktree(1).path },
+        },
+        { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(2), outcome: stopped },
+      ];
+      const events = [...cutOff(1), ...resumed, scheduled(3)];
+      assert.deepStrictEqual(resumeOf(batchOf(events), plan(3)), {
+        kind: 'resume',
+        session: id(1),
+        from: plan(1),
+        worktree: worktree(1),
+      });
+    });
+
+    it('starts fresh, saying why, when no attempt of its session has a worktree', () => {
+      const events: Event[] = [
+        { type: 'step.scheduled', ...plan(1), deadlineAt },
+        {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          ...plan(1),
+          session: { id: id(1), resumes: id(1), worktree: 'w' },
+        },
+        { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(1), outcome: stopped },
+        scheduled(2),
+      ];
+      assert.deepStrictEqual(resumeOf(batchOf(events), plan(2)), {
+        kind: 'fresh',
+        why: `no attempt of session ${id(1)} has a worktree`,
+      });
+    });
+
+    it('has nothing to resume when the attempt ran no session, as a check step (regression test)', () => {
+      const events: Event[] = [
+        { type: 'step.scheduled', ...plan(1), deadlineAt },
+        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan(1) },
+        { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(1), outcome: stopped },
+        scheduled(2),
+      ];
+      assert.equal(resumeOf(batchOf(events), plan(2)), undefined);
+    });
+
+    it('starts fresh after an attempt lost for another reason: its process may still run (regression test)', () => {
+      const events = [...cutOff(1, lostFor('the worktree of the attempt is gone')), scheduled(2)];
+      assert.deepStrictEqual(resumeOf(batchOf(events), plan(2)), {
+        kind: 'fresh',
+        why: 'plan#1 has no session claude started',
       });
     });
   });
