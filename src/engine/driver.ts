@@ -1073,8 +1073,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // run of this one that no tick stopped yet (ADR 0457).
     const step = batch.steps.get(ref.stepId);
     const stopped = step && attemptBefore(step, ref.attempt);
-    const stoppedKey =
-      stopped === undefined ? undefined : attemptKey.encode({ ...ref, attempt: stopped.attempt });
+    const keyOf = (attempt: { attempt: number }) =>
+      attemptKey.encode({ ...ref, attempt: attempt.attempt });
     // A lost attempt resumes only where this driver's start expired its lease, as that run died
     // with its owner, or where a person took the batch over to resume this step, which waits for
     // its run to end (ADR 0127). Another lease that ran out is of a driver that may stall, its run
@@ -1083,7 +1083,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     if (
       afterDriverStop(batch, ref) &&
       !takenToResume &&
-      (stoppedKey === undefined || !started.expired.includes(stoppedKey))
+      (stopped === undefined || !started.expired.includes(keyOf(stopped)))
     ) {
       return {
         kind: 'fresh',
@@ -1091,13 +1091,13 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       };
     }
     if (afterLimitStop(batch, ref)) {
-      if (stoppedKey === undefined || !startedHere.has(stoppedKey)) {
+      if (stopped === undefined || !startedHere.has(keyOf(stopped))) {
         return {
           kind: 'fresh',
           fallback: `${ref.stepId}#${stopped?.attempt} ran under another process`,
         };
       }
-      if (runs.has(stoppedKey)) {
+      if (runs.has(keyOf(stopped))) {
         return {
           kind: 'fresh',
           fallback: `${ref.stepId}#${stopped?.attempt} has not stopped running yet`,
