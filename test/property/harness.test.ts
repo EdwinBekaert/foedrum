@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { generateScenario } from '../helpers/event-sequences.ts';
-import { holdsInScenarios, runsIn } from '../helpers/property.ts';
-import { openEngine, runScenario } from '../helpers/simulation.ts';
+import { holdsInScenarios, invariantsInScenarios, runsIn } from '../helpers/property.ts';
+import { type Engine, openEngine, runScenario } from '../helpers/simulation.ts';
 
 describe('holdsInScenarios', () => {
   it('fails a broken invariant with its seed, shrunk to the one move that breaks it', async () => {
@@ -44,6 +44,53 @@ describe('holdsInScenarios', () => {
         return true;
       },
     );
+  });
+});
+
+describe('invariantsInScenarios', () => {
+  it('plays each scenario once for every invariant it checks', async () => {
+    const checked = { a: [] as Engine[], b: [] as Engine[] };
+    const holds = invariantsInScenarios({
+      A: { atEnd: (engine) => void checked.a.push(engine) },
+      B: { atEnd: (engine) => void checked.b.push(engine) },
+    });
+    await holds('A');
+    await holds('B');
+    assert.ok(checked.a.length > 0, 'A checked a scenario');
+    assert.equal(checked.b.length, checked.a.length);
+    assert.ok(
+      checked.a.every((engine, i) => engine === checked.b[i]),
+      'B checked the engines A checked',
+    );
+  });
+
+  it('fails a broken invariant with its name and seed, and checks the others on every scenario', async () => {
+    let played = 0;
+    const holds = invariantsInScenarios({
+      A: {
+        atEnd: (engine) => {
+          if (engine.events().some((event) => event.type === 'batch.ordered')) {
+            throw new Error('a batch was ordered');
+          }
+        },
+      },
+      B: {
+        atEnd: () => {
+          played++;
+        },
+      },
+    });
+    await assert.rejects(holds('A'), (error: Error) => {
+      assert.match(error.message, /^a batch was ordered\n/);
+      assert.match(error.message, /\nInvariant: A\n/);
+      assert.match(error.message, /set the environment variable FOEDRUM_SEED to \d+/);
+      assert.match(error.message, /to 1 move and 0 plays\./);
+      return true;
+    });
+    await holds('B');
+    // Every scenario of the run: FOEDRUM_SEED replays one.
+    const scenarios = process.env.FOEDRUM_SEED === undefined ? runsIn(process.env, 15) : 1;
+    assert.equal(played, scenarios, 'B was checked on every scenario');
   });
 });
 

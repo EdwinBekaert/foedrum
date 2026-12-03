@@ -117,6 +117,14 @@ export const holdsInScenarios = async (invariant: Invariant): Promise<void> => {
   }
 };
 
+/**
+ * Plays each generated scenario once and checks every one of `invariants` on it, by name; what
+ * it gives checks one of them: it fails with the first scenario that broke it, shrunk.
+ */
+export const invariantsInScenarios =
+  (_invariants: Readonly<Record<string, Invariant>>) =>
+  async (_name: string): Promise<void> => {};
+
 interface Failure {
   error: unknown;
   events: Event[];
