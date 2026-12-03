@@ -18,11 +18,19 @@ const run = (fixture: string, preload: string, options: string[], env: NodeJS.Pr
   const result = spawnSync(
     process.execPath,
     ['--import', preload, '--test', ...options, `${fixtures}/${fixture}`],
-    // Without NODE_TEST_CONTEXT, which would make the child skip its files as a nested run.
+    // Without NODE_TEST_CONTEXT, which would make the child skip its files as a nested run, and
+    // without the coverage and cache settings of the run that started this file.
     {
       cwd: root,
       encoding: 'utf8',
-      env: { ...process.env, NODE_TEST_CONTEXT: undefined, ...env },
+      env: {
+        ...process.env,
+        NODE_TEST_CONTEXT: undefined,
+        NODE_V8_COVERAGE: undefined,
+        NODE_COMPILE_CACHE: undefined,
+        NODE_DISABLE_COMPILE_CACHE: undefined,
+        ...env,
+      },
       timeout: 60_000,
     },
   );
@@ -79,7 +87,10 @@ describe('the compile cache of the test processes', () => {
 
     it('reports the same lines, branches and functions after a run that filled the cache', () => {
       // A run without coverage compiles the fixture into the cache first.
-      run('branches.test.ts', './scripts/test-cpu-time.ts', ['--test-reporter=tap']);
+      const filling = run('branches.test.ts', './scripts/test-cpu-time.ts', [
+        '--test-reporter=spec',
+      ]);
+      assert.equal(cacheOf(filling), CACHE, filling);
       const uncached = lcov('uncached', { NODE_DISABLE_COMPILE_CACHE: '1' });
       assert.match(uncached, /^SF:.*branches\.ts$/m);
       assert.match(uncached, /^BRDA:/m);
