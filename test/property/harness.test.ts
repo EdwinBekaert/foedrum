@@ -172,17 +172,32 @@ describe('invariantsInScenarios after every move', () => {
     const order: string[] = [];
     const holds = invariantsInScenarios(
       {
-        B: { atEnd: () => void order.push('B') },
-        A: { atEnd: () => void order.push('A') },
+        B: {
+          afterMove: () => void order.push('B after a move'),
+          atEnd: () => void order.push('B at the end'),
+        },
+        A: {
+          afterMove: () => void order.push('A after a move'),
+          atEnd: () => void order.push('A at the end'),
+        },
       },
       few,
     );
     await holds('A');
-    assert.ok(order.length >= 2, 'the hooks ran');
+    assert.ok(order.includes('A after a move') && order.includes('A at the end'), 'the hooks ran');
     assert.deepStrictEqual(
-      order,
+      order.map((entry) => entry[0]),
       order.map((_, i) => (i % 2 === 0 ? 'B' : 'A')),
     );
+  });
+
+  it('refuses to check an invariant it was not given', async () => {
+    const holds = invariantsInScenarios({ A: {} }, few);
+    await assert.rejects(holds('B'), (error: Error) => {
+      assert.equal(error.message, 'No invariant named B');
+      return true;
+    });
+    await holds('A');
   });
 });
 

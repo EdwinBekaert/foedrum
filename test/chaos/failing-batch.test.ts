@@ -166,6 +166,7 @@ const run = async (seed: number): Promise<void> => {
     await tick();
     if (effectDue) {
       assert.notEqual(log.state().batches.get(refuser)?.failing, undefined, 'the effect marked it');
+      assert.ok((marks.get(refuser) ?? 0) >= 1, 'the marks the run read count the mark');
     }
     if (effectDue) effectsMarked++;
     // The throws stop: a person's retries bring every batch on tap, and the marks go.
