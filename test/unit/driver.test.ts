@@ -3988,6 +3988,7 @@ describe('openDriver', () => {
         twoSucceeded();
         const host = fakeHost();
         const asked: string[] = [];
+        const recorded: string[] = [];
         const driver = await open({
           effects: {
             due: (state, batchId) => {
@@ -3995,13 +3996,18 @@ describe('openDriver', () => {
               return commentsDue(state, batchId);
             },
             target: host.target,
-            recorded: () => [],
+            recorded: (_state, batchId) => {
+              recorded.push(batchId);
+              return [];
+            },
           },
         });
         await driver.applyEffects();
         asked.length = 0;
+        recorded.length = 0;
         await driver.applyEffects();
         assert.deepStrictEqual(asked.sort(), ['b1', 'b2']);
+        assert.deepStrictEqual(recorded.sort(), ['b1', 'b2']);
       });
     });
   });
