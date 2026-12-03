@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { type AttemptRef, attemptKey } from '../../src/engine/attempt-key.ts';
-import type { CheckSlots } from '../../src/engine/check-slots.ts';
+import { type CheckSlots, checkSlots } from '../../src/engine/check-slots.ts';
 import type { DueBatch, Lease } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
@@ -156,6 +156,15 @@ describe('planTick: a cap on check steps (ADR 0526)', () => {
     ...stepBatch('b1', { deadlineAt: ahead, startedAt: past }),
     ...stepBatch('b2', { deadlineAt: past }),
   ];
+
+  it('expires no check that has not started, whose deadline counts from its start', () => {
+    assert.deepStrictEqual(tick(waiting(), checkSlots(checkRecipes, 1)).commands, []);
+  });
+
+  it('still expires a started check past its deadline', () => {
+    const events = stepBatch('b2', { deadlineAt: past, startedAt: past });
+    assert.deepStrictEqual(tick(events, checkSlots(checkRecipes, 1)).commands, [green('b2')]);
+  });
 
   it('expires a check that has not started past its deadline when no cap is set: regression test', () => {
     assert.deepStrictEqual(tick(waiting(), undefined).commands, [green('b2')]);

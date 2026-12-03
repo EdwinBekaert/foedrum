@@ -8,6 +8,7 @@ import {
   stateWords,
   waitingWords,
 } from '../engine/batch-state.ts';
+import type { CheckSlots } from '../engine/check-slots.ts';
 import { calledAs, claimOfOrder, claimOrderOf, orderName } from '../engine/claim-orders.ts';
 import {
   attemptRecipeTypeOf,
@@ -337,6 +338,8 @@ export const statusRow = (
   interactive: ReadonlyMap<string, string> = new Map(),
   /** The time its `since` counts from, as `(4 min)` after it (ADR 0428). */
   at?: Date,
+  /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
+  _slots?: CheckSlots,
 ): string[] => {
   const failing = failingParts(batch, at);
   // A batch whose rendering throws is still shown, with its mark, and the board goes on (ADR 0335).
@@ -373,6 +376,8 @@ export const boardRow = (
   state: State,
   batch: Batch,
   at: Date,
+  /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
+  _slots?: CheckSlots,
 ): { cells: [string, string, string]; message: string; paused?: string } => {
   const failing = failingParts(batch, at);
   // A batch whose rendering throws is still shown, with its mark, and the board goes on (ADR 0335).

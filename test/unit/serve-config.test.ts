@@ -395,6 +395,14 @@ describe('serveSetup', () => {
     });
   });
 
+  it('takes the cap on check steps from foedrum.jsonc, and none when it sets none (ADR 0526)', () => {
+    const capped = inputs({
+      files: { ...inputs().files, config: config({ checkConcurrency: 2 }) },
+    });
+    assert.equal(ready(capped).checkConcurrency, 2);
+    assert.equal(ready(inputs()).checkConcurrency, undefined);
+  });
+
   it('refuses a Brewery without an allow-listed user: nothing could be ordered', () => {
     for (const users of [undefined, []]) {
       const problems = refused(inputs({ files: { ...inputs().files, config: config({ users }) } }));

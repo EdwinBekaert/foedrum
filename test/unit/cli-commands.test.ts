@@ -22,6 +22,7 @@ import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
+import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -852,6 +853,23 @@ describe('foedrum: commands that change state', () => {
         result.stdout,
         /^recipe pint: 1 of 1 at once \(23-1\); its next orders wait\nopen orders: 6 of 6 \(#21, #22, #23, #24, #25, #26\); new orders wait\n\n6 batches\n/,
       );
+    });
+
+    it('says a check waits for a check slot under the cap foedrum.jsonc sets (ADR 0526)', async () => {
+      const later = '2026-10-15T13:00:00.000Z';
+      store.withTransaction((tx) => {
+        for (const event of [
+          ...stepBatch('91-1', { deadlineAt: later, startedAt: t0.toISOString() }),
+          ...stepBatch('92-1', { deadlineAt: later }),
+        ]) {
+          tx.append(event);
+        }
+      });
+      const result = await run(['status'], {
+        config: config({ checkConcurrency: 1 }),
+        recipes: () => checkRecipes,
+      });
+      assert.match(result.stdout, /92-1 .*green #1 waits for a check slot \(1 of 1 running\)/);
     });
 
     it('holds at 3 open orders when foedrum.jsonc names no openOrders', async () => {

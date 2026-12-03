@@ -237,6 +237,64 @@ describe('openDriver', () => {
       for (const batchId of batchIds) order(batchId, 'checked');
     };
 
+    it('starts two of three due checks under a cap of two, and the third once one ends', async () => {
+      const brewer = handRunner();
+      checks('b1', 'b2', 'b3');
+      const driver = await open({ runner: brewer.runner, checkConcurrency: 2 });
+      await driver.drive();
+      assert.deepStrictEqual(brewer.started, [green('b1'), green('b2')]);
+      brewer.end(green('b1'));
+      await driver.tick();
+      assert.deepStrictEqual(brewer.started, [green('b1'), green('b2'), green('b3')]);
+    });
+
+    it('never starts a check while the cap stays full, over several passes', async () => {
+      const brewer = handRunner();
+      checks('b1', 'b2');
+      const driver = await open({ runner: brewer.runner, checkConcurrency: 1 });
+      await driver.drive();
+      await driver.tick();
+      await driver.tick();
+      assert.deepStrictEqual(brewer.started, [green('b1')]);
+      assert.equal(
+        driver.state().batches.get('b2')?.steps.get('green')?.attempts.get(1)?.phase,
+        'scheduled',
+      );
+    });
+
+    it('starts a brewer step while the check slots are full', async () => {
+      const brewer = handRunner();
+      checks('b1', 'b2');
+      order('b3', 'half');
+      const driver = await open({ runner: brewer.runner, checkConcurrency: 1 });
+      await driver.drive();
+      assert.deepStrictEqual(brewer.started, [green('b1'), plan('b3')]);
+    });
+
+    it('expires no check while it waits, and counts its deadline from its start', async () => {
+      const brewer = handRunner();
+      checks('b1', 'b2');
+      const driver = await open({ runner: brewer.runner, checkConcurrency: 1 });
+      await driver.drive();
+      // Past b2's deadline as scheduled, and b1's, which the supervisor expires: b2 gets the slot.
+      now = at(90);
+      await driver.tick();
+      const attempt = driver.state().batches.get('b2')?.steps.get('green')?.attempts.get(1);
+      assert.equal(attempt?.phase, 'started');
+      assert.equal(attempt?.deadlineAt, at(150).toISOString());
+      assert.equal(driver.state().batches.get('b2')?.lane.kind, 'brewing');
+    });
+
+    it('frees no slot when a check that waits is cancelled', async () => {
+      const brewer = handRunner();
+      checks('b1', 'b2', 'b3');
+      const driver = await open({ runner: brewer.runner, checkConcurrency: 1 });
+      await driver.drive();
+      intake.issue({ kind: 'cancel', batchId: 'b2', by: 'ada', via: 'terminal' }, now);
+      await driver.tick();
+      assert.deepStrictEqual(brewer.started, [green('b1')]);
+    });
+
     it('starts every due check at once when no cap is set: regression test', async () => {
       const brewer = handRunner();
       checks('b1', 'b2', 'b3');

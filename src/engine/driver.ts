@@ -215,6 +215,11 @@ export interface DriverOptions {
    */
   holds?: (batchId: string) => boolean;
   /**
+   * How many check-step attempts may run at once across the Brewery: `checkConcurrency` in
+   * foedrum.jsonc; no cap without it (ADR 0526).
+   */
+  checkConcurrency?: number;
+  /**
    * Whether it opens an interactive step's session (ADR 0222): `foedrum brew` on a terminal. A
    * driver that opens none, by default, parks such a step's attempt Stuck, waiting for a session.
    */

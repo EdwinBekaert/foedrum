@@ -607,6 +607,25 @@ describe('BreweryConfig for the intake in foedrum serve (ADR 0068)', () => {
     assert.equal(parsed.openOrders, undefined);
   });
 
+  it('takes a checkConcurrency of 1 to 20 check steps, and leaves it out when the file does (ADR 0526)', () => {
+    for (const checkConcurrency of [1, 20]) {
+      const parsed = BreweryConfig.safeParse(config({}, { checkConcurrency }));
+      assert.equal(parsed.success, true, String(checkConcurrency));
+      const data = parsed.data as { checkConcurrency?: number };
+      assert.equal(data.checkConcurrency, checkConcurrency);
+    }
+    for (const checkConcurrency of [0, 21, 1.5, '2']) {
+      const parsed = BreweryConfig.safeParse(config({}, { checkConcurrency }));
+      assert.deepEqual(
+        parsed.error?.issues.map(({ path }) => path),
+        [['checkConcurrency']],
+        String(checkConcurrency),
+      );
+    }
+    const parsed = BreweryConfig.safeParse(config({}));
+    assert.equal((parsed.data as { checkConcurrency?: number }).checkConcurrency, undefined);
+  });
+
   it('polls every 30 seconds at most and every hour at least', () => {
     for (const pollEvery of ['30s', '60s', '5m', '1h', '3600s']) {
       assert.equal(accepted(config({}, { pollEvery })), true, pollEvery);
