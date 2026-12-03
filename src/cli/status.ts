@@ -15,13 +15,14 @@ import {
   type Batch,
   type Failing,
   type Pause,
+  pauseOf,
   runningAttempt,
   type State,
   stuckOnFailing,
 } from '../engine/fold.ts';
 import { changesText } from '../engine/order-changes.ts';
 import { subOrderRows } from '../engine/order-end.ts';
-import { pauseOf, stopAtText } from '../engine/pauses.ts';
+import { stopAtText } from '../engine/pauses.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { totalParts } from '../engine/receipt.ts';
 import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/status-comment.ts';

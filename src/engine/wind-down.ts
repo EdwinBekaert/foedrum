@@ -1,9 +1,8 @@
 // What a wind-down of the Brewery says and when it is over (ADR 0472): serve stops once no
 // batch brews; a batch that is Ordered, waits for a person or is on tap does not.
 
-import { type Batch, hasRunningAttempt, type State } from './fold.ts';
+import { type Batch, hasRunningAttempt, pauseOf, type State } from './fold.ts';
 import { waitsForOpenSlot } from './limits.ts';
-import { pauseOf } from './pauses.ts';
 
 /**
  * Whether `batch` brews: it is in the lane a wind-down lets go on to its next step, and a person's

@@ -25,6 +25,8 @@ import {
   foldedBatch,
   InvalidLogError,
   orderKey,
+  orderOfBatch,
+  pauseOf,
   type Rank,
   type State,
 } from '../engine/fold.ts';
@@ -47,7 +49,7 @@ import {
   waitingOrders,
 } from '../engine/limits.ts';
 import { ORDER_CHANGED_QUESTION } from '../engine/order-changes.ts';
-import { orderOfBatch, pauseOf, stopAtText } from '../engine/pauses.ts';
+import { stopAtText } from '../engine/pauses.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { batchOf } from '../engine/state-branch.ts';

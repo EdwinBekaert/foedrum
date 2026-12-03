@@ -47,6 +47,7 @@ import {
   attemptBefore,
   attemptRecipeOf,
   type Batch,
+  pauseOf,
   runningAttempt,
   type State,
   stuckOnFailing,
@@ -54,7 +55,7 @@ import {
 import { waitsForOpenSlot } from './limits.ts';
 import type { OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
-import { pauseOf, stopsNow } from './pauses.ts';
+import { stopsNow } from './pauses.ts';
 import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
 import {
   afterAnswer,

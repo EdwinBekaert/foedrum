@@ -83,6 +83,20 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
       assert.deepStrictEqual([...openOrders(log.state(), 1).keys()], ['#1']);
     });
 
+    it('keeps an order whose batch is Conditioning and has no sub-orders when it continues, and it waits at the limit', () => {
+      brewing(2);
+      accept({ kind: 'order', batchId: '1-1', order: { issue: 1 } });
+      accept({ kind: 'order', batchId: '9-1', order: { issue: 9 } });
+      accept({ kind: 'wait', batchId: '1-1', on: { kind: 'sibling', batchId: '9-1' } });
+      accept({ kind: 'cancel', batchId: '9-1', by: 'ada', via: 'terminal' });
+      assert.equal(log.state().batches.get('1-1')?.lane.kind, 'conditioning');
+      accept(pauseCommand(1));
+      accept(continueCommand(1));
+      assert.deepStrictEqual(waiting(), ['#1']);
+      assert.deepStrictEqual([...waitingOrders(log.state(), 1).keys()], ['#1']);
+      assert.deepStrictEqual([...openOrders(log.state(), 1).keys()], ['#2']);
+    });
+
     it('ends the wait of an order that is paused again, and of every order under --all', () => {
       for (const number of [1, 2, 3]) brewing(number);
       for (const number of [1, 2, 3]) accept(pauseCommand(number));

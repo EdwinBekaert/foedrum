@@ -3,8 +3,7 @@
 // board read the same count; brewer steps and actions are not counted and never wait for it.
 
 import type { AttemptRef } from './attempt-key.ts';
-import { type Batch, runningAttempt, type State } from './fold.ts';
-import { pauseOf } from './pauses.ts';
+import { type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
 import type { Recipes } from './recipes.ts';
 
 /** The cap, and which steps it counts. */

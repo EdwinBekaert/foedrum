@@ -28,7 +28,14 @@ import { orderRefusal } from '../engine/decide.ts';
 import type { Doing, DriverNotice } from '../engine/driver.ts';
 import { DriverRunningError } from '../engine/driver-lock.ts';
 import type { BatchLease } from '../engine/event-store.ts';
-import { type Batch, foldedBatch, type State, unendedPullRequests } from '../engine/fold.ts';
+import {
+  type Batch,
+  foldedBatch,
+  orderOfBatch,
+  pauseOf,
+  type State,
+  unendedPullRequests,
+} from '../engine/fold.ts';
 import {
   DEFAULT_REASON,
   type PullRequestEnded,
@@ -37,7 +44,6 @@ import {
 } from '../engine/intake.ts';
 import { orderEffects } from '../engine/issue-claims.ts';
 import { slotWaitText, waitsForOpenSlot } from '../engine/limits.ts';
-import { orderOfBatch, pauseOf } from '../engine/pauses.ts';
 import { planCommentOf } from '../engine/plan-comment.ts';
 import { MASH_IN } from '../engine/recipe-label.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';

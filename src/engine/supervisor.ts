@@ -7,9 +7,8 @@ import { type AttemptRef, attemptKey } from './attempt-key.ts';
 import { type CheckSlots, queuedForSlot, type Starts } from './check-slots.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
-import { type Batch, runningAttempt, type State } from './fold.ts';
+import { type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
 import { waitsForOpenSlot } from './limits.ts';
-import { pauseOf } from './pauses.ts';
 import {
   causeOf,
   fixHeld,

@@ -65,6 +65,8 @@ import {
   latestAttempt,
   onFindings,
   orderKey,
+  orderOfBatch,
+  pauseOf,
   roundRouteOf,
   runningAttempt,
   type State,
@@ -74,7 +76,6 @@ import {
 } from './fold.ts';
 import { same } from './issue-claims.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
-import { orderOfBatch, pauseOf } from './pauses.ts';
 import { latestPlan } from './plan-comment.ts';
 import { openedPullRequest } from './pull-request.ts';
 import {

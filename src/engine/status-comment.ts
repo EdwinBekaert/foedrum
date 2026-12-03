@@ -36,6 +36,7 @@ import {
   batchEnded,
   type Input,
   type Pause,
+  pauseOf,
   type State,
   stuckOnFailing,
   type UsageWindows,
@@ -47,7 +48,7 @@ import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { changesText, issueUrl } from './order-changes.ts';
 import { orderEnd, type SubOrderRow, subOrderRows } from './order-end.ts';
 import { withoutSecrets } from './out-doc-text.ts';
-import { pauseOf, stopAtText } from './pauses.ts';
+import { stopAtText } from './pauses.ts';
 import { allSubIssues, atGate, planApproval } from './plan-applied.ts';
 import { checkPassed } from './pr-checks.ts';
 import { type FiledIssue, filedIssues } from './pre-existing-issues.ts';

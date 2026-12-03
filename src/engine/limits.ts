@@ -5,10 +5,17 @@
 // issue "blocked by" an open issue on GitHub is a hold too, but the intake reads its links (ADR 0433).
 
 import { breweryIssueOf, orderName } from './claim-orders.ts';
-import { type Batch, hasRunningAttempt, orderKey, type State, type SubOrder } from './fold.ts';
+import {
+  type Batch,
+  hasRunningAttempt,
+  orderKey,
+  orderOfBatch,
+  pauseOf,
+  type State,
+  type SubOrder,
+} from './fold.ts';
 import { recipeLabels } from './intake.ts';
 import type { TargetIssue } from './issue-claims.ts';
-import { orderOfBatch, pauseOf } from './pauses.ts';
 import { hasSubOrdersLeft, type QueuedOrder } from './ranks.ts';
 import { readySubOrders } from './ready-set.ts';
 import type { Recipes } from './recipes.ts';
