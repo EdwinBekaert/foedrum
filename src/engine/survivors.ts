@@ -23,10 +23,7 @@ const MOST_UNJUDGED = 10;
  * The mutants left unjudged, each as `not judged: file:line original → replacement: why`, at most
  * `MOST_UNJUDGED` and then a count of the rest (ADR 0531): they never block, but a reader sees each.
  */
-export const unjudgedTexts = (
-  mutants: readonly MutantRecord[] = [],
-  told: (text: string) => string,
-): string[] => {
+export const unjudgedTexts = (mutants: readonly MutantRecord[] = [], told: Told): string[] => {
   const all = mutants.flatMap((mutant) =>
     mutant.verdict.kind === 'notJudged' ? [{ mutant, why: mutant.verdict.why }] : [],
   );
