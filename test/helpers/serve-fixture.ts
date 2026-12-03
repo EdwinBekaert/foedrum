@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach } from 'node:test';
 import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
-import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
+import type { ServeSetup } from '../../src/cli/serve-config.ts';
 import type { AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
@@ -20,7 +20,7 @@ import { ghOver } from './fake-gh.ts';
 import { type FakeGitHubApi, fakeGitHubApi } from './fake-github-api.ts';
 import { fakeLock } from './fake-lock.ts';
 import { fakeWorktreeMerge, fakeWorktrees } from './fake-worktrees.ts';
-import { local, serveInputs } from './serve-brewery.ts';
+import { workRootSetup } from './serve-brewery.ts';
 import { makeTempDir, type TempDir } from './temp-dir.ts';
 
 export const t0 = new Date('2026-10-17T12:00:00.000Z');
@@ -53,11 +53,7 @@ export const serveFixture = (): ServeFixture => {
     f.pushes = [];
     f.onTapWaits = 0;
     f.dir = makeTempDir('serve');
-    const result = serveSetup(
-      serveInputs({ files: { ...serveInputs().files, local: local({ workRoot: f.dir.path }) } }),
-    );
-    assert.equal(result.kind, 'ready');
-    f.setup = result.kind === 'ready' ? result.setup : assert.fail();
+    f.setup = workRootSetup(f.dir.path);
     const inner = openSqliteEventStore(':memory:');
     f.closed = 0;
     f.store = {

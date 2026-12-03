@@ -4873,3 +4873,83 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
     });
   });
 });
+
+describe('statusEffects: a state it has read (#1356)', () => {
+  const key = (effect: string) => JSON.stringify(['7-1', effect]);
+  const brewing = batch();
+  /** The source over `shown`, with a plan comment that records each batch it is asked for. */
+  const source = (now: { at: Date }) => {
+    const asked: string[] = [];
+    const comments = fakeComments('alice');
+    const status = statusEffects({
+      brewery,
+      comments: comments.host,
+      recipes: fakeRecipes({ nip: fakeRecipe({ steps }) }),
+      clock: () => now.at,
+      planComment: (_state, batchId) => {
+        asked.push(batchId);
+        return undefined;
+      },
+    });
+    return { status, asked };
+  };
+  const stateOf = (shown: Batch, effects: [string, unknown][] = []): State => ({
+    ...emptyState,
+    batches: new Map([['7-1', shown]]),
+    effects: new Map(effects),
+  });
+
+  it('works out the revision of a state it has read once, and again for a new state', () => {
+    const { status, asked } = source({ at: new Date(at) });
+    const state = stateOf(brewing);
+    const first = status.due(state, '7-1');
+    assert.equal(first.length, 1);
+    assert.deepEqual(status.due(state, '7-1'), first);
+    assert.deepEqual(asked, ['7-1']);
+    // The same batch in a new state: worked out again, to the same revision.
+    assert.deepEqual(status.due(stateOf(brewing), '7-1'), first);
+    assert.deepEqual(asked, ['7-1', '7-1']);
+  });
+
+  it('keeps the revision of each batch of a state apart', () => {
+    const { status, asked } = source({ at: new Date(at) });
+    const state: State = {
+      ...emptyState,
+      batches: new Map([
+        ['8-1', batch({ id: '8-1', issue: 8 })],
+        ['7-1', brewing],
+      ]),
+    };
+    const keys = (batchId: string) => status.due(state, batchId).map(({ batchId: of }) => of);
+    assert.deepEqual(keys('8-1'), ['8-1']);
+    assert.deepEqual(keys('7-1'), ['7-1']);
+    assert.deepEqual(keys('8-1'), ['8-1']);
+    assert.deepEqual(asked, ['8-1', '7-1']);
+  });
+
+  it('asks for no plan comment of a batch whose end was shown', () => {
+    const { status, asked } = source({ at: new Date(at) });
+    const ended = batch({
+      lane: { kind: 'cancelled', by: 'ann', via: 'terminal' },
+      endShown: true,
+    });
+    assert.deepEqual(status.due(stateOf(ended), '7-1'), []);
+    assert.deepEqual(asked, []);
+  });
+
+  it('holds back a revision of a state it has read within the minute, and gives it once the minute is over', async () => {
+    const now = { at: new Date(at) };
+    const { status } = source(now);
+    const [shown] = status.due(stateOf(brewing), '7-1');
+    await status.target.apply(effectKey.encode(shown ?? assert.fail('no revision due')));
+    // The first revision is applied, and the batch has moved since.
+    const moved = stateOf(ordered(), [
+      [key('status.1'), { comment: 1, digest: '0'.repeat(16), open: true }],
+    ]);
+    now.at = new Date(Date.parse(at) + minute - 1);
+    assert.deepEqual(status.due(moved, '7-1'), []);
+    now.at = new Date(Date.parse(at) + minute);
+    const [next] = status.due(moved, '7-1');
+    assert.equal(next?.effect, 'status.2');
+  });
+});
