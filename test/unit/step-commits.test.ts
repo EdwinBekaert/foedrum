@@ -25,8 +25,8 @@ const answering = (result: GitResult) => {
   return { git, calls };
 };
 
-// Which Gauger rounds the red proof may prove by passing (ADR 0474): only those the findings route
-// of the Cellarman sent back, told by the step the route came from, never by the route alone.
+// Which Gauger rounds the red proof may prove by passing (ADR 0474, ADR 0528): those a findings
+// route sent back, whichever step it came from; a failed route's round is proven red.
 describe('sentBackByCellarman (ADR 0474)', () => {
   const cellarman = (stepId: string) => stepId === 'implement';
   const asking: StepOutcome = {
@@ -59,12 +59,12 @@ describe('sentBackByCellarman (ADR 0474)', () => {
     assert.equal(sentBack(undefined), false);
   });
 
-  it("is false for a round a mutant step's findings route sent back", () => {
-    assert.equal(sentBack({ from: 'mutants', why: 'findings' }), false);
+  it("is true for a round a mutant step's findings route sent back", () => {
+    assert.equal(sentBack({ from: 'mutants', why: 'findings' }), true);
   });
 
-  it("is false for a round a Taster's findings route sent back", () => {
-    assert.equal(sentBack({ from: 'taste-tests', why: 'findings' }), false);
+  it("is true for a round a Taster's findings route sent back", () => {
+    assert.equal(sentBack({ from: 'taste-tests', why: 'findings' }), true);
   });
 
   it('is false for a round the red proof sent back by its failure', () => {
@@ -75,16 +75,16 @@ describe('sentBackByCellarman (ADR 0474)', () => {
     assert.equal(sentBack({ from: 'implement', why: 'findings' }, 'retry'), true);
   });
 
-  it('is false for a retry in a round a mutant step sent back', () => {
-    assert.equal(sentBack({ from: 'mutants', why: 'findings' }, 'retry'), false);
+  it('is true for a retry in a round a mutant step sent back', () => {
+    assert.equal(sentBack({ from: 'mutants', why: 'findings' }, 'retry'), true);
   });
 
   it('is true for an answer in a round the Cellarman sent back', () => {
     assert.equal(sentBack({ from: 'implement', why: 'findings' }, 'answer'), true);
   });
 
-  it('is false for an answer in a round a mutant step sent back', () => {
-    assert.equal(sentBack({ from: 'mutants', why: 'findings' }, 'answer'), false);
+  it('is true for an answer in a round a mutant step sent back', () => {
+    assert.equal(sentBack({ from: 'mutants', why: 'findings' }, 'answer'), true);
   });
 
   it('is false for an answer in a round no route scheduled', () => {

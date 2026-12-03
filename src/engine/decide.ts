@@ -158,6 +158,11 @@ export type Ending =
       blockerKind: BlockerKind;
       summary: string;
       findings?: readonly TastingFinding[];
+      /**
+       * The numbers, from 0, of the `findings` that name a place the Gauger's tests guard keeps
+       * (`gaugerFindings`): they go to the Gauger, the rest along the step's own route (ADR 0528).
+       */
+      ofGauger?: readonly number[];
       /** The usage window claude said ran out, on an end blocked on the environment (ADR 0206). */
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end (ADR 0418). */
