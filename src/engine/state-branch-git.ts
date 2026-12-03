@@ -47,6 +47,8 @@ export interface StateBranchOptions {
   out?: (line: string) => void;
   /** Waits between tries for the writer lock at a start, and for a refused move; default a timer. */
   sleep?: (ms: number) => Promise<void>;
+  /** How long a start waits for another writer's lock before it stops, in ms; default `WRITER_WAIT_MS`. */
+  writerWaitMs?: number;
   /** Moves a batch's folder into the archive; default node's rename. */
   rename?: Rename;
   /**
@@ -132,6 +134,7 @@ const WRITER_POLL_MS = 250;
 const WRITER_WAIT_MS = 150_000;
 
 export const openStateBranch = (options: StateBranchOptions): StateBranch => {
+  if (options.writerWaitMs !== undefined) throw new Error('not implemented');
   const {
     store,
     clone,

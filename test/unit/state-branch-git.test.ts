@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
+import * as stateBranchGit from '../../src/engine/state-branch-git.ts';
 import { openStateBranch } from '../../src/engine/state-branch-git.ts';
 import { takeFileLock } from '../../src/platform/file-lock.ts';
 import type { Event } from '../../src/schemas/events.ts';
@@ -210,7 +211,11 @@ describe('openStateBranch with a fake git', () => {
   });
 
   const said: string[] = [];
-  const branch = (sleep?: (ms: number) => Promise<void>, sharedWithTarget?: boolean) =>
+  const branch = (
+    sleep?: (ms: number) => Promise<void>,
+    sharedWithTarget?: boolean,
+    writerWaitMs?: number,
+  ) =>
     openStateBranch({
       store,
       git: fake.git,
@@ -219,6 +224,7 @@ describe('openStateBranch with a fake git', () => {
       out: (line) => said.push(line),
       ...(sleep === undefined ? {} : { sleep }),
       ...(sharedWithTarget === undefined ? {} : { sharedWithTarget }),
+      ...(writerWaitMs === undefined ? {} : { writerWaitMs }),
     });
   const append = (...events: Event[]): void =>
     store.withTransaction((tx) => {
@@ -1065,27 +1071,61 @@ describe('openStateBranch with a fake git', () => {
       assert.deepEqual(said, [removedLine()]);
     });
 
-    it('stops the start after 150 s of another writer, leaving its lock and touching no git', async () => {
+    it('stops the start once its wait for another writer is over, leaving its lock and touching no git', async () => {
       existing();
       leaveLock();
       const other = takeFileLock(writerLock(), 0);
       let waited = 0;
       try {
         await assert.rejects(
-          branch(async (ms) => {
-            waited += ms;
-          }).start(),
+          branch(
+            async (ms) => {
+              waited += ms;
+            },
+            undefined,
+            1000,
+          ).start(),
           (error) =>
             error instanceof StateBranchStopError &&
             error.message.includes(writerLock()) &&
-            /another driver/.test(error.message),
+            /^For 1 s, .*another driver/.test(error.message),
         );
       } finally {
         other?.release();
       }
-      assert.equal(waited, 150_000);
+      assert.equal(waited, 1000);
       assert.equal(existsSync(indexLock()), true);
       assert.deepEqual(fake.calls, []);
+    });
+
+    it('stops the start at once, without a wait, when the wait for another writer is 0', async () => {
+      existing();
+      leaveLock();
+      const other = takeFileLock(writerLock(), 0);
+      const waits: number[] = [];
+      try {
+        await assert.rejects(
+          branch(
+            async (ms) => {
+              waits.push(ms);
+            },
+            undefined,
+            0,
+          ).start(),
+          (error) => error instanceof StateBranchStopError && /^For 0 s, /.test(error.message),
+        );
+      } finally {
+        other?.release();
+      }
+      assert.deepEqual(waits, []);
+      assert.equal(existsSync(indexLock()), true);
+      assert.deepEqual(fake.calls, []);
+    });
+
+    it('waits 150 s for another writer by default, in polls of 250 ms', () => {
+      const constants: Record<string, unknown> = stateBranchGit;
+      assert.equal(constants.WRITER_WAIT_MS, 150_000);
+      assert.equal(constants.WRITER_POLL_MS, 250);
     });
 
     it('lets the writer lock go after a start that fails, so the next start can take it', async () => {
