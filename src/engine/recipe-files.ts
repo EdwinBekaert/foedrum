@@ -815,7 +815,8 @@ function lineRecipe(
     choosesRecipe: (id) => byId.get(id)?.chooses === true,
     chosen: (option) => steps.find((entry) => entry.chosenBy === option)?.id,
     action: (id) => at(id).action,
-    check: (id) => at(id).isCheck === true,
+    // A group is no check, and no step of the line (ADR 0514).
+    check: (id) => byId.get(id)?.isCheck === true,
     olderThan: (id) => at(id).olderThan,
     mergesBase: (id) => id === merges,
     proven: (id) => id === proves,

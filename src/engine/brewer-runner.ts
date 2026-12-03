@@ -283,7 +283,8 @@ function dismissesEvery(
  * A `done` of a brewer that produces commits, by what git said of its commits after `since`
  * (ADR 0074): without one its work never reached the task tree, so a human sees why, unless a
  * Finer says there was nothing to simplify (ADR 0166), or a findings route brought it back and it
- * dismissed every finding (ADR 0435).
+ * dismissed every finding (ADR 0435). Such a dismissing round, which succeeds here with no commit,
+ * goes straight back to the Tasters whose findings it answered, not on to the Finer (ADR 0514).
  */
 function doneWithCommits(
   seen: CommitsSeen = { kind: 'uncounted', reason: 'the runner did not count them' },

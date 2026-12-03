@@ -158,6 +158,12 @@ const setup = ({
   firstAnswer = answer(wholeDiff),
   atBase = answer('README.md\0test/old.test.mjs\0'),
   hasBaseMap = true,
+  /** The repository's checks: its `testFiles` line, when a test sets one (ADR 0512). */
+  testFiles = undefined as string | undefined,
+  /** The proven step's whole change, which a round's own change is part of. */
+  stepAnswer = answer(wholeDiff),
+  /** The lines the red proof ran, in order. */
+  ran = [] as string[],
 } = {}) => {
   const git: Git = (_cwd, args) => {
     if (args.includes('--diff-filter=D')) return Promise.resolve(answer(''));
@@ -167,7 +173,7 @@ const setup = ({
     if (args.at(-3) === roundStart) return Promise.resolve(roundAnswer);
     // The first round's own change ends at the tip its attempt recorded (ADR 0478).
     if (args.at(-2) === tipOf(1)) return Promise.resolve(firstAnswer);
-    return Promise.resolve(answer(wholeDiff));
+    return Promise.resolve(stepAnswer);
   };
   const checks: StepChecks = {
     find: (recipe, stepId) => (recipe === 'nip' && stepId === 'red' ? ['test'] : undefined),
@@ -184,9 +190,13 @@ const setup = ({
       lint: null,
       format: null,
       test: 'npm test',
+      ...(testFiles === undefined ? {} : { testFiles }),
     }),
     testReport: () => ({ format: 'tap' }),
-    exec: () => Promise.resolve({ exitCode: 1, stdout: '', stderr: '', output: '' }),
+    exec: (line) => {
+      ran.push(line);
+      return Promise.resolve({ exitCode: 1, stdout: '', stderr: '', output: '' });
+    },
     git,
     clone: () => '/work/acme.api/clone.git',
     reports: {
@@ -223,6 +233,31 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
       kind: 'succeeded',
       output: { shownBy: ['adds two numbers'] },
     });
+  });
+
+  it("runs a round's changed test file through testFiles, once, and proves the round as before (ADR 0512)", async () => {
+    const ran: string[] = [];
+    const end = await setup({
+      testFiles: 'npm test -- {files}',
+      stepAnswer: answer(wholeDiff + roundDiff),
+      ran,
+    });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+    assert.equal(ran.length, 1, ran.join('|'));
+    assert.match(ran[0] ?? '', /^npm test -- (\S+ )*test\/old\.test\.mjs( \S+)*$/);
+  });
+
+  it('runs the whole test check for a round when the repository names no testFiles: regression test', async () => {
+    const ran: string[] = [];
+    const end = await setup({ ran });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+    assert.deepEqual(ran, ['npm test']);
   });
 
   it('proves a round that removed an older test file the base holds', async () => {
