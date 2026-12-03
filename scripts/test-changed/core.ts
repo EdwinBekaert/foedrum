@@ -4,7 +4,7 @@
 
 import { parseArgs } from 'node:util';
 import type { Affected } from '../affected-tests/core.ts';
-import { FULL_COMMIT_ID, TEST_COMMAND, TEST_GLOB } from '../check.ts';
+import { assertFullCommitId, TEST_COMMAND, TEST_GLOB } from '../check.ts';
 
 /**
  * Node's arguments for the tests to run; or no tests to run, with the empty passing TAP report
@@ -39,10 +39,7 @@ export const planTestChanged = async (
 ): Promise<TestChangedPlan> => {
   const { base } = parseArgs({ args: argv, options: { base: { type: 'string' } } }).values;
   if (base === undefined) throw new Error('--base <commit> is needed');
-  // git would read anything else as a revision or an option.
-  if (!FULL_COMMIT_ID.test(base)) {
-    throw new Error(`--base must be a full commit id, not ${JSON.stringify(base)}`);
-  }
+  assertFullCommitId(base);
   const reached = await affected(base);
   if (reached.kind === 'all') return { kind: 'run', args: [...OPTIONS, TEST_GLOB] };
   if (reached.files.length === 0) {

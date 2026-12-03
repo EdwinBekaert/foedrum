@@ -153,8 +153,15 @@ export interface CheckOptions {
 // and with its output so far, instead of the gate giving up on the whole check.
 const STEP_TIMEOUT_MS = 300_000;
 
-// A full SHA-1 or SHA-256 commit id, the only --base git cannot read as a revision or an option.
-export const FULL_COMMIT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+/**
+ * Throws unless `base` is a full SHA-1 or SHA-256 commit id: git would read anything else as a
+ * revision or an option.
+ */
+export const assertFullCommitId = (base: string): void => {
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) {
+    throw new Error(`--base must be a full commit id, not ${JSON.stringify(base)}`);
+  }
+};
 
 /**
  * The check's options from its arguments: with --all, every test file with coverage, as CI runs
@@ -182,10 +189,7 @@ export const checkMode = (
   if (base !== undefined) {
     if (all) throw new Error('--base and --all do not go together');
     if (noTests) throw new Error('--base and --no-tests do not go together');
-    // git would read anything else as a revision or an option.
-    if (!FULL_COMMIT_ID.test(base)) {
-      throw new Error(`--base must be a full commit id, not ${JSON.stringify(base)}`);
-    }
+    assertFullCommitId(base);
     return { affected: () => affected(base), lcov: true };
   }
   if (noTests) return { noTests: true };
