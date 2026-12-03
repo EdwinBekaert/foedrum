@@ -17,7 +17,7 @@ flowchart LR
   E --> I{"I1–I6 hold?"}
   I -->|"yes: next seed"| S
   I -->|"no"| K["Shrink: fewer moves, simpler attempts"]
-  K --> R["Report the seed, moves and events"]
+  K --> R["Report the invariant, seed, moves and events"]
   R -->|"FOEDRUM_SEED replays it"| G
 ```
 

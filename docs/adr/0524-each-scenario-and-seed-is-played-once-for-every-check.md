@@ -3,7 +3,7 @@
 Date: 2026-12-03 · Status: Accepted
 
 ## Context
-The property tests check invariants I1–I6 on generated engine scenarios ([architecture §9](../design/testing/property.md)).
+The property tests check invariants I1–I6 on generated engine scenarios ([property tests](../design/testing/property.md)).
 Each invariant had a file of its own, and each file played the same scenarios: 15 of 40 moves in `npm run check`, 500 on CI's Linux leg, 1,000 at night, six times over.
 In a full run on 2026-12-03 the six files took 25.6 s of CPU of the property layer's 53 s (#1358).
 The chaos test of a failing batch read the whole event log again at every tick to count each batch's failing marks, so its cost grew with the square of the run: 18 % of the file.
