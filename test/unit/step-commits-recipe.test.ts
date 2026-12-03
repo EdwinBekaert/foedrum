@@ -1,5 +1,6 @@
-// The recipe the red proof asks about a Gauger round the findings route sent back (ADR 0474): the
-// one the round was scheduled under, which its batch may have left since.
+// Which recipe a Gauger round the findings route sent back was scheduled under no longer decides
+// whether the red proof proves it by passing (ADR 0474, ADR 0528): whichever step's findings sent
+// it back, so a callback that names no step the Cellarman's changes nothing.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -8,7 +9,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { attemptOf, orderedEvents } from '../helpers/rewind-events.ts';
 
-describe('sentBackByCellarman asks for the recipe the round was scheduled under (ADR 0474)', () => {
+describe('sentBackByCellarman is true for a findings round whatever recipe it was scheduled under (ADR 0528)', () => {
   const [ordering] = orderedEvents;
   assert.ok(ordering !== undefined);
   const chosen = (recipe: string): Event => ({
@@ -19,28 +20,23 @@ describe('sentBackByCellarman asks for the recipe the round was scheduled under 
     source: 'label',
   });
   const nip = chosen('nip');
-  const round = attemptOf('gauge', 2, { route: { from: 'implement', why: 'findings' } });
-  /** The recipes the callback is asked about for the round, after the batch's order and `events`. */
-  const asked = (events: readonly Event[]): string[] => {
+  const round = attemptOf('gauge', 2, { route: { from: 'taste-tests', why: 'findings' } });
+  /** Whether round 2 of the Gauger counts as sent back, when no step of any recipe is the Cellarman's. */
+  const sentBack = (events: readonly Event[]): boolean => {
     const batch = fold([ordering, ...events]).batches.get('12-1');
     assert.ok(batch !== undefined);
-    const recipes: string[] = [];
-    sentBackByCellarman(batch, 'gauge', 2, (_stepId, recipe) => {
-      recipes.push(recipe);
-      return true;
-    });
-    return recipes;
+    return sentBackByCellarman(batch, 'gauge', 2, () => false);
   };
 
-  it("by the attempt's own, when the batch has left it since", () => {
-    assert.deepEqual(asked([nip, ...round, chosen('deep-brew')]), ['nip']);
+  it("when the batch has left the attempt's own recipe since", () => {
+    assert.equal(sentBack([nip, ...round, chosen('deep-brew')]), true);
   });
 
-  it("by the batch's, for an attempt that recorded none", () => {
-    assert.deepEqual(asked([...round, nip]), ['nip']);
+  it('when the attempt recorded no recipe and the batch has one', () => {
+    assert.equal(sentBack([...round, nip]), true);
   });
 
-  it('by an empty name when neither has one', () => {
-    assert.deepEqual(asked(round), ['']);
+  it('when neither the attempt nor the batch has a recipe', () => {
+    assert.equal(sentBack(round), true);
   });
 });
