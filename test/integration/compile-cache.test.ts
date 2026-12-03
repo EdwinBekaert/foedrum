@@ -63,7 +63,15 @@ describe('the compile cache of the test processes', () => {
       run(
         'branches.test.ts',
         './scripts/test-cpu-time.ts',
-        ['--experimental-test-coverage', '--test-reporter=lcov', `--test-reporter-destination=${file}`],
+        [
+          '--experimental-test-coverage',
+          // node leaves files under test/ out of its coverage by default; the defaults go when an
+          // exclude is given.
+          '--test-coverage-include=**/compile-cache/branches.ts',
+          '--test-coverage-exclude=**/*.test.ts',
+          '--test-reporter=lcov',
+          `--test-reporter-destination=${file}`,
+        ],
         env,
       );
       return readFileSync(file, 'utf8');
@@ -73,7 +81,8 @@ describe('the compile cache of the test processes', () => {
       // A run without coverage compiles the fixture into the cache first.
       run('branches.test.ts', './scripts/test-cpu-time.ts', ['--test-reporter=tap']);
       const uncached = lcov('uncached', { NODE_DISABLE_COMPILE_CACHE: '1' });
-      assert.match(uncached, /BRDA:/);
+      assert.match(uncached, /^SF:.*branches\.ts$/m);
+      assert.match(uncached, /^BRDA:/m);
       assert.equal(lcov('after-cache'), uncached);
     });
   });
