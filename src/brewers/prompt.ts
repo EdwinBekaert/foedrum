@@ -74,6 +74,8 @@ export type InputSource =
   | { kind: 'repositories' }
   /** The earlier rounds' findings of a lens step, with their dispositions (ADR 0191). */
   | { kind: 'findings'; step: string }
+  /** The commits of `step`'s earlier attempts that a Gauger round left off its branch (ADR 0500). */
+  | { kind: 'left-out'; step: string }
   /** The line of a check that failed once the brewer's session ended, and what it printed (ADR 0381). */
   | { kind: 'send-back' }
   /** What a person wants from a step they rewound the batch to, as the rewind recorded it (ADR 0470). */
@@ -170,6 +172,8 @@ function describeSource(source: InputSource): string {
       return "the Brewery's repositories";
     case 'findings':
       return `the earlier rounds' findings of step ${source.step}, with what was done with them`;
+    case 'left-out':
+      return `the commits of the earlier attempts of step ${source.step} that a Gauger round left off its branch`;
     case 'send-back':
       return 'the line of the check that failed when your session ended, and the end of what it printed';
     case 'rewind':

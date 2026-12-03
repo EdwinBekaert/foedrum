@@ -36,7 +36,7 @@ import {
 import { followsAnswer, followsResumedAnswer, ranIn } from '../engine/session-resume.ts';
 import { outDocPath } from '../engine/state-branch.ts';
 import { cappedMap, type MappedRepository, mapLines } from '../engine/system-map.ts';
-import { sameRepo } from '../engine/task-tree.ts';
+import { inCurrentRun, sameRepo } from '../engine/task-tree.ts';
 import { familyOf, type ModelFamily } from '../engine/usage-window.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
@@ -129,6 +129,11 @@ export interface PlanFacts {
    * of a step that reviews a change, or a plan (ADR 0318).
    */
   earlierFindings?: Reviewed;
+  /**
+   * When a Cellarman writes the code again after a Gauger round, and its inputs hold the commits
+   * that round left out, which the fixed text explains (ADR 0500).
+   */
+  writesAgain?: true;
   /** On a step of several lenses together, its lenses in its order, which the fixed text names (ADR 0220). */
   together?: readonly string[];
   env: { base: Env; forced: Env; platform: NodeJS.Platform };
@@ -818,6 +823,25 @@ export type EarlierRound = {
  * with its remarks and what its brewer did with each (ADR 0432).
  */
 export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
+  return roundsOf(batch, [ref.stepId], ref);
+}
+
+/**
+ * The rounds of the current run of several lens steps together, in the order they started, with
+ * each review round once (ADR 0500).
+ */
+export const earlierRoundsOfSteps = (batch: Batch, stepIds: readonly string[]): EarlierRound[] =>
+  roundsOf(batch, stepIds, undefined);
+
+/**
+ * The rounds of `stepIds` before the attempt `before`; without one, those of the current run.
+ */
+function roundsOf(
+  batch: Batch,
+  stepIds: readonly string[],
+  before: AttemptRef | undefined,
+): EarlierRound[] {
+  const currentRun = before === undefined;
   // What a person ignored at a findings stop is settled for the rounds after it (ADR 0469). A stop
   // of a parallel group is recorded at its first child, so every step's rounds see all of them.
   const ignored = batch.ignored ?? [];
@@ -825,22 +849,27 @@ export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
   const placeOf = (stepId: string, attempt: number) =>
     path.findIndex((each) => each.stepId === stepId && each.attempt === attempt);
   // An attempt not started yet is on no path: every review round before it counts.
-  const here = placeOf(ref.stepId, ref.attempt);
-  const lens = lensRounds(batch, ref.stepId, ref.attempt).map(({ attempt, ran, dispositions }) => {
-    const step = `${ref.stepId}#${attempt}`;
-    const at = placeOf(ref.stepId, attempt);
-    if (ran.outcome.kind === 'succeeded') {
-      return { at, round: { step, dispositions, ignored, findings: roundFindings(ran) } };
-    }
-    // A blocked round's findings as its event records them, with the engine's marks (ADR 0423).
-    const round =
-      ran.findings === undefined
-        ? { step, dispositions, ignored, unread: 'no findings of it are recorded' }
-        : { step, dispositions, ignored, findings: ran.findings.kept, more: ran.findings.more };
-    return { at, round };
-  });
+  const here = before === undefined ? -1 : placeOf(before.stepId, before.attempt);
+  const from = currentRun ? (batch.runFrom ?? 0) : 0;
+  const lens = stepIds.flatMap((stepId) =>
+    lensRounds(batch, stepId, before?.attempt)
+      .filter(({ attempt }) => !currentRun || inCurrentRun(batch, stepId, attempt))
+      .map(({ attempt, ran, dispositions }) => {
+        const step = `${stepId}#${attempt}`;
+        const at = placeOf(stepId, attempt);
+        if (ran.outcome.kind === 'succeeded') {
+          return { at, round: { step, dispositions, ignored, findings: roundFindings(ran) } };
+        }
+        // A blocked round's findings as its event records them, with the engine's marks (ADR 0423).
+        const round =
+          ran.findings === undefined
+            ? { step, dispositions, ignored, unread: 'no findings of it are recorded' }
+            : { step, dispositions, ignored, findings: ran.findings.kept, more: ran.findings.more };
+        return { at, round };
+      }),
+  );
   const reviews = reviewAnswers(batch)
-    .filter(({ at }) => here < 0 || at < here)
+    .filter(({ at }) => (here < 0 || at < here) && at >= from)
     .map(({ at, stepId, attempt, remarks }) => ({
       at,
       round: { step: `${stepId}#${attempt}`, dispositions: [], remarks },
@@ -990,7 +1019,74 @@ const EARLIER_CHANGE_FINDINGS_TEXT = [
   '- Never raise a fixed, dismissed or pre-existing finding again as it was, nor one a person ignored (ADR 0469).',
   '- When a fix did not fix a finding, or you hold a dismissal wrong, raise it once as a new finding that names the old one and says why.',
   "- Check the evidence a dismissed or pre-existing finding's why names: a file and line, a test, or a sentence of the order or of a decision record. Treat a dismissed or pre-existing finding whose why names no evidence, or whose evidence does not show what it claims, as held wrong, and raise it once the same way.",
+  '- After a rewrite, the code written again after a Gauger round, a fixed finding that is missing again is a regression: raise it once, name the old one and say it is missing again, not as new (ADR 0500).',
   '- Judge an open finding again, as you judge the rest of the change.',
+].join('\n');
+
+/** One commit a Gauger round left off the branch, as the Cellarman writing the code again is given it (ADR 0500). */
+export interface LeftOutCommit {
+  sha: string;
+  subject: string;
+  files: readonly string[];
+}
+
+/**
+ * The byte that opens a commit's line in the log `commitsOfLog` reads. Git prints a path with a
+ * control character quoted, so no file name starts a line with it (ADR 0500).
+ */
+export const LOG_COMMIT_MARK = '\u0001';
+
+/**
+ * The commits of a `git log` printed with `--format=${LOG_COMMIT_MARK}%H %s`: each with its
+ * subject and what git printed after its line (its files).
+ */
+export function commitsOfLog(text: string): { sha: string; subject: string; after: string }[] {
+  // The text before the first commit, then each commit's sha, subject, and what follows its line.
+  const [, ...parts] = text.split(new RegExp(`^${LOG_COMMIT_MARK}(\\S+) (.*)\\n`, 'm'));
+  const commits: { sha: string; subject: string; after: string }[] = [];
+  for (let at = 0; at < parts.length; at += 3) {
+    const [sha = '', subject = '', after = ''] = parts.slice(at, at + 3);
+    commits.push({ sha, subject, after });
+  }
+  return commits;
+}
+
+/**
+ * The commits the attempts before a rewrite made, left off the branch by a Gauger round (ADR 0500),
+ * oldest first: `diffs`, git log's text of them, each commit with its sha, subject and diff, or
+ * when that is past the limit, each commit with its files alone.
+ */
+export function leftOutInput(
+  commits: readonly LeftOutCommit[],
+  diffs: string,
+  stepId: string,
+): PromptInput {
+  const text =
+    Buffer.byteLength(diffs, 'utf8') <= MAX_ROUTE_INPUT_BYTES
+      ? diffs
+      : [
+          `Their diffs are past ${MAX_ROUTE_INPUT_BYTES} bytes, so the commits come with their files alone:`,
+          ...commits.flatMap(({ sha, subject, files }) => [
+            `${sha} ${flatLine(subject)}`,
+            ...files.map((file) => `  ${flatLine(file)}`),
+          ]),
+        ].join('\n');
+  return {
+    name: 'leftOut',
+    source: { kind: 'left-out', step: stepId },
+    text: bounded(text, MAX_ROUTE_INPUT_BYTES, 'left-out commits input'),
+  };
+}
+
+/** The engine's fixed text for a Cellarman that writes the code again after a Gauger round (ADR 0500). */
+const WRITES_AGAIN_TEXT = [
+  '## The code written again',
+  '',
+  "A round of the Gauger left the commits of the attempts before this one off your branch, which starts at the Gauger's tests (ADR 0358). {leftOut} holds those commits, oldest first, each with its diff, or with its files alone when the diffs are too large. {earlierFindings}, when it is there, holds the Tasters' findings of the earlier rounds of this run, each with what was done with it.",
+  '',
+  '- Each finding marked fixed must hold again in your code, whether or not a test asks for it: write its fix again.',
+  '- Read the left-out commits for what they did, and write the code the order and the tests ask for; never rely on them being on the branch.',
+  '- A finding marked dismissed or pre-existing stays as it was settled.',
 ].join('\n');
 
 /**
@@ -1130,16 +1226,18 @@ export function routeOf(
           ].join('\n'),
         ];
   // A conflict at the base merge of the step that routed, which this attempt's start merge kept
-  // for it to resolve (ADR 0461); where it kept none, what became of the base (ADR 0480).
+  // for it to resolve (ADR 0461); where it kept none, what became of the base (ADR 0480). A failed
+  // check's round merges the base at its start too, which it names once the ledger recorded it
+  // (ADR 0502).
   const merge = mergeOf(ref);
-  const conflicted = route.why === 'failed' && route.cause !== undefined;
+  const checkFailed = route.why === 'failed' && (route.cause !== undefined || merge !== undefined);
   const text = [
     `Step ${from} ended: ${said}`,
     ...readings.flatMap(failedReading),
     ...unfound,
     ...(merge?.kept !== undefined
       ? [keptLines(merge.kept), RESOLVE]
-      : conflicted
+      : checkFailed
         ? [`At this step's start, ${baseMergeOf(merge)}.`]
         : []),
   ].join('\n\n');
@@ -2026,6 +2124,7 @@ export function planAttempt(facts: PlanFacts): ClaudeAttemptPlan {
     ...(facts.together === undefined ? [] : [togetherText(facts.together)]),
     ...(facts.laterRound === undefined ? [] : [laterRoundText(facts.laterRound)]),
     ...(facts.earlierFindings === undefined ? [] : [earlierFindingsText(facts.earlierFindings)]),
+    ...(facts.writesAgain === undefined ? [] : [WRITES_AGAIN_TEXT]),
   ];
   // The Brewery's first message to an interactive step's session follows the brewer's own.
   const recipePrompt = facts.interactive === undefined ? [] : [facts.interactive.prompt.trimEnd()];

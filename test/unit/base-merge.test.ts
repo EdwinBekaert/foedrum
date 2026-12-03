@@ -12,6 +12,8 @@ import {
   type MergeLine,
   mergedBase,
   mergedBaseOnLine,
+  mergeRouteOf,
+  routedMerge,
   unconcludedMerge,
 } from '../../src/engine/base-merge.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
@@ -205,6 +207,51 @@ describe('unconcludedMerge', () => {
       reason,
       `the merge of main at ${tip} is still in progress, with ${named.join(', ')} and 2 more unmerged: resolve each file, git add it and git commit the merge`,
     );
+  });
+});
+
+describe('mergeRouteOf: the route that makes a round merge the base at its start (#1307, ADR 0502)', () => {
+  const tip = 'e'.repeat(40);
+  /** Batch b1 whose implement#1 ran, then attempt 2 as `route` scheduled it, and a retry of it. */
+  const batchOf = (route: Extract<Event, { type: 'step.scheduled' }>['route']) => {
+    const events: Event[] = [
+      ...ordered,
+      { type: 'step.scheduled', ...ref(1), deadlineAt },
+      { type: 'step.scheduled', ...ref(2), deadlineAt, route },
+      { type: 'step.scheduled', ...ref(3), deadlineAt, retry: true },
+    ];
+    const batch = fold(events).batches.get('b1');
+    assert.ok(batch);
+    return batch;
+  };
+
+  it("names the route of a check step's failed run, whose round merges the base", () => {
+    const route = { from: 'green', why: 'failed' } as const;
+    assert.deepEqual(mergeRouteOf(batchOf(route), ref(2)), route);
+    assert.equal(routedMerge(batchOf(route), ref(2)), true);
+  });
+
+  it('names it for a retry of that round too', () => {
+    const route = { from: 'green', why: 'failed' } as const;
+    assert.deepEqual(mergeRouteOf(batchOf(route), ref(3)), route);
+    assert.equal(routedMerge(batchOf(route), ref(3)), true);
+  });
+
+  it("names the route of a check step's conflict with the base: regression test", () => {
+    const route = { from: 'green', why: 'failed', cause: { kind: 'conflict', tip } } as const;
+    assert.deepEqual(mergeRouteOf(batchOf(route), ref(2)), route);
+    assert.equal(routedMerge(batchOf(route), ref(3)), true);
+  });
+
+  it('names no route for the first attempt of a step: regression test', () => {
+    assert.equal(mergeRouteOf(batchOf({ from: 'green', why: 'failed' }), ref(1)), undefined);
+    assert.equal(routedMerge(batchOf({ from: 'green', why: 'failed' }), ref(1)), false);
+  });
+
+  it('names no route for a round the findings of a step sent back: regression test', () => {
+    const route = { from: 'taste', why: 'findings' } as const;
+    assert.equal(mergeRouteOf(batchOf(route), ref(2)), undefined);
+    assert.equal(routedMerge(batchOf(route), ref(3)), false);
   });
 });
 
