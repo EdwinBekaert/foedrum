@@ -7,30 +7,21 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { formatStuck } from '../../src/cli/stuck.ts';
 import { calledAs } from '../../src/engine/claim-orders.ts';
-import type { Attempt, Batch, Step } from '../../src/engine/fold.ts';
+import type { Batch, Step } from '../../src/engine/fold.ts';
 import { cannotTellText } from '../../src/engine/stuck-text.ts';
 import type { StuckReason } from '../../src/schemas/events.ts';
+import { failedAttempt } from '../helpers/failed-attempt.ts';
 import { statusCommentOf } from '../helpers/status-comment.ts';
 import { blockOf, stateOf, stuckBatch } from '../helpers/stuck-reasons.ts';
 
 const OFFERED = ['retry', 'skip', 'recipe', 'rewind', 'cancel'] as const;
 const CANNOT_TELL = 'Foedrum cannot tell which option is right: read';
 
-/** An attempt of its step that finished failed, retryable, for `reason`. */
-const failed = (attempt: number, reason: string): Attempt => ({
-  phase: 'finished',
-  attempt,
-  deadlineAt: '2026-11-29T21:00:00.000Z',
-  startedAt: '2026-11-29T20:00:00.000Z',
-  finishedAt: '2026-11-29T20:01:00.000Z',
-  outcome: { kind: 'failed', retryable: true, reason },
-});
-
 /** The step `id` with one failed attempt per reason, numbered from `first`. */
 const stepOf = (id: string, reasons: readonly string[], first = 1): Step => ({
   id,
   inputs: [],
-  attempts: new Map(reasons.map((reason, n) => [first + n, failed(first + n, reason)])),
+  attempts: new Map(reasons.map((reason, n) => [first + n, failedAttempt(first + n, reason)])),
 });
 
 const exhausted = (stepId: string, attempts: number, lastReason: string): StuckReason => ({
