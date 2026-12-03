@@ -14,15 +14,17 @@ The pull request's CI runs every test with coverage on every push, in 6–9 minu
   - every test file the change adds or changes;
   - every test file whose own imports name a changed file: one step, never through a module or a fixture between;
   - for a changed file under `test/helpers/`, the test files that import it or a helper that imports it, followed through helpers only;
-  - for a changed generated schema, the files that read the generated folder (ADR 0525) and those that import one directly.
+  - for a changed generated schema, the files that read the generated folder and the test files whose imports lead to one of them, through the whole chain, as ADR 0525 says;
+  - for a changed code file none of the above reaches, its whole chain, that file's only (decided with the maintainer on 2026-12-03), so green never passes a changed code file on no test.
 - **What reaches every test file still does**: the package files, `tsconfig.json`, `scripts/`, `test/fixtures/` and any other file that is not TypeScript outside the docs and the generated schemas.
 - **`npm run check` keeps the whole chain** (`reach: 'chain'`, the default), so a hand session still runs every test file a change reaches before it pushes.
-- **The uncovered-line check stays as it is** (ADR 0274): green's LCOV now covers only the files closest to the change, so a changed line that only a far test runs reads as uncovered, and the batch goes back for a test that runs it directly, which the Gauger's and the Cellarman's prompts already ask for.
+- **The uncovered-line check stays as it is** (ADR 0274): green's LCOV now covers only the tests it ran. A changed line of a file those tests load but do not run reads as uncovered, and the batch goes back for a test that runs it, which the Gauger's and the Cellarman's prompts already ask for; a changed file no test in the run loads is listed as not loaded, which fails nothing, and the chain above gives it a test run.
 
 ## Consequences
 - Measured on the two batches' own changes (`git diff $(git merge-base 665008a14 <head>) <head>`), with each test file's CPU from a full run (Brewery #91's):
-  - #85 (`1702f2a9`, 24 changed files): the whole chain 367 test files, 1,170 s of CPU; the closest 33 files, 135 s.
-  - #86 (`aee1812b`, 20 changed files): the whole chain 428 test files, 1,257 s; the closest 81 files, 390 s.
+  - #85 (`1702f2a9`, 24 changed files, each with a closest test): the whole chain 367 test files, 1,170 s of CPU; green now 33 files, 135 s.
+  - #86 (`aee1812b`, 20 changed files): the whole chain 428 test files, 1,257 s; green now 374 files, 1,180 s, because `src/schemas/github.ts` has no test that imports it and so gets its chain of 373 files. Without that fallback the closest files were 81, 390 s.
+- About 25 files under `src/` have no test that imports them itself; a change to one runs its whole chain at green until it gets one (a follow-up issue).
 - A failure only a far test finds is found by the pull request's CI, after the batch is on tap, not at green; the batch then goes back along its pull-request route (ADR 0219).
 - A Brewery that runs Foedrum needs nothing by hand: its `testChanged` line runs `scripts/test-changed.ts`, which reads the reach in its core.
 
