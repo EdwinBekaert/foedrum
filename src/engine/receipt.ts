@@ -192,6 +192,10 @@ const sessionsIn = (lines: readonly ReceiptLine[]) =>
 const usagesIn = (sessions: readonly AttemptReceipt[]): Usage[] =>
   sessions.flatMap(({ usage }) => (usage === undefined ? [] : [usage]));
 
+/** The tokens `usages` add up to. */
+const tokensIn = (usages: readonly Usage[]): number =>
+  usages.reduce((total, usage) => total + tokensOf(usage), 0);
+
 /** How many attempts `lines` belong to, each counted once. */
 const attemptsIn = (lines: readonly ReceiptLine[]): number =>
   new Set(lines.map(({ stepId, attempt }) => `${stepId} #${attempt}`)).size;
@@ -218,9 +222,7 @@ export function brewedOf(batch: Batch): Brewed | undefined {
   return {
     attempts: attemptsIn(lines),
     ...(timed.length === 0 ? {} : { brewersMs: timed.reduce((total, ms) => total + ms, 0) }),
-    ...(usages.length === 0
-      ? {}
-      : { tokens: usages.reduce((total, usage) => total + tokensOf(usage), 0) }),
+    ...(usages.length === 0 ? {} : { tokens: tokensIn(usages) }),
   };
 }
 
@@ -259,7 +261,7 @@ export function totalParts(batch: Batch, now?: Date, short = false): string[] {
     `cache write ${amount(of('cacheWriteTokens'))}`,
     `fresh input ${amount(of('inputTokens'))}`,
   ].join(', ');
-  const used = usages.reduce((total, each) => total + tokensOf(each), 0);
+  const used = tokensIn(usages);
   const denied = sum(({ receipt }) => deniedCount(receipt));
   return [
     counted(attempts, 'attempt'),
