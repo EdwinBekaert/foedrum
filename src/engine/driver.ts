@@ -26,8 +26,9 @@ import {
   baseMergeKey,
   baseMergeTarget,
   mergeEnding,
-  routedMerge,
+  mergeRouteOf,
   startMergeOf,
+  startsWithMerge,
   unconcludedMerge,
 } from './base-merge.ts';
 import { defaultLeaseMs, holdBatch, releaseBatch } from './batch-leases.ts';
@@ -694,6 +695,19 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     });
 
   /**
+   * Whether attempt `ref` of `batch` merges the base at its start, keeping a conflict (ADR 0244,
+   * ADR 0502): `startsWithMerge`, with the merging steps of the recipe the attempt was scheduled
+   * under.
+   */
+  const routedStart = (batch: Batch, ref: AttemptRef): boolean => {
+    const name = attemptRecipeOf(log.state(), ref);
+    return startsWithMerge(
+      mergeRouteOf(batch, ref),
+      (stepId) => name !== undefined && recipes.find(name)?.mergesBase(stepId) === true,
+    );
+  };
+
+  /**
    * Records the start of an attempt under its lease, with the worktree it was given and, for a
    * brewer's, the session it runs in, before claude can write anything under it (ADR 0116); false
    * when it cannot start. An attempt whose worktree cannot be made fails retryably: whatever is in
@@ -744,7 +758,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         }
         // A routed fix's merge, kept in that worktree or made again in one recreated without it
         // (ADR 0244).
-        if (!routedMerge(batch, ref) || resumed.start === undefined) return true;
+        if (!routedStart(batch, ref) || resumed.start === undefined) return true;
         const { worktree: path } = resumed.session;
         return mergeBase(ref, key, repository, { path, commit: resumed.start });
       }
@@ -886,7 +900,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    * Merges the base into the worktree of `ref` before it runs, when its step is the recipe's last
    * check before the pull request (ADR 0164), or a pull request's failing check on its merged tree
    * or its conflict sent it back (ADR 0226, ADR 0244), or a conflict at a check's base merge did
-   * (ADR 0461): through the ledger, under an effect's deadline, so a kill on either side of it
+   * (ADR 0461), or a failed check of a step that merges the base itself (ADR 0502): through the
+   * ledger, under an effect's deadline, so a kill on either side of it
    * never merges twice. True when the attempt runs; otherwise it is finished, blocked on the files
    * a merge conflicts in (the batch goes back along the step's `onFail` route while its pass has a
    * round left, and is Stuck otherwise) or failed retryably, and lets its lease go.
@@ -901,10 +916,10 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     const batch = log.state().batches.get(ref.batchId);
     const name = batch?.recipe?.name;
     if (batch === undefined || name === undefined) return true;
-    // Also at the start of a fix its pull request sent back, or a check's conflict did, its
-    // conflict kept for the brewer: the failure, or the conflict, is only there (ADR 0226, ADR
-    // 0244, ADR 0461).
-    const keep = routedMerge(batch, ref);
+    // Also at the start of a fix its pull request sent back, or a check's conflict did, or green's
+    // failed check, its conflict kept for the brewer: the failure, or the conflict, is only there
+    // (ADR 0226, ADR 0244, ADR 0461, ADR 0502).
+    const keep = routedStart(batch, ref);
     const merges = recipes.find(name)?.mergesBase(ref.stepId) === true || keep;
     if (!merges) return true;
     let ending: Ending | undefined;
