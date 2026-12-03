@@ -16,6 +16,7 @@ A findings round ran every step after `implement`, whether or not a commit lande
 - A batch whose Cellarman dismisses every finding returns to its Tasters at once, and a Finer that finds nothing to simplify no longer costs a second full green.
 - A recipe that puts a check step directly after a step that commits nothing gets the skip too, except a red proof after the step it proves; nothing else in the recipe turns it off.
 - ADR 0435's rule for what ends such a round (every finding dismissed or `pre-existing`, no commit) is unchanged, and so is the default Cellarman.
+- An existing Brewery has nothing to change by hand: the rule is the engine's, read from the batch's events and the recipe's step order, so its recipes and brewers keep working as they are and their batches take the shorter path from the next round on.
 
 ## Alternatives considered
 - **Record a `step.skipped` for the skipped check.** The event carries the `when` that skipped a step, and the batch's skipped steps make a later route back to them a divergence; the check was only not needed this time.

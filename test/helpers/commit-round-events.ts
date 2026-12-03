@@ -35,6 +35,53 @@ export const startedAttempt = (stepId: string, attempt: number, commit: string):
   },
 });
 
+/** The attempt of `stepId` scheduled again because the attempt before it failed (ADR 0117). */
+export const retriedAttempt = (stepId: string, attempt: number): Event => ({
+  type: 'step.scheduled',
+  ...roundRef(stepId, attempt),
+  deadlineAt: DEADLINE,
+  retry: true,
+});
+
+/**
+ * An attempt that started in session `session`: in a worktree at `commit` when it made one, or,
+ * with no `commit`, resuming that session in the worktree of the attempt it continues, with none of
+ * its own (ADR 0029).
+ */
+export const startedInSession = (
+  stepId: string,
+  attempt: number,
+  session: string,
+  commit?: string,
+): Event => ({
+  type: 'step.started',
+  at: AT,
+  ...roundRef(stepId, attempt),
+  session: {
+    id: session,
+    worktree: join('/work', `${stepId}-${session}`),
+    ...(commit === undefined ? { resumes: session } : {}),
+  },
+  ...(commit === undefined
+    ? {}
+    : {
+        worktree: {
+          repo: 'acme/api',
+          path: join('/work', `${stepId}-${session}`),
+          branch: `foedrum/b1/${stepId}-${session}`,
+          commit,
+        },
+      }),
+});
+
+/** A brewer's attempt that failed in a way a retry may answer. */
+export const failedBrewerAttempt = (stepId: string, attempt: number): Event => ({
+  type: 'step.finished',
+  at: AT,
+  ...roundRef(stepId, attempt),
+  outcome: { kind: 'failed', retryable: true, reason: 'ran out of turns' },
+});
+
 const passingReading = {
   result: 'exited',
   check: 'test',
