@@ -186,8 +186,12 @@ const trialEach = async (
   const failures = new Map<string, Failure>();
   const engine = openEngine((attempt) => source.play(attempt));
   const holding = () => invariants.filter(([name]) => !failures.has(name));
+  // Each invariant's failure gets an error of its own, as its report is added to the message: an
+  // error of the play, or one an invariant shares, would otherwise carry every invariant's report.
   const failed = (name: string, error: unknown): void => {
-    failures.set(name, { error, events: engine.events() });
+    const shared = [...failures.values()].some((failure) => failure.error === error);
+    const own = shared ? new Error(messageOf(error), { cause: error }) : error;
+    failures.set(name, { error: own, events: engine.events() });
   };
   try {
     await runScenario(engine, source, (move, before) => {
