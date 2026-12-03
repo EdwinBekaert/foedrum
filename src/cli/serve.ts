@@ -387,7 +387,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       });
     // A second writer on the store, as a terminal command is (ADR 0044).
     const log = createCommandLog({ store, recipes: setup.recipes });
-    leading = () => windDownLine(driver.state());
+    leading = () => windDownLine(driver.state(), setup.intake.openOrders);
     // One run at a time in the Cellar, beside the ticks and the pass (ADR 0203), stopped on every
     // way out of serve.
     stopRuns = new AbortController();
@@ -516,7 +516,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       seen = now;
       if (signal.aborted) break;
       // A wind-down ends with serve's stop, once no batch brews (ADR 0472).
-      if (now.windDown !== undefined && brewingCount(now) === 0) {
+      if (now.windDown !== undefined && brewingCount(now, setup.intake.openOrders) === 0) {
         windDownOver = true;
         break;
       }
