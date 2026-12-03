@@ -1081,6 +1081,8 @@ export const pullRequestText = ({
   const flat = (text: string, stepId: string) => shown(text, stepId).replace(/\s+/g, ' ');
   const finding = (stepId: string, what: string, found: TastingFinding) =>
     `${stepId}: ${what}: ${flat(findingText(found), stepId)}: ${flat(found.why, stepId)}`;
+  const placed = (stepId: string, what: string, found: Dismissed | PreExisting) =>
+    `${stepId}: ${what} at ${flat(placeOf(found), stepId)}: ${flat(found.why, stepId)}`;
   // What a person ignored of the findings, and who, by the login (ADR 0469, ADR 0497): first, so
   // the cut of a long list takes them last (ADR 0491).
   const ignoring = reports.flatMap(({ stepId, ignored = [] }) =>
@@ -1090,14 +1092,8 @@ export const pullRequestText = ({
   );
   const left = reports.flatMap(({ stepId, dismissed = [], toFile = [], tasting, past }) => [
     // What its brewer dismissed as no defect, or left as there before the change (ADR 0191, ADR 0451).
-    ...dismissed.map(
-      (found) =>
-        `${stepId}: dismissed at ${flat(placeOf(found), stepId)}: ${flat(found.why, stepId)}`,
-    ),
-    ...toFile.map(
-      (found) =>
-        `${stepId}: pre-existing at ${flat(placeOf(found), stepId)}: ${flat(found.why, stepId)}`,
-    ),
+    ...dismissed.map((found) => placed(stepId, 'dismissed', found)),
+    ...toFile.map((found) => placed(stepId, 'pre-existing', found)),
     // A Taster's findings are listed, never acted on, unless its step is blocking (ADR 0161).
     ...(tasting?.findings ?? []).map((found) => finding(stepId, 'open', found)),
     // What a skip left open, by the words the merge brief lists it in (ADR 0345).
