@@ -574,6 +574,10 @@
                 "secrets": {
                   "type": "boolean",
                   "const": true
+                },
+                "timedOut": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [
