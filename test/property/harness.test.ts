@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { generateScenario } from '../helpers/event-sequences.ts';
+import { generateScenario, type Move } from '../helpers/event-sequences.ts';
 import { holdsInScenarios, invariantsInScenarios, runsIn } from '../helpers/property.ts';
 import { type Engine, openEngine, runScenario } from '../helpers/simulation.ts';
 
@@ -91,6 +91,79 @@ describe('invariantsInScenarios', () => {
     // Every scenario of the run: FOEDRUM_SEED replays one.
     const scenarios = process.env.FOEDRUM_SEED === undefined ? runsIn(process.env, 15) : 1;
     assert.equal(played, scenarios, 'B was checked on every scenario');
+  });
+});
+
+describe('invariantsInScenarios after every move', () => {
+  it('runs every invariant after every move, and one that breaks there leaves the others checked', async () => {
+    // Each check after a move, in order, with its play; shrinking replays A alone, on plays B never
+    // sees.
+    const checks: { engine: Engine; move: Move; name: string }[] = [];
+    const holds = invariantsInScenarios({
+      A: {
+        afterMove: (engine, move) => {
+          checks.push({ engine, move, name: 'A' });
+          if (engine.events().some((event) => event.type === 'batch.ordered')) {
+            throw new Error('a batch was ordered');
+          }
+        },
+      },
+      B: { afterMove: (engine, move) => void checks.push({ engine, move, name: 'B' }) },
+    });
+    await assert.rejects(holds('A'), (error: Error) => {
+      assert.match(error.message, /^a batch was ordered\n/);
+      assert.match(error.message, /\nInvariant: A\n/);
+      return true;
+    });
+    await holds('B');
+    const playsOfB = new Set(checks.flatMap(({ engine, name }) => (name === 'B' ? [engine] : [])));
+    const [broke] = checks.filter(({ engine, name }) => name === 'A' && playsOfB.has(engine));
+    assert.ok(broke !== undefined, 'A was checked on a play B was checked on');
+    const inThatPlay = checks.filter(({ engine }) => engine === broke.engine);
+    // B after every move A was checked after, the one A broke at included, and after the moves
+    // that followed.
+    const movesOf = (who: string) =>
+      inThatPlay.flatMap(({ move, name }) => (name === who ? [move] : []));
+    const movesOfB = movesOf('B');
+    assert.deepStrictEqual(movesOfB.slice(0, movesOf('A').length), movesOf('A'));
+    assert.ok(movesOfB.length > movesOf('A').length, 'B was checked after the moves after A broke');
+    assert.ok(playsOfB.size > 1, 'B was checked on the later plays too');
+  });
+
+  it('checks an invariant no more once it broke', async () => {
+    // B sees every shared play; shrinking replays A alone, on engines B never sees.
+    const shared = new Set<Engine>();
+    const checkedA: Engine[] = [];
+    const holds = invariantsInScenarios({
+      A: {
+        atEnd: (engine) => {
+          checkedA.push(engine);
+          throw new Error('always broken');
+        },
+      },
+      B: { atEnd: (engine) => void shared.add(engine) },
+    });
+    await assert.rejects(holds('A'), (error: Error) => {
+      assert.match(error.message, /^always broken\n/);
+      return true;
+    });
+    await holds('B');
+    assert.ok(shared.size > 1, 'B was checked on more than one scenario');
+    assert.equal(checkedA.filter((engine) => shared.has(engine)).length, 1);
+  });
+
+  it('runs the hooks in the order the invariants are given', async () => {
+    const order: string[] = [];
+    const holds = invariantsInScenarios({
+      B: { atEnd: () => void order.push('B') },
+      A: { atEnd: () => void order.push('A') },
+    });
+    await holds('A');
+    assert.ok(order.length >= 2, 'the hooks ran');
+    assert.deepStrictEqual(
+      order,
+      order.map((_, i) => (i % 2 === 0 ? 'B' : 'A')),
+    );
   });
 });
 
