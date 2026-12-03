@@ -94,8 +94,9 @@ const notJudged = (why: string): MutantVerdict => ({
 });
 
 /**
- * A mutant as the event keeps it: its texts on one line, cut, a secret left out, and a survivor's
- * edit with it, which the pull request shows (ADR 0319).
+ * A mutant as the event keeps it: its texts on one line, cut, a secret left out, and the edit of a
+ * survivor, which the pull request shows (ADR 0319), and of a mutant left unjudged, which the
+ * status comment and the merge brief show (ADR 0531).
  */
 const recordOf = (
   mutant: MutantEdit,
@@ -106,7 +107,7 @@ const recordOf = (
   file: keptName(mutant.file, MAX_MUTANT_TEXT),
   line,
   description: keptName(mutant.description, MAX_MUTANT_TEXT),
-  ...(verdict.kind === 'survived'
+  ...(verdict.kind === 'survived' || verdict.kind === 'notJudged'
     ? {
         original: keptName(mutant.original, MAX_MUTANT_TEXT),
         replacement: keptName(mutant.replacement, MAX_MUTANT_TEXT),

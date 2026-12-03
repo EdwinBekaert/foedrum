@@ -81,7 +81,7 @@ import {
   takes,
 } from './stuck-text.ts';
 import { plainReason } from './supervisor.ts';
-import { mutantLines } from './survivors.ts';
+import { mutantLines, unjudgedTexts } from './survivors.ts';
 import { usageWindowsText } from './usage-window.ts';
 import { utcMinute } from './wall-clock.ts';
 
@@ -1434,6 +1434,15 @@ const survivorLines = (batch: Batch, stepIds: readonly string[], told: Told): st
     ).map((line) => `- ${code(stepId)}: ${line}`),
   );
 
+/**
+ * Each mutant left unjudged of a Brett step whose latest finished attempt succeeded, under the
+ * step's line (ADR 0531): it blocks nothing, but a reader sees each, while the batch brews and after.
+ */
+const unjudgedLines = (batch: Batch, stepId: string, told: Told): string[] =>
+  unjudgedTexts(latestSucceededAttempt(batch, stepId)?.mutants, (text) => told(text, stepId)).map(
+    (text) => `  - ${text}`,
+  );
+
 /** How many items of one Taster's risk left the comment shows. */
 const mostRisksLeft = 5;
 
@@ -1653,6 +1662,7 @@ export const renderStatus = (
         ...nextStepLines(batch, stepId),
         ...allowedLines(batch, stepId, told, login),
         ...coverageLines(batch, stepId, told),
+        ...unjudgedLines(batch, stepId, told),
       ]),
     ],
   ];
