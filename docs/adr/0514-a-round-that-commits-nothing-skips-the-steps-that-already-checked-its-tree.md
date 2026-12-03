@@ -9,11 +9,12 @@ A findings round ran every step after `implement`, whether or not a commit lande
 - **An attempt committed nothing when its tip is the commit its worktree started at** ([ADR 0478](0478-a-step-s-commits-end-at-the-tip-its-attempt-recorded-when-it-finished.md)). Only a succeeded attempt of a step that produces commits has a tip, so no other step is ever read this way.
 - **A succeeded round with no commit that a findings route brought back goes straight to the step whose findings sent it** (its group, when that step is a child of a parallel group), as the next step: no Finer, green or Brett runs, since the tree is the one the Tasters read. The group runs again as it does after any round back: the children that found something and the ones that run every round ([ADR 0357](0357-after-a-round-back-a-group-runs-again-only-its-every-round-children-and-those-with-findings.md)). The route's rounds are not counted again: the round that brought the batch back was counted when it was sent.
 - **A step after one that committed nothing is skipped when it is a check step that already passed on that same commit**: its latest attempt succeeded, and the commit it checked, the merge of the base it made at its start (ADR 0164) or else the commit its worktree started at, is the commit the earlier step left. The batch goes on to the step after the check. A check that has not run, that failed, or that passed on another commit runs as before. The skip records nothing of its own: no `step.skipped`, since the step is not skipped by its `when`.
+- **The step a red proof proves is read as having committed something, whatever its tip**: its red proof runs after every round of it, and a round of it never goes straight back. The proof expects its checks to fail, so its earlier success says nothing of the tree, and the Gauger's tests are the batch's specification.
 - **A round with a commit, a round sent back by a failing check or by the conflict with the base, and a step that committed something are unchanged.**
 
 ## Consequences
 - A batch whose Cellarman dismisses every finding returns to its Tasters at once, and a Finer that finds nothing to simplify no longer costs a second full green.
-- A recipe that puts a check step directly after a step that commits nothing gets the skip too; nothing in the recipe turns it off.
+- A recipe that puts a check step directly after a step that commits nothing gets the skip too, except a red proof after the step it proves; nothing else in the recipe turns it off.
 - ADR 0435's rule for what ends such a round (every finding dismissed or `pre-existing`, no commit) is unchanged, and so is the default Cellarman.
 
 ## Alternatives considered

@@ -968,14 +968,19 @@ function succeedWithoutCommit(
   const batch = draft.batch(batchId);
   const step = batch.steps.get(stepId);
   const done = step?.attempts.get(attempt);
+  const recipe = recipeOf(draft, batch);
+  // The step a red proof proves is the Gauger's: its red proof runs after every round of it, since
+  // that proof expects a failure and no earlier success of it stands for this tree (ADR 0514).
   const unchanged =
-    done?.phase === 'finished' && done.tip !== undefined && done.tip === done.worktree?.commit
+    done?.phase === 'finished' &&
+    done.tip !== undefined &&
+    done.tip === done.worktree?.commit &&
+    !recipe.proven(stepId)
       ? done.tip
       : undefined;
   const route =
     unchanged === undefined || step === undefined ? undefined : roundRouteOf(step, attempt);
   if (route?.why === 'findings') {
-    const recipe = recipeOf(draft, batch);
     enter(draft, batchId, recipe.group(route.from) ?? route.from);
     return;
   }
