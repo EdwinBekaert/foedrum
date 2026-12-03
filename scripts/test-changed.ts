@@ -8,14 +8,12 @@ if (import.meta.main) {
   const { mkdir, writeFile } = await import('node:fs/promises');
   const { dirname } = await import('node:path');
   const { affectedInCheckout } = await import('./affected-tests.ts');
+  const { affectedOrAll } = await import('./check.ts');
   const { LCOV_REPORT, TAP_REPORT, planTestChanged } = await import('./test-changed/core.ts');
   const cwd = process.cwd();
+  // A change that cannot be read runs every test file, as npm run check does.
   const plan = await planTestChanged(process.argv.slice(2), (base) =>
-    // A change that cannot be read runs every test file, as npm run check does.
-    affectedInCheckout(cwd, base).catch((error: unknown) => ({
-      kind: 'all' as const,
-      why: `the change could not be read: ${error instanceof Error ? error.message : String(error)}`,
-    })),
+    affectedOrAll(() => affectedInCheckout(cwd, base)),
   );
   if (plan.kind === 'empty') {
     await mkdir(dirname(TAP_REPORT), { recursive: true });

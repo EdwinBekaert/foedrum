@@ -112,8 +112,7 @@ const testsLine = (tests: TestRun): string => {
 };
 
 // The test files the change reaches, or every test file when the change cannot be read.
-const findTests = async (affected: (() => Promise<Affected>) | undefined): Promise<TestRun> => {
-  if (affected === undefined) return { kind: 'coverage' };
+export const affectedOrAll = async (affected: () => Promise<Affected>): Promise<Affected> => {
   try {
     return await affected();
   } catch (error) {
@@ -121,6 +120,9 @@ const findTests = async (affected: (() => Promise<Affected>) | undefined): Promi
     return { kind: 'all', why: `the change could not be read: ${why}` };
   }
 };
+
+const findTests = async (affected: (() => Promise<Affected>) | undefined): Promise<TestRun> =>
+  affected === undefined ? { kind: 'coverage' } : affectedOrAll(affected);
 
 export interface CheckOptions {
   env: NodeJS.ProcessEnv;
