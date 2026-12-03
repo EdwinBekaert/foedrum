@@ -56,6 +56,7 @@ import { pauseOf, stopsNow } from './pauses.ts';
 import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
 import {
   afterAnswer,
+  afterDriverStop,
   afterLimitStop,
   afterOverrun,
   madeBy,
@@ -1009,16 +1010,17 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   ): Promise<
     { kind: 'resumed'; session: SessionRef; start?: string } | { kind: 'fresh'; fallback?: string }
   > => {
-    // After a turn overrun, a deadline or a hung process whatever the brewer's retryMode: a fresh
-    // start would meet the same budget or throw the work done away (ADR 0175, ADR 0457). So after
-    // an answer: the run that asked paused with its work in its worktree (ADR 0486), but an
-    // interactive step's session opens anew (ADR 0222).
+    // After a turn overrun, a deadline, a hung process or a stopped driver whatever the brewer's
+    // retryMode: a fresh start would meet the same budget or throw the work done away
+    // (ADR 0175, ADR 0457, ADR 0529). So after an answer: the run that asked paused with its work
+    // in its worktree (ADR 0486), but an interactive step's session opens anew (ADR 0222).
     const found =
       brews(ref) &&
       (resumes(ref) ||
         (afterAnswer(batch, ref) && !interactiveOf(log.state(), recipes, ref)) ||
         afterOverrun(batch, ref) ||
-        afterLimitStop(batch, ref))
+        afterLimitStop(batch, ref) ||
+        afterDriverStop(batch, ref))
         ? resumeOf(batch, ref)
         : undefined;
     if (found === undefined) return { kind: 'fresh' };
@@ -1028,9 +1030,24 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // run of this one that no tick stopped yet (ADR 0457).
     const step = batch.steps.get(ref.stepId);
     const stopped = step && attemptBefore(step, ref.attempt);
+    const stoppedKey =
+      stopped === undefined ? undefined : attemptKey.encode({ ...ref, attempt: stopped.attempt });
+    // A lost attempt resumes only where this driver's start expired its lease, as that run died
+    // with its owner, or where a person took the batch over to resume this step, which waits for
+    // its run to end (ADR 0127). Another lease that ran out is of a driver that may stall, its run
+    // going on in the worktree, a hung one of this driver too (ADR 0529).
+    const takenToResume = batch.takeover?.to === owner && batch.takeover.resumes === ref.stepId;
+    if (
+      afterDriverStop(batch, ref) &&
+      !takenToResume &&
+      (stoppedKey === undefined || !started.expired.includes(stoppedKey))
+    ) {
+      return {
+        kind: 'fresh',
+        fallback: `${ref.stepId}#${stopped?.attempt} was lost under a driver that may still run`,
+      };
+    }
     if (afterLimitStop(batch, ref)) {
-      const stoppedKey =
-        stopped === undefined ? undefined : attemptKey.encode({ ...ref, attempt: stopped.attempt });
       if (stoppedKey === undefined || !startedHere.has(stoppedKey)) {
         return {
           kind: 'fresh',

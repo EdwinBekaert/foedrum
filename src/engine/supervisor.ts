@@ -3,6 +3,7 @@
 // decide does, so the supervisor cannot do what the state machine refuses.
 
 import { CELLAR_OWNER } from '../schemas/commands.ts';
+import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
@@ -42,6 +43,13 @@ export const lostBecause = (reason: string): string | undefined => {
   const driver = owner === CELLAR_OWNER ? 'the Cellar' : 'the driver';
   return `${driver} running it stopped, so its lease ran out`;
 };
+
+/**
+ * Whether `outcome` is the end of an attempt lost because its driver stopped (ADR 0529): it counts
+ * against no retry, and the next driver starts it again. A loss for any other reason is a failure.
+ */
+export const lostToStoppedDriver = (outcome: StepOutcome): boolean =>
+  outcome.kind === 'failed' && lostBecause(outcome.reason) !== undefined;
 
 /** A failed attempt's reason as a person reads it: a lost attempt's in plain words. */
 export const plainReason = (reason: string): string => {

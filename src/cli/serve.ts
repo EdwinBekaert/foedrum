@@ -41,7 +41,7 @@ import { createLiveLine, type LiveBatch, runningAttempts } from './live-line.ts'
 import { mergedCheckRun } from './merged-check-run.ts';
 import { printable } from './run.ts';
 import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
-import { cleanedLine, lastingLines, readFailureLine } from './serve-lines.ts';
+import { cleanedLine, cutOffLine, lastingLines, readFailureLine } from './serve-lines.ts';
 
 /** The terminal `foedrum brew` and `foedrum serve` keep a live line on (ADR 0174, ADR 0427). */
 export interface LiveTerminal {
@@ -481,6 +481,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         });
     };
     say(`brewing for ${setup.brewery} in ${setup.workRoot}; Ctrl+C stops it`);
+    // The first tick loses these attempts, and schedules each again without a person (ADR 0529).
+    const cutOff = cutOffLine(driver.state(), driver.started.expired);
+    if (cutOff !== undefined) say(cutOff);
     // Elsewhere a check runs in an OS sandbox of its own (ADR 0076).
     if (setup.unsandboxedChecks && setup.checks.any()) {
       say(

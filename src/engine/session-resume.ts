@@ -5,6 +5,7 @@
 import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { type Attempt, attemptBefore, type Batch, type Step } from './fold.ts';
+import { lostToStoppedDriver } from './supervisor.ts';
 
 /** How attempt `ref` starts when its brewer resumes: in a session it continues, or fresh, and why. */
 export type Resumption =
@@ -127,6 +128,21 @@ export function afterLimitStop(batch: Batch, ref: AttemptRef): boolean {
 }
 
 /**
+ * Whether `ref` of `batch` is the retry of an attempt lost because its driver stopped: then `ref`
+ * resumes its session whatever the brewer's `retryMode`, so a serve restart never throws the work
+ * done away (ADR 0529).
+ */
+export function afterDriverStop(batch: Batch, ref: AttemptRef): boolean {
+  const step = batch.steps.get(ref.stepId);
+  const previous = step && attemptBefore(step, ref.attempt);
+  return (
+    step?.attempts.get(ref.attempt)?.retry === true &&
+    previous?.phase === 'finished' &&
+    lostToStoppedDriver(previous.outcome)
+  );
+}
+
+/**
  * Whether `ref` of `batch` is the attempt an answer scheduled: then `ref` resumes the session that
  * asked whatever the brewer's `retryMode`, which decides only what a retry after a failure does
  * (ADR 0486).
@@ -162,11 +178,12 @@ export function followsResumedAnswer(batch: Batch, ref: AttemptRef): boolean {
 
 /**
  * Whether `attempt` has a session claude started: it finished through its runner's end, which
- * carries claude's report, or the supervisor stopped it at a limit (ADR 0117, ADR 0457).
+ * carries claude's report, or the supervisor stopped it at a limit (ADR 0117, ADR 0457), or its
+ * driver stopped and its lease ran out with a session recorded (ADR 0529).
  */
 const claudeStarted = (attempt: Exclude<Attempt, { phase: 'scheduled' }>): boolean =>
   attempt.phase === 'finished'
-    ? attempt.claude !== undefined
+    ? attempt.claude !== undefined || lostToStoppedDriver(attempt.outcome)
     : attempt.phase === 'started' && attempt.limitStopped === true;
 
 /** The attempt `ref` of `batch` is, or the first before it that is no retry. */
@@ -224,7 +241,7 @@ export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined 
   // Only a finish through its runner's end carries claude's report: its process is gone, and
   // claude started the session. A lost or abandoned attempt has none (ADR 0117), but one the
   // supervisor stopped at its deadline or for a hung process was killed, and its session is
-  // continued with the work it did (ADR 0457).
+  // continued with the work it did (ADR 0457); so is the one whose driver stopped (ADR 0529).
   if (!claudeStarted(previous)) {
     return { kind: 'fresh', why: `${name} has no session claude started` };
   }
