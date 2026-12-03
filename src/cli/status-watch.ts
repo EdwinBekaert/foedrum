@@ -86,7 +86,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
           return `  ${label} / ${elapsed(Math.max(0, at - first))}`;
         },
       );
-      const { cells, message } = boardRow(folded, batch, now);
+      const { cells, message, paused } = boardRow(folded, batch, now);
       const issue = breweryIssueOf(folded, batch);
       const number = issue === undefined ? orderName(folded, batch) : `#${issue}`;
       // The issue the batch builds and its pull requests first, then the rest (ADR 0520).
@@ -94,6 +94,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
       const lines = [
         ...(named === undefined ? [] : [named]),
         ...(message === '' ? [] : [`  ${message}`]),
+        ...(paused === undefined ? [] : [`  ${paused}`]),
         ...attempts,
       ];
       return { row: [number, ...cells, age], attempts: lines };

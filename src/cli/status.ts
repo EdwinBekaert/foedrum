@@ -373,19 +373,23 @@ export const boardRow = (
   state: State,
   batch: Batch,
   at: Date,
-): { cells: [string, string, string]; message: string } => {
+): { cells: [string, string, string]; message: string; paused?: string } => {
   const failing = failingParts(batch, at);
   // A batch whose rendering throws is still shown, with its mark, and the board goes on (ADR 0335).
   try {
     const { state: now, short, message } = describeState(state, batch, at);
     const pause = pauseOf(state, batch);
-    const paused = pause === undefined ? [] : [`paused ${pauseLine(pause)}`];
     // A findings stop numbers its open findings and says the line to type, as the status row does
     // (ADR 0469, ADR 0491).
     const open = numberedFindings(state, batch);
-    const rest = [message, ...open, ...failing, ...paused].filter((part) => part !== '').join('; ');
-    // The total short, without its splits, so the columns stay in view (ADR 0436).
-    return { cells: [now, short, totalParts(batch, at, true).join(' / ')], message: rest };
+    const rest = [message, ...open, ...failing].filter((part) => part !== '').join('; ');
+    // The total short, without its splits, so the columns stay in view (ADR 0436). The pause goes
+    // on a line of its own, so a long Stuck reason never cuts it off (ADR 0520).
+    return {
+      cells: [now, short, totalParts(batch, at, true).join(' / ')],
+      message: rest,
+      ...(pause === undefined ? {} : { paused: `paused ${pauseLine(pause)}` }),
+    };
   } catch (error) {
     return { cells: [batch.lane.kind, '', ''], message: unreadable(batch, error, at) };
   }
