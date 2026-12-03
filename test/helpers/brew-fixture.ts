@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach } from 'node:test';
 import type { BrewRequest } from '../../src/cli/brew.ts';
 import type { ServeShell } from '../../src/cli/serve.ts';
-import { type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
+import type { ServeSetup } from '../../src/cli/serve-config.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -19,7 +19,7 @@ import { ghOver } from './fake-gh.ts';
 import { type FakeGitHubApi, fakeGitHubApi } from './fake-github-api.ts';
 import { fakeLock } from './fake-lock.ts';
 import { fakeWorktreeMerge, fakeWorktrees } from './fake-worktrees.ts';
-import { local, serveInputs } from './serve-brewery.ts';
+import { workRootSetup } from './serve-brewery.ts';
 import { makeTempDir, type TempDir } from './temp-dir.ts';
 
 export const t0 = new Date('2026-10-22T12:00:00.000Z');
@@ -56,10 +56,7 @@ export const brewFixture = (): BrewFixture => {
 
   beforeEach(() => {
     f.dir = makeTempDir('brew');
-    const result = serveSetup(
-      serveInputs({ files: { ...serveInputs().files, local: local({ workRoot: f.dir.path }) } }),
-    );
-    f.setup = result.kind === 'ready' ? result.setup : assert.fail();
+    f.setup = workRootSetup(f.dir.path);
     // brew closes its store at the end; the test reads it after.
     const inner = openSqliteEventStore(':memory:');
     f.store = { ...inner, close: () => {} };

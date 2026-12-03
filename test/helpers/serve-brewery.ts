@@ -4,7 +4,8 @@
 
 import { resolve } from 'node:path';
 import { diagnose } from '../../src/cli/doctor.ts';
-import type { ServeInputs } from '../../src/cli/serve-config.ts';
+import { type ServeInputs, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
+import { stateWorktreePath } from '../../src/workspace/attempt-worktrees.ts';
 import { testGuidance } from './brewery-files.ts';
 import { linux } from './doctor-facts.ts';
 
@@ -101,3 +102,22 @@ export const serveInputs = (overrides: Partial<ServeInputs> = {}): ServeInputs =
   diagnosis: diagnose(linux()),
   ...overrides,
 });
+
+// The setup of serveInputs, parsed by the first test of a file that asks for it.
+let parsed: ServeSetup | undefined;
+
+/**
+ * The setup of serveInputs with its work root at `workRoot`. The files are parsed once per test
+ * file: only the work root and the state worktree in it differ from test to test.
+ */
+export const workRootSetup = (workRoot: string): ServeSetup => {
+  if (parsed === undefined) {
+    const result = serveSetup(
+      serveInputs({ files: { ...serveInputs().files, local: local({ workRoot }) } }),
+    );
+    if (result.kind !== 'ready')
+      throw new Error(`serveInputs refused: ${result.problems.join('; ')}`);
+    parsed = result.setup;
+  }
+  return { ...parsed, workRoot, stateWorktree: stateWorktreePath(workRoot) };
+};

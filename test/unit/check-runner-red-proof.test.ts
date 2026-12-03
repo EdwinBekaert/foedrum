@@ -480,15 +480,23 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
     );
   });
 
-  it('settles a test command that did not exit as any check does (ADR 0069)', async () => {
+  it("ends a red proof whose test run was killed at the step's deadline retryably, never along onFail to the Gauger", async () => {
     const end = await setup({
       ...onMap(),
       test: { exitCode: null, killed: 'timed-out', stdout: '' },
     }).run();
-    assert.deepEqual(
-      end.ending,
-      failedWith('the check "test" (npm test) did not finish by the step\'s deadline'),
+    assert.equal(end.ending.kind, 'failed');
+    assert.equal(end.ending.kind === 'failed' && end.ending.retryable, true);
+    assert.equal(
+      end.ending.kind === 'failed' && end.ending.reason,
+      'the check "test" (npm test) did not finish within the step\'s deadline',
     );
+  });
+
+  it('ends a red proof whose test run exited with a failing code and a compile error as a failure without a retry: regression test', async () => {
+    const end = await setup({ ...onMap(compileError), test: { exitCode: 2, stdout: '' } }).run();
+    assert.equal(end.ending.kind, 'failed');
+    assert.equal(end.ending.kind === 'failed' && end.ending.retryable, false);
   });
 
   it('is blocked on the environment, running nothing, when the repository has no test map', async () => {
