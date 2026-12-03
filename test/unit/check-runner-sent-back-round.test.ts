@@ -411,6 +411,23 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     assert.deepEqual(end.ending, failedWith(refusal));
   });
 
+  it('refuses a round that changed a test file the first round only edited, which neither the base holds nor the batch added: regression test', async () => {
+    // The first round's change edits the file (it names an older path), so it did not add it.
+    const end = await setup({
+      firstAnswer: answer(firstInOldDiff),
+      atBase: answer('README.md\0'),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('proves a round that changed a test file the first round only edited, when the base holds it: regression test', async () => {
+    const end = await setup({ firstAnswer: answer(firstInOldDiff) });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
   it('refuses a round whose run places a test in a line the round added', async () => {
     const end = await setup({ tap: placedInRound });
     assert.deepEqual(end.ending, failedWith(refusal));
