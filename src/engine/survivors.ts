@@ -17,7 +17,7 @@ export const notCoveredOf = (mutants: readonly MutantRecord[] = []): MutantRecor
   mutants.filter(({ verdict }) => verdict.kind === 'notCovered');
 
 /** The most unjudged mutants of a Brett step the status comment and the merge brief name (ADR 0531). */
-export const MOST_UNJUDGED = 10;
+const MOST_UNJUDGED = 10;
 
 /**
  * The mutants left unjudged, each as `not judged: file:line original → replacement: why`, at most
