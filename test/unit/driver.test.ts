@@ -292,7 +292,12 @@ describe('openDriver', () => {
       await driver.drive();
       intake.issue({ kind: 'cancel', batchId: 'b2', by: 'ada', via: 'terminal' }, now);
       await driver.tick();
+      assert.equal(driver.state().batches.get('b2')?.lane.kind, 'cancelled');
       assert.deepStrictEqual(brewer.started, [green('b1')]);
+      // The cancelled check holds no place: b3's starts when b1's ends.
+      brewer.end(green('b1'));
+      await driver.tick();
+      assert.deepStrictEqual(brewer.started, [green('b1'), green('b3')]);
     });
 
     it('counts an attempt the wiring says takes a check slot, as a Brett step does', async () => {
