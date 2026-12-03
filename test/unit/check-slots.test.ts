@@ -25,6 +25,21 @@ describe('check slots', () => {
     assert.equal(runningChecks(state, slots), 2);
   });
 
+  it('counts a check by the recipe its attempt was scheduled under, after the batch chose another', () => {
+    const slots = checkSlots(checkRecipes, 2) ?? assert.fail('a cap of 2');
+    const state = fold([
+      ...stepBatch('b1', { deadlineAt: at(30), startedAt: at(0) }),
+      {
+        type: 'batch.recipe_chosen',
+        batchId: 'b1',
+        recipe: 'planned',
+        reason: 'label',
+        source: 'label',
+      },
+    ]);
+    assert.equal(runningChecks(state, slots), 1);
+  });
+
   it('holds a scheduled check while the cap is full', () => {
     const slots = checkSlots(checkRecipes, 1) ?? assert.fail('a cap of 1');
     const state = fold([
