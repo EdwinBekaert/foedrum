@@ -26,7 +26,7 @@ export interface GaugerSources {
  * The Gauger of `batch`: the step that a recipe it brewed proves and that has succeeded, the
  * batch's recipe now or one a person moved it away from, as its attempts name them.
  */
-const gaugerOf = (batch: Batch, recipes: Recipes): string | undefined => {
+const gaugerOf = (batch: Batch, recipes: Recipes) => {
   const attempts = [...batch.steps.values()].flatMap(({ attempts }) => [...attempts.values()]);
   const names = new Set(
     [batch.recipe?.name, ...attempts.map(({ recipe }) => recipe)].filter(
@@ -36,7 +36,8 @@ const gaugerOf = (batch: Batch, recipes: Recipes): string | undefined => {
   for (const name of names) {
     const recipe = recipes.find(name);
     const proven = recipe?.steps.find((id) => recipe.proven(id));
-    if (proven !== undefined && stepCommits(batch, proven) !== undefined) return proven;
+    const commits = proven === undefined ? undefined : stepCommits(batch, proven);
+    if (proven !== undefined && commits !== undefined) return { of: proven, commits };
   }
   return undefined;
 };
@@ -69,20 +70,19 @@ export async function gaugerFixes(
   { git, recipes, clone, testMap, platform }: GaugerSources,
 ): Promise<number[]> {
   const batch = foldedBatch(state, batchId);
-  const of = gaugerOf(batch, recipes);
-  const repo = of === undefined ? undefined : repoOf(batch, of);
+  const gauger = gaugerOf(batch, recipes);
+  const repo = gauger === undefined ? undefined : repoOf(batch, gauger.of);
   const cloneOf = repo === undefined ? undefined : clone(repo);
-  const proven = of === undefined ? undefined : stepCommits(batch, of);
-  if (repo === undefined || cloneOf === undefined || proven === undefined) return [];
+  if (gauger === undefined || repo === undefined || cloneOf === undefined) return [];
   const files = await redTestFiles({
     git,
     clone: cloneOf,
-    head: proven.to,
+    head: gauger.commits.to,
     testMap,
     state,
     batch,
     repo,
-    of,
+    of: gauger.of,
     platform,
   });
   const foldCase = foldsCase(platform);
