@@ -584,6 +584,7 @@ export const wireDriver = async (
     ...(sessions === undefined ? {} : { sessions }),
     stateBranch,
     limits: plans.limits,
+    openOrders: setup.intake.openOrders,
     outDoc: plans.outDoc,
     worktrees,
     // A check step runs no claude, so it has no session (ADR 0116).

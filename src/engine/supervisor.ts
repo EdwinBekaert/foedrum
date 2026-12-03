@@ -7,7 +7,7 @@ import { type AttemptRef, attemptKey } from './attempt-key.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
 import { type Batch, runningAttempt, type State } from './fold.ts';
-import { pauseOf } from './pauses.ts';
+import { continuedOf, pauseOf } from './pauses.ts';
 import {
   causeOf,
   fixHeld,
@@ -200,10 +200,12 @@ function dueCommand(
   switch (lane.kind) {
     case 'brewing': {
       // A paused batch's attempt that has not started waits for continue, not its step (ADR 0202),
-      // and any while a usage window is closed for its reopen, whatever its family (ADR 0206,
-      // ADR 0215).
+      // and a continued order's for its slot (ADR 0464), and any while a usage window is closed for
+      // its reopen, whatever its family (ADR 0206, ADR 0215).
       const held =
-        pauseOf(state, batch) !== undefined || Object.keys(state.usageWindows).length > 0;
+        pauseOf(state, batch) !== undefined ||
+        continuedOf(state, batch) ||
+        Object.keys(state.usageWindows).length > 0;
       // An interactive step's open session is a person's wait, with no deadline: its lease ends it
       // when its driver dies (ADR 0222).
       const recipe = batch.recipe && recipes.find(batch.recipe.name);

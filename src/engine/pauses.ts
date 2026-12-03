@@ -1,32 +1,17 @@
 // Pauses (ADR 0202): which batches a person's pause holds, and when what runs of them is stopped.
 
-import type { OrderRef } from '../schemas/events.ts';
-import { type Batch, orderKey, type Pause, type State } from './fold.ts';
+import { type Batch, orderKey, orderOfBatch, type Pause, pauseOf, type State } from './fold.ts';
 
-/** The order `batch` brews for: its own issue, or for a sub-order's batch its order's. */
-export const orderOfBatch = (state: State, batch: Batch): OrderRef => {
-  const { issue, repo } = batch;
-  if (repo !== undefined) return { issue, repo };
-  return { issue: state.subOrders.get(issue)?.order ?? issue };
-};
+// Both live in the fold, which needs them for the orders a continue makes wait (ADR 0464).
+export { orderOfBatch, pauseOf };
 
 /**
- * The pause that holds `batch`, if any: `--all`, else its order's (a sub-order's batch is held by
- * its order's), with the earlier stopAt of the two. A batch that ended is held by none.
+ * Whether the order of `batch` continued and nothing of it has started since: it waits for a slot of
+ * the open-order limit, or takes one at once (ADR 0464). Its scheduled attempts have no deadline
+ * meanwhile, as a paused batch's have none.
  */
-export const pauseOf = (state: State, batch: Batch): Pause | undefined => {
-  if (batch.lane.kind === 'on_tap' || batch.lane.kind === 'cancelled') return undefined;
-  const { all } = state.pauses;
-  const own = state.pauses.orders.get(orderKey(orderOfBatch(state, batch)));
-  if (all === undefined || own?.stopAt === undefined) return all ?? own;
-  // Under --all an order's own --by still stops it, when it comes first.
-  const { stopAt: _, ...rest } = all;
-  const earlier =
-    all.stopAt === undefined || Date.parse(own.stopAt.at) < Date.parse(all.stopAt.at)
-      ? own.stopAt
-      : all.stopAt;
-  return { ...rest, stopAt: earlier };
-};
+export const continuedOf = (state: State, batch: Batch): boolean =>
+  (state.pauses.continued ?? []).includes(orderKey(orderOfBatch(state, batch)));
 
 /** Whether the pause holding `batch` has reached its stopAt at `now`: what runs of it is stopped. */
 export const stopsNow = (state: State, batch: Batch, now: Date): boolean => {

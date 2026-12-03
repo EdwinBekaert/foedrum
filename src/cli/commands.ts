@@ -42,6 +42,8 @@ import {
   limitLines,
   limitsOf,
   mayHold,
+  slotWaitText,
+  waitingOrders,
 } from '../engine/limits.ts';
 import { ORDER_CHANGED_QUESTION } from '../engine/order-changes.ts';
 import { orderOfBatch, pauseOf, stopAtText } from '../engine/pauses.ts';
@@ -179,6 +181,15 @@ const limitsHeld = (state: State, { config, recipes }: CliContext): string[] => 
     return [`the limits could not be read: ${first}`];
   }
   return limitLines(state, limits);
+};
+
+/** The open-order limit foedrum.jsonc gives (ADR 0217), or undefined while it cannot be read. */
+const openOrdersLimit = ({ config }: CliContext): number | undefined => {
+  try {
+    return config().openOrders ?? DEFAULT_OPEN_ORDERS;
+  } catch {
+    return undefined;
+  }
 };
 
 /** Each line by its id, `<step>#<attempt>.<line>`, under a head that says who wrote them. */
@@ -1247,9 +1258,20 @@ export const commands: readonly RegisteredCommand[] = [
           context.now(),
         );
         if (decision.kind === 'refused') return failed('continue', decision.reason);
-        return done(
-          target === undefined ? 'The Brewery continues\n' : `${givenName(target)} continues\n`,
-        );
+        const said =
+          target === undefined ? 'The Brewery continues' : `${givenName(target)} continues`;
+        // An order that finds the open orders at the limit waits for a slot (ADR 0464). Without a
+        // limit to read, `foedrum status` says why, and the continue says nothing of it.
+        const limit = openOrdersLimit(context);
+        const waits =
+          limit === undefined
+            ? []
+            : [...waitingOrders(log.state(), limit)]
+                .filter(([key]) => order === undefined || key === orderKey(order))
+                .map(([, name]) => name);
+        if (limit === undefined || waits.length === 0) return done(`${said}\n`);
+        const says = waits.map((name) => `${name} waits for a slot`).join('; ');
+        return done(`${said}; ${says}: ${slotWaitText(limit)}\n`);
       });
     },
   }),
