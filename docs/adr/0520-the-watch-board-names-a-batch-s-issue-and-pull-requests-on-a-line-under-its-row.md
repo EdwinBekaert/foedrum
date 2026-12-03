@@ -10,10 +10,11 @@ On 2026-12-03 the maintainer watched nine batches and could not tell from the bo
 - **Under each row comes first a line that names the issue the batch builds and its pull requests**, indented by two spaces as the other lines under a row: `  foedrum#1315  PR #1340`. Then the message line, then the running attempts' lines, as ADR 0475 has them.
 - **The issue** is the claimed issue as `foedrum status` names it, by the repository's alias when the batch id has one (`foedrum#1315`), else `owner/name#n`. It is left out where the row already names the order: a batch with no Brewery issue, and a batch whose order is a Brewery issue.
 - **The pull requests** are the batch's on tap, in the order they opened, else the one its ledger opened (`openedPullRequest`), so a batch a review sent back still names it: `PR #<n>` in the issue's own repository, `PR owner/name#n` in another.
-- With neither, there is no line. When the board is too tall, the line goes with the message and attempts' lines, before any row.
+- **A pause goes on a line of its own**, after the message line, `  paused by ann: lunch`, no longer joined to a Stuck reason with `; `: a long reason, cut at the terminal's width, cut the pause off with it.
+- With neither an issue nor a pull request, there is no first line. When the board is too tall, the line goes with the message and attempts' lines, before any row.
 
 ## Consequences
 - A person reads on the board which issue a row builds and which pull request to open.
 - A batch takes one more line of the board's height; a short terminal drops it first, as it does the other lines under a row.
-- Code: `issueLine` in `src/cli/status-watch.ts`.
+- Code: `issueLine` in `src/cli/status-watch.ts`; `boardRow`'s `paused` in `src/cli/status.ts`.
 - By hand in an existing Brewery: nothing.
