@@ -94,6 +94,34 @@ describe('invariantsInScenarios', () => {
   });
 });
 
+describe('invariantsInScenarios with one error for two invariants', () => {
+  it('reports each invariant on its own error, naming only that invariant', async () => {
+    // One object thrown for both, as an error of the play itself is, and only in the first play, so
+    // shrinking finds nothing smaller and reports that object.
+    const broke = new Error('the play broke');
+    let first: Engine | undefined;
+    const playBroke = (engine: Engine): void => {
+      first ??= engine;
+      if (engine === first) throw broke;
+    };
+    const holds = invariantsInScenarios({ A: { atEnd: playBroke }, B: { atEnd: playBroke } });
+    const messageOf = async (name: string): Promise<string> => {
+      try {
+        await holds(name);
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+      return assert.fail(`${name} held`);
+    };
+    const a = await messageOf('A');
+    const b = await messageOf('B');
+    assert.match(a, /\nInvariant: A\n/);
+    assert.doesNotMatch(a, /Invariant: B/);
+    assert.match(b, /\nInvariant: B\n/);
+    assert.doesNotMatch(b, /Invariant: A/);
+  });
+});
+
 describe('the scenarios', () => {
   it("play the failing mark, its Stuck, its recovery and a person's way out of it (ADR 0335)", async () => {
     const seen = new Set<string>();
