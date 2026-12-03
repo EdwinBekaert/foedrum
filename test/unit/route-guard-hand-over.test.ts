@@ -8,17 +8,11 @@ import { describe, it } from 'node:test';
 import { routeOf } from '../../src/brewers/attempt-plan.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { orderedBatch, startedIn } from '../helpers/guard-attempts.ts';
+import { deadlineAt } from '../helpers/rewind-events.ts';
 
-const deadlineAt = '2026-10-22T13:00:00.000Z';
-const at = '2026-10-15T12:00:00.000Z';
 const outDocs: Record<string, string> = { implement: 'implement.md', green: 'green.md' };
 const outDocOf = (stepId: string): string | undefined => outDocs[stepId];
-const worktree = (stepId: string) => ({
-  repo: 'acme/api',
-  path: join('/work', `${stepId}-1`),
-  branch: `foedrum/12-1/${stepId}-1`,
-  commit: 'c'.repeat(40),
-});
 const guardReason =
   'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, test/add.test.mjs: assert.ok(true);';
 
@@ -26,13 +20,11 @@ const guardReason =
 const handedOver = (from: string, reason: string) => {
   const ref = (stepId: string, attempt: number) => ({ batchId: '12-1', stepId, attempt });
   const events: Event[] = [
-    { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-    { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
-    { type: 'step.scheduled', ...ref(from, 1), deadlineAt },
-    { type: 'step.started', at, ...ref(from, 1), worktree: worktree(from) },
+    ...orderedBatch,
+    ...startedIn(from, join('/work', `${from}-1`), 'c'.repeat(40)),
     {
       type: 'step.finished',
-      at,
+      at: '2026-10-15T12:00:00.000Z',
       ...ref(from, 1),
       outcome: { kind: 'failed', retryable: true, reason },
     },

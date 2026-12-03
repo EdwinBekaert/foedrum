@@ -162,8 +162,8 @@ describe('the Cellarman attempt the tests guard refused goes to the Gauger once 
   });
 
   // The first hand-over above is what makes this one a limit: a second refusal after the Gauger's
-  // round is retried, or ends the batch, as before.
-  it('does not go to the Gauger a second time in the same pass: regression test', () => {
+  // round ends the batch as before, the Cellarman having had its two attempts.
+  it('stops the batch on a second refusal in the same pass, and schedules no Gauger: regression test', () => {
     const again = [
       ...beforeImplement,
       ...refused(1),
@@ -172,10 +172,21 @@ describe('the Cellarman attempt the tests guard refused goes to the Gauger once 
       ...done('taste-tests', 2, SECOND),
       ...running(2),
     ];
-    const steps = scheduledBy(again, finished(2)).map(({ step }) => step);
+    const decision = decide(fold([...head, ...again]), finished(2), context);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    const events = decision.kind === 'accepted' ? decision.events : [];
     assert.deepEqual(
-      steps.filter((step) => step.startsWith('gauge')),
+      events.filter((event) => event.type === 'step.scheduled'),
       [],
+    );
+    const stuck = events.flatMap((event) => (event.type === 'batch.stuck' ? [event.reason] : []));
+    assert.deepEqual(
+      stuck.map(({ kind }) => kind),
+      ['attempts_exhausted'],
+    );
+    assert.equal(
+      stuck[0]?.kind === 'attempts_exhausted' ? stuck[0].stepId : undefined,
+      'implement',
     );
   });
 
