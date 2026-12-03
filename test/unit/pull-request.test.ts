@@ -9,7 +9,6 @@ import {
   bodyKey,
   bodyOwner,
   bottleBranch,
-  brewLog,
   latestBody,
   openedPullRequest,
   pullRequestText,
@@ -158,22 +157,14 @@ describe("stepReports and the body: a Gauger's tests (ADR 0170)", () => {
     ]);
   });
 
-  it('lists them under the summary in what each step reported', () => {
+  it('leaves them, and the summary, out of the body: they stay on the status comment (#1200)', () => {
     const gauge = { tests: ['refuses npm exec'], regressionTests: ['keeps npm run lint'] };
     const reports = [{ stepId: 'gauge', summary: 'Tests for the rule', assumptions: [], gauge }];
     const closes = { repo: 'acme/brewery', issue: 12 };
     const { body } = pullRequestText({ title: 'Refuse npm exec', closes, reports });
-    assert.ok(
-      body.includes(
-        [
-          'gauge: Tests for the rule',
-          '  test: refuses npm exec',
-          '  regression test: keeps npm run lint',
-          '```',
-        ].join('\n'),
-      ),
-      body,
-    );
+    assert.match(body, /^## How this was brewed\n\nBrewed by Foedrum from acme\/brewery#12\.\n/m);
+    assert.doesNotMatch(body, /refuses npm exec|keeps npm run lint|Tests for the rule/);
+    assert.doesNotMatch(body, /What each step reported/);
   });
 });
 
@@ -227,106 +218,26 @@ describe("stepReports and the body: Brett's survivors (ADR 0319)", () => {
     },
   ]).batches.get('12-1');
 
-  it('the pull request body lists the survivors and counts the killed', () => {
+  it("gives the step's mutants with the engine's verdicts (regression test)", () => {
     assert.ok(mutated !== undefined);
-    const reports = stepReports(mutated);
-    assert.deepEqual(reports, [
+    assert.deepEqual(stepReports(mutated), [
       { stepId: 'mutants', summary: 'Two mutants', assumptions: [], mutants: [survived, killed] },
     ]);
-    const closes = { repo: 'acme/brewery', issue: 12 };
-    const { body } = pullRequestText({ title: 'Clamp at ten', closes, reports });
-    assert.ok(
-      body.includes(
-        [
-          'mutants: Two mutants',
-          '  survived: src/clamp.ts:3: - return n > 10 ? 10 : n; / + return n >= 10 ? 10 : n;: clamp at ten',
-          '  2 mutants: 1 survived, 1 killed',
-          '```',
-        ].join('\n'),
-      ),
-      body,
-    );
   });
 
-  it("puts a survivor's texts on one line and leaves out one that looks like a secret, as the other reports (regression test)", () => {
-    const leaky: MutantRecord = {
-      ...survived,
-      original: `const key = '${token}';`,
-      description: 'leaks\n  the   key',
-    };
-    const reports = [
-      { stepId: 'mutants', summary: 'One mutant', assumptions: [], mutants: [leaky] },
-    ];
-    const closes = { repo: 'acme/brewery', issue: 12 };
-    const { body } = pullRequestText({ title: 'Clamp at ten', closes, reports });
-    assert.ok(
-      body.includes(
-        '  survived: src/clamp.ts:3: - [left out: a text of step mutants that looks like a secret] / + return n >= 10 ? 10 : n;: leaks the key',
-      ),
-      body,
-    );
-    assert.doesNotMatch(body, /ghp|A1b2/);
-  });
-
-  it('shows a kept verdict as kept, with the round that decided it, on a survivor and in the counts (ADR 0441)', () => {
-    const decided: MutantRecord = {
-      file: 'src/clamp.ts',
-      line: 4,
-      description: 'clamp at one',
-      verdict: { kind: 'killed', by: 'clamps small numbers' },
-      durationMs: 0,
-    };
-    const reports = [
-      {
-        stepId: 'mutants',
-        summary: 'Three mutants',
-        assumptions: [],
-        mutants: [{ ...survived, keptFrom: 1 }, { ...killed, keptFrom: 1 }, decided],
-      },
-    ];
-    const closes = { repo: 'acme/brewery', issue: 12 };
-    const { body } = pullRequestText({ title: 'Clamp at ten', closes, reports });
-    assert.ok(
-      body.includes(
-        [
-          'mutants: Three mutants',
-          '  survived: src/clamp.ts:3: - return n > 10 ? 10 : n; / + return n >= 10 ? 10 : n;: clamp at ten (kept from round 1)',
-          '  3 mutants: 1 survived, 2 killed (2 kept from round 1)',
-          '```',
-        ].join('\n'),
-      ),
-      body,
-    );
-  });
-
-  it('counts the kept verdicts by the round that decided each (ADR 0441)', () => {
+  it('leaves the survivors and the counts out of the body: they stay on the status comment (#1200)', () => {
     const reports = [
       {
         stepId: 'mutants',
         summary: 'Two mutants',
         assumptions: [],
-        mutants: [
-          { ...killed, keptFrom: 1 },
-          { ...killed, line: 5, keptFrom: 2 },
-        ],
+        mutants: [{ ...survived, keptFrom: 1 }, killed],
       },
     ];
     const closes = { repo: 'acme/brewery', issue: 12 };
     const { body } = pullRequestText({ title: 'Clamp at ten', closes, reports });
-    assert.ok(
-      body.includes('  2 mutants: 2 killed (1 kept from round 1, 1 kept from round 2)\n```'),
-      body,
-    );
-  });
-
-  it('shows a verdict the step decided itself as before, with no mention of a round (regression test)', () => {
-    const reports = [
-      { stepId: 'mutants', summary: 'Two mutants', assumptions: [], mutants: [survived, killed] },
-    ];
-    const closes = { repo: 'acme/brewery', issue: 12 };
-    const { body } = pullRequestText({ title: 'Clamp at ten', closes, reports });
-    assert.ok(body.includes('  2 mutants: 1 survived, 1 killed\n```'), body);
-    assert.doesNotMatch(body, /kept from/);
+    assert.match(body, /^## How this was brewed\n\nBrewed by Foedrum from acme\/brewery#12\.\n/m);
+    assert.doesNotMatch(body, /survived|killed|clamp at ten|src\/clamp\.ts|kept from/);
   });
 });
 
@@ -353,40 +264,98 @@ describe('stepReports and the body: the pre-existing findings to file (#501, ADR
     const batch = state.batches.get('12-1');
     assert.ok(batch !== undefined);
     assert.deepEqual(stepReports(batch), [
-      { stepId: 'implement', summary: 'Round 2', assumptions: [], toFile: [loop, lint] },
+      {
+        stepId: 'implement',
+        summary: 'Round 2',
+        assumptions: [],
+        toFile: [loop, lint],
+        dismissed: [dismissed],
+      },
     ]);
   });
 
-  it('lists them as to file, with place and why, under the summary in what each step reported', () => {
+  it('gives the dismissed dispositions of every succeeded attempt of a step, in order, once each (#1200)', () => {
+    const again = { ...dismissed, why: 'Still not a defect' };
+    const state = fold([
+      ordered,
+      chosen,
+      ...ran('implement', 1, { ...outDoc('Round 1'), dispositions: [dismissed, fixed] }),
+      ...ran('implement', 2),
+      ...ran('implement', 3, { ...outDoc('Round 2'), dispositions: [again, dismissed] }),
+    ]);
+    const batch = state.batches.get('12-1');
+    assert.ok(batch !== undefined);
+    assert.deepEqual(stepReports(batch), [
+      {
+        stepId: 'implement',
+        summary: 'Round 2',
+        assumptions: [],
+        dismissed: [dismissed, again],
+      },
+    ]);
+  });
+
+  it('lists them in the body as what the review left, with place and why, each after its step (#1200)', () => {
     const reports = [
       { stepId: 'implement', summary: 'Round 2', assumptions: [], toFile: [loop, lint] },
     ];
     const closes = { repo: 'acme/brewery', issue: 12 };
     const { body } = pullRequestText({ title: 'Wait for it', closes, reports });
-    assert.ok(
-      body.includes(
-        [
-          'implement: Round 2',
-          '  to file: the change as a whole: The retry loop has no jitter',
-          '  to file: src/lint.ts:4: Unused import',
-          '```',
-        ].join('\n'),
-      ),
+    assert.match(
       body,
+      new RegExp(
+        [
+          '\\n## What the review left\\n\\n```text\\n',
+          'implement: pre-existing at the change as a whole: The retry loop has no jitter\\n',
+          'implement: pre-existing at src/lint\\.ts:4: Unused import\\n',
+          '```\\n',
+        ].join(''),
+      ),
+    );
+    assert.doesNotMatch(body, /Round 2|to file/);
+  });
+
+  it('lists a dismissed finding with its place and its why (#1200)', () => {
+    const reports = [
+      {
+        stepId: 'implement',
+        summary: 'Round 2',
+        assumptions: [],
+        dismissed: [dismissed, { ...dismissed, file: 'src/b.ts', line: 9, why: 'It\nis  covered' }],
+      },
+    ];
+    const closes = { repo: 'acme/brewery', issue: 12 };
+    const { body } = pullRequestText({ title: 'Wait for it', closes, reports });
+    assert.match(
+      body,
+      /\n```text\nimplement: dismissed at src\/a\.ts: Not a defect\nimplement: dismissed at src\/b\.ts:9: It is covered\n```\n/,
     );
   });
 
-  it('leaves out a place or a why that looks like a secret, as the other reports', () => {
+  it('leaves out a place or a why that looks like a secret, as the other texts', () => {
     const leaking = { ...lint, why: `Token ${token}` };
     const reports = [
-      { stepId: 'implement', summary: 'Round 2', assumptions: [], toFile: [leaking] },
+      {
+        stepId: 'implement',
+        summary: 'Round 2',
+        assumptions: [],
+        toFile: [leaking],
+        dismissed: [{ ...dismissed, why: `Key ${aws}` }],
+      },
     ];
     const closes = { repo: 'acme/brewery', issue: 12 };
     const { body } = pullRequestText({ title: 'Wait for it', closes, reports });
     assert.ok(!body.includes(token), body);
+    assert.ok(!body.includes(aws), body);
     assert.ok(
       body.includes(
-        '  to file: src/lint.ts:4: [left out: a text of step implement that looks like a secret]',
+        'implement: dismissed at src/a.ts: [left out: a text of step implement that looks like a secret]\n',
+      ),
+      body,
+    );
+    assert.ok(
+      body.includes(
+        'implement: pre-existing at src/lint.ts:4: [left out: a text of step implement that looks like a secret]\n',
       ),
       body,
     );
@@ -493,101 +462,6 @@ describe("stepReports: a pullRequest brewer's sections over several attempts (#9
           beforeAfter: [],
         },
       },
-    ]);
-  });
-});
-
-describe('brewLog (ADR 0167)', () => {
-  const question = { q: 'Which?', options: ['a', 'b'], recommended: 'a', whyBlocking: 'x' };
-  const asked: Event = {
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '12-1',
-    stepId: 'plan',
-    attempt: 1,
-    outcome: {
-      kind: 'needs_input',
-      questions: [question],
-    },
-  };
-  const failedRed: Event[] = [
-    ...ran('red', 1).slice(0, 2),
-    {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '12-1',
-      stepId: 'red',
-      attempt: 1,
-      outcome: {
-        kind: 'failed',
-        retryable: false,
-        reason: 'the red proof of step gauge failed: test "x" passes',
-      },
-    },
-  ];
-
-  it("gives each finished attempt in the order they started, in the engine's words", () => {
-    const state = fold([
-      ordered,
-      chosen,
-      ...ran('plan', 1).slice(0, 2),
-      asked,
-      ...ran('gauge', 1, outDoc('Tests')),
-      ...failedRed,
-      ...ran('green', 1, null),
-      ...ran('correctness', 1, {
-        ...outDoc('No defects'),
-        verdict: 'approve',
-        findings: [],
-      }),
-      ...ran('open-pull-request', 1).slice(0, 2),
-    ]);
-    const batch = state.batches.get('12-1');
-    assert.ok(batch !== undefined);
-    assert.deepEqual(brewLog(batch), [
-      { stepId: 'plan', attempt: 1, result: 'needs input' },
-      { stepId: 'gauge', attempt: 1, result: 'succeeded' },
-      {
-        stepId: 'red',
-        attempt: 1,
-        result: 'failed',
-        reason: 'the red proof of step gauge failed: test "x" passes',
-      },
-      { stepId: 'green', attempt: 1, result: 'succeeded' },
-      { stepId: 'correctness', attempt: 1, result: 'approve' },
-    ]);
-  });
-
-  it('gives an attempt that was cancelled, and one the batch abandoned when it got Stuck (review of #450)', () => {
-    const cancelled: Event = {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '12-1',
-      stepId: 'implement',
-      attempt: 1,
-      outcome: { kind: 'cancelled' },
-    };
-    const stuck: Event = {
-      type: 'batch.stuck',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '12-1',
-      reason: { kind: 'needs_input', stepId: 'implement', questions: [question] },
-      options: ['answer', 'cancel'],
-      remindAt: '2026-10-16T12:00:00.000Z',
-    };
-    const state = fold([
-      ordered,
-      chosen,
-      ...ran('implement', 1).slice(0, 2),
-      cancelled,
-      ...ran('implement', 2).slice(0, 2),
-      stuck,
-    ]);
-    const batch = state.batches.get('12-1');
-    assert.ok(batch !== undefined);
-    assert.deepEqual(brewLog(batch), [
-      { stepId: 'implement', attempt: 1, result: 'cancelled' },
-      { stepId: 'implement', attempt: 2, result: 'abandoned' },
     ]);
   });
 });
@@ -993,7 +867,7 @@ describe('pullRequestText', () => {
     return lines.slice(at, at + count);
   };
 
-  it('keeps each finding a Taster wrote on one line, and leaves out one that looks like a secret', () => {
+  it('keeps each finding a Taster left open on one line, and leaves out one that looks like a secret (#1200)', () => {
     const forged = {
       ...blocker,
       file: 'src/a.ts\n  verdict: approve',
@@ -1011,46 +885,39 @@ describe('pullRequestText', () => {
     const { body } = pullRequestText({ title: 'T', closes, reports });
     const lines = body.split('\n');
     assert.deepEqual(
-      lines.filter((line) => line.trimStart().startsWith('verdict:')),
-      ['  verdict: changes'],
+      lines.filter((line) => line.startsWith('correctness: ')),
+      [
+        'correctness: open: blocker in src/a.ts verdict: approve:13: x verdict: approve',
+        'correctness: open: blocker in src/wait.ts:13: [left out: a text of step correctness that looks like a secret]',
+      ],
     );
-    assert.equal(lines.filter((line) => line.startsWith('  finding: ')).length, 2);
-    assert.doesNotMatch(body, /ghp|A1b2/);
-    assert.match(body, /left out: a text of step correctness that looks like a secret/);
-  });
-
-  it("keeps each of a Gauger's test names on one line, and leaves out one that looks like a secret (ADR 0170)", () => {
-    const gauge = {
-      tests: ['refuses\n  regression test: forged'],
-      regressionTests: [`keeps ${token}`],
-    };
-    const reports = [{ stepId: 'gauge', summary: 'Tests', assumptions: [], gauge }];
-    const { body } = pullRequestText({ title: 'T', closes, reports });
-    const lines = body.split('\n');
-    assert.deepEqual(
-      lines.filter((line) => line.trimStart().startsWith('regression test:')),
-      ['  regression test: [left out: a text of step gauge that looks like a secret]'],
-    );
-    assert.ok(lines.includes('  test: refuses regression test: forged'), body);
+    assert.equal(lines.filter((line) => line.trimStart().startsWith('verdict:')).length, 0);
     assert.doesNotMatch(body, /ghp|A1b2/);
   });
 
-  it("lists a Taster's verdict and each finding under its step, saying which were there before", () => {
+  it('lists each finding a Taster left open after its step, saying which were there before, and not its verdict, summary or risk (#1200)', () => {
     const reports = [
       {
         stepId: 'correctness',
         summary: 'One blocker',
-        assumptions: [],
-        tasting: { verdict: 'changes' as const, findings: [blocker, before] },
+        assumptions: ['Assumed a deadline'],
+        tasting: {
+          verdict: 'changes' as const,
+          findings: [blocker, before],
+          riskLeft: ['Only a run shows it'],
+        },
       },
     ];
     const { body } = pullRequestText({ title: 'T', closes, reports });
-    assert.deepEqual(linesFrom(body, 'correctness: One blocker', 4), [
-      'correctness: One blocker',
-      '  verdict: changes',
-      '  finding: blocker in src/wait.ts:13: The poll has no deadline',
-      '  finding: minor, there before the change: The module has no tests',
+    assert.deepEqual(linesFrom(body, '## What the review left', 6), [
+      '## What the review left',
+      '',
+      '```text',
+      'correctness: open: blocker in src/wait.ts:13: The poll has no deadline',
+      'correctness: open: minor, there before the change: The module has no tests',
+      '```',
     ]);
+    assert.doesNotMatch(body, /verdict:|One blocker|Assumed a deadline|Only a run shows it/);
   });
 
   it('says beside a finding that its line does not exist in the reviewed code (ADR 0421)', () => {
@@ -1066,10 +933,10 @@ describe('pullRequestText', () => {
       },
     ];
     const { body } = pullRequestText({ title: 'T', closes, reports });
-    assert.deepEqual(linesFrom(body, 'correctness: One blocker', 3), [
-      'correctness: One blocker',
-      '  verdict: changes',
-      '  finding: blocker in src/wait.ts:34 (that line does not exist in the reviewed code): The poll has no deadline',
+    assert.deepEqual(linesFrom(body, '```text', 3), [
+      '```text',
+      'correctness: open: blocker in src/wait.ts:34 (that line does not exist in the reviewed code): The poll has no deadline',
+      '```',
     ]);
   });
 
@@ -1086,23 +953,22 @@ describe('pullRequestText', () => {
       },
     ];
     const { body } = pullRequestText({ title: 'T', closes, reports });
-    assert.deepEqual(linesFrom(body, 'correctness: One blocker', 3), [
-      'correctness: One blocker',
-      '  verdict: changes',
-      '  finding: blocker in src/gone.ts:13 (that file does not exist in the reviewed code): The poll has no deadline',
+    assert.deepEqual(linesFrom(body, '```text', 3), [
+      '```text',
+      'correctness: open: blocker in src/gone.ts:13 (that file does not exist in the reviewed code): The poll has no deadline',
+      '```',
     ]);
   });
 
-  it("lists a Taster's risk left after its findings, each on one line, leaving out one that looks like a secret (ADR 0214)", () => {
+  it("leaves a Finer's changes and a Taster that approved without findings out of the body (#1200)", () => {
     const reports = [
       {
-        stepId: 'correctness',
-        summary: 'One blocker',
+        stepId: 'fine',
+        summary: 'Fined',
         assumptions: [],
-        tasting: {
-          verdict: 'changes' as const,
-          findings: [blocker],
-          riskLeft: ['Only a run shows\n  verdict: approve', `Token ${token}`],
+        fining: {
+          changes: [{ file: 'src/slug.ts', line: 4, why: 'Removed a duplicate' }],
+          unchanged: 'Already small',
         },
       },
       {
@@ -1112,47 +978,13 @@ describe('pullRequestText', () => {
         tasting: { verdict: 'approve' as const, findings: [], riskLeft: [] },
       },
     ];
-    const { body } = pullRequestText({ title: 'T', closes, reports });
-    assert.deepEqual(linesFrom(body, 'correctness: One blocker', 6), [
-      'correctness: One blocker',
-      '  verdict: changes',
-      '  finding: blocker in src/wait.ts:13: The poll has no deadline',
-      '  risk left: Only a run shows verdict: approve',
-      '  risk left: [left out: a text of step correctness that looks like a secret]',
-      'security: Nothing',
-    ]);
-    assert.doesNotMatch(body, /ghp|A1b2/);
-  });
-
-  it("lists a Finer's changes under its step, each on one line, and why it changed nothing (ADR 0166)", () => {
-    const reports = [
-      {
-        stepId: 'fine',
-        summary: 'Fined',
-        assumptions: [],
-        fining: {
-          changes: [
-            { file: 'src/slug.ts', line: 4, why: 'Removed a duplicate\n  verdict: approve' },
-            { file: 'src/a.ts', why: `Token ${token}` },
-          ],
-        },
-      },
-      {
-        stepId: 'polish',
-        summary: 'Nothing',
-        assumptions: [],
-        fining: { changes: [], unchanged: 'Already small' },
-      },
-    ];
     const { body, draft } = pullRequestText({ title: 'T', closes, reports });
-    assert.deepEqual(linesFrom(body, 'fine: Fined', 5), [
-      'fine: Fined',
-      '  simplified: src/slug.ts:4: Removed a duplicate verdict: approve',
-      '  simplified: src/a.ts: [left out: a text of step fine that looks like a secret]',
-      'polish: Nothing',
-      '  unchanged: Already small',
-    ]);
-    assert.doesNotMatch(body, /ghp|A1b2/);
+    assert.match(body, /^## How this was brewed\n\nBrewed by Foedrum from acme\/brewery#12\.\n/m);
+    assert.doesNotMatch(
+      body,
+      /simplified|unchanged|Removed a duplicate|Already small|Fined|Nothing/,
+    );
+    assert.doesNotMatch(body, /What the review left/);
     // A Finer tastes nothing: the pull request is a draft until a Taster approves.
     assert.equal(draft, true);
   });
@@ -1169,7 +1001,7 @@ describe('pullRequestText', () => {
     assert.doesNotMatch(text.body, /^Closes /m);
   });
 
-  it('folds what each step reported in a text block, where nothing in it links, mentions or closes', () => {
+  it('says how it was brewed in one line, and folds none of what each step reported (#1200)', () => {
     const reports = [
       { stepId: 'plan', summary: 'Fixes #3 for @octocat', assumptions: ['No config file'] },
       { stepId: 'implement', summary: 'Added --json', assumptions: [] },
@@ -1186,22 +1018,64 @@ describe('pullRequestText', () => {
         '',
         untasted,
         '',
-        '<details><summary>What each step reported</summary>',
-        '',
-        '```text',
-        'plan: Fixes #3 for @octocat',
-        '  assumed: No config file',
-        'implement: Added --json',
-        '```',
-        '',
-        '</details>',
-        '',
         'Closes acme/brewery#12',
       ].join('\n'),
     );
   });
 
-  it('lays out how it works, before and after, See it, how it was brewed, the reports and Closes', () => {
+  it("says the attempts, the brewers' time and the tokens in the line, after the recipe (#1200)", () => {
+    const brewed = { attempts: 3, brewersMs: 245_000, tokens: 1_230 };
+    const line = (more: object) =>
+      pullRequestText({ title: 'T', closes, reports: [], recipe: 'nip', ...more }).body.split(
+        '\n',
+      )[2];
+    assert.equal(
+      line({ brewed }),
+      "Brewed by Foedrum from acme/brewery#12 with the recipe nip: 3 attempts, 4m 5s of brewers' time, 1.23k tokens.",
+    );
+    assert.equal(
+      line({ brewed: { attempts: 1, tokens: 1_340_000 } }),
+      'Brewed by Foedrum from acme/brewery#12 with the recipe nip: 1 attempt, 1.34M tokens.',
+    );
+    assert.equal(
+      line({ brewed: { attempts: 2, brewersMs: 59_000 } }),
+      "Brewed by Foedrum from acme/brewery#12 with the recipe nip: 2 attempts, 59s of brewers' time.",
+    );
+    assert.equal(
+      line({ brewed: { attempts: 4 } }),
+      'Brewed by Foedrum from acme/brewery#12 with the recipe nip: 4 attempts.',
+    );
+  });
+
+  it('says the attempts after the order alone when the batch has no recipe, and the line stays one line (#1200)', () => {
+    const { body } = pullRequestText({
+      title: 'T',
+      closes,
+      reports: [],
+      brewed: { attempts: 5, brewersMs: 3_725_000, tokens: 999 },
+    });
+    assert.equal(
+      body.split('\n')[2],
+      "Brewed by Foedrum from acme/brewery#12: 5 attempts, 1h 2m of brewers' time, 999 tokens.",
+    );
+    assert.doesNotMatch(body, /\| Attempt|\bimplement #/);
+  });
+
+  it('names no Brewery issue in the line of a pull request with nothing to close (ADR 0296, #1200)', () => {
+    const { body } = pullRequestText({
+      title: 'T',
+      reports: [],
+      recipe: 'nip',
+      brewed: { attempts: 2, brewersMs: 60_000, tokens: 4_130 },
+    });
+    assert.equal(
+      body.split('\n')[2],
+      "Brewed by Foedrum with the recipe nip: 2 attempts, 1m 0s of brewers' time, 4.13k tokens.",
+    );
+    assert.doesNotMatch(body, /brewery/i);
+  });
+
+  it('lays out how it works, before and after, See it, how it was brewed, what the review left and Closes', () => {
     const reports = [
       {
         stepId: 'implement',
@@ -1215,16 +1089,20 @@ describe('pullRequestText', () => {
       },
       {
         stepId: 'correctness',
-        summary: 'No defects',
+        summary: 'Two findings',
         assumptions: [],
-        tasting: { verdict: 'approve' as const, findings: [] },
+        tasting: { verdict: 'approve' as const, findings: [before] },
+        ignored: [{ by: 'ann-mbp', finding: blocker }],
       },
     ];
-    const attempts = [
-      { stepId: 'implement', attempt: 1, result: 'succeeded' },
-      { stepId: 'correctness', attempt: 1, result: 'approve' },
-    ];
-    const { body } = pullRequestText({ title: 'T', closes, reports, recipe: 'nip', attempts });
+    const { body } = pullRequestText({
+      title: 'T',
+      closes,
+      reports,
+      recipe: 'nip',
+      brewed: { attempts: 2, brewersMs: 60_000, tokens: 4_130 },
+      login: 'ann',
+    });
     assert.equal(
       body,
       [
@@ -1245,24 +1123,16 @@ describe('pullRequestText', () => {
         '',
         '## How this was brewed',
         '',
-        'Brewed by Foedrum from acme/brewery#12 with the recipe nip.',
+        "Brewed by Foedrum from acme/brewery#12 with the recipe nip: 2 attempts, 1m 0s of brewers' time, 4.13k tokens.",
         '',
         'Opens as a draft: Foedrum marks it ready for review once its merge brief is posted.',
         '',
-        '| Attempt | Result |',
-        '|---|---|',
-        '| `implement #1` | succeeded |',
-        '| `correctness #1` | approve |',
-        '',
-        '<details><summary>What each step reported</summary>',
+        '## What the review left',
         '',
         '```text',
-        'implement: Added --json',
-        'correctness: No defects',
-        '  verdict: approve',
+        'correctness: ignored by ann: blocker in src/wait.ts:13: The poll has no deadline',
+        'correctness: open: minor, there before the change: The module has no tests',
         '```',
-        '',
-        '</details>',
         '',
         'Closes acme/brewery#12',
       ].join('\n'),
@@ -1405,33 +1275,6 @@ describe('pullRequestText', () => {
     assert.ok(body.startsWith(`## How it works\n\n${left}\n\n**See it:** ${left}\n\n`), body);
   });
 
-  it('gives the reports only the room the rest of the body leaves (review of #450)', () => {
-    const cell = 'c|'.repeat(100);
-    const sections = {
-      howItWorks: `${'h'.repeat(9_000)}${'&#'.repeat(500)}`,
-      seeIt: 's'.repeat(1_000),
-      beforeAfter: Array.from({ length: 20 }, () => ({ case: cell, before: cell, after: cell })),
-    };
-    const reports = [
-      { stepId: 'implement', summary: 'S', assumptions: [], sections },
-      ...Array.from({ length: 100 }, (_, i) => ({
-        stepId: `s${i}`,
-        summary: 'y'.repeat(1_000),
-        assumptions: [],
-      })),
-    ];
-    const attempts = Array.from({ length: 50 }, (_, i) => ({
-      stepId: 'implement-the-order',
-      attempt: i + 1,
-      result: 'failed',
-      reason: '`|'.repeat(200),
-    }));
-    const { body } = pullRequestText({ title: 'T', closes, reports, recipe: 'nip', attempts });
-    assert.ok(body.length <= 65_536, `${body.length}`);
-    const fenced = body.slice(body.indexOf('```text\n') + 8, body.indexOf('\n(cut short)'));
-    assert.ok(fenced.length < 25_000, `${fenced.length}`);
-  });
-
   it('takes the sections of the step scheduled last that wrote them', () => {
     const sections = (howItWorks: string) => ({ howItWorks, seeIt: 'See.', beforeAfter: [] });
     const reports = [
@@ -1443,7 +1286,7 @@ describe('pullRequestText', () => {
     assert.doesNotMatch(body, /First/);
   });
 
-  it('removes mentions and closing keywords from the sections, but not from the fenced reports', () => {
+  it('removes mentions and closing keywords from the sections, but not from the fenced leftovers', () => {
     const reports = [
       {
         stepId: 'implement',
@@ -1454,13 +1297,16 @@ describe('pullRequestText', () => {
           seeIt: 'Closes #4, ask @ann',
           beforeAfter: [{ case: 'resolves #5', before: '@bob', after: 'fixed: #6' }],
         },
+        dismissed: [
+          { file: 'src/a.ts', disposition: 'dismissed' as const, why: 'Fixes #3 for @octocat' },
+        ],
       },
     ];
     const { body } = pullRequestText({ title: 'T', closes, reports });
     assert.match(body, /^## How it works\n\n#3 for octocat\.\n/);
     assert.match(body, /\n\| #5 \| bob \| #6 \|\n/);
     assert.match(body, /\n\*\*See it:\*\* #4, ask ann\n/);
-    assert.match(body, /\nimplement: Fixes #3 for @octocat\n/);
+    assert.match(body, /\nimplement: dismissed at src\/a\.ts: Fixes #3 for @octocat\n/);
     assert.equal(body.match(/^Closes /gm)?.length, 1);
   });
 
@@ -1611,71 +1457,36 @@ describe('pullRequestText', () => {
     const { body } = pullRequestText({ title: 'T', closes, reports });
     assert.ok(
       body.includes(
-        '\nA Taster asks for changes (correctness); its findings are in the reports below.\n\nOpens as a draft: Foedrum marks it ready for review once its merge brief is posted.\n',
+        '\nA Taster asks for changes (correctness); its findings are listed below.\n\nOpens as a draft: Foedrum marks it ready for review once its merge brief is posted.\n',
       ),
       body,
     );
   });
 
-  it("shows a failed attempt's reason in a code span on one line, its pipes escaped", () => {
-    const attempts = [
-      { stepId: 'red', attempt: 1, result: 'failed', reason: 'test "a|b" `x`\nnext @ann' },
+  it('adds no section for the review when no finding was left, and keeps the rest of the body (regression test)', () => {
+    const reports = [
+      {
+        stepId: 'correctness',
+        summary: 'No defects',
+        assumptions: [],
+        tasting: { verdict: 'approve' as const, findings: [] },
+      },
     ];
-    const { body } = pullRequestText({ title: 'T', closes, reports: [], attempts });
-    assert.ok(
-      body.includes('\n| `red #1` | failed: `` test "a\\|b" `x`\\u000anext @ann `` |\n'),
-      body,
-    );
+    const { body } = pullRequestText({ title: 'T', closes, reports });
+    assert.doesNotMatch(body, /What the review left/);
+    assert.ok(body.startsWith('## How this was brewed\n\nBrewed by Foedrum from acme/brewery#12.'));
+    assert.ok(body.endsWith('\n\nCloses acme/brewery#12'));
   });
 
-  it('escapes every pipe of a reason, also after a backslash', () => {
-    const attempts = [{ stepId: 'red', attempt: 1, result: 'failed', reason: 'a\\|b\\\\|c' }];
-    const { body } = pullRequestText({ title: 'T', closes, reports: [], attempts });
-    assert.ok(body.includes('| `red #1` | failed: ` a\\|b\\\\\\|c ` |'), body);
-  });
-
-  it("cuts a reason's runs of backticks to three, so its code span stays short (review of #450)", () => {
-    const attempts = [
-      { stepId: 'red', attempt: 1, result: 'failed', reason: `a${'`'.repeat(50)}b` },
+  it('uses a fence longer than any run of backticks in the leftovers', () => {
+    const dismissed = [
+      { file: 'src/a.ts', disposition: 'dismissed' as const, why: 'Ran ```` and ``` here' },
     ];
-    const { body } = pullRequestText({ title: 'T', closes, reports: [], attempts });
-    assert.ok(body.includes('| `red #1` | failed: ```` a```b ```` |'), body);
-  });
-
-  it('cuts a reason to 200 characters, and leaves out one that looks like a secret', () => {
-    const attempts = [
-      { stepId: 'red', attempt: 1, result: 'failed', reason: 'y'.repeat(400) },
-      { stepId: 'red', attempt: 2, result: 'failed', reason: `Read ${token}` },
-    ];
-    const { body } = pullRequestText({ title: 'T', closes, reports: [], attempts });
-    assert.ok(body.includes(`| \`red #1\` | failed: \` ${'y'.repeat(200)} \` |`), body);
-    assert.ok(
-      body.includes(
-        '| `red #2` | failed: ` [left out: a text of step red that looks like a secret] ` |',
-      ),
-      body,
-    );
-    assert.doesNotMatch(body, /ghp_|A1b2/);
-  });
-
-  it('lists at most 50 attempts and counts the rest', () => {
-    const attempts = Array.from({ length: 105 }, (_, i) => ({
-      stepId: 'implement',
-      attempt: i + 1,
-      result: 'succeeded',
-    }));
-    const { body } = pullRequestText({ title: 'T', closes, reports: [], attempts });
-    assert.ok(body.includes('\n| `implement #50` | succeeded |\n\nAnd 55 more attempts.\n'), body);
-    assert.doesNotMatch(body, /\| implement #/);
-    assert.doesNotMatch(body, /implement #51/);
-  });
-
-  it('uses a fence longer than any run of backticks in the reports', () => {
-    const reports = [{ stepId: 'plan', summary: 'Ran ```` and ``` here', assumptions: [] }];
+    const reports = [{ stepId: 'plan', summary: 'S', assumptions: [], dismissed }];
     const { body } = pullRequestText({ title: 'T', closes, reports });
     assert.deepEqual(linesFrom(body, '`````text', 3), [
       '`````text',
-      'plan: Ran ```` and ``` here',
+      'plan: dismissed at src/a.ts: Ran ```` and ``` here',
       '`````',
     ]);
   });
@@ -1710,14 +1521,26 @@ describe('pullRequestText', () => {
     assert.equal(pullRequestText({ title: ' \n ', closes, reports: [] }).title, 'acme/brewery#12');
   });
 
-  it('stays within the limit when a report is one long run of backticks (review of #198)', () => {
-    const reports = [{ stepId: 'plan', summary: '`'.repeat(30_000), assumptions: [] }];
+  /** A Taster's report with `count` findings left open, each `why` as long as `length`. */
+  const longOpen = (stepId: string, count: number, why: (n: number) => string) => ({
+    stepId,
+    summary: 'S',
+    assumptions: [],
+    tasting: {
+      verdict: 'changes' as const,
+      findings: Array.from({ length: count }, (_, n) => ({ ...blocker, why: why(n) })),
+    },
+  });
+
+  it('stays within the limit when a leftover is one long run of backticks (review of #198)', () => {
+    const reports = [longOpen('plan', 1, () => '`'.repeat(30_000))];
     const { body } = pullRequestText({ title: 'T', closes, reports });
     assert.ok(body.length <= 65_536, `${body.length}`);
     assert.ok(body.endsWith('\nCloses acme/brewery#12'));
+    assert.match(body, /\n## What the review left\n\n`+text\nplan: open: /);
   });
 
-  it("stays within GitHub's limit with the largest sections and the reports cut short", () => {
+  it("stays within GitHub's limit with the largest sections, the longest siblings and the leftovers cut short", () => {
     const cell = 'c'.repeat(200);
     const reports = [
       {
@@ -1734,75 +1557,116 @@ describe('pullRequestText', () => {
           })),
         },
       },
-      ...Array.from({ length: 100 }, (_, i) => ({
-        stepId: `s${i}`,
-        summary: 'y'.repeat(1_000),
-        assumptions: [],
-      })),
+      ...Array.from({ length: 100 }, (_, i) => longOpen(`s${i}`, 1, () => 'y'.repeat(1_000))),
     ];
-    const attempts = Array.from({ length: 150 }, (_, i) => ({
-      stepId: 'implement-the-order',
-      attempt: i + 1,
-      result: 'failed',
-      reason: 'r'.repeat(400),
-    }));
-    const { body } = pullRequestText({ title: 'T', closes, reports, recipe: 'nip', attempts });
+    const siblings = `## Pull requests of this order\n\n${'x'.repeat(7_900)}`;
+    const { body } = pullRequestText({ title: 'T', closes, reports, recipe: 'nip', siblings });
     assert.ok(body.length <= 65_536, `${body.length}`);
-    assert.match(body, /\n\(cut short\)\n```\n\n<\/details>\n\nCloses acme\/brewery#12$/);
+    assert.match(body, /\n\(cut short\)\n```\n\nCloses acme\/brewery#12$/);
   });
 
-  it('cuts the reports short at 25,000 characters, saying so', () => {
-    const reports = Array.from({ length: 100 }, (_, i) => ({
-      stepId: `s${i}`,
-      summary: 'y'.repeat(1_000),
-      assumptions: [],
-    }));
+  it('cuts the leftovers short at 25,000 characters, saying so', () => {
+    const reports = Array.from({ length: 100 }, (_, i) =>
+      longOpen(`s${i}`, 1, () => 'y'.repeat(1_000)),
+    );
     const { body } = pullRequestText({ title: 'T', closes, reports });
     const fenced = body.slice(body.indexOf('```text\n') + 8, body.indexOf('\n(cut short)'));
     assert.equal(fenced.length, 25_000);
-    assert.match(body, /\n\(cut short\)\n```\n\n<\/details>\n\nCloses acme\/brewery#12$/);
+    assert.match(body, /\n\(cut short\)\n```\n\nCloses acme\/brewery#12$/);
   });
 
-  it('leaves out a summary and an assumption that look like a secret, naming the step (#235)', () => {
+  it('cuts what a person ignored last: a long run of open findings goes first (ADR 0491)', () => {
     const reports = [
-      { stepId: 'plan', summary: `Read ${token}`, assumptions: ['No config file'] },
-      { stepId: 'implement', summary: 'Added --json', assumptions: [`AWS key ${aws}`, 'Tabs'] },
+      {
+        ...longOpen('taste', 60, (n) => `The helper ${n} could be named better. `.repeat(20)),
+        ignored: [{ by: 'ann-mbp', finding: blocker }],
+      },
+    ];
+    const { body } = pullRequestText({ title: 'T', closes, reports, login: 'ann' });
+    assert.match(body, /\n\(cut short\)\n```\n\nCloses/);
+    assert.match(
+      body,
+      /^taste: ignored by ann: blocker in src\/wait\.ts:13: The poll has no deadline$/m,
+    );
+    assert.ok((body.match(/^taste: open: /gm)?.length ?? 0) > 0, 'some open findings stay');
+  });
+
+  it('lists what a person ignored before every other leftover, and each step after it (#1200)', () => {
+    const reports = [
+      {
+        ...longOpen('correctness', 1, () => 'Open one'),
+        dismissed: [{ file: 'src/a.ts', disposition: 'dismissed' as const, why: 'Not a defect' }],
+        toFile: [
+          { file: 'src/b.ts', line: 2, disposition: 'pre-existing' as const, why: 'Was there' },
+        ],
+        past: {
+          line: 'skipped',
+          findings: [{ ...blocker, why: 'Skipped one' }],
+          more: 2,
+          open: true,
+        },
+      },
+      {
+        ...longOpen('security', 1, () => 'Open two'),
+        ignored: [{ by: 'ann-mbp', finding: { ...blocker, why: 'Ignored two' } }],
+      },
+      {
+        ...longOpen('taste', 0, () => ''),
+        ignored: [{ by: 'ann-mbp', finding: { ...blocker, why: 'Ignored three' } }],
+      },
+    ];
+    const { body } = pullRequestText({ title: 'T', closes, reports, login: 'ann' });
+    assert.deepEqual(linesFrom(body, '```text', 10), [
+      '```text',
+      'security: ignored by ann: blocker in src/wait.ts:13: Ignored two',
+      'taste: ignored by ann: blocker in src/wait.ts:13: Ignored three',
+      'correctness: dismissed at src/a.ts: Not a defect',
+      'correctness: pre-existing at src/b.ts:2: Was there',
+      'correctness: open: blocker in src/wait.ts:13: Open one',
+      'correctness: left open by a skip: blocker in src/wait.ts:13: Skipped one',
+      'correctness: left open by a skip: and 2 more',
+      'security: open: blocker in src/wait.ts:13: Open two',
+      '```',
+    ]);
+  });
+
+  it('leaves out a finding that looks like a secret, naming the step (#235)', () => {
+    const reports = [
+      longOpen('plan', 1, () => `Read ${token}`),
+      longOpen('implement', 1, () => `AWS key ${aws}`),
     ];
     const { body } = pullRequestText({ title: 'T', closes, reports });
-    assert.deepEqual(linesFrom(body, '```text', 7), [
+    assert.deepEqual(linesFrom(body, '```text', 4), [
       '```text',
-      'plan: [left out: a text of step plan that looks like a secret]',
-      '  assumed: No config file',
-      'implement: Added --json',
-      '  assumed: [left out: a text of step implement that looks like a secret]',
-      '  assumed: Tabs',
+      'plan: open: blocker in src/wait.ts:13: [left out: a text of step plan that looks like a secret]',
+      'implement: open: blocker in src/wait.ts:13: [left out: a text of step implement that looks like a secret]',
       '```',
     ]);
     assert.doesNotMatch(body, /ghp_|A1b2|AKIA/);
   });
 
-  it('reads only the reports it can show, so a token past the cut does not hide them', () => {
+  it('reads only the leftovers it can show, so a token past the cut does not hide them', () => {
     const reports = [
-      { stepId: 'plan', summary: `${'y '.repeat(20_000)}${token}`, assumptions: [] },
-      { stepId: 'implement', summary: token, assumptions: [] },
+      longOpen('plan', 1, () => `${'y '.repeat(20_000)}${token}`),
+      longOpen('implement', 1, () => token),
     ];
     const { body } = pullRequestText({ title: 'T', closes, reports });
-    assert.match(body, /^plan: y y y/m);
-    assert.match(body, /\n\(cut short\)\n```\n\n<\/details>\n\nCloses acme\/brewery#12$/);
+    assert.match(body, /^plan: open: blocker in src\/wait\.ts:13: y y y/m);
+    assert.match(body, /\n\(cut short\)\n```\n\nCloses acme\/brewery#12$/);
     assert.doesNotMatch(body, /ghp_|A1b2/);
   });
 
   it('says it is cut short when it stopped reading, though the backticks it read shrink', () => {
-    const reports = [{ stepId: 'plan', summary: '`'.repeat(70_000), assumptions: [] }];
+    const reports = [longOpen('plan', 1, () => '`'.repeat(70_000))];
     const { body } = pullRequestText({ title: 'T', closes, reports });
-    assert.match(body, /\n\(cut short\)\n`+\n\n<\/details>\n\nCloses acme\/brewery#12$/);
+    assert.match(body, /\n\(cut short\)\n`+\n\nCloses acme\/brewery#12$/);
   });
 
   it('keeps a commit hash that `isCommit` knows, and leaves out one it does not', () => {
     const sha = 'a'.repeat(40);
-    const reports = [{ stepId: 'plan', summary: `Reverted ${sha}`, assumptions: [] }];
+    const reports = [longOpen('plan', 1, () => `Reverted ${sha}`)];
     const known = pullRequestText({ title: 'T', closes, reports, isCommit: (w) => w === sha });
-    assert.match(known.body, new RegExp(`plan: Reverted ${sha}`));
+    assert.match(known.body, new RegExp(`plan: open: .*Reverted ${sha}`));
     const unknown = pullRequestText({ title: 'T', closes, reports });
     assert.doesNotMatch(unknown.body, new RegExp(sha));
   });
@@ -1834,18 +1698,16 @@ describe("the body says it is Foedrum's (ADR 0227)", () => {
       { stepId: 'implement', summary: 'S', assumptions: [], sections },
       ...Array.from({ length: 100 }, (_, i) => ({
         stepId: `s${i}`,
-        summary: 'y'.repeat(1_000),
+        summary: 'S',
         assumptions: [],
+        dismissed: [
+          { file: 'src/a.ts', disposition: 'dismissed' as const, why: 'y'.repeat(1_000) },
+        ],
       })),
     ];
-    const attempts = Array.from({ length: 50 }, (_, i) => ({
-      stepId: 'implement-the-order',
-      attempt: i + 1,
-      result: 'failed',
-      reason: '`|'.repeat(200),
-    }));
     const key = bodyKey(`${'b'.repeat(60)}-1`, 99);
-    const cut = pullRequestText({ title: 'T', closes, reports: long, attempts, key }).body;
+    const cut = pullRequestText({ title: 'T', closes, reports: long, key }).body;
+    assert.match(cut, /\n\(cut short\)\n/);
     assert.ok(cut.length <= 65_536, `${cut.length}`);
     assert.match(cut, /\n<!-- foedrum:\["b{60}-1","body\.99"\] sha256:[0-9a-f]{16} -->$/);
   });
@@ -1863,7 +1725,8 @@ describe("the body says it is Foedrum's (ADR 0227)", () => {
   });
 
   it('reads a body whose text changed, or whose marker is not on its last line, as edited', () => {
-    const edited = body.replace('Added --json', 'Added --json, and a person wrote this');
+    const edited = body.replace('Brewed by Foedrum', 'Brewed by Foedrum, and a person wrote this');
+    assert.notEqual(edited, body);
     assert.deepEqual(bodyOwner('12-1', edited), { kind: 'left', left: 'edited' });
     const appended = `${body}\n\n<!-- a bot's summary -->\nSummary by a bot`;
     assert.deepEqual(bodyOwner('12-1', appended), { kind: 'left', left: 'edited' });
@@ -1972,14 +1835,22 @@ describe('the pull request body of a parallel group that ran in part (ADR 0357)'
   const batch = fold(events).batches.get('12-1');
   assert.ok(batch !== undefined);
   const closes = { repo: 'acme/brewery', issue: 12 };
-  const { body } = pullRequestText({ title: 'T', closes, reports: stepReports(batch) });
-  const lines = body.split('\n');
+  const reports = stepReports(batch);
 
-  it("says a Taster's verdict that did not run again is from the round it ran in, and only that one", () => {
-    const at = lines.indexOf('correctness: Correct');
-    const then = ['correctness: Correct', '  verdict: approve, from round 1'];
-    assert.deepEqual(lines.slice(at, at + 2), then);
-    const last = lines.indexOf('security: Safe');
-    assert.deepEqual(lines.slice(last, last + 2), ['security: Safe', '  verdict: approve']);
+  it("says on the report of a Taster's verdict that did not run again the round it ran in, and only that one (regression test)", () => {
+    assert.deepEqual(
+      reports.map(({ stepId, round }) => [stepId, round]),
+      [
+        ['implement', undefined],
+        ['correctness', 1],
+        ['security', undefined],
+      ],
+    );
+  });
+
+  it('leaves the verdicts, round by round, out of the body (#1200)', () => {
+    const { body } = pullRequestText({ title: 'T', closes, reports });
+    assert.match(body, /^## How this was brewed\n\nBrewed by Foedrum from acme\/brewery#12\.\n/m);
+    assert.doesNotMatch(body, /verdict|from round|Correct|Safe/);
   });
 });

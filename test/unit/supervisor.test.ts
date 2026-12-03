@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { type AttemptRef, attemptKey } from '../../src/engine/attempt-key.ts';
+import { type CheckSlots, checkSlots } from '../../src/engine/check-slots.ts';
 import type { DueBatch, Lease } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
@@ -13,6 +14,7 @@ import {
 } from '../../src/engine/supervisor.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
   baseChecked,
@@ -29,6 +31,7 @@ import {
   pushed,
   secondHead,
 } from '../helpers/open-pull-request.ts';
+import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
 
 const minute = 60_000;
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -136,6 +139,55 @@ const lose = (batchId: string) =>
     attempt: 1,
     reason: 'the lease of runner-1 expired at 2026-10-15T11:59:00.000Z',
   }) as const;
+
+describe('planTick: a cap on check steps (ADR 0526)', () => {
+  const green = (batchId: string) =>
+    ({ kind: 'expire', batchId, stepId: 'green', attempt: 1 }) as const;
+  const tick = (events: Event[], slots: CheckSlots | undefined) =>
+    planTick(
+      input(events, {
+        due: [dueAt('b2')],
+        recipes: checkRecipes,
+        ...(slots === undefined ? {} : { checkSlots: slots }),
+      }),
+    );
+  // b1's check runs, and b2's waits past the deadline it was scheduled with.
+  const waiting = (): Event[] => [
+    ...stepBatch('b1', { deadlineAt: ahead, startedAt: past }),
+    ...stepBatch('b2', { deadlineAt: past }),
+  ];
+
+  it('expires no check that has not started, whose deadline counts from its start', () => {
+    assert.deepStrictEqual(tick(waiting(), checkSlots(checkRecipes, 1)).commands, []);
+  });
+
+  it('expires a check of a batch no driver holds, though it would wait for a slot', () => {
+    const plan = planTick(
+      input(waiting(), {
+        due: [dueAt('b2')],
+        recipes: checkRecipes,
+        checkSlots: checkSlots(checkRecipes, 1) ?? assert.fail('a cap of 1'),
+        starts: ({ batchId }) => batchId !== 'b2',
+      }),
+    );
+    assert.deepStrictEqual(plan.commands, [green('b2')]);
+  });
+
+  it('still expires a brewer step that has not started past its deadline', () => {
+    const events = stepBatch('b2', { recipe: 'planned', deadlineAt: past });
+    const plan2 = { kind: 'expire', batchId: 'b2', stepId: 'plan', attempt: 1 } as const;
+    assert.deepStrictEqual(tick(events, checkSlots(checkRecipes, 1)).commands, [plan2]);
+  });
+
+  it('still expires a started check past its deadline', () => {
+    const events = stepBatch('b2', { deadlineAt: past, startedAt: past });
+    assert.deepStrictEqual(tick(events, checkSlots(checkRecipes, 1)).commands, [green('b2')]);
+  });
+
+  it('expires a check that has not started past its deadline when no cap is set: regression test', () => {
+    assert.deepStrictEqual(tick(waiting(), undefined).commands, [green('b2')]);
+  });
+});
 
 describe('planTick: deadlines (invariant I5)', () => {
   it('expires the running attempt of a brewing batch that is past its deadline', () => {
@@ -263,6 +315,18 @@ describe('planTick: routing deadlines (ADR 0032)', () => {
   it('leaves an Ordered batch whose routing deadline is not due yet', () => {
     const tick = planTick(input([ordered('b1', ahead)], { due: [dueAt('b1')] }));
     assert.deepStrictEqual(tick.commands, []);
+  });
+
+  it('leaves an Ordered batch past its routing deadline while the Brewery winds down: nothing routes it (#1239)', () => {
+    const events = [ordered('b1', past), windDownStarted()];
+    const tick = planTick(input(events, { due: [dueAt('b1')] }));
+    assert.deepStrictEqual(tick.commands, []);
+  });
+
+  it('reports it as unrouted once the wind-down ended (#1239)', () => {
+    const events = [ordered('b1', past), windDownStarted(), windDownEnded()];
+    const tick = planTick(input(events, { due: [dueAt('b1')] }));
+    assert.deepStrictEqual(tick.commands, [{ kind: 'unrouted', batchId: 'b1' }]);
   });
 });
 
@@ -770,6 +834,27 @@ describe('planTick: a failing check on an open pull request (ADR 0219)', () => {
     const continued: Event = { type: 'order.continued', by: 'ada', via: 'terminal' };
     assert.deepStrictEqual(tick([...failed, all]), []);
     assert.deepStrictEqual(tick([...failed, all, continued]), [fix('b1')]);
+  });
+
+  describe('while the Brewery winds down (#1239)', () => {
+    const failed = [...openedOnTap(), checksFinished('b1', firstHead)];
+    const winding = windDownStarted();
+    const ended = windDownEnded();
+
+    it('sends nothing for a failing check of a batch on tap: its fix round waits for the next serve', () => {
+      assert.deepStrictEqual(tick([...failed, winding]), []);
+    });
+
+    it('sends nothing for a failure that came after the wind-down began', () => {
+      assert.deepStrictEqual(
+        tick([...openedOnTap(), winding, checksFinished('b1', firstHead)]),
+        [],
+      );
+    });
+
+    it('sends the fix round it held once the wind-down ended', () => {
+      assert.deepStrictEqual(tick([...failed, winding, ended]), [fix('b1')]);
+    });
   });
 
   it("sends nothing once a person's skip left the failed head as it is, nor for a person's head after it", () => {

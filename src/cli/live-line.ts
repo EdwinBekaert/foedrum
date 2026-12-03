@@ -93,9 +93,9 @@ interface BatchParts {
  * attempts, fitted to the terminal. Side by side, attempts give up their last parts together
  * before any of them is cut off (ADR 0346), those of every batch of the line (ADR 0427).
  */
-const liveLine = (batches: readonly BatchParts[], columns: number | undefined) => {
+const liveLine = (batches: readonly BatchParts[], columns: number | undefined, lead: string) => {
   const joined = (keep: number): string =>
-    `${MARK_ROOM} ${batches
+    `${MARK_ROOM} ${lead}${batches
       .map(
         ({ time, attempts }) =>
           `${time} / ${attempts.map((parts) => parts.slice(0, keep).join(' / ')).join(' ; ')}`,
@@ -140,13 +140,22 @@ interface LiveLineOptions extends Pick<ServeShell, 'clock' | 'wait' | 'signal'> 
   terminal: LiveTerminal | undefined;
   /** The batches the line shows now: one part each, and none while nothing is driven (ADR 0427). */
   batches: () => LiveBatch[];
+  /** What the line says before its batches, such as that the Brewery winds down (ADR 0472). */
+  lead?: () => string | undefined;
 }
 
 /** A turn of the event loop, so a call that needs no time ends before the live line waits beside it. */
 const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
 
 /** The live line of `options.terminal`, drawn from `start` to `stop`; with no terminal, nothing is. */
-export const createLiveLine = ({ terminal, signal, clock, wait, batches }: LiveLineOptions) => {
+export const createLiveLine = ({
+  terminal,
+  signal,
+  clock,
+  wait,
+  batches,
+  lead = () => undefined,
+}: LiveLineOptions) => {
   // When this driver first saw each running attempt run, and what the command does while a call
   // takes time, which its words say in place of the attempts'.
   const seenAt = new Map<string, number>();
@@ -210,10 +219,12 @@ export const createLiveLine = ({ terminal, signal, clock, wait, batches }: LiveL
       return { time: `${since.words} ${elapsed(Math.max(0, at - since.from))} ago`, attempts };
     });
     // With no batch to drive, it says that it waits for one (ADR 0427).
+    const leading = lead();
+    const first = leading === undefined ? '' : `${leading} ; `;
     fitted =
       shown.length === 0
-        ? fit(`${MARK_ROOM} waiting for work`, room(terminal))
-        : liveLine(shown, room(terminal));
+        ? fit(`${MARK_ROOM} ${first}waiting for work`, room(terminal))
+        : liveLine(shown, room(terminal), first);
     show();
   };
   const draw = (): void => {

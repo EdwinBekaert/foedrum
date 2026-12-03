@@ -267,15 +267,10 @@ const assertBrewed = async ({ output, events, api, run }: Brewed, scratch: strin
   // The bottle branch: the Maltster's test map, the Gauger's test, then the Cellarman's two fixes.
   assert.equal(pull?.base, 'main');
   assert.equal(pull?.title, NIP_ORDER.title);
-  // The Tasters' approvals, in the pull request they did not hold up (ADR 0161, ADR 0197).
-  assert.match(
-    pull?.body ?? '',
-    /acceptance: Both items of What to build are built: [^\n]*\n {2}verdict: approve/,
-  );
-  assert.match(
-    pull?.body ?? '',
-    /correctness: No finding through diff\/correctness: [^\n]*\n {2}verdict: approve\n/,
-  );
+  // The body says the run in one line, with no report of the Tasters' approvals (#1200). How many
+  // attempts the line counts is the receipts' and pinned by the body's own tests.
+  assert.match(pull?.body ?? '', /^Brewed by Foedrum with the recipe nip: \d+ attempts\b.*\.$/m);
+  assert.doesNotMatch(pull?.body ?? '', /verdict:|\| Attempt/);
   const gitDir = join(scratch, 'web.git');
   const log = await run(scratch, [
     '--git-dir',

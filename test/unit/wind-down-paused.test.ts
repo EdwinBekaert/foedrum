@@ -1,0 +1,99 @@
+// A wind-down and a person's pause (ADR 0472, ADR 0202): a batch a pause holds with no attempt
+// started waits for a person's continue, so it does not keep the wind-down going; one whose attempt
+// runs does, since serve's stop would end that attempt unrecorded.
+
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { runServe } from '../../src/cli/serve.ts';
+import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
+import type { Command } from '../../src/engine/decide.ts';
+import type { EventStore } from '../../src/engine/event-store.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { brewingCount, windDownLine } from '../../src/engine/wind-down.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
+import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
+import { windDownCommand } from '../helpers/wind-down.ts';
+
+const who = { by: 'ada', via: 'terminal' } as const;
+
+describe('what keeps a wind-down going, beside a pause (ADR 0472)', () => {
+  let store: EventStore;
+  let log: CommandLog;
+
+  beforeEach(() => {
+    store = openSqliteEventStore(':memory:');
+    log = createCommandLog({
+      store,
+      recipes: fakeRecipes({ pint: fakeRecipe({ steps: ['plan', 'implement'] }) }),
+    });
+  });
+  afterEach(() => store.close());
+
+  const accept = (command: Command): void =>
+    assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
+  /** Orders issue 12 and routes it to pint: its plan#1 is scheduled, not started. */
+  const brewing = (): void => {
+    accept({ kind: 'order', batchId: 'b12', order: { issue: 12 } });
+    accept({ kind: 'route', batchId: 'b12', recipe: 'pint', reason: 'label', source: 'label' });
+  };
+  const startPlan = (): void =>
+    accept({
+      kind: 'record',
+      event: {
+        type: 'step.started',
+        at: t0.toISOString(),
+        batchId: 'b12',
+        stepId: 'plan',
+        attempt: 1,
+      },
+    });
+
+  it('counts a batch that brews, with no pause', () => {
+    brewing();
+    assert.equal(brewingCount(log.state()), 1);
+  });
+
+  it('counts no batch a pause holds before its attempt started, under --all or its order alone', () => {
+    brewing();
+    accept({ kind: 'pause', order: { issue: 12 }, ...who });
+    assert.equal(brewingCount(log.state()), 0);
+    accept({ kind: 'continue', order: { issue: 12 }, ...who });
+    assert.equal(brewingCount(log.state()), 1);
+    accept({ kind: 'pause', ...who });
+    assert.equal(brewingCount(log.state()), 0);
+  });
+
+  it('counts a paused batch whose attempt runs', () => {
+    brewing();
+    startPlan();
+    accept({ kind: 'pause', order: { issue: 12 }, ...who });
+    assert.equal(brewingCount(log.state()), 1);
+  });
+
+  it('says on its line that none brews while a pause holds the only batch', () => {
+    brewing();
+    accept({ kind: 'pause', ...who });
+    accept(windDownCommand());
+    assert.match(windDownLine(log.state()) ?? '', /^winding down: 0 batches still brewing/);
+  });
+});
+
+describe('runServe over a batch a pause holds, while the Brewery winds down (ADR 0472)', () => {
+  const f = serveFixture();
+
+  it('stops by itself: the batch waits for a person, it does not brew', async () => {
+    const log = () => createCommandLog({ store: f.store, recipes: f.setup.recipes });
+    assert.equal(log().issue({ kind: 'pause', ...who }, t0).kind, 'accepted');
+    let waits = 0;
+    const wait = async () => {
+      waits++;
+      if (waits === 1) assert.equal(log().issue(windDownCommand(), t0).kind, 'accepted');
+      if (waits > 80) f.controller.abort();
+    };
+    const ran = await runServe(f.setup, f.shell({ wait }));
+    assert.equal(ran, 0, f.lines.join('\n'));
+    assert.equal(f.controller.signal.aborted, false, 'serve stopped itself, not Ctrl+C');
+    assert.equal(log().state().batches.get('12-1')?.lane.kind, 'brewing');
+    assert.match(f.lines.at(-1) ?? '', /^foedrum serve: .*nothing brews/);
+  });
+});

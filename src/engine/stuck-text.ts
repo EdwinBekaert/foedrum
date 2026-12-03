@@ -1,13 +1,15 @@
 // What a Stuck batch says to a person in full (ADR 0467), after the sentence of what happened: what
-// the person decides, each option the stop offers with its command and what it does, and that
-// Foedrum cannot tell which option is right, with what to read. `foedrum stuck` and the status
-// comment write these lines each in their own markup.
+// the person decides, each option the stop offers with its command and what it does, and what
+// Foedrum recommends from the facts it recorded (ADR 0494) or that it cannot tell which option is
+// right, with what to read. `foedrum stuck` and the status comment write these lines each in their
+// own markup.
 
 import type { StuckOption, StuckReason } from '../schemas/events.ts';
 import { pullRequestOf } from '../schemas/events.ts';
-import type { Batch } from './fold.ts';
+import type { Attempt, Batch } from './fold.ts';
 import { issueUrl } from './order-changes.ts';
 import { atGate } from './plan-applied.ts';
+import { plainReason } from './supervisor.ts';
 
 /**
  * What a person types after `foedrum answer <n>` to answer the open findings of a findings stop,
@@ -55,10 +57,10 @@ const TAKES: Readonly<Record<Moving, string>> = {
 /**
  * What `option` takes after the batch's number at a stop of `reason`: a rewind at a pull request that
  * failed its checks has its repository and the full commit of the head recorded, so only the step is
- * left to choose (ADR 0467). A refused push records a commit but not its repository, and that commit
- * holds what the scan refused, so its rewind keeps both for the person to name.
+ * left to choose (ADR 0467); every other stop leaves the repository and the commit to the person. The
+ * `Next:` line of the status comment fills in the same (ADR 0505).
  */
-const takes = (reason: StuckReason, option: Moving): string =>
+export const takes = (reason: StuckReason, option: Moving): string =>
   option === 'rewind' && reason.kind === 'pull_request_failed'
     ? ` <step> ${pullRequestOf(reason.pullRequest).repo}=${reason.head}`
     : TAKES[option];
@@ -166,16 +168,58 @@ export const stuckLines = (
         ],
   );
 
+type Exhausted = Extract<StuckReason, { kind: 'attempts_exhausted' }>;
+
+/** `text` on one line: whitespace of any kind, a line break too, becomes one space. */
+export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/** The attempts of a step, latest first. */
+export const latestFirst = (batch: Batch, stepId: string): Attempt[] =>
+  [...(batch.steps.get(stepId)?.attempts.values() ?? [])].sort((a, b) => b.attempt - a.attempt);
+
 /**
- * That Foedrum cannot tell which option is right, and what to read: `command` writes a command or a
- * link as the reader shows it. No rule of Foedrum's recommends an option yet (#1283).
+ * How an attempt of a step failed, when it finished failed; undefined for any other attempt, and for
+ * one its outcome marks as killed at the step's deadline (`timedOut`, ADR 0511): its reason reads the
+ * same each time, though a retry with a new deadline can pass (ADR 0494).
+ */
+const failedFor = (attempt: Attempt | undefined): string | undefined => {
+  if (attempt?.phase !== 'finished' || attempt.outcome.kind !== 'failed') return undefined;
+  return attempt.outcome.timedOut === true ? undefined : attempt.outcome.reason;
+};
+
+/**
+ * The reason the last two attempts of the step an exhausted stop is at both failed for, in the run
+ * since its latest rewind or recipe choice (`runStarts`, ADR 0369); undefined when they did not fail
+ * for one reason, a kill at the step's deadline excepted. A parallel group's children each have
+ * their own attempts, so each counts alone.
+ */
+const repeatedReason = (batch: Batch, reason: Exhausted): string | undefined => {
+  const from = batch.runStarts?.[reason.stepId] ?? 1;
+  const [last, before] = latestFirst(batch, reason.stepId).filter(({ attempt }) => attempt >= from);
+  const failed = failedFor(last);
+  return failed !== undefined && failed === failedFor(before) ? failed : undefined;
+};
+
+/**
+ * What Foedrum recommends from the facts it recorded, by a fixed list of rules that never asks a
+ * model (ADR 0494), or that it cannot tell which option is right, and what to read: `command` writes
+ * a command or a link as the reader shows it, and `told` writes a failure reason as the reader
+ * shows one. The one rule: retry is not recommended when the step's last two attempts failed for the
+ * same reason, since it runs the same step on the same code.
  */
 export const cannotTellText = (
   batch: Batch,
   reason: StuckReason,
   called: string,
   command: (text: string) => string,
+  told: (text: string, stepId: string) => string = oneLine,
 ): string => {
+  if (reason.kind === 'attempts_exhausted') {
+    const repeated = repeatedReason(batch, reason);
+    if (repeated !== undefined) {
+      return `Foedrum does not recommend ${command(`foedrum retry ${called}`)}: the last two attempts of ${command(reason.stepId)} failed for the same reason (${told(plainReason(repeated), reason.stepId)}), and a retry runs the same step on the same code.`;
+    }
+  }
   const replay = `the batch's replay with ${command(`foedrum replay ${called}`)}`;
   const read = (): string => {
     switch (reason.kind) {

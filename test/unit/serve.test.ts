@@ -93,10 +93,10 @@ describe('runServe', () => {
       github.pulls.map(({ repo, head, base, title }) => ({ repo, head, base, title })),
       [{ repo: 'acme/web', head: branch, base: 'main', title: 'Add a --json flag' }],
     );
-    assert.match(
-      github.pulls[0]?.body ?? '',
-      /brew: Brewed[\s\S]*\n<\/details>\n\n<!-- foedrum:\[[^\]]*\] sha256:[0-9a-f]{16} -->$/,
-    );
+    const body = github.pulls[0]?.body ?? '';
+    assert.match(body, /^Brewed by Foedrum with the recipe porter(?:: .*)?\.$/m);
+    assert.doesNotMatch(body, /What each step reported/);
+    assert.match(body, /\n\n<!-- foedrum:\[[^\]]*\] sha256:[0-9a-f]{16} -->$/);
     const [pull] = github.pulls;
     assert.deepStrictEqual(
       createCommandLog({ store: f.store, recipes: f.setup.recipes }).state().batches.get('12-1')
@@ -637,7 +637,8 @@ describe('runServe', () => {
     const [brief] = briefComments();
     assert.ok(brief, f.lines.slice(0, 8).join('\n'));
     assert.match(brief, /^### Merge\? Add a --json flag @ `/);
-    assert.match(brief, /- ✅ ci \(success\)/);
+    assert.match(brief, /^- (?:\w+ )?1 check passed on `aaaaaaaa`\.$/m);
+    assert.doesNotMatch(brief, /- ✅ ci \(success\)/);
     assert.doesNotMatch(brief, /`innkeep`: (not run|did not pass)/);
   });
 
@@ -687,7 +688,8 @@ describe('runServe', () => {
     assert.ok(brief, f.lines.join(String.fromCodePoint(0x0a)));
     assert.equal(brief?.key, `acme/web#${pull?.number}`);
     assert.match(brief?.body ?? '', /^### Merge\? Add a --json flag, retitled @ `/);
-    assert.match(brief?.body ?? '', /- ✅ ci \(success\)/);
+    assert.match(brief?.body ?? '', /^- (?:\w+ )?1 check passed on `aaaaaaaa`\.$/m);
+    assert.doesNotMatch(brief?.body ?? '', /- ✅ ci \(success\)/);
     assert.match(
       brief?.body ?? '',
       /- Red proof `red`: not run: its when "recipe\.testFirst" was false\./,

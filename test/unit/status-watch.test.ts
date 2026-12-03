@@ -7,13 +7,16 @@ import { describe, it } from 'node:test';
 import { columns } from '../../src/cli/columns.ts';
 import type { BoardTerminal } from '../../src/cli/live-terminal.ts';
 import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
-import { type WatchShell, watchStatus } from '../../src/cli/status-watch.ts';
+import { issueLine, type WatchShell, watchStatus } from '../../src/cli/status-watch.ts';
+import { type CheckSlots, checkSlots } from '../../src/engine/check-slots.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { StatusCommand } from '../../src/schemas/commands.ts';
 import type { Event, Receipt, Usage } from '../../src/schemas/events.ts';
+import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 
 const T0 = Date.parse('2026-10-25T10:00:00.000Z');
@@ -145,6 +148,8 @@ interface Watching {
   /** The wait that aborts the signal, as Ctrl+C does. */
   waits?: number;
   onWait?: (n: number, board: ReturnType<typeof fakeBoard>) => void;
+  /** The Brewery's cap on check steps, as the shell reads it. */
+  slots?: CheckSlots | undefined;
 }
 
 /** Runs the watch on a fake terminal, clock and store until the `waits`-th wait stops it. */
@@ -174,6 +179,7 @@ const watched = async (watching: Watching = {}) => {
       onWait?.(waited.length, board);
       if (waited.length >= waits) controller.abort();
     },
+    ...(watching.slots === undefined ? {} : { slots: () => watching.slots }),
   };
   // A watch that throws is a result the tests compare too, so it fails as an assertion.
   const result = await watchStatus(shell).catch((error: unknown) => ({ thrown: String(error) }));
@@ -181,6 +187,16 @@ const watched = async (watching: Watching = {}) => {
 };
 
 describe('foedrum status --watch: the board of the live batches (ADR 0188)', () => {
+  it('names a check that waits for a slot under the cap the shell reads (ADR 0526)', async () => {
+    const later = '2026-12-03T13:00:00.000Z';
+    const state = fold([
+      ...stepBatch('91-1', { deadlineAt: later, startedAt: later }),
+      ...stepBatch('92-1', { deadlineAt: later }),
+    ]);
+    const { frames } = await watched({ states: [state], slots: checkSlots(checkRecipes, 1) });
+    assert.match(frames[0]?.join('\n') ?? '', /green #1 waits for a check slot \(1 of 1 running\)/);
+  });
+
   it('says there are no live batches when the store has none', async () => {
     const { frames } = await watched({ states: [stateOf([])] });
     assert.deepEqual(frames[0], ['No live batches.']);
@@ -794,5 +810,126 @@ describe('foedrum status --watch: the command layer', () => {
       stdout: `2 batches\n\n  11-1  #11  queued  ${ROUTED}\n  12-1  #12  queued  ${ROUTED}\n`,
       stderr: '',
     });
+  });
+});
+
+describe('foedrum status --watch: the issue a batch builds and its pull requests (ADR 0520)', () => {
+  const APP_PR = 'https://github.com/acme/app/pull/40';
+
+  /** A batch that claimed acme/app#7 as `app-7`, its order Brewery issue #45, brewing `stepId`. */
+  const claimed = (more: Event[] = []): Event[] => [
+    {
+      type: 'batch.ordered',
+      batchId: 'app-7',
+      order: { issue: 7, repo: 'acme/app' },
+      routeBy: ROUTE_BY,
+    },
+    applied('app-7', 'order.issue', 45),
+    ...more,
+  ];
+  const applied = (batchId: string, effect: string, result: unknown): Event => ({
+    type: 'effect.applied',
+    key: effectKey.encode({ batchId, effect }),
+    result,
+  });
+  const run = (stepId: string): Event[] => [
+    { type: 'step.scheduled', batchId: 'app-7', stepId, attempt: 1, deadlineAt: DEADLINE },
+    { type: 'step.started', batchId: 'app-7', stepId, attempt: 1, at: iso(T0) },
+  ];
+
+  it('names the issue a claimed batch builds on the line under its row, by its alias', async () => {
+    const { frames } = await watched({ states: [stateOf(claimed())] });
+    assert.equal(frames[0]?.[2], '  app#7');
+  });
+
+  it("adds its pull request once it has one, by its number in the issue's own repository", async () => {
+    const { frames } = await watched({
+      states: [stateOf(claimed([applied('app-7', 'pull_request', APP_PR)]))],
+    });
+    assert.equal(frames[0]?.[2], '  app#7  PR #40');
+  });
+
+  it('names a pull request in another repository by that repository', () => {
+    const state = stateOf(
+      claimed([applied('app-7', 'pull_request', 'https://github.com/acme/lib/pull/3')]),
+    );
+    const batch = state.batches.get('app-7') ?? assert.fail('no batch');
+    assert.equal(issueLine(state, batch), '  app#7  PR acme/lib#3');
+  });
+
+  it("puts the line before the running attempt's line", async () => {
+    const { frames } = await watched({
+      states: [stateOf(claimed([...run('green'), applied('app-7', 'pull_request', APP_PR)]))],
+    });
+    assert.deepEqual(frames[0]?.slice(2), ['  app#7  PR #40', '  green #1 / 0s']);
+  });
+
+  it('puts the line before a Stuck reason', async () => {
+    const stuck: Event = {
+      type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: 'app-7',
+      reason: {
+        kind: 'blocked',
+        stepId: 'review',
+        blockerKind: 'findings',
+        summary: 'two findings',
+      },
+      options: ['retry', 'cancel'],
+      remindAt: REMIND,
+    };
+    const { frames } = await watched({ states: [stateOf(claimed([stuck]))] });
+    assert.equal(frames[0]?.[2], '  app#7');
+    assert.match(frames[0]?.[3] ?? '', /^ {2}blocked at review/);
+  });
+
+  it("puts a Stuck batch's pause on a line of its own under its reason", async () => {
+    const stuck: Event = {
+      type: 'batch.stuck',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: 'app-7',
+      reason: {
+        kind: 'blocked',
+        stepId: 'review',
+        blockerKind: 'findings',
+        summary: 'two findings',
+      },
+      options: ['retry', 'cancel'],
+      remindAt: REMIND,
+    };
+    const pause: Event = {
+      type: 'order.paused',
+      order: { issue: 7, repo: 'acme/app' },
+      by: 'ann',
+      via: 'terminal',
+    };
+    const { frames } = await watched({ states: [stateOf(claimed([stuck, pause]))] });
+    assert.match(frames[0]?.[3] ?? '', /^ {2}blocked at review/);
+    assert.doesNotMatch(frames[0]?.[3] ?? '', /paused/);
+    assert.equal(frames[0]?.[4], '  paused by ann');
+  });
+
+  it('shows no line for a batch whose row already names its order and that has no pull request', async () => {
+    const { frames } = await watched({ states: [stateOf(brewing(12, 'implement'))] });
+    assert.deepEqual(frames[0]?.slice(2), ['  implement #1 / 0s']);
+  });
+
+  it("shows a Brewery issue batch's pull request alone, by its repository", () => {
+    const state = stateOf([ordered(12), applied('12-1', 'pull_request', APP_PR)]);
+    const batch = state.batches.get('12-1') ?? assert.fail('no batch');
+    assert.equal(issueLine(state, batch), '  PR acme/app#40');
+  });
+
+  it('names each pull request of a split order on tap, in the order they opened', () => {
+    const state = stateOf([
+      ...claimed(),
+      {
+        type: 'batch.on_tap',
+        batchId: 'app-7',
+        pullRequests: [APP_PR, 'https://github.com/acme/app/pull/41'],
+      },
+    ]);
+    const batch = state.batches.get('app-7') ?? assert.fail('no batch');
+    assert.equal(issueLine(state, batch), '  app#7  PR #40  PR #41');
   });
 });

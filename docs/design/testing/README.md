@@ -31,8 +31,8 @@ flowchart LR
   S["A schedule, 03:17 UTC"] --> N["The nightly run: 1,000 seeds"]
 ```
 
-- **While writing** (`scripts/check.ts`, `scripts/affected-tests.ts`):
-  - a red or green step runs the test files it changes with `node --test`;
+- **While writing** (`scripts/check.ts`, `scripts/affected-tests.ts`, `scripts/test-changed.ts`):
+  - a red or green step runs the test files it changes with `node --test`, in Foedrum's own Brewery with `node scripts/test-changed.ts --base <commit>`, which runs the test files closest to the change since the commit (the batch's own, those whose own imports name a changed file, through helpers from a changed helper, and the whole chain of a changed code file no test imports itself) and writes a TAP report and LCOV to `.foedrum/tmp`, while the pull request's CI runs every test ([ADR 0540](../../adr/0540-green-runs-the-tests-closest-to-the-change-and-the-pull-request-s-ci-stays-the-full-gate.md));
   - `npm run check` runs the typecheck, the lint, the guards and the unit, property and chaos test files the change reaches, without coverage.
 - **The push gate** (`.claude/settings.json`, `scripts/precheck.ts`): before a `git push` in a Claude Code session, `npm run check -- --no-tests`, every step but the tests ([ADR 0249](../../adr/0249-the-push-gate-runs-no-tests.md)).
 - **A pull request** (`.github/workflows/ci.yml`, `package.yml`, `release.yml`):
@@ -64,6 +64,8 @@ npm run test:integration
   A pull request leaves out macOS, which the push to `main` runs ([ADR 0407](../../adr/0407-a-pull-request-asks-for-one-macos-job.md), [ADR 0510](../../adr/0510-a-pull-request-asks-for-no-macos-job.md), [cross-platform rules](../platform/cross-platform.md)).
 - **Coverage:** `npm test` fails below 90% of lines, 85% of branches and 90% of functions (its script in `package.json`).
   CI runs it on every leg through `npm run check -- --all`.
+- **Compile cache:** a test process that collects no coverage runs with Node's compile cache in the checkout's `.foedrum/compile-cache`, turned on by the preloads of `npm test` and `npm run test:integration` (`scripts/compile-cache.ts`, [ADR 0521](../../adr/0521-a-test-process-that-collects-no-coverage-runs-with-node-s-compile-cache.md)).
+  A process that collects coverage keeps it off, since code read back from the cache gives V8 coverage with fewer branches.
 - **Evaluations** ([evaluation](../evaluation.md)) measure agent quality, separately from correctness tests.
   Among them, the planted-defect samples in `tasting-room/lenses/` check the review skill and a lens after its prompt changes.
   No test runs them: a person compares the run with the sample's table of expected findings.

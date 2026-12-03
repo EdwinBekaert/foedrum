@@ -4,7 +4,7 @@
 
 import type { GravityReading } from '../schemas/events.ts';
 import { startMergeOf } from './base-merge.ts';
-import { type Batch, latestAttempt, type State } from './fold.ts';
+import { type Attempt, type Batch, latestAttempt, type State } from './fold.ts';
 import { checkOf, readingText } from './status-comment.ts';
 
 /** `readings` with the repository's setup left out (ADR 0163): the run's, not the change's. */
@@ -21,6 +21,31 @@ export const checkReadings = (
   if (latest?.phase !== 'finished' || latest.outcome.kind !== 'succeeded') return undefined;
   const readings = ofTheChange(latest.readings ?? []);
   return readings.length === 0 ? undefined : readings;
+};
+
+/**
+ * The commit the finished attempt `latest` of `stepId` checked: a check step commits nothing of its
+ * own, so it is the merge of the base it made at its start (ADR 0164), else the one its worktree
+ * started at.
+ */
+const checkedCommit = (
+  state: State,
+  batch: Batch,
+  stepId: string,
+  latest: Extract<Attempt, { phase: 'finished' }>,
+): string | undefined =>
+  startMergeOf(state, { batchId: batch.id, stepId, attempt: latest.attempt })?.merged ??
+  latest.worktree?.commit;
+
+/** Whether the latest attempt of the step `stepId` succeeded on `commit` (ADR 0514). */
+export const passedOn = (state: State, batch: Batch, stepId: string, commit: string): boolean => {
+  const step = batch.steps.get(stepId);
+  const latest = step && latestAttempt(step);
+  return (
+    latest?.phase === 'finished' &&
+    latest.outcome.kind === 'succeeded' &&
+    checkedCommit(state, batch, stepId, latest) === commit
+  );
 };
 
 /** The `checks` input of an attempt that starts at `commit`, and the text its brewer reads. */
@@ -54,9 +79,7 @@ export const checksInput = (
   const lines = [...batch.steps.values()].flatMap((step) => {
     const latest = latestAttempt(step);
     if (latest?.phase !== 'finished') return [];
-    const ref = { batchId: batch.id, stepId: step.id, attempt: latest.attempt };
-    const checked = startMergeOf(state, ref)?.merged ?? latest.worktree?.commit;
-    if (checked !== commit) return [];
+    if (checkedCommit(state, batch, step.id, latest) !== commit) return [];
     const readings = ofTheChange(latest.readings ?? []);
     if (readings.length === 0) return [];
     return [`- Step ${step.id}:`, ...readings.map((reading) => `  - ${endedText(reading)}`)];

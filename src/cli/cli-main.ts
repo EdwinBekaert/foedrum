@@ -22,6 +22,7 @@ import { stopOnSignals } from '../platform/processes.ts';
 import { z } from '../schemas/zod.ts';
 import { runGit, runGitWith } from '../workspace/git.ts';
 import { brewerSource } from './brewer-report.ts';
+import { breweryCheckSlots } from './commands.ts';
 import type { DoctorShell } from './doctor-facts.ts';
 import { doctorFromCheckout } from './doctor-main.ts';
 import { gaugerFixes } from './gauger-findings.ts';
@@ -178,6 +179,12 @@ export const cliFromCheckout = async (
             signal: stopOnSignals(listening.listen),
             clock: () => new Date(),
             wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),
+            // The cap on check steps whose waiting checks the rows name (ADR 0526).
+            slots: () =>
+              breweryCheckSlots({
+                config: () => readBreweryConfig(readText('foedrum.jsonc'), cwd),
+                recipes: () => breweryRecipes(cwd),
+              }),
           });
         } finally {
           listening.stop();
@@ -190,9 +197,9 @@ export const cliFromCheckout = async (
       applyEffects: async (batchId) =>
         (await import('./apply-effects-main.ts')).applyEffectsFromCheckout(cwd, batchId, options),
       // The Brewery's work root, where serve and brew hold their locks (ADR 0037).
-      driverRuns: () => {
+      driverRuns: (owner) => {
         const workRoot = workRootOfFiles(configFiles(), homedir());
-        return workRoot !== undefined && driverRuns(workRoot);
+        return workRoot !== undefined && driverRuns(workRoot, owner);
       },
       // Loaded only for recipe and order: serve's reading of the Brewery's files, not its tools.
       setupProblems: async () => (await import('./serve-main.ts')).setupProblemsIn(cwd),

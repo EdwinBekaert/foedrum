@@ -22,11 +22,13 @@ import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
+import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsEnding } from '../helpers/findings-stop.ts';
 import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
+import { windDownStarted } from '../helpers/wind-down.ts';
 
 const cwd = join(sep, 'work', 'brewery');
 const storePath = join(cwd, '.foedrum', 'index.db');
@@ -308,6 +310,7 @@ describe('foedrum: commands that change state', () => {
       continue: ['continue', '21'],
       // 22-1 brews again after the retry above; cancel ended 23-1.
       stop: ['stop', '22'],
+      'wind-down': ['wind-down'],
       order: ['order', '#99'],
       rank: ['rank', '#98', 'first'],
       takeover: ['takeover', '22', '--as', 'ann'],
@@ -765,6 +768,71 @@ describe('foedrum: commands that change state', () => {
     });
   });
 
+  describe('wind-down (#1239)', () => {
+    /** Orders #28 and routes it to pint: a second batch that brews, beside 23-1. */
+    const brewing28 = (): void => {
+      const log = createCommandLog({ store, recipes });
+      const issue = (command: Parameters<typeof log.issue>[0]) =>
+        assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
+      issue({ kind: 'order', batchId: '28-1', order: { issue: 28 } });
+      issue({ kind: 'route', batchId: '28-1', recipe: 'pint', reason: 'label', source: 'label' });
+    };
+    /** Winds the Brewery down, with serve running as the context says. */
+    const windDown = async (): Promise<void> => {
+      const result = await run(['wind-down']);
+      assert.equal(result.exitCode, 0, result.stderr);
+    };
+    /** Only an interactive brew holds the work root: no serve, so no Cellar lock. */
+    const onlyInteractive = { driverRuns: (owner?: string) => owner === undefined };
+    const windingDown = 'winding down: 2 batches still brewing';
+
+    it('records who wound the Brewery down and from where, while serve runs', async () => {
+      const result = await run(['wind-down'], { surface: 'plugin', user: () => 'grace' });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.match(result.stdout, /winding down/i);
+      assert.deepStrictEqual(appended(1), [windDownStarted({ by: 'grace', via: 'plugin' })]);
+    });
+
+    it('is refused with why while no serve runs, appending nothing', async () => {
+      const before = lastId();
+      const result = await run(['wind-down'], { driverRuns: () => false });
+      assert.equal(result.exitCode, 1);
+      assert.match(result.stderr, /^foedrum wind-down: .*foedrum serve/);
+      assert.equal(lastId(), before);
+    });
+
+    it('is refused while only an interactive brew runs, which is a driver but not serve', async () => {
+      const before = lastId();
+      const result = await run(['wind-down'], onlyInteractive);
+      assert.equal(result.exitCode, 1);
+      assert.match(result.stderr, /^foedrum wind-down: .*foedrum serve/);
+      assert.equal(lastId(), before);
+    });
+
+    it('says on the first line of status how many batches still brew, and that nothing new starts', async () => {
+      brewing28();
+      await windDown();
+      const [first] = (await run(['status'])).stdout.split('\n');
+      assert.equal(first, `${windingDown}, nothing new starts; serve stops when none brews`);
+    });
+
+    it('leaves a person’s commands on the batches as they were', async () => {
+      await windDown();
+      assert.deepStrictEqual(await run(['retry', '22']), ok('#22 brewing: plan #2 scheduled\n'));
+      assert.deepStrictEqual(
+        await run(['answer', '21', 'sqlite', 'no, drop it']),
+        ok('#21 brewing: plan #2 scheduled\n'),
+      );
+    });
+
+    it('says nothing of a wind-down in status while none winds: regression test', async () => {
+      brewing28();
+      const { stdout } = await run(['status']);
+      assert.doesNotMatch(stdout, /winding down/);
+      assert.match(stdout, /28-1 +#28 +ready/);
+    });
+  });
+
   describe('status: the limits that hold (ADR 0217)', () => {
     const config =
       (fields = {}) =>
@@ -785,6 +853,23 @@ describe('foedrum: commands that change state', () => {
         result.stdout,
         /^recipe pint: 1 of 1 at once \(23-1\); its next orders wait\nopen orders: 6 of 6 \(#21, #22, #23, #24, #25, #26\); new orders wait\n\n6 batches\n/,
       );
+    });
+
+    it('says a check waits for a check slot under the cap foedrum.jsonc sets (ADR 0526)', async () => {
+      const later = '2026-10-15T13:00:00.000Z';
+      store.withTransaction((tx) => {
+        for (const event of [
+          ...stepBatch('91-1', { deadlineAt: later, startedAt: t0.toISOString() }),
+          ...stepBatch('92-1', { deadlineAt: later }),
+        ]) {
+          tx.append(event);
+        }
+      });
+      const result = await run(['status'], {
+        config: config({ checkConcurrency: 1 }),
+        recipes: () => checkRecipes,
+      });
+      assert.match(result.stdout, /92-1 .*green #1 waits for a check slot \(1 of 1 running\)/);
     });
 
     it('holds at 3 open orders when foedrum.jsonc names no openOrders', async () => {

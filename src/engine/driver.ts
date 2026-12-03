@@ -26,12 +26,14 @@ import {
   baseMergeKey,
   baseMergeTarget,
   mergeEnding,
-  routedMerge,
+  mergeRouteOf,
   startMergeOf,
+  startsWithMerge,
   unconcludedMerge,
 } from './base-merge.ts';
 import { defaultLeaseMs, holdBatch, releaseBatch } from './batch-leases.ts';
 import type { AttemptEnd, AttemptLimits, BrewerRunner, RunningAttempt } from './brewer-runner.ts';
+import { checkSlots, waitsForSlot } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
 import type { DriverLock } from './driver-lock.ts';
@@ -214,6 +216,16 @@ export interface DriverOptions {
    */
   holds?: (batchId: string) => boolean;
   /**
+   * How many check-step attempts may run at once across the Brewery: `checkConcurrency` in
+   * foedrum.jsonc; no cap without it (ADR 0526).
+   */
+  checkConcurrency?: number;
+  /**
+   * Whether an attempt that is not a check step takes a check slot too: a Brett step's, whose
+   * mutants run the repository's tests (ADR 0526). None by default.
+   */
+  takesCheckSlot?: (ref: AttemptRef) => boolean;
+  /**
    * Whether it opens an interactive step's session (ADR 0222): `foedrum brew` on a terminal. A
    * driver that opens none, by default, parks such a step's attempt Stuck, waiting for a session.
    */
@@ -372,6 +384,12 @@ interface AttemptLease {
   expiresAt: Date;
 }
 
+/** The effects a pass found pending for a batch, and the state it read them from. */
+interface PendingRead {
+  state: State;
+  found: readonly unknown[];
+}
+
 /** The attempt `ref` in `state`, if it was scheduled. */
 const attemptOf = (state: State, ref: AttemptRef) =>
   state.batches.get(ref.batchId)?.steps.get(ref.stepId)?.attempts.get(ref.attempt);
@@ -433,6 +451,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     sessionId = randomUUID,
     drivesOn = () => true,
     holds = () => true,
+    checkConcurrency,
+    takesCheckSlot = () => false,
     sessions = false,
     alsoCleans = [],
     effects,
@@ -525,10 +545,40 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   // The batches other drivers hold, as of the start of the current tick.
   let others = new Set<string>();
+  // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
+  // mutant runs under it (ADR 0526).
+  const slots = checkSlots(recipes, checkConcurrency, (batch, stepId) => {
+    const step = batch.steps.get(stepId);
+    const attempt = step === undefined ? undefined : runningAttempt(step);
+    return (
+      attempt !== undefined &&
+      takesCheckSlot({ batchId: batch.id, stepId, attempt: attempt.attempt })
+    );
+  });
+  // The checks this driver gave their slot and their deadline from it: once per attempt, so a
+  // start that keeps failing still runs out the deadline it got (ADR 0526).
+  const slotted = new Set<string>();
+  // No brewer starts while a usage window that holds its family is closed; a check or an action
+  // does (ADR 0206, ADR 0215).
+  const heldByWindow = (ref: AttemptRef): boolean =>
+    brews(ref) &&
+    windowHolds(log.state().usageWindows, family(ref)) &&
+    actionOf(log.state(), recipes, ref) === undefined;
+  // Whether a driver would start the scheduled attempt: it holds the batch with a live lease,
+  // and no closed window holds it, so a check waits behind no Brett step a closed window holds (ADR 0526).
+  const starts = (ref: AttemptRef): boolean =>
+    store.batchLeases(clock()).some((lease) => lease.batchId === ref.batchId) && !heldByWindow(ref);
   const supervisor = createSupervisor({
     store,
     stateBranch,
     recipes,
+    ...(slots === undefined
+      ? {}
+      : {
+          checkSlots: slots,
+          slotGiven: (ref: AttemptRef) => slotted.has(attemptKey.encode(ref)),
+          starts,
+        }),
     progress: runner,
     clock,
     reminderMs,
@@ -694,6 +744,19 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     });
 
   /**
+   * Whether attempt `ref` of `batch` merges the base at its start, keeping a conflict (ADR 0244,
+   * ADR 0502): `startsWithMerge`, with the merging steps of the recipe the attempt was scheduled
+   * under.
+   */
+  const routedStart = (batch: Batch, ref: AttemptRef): boolean => {
+    const name = attemptRecipeOf(log.state(), ref);
+    return startsWithMerge(
+      mergeRouteOf(batch, ref),
+      (stepId) => name !== undefined && recipes.find(name)?.mergesBase(stepId) === true,
+    );
+  };
+
+  /**
    * Records the start of an attempt under its lease, with the worktree it was given and, for a
    * brewer's, the session it runs in, before claude can write anything under it (ADR 0116); false
    * when it cannot start. An attempt whose worktree cannot be made fails retryably: whatever is in
@@ -744,7 +807,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         }
         // A routed fix's merge, kept in that worktree or made again in one recreated without it
         // (ADR 0244).
-        if (!routedMerge(batch, ref) || resumed.start === undefined) return true;
+        if (!routedStart(batch, ref) || resumed.start === undefined) return true;
         const { worktree: path } = resumed.session;
         return mergeBase(ref, key, repository, { path, commit: resumed.start });
       }
@@ -886,7 +949,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    * Merges the base into the worktree of `ref` before it runs, when its step is the recipe's last
    * check before the pull request (ADR 0164), or a pull request's failing check on its merged tree
    * or its conflict sent it back (ADR 0226, ADR 0244), or a conflict at a check's base merge did
-   * (ADR 0461): through the ledger, under an effect's deadline, so a kill on either side of it
+   * (ADR 0461), or a failed check of a step that merges the base itself (ADR 0502): through the
+   * ledger, under an effect's deadline, so a kill on either side of it
    * never merges twice. True when the attempt runs; otherwise it is finished, blocked on the files
    * a merge conflicts in (the batch goes back along the step's `onFail` route while its pass has a
    * round left, and is Stuck otherwise) or failed retryably, and lets its lease go.
@@ -901,10 +965,10 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     const batch = log.state().batches.get(ref.batchId);
     const name = batch?.recipe?.name;
     if (batch === undefined || name === undefined) return true;
-    // Also at the start of a fix its pull request sent back, or a check's conflict did, its
-    // conflict kept for the brewer: the failure, or the conflict, is only there (ADR 0226, ADR
-    // 0244, ADR 0461).
-    const keep = routedMerge(batch, ref);
+    // Also at the start of a fix its pull request sent back, or a check's conflict did, or green's
+    // failed check, its conflict kept for the brewer: the failure, or the conflict, is only there
+    // (ADR 0226, ADR 0244, ADR 0461, ADR 0502).
+    const keep = routedStart(batch, ref);
     const merges = recipes.find(name)?.mergesBase(ref.stepId) === true || keep;
     if (!merges) return true;
     let ending: Ending | undefined;
@@ -1155,12 +1219,13 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (!claim(batch.id)) continue;
       taken.add(batch.id);
       const ref = { batchId: batch.id, stepId, attempt: latest.attempt };
-      // No brewer starts while a usage window that holds its family is closed; a check or an
-      // action does (ADR 0206, ADR 0215).
-      const held = brews(ref) && windowHolds(log.state().usageWindows, family(ref));
-      if (held && actionOf(log.state(), recipes, ref) === undefined) continue;
+      if (heldByWindow(ref)) continue;
       const key = attemptKey.encode(ref);
       if (refused.has(key)) continue;
+      // Under the Brewery's cap, a check waits while the slots are full or taken by the checks
+      // that wait before it; a brewer step or an action never waits for it (ADR 0526).
+      const capped = slots?.isCheck(batch, stepId) === true ? slots : undefined;
+      if (capped !== undefined && waitsForSlot(log.state(), capped, ref, starts)) continue;
       const lease = stepLease(leases, ref);
       if (lease !== undefined) {
         if (!saidWaiting.has(key)) {
@@ -1189,6 +1254,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (action !== undefined) {
         if (!startAction(ref, action)) refused.add(key);
         continue;
+      }
+      // Its deadline counts from its start, not from when it was scheduled (ADR 0526).
+      if (capped !== undefined && !slotted.has(key)) {
+        if (!issue({ kind: 'check_slot', ...ref })) {
+          refused.add(key);
+          continue;
+        }
+        slotted.add(key);
       }
       let run: RunningAttempt;
       try {
@@ -1378,9 +1451,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
    * Records what the effects of `batchId` call for once every one is in the ledger, under the
    * batch's lease (ADR 0285). A driver killed before it leaves them to the next pass.
    */
-  const recordAfter = (batchId: string): void => {
+  const recordAfter = (batchId: string, read?: PendingRead): void => {
     const state = log.state();
-    if (effects?.recorded === undefined || pending(state, batchId).length > 0) return;
+    if (effects?.recorded === undefined) return;
+    // What the pass found pending in this state, unless ending its actions recorded more (ADR 0522).
+    const due = read?.state === state ? read.found : pending(state, batchId);
+    if (due.length > 0) return;
     const events = effects.recorded(state, batchId);
     if (events.length === 0 || !claim(batchId)) return;
     for (const event of events) issue({ kind: 'record', event });
@@ -1441,12 +1517,15 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     const tried = new Set<string>();
     // A source that could not be read: the others' effects are applied, and the pass fails at its
     // end, before anything reads "nothing pending" as all done (ADR 0335).
-    const latest: { unread?: UnreadSources } = {};
+    const latest: { unread?: UnreadSources; read?: PendingRead } = {};
     for (;;) {
       delete latest.unread;
-      const next = pending(log.state(), batchId, (error) => {
+      const state = log.state();
+      const found = pending(state, batchId, (error) => {
         latest.unread = error;
-      }).find(({ key }) => !tried.has(effectKey.encode(key)));
+      });
+      latest.read = { state, found };
+      const next = found.find(({ key }) => !tried.has(effectKey.encode(key)));
       if (next === undefined) break;
       const { key, target } = next;
       tried.add(effectKey.encode(key));
@@ -1466,7 +1545,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     }
     if (latest.unread !== undefined) throw latest.unread;
     finishActions(batchId);
-    recordAfter(batchId);
+    recordAfter(batchId, latest.read);
     return true;
   };
 

@@ -30,7 +30,6 @@ import { breweryIssueOf, calledAs } from './claim-orders.ts';
 import { commentRevisions, cutForComment, type DueRevision } from './comment-revisions.ts';
 import type { DriverEffects } from './driver.ts';
 import {
-  type Attempt,
   type Batch,
   baseChecksOn,
   batchEnded,
@@ -75,9 +74,11 @@ import {
   cannotTellText,
   decidesWhat,
   FINDINGS_ANSWER,
+  latestFirst,
   OPTION_DOES,
   ROUTING_DOES,
   stuckLines,
+  takes,
 } from './stuck-text.ts';
 import { plainReason } from './supervisor.ts';
 import { mutantLines } from './survivors.ts';
@@ -191,18 +192,12 @@ const optionOffered = (option: string, called: string, batchId: string): string 
 
 /**
  * The options that get a Stuck batch moving again, but for an answer and a plan's review: what each
- * takes after the batch's number; what it does is `OPTION_DOES` (ADR 0428).
+ * takes after the batch's number is `takes` and what it does is `OPTION_DOES` (ADR 0428, ADR 0505).
  */
-const movingOptions = {
-  retry: '',
-  skip: '',
-  recipe: ' <recipe> "<reason>"',
-  rewind: ' <step> <owner/name>=<commit>',
-  cancel: '',
-} as const;
+const movingOptions = ['retry', 'skip', 'recipe', 'rewind', 'cancel'] as const;
 
-const isMovingOption = (option: StuckOption): option is keyof typeof movingOptions =>
-  option in movingOptions;
+const isMovingOption = (option: StuckOption): option is (typeof movingOptions)[number] =>
+  (movingOptions as readonly string[]).includes(option);
 
 /** The options of a plan's review that `planNextStep` names. */
 const planCommands: ReadonlySet<string> = new Set(['approve', 'lauter', 'retry', 'cancel']);
@@ -434,7 +429,8 @@ const happenedText = (
 
 /**
  * What a Stuck batch says in full after its first block (ADR 0467): what happened, what the person
- * decides, each option with its command and what it does, and that Foedrum cannot tell which is right.
+ * decides, each option with its command and what it does, and what Foedrum recommends, or that it
+ * cannot tell which is right (ADR 0494).
  */
 const stuckSection = (
   batch: Batch,
@@ -455,7 +451,7 @@ const stuckSection = (
     ),
     // A blank line ends the list: after the last bullet, GitHub would read this line as part of it.
     '',
-    cannotTellText(batch, reason, called, code),
+    cannotTellText(batch, reason, called, code, told),
   ];
 };
 
@@ -870,10 +866,10 @@ const nextLines = (
     ): string =>
       `get it moving with ${shown
         .filter(isMovingOption)
-        .map((option) => {
-          const takes = movingOptions[option];
-          return `${code(`foedrum ${option} ${called}${takes}`)} (${own[option] ?? OPTION_DOES[option]})`;
-        })
+        .map(
+          (option) =>
+            `${code(`foedrum ${option} ${called}${takes(reason, option)}`)} (${own[option] ?? OPTION_DOES[option]})`,
+        )
         .join(', ')}`;
     switch (reason.kind) {
       // What to do with a plan that waits for its review (ADR 0275, ADR 0281).
@@ -1025,10 +1021,6 @@ const recipeText = (recipe: Batch['recipe']): string => {
 
 /** What the comment says of an attempt that resumed after a turn overrun (ADR 0175). */
 const afterTheBudget = 'resumed after the turn budget';
-
-/** The attempts of a step, latest first. */
-const latestFirst = (batch: Batch, stepId: string): Attempt[] =>
-  [...(batch.steps.get(stepId)?.attempts.values() ?? [])].sort((a, b) => b.attempt - a.attempt);
 
 /** The latest answer to the questions attempt `n` of `stepId` asked, if one came (#656). */
 const answerOf = (batch: Batch, stepId: string, n: number): Input | undefined =>
@@ -1848,18 +1840,35 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
   const status = revisions.effects(brewery, comments, (due) =>
     lastAt.set(due.key.batchId, clock().getTime()),
   );
+  // The revision each state calls for, by batch. A state is never changed, only replaced, so one
+  // the driver reads again (its next pass with no new event, the record after a pass) is rendered
+  // once; the minute below reads the clock at every call (ADR 0522).
+  const worked = new WeakMap<State, Map<string, DueRevision | undefined>>();
+  const revisionOf = (state: State, batchId: string): DueRevision | undefined => {
+    const byBatch = worked.get(state) ?? new Map<string, DueRevision | undefined>();
+    worked.set(state, byBatch);
+    if (byBatch.has(batchId)) return byBatch.get(batchId);
+    const batch = state.batches.get(batchId);
+    const name = batch?.recipe?.name;
+    // A batch whose end was shown has no revision due, so nothing renders its plan comment either.
+    const due =
+      batch === undefined || batch.endShown === true
+        ? undefined
+        : statusDue(
+            state,
+            batchId,
+            name === undefined ? undefined : listedSteps(recipes.find(name)),
+            stateBranchUrl,
+            planComment?.(state, batchId),
+            login,
+          );
+    byBatch.set(batchId, due);
+    return due;
+  };
   return {
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
-      const name = batch?.recipe?.name;
-      const due = statusDue(
-        state,
-        batchId,
-        name === undefined ? undefined : listedSteps(recipes.find(name)),
-        stateBranchUrl,
-        planComment?.(state, batchId),
-        login,
-      );
+      const due = revisionOf(state, batchId);
       if (batch === undefined || due === undefined) return [];
       // The lanes where a run may end, so no later pass shows them: `foedrum brew` exits at Stuck
       // too, and only a person's command takes a batch out of Stuck (ADR 0072, ADR 0330).

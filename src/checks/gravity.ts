@@ -102,6 +102,24 @@ const LISTABLE = /^(?!-)[\w./@+-]+$/;
  */
 export const listable = (path: string): boolean => LISTABLE.test(path);
 
+/**
+ * A name that marks a test: `test(s)` or `spec(s)` between separators, or a `Test(s)` or
+ * `Spec(s)` suffix right before the extension (`add.test.mjs`, `tests.py`, `CalculatorTests.cs`).
+ */
+const TEST_NAME = /(?:^|[._-])(?:tests?|specs?)(?:[._-]|$)|(?:Tests?|Specs?)\.[^.]+$/;
+
+/** A data file's extension: a fixture whose name holds `.test.` is no test, and a runner cannot load it. */
+const DATA_NAME = /\.(?:jsonc?|ya?ml|toml|xml|csv|txt|md|snap|snapshot)$/i;
+
+/**
+ * Whether the file name of `path` marks a test, as a runner given a fixture or a helper would report
+ * it as a failing test: the files-only red proof names only such files (ADR 0512).
+ */
+export const namesTestFile = (path: string): boolean => {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return TEST_NAME.test(name) && !DATA_NAME.test(name);
+};
+
 const LINE_SEPARATOR = String.fromCodePoint(0x2028);
 const PARAGRAPH_SEPARATOR = String.fromCodePoint(0x2029);
 
@@ -377,7 +395,8 @@ export function settleReadings(readings: readonly GravityReading[]): Ending {
   switch (decisive.result) {
     case 'skipped':
       throw new Error('A skipped check passes');
-    // The same tree would read the same again: no retry, the onFail route or Stuck.
+    // The same tree would read the same again: no retry, the onFail route or Stuck. A check killed
+    // at the step's deadline read nothing, and is below.
     // With the failing tests its reports named after ': ', so the path's first clause stays as it
     // was, and the command cut, so a long one never cuts off the count (ADR 0307).
     case 'exited': {
@@ -399,9 +418,11 @@ export function settleReadings(readings: readonly GravityReading[]): Ending {
       switch (decisive.killed) {
         case 'stopped':
           return { kind: 'cancelled' };
+        // No fact about the tree: the laptop may have been busy. Tried again, then Stuck, never
+        // along onFail (ADR 0511).
         case 'timed-out': {
-          const reason = `${checkName(decisive)} did not finish by the step's deadline`;
-          return { kind: 'failed', retryable: false, reason };
+          const reason = `${checkName(decisive)} did not finish within the step's deadline`;
+          return { kind: 'failed', retryable: true, reason, timedOut: true };
         }
         // Another attempt would write as much again; a human makes the check quieter.
         case 'too-much-output':

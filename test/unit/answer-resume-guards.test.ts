@@ -8,7 +8,6 @@ import { beforeEach, describe, it } from 'node:test';
 import { startsAgainOf } from '../../src/brewers/attempt-plan.ts';
 import { runBrew } from '../../src/cli/brew.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
-import { type Batch, fold } from '../../src/engine/fold.ts';
 import { resumeOf } from '../../src/engine/session-resume.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
@@ -18,25 +17,17 @@ import { behave, question } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { brewer, local, serveInputs } from '../helpers/serve-brewery.ts';
+import {
+  batchOf,
+  claude,
+  crashed,
+  deadlineAt,
+  id,
+  plan,
+  worktree,
+} from '../helpers/session-events.ts';
 
-const deadlineAt = '2026-10-22T13:00:00.000Z';
-const claude = { version: '2.1.301', model: 'claude-sonnet-5-5' };
-const id = (n: number) => `0f8fad5b-d9cb-469f-a165-70867728950${n}`;
-const plan = (attempt: number) => ({ batchId: 'b1', stepId: 'plan', attempt });
-const worktree = (attempt: number) => ({
-  repo: 'acme/app',
-  path: `work/b1/plan/${attempt}`,
-  branch: `foedrum/b1/plan/${attempt}`,
-  commit: 'c'.repeat(40),
-});
 const asked: StepOutcome = { kind: 'needs_input', questions: [question] };
-const crashed: StepOutcome = { kind: 'failed', retryable: true, reason: 'crashed' };
-const ordered: Event = {
-  type: 'batch.ordered',
-  batchId: 'b1',
-  order: { issue: 1 },
-  routeBy: deadlineAt,
-};
 
 /** Attempt `n` of plan, scheduled as `mark` says and never started. */
 const scheduled = (n: number, mark: { retry: true } | { answered: true }): Event => ({
@@ -62,11 +53,17 @@ const ran = (n: number, outcome: StepOutcome, mark?: { retry: true } | { answere
   started(n),
   { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(n), outcome, claude } as const,
 ];
-const batchOf = (events: Event[]): Batch => {
-  const batch = fold([ordered, ...events]).batches.get('b1');
-  assert.ok(batch !== undefined);
-  return batch;
-};
+/** Answered attempt `n` of plan, which resumed the session of attempt `of` and ended as `outcome`. */
+const resumedAnswer = (n: number, of: number, outcome: StepOutcome): Event[] => [
+  scheduled(n, { answered: true }),
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    ...plan(n),
+    session: { id: id(of), resumes: id(of), worktree: worktree(of).path },
+  },
+  { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(n), outcome, claude },
+];
 const answered = { answered: true } as const;
 const retry = { retry: true } as const;
 
@@ -106,6 +103,46 @@ describe('startsAgainOf (ADR 0486)', () => {
     const batch = batchOf(events);
     assert.match(startsAgainOf(batch, plan(3))?.text ?? '', again);
     assert.match(startsAgainOf(batch, plan(4))?.text ?? '', again);
+  });
+
+  describe('the line of each path', () => {
+    const notContinued = /could not be continued/;
+
+    it('says the run that asked could not be continued, to an answered attempt that started fresh: regression test', () => {
+      const events = [...ran(1, asked), scheduled(2, answered), started(2)];
+      assert.match(startsAgainOf(batchOf(events), plan(2))?.text ?? '', notContinued);
+    });
+
+    it('says the run that asked could not be continued, to a fresh retry of an answered attempt that started fresh and failed: regression test', () => {
+      const events = [
+        ...ran(1, asked),
+        ...ran(2, crashed, answered),
+        scheduled(3, retry),
+        started(3),
+      ];
+      assert.match(startsAgainOf(batchOf(events), plan(3))?.text ?? '', notContinued);
+    });
+
+    it('does not say the run that asked could not be continued, to a fresh retry of an answered attempt that resumed it and failed', () => {
+      const events = [
+        ...ran(1, asked),
+        ...resumedAnswer(2, 1, crashed),
+        scheduled(3, retry),
+        started(3),
+      ];
+      const text = startsAgainOf(batchOf(events), plan(3))?.text ?? '';
+      assert.match(text, again);
+      assert.doesNotMatch(text, notContinued);
+    });
+
+    it('gives a fresh retry of a resumed answered attempt a line of its own, not that of a retry of a fresh one', () => {
+      const afterFresh = [...ran(1, asked), ...ran(2, crashed, answered), scheduled(3, retry)];
+      const afterResumed = [...ran(1, asked), ...resumedAnswer(2, 1, crashed), scheduled(3, retry)];
+      const text = (events: Event[]) =>
+        startsAgainOf(batchOf([...events, started(3)]), plan(3))?.text;
+      assert.ok(text(afterResumed) !== undefined);
+      assert.notEqual(text(afterResumed), text(afterFresh));
+    });
   });
 
   it('tells a retry of an attempt no answer scheduled nothing', () => {

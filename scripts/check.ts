@@ -112,8 +112,7 @@ const testsLine = (tests: TestRun): string => {
 };
 
 // The test files the change reaches, or every test file when the change cannot be read.
-const findTests = async (affected: (() => Promise<Affected>) | undefined): Promise<TestRun> => {
-  if (affected === undefined) return { kind: 'coverage' };
+export const affectedOrAll = async (affected: () => Promise<Affected>): Promise<Affected> => {
   try {
     return await affected();
   } catch (error) {
@@ -121,6 +120,9 @@ const findTests = async (affected: (() => Promise<Affected>) | undefined): Promi
     return { kind: 'all', why: `the change could not be read: ${why}` };
   }
 };
+
+const findTests = async (affected: (() => Promise<Affected>) | undefined): Promise<TestRun> =>
+  affected === undefined ? { kind: 'coverage' } : affectedOrAll(affected);
 
 export interface CheckOptions {
   env: NodeJS.ProcessEnv;
@@ -154,6 +156,16 @@ export interface CheckOptions {
 const STEP_TIMEOUT_MS = 300_000;
 
 /**
+ * Throws unless `base` is a full SHA-1 or SHA-256 commit id: git would read anything else as a
+ * revision or an option.
+ */
+export const assertFullCommitId = (base: string): void => {
+  if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) {
+    throw new Error(`--base must be a full commit id, not ${JSON.stringify(base)}`);
+  }
+};
+
+/**
  * The check's options from its arguments: with --all, every test file with coverage, as CI runs
  * it; with --no-tests, no tests, as the push gate runs it (ADR 0249); with neither, the test
  * files the change reaches, found by `affected` (ADR 0241), the change since --base when given, a
@@ -179,10 +191,7 @@ export const checkMode = (
   if (base !== undefined) {
     if (all) throw new Error('--base and --all do not go together');
     if (noTests) throw new Error('--base and --no-tests do not go together');
-    // git would read anything else as a revision or an option.
-    if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) {
-      throw new Error(`--base must be a full commit id, not ${JSON.stringify(base)}`);
-    }
+    assertFullCommitId(base);
     return { affected: () => affected(base), lcov: true };
   }
   if (noTests) return { noTests: true };
@@ -249,9 +258,19 @@ export const runCheck = async ({
   return 1;
 };
 
+/**
+ * The test files the change in the checkout at `cwd` reaches through the whole chain of imports,
+ * since `base` or the merge base with origin/main: npm run check's reach (ADR 0540).
+ */
+export const checkTestsIn =
+  (cwd: string) =>
+  async (base?: string): Promise<Affected> => {
+    const { affectedInCheckout } = await import('./affected-tests.ts');
+    return affectedInCheckout(cwd, base, 'chain');
+  };
+
 if (import.meta.main) {
   const { spawnProcess } = await import('./process-runner.ts');
-  const { affectedInCheckout } = await import('./affected-tests.ts');
   const cwd = process.cwd();
   // Outside Windows the steps lead process groups of their own, which a Ctrl+C in the terminal
   // does not reach, and on Windows npm's children would outlive it: kill their trees instead.
@@ -266,6 +285,6 @@ if (import.meta.main) {
     signal: stopOnSignals(),
     // Below normal outside CI, so the steps leave the desktop responsive (#140).
     lowerPriority: () => lowerOwnPriority(process.env),
-    ...checkMode(process.argv.slice(2), (base) => affectedInCheckout(cwd, base)),
+    ...checkMode(process.argv.slice(2), checkTestsIn(cwd)),
   });
 }

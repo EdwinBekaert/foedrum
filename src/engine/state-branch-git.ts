@@ -11,6 +11,7 @@ import { removeStaleLock } from '../platform/index-lock.ts';
 import { removeTree } from '../platform/remove.ts';
 import { type Rename, replaceFile } from '../platform/replace-file.ts';
 import { PathSafeId } from '../schemas/ids.ts';
+import { isAncestorIn } from '../workspace/clone-git.ts';
 import { type Git, type GitOptions, gitFailure } from '../workspace/git.ts';
 import type { EventStore } from './event-store.ts';
 import type { ArchiveShelf } from './rack.ts';
@@ -47,6 +48,8 @@ export interface StateBranchOptions {
   out?: (line: string) => void;
   /** Waits between tries for the writer lock at a start, and for a refused move; default a timer. */
   sleep?: (ms: number) => Promise<void>;
+  /** How long a start waits for another writer's lock before it stops, in ms; default `WRITER_WAIT_MS`. */
+  writerWaitMs?: number;
   /** Moves a batch's folder into the archive; default node's rename. */
   rename?: Rename;
   /**
@@ -128,8 +131,8 @@ const TREE_MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 const TMP_SUFFIX = '.foedrum-tmp';
 // A start waits for another driver's start or flush to let the writer lock go (ADR 0107), longer
 // than that flush's push may take.
-const WRITER_POLL_MS = 250;
-const WRITER_WAIT_MS = 150_000;
+export const WRITER_POLL_MS = 250;
+export const WRITER_WAIT_MS = 150_000;
 
 export const openStateBranch = (options: StateBranchOptions): StateBranch => {
   const {
@@ -141,6 +144,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
     out = () => {},
     sleep = (ms) => delay(ms),
     sharedWithTarget = false,
+    writerWaitMs = WRITER_WAIT_MS,
     rename: move = rename,
   } = options;
   const ref = `refs/heads/${branch}`;
@@ -330,11 +334,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
     }
   };
 
-  const isAncestor = async (commit: string, of: string): Promise<boolean> => {
-    const result = await git(worktree, ['merge-base', '--is-ancestor', commit, of]);
-    if (result.code === 0 || result.code === 1) return result.code === 0;
-    throw new Error(`Cannot tell whether ${of} contains ${commit}: ${gitFailure(result)}`);
-  };
+  const isAncestor = isAncestorIn(git, worktree);
 
   const restore = async (localHead: string | undefined, remoteSha: string): Promise<void> => {
     const status = await must(worktree, ['status', '--porcelain', '-z', '--untracked-files=all']);
@@ -526,9 +526,9 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
       serialized(async () => {
         let lock = await takeWriter();
         for (let waited = 0; lock === undefined; waited += WRITER_POLL_MS) {
-          if (waited >= WRITER_WAIT_MS) {
+          if (waited >= writerWaitMs) {
             throw new StateBranchStopError(
-              `For ${WRITER_WAIT_MS / 1000} s, ${otherWriter}. The engine does not start; try again once that driver's flush is done.`,
+              `For ${writerWaitMs / 1000} s, ${otherWriter}. The engine does not start; try again once that driver's flush is done.`,
             );
           }
           await sleep(WRITER_POLL_MS);

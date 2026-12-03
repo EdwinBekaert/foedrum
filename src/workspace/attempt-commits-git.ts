@@ -7,7 +7,7 @@ import type { CommitsScanned, CommitsSeen } from '../engine/brewer-runner.ts';
 import { messageOf } from '../platform/errors.ts';
 import { isCommitSha, noCommitSha } from '../schemas/store.ts';
 import { openBranchPush } from './branch-push-git.ts';
-import { inClone } from './clone-git.ts';
+import { inClone, isAncestorIn } from './clone-git.ts';
 import { type Git, gitFailure } from './git.ts';
 
 /**
@@ -44,11 +44,10 @@ export const countCommits =
     if (refused !== undefined) return { kind: 'uncounted', reason: refused };
     const tip = `refs/heads/${branch}`;
     const options = signal === undefined ? {} : { signal };
-    const ancestor = await git(clone, ['merge-base', '--is-ancestor', since, tip], options);
-    // 0: an ancestor, 1: not one; anything else is git failing.
-    if (ancestor.code === 1) return { kind: 'rewritten' };
-    if (ancestor.code !== 0) {
-      return { kind: 'uncounted', reason: `git merge-base failed: ${gitFailure(ancestor)}` };
+    try {
+      if (!(await isAncestorIn(shared, clone, signal)(since, tip))) return { kind: 'rewritten' };
+    } catch (error) {
+      return { kind: 'uncounted', reason: messageOf(error) };
     }
     const listed = await git(clone, ['rev-list', '--count', `${since}..${tip}`], options);
     if (listed.code !== 0) {

@@ -55,6 +55,26 @@ describe('affectedByChange', () => {
     assert.deepEqual(calls.slice(0, 1), [MERGE_BASE]);
   });
 
+  it("reaches only the test files closest to the change when asked for green's reach (ADR 0540)", async () => {
+    // format.ts has a closest test; status.test.ts reaches it only through status.ts.
+    const near: Record<string, string> = {
+      ...files,
+      'test/unit/format.test.ts': "import '../../src/cli/format.ts';\n",
+    };
+    const readNear = async (path: string): Promise<string | undefined> =>
+      Object.entries(near).find(([name]) => join(cwd, name) === path)?.[1];
+    const { git } = fakeGit({
+      [MERGE_BASE]: ok(`${base}\n`),
+      [DIFF]: ok(z('src/cli/format.ts')),
+      [UNTRACKED]: ok(z('src/cli/new.ts', 'test/unit/new.test.ts')),
+      [TYPESCRIPT]: ok(z(...Object.keys(near))),
+    });
+    assert.deepEqual(await affectedByChange({ cwd, git, read: readNear }, undefined, 'direct'), {
+      kind: 'some',
+      files: ['test/unit/format.test.ts', 'test/unit/new.test.ts'],
+    });
+  });
+
   it('runs every test file, saying why, when there is no merge base with origin/main', async () => {
     const { git } = fakeGit({
       [MERGE_BASE]: {

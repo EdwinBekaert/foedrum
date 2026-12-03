@@ -172,11 +172,11 @@ const setup = ({
     if (args.includes('--diff-filter=D')) return Promise.resolve(listed(deleted));
     if (args[0] === 'ls-tree') return Promise.resolve(listed(atBase));
     if (args[0] === 'merge-base') {
-      return Promise.resolve({
-        code: offLine.includes(args[2] ?? '') ? 1 : 0,
-        stdout: '',
-        stderr: '',
-      });
+      // A merge is on the line to the step's branch, and to no other head, such as the commit the
+      // step started at: that head gets the opposite answer.
+      const off = offLine.includes(args[2] ?? '');
+      const onLine = args[3] === 'b'.repeat(40) ? off : !off;
+      return Promise.resolve({ code: onLine ? 0 : 1, stdout: '', stderr: '' });
     }
     return Promise.resolve(diff);
   };
@@ -480,15 +480,23 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
     );
   });
 
-  it('settles a test command that did not exit as any check does (ADR 0069)', async () => {
+  it("ends a red proof whose test run was killed at the step's deadline retryably, never along onFail to the Gauger", async () => {
     const end = await setup({
       ...onMap(),
       test: { exitCode: null, killed: 'timed-out', stdout: '' },
     }).run();
-    assert.deepEqual(
-      end.ending,
-      failedWith('the check "test" (npm test) did not finish by the step\'s deadline'),
+    assert.equal(end.ending.kind, 'failed');
+    assert.equal(end.ending.kind === 'failed' && end.ending.retryable, true);
+    assert.equal(
+      end.ending.kind === 'failed' && end.ending.reason,
+      'the check "test" (npm test) did not finish within the step\'s deadline',
     );
+  });
+
+  it('ends a red proof whose test run exited with a failing code and a compile error as a failure without a retry: regression test', async () => {
+    const end = await setup({ ...onMap(compileError), test: { exitCode: 2, stdout: '' } }).run();
+    assert.equal(end.ending.kind, 'failed');
+    assert.equal(end.ending.kind === 'failed' && end.ending.retryable, false);
   });
 
   it('is blocked on the environment, running nothing, when the repository has no test map', async () => {
@@ -1029,6 +1037,43 @@ describe('createCheckRunner: the red proof reads every module of the test map (A
     );
   });
 
+  describe('the merge of the base on the line to the red step branch, asked of git (#1225, ADR 0452)', () => {
+    const merged = 'e'.repeat(40);
+    const mergeCommit = 'f'.repeat(40);
+    const merge: Event = {
+      type: 'effect.applied',
+      key: effectKey.encode(baseMergeKey({ batchId: '12-1', stepId: 'gauge', attempt: 1 })),
+      result: { base: merged, merged: mergeCommit },
+    };
+    // The manifests are stale, so the freshness read and the red proof's maps both read the merged
+    // base: the readers a red proof has.
+    const proof = () =>
+      setup({
+        ...wrote,
+        events: [...ordered, ...gauged, merge, ...redStarted],
+        maps: { [gaugeStart]: mapOf(api), [merged]: mapOf(web), [tip]: mapOf(web) },
+        manifests: { kind: 'stale', added: ['api/package.json'], removed: [] },
+        touched: [],
+      });
+    const asked = (order: readonly string[]) =>
+      order.filter((line) => line.startsWith('git merge-base'));
+
+    it('asks git once for one red proof with one recorded merge, whoever reads the merged base', async () => {
+      const { order, run } = proof();
+      assert.deepEqual((await run()).ending, { kind: 'succeeded', output: null });
+      assert.equal(asked(order).length, 1, order.join('\n'));
+    });
+
+    it("asks of the step's branch and not of the commit it started at: regression test", async () => {
+      const { order, run } = proof();
+      await run();
+      assert.deepEqual(
+        [...new Set(asked(order))],
+        [`git merge-base --is-ancestor ${mergeCommit} refs/heads/foedrum/12-1/red/1 in ${clone}`],
+      );
+    });
+  });
+
   it('is blocked on the environment when git cannot list the deleted files or the files at the base: regression test', async () => {
     const maps = { [gaugeStart]: mapOf(web), [tip]: mapOf(web) };
     const failed = (stderr: string): GitResult => ({ code: 128, stdout: '', stderr });
@@ -1214,5 +1259,219 @@ describe('createCheckRunner: the red reading names its failing tests (#779)', ()
         tail: '',
       },
     ]);
+  });
+});
+
+describe('createCheckRunner: the red proof runs the test files the step changed (ADR 0512)', () => {
+  const derivedFrom = { globs: ['**/package.json'], paths: ['package.json'] };
+  const web: TestMapModule = {
+    name: 'web',
+    code: ['src/**'],
+    tests: { paths: ['test/**'] },
+    testReport: { format: 'tap', path: 'web/out/*.tap' },
+    coverage: { format: 'lcov', path: 'web/lcov.info' },
+  };
+  const api: TestMapModule = {
+    name: 'api',
+    code: ['api/src/**'],
+    tests: { paths: ['api/test/**'] },
+    testReport: { format: 'junit', path: 'api/results.xml' },
+    coverage: 'none',
+  };
+  const tip = 'b'.repeat(40);
+  const twoModules = (): Record<string, MapRead> => {
+    const map: MapRead = { kind: 'map', map: { derivedFrom, modules: [web, api] } };
+    return { [gaugeStart]: map, [tip]: map };
+  };
+  const webTap = join(redTree, 'web', 'out', 'a.tap');
+  const apiXml = join(redTree, 'api', 'results.xml');
+  const passingXml = '<testsuites><testcase name="serves"/></testsuites>';
+  const named: RepositoryChecks = { ...repository, testFiles: 'npm test -- {files}' };
+  const webTest = 'test/a.test.mjs';
+  const apiTest = 'api/test/b.test.mjs';
+  const adding = (file: string): string =>
+    [
+      `diff --git a/${file} b/${file}`,
+      '--- /dev/null',
+      `+++ b/${file}`,
+      '@@ -0,0 +1,3 @@',
+      "+test('serves', () => {",
+      '+  assert.equal(serve(), 1);',
+      '+});',
+      '',
+    ].join('\n');
+  const changing = (...files: string[]): GitResult => ({
+    code: 0,
+    stdout: files.map(adding).join(''),
+    stderr: '',
+  });
+  /** What both modules wrote: web's failing test, and api's passing one. */
+  const wrote = {
+    found: { 'web/out/*.tap': [webTap], 'api/results.xml': [apiXml] },
+    files: {
+      [webTap]: { kind: 'text', text: stubFails },
+      [apiXml]: { kind: 'text', text: passingXml },
+    } as Record<string, OutDocRead>,
+  };
+  const execs = (order: string[]): string[] => order.filter((line) => line.startsWith('exec '));
+  /** The test files an `exec npm test -- <files>` line names, sorted. */
+  const filesOf = (line: string | undefined): string[] =>
+    (/^exec npm test -- (.*) in /.exec(line ?? '')?.[1] ?? '').split(' ').sort();
+
+  it("runs only the test file the step changed, through the repository's testFiles, and proves red on its failing test", async () => {
+    const { order, run } = setup({ ...onMap(), checks: named });
+    const end = await run();
+    assert.deepEqual(execs(order), [`exec npm test -- test/add.test.mjs in ${redTree}`]);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    assert.deepEqual(
+      end.readings?.map((reading) => 'command' in reading && reading.command),
+      ['npm test -- test/add.test.mjs'],
+    );
+  });
+
+  it('runs the whole test check when the repository names no testFiles: regression test', async () => {
+    const { order, run } = setup(onMap());
+    const end = await run();
+    assert.deepEqual(execs(order), [`exec npm test in ${redTree}`]);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+  });
+
+  it('refuses a red proof whose files-only run has a load error in a changed test file', async () => {
+    const { order, run } = setup({ ...onMap(compileError), checks: named });
+    const end = await run();
+    assert.deepEqual(execs(order), [`exec npm test -- test/add.test.mjs in ${redTree}`]);
+    assert.deepEqual(
+      end.ending,
+      failedWith(
+        "the red proof of step gauge failed: the run has a load, compile, import or collection error: SyntaxError: The requested module '../src/add.mjs' does not provide an export named 'add'",
+      ),
+    );
+  });
+
+  it("keeps the files-only run's reading, with its own command, when a load error in a changed test file refuses the proof", async () => {
+    const { run } = setup({ ...onMap(compileError), checks: named });
+    const end = await run();
+    assert.equal(end.ending.kind, 'failed');
+    assert.deepEqual(
+      end.readings?.map((reading) => 'command' in reading && reading.command),
+      ['npm test -- test/add.test.mjs'],
+    );
+  });
+
+  it("keeps the files-only run's reading, with its own command, when a module whose files it named wrote no report", async () => {
+    const { run } = setup({
+      ...wrote,
+      found: { 'web/out/*.tap': [webTap] },
+      checks: named,
+      diff: changing(webTest, apiTest),
+      maps: twoModules(),
+      report: null,
+      test: { exitCode: 1, stdout: '' },
+    });
+    const end = await run();
+    assert.equal(end.ending.kind, 'failed');
+    assert.equal(end.readings?.length, 1);
+    const [reading] = end.readings ?? [];
+    const command = reading !== undefined && 'command' in reading ? reading.command : '';
+    assert.ok(command.startsWith('npm test -- '), command);
+    assert.deepEqual(command.slice('npm test -- '.length).split(' ').sort(), [apiTest, webTest]);
+  });
+
+  it("runs the Gauger's tests of two modules in one files-only run, and reads both modules' reports", async () => {
+    const { order, run } = setup({
+      ...wrote,
+      checks: named,
+      diff: changing(webTest, apiTest),
+      maps: twoModules(),
+      report: null,
+      test: { exitCode: 1, stdout: '' },
+    });
+    const end = await run();
+    assert.equal(execs(order).length, 1, order.join('\n'));
+    assert.deepEqual(filesOf(execs(order)[0]), [apiTest, webTest]);
+    assert.ok(order.includes(`read ${webTap} inside ${redTree}`), order.join('\n'));
+    assert.ok(order.includes(`read ${apiXml} inside ${redTree}`), order.join('\n'));
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+  });
+
+  it('asks no report of a module whose test files the run did not name, and no coverage of a files-only run', async () => {
+    // api wrote nothing, and web's coverage tool wrote no lcov: neither is a load error.
+    const { order, run } = setup({
+      ...wrote,
+      found: { 'web/out/*.tap': [webTap] },
+      checks: named,
+      diff: changing(webTest),
+      maps: twoModules(),
+      report: null,
+      test: { exitCode: 1, stdout: '' },
+    });
+    const end = await run();
+    assert.deepEqual(execs(order), [`exec npm test -- ${webTest} in ${redTree}`]);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+  });
+
+  it('refuses a red proof whose files-only run leaves out a module whose test files it named', async () => {
+    const { order, run } = setup({
+      ...wrote,
+      found: { 'web/out/*.tap': [webTap] },
+      checks: named,
+      diff: changing(webTest, apiTest),
+      maps: twoModules(),
+      report: null,
+      test: { exitCode: 1, stdout: '' },
+    });
+    const end = await run();
+    assert.equal(execs(order).length, 1, order.join('\n'));
+    assert.deepEqual(filesOf(execs(order)[0]), [apiTest, webTest]);
+    assert.equal(end.ending.kind, 'failed');
+    assert.match(
+      end.ending.kind === 'failed' ? end.ending.reason : '',
+      /load, compile, import or collection error: .*module "api" wrote no test report at api\/results\.xml/,
+    );
+  });
+
+  it('leaves a changed helper of a test area, whose name marks no test, out of the files-only run', async () => {
+    const { order, run } = setup({
+      ...wrote,
+      found: { 'web/out/*.tap': [webTap] },
+      checks: named,
+      diff: changing(webTest, 'test/helpers/build.mjs'),
+      maps: twoModules(),
+      report: null,
+      test: { exitCode: 1, stdout: '' },
+    });
+    const end = await run();
+    assert.deepEqual(execs(order), [`exec npm test -- ${webTest} in ${redTree}`]);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+  });
+
+  it('leaves a file whose name ends in Test.cs.snap out of the files-only run, as the Test suffix must end the name', async () => {
+    const { order, run } = setup({
+      ...wrote,
+      found: { 'web/out/*.tap': [webTap] },
+      checks: named,
+      diff: changing(webTest, 'test/fixtures/ServiceTest.cs.snap'),
+      maps: twoModules(),
+      report: null,
+      test: { exitCode: 1, stdout: '' },
+    });
+    const end = await run();
+    assert.deepEqual(execs(order), [`exec npm test -- ${webTest} in ${redTree}`]);
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+  });
+
+  it('refuses a changed test file a command line cannot carry as one word, running no test', async () => {
+    const { order, run } = setup({
+      ...onMap(),
+      checks: named,
+      diff: changing('test/a;b.test.mjs'),
+    });
+    const end = await run();
+    assert.deepEqual(execs(order), []);
+    assert.equal(end.ending.kind, 'failed');
+    assert.match(
+      end.ending.kind === 'failed' ? end.ending.reason : '',
+      /cannot be listed on one line/,
+    );
   });
 });

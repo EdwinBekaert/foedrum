@@ -418,7 +418,17 @@ describe('the default deep-brew', () => {
   it("starts the Gauger a survivor sent back at its own success, without the code, and Cellarman's again at the red proof's tip", async () => {
     const { recipes } = loaded();
     const store = openSqliteEventStore(':memory:');
-    const manager = fakeWorktrees();
+    // The second round's Gauger, Cellarman and Finer each leave a commit of their own, as real ones
+    // do: a Cellarman round that commits nothing goes back to the Tasters, and a Finer that commits
+    // nothing on a tree green passed on skips green (ADR 0514). A Gauger round runs its red proof
+    // whatever its tip. This test is about the round after a survivor, where red and green run again.
+    const manager = fakeWorktrees({
+      tips: {
+        'foedrum/b1/gauge/2': 'd'.repeat(40),
+        'foedrum/b1/implement/2': 'b'.repeat(40),
+        'foedrum/b1/fine/2': 'c'.repeat(40),
+      },
+    });
     const done = behave.succeed();
     const survived = behave.writes(
       outDoc({

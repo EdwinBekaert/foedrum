@@ -417,9 +417,9 @@ export const actionMayRetry = (attempts: readonly Attempt[]): boolean =>
 const CHECK_DEADLINE = '30m';
 
 /**
- * How often a check step is tried again after an attempt that read nothing: cancelled, lost, or
- * one whose worktree the driver could not make. A check that read the tree is not tried again: it
- * would read the same.
+ * How often a check step is tried again after an attempt that read nothing: cancelled, lost, one
+ * whose worktree the driver could not make, or one whose check was killed at the step's deadline
+ * (ADR 0511). A check that read the tree is not tried again: it would read the same.
  */
 const CHECK_RETRIES = 3;
 
@@ -815,7 +815,8 @@ function lineRecipe(
     choosesRecipe: (id) => byId.get(id)?.chooses === true,
     chosen: (option) => steps.find((entry) => entry.chosenBy === option)?.id,
     action: (id) => at(id).action,
-    check: (id) => at(id).isCheck === true,
+    // A group is no check, and no step of the line (ADR 0514).
+    check: (id) => byId.get(id)?.isCheck === true,
     olderThan: (id) => at(id).olderThan,
     mergesBase: (id) => id === merges,
     proven: (id) => id === proves,

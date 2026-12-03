@@ -22,6 +22,7 @@ import { blockersNotRead } from '../helpers/blockers.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
+import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
 
 const brewery = 'alice/brewery';
 const lib = 'acme/lib-core';
@@ -494,6 +495,24 @@ describe('the intake records the releases a release blocker waits on (ADR 0223)'
     await poll(reader);
     assert.deepStrictEqual(releases(), [`${lib} lib-core v1.0.0`]);
     assert.ok(!started());
+  });
+
+  it('records the release of a Brewery that winds down, without ordering the sub-order it frees (#1239)', async () => {
+    recorded(...waiting, windDownStarted());
+    const { reader } = fakeReader({ [lib]: v1 }, { [v1.version]: [pr(5)] });
+    await poll(reader);
+    assert.deepStrictEqual(releases(), [`${lib} lib-core v1.0.0`]);
+    assert.ok(!started());
+  });
+
+  it('orders the sub-order a release freed once the wind-down ended (#1239)', async () => {
+    recorded(...waiting, windDownStarted());
+    const { reader } = fakeReader({ [lib]: v1 }, { [v1.version]: [pr(5)] });
+    await poll(reader);
+    assert.ok(!started());
+    recorded(windDownEnded());
+    await poll(reader);
+    assert.ok(started());
   });
 
   it('reports a read that fails, reads the next repository, and records it on the next pass', async () => {

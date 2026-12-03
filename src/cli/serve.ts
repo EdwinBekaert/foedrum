@@ -1,6 +1,7 @@
 // `foedrum serve`, the Cellar (ADR 0063): takes the driver lock `cellar`, opens the driver on the
-// wiring it shares with `foedrum brew` (driver-wiring.ts), ticks it until Ctrl+C with the intake
-// polling beside the ticks (ADR 0068), and closes it all again. The machine comes in through
+// wiring it shares with `foedrum brew` (driver-wiring.ts), ticks it until Ctrl+C, or until a
+// wind-down leaves no batch brewing (ADR 0472), with the intake polling beside the ticks
+// (ADR 0068), and closes it all again. The machine comes in through
 // `ServeShell`; serve-main.ts gives it the real one. On a terminal (the shell gives one) it keeps a
 // live line of the batches it drives, as `foedrum brew` does of its batch (ADR 0427).
 
@@ -21,6 +22,7 @@ import { createMergedChecks, type MergedChecks, mergedCheckStep } from '../engin
 import type { BranchPush, PullRequestRepository } from '../engine/pull-request-actions.ts';
 import { createRackSchedule, type RackSchedule } from '../engine/rack-schedule.ts';
 import { archivedIds, type StateBranch } from '../engine/state-branch-git.ts';
+import { brewingCount, windDownLine } from '../engine/wind-down.ts';
 import { githubCheckReader } from '../github/checks.ts';
 import { GitHubRateLimited } from '../github/client.ts';
 import { githubRackIssues } from '../github/rack-issues.ts';
@@ -285,7 +287,16 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   const startedAt = clock().getTime();
   // The live line, on a terminal: one part for each batch the driver drives (ADR 0427).
   let driving: () => LiveBatch[] = () => [];
-  const drawing = createLiveLine({ terminal, signal, clock, wait, batches: () => driving() });
+  // What the line says first while the Brewery winds down (ADR 0472).
+  let leading: () => string | undefined = () => undefined;
+  const drawing = createLiveLine({
+    terminal,
+    signal,
+    clock,
+    wait,
+    batches: () => driving(),
+    lead: () => leading(),
+  });
   // Notices may carry text a model wrote: never a control character on the terminal. A lasting
   // line goes over the live line (ADR 0427).
   let saidAt = startedAt;
@@ -336,6 +347,25 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       {
         // The Cellar takes every free batch (ADR 0044).
         takes: () => true,
+        // A wind-down a serve that ended another way left over, in the store or on the state branch,
+        // is ended once the store is caught up, before the setup that takes long: this serve takes
+        // orders as usual. One typed after the store opened is this serve's, since serve holds its
+        // lock by then: its event is after the store's last at open and, after a restore, after the
+        // events the restore brought in (ADR 0472).
+        starting: (store) => {
+          const first = createCommandLog({ store, recipes: setup.recipes });
+          const opened = store.lastEventId();
+          return ({ decision }) => {
+            const from =
+              decision === 'restore'
+                ? Math.max(opened, store.pushedThrough()?.eventId ?? 0)
+                : opened;
+            const typed = store.eventsAfter(from).some((e) => e.event.type === 'wind_down.started');
+            if (first.state().windDown !== undefined && !typed) {
+              first.issue({ kind: 'end-wind-down' }, clock());
+            }
+          };
+        },
         say,
         report,
       },
@@ -357,6 +387,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       });
     // A second writer on the store, as a terminal command is (ADR 0044).
     const log = createCommandLog({ store, recipes: setup.recipes });
+    leading = () => windDownLine(driver.state());
     // One run at a time in the Cellar, beside the ticks and the pass (ADR 0203), stopped on every
     // way out of serve.
     stopRuns = new AbortController();
@@ -467,6 +498,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // What a person must know is what changed between two ticks (ADR 0434).
     let seen = driver.state();
     const announced = new Set<string>();
+    // Whether serve stopped because the wind-down it was asked for is over (ADR 0472).
+    let windDownOver = false;
     while (!signal.aborted) {
       poll();
       if (clock().getTime() >= pausedUntil) racking?.poll();
@@ -482,6 +515,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       for (const line of [...lastingLines(seen, now, announced), ...cleanups.splice(0)]) say(line);
       seen = now;
       if (signal.aborted) break;
+      // A wind-down ends with serve's stop, once no batch brews (ADR 0472).
+      if (now.windDown !== undefined && brewingCount(now) === 0) {
+        windDownOver = true;
+        break;
+      }
       // A quiet Cellar says it is alive now and then, never at each tick (ADR 0346); where a live
       // line moves, it needs no such line (ADR 0427).
       if (terminal === undefined && clock().getTime() - saidAt >= ALIVE_MS) {
@@ -494,7 +532,10 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     // Its deadline bounds the wait; a pass that waits for a tick gets none.
     ticksStopped();
     await polling;
-    say('stopped');
+    // Its end comes after the pass underway settled: that pass still found the wind-down in force
+    // and claimed, ordered and routed nothing (ADR 0472).
+    if (windDownOver) log.issue({ kind: 'end-wind-down' }, clock());
+    say(windDownOver ? 'stopped: nothing brews, as the wind-down asked' : 'stopped');
     return 0;
   } catch (error) {
     // A call the stop itself ended, such as gh reading the login at the start, is a stop.

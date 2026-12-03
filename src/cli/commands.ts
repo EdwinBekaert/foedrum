@@ -7,6 +7,7 @@
 
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
+import { type CheckSlots, checkSlots } from '../engine/check-slots.ts';
 import {
   calledAs,
   latestBatch,
@@ -82,6 +83,7 @@ import {
   StopCommand,
   StuckCommand,
   TakeoverCommand,
+  WindDownCommand,
 } from '../schemas/commands.ts';
 import type { Event, OpenFinding, OrderRef, Surface, UsageScope } from '../schemas/events.ts';
 import { NonEmpty } from '../schemas/step-outcome.ts';
@@ -178,6 +180,21 @@ const limitsHeld = (state: State, { config, recipes }: CliContext): string[] => 
     return [`the limits could not be read: ${first}`];
   }
   return limitLines(state, limits);
+};
+
+/**
+ * The Brewery's cap on check steps, from foedrum.jsonc and its recipes (ADR 0526); none when it
+ * sets none or they cannot be read, which the limits' line above the board already says.
+ */
+export const breweryCheckSlots = ({
+  config,
+  recipes,
+}: Pick<CliContext, 'config' | 'recipes'>): CheckSlots | undefined => {
+  try {
+    return checkSlots(recipes(), config().checkConcurrency);
+  } catch {
+    return undefined;
+  }
 };
 
 /** Each line by its id, `<step>#<attempt>.<line>`, under a head that says who wrote them. */
@@ -774,7 +791,14 @@ export const commands: readonly RegisteredCommand[] = [
           const kept = keptBranchLines(unpushed, readings);
           const interactive = interactiveOwners(store, context);
           return done(
-            formatStatus(state, kept, interactive, limitsHeld(state, context), context.now()),
+            formatStatus(
+              state,
+              kept,
+              interactive,
+              limitsHeld(state, context),
+              context.now(),
+              breweryCheckSlots(context),
+            ),
           );
         },
         // A fresh Brewery: serve and brew make the store when they first start.
@@ -1290,6 +1314,32 @@ export const commands: readonly RegisteredCommand[] = [
         const them = stuck.length === 1 ? 'it' : 'each';
         return done(
           `${givenName(target)} stopped: ${stuck.join(', ')}; foedrum retry continues ${them}\n`,
+        );
+      });
+    },
+  }),
+  define({
+    name: 'wind-down',
+    summary: 'Wind the Brewery down: nothing new starts, what brews goes on, and serve then stops',
+    changesState: true,
+    positionals: [],
+    schema: WindDownCommand,
+    handler: async (_input, context) => {
+      // Serve's own lock: an interactive brew is a driver too, but it ends no wind-down (ADR 0472).
+      if (!context.driverRuns(CELLAR_OWNER)) {
+        return failed(
+          'wind-down',
+          'foedrum serve does not run, so nothing would end the wind-down: start foedrum serve first',
+        );
+      }
+      return writeBrewery('wind-down', context, async (log) => {
+        const decision = log.issue(
+          { kind: 'wind-down', by: context.user(), via: context.surface },
+          context.now(),
+        );
+        if (decision.kind === 'refused') return failed('wind-down', decision.reason);
+        return done(
+          'The Brewery is winding down: nothing new starts, the batches that brew go on, and serve stops when none brews\n',
         );
       });
     },
