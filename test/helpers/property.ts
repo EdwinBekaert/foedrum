@@ -155,18 +155,11 @@ const reported = async (
   const first = messageOf(failed.error);
   const shrunk = await shrink(scenario, invariant, failed);
   const report = counterexample(seed, scenario, shrunk);
-  const named =
-    name === undefined
-      ? report
-      : `Invariant: ${name}
-${report}`;
+  const named = name === undefined ? report : `Invariant: ${name}\n${report}`;
   // Shrinking keeps any failure, which may not be the one first found.
   return noted(
     shrunk.failure.error,
-    messageOf(shrunk.failure.error) === first
-      ? named
-      : `${named}
-First found as: ${first}`,
+    messageOf(shrunk.failure.error) === first ? named : `${named}\nFirst found as: ${first}`,
   );
 };
 
