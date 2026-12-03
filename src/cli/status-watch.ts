@@ -1,6 +1,7 @@
 // `foedrum status --watch` (ADR 0188): a board of the live batches, redrawn in place about once a
 // second on a terminal, read from the Brewery's store as `foedrum status` reads it.
 
+import type { CheckSlots } from '../engine/check-slots.ts';
 import { breweryIssueOf, claimedName, orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import { openedPullRequest } from '../engine/pull-request.ts';
@@ -23,6 +24,8 @@ export interface WatchShell {
   clock: () => Date;
   /** Waits `ms`, or less once `signal` aborts. */
   wait: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** The Brewery's cap on check steps, read once, whose waiting checks the rows name (ADR 0526). */
+  slots?: () => CheckSlots | undefined;
 }
 
 /** A pull request's repository and number, from its URL. */
@@ -61,6 +64,7 @@ const refusal = 'foedrum status --watch needs a terminal; foedrum status prints 
 export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
   const { terminal, state, signal, clock, wait } = shell;
   if (terminal === undefined) return { exitCode: 1, stdout: '', stderr: `${refusal}\n` };
+  const slots = shell.slots?.();
   // When this board first saw each running attempt run, as `brew` counts `seenAt`.
   let seenAt = new Map<string, number>();
   // The lines of the board of the store as `folded` holds it now, before they are fitted.
@@ -86,7 +90,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
           return `  ${label} / ${elapsed(Math.max(0, at - first))}`;
         },
       );
-      const { cells, message, paused } = boardRow(folded, batch, now);
+      const { cells, message, paused } = boardRow(folded, batch, now, slots);
       const issue = breweryIssueOf(folded, batch);
       const number = issue === undefined ? orderName(folded, batch) : `#${issue}`;
       // The issue the batch builds and its pull requests first, then the rest (ADR 0520).

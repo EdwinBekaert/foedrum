@@ -1479,6 +1479,20 @@ describe('diagnose: what keeps a file in use and a mark of a default (ADR 0141)'
   });
 });
 
+describe('formatDiagnosis: the cap on check steps (ADR 0526)', () => {
+  it('names the setting and how many check steps run at once', () => {
+    const report = formatDiagnosis(
+      diagnose({ ...linux(), config: config({ checkConcurrency: 2 }) }),
+    );
+    assert.match(report, /\nCheck steps at once: at most 2 \(checkConcurrency, ADR 0526\)\n/);
+  });
+
+  it('says there is no cap when the Brewery sets none', () => {
+    const report = formatDiagnosis(diagnose({ ...linux(), config: config() }));
+    assert.match(report, /\nCheck steps at once: no cap \(checkConcurrency unset, ADR 0526\)\n/);
+  });
+});
+
 describe('formatDiagnosis: keeping the machine awake (ADR 0195)', () => {
   const report = (keepAwake: DoctorFacts['keepAwake']) =>
     formatDiagnosis(diagnose({ ...linux(), keepAwake }));

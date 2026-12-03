@@ -161,6 +161,8 @@ export interface ServeSetup {
   brewerEnv: { base: Env; forced: Env };
   /** Whether the machine is kept awake while an attempt runs (ADR 0195). */
   keepAwake: boolean;
+  /** How many check steps may run at once across the Brewery; no cap without it (ADR 0526). */
+  checkConcurrency?: number;
 }
 
 /** The Brewery's event store: `.foedrum/index.db` in its root. */
@@ -530,6 +532,9 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       },
       // This machine's word before the Brewery's (ADR 0195).
       keepAwake: local?.keepAwake ?? config.keepAwake ?? true,
+      ...(config.checkConcurrency === undefined
+        ? {}
+        : { checkConcurrency: config.checkConcurrency }),
     },
   };
 };

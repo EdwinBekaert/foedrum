@@ -88,6 +88,8 @@ const KEEP_AWAKE_LINE =
   process.platform === 'win32'
     ? `Keep awake: SetThreadExecutionState through ${win32.join(environmentVariable(process.env, 'SYSTEMROOT', 'win32') ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')} while an attempt runs (keepAwake: false turns it off, ADR 0195)`
     : `Keep awake: none (no ${process.platform === 'darwin' ? 'caffeinate' : 'systemd-inhibit'} on PATH); the machine may sleep while an attempt runs (ADR 0195)`;
+// The stubs' foedrum.jsonc sets no cap on check steps (ADR 0526).
+const CHECK_STEPS_LINE = 'Check steps at once: no cap (checkConcurrency unset, ADR 0526)';
 // The stubs' Brewery has no event log yet (ADR 0419).
 const TASTING_LINE = 'Tasting: no brewer attempt in the last 30 days to read.';
 // The stubs' foedrum.jsonc lists one repository, which has no clone on this machine (ADR 0317)
@@ -255,6 +257,7 @@ describe('foedrum doctor with stub tools', () => {
         DEFAULTS_LINE,
         DENYLIST_LINE,
         KEEP_AWAKE_LINE,
+        CHECK_STEPS_LINE,
         TASTING_LINE,
         '',
         ...PROMPT_LINES,
@@ -296,6 +299,7 @@ describe('foedrum doctor with stub tools', () => {
         DEFAULTS_LINE,
         DENYLIST_LINE,
         KEEP_AWAKE_LINE,
+        CHECK_STEPS_LINE,
         TASTING_LINE,
         '',
         ...PROMPT_LINES,
