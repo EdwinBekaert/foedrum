@@ -346,4 +346,41 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
   it('still reaches every test file when package.json changed: regression test', () => {
     assert.equal(affectedTests(['package.json'], tree(), isTestFile, 'direct').kind, 'all');
   });
+  it('reaches the test file whose own imports name the changed file, and not one it reaches through another module', () => {
+    const texts = tree({
+      'test/helpers/status-fixture.ts': "import { status } from '../../src/cli/status.ts';\n",
+      'test/unit/fixture.test.ts': "import '../helpers/status-fixture.ts';\n",
+    });
+    assert.deepEqual(
+      affectedTests(['src/cli/status.ts'], texts, isTestFile, 'direct'),
+      some('test/unit/status.test.ts'),
+    );
+    assert.deepEqual(affectedTests(['src/cli/format.ts'], texts, isTestFile, 'direct'), some());
+  });
+
+  it('reaches through helpers from a changed helper, and not through a module under src/', () => {
+    const texts = tree({
+      'test/helpers/base.ts': 'export const base = 1;\n',
+      'test/helpers/fixture.ts': "import { base } from './base.ts';\n",
+      'test/unit/fixture.test.ts': "import { base } from '../helpers/fixture.ts';\n",
+      'src/cli/uses-helper.ts': "import { base } from '../../test/helpers/base.ts';\n",
+      'test/unit/through-src.test.ts': "import '../../src/cli/uses-helper.ts';\n",
+    });
+    assert.deepEqual(
+      affectedTests(['test/helpers/base.ts'], texts, isTestFile, 'direct'),
+      some('test/unit/fixture.test.ts'),
+    );
+  });
+
+  it("runs the batch's own test files, whatever they import", () => {
+    assert.deepEqual(
+      affectedTests(
+        ['test/property/fold.test.ts', 'src/cli/format.ts'],
+        tree(),
+        isTestFile,
+        'direct',
+      ),
+      some('test/property/fold.test.ts'),
+    );
+  });
 });

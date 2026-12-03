@@ -3,7 +3,7 @@
 // finds the change, writes the reports and starts node (ADR 0021).
 
 import { parseArgs } from 'node:util';
-import type { Affected } from '../affected-tests/core.ts';
+import type { Affected, Reach } from '../affected-tests/core.ts';
 import { assertFullCommitId, TEST_COMMAND, TEST_GLOB } from '../check.ts';
 
 /**
@@ -35,12 +35,12 @@ const OPTIONS = [
  */
 export const planTestChanged = async (
   argv: string[],
-  affected: (base: string) => Promise<Affected>,
+  affected: (base: string, reach: Reach) => Promise<Affected>,
 ): Promise<TestChangedPlan> => {
   const { base } = parseArgs({ args: argv, options: { base: { type: 'string' } } }).values;
   if (base === undefined) throw new Error('--base <commit> is needed');
   assertFullCommitId(base);
-  const reached = await affected(base);
+  const reached = await affected(base, 'chain');
   if (reached.kind === 'all') return { kind: 'run', args: [...OPTIONS, TEST_GLOB] };
   if (reached.files.length === 0) {
     return {
