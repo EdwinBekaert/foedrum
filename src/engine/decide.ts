@@ -45,6 +45,7 @@ import {
   stoppedEnd,
 } from './admit.ts';
 import type { UsageLimit } from './brewer-runner.ts';
+import { passedOn } from './check-readings.ts';
 import {
   calledAs,
   claimedName,
@@ -64,6 +65,7 @@ import {
   latestAttempt,
   onFindings,
   orderKey,
+  roundRouteOf,
   runningAttempt,
   type State,
   type Step,
@@ -88,6 +90,7 @@ import {
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { rankRefusal } from './ranks.ts';
 import type { Recipe, Recipes } from './recipes.ts';
+import { ranIn } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
 import { lostReason } from './supervisor.ts';
@@ -881,7 +884,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         stick(draft, batchId, { kind: 'plan_review', stepId, attempt });
         return;
       }
-      continueAfter(draft, batchId, stepId);
+      succeedWithoutCommit(draft, batchId, stepId, attempt);
       return;
     case 'failed':
       // A check killed at the step's deadline is never a failure of the tree, so never routed (ADR 0511).
@@ -957,6 +960,42 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       throw new Error(`Unhandled ending ${JSON.stringify(unhandled)}`);
     }
   }
+}
+
+/**
+ * Goes on after the success of attempt `attempt` of `stepId` (ADR 0514, amending ADR 0435). An
+ * attempt that committed nothing, its tip being the commit its worktree started at, leaves the tree
+ * the steps before it checked: a round that answered findings goes straight back to the step whose
+ * findings sent it, and the check step after it is skipped when it passed on that commit.
+ */
+function succeedWithoutCommit(
+  draft: Draft,
+  batchId: string,
+  stepId: string,
+  attempt: number,
+): void {
+  const batch = draft.batch(batchId);
+  const step = batch.steps.get(stepId);
+  const done = step?.attempts.get(attempt);
+  const recipe = recipeOf(draft, batch);
+  // The step a red proof proves is the Gauger's: its red proof runs after every round of it, since
+  // that proof expects a failure and no earlier success of it stands for this tree (ADR 0514). A
+  // resumed attempt records no worktree of its own: it started where the attempt it resumes did.
+  const unchanged =
+    done?.phase === 'finished' &&
+    step !== undefined &&
+    done.tip !== undefined &&
+    done.tip === ranIn(step, done)?.worktree.commit &&
+    !recipe.proven(stepId)
+      ? done.tip
+      : undefined;
+  const route =
+    unchanged === undefined || step === undefined ? undefined : roundRouteOf(step, attempt);
+  if (route?.why === 'findings') {
+    enter(draft, batchId, recipe.group(route.from) ?? route.from);
+    return;
+  }
+  continueAfter(draft, batchId, stepId, unchanged);
 }
 
 /**
@@ -1768,8 +1807,12 @@ function planStep(draft: Draft, batchId: string, stepId: string): string {
   return planned.stepId;
 }
 
-/** Enters the step that follows `stepId` in the batch's recipe, or puts the batch on tap. */
-function continueAfter(draft: Draft, batchId: string, stepId: string): void {
+/**
+ * Enters the step that follows `stepId` in the batch's recipe, or puts the batch on tap. A check
+ * step that follows is passed over when it already passed on `unchanged`, the commit `stepId`
+ * left as it found it (ADR 0514).
+ */
+function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?: string): void {
   const batch = draft.batch(batchId);
   requireStep(draft, batch, stepId);
   const recipe = recipeOf(draft, batch);
@@ -1782,6 +1825,14 @@ function continueAfter(draft: Draft, batchId: string, stepId: string): void {
   const next = recipe.after(batch, stepId);
   switch (next.kind) {
     case 'step':
+      if (
+        unchanged !== undefined &&
+        recipe.check(next.stepId) &&
+        passedOn(draft.state, batch, next.stepId, unchanged)
+      ) {
+        continueAfter(draft, batchId, next.stepId);
+        return;
+      }
       enter(draft, batchId, next.stepId);
       return;
     case 'done': {

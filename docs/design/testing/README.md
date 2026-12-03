@@ -31,8 +31,8 @@ flowchart LR
   S["A schedule, 03:17 UTC"] --> N["The nightly run: 1,000 seeds"]
 ```
 
-- **While writing** (`scripts/check.ts`, `scripts/affected-tests.ts`):
-  - a red or green step runs the test files it changes with `node --test`;
+- **While writing** (`scripts/check.ts`, `scripts/affected-tests.ts`, `scripts/test-changed.ts`):
+  - a red or green step runs the test files it changes with `node --test`, in Foedrum's own Brewery with `node scripts/test-changed.ts --base <commit>`, which runs the files the change since the commit reaches and writes a TAP report and LCOV to `.foedrum/tmp`;
   - `npm run check` runs the typecheck, the lint, the guards and the unit, property and chaos test files the change reaches, without coverage.
 - **The push gate** (`.claude/settings.json`, `scripts/precheck.ts`): before a `git push` in a Claude Code session, `npm run check -- --no-tests`, every step but the tests ([ADR 0249](../../adr/0249-the-push-gate-runs-no-tests.md)).
 - **A pull request** (`.github/workflows/ci.yml`, `package.yml`, `release.yml`):

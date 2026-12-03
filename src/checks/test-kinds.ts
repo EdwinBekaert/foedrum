@@ -5,12 +5,33 @@
 import type { Command } from '../schemas/primitives.ts';
 import {
   listable,
+  namesTestFile,
   type PlannedCheck,
   type RepositoryChecks,
   testFilesLine,
   unlistable,
 } from './gravity.ts';
-import { type EffectiveModule, type KindFiles, kindFiles } from './test-map.ts';
+import { areaOf, type EffectiveModule, type KindFiles, kindFiles } from './test-map.ts';
+
+/**
+ * The files among `paths` the red proof's files-only run names, by the module whose test area holds
+ * each: a file whose name marks a test (a fixture or a helper would be reported as a failing test)
+ * that is no kind's, as a kind keeps its own run (ADR 0430, ADR 0512).
+ */
+export const namedTestFiles = (
+  modules: readonly EffectiveModule[],
+  paths: readonly string[],
+  foldCase: boolean,
+): Map<string, string[]> => {
+  const byModule = new Map<string, string[]>();
+  for (const path of paths) {
+    const area = areaOf(modules, path, foldCase);
+    if (area?.area !== 'tests' || !namesTestFile(path)) continue;
+    if (kindFiles(modules, [path], foldCase).some(({ files }) => files.length > 0)) continue;
+    byModule.set(area.module, [...(byModule.get(area.module) ?? []), path]);
+  }
+  return byModule;
+};
 
 /** A kind's run: the line that runs the changed test files of the kind, and where it writes its coverage. */
 export interface KindRun {
