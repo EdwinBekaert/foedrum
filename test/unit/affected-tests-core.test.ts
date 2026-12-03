@@ -74,7 +74,6 @@ describe('affectedTests', () => {
     'package-lock.json',
     'tsconfig.json',
     'scripts/test-cpu-time.ts',
-    'test/helpers/load.ts',
   ]) {
     it(`reaches every test file when ${path} changed`, () => {
       const affected = affectedTests(['src/cli/format.ts', path], tree());
@@ -127,6 +126,44 @@ describe('affectedTests', () => {
     const texts = tree();
     texts.delete('src/cli/format.ts');
     assert.deepEqual(affectedTests(['src/cli/format.ts'], texts), some('test/unit/status.test.ts'));
+  });
+
+  it('reaches the test file that imports a changed helper, and not another', () => {
+    const texts = tree({
+      'test/helpers/build.ts': 'export const build = () => ({});\n',
+      'test/unit/build.test.ts': "import { build } from '../helpers/build.ts';\n",
+    });
+    assert.deepEqual(
+      affectedTests(['test/helpers/build.ts'], texts),
+      some('test/unit/build.test.ts'),
+    );
+  });
+
+  it('reaches the test file that imports a changed helper through another helper', () => {
+    const texts = tree({
+      'test/helpers/inner.ts': 'export const inner = 1;\n',
+      'test/helpers/outer.ts': "import { inner } from './inner.ts';\nexport const outer = inner;\n",
+      'test/unit/outer.test.ts': "import { outer } from '../helpers/outer.ts';\n",
+    });
+    assert.deepEqual(
+      affectedTests(['test/helpers/inner.ts'], texts),
+      some('test/unit/outer.test.ts'),
+    );
+  });
+
+  it('reaches no test file for a changed helper that no test imports', () => {
+    const texts = tree({ 'test/helpers/unused.ts': 'export const unused = 1;\n' });
+    assert.deepEqual(affectedTests(['test/helpers/unused.ts'], texts), some());
+  });
+
+  it('reaches every test file when a file under scripts/ changed, in a tree with a helper', () => {
+    const texts = tree({
+      'test/helpers/build.ts': 'export const build = () => ({});\n',
+      'test/unit/build.test.ts': "import { build } from '../helpers/build.ts';\n",
+    });
+    const affected = affectedTests(['scripts/affected-tests/core.ts'], texts);
+    assert.equal(affected.kind, 'all');
+    assert.match((affected as { why: string }).why, /scripts\/affected-tests\/core\.ts/);
   });
 
   it('reaches the importers of both paths of a renamed file', () => {
@@ -227,6 +264,19 @@ describe('affectedTests with another kind of test file', () => {
     });
     assert.deepEqual(
       affectedTests(['src/cli/format.ts'], texts, isRealClaudeTest),
+      some('test/integration/runner.test.ts'),
+    );
+  });
+
+  it('reaches only the integration tests that import a changed real-claude helper', () => {
+    const helper = "import { realClaude } from '../helpers/real-claude.ts';\n";
+    const texts = tree({
+      'test/helpers/real-claude.ts': 'export const realClaude = 1;\n',
+      'test/integration/runner.test.ts': helper,
+      'test/integration/doctor.test.ts': "import '../../src/cli/status.ts';\n",
+    });
+    assert.deepEqual(
+      affectedTests(['test/helpers/real-claude.ts'], texts, isRealClaudeTest),
       some('test/integration/runner.test.ts'),
     );
   });
