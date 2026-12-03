@@ -108,11 +108,11 @@ export interface TickPlan {
 export const planTick = (input: TickInput): TickPlan => {
   const { state, due, expiredLeases, progress, recipes, now, checkSlots } = input;
   // A check that waits for a slot, until its driver gives it the slot and its deadline (ADR 0526).
-  const waitsForCheck = (batch: Batch, ref: AttemptRef): boolean =>
-    checkSlots !== undefined &&
-    checkSlots.isCheck(batch, ref.stepId) &&
-    input.slotGiven?.(ref) !== true &&
-    queuedForSlot(state, checkSlots, ref, input.leased);
+  const waitsForCheck = (batch: Batch, ref: AttemptRef): boolean => {
+    if (checkSlots === undefined) return false;
+    if (!checkSlots.isCheck(batch, ref.stepId) || input.slotGiven?.(ref) === true) return false;
+    return queuedForSlot(state, checkSlots, ref, input.leased);
+  };
   // One command per batch: the first one decided makes the others moot.
   const commands = new Map<string, BatchCommand>();
   const issue = (command: BatchCommand | undefined): void => {

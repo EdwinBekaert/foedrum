@@ -2221,12 +2221,10 @@ function rescheduleCheck(
 ): void {
   const batch = draft.batch(batchId);
   const current = batch.steps.get(stepId)?.attempts.get(attempt);
-  if (current?.phase !== 'scheduled' || current.abandoned === true) {
-    throw new Refusal(`${attemptName(batch, stepId, attempt)} is not waiting to start`);
-  }
   // The recipe the attempt was scheduled under, which a later choice does not change (ADR 0260).
+  // The fold refuses the event for an attempt that is not waiting to start.
   const named =
-    current.recipe === undefined ? undefined : draft.context.recipes.find(current.recipe);
+    current?.recipe === undefined ? undefined : draft.context.recipes.find(current.recipe);
   const recipe = named?.has(stepId) === true ? named : recipeOf(draft, batch);
   draft.push({
     type: 'step.rescheduled',
