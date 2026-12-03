@@ -343,8 +343,8 @@ describe('openDriver', () => {
       assert.equal(moved(), first);
       now = at(70);
       await driver.tick();
-      const attempt = driver.state().batches.get('b1')?.steps.get('green')?.attempts.get(1);
-      assert.notEqual(attempt?.phase, 'scheduled');
+      // Its deadline ran out: the unstarted attempt is abandoned and the batch is Stuck.
+      assert.equal(driver.state().batches.get('b1')?.lane.kind, 'stuck');
     });
 
     it('starts every due check at once when no cap is set: regression test', async () => {
