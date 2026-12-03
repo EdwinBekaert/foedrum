@@ -7,6 +7,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { affectedInCheckout } from '../../scripts/affected-tests.ts';
+import { changedTestsIn } from '../../scripts/test-changed.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const git = (cwd: string, args: string[]): string =>
@@ -81,6 +82,15 @@ describe('affectedInCheckout with real git', () => {
     // The commit that changed the format: its own change is left out.
     const since = git(repo, ['rev-parse', 'HEAD']).trim();
     assert.deepEqual(await affectedInCheckout(repo, since), {
+      kind: 'some',
+      files: ['test/unit/gone.test.ts', 'test/unit/new.test.ts', 'test/unit/order.test.ts'],
+    });
+  });
+
+  it("reaches only the test files closest to the change through test-changed's reader, for green (ADR 0540)", async () => {
+    const base = git(repo, ['merge-base', 'HEAD', 'origin/main']).trim();
+    // cli/status.test.ts reaches the changed deep/format.ts only through status.ts.
+    assert.deepEqual(await changedTestsIn(repo)(base, 'direct'), {
       kind: 'some',
       files: ['test/unit/gone.test.ts', 'test/unit/new.test.ts', 'test/unit/order.test.ts'],
     });
