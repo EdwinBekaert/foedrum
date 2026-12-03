@@ -4,6 +4,7 @@
 
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
+import type { CheckSlots } from './check-slots.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
 import { type Batch, runningAttempt, type State } from './fold.ts';
@@ -81,6 +82,8 @@ export interface TickInput {
   progress: ProgressSource;
   recipes: Recipes;
   now: Date;
+  /** The Brewery's cap on check steps that run at once, if it sets one (ADR 0526). */
+  checkSlots?: CheckSlots;
 }
 
 /** An engine command about one batch. */

@@ -53,6 +53,8 @@ const at = (minutes: number): Date => new Date(t0.getTime() + minutes * minute);
 const recipes = fakeRecipes({
   pint: fakeRecipe({ steps: ['plan', 'implement'] }),
   half: fakeRecipe({ steps: ['plan'] }),
+  // One check step (ADR 0526).
+  checked: fakeRecipe({ steps: ['green'], checks: ['green'] }),
   // Its plan step is interactive: a person's session (ADR 0222).
   lauter: fakeRecipe({ steps: ['plan', 'implement'], interactive: ['plan'] }),
   ale: fakeRecipe({
@@ -199,17 +201,11 @@ describe('openDriver', () => {
     store.close();
   });
 
-  /** Orders `batchId` and routes it to the pint recipe: plan#1 is scheduled. */
-  const order = (batchId: string): void => {
+  /** Orders `batchId` and routes it to `recipe`, pint by default: its first step is scheduled. */
+  const order = (batchId: string, recipe = 'pint'): void => {
     const issue = Number(batchId.slice(1));
     assert.equal(intake.issue({ kind: 'order', batchId, order: { issue } }, now).kind, 'accepted');
-    const route = {
-      kind: 'route',
-      batchId,
-      recipe: 'pint',
-      reason: 'label',
-      source: 'label',
-    } as const;
+    const route = { kind: 'route', batchId, recipe, reason: 'label', source: 'label' } as const;
     assert.equal(intake.issue(route, now).kind, 'accepted');
   };
 
@@ -234,6 +230,21 @@ describe('openDriver', () => {
   /** Another driver's lease of `batchId`, until `until` minutes from t0. */
   const holdFor = (owner: string, batchId: string, until = 5) =>
     store.withTransaction((tx) => tx.putBatchLease({ batchId, owner, expiresAt: at(until) }));
+
+  describe('a cap on check steps (ADR 0526)', () => {
+    const green = (batchId: string): AttemptRef => ({ batchId, stepId: 'green', attempt: 1 });
+    const checks = (...batchIds: string[]): void => {
+      for (const batchId of batchIds) order(batchId, 'checked');
+    };
+
+    it('starts every due check at once when no cap is set: regression test', async () => {
+      const brewer = handRunner();
+      checks('b1', 'b2', 'b3');
+      const driver = await open({ runner: brewer.runner });
+      await driver.drive();
+      assert.deepStrictEqual(brewer.started, [green('b1'), green('b2'), green('b3')]);
+    });
+  });
 
   describe('progress (ADR 0174)', () => {
     it('passes through what its runner reports of an attempt, display fields included, and nothing for one the runner does not run', async () => {

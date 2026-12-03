@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { type AttemptRef, attemptKey } from '../../src/engine/attempt-key.ts';
+import type { CheckSlots } from '../../src/engine/check-slots.ts';
 import type { DueBatch, Lease } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
@@ -13,6 +14,7 @@ import {
 } from '../../src/engine/supervisor.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
   baseChecked,
@@ -137,6 +139,28 @@ const lose = (batchId: string) =>
     attempt: 1,
     reason: 'the lease of runner-1 expired at 2026-10-15T11:59:00.000Z',
   }) as const;
+
+describe('planTick: a cap on check steps (ADR 0526)', () => {
+  const green = (batchId: string) =>
+    ({ kind: 'expire', batchId, stepId: 'green', attempt: 1 }) as const;
+  const tick = (events: Event[], slots: CheckSlots | undefined) =>
+    planTick(
+      input(events, {
+        due: [dueAt('b2')],
+        recipes: checkRecipes,
+        ...(slots === undefined ? {} : { checkSlots: slots }),
+      }),
+    );
+  // b1's check runs, and b2's waits past the deadline it was scheduled with.
+  const waiting = (): Event[] => [
+    ...stepBatch('b1', { deadlineAt: ahead, startedAt: past }),
+    ...stepBatch('b2', { deadlineAt: past }),
+  ];
+
+  it('expires a check that has not started past its deadline when no cap is set: regression test', () => {
+    assert.deepStrictEqual(tick(waiting(), undefined).commands, [green('b2')]);
+  });
+});
 
 describe('planTick: deadlines (invariant I5)', () => {
   it('expires the running attempt of a brewing batch that is past its deadline', () => {
