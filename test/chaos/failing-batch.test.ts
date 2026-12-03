@@ -84,11 +84,16 @@ const run = async (seed: number): Promise<void> => {
     }
 
     let seen = { state: emptyState, lastId: 0 };
+    // The failing marks of each batch so far, counted as the events are read, once each.
+    const marks = new Map<string, number>();
     const holds = (): void => {
       for (const { id, event } of store.eventsAfter(seen.lastId)) {
         const checked = check(seen.state, event);
         if (checked.kind === 'refused') assert.fail(`event ${id} breaks: ${checked.reason}`);
         seen = { state: checked.state, lastId: id };
+        if (event.type === 'batch.failing') {
+          marks.set(event.batchId, (marks.get(event.batchId) ?? 0) + 1);
+        }
       }
       const steps = new Set<string>();
       for (const lease of store.currentLeases(hand.now())) {
@@ -122,14 +127,10 @@ const run = async (seed: number): Promise<void> => {
       if (refuserLane?.kind === 'stuck') {
         assert.notEqual(refuserLane.reason.kind, 'failing', 'an effect made a batch Stuck');
       }
-      const events = store.eventsAfter(0).map(({ event }) => event);
       const hours = Math.ceil((nowMs - start) / hour);
       for (const batchId of [reader, due, refuser]) {
-        const marks = events.filter((e) => e.type === 'batch.failing' && e.batchId === batchId);
-        assert.ok(
-          marks.length <= hours + 1,
-          `${batchId} has ${marks.length} marks in ${hours} hours`,
-        );
+        const count = marks.get(batchId) ?? 0;
+        assert.ok(count <= hours + 1, `${batchId} has ${count} marks in ${hours} hours`);
       }
     };
 
