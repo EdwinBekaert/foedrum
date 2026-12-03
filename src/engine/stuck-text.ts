@@ -4,7 +4,6 @@
 // right, with what to read. `foedrum stuck` and the status comment write these lines each in their
 // own markup.
 
-import { decisiveReading } from '../checks/gravity.ts';
 import type { StuckOption, StuckReason } from '../schemas/events.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import type { Attempt, Batch } from './fold.ts';
@@ -180,15 +179,12 @@ export const latestFirst = (batch: Batch, stepId: string): Attempt[] =>
 
 /**
  * How an attempt of a step failed, when it finished failed; undefined for any other attempt, and for
- * one whose deciding reading was killed at the step's deadline: its reason reads the same each time,
- * though a retry with a new deadline can pass (ADR 0494).
+ * one its outcome marks as killed at the step's deadline (`timedOut`, ADR 0511): its reason reads the
+ * same each time, though a retry with a new deadline can pass (ADR 0494).
  */
 const failedFor = (attempt: Attempt | undefined): string | undefined => {
   if (attempt?.phase !== 'finished' || attempt.outcome.kind !== 'failed') return undefined;
-  const decisive = decisiveReading(attempt.readings ?? []);
-  return decisive?.result === 'killed' && decisive.killed === 'timed-out'
-    ? undefined
-    : attempt.outcome.reason;
+  return attempt.outcome.timedOut === true ? undefined : attempt.outcome.reason;
 };
 
 /**

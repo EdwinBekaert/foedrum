@@ -1,5 +1,6 @@
 // An attempt killed at the step's deadline is not counted by the recommendation of a stop (#1283,
-// ADR 0494): its reason reads the same each time, though a retry with a new deadline can pass.
+// ADR 0494): its reason reads the same each time, though a retry with a new deadline can pass. The
+// recommendation reads the `timedOut` mark its failed outcome records (ADR 0511), not its readings.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -23,8 +24,16 @@ const timedOut: GravityReading = {
 
 const failedCheck: GravityReading = exitedReading({ check: 'test', exitCode: 1 });
 
+/** A failed attempt with its `readings`, as the engine records it. */
 const failed = (attempt: number, readings: readonly GravityReading[]): Attempt =>
   failedAttempt(attempt, REASON, { readings });
+
+/** A failed attempt the engine records as killed at the step's deadline (ADR 0511). */
+const killedAtDeadline = (attempt: number): Attempt =>
+  failedAttempt(attempt, REASON, {
+    readings: [timedOut],
+    outcome: { kind: 'failed', retryable: true, reason: REASON, timedOut: true },
+  });
 
 const textOf = (attempts: readonly Attempt[]): string => {
   const batch: Batch = stuckBatch(
@@ -46,17 +55,17 @@ const textOf = (attempts: readonly Attempt[]): string => {
 
 describe('the attempts killed at the deadline a recommendation does not count (#1283)', () => {
   it('keeps the cannot-tell line for two attempts killed at the step deadline', () => {
-    const text = textOf([failed(1, [timedOut]), failed(2, [timedOut])]);
+    const text = textOf([killedAtDeadline(1), killedAtDeadline(2)]);
     assert.match(text, /^Foedrum cannot tell which option is right/);
   });
 
   it('keeps the cannot-tell line when only the last attempt was killed at the deadline', () => {
-    const text = textOf([failed(1, [failedCheck]), failed(2, [exitedReading(), timedOut])]);
+    const text = textOf([failed(1, [failedCheck]), killedAtDeadline(2)]);
     assert.match(text, /^Foedrum cannot tell which option is right/);
   });
 
   it('keeps the cannot-tell line when only the first of the two was killed at the deadline', () => {
-    const text = textOf([failed(1, [timedOut]), failed(2, [failedCheck])]);
+    const text = textOf([killedAtDeadline(1), failed(2, [failedCheck])]);
     assert.match(text, /^Foedrum cannot tell which option is right/);
   });
 
