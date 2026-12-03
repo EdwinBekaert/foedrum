@@ -578,7 +578,8 @@ describe('chaos: the merge brief killed around its post (ADR 0225)', () => {
   it('posts the changed record its own brief when a kill left an older one', async () => {
     const { state, comments } = await briefRun([briefPoints[1]], true);
     assert.equal(comments.length, 2);
-    assert.match(comments[1]?.body ?? '', /ci \/ late/);
+    assert.match(comments[0]?.body ?? '', /- (?:\w+ )?1 check passed on `/);
+    assert.match(comments[1]?.body ?? '', /- All 2 checks passed on `/);
     assert.equal(
       (state.effects.get(JSON.stringify(['12-1', 'brief.1'])) as { comment: number }).comment,
       102,
