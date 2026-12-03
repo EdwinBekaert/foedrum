@@ -112,17 +112,18 @@ export const cliFromCheckout = async (
           git,
           recipes: breweryRecipes(cwd),
           clone,
-          testMap: testMaps({
-            git,
-            clone: (repo) => clone(repo) ?? cwd,
-            keptIn: (repo) =>
-              Object.entries(repositories).some(
-                ([name, { testMap }]) => sameRepo(name, repo) && testMap === 'brewery',
-              )
-                ? 'brewery'
-                : 'repo',
-            brewery: (repo) => readText(breweryMapPath(repo)),
-          }),
+          testMap: (cloneOf) =>
+            testMaps({
+              git,
+              clone: () => cloneOf,
+              keptIn: (repo) =>
+                Object.entries(repositories).some(
+                  ([name, { testMap }]) => sameRepo(name, repo) && testMap === 'brewery',
+                )
+                  ? 'brewery'
+                  : 'repo',
+              brewery: (repo) => readText(breweryMapPath(repo)),
+            }),
           platform: process.platform,
         });
       },

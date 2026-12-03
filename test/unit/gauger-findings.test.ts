@@ -48,7 +48,7 @@ describe('which fixes are about a test file the Gauger committed (ADR 0506)', ()
     },
     recipes: fakeRecipes({ stout: withGauger }),
     clone: () => '/clones/api',
-    testMap: async () => map,
+    testMap: () => async () => map,
     platform: 'linux',
     ...over,
   });

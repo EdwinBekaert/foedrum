@@ -181,6 +181,32 @@ describe('foedrum answer sends a fix on a finding about a Gauger test to the Gau
     });
   });
 
+  describe('at a stop that does not offer the answer', () => {
+    beforeEach(() => {
+      writeFileSync(join(brewery.path, 'foedrum.jsonc'), config());
+      const stuck = stopAfterGauger({ batchId: '100-1', repo: 'acme/web', from, tip, open }).at(-1);
+      assert.ok(stuck?.type === 'batch.stuck');
+      const writer = openSqliteEventStore(store);
+      writer.withTransaction((tx) => tx.append({ ...stuck, options: ['retry', 'cancel'] }));
+      writer.close();
+    });
+
+    it('refuses the fix, appending nothing, as the stop lists no findings to read', async () => {
+      const reader = openSqliteEventStore(store, { readOnly: true });
+      const before = reader.lastEventId();
+      reader.close();
+      const { exitCode, stderr } = await answerWith(testMapText('spec/**'), 'fix', '1');
+      assert.equal(exitCode, 1);
+      assert.match(stderr, /foedrum answer/);
+      const after = openSqliteEventStore(store, { readOnly: true });
+      try {
+        assert.equal(after.lastEventId(), before);
+      } finally {
+        after.close();
+      }
+    });
+  });
+
   describe('with the test map in the Brewery', () => {
     // The repository has a map too, with other tests: it is not read.
     beforeEach(() => {

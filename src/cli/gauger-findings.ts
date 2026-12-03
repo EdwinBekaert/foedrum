@@ -4,7 +4,7 @@
 // engine, which runs no git, sends them there.
 
 import { redTestFiles } from '../checks/red-tests.ts';
-import { stepCommits } from '../checks/step-commits.ts';
+import { firstWorktree, stepCommits } from '../checks/step-commits.ts';
 import type { ReadTestMapAt } from '../checks/test-map.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
 import type { Recipes } from '../engine/recipes.ts';
@@ -18,7 +18,8 @@ export interface GaugerSources {
   recipes: Recipes;
   /** The clone of `repo` as serve finds it; undefined when the Brewery's files do not name it. */
   clone: (repo: string) => string | undefined;
-  testMap: ReadTestMapAt;
+  /** The reader of the repository's test map, given its clone. */
+  testMap: (clone: string) => ReadTestMapAt;
   platform: NodeJS.Platform;
 }
 
@@ -37,16 +38,13 @@ const gaugerOf = (batch: Batch, recipes: Recipes) => {
     const recipe = recipes.find(name);
     const proven = recipe?.steps.find((id) => recipe.proven(id));
     const commits = proven === undefined ? undefined : stepCommits(batch, proven);
-    if (proven !== undefined && commits !== undefined) return { of: proven, commits };
+    const worktree = proven === undefined ? undefined : firstWorktree(batch, proven);
+    if (proven !== undefined && commits !== undefined && worktree !== undefined) {
+      return { of: proven, commits, repo: worktree.repo };
+    }
   }
   return undefined;
 };
-
-/** The repository the first attempt of `stepId` ran its worktree in. */
-const repoOf = (batch: Batch, stepId: string): string | undefined =>
-  [...(batch.steps.get(stepId)?.attempts.values() ?? [])]
-    .map((attempt) => (attempt.phase === 'scheduled' ? undefined : attempt.worktree?.repo))
-    .find((repo) => repo !== undefined);
 
 /**
  * A path as git names it and a finding may write it: forward slashes, no leading `./`, and in one
@@ -71,17 +69,16 @@ export async function gaugerFixes(
 ): Promise<number[]> {
   const batch = foldedBatch(state, batchId);
   const gauger = gaugerOf(batch, recipes);
-  const repo = gauger === undefined ? undefined : repoOf(batch, gauger.of);
-  const cloneOf = repo === undefined ? undefined : clone(repo);
-  if (gauger === undefined || repo === undefined || cloneOf === undefined) return [];
+  const cloneOf = gauger === undefined ? undefined : clone(gauger.repo);
+  if (gauger === undefined || cloneOf === undefined) return [];
   const files = await redTestFiles({
     git,
     clone: cloneOf,
     head: gauger.commits.to,
-    testMap,
+    testMap: testMap(cloneOf),
     state,
     batch,
-    repo,
+    repo: gauger.repo,
     of: gauger.of,
     platform,
   });
