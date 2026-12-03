@@ -1128,6 +1128,30 @@ describe('openStateBranch with a fake git', () => {
       assert.equal(constants.WRITER_POLL_MS, 250);
     });
 
+    // The default wait is far past a few polls: a start given no wait keeps polling where one given
+    // 1000 ms has already stopped (after 4 polls), and it leaves its lock and git alone meanwhile.
+    it('keeps polling for another writer past 1 s when no wait is given', async () => {
+      existing();
+      leaveLock();
+      const other = takeFileLock(writerLock(), 0);
+      const waits: number[] = [];
+      const enough = new Error('five polls are enough');
+      try {
+        await assert.rejects(
+          branch(async (ms) => {
+            waits.push(ms);
+            if (waits.length === 5) throw enough;
+          }).start(),
+          (error) => error === enough,
+        );
+      } finally {
+        other?.release();
+      }
+      assert.deepEqual(waits, [250, 250, 250, 250, 250]);
+      assert.equal(existsSync(indexLock()), true);
+      assert.deepEqual(fake.calls, []);
+    });
+
     it('lets the writer lock go after a start that fails, so the next start can take it', async () => {
       fake.answer = (args) =>
         args[0] === 'commit-tree' ? exit(128, 'fatal: no email\n') : undefined;
