@@ -25,6 +25,7 @@ import { pauseOf, stopAtText } from '../engine/pauses.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { totalParts } from '../engine/receipt.ts';
 import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/status-comment.ts';
+import { oneLine } from '../engine/stuck-text.ts';
 import { plainReason } from '../engine/supervisor.ts';
 import { sameRepo } from '../engine/task-tree.ts';
 import { usageWindowsText } from '../engine/usage-window.ts';
@@ -127,9 +128,6 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
     }
   }
 };
-
-/** `text` on one line: whitespace of any kind, a line break too, becomes one space. */
-export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 /** How long the sentence of a Stuck batch's one line is, its ellipsis included (ADR 0467). */
 const ONE_LINE_LONGEST = 120;
