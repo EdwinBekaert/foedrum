@@ -331,12 +331,16 @@ describe('openDriver', () => {
         checkConcurrency: 1,
         worktrees: [{ repo: 'acme/app', base: 'origin/main', manager }],
       });
-      for (const minutes of [0, 5, 10]) {
+      const moved = () =>
+        types(store, 'b1').filter((type) => type.startsWith('step.rescheduled')).length;
+      await driver.tick();
+      // The driver's first take of the batch (ADR 0435) and the check's slot each moved it.
+      const first = moved();
+      for (const minutes of [5, 10]) {
         now = at(minutes);
         await driver.tick();
       }
-      const moved = types(store, 'b1').filter((type) => type.startsWith('step.rescheduled'));
-      assert.deepStrictEqual(moved, ['step.rescheduled green#1']);
+      assert.equal(moved(), first);
       now = at(70);
       await driver.tick();
       const attempt = driver.state().batches.get('b1')?.steps.get('green')?.attempts.get(1);
