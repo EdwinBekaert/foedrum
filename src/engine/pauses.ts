@@ -1,17 +1,9 @@
 // Pauses (ADR 0202): which batches a person's pause holds, and when what runs of them is stopped.
 
-import { type Batch, orderKey, orderOfBatch, type Pause, pauseOf, type State } from './fold.ts';
+import { type Batch, orderOfBatch, type Pause, pauseOf, type State } from './fold.ts';
 
 // Both live in the fold, which needs them for the orders a continue makes wait (ADR 0464).
 export { orderOfBatch, pauseOf };
-
-/**
- * Whether the order of `batch` continued and nothing of it has started since: it waits for a slot of
- * the open-order limit, or takes one at once (ADR 0464). Its scheduled attempts have no deadline
- * meanwhile, as a paused batch's have none.
- */
-export const continuedOf = (state: State, batch: Batch): boolean =>
-  (state.pauses.continued ?? []).includes(orderKey(orderOfBatch(state, batch)));
 
 /** Whether the pause holding `batch` has reached its stopAt at `now`: what runs of it is stopped. */
 export const stopsNow = (state: State, batch: Batch, now: Date): boolean => {

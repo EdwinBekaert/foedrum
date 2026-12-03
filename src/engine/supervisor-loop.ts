@@ -58,6 +58,8 @@ export interface SupervisorOptions {
    * another driver holds (ADR 0019). Default every batch.
    */
   acts?: (batchId: string) => boolean;
+  /** The open-order limit a continued order waits for a slot under (ADR 0464). Default none. */
+  openOrders?: number;
 }
 
 export interface TickReport {
@@ -83,6 +85,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
     flushDeadlineMs = 10 * 60_000,
     report: reportTo = () => {},
     acts = () => true,
+    openOrders,
   } = options;
   // A report that throws must not stop the supervisor: deadlines and reminders still need it.
   const report = (notice: Notice): void => {
@@ -157,6 +160,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
         progress,
         recipes,
         now,
+        ...(openOrders === undefined ? {} : { openOrders }),
       });
       // Before the batches' commands, which were planned while the window was closed (ADR 0206).
       if (reopen === true) appended += apply({ kind: 'reopen' }, now) ?? 0;

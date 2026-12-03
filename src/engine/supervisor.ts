@@ -7,7 +7,8 @@ import { type AttemptRef, attemptKey } from './attempt-key.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
 import { type Batch, runningAttempt, type State } from './fold.ts';
-import { continuedOf, pauseOf } from './pauses.ts';
+import { waitsForSlot } from './limits.ts';
+import { pauseOf } from './pauses.ts';
 import {
   causeOf,
   fixHeld,
@@ -81,6 +82,8 @@ export interface TickInput {
   progress: ProgressSource;
   recipes: Recipes;
   now: Date;
+  /** The Brewery's open-order limit (ADR 0217), which a continued order's wait for a slot reads (ADR 0464); none by default. */
+  openOrders?: number;
 }
 
 /** An engine command about one batch. */
@@ -99,7 +102,15 @@ export interface TickPlan {
 
 /** The commands one tick issues: deadlines first (invariant I5), then lost, then stalled attempts. */
 export const planTick = (input: TickInput): TickPlan => {
-  const { state, due, expiredLeases, progress, recipes, now } = input;
+  const {
+    state,
+    due,
+    expiredLeases,
+    progress,
+    recipes,
+    now,
+    openOrders = Number.POSITIVE_INFINITY,
+  } = input;
   // One command per batch: the first one decided makes the others moot.
   const commands = new Map<string, BatchCommand>();
   const issue = (command: BatchCommand | undefined): void => {
@@ -120,7 +131,8 @@ export const planTick = (input: TickInput): TickPlan => {
   };
   for (const { batchId } of due) {
     const batch = state.batches.get(batchId);
-    if (batch !== undefined) reading(batchId, () => dueCommand(state, batch, now, recipes));
+    if (batch !== undefined)
+      reading(batchId, () => dueCommand(state, batch, now, recipes, openOrders));
   }
   // The expired leases of lost attempts this tick leaves to the next: a batch's other children
   // of a parallel group, or one of a batch that threw, which would otherwise wait out their
@@ -194,17 +206,18 @@ function dueCommand(
   batch: Batch,
   now: Date,
   recipes: Recipes,
+  openOrders: number,
 ): BatchCommand | undefined {
   const { lane } = batch;
   const isDue = (at: string): boolean => Date.parse(at) <= now.getTime();
   switch (lane.kind) {
     case 'brewing': {
       // A paused batch's attempt that has not started waits for continue, not its step (ADR 0202),
-      // and a continued order's for its slot (ADR 0464), and any while a usage window is closed for
-      // its reopen, whatever its family (ADR 0206, ADR 0215).
+      // and a continued order's, only while it waits for a slot (ADR 0464), and any while a usage
+      // window is closed for its reopen, whatever its family (ADR 0206, ADR 0215).
       const held =
         pauseOf(state, batch) !== undefined ||
-        continuedOf(state, batch) ||
+        waitsForSlot(state, batch, openOrders) ||
         Object.keys(state.usageWindows).length > 0;
       // An interactive step's open session is a person's wait, with no deadline: its lease ends it
       // when its driver dies (ADR 0222).

@@ -547,6 +547,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       else report(notice);
     },
     acts: (batchId) => !others.has(batchId) && !untaken.has(batchId),
+    openOrders,
   });
 
   const runs = new Map<string, { ref: AttemptRef; run: RunningAttempt }>();
@@ -1159,7 +1160,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The batches whose take threw in the current tick: they keep their old deadline, so neither the
   // supervisor expires them nor the drive starts them before the next take (ADR 0435).
   let untaken = new Set<string>();
-  // The batches whose order waited for a slot when the drive last read them (ADR 0464).
+  // The batches whose order waited for a slot when the drive last read them, taken again when it
+  // does not (ADR 0464).
   const slotWaited = new Set<string>();
 
   /** Starts the scheduled attempts of `batch` that may start; whether any step of it moved. */
@@ -1172,12 +1174,11 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // A paused batch starts nothing until it continues (ADR 0202).
     if (batch.lane.kind !== 'brewing' || pauseOf(log.state(), batch) !== undefined) return moved;
     // A continued order that finds the open orders at the limit starts nothing until a slot frees
-    // (ADR 0464); its deadline moves on when it starts, as the take's does.
+    // (ADR 0464); the tick that finds its slot free takes it again first, for a new deadline.
     if (waitsForSlot(log.state(), batch, openOrders)) {
       slotWaited.add(batch.id);
       return moved;
     }
-    if (slotWaited.delete(batch.id)) issue({ kind: 'take', batchId: batch.id });
     if (untaken.has(batch.id)) return moved;
     for (const [stepId, step] of batch.steps) {
       const latest = runningAttempt(step);
@@ -1614,7 +1615,12 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const takeBatches = (): void => {
     untaken = new Set();
     for (const batch of log.state().batches.values()) {
-      if (taken.has(batch.id) || batch.lane.kind !== 'brewing') continue;
+      if (batch.lane.kind !== 'brewing') continue;
+      // A batch whose order waited for a slot is taken again once the slot comes, before the
+      // supervisor, which holds its deadline only while it waits (ADR 0464).
+      const freed = slotWaited.has(batch.id) && !waitsForSlot(log.state(), batch, openOrders);
+      if (freed) slotWaited.delete(batch.id);
+      else if (taken.has(batch.id)) continue;
       try {
         const waits = [...batch.steps.values()].some(
           (step) => runningAttempt(step)?.phase === 'scheduled',

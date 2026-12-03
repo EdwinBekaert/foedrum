@@ -404,11 +404,13 @@ export const formatStatus = (
   held: readonly string[] = [],
   /** The time a `since` is counted from, as `(4 min)` after it (ADR 0428). */
   now?: Date,
+  /** The open-order limit a continued order waits for a slot under, which a wind-down does not wait for (ADR 0464). */
+  openOrders?: number,
 ): string => {
   const batches = [...state.batches.values()];
   // Above the board: each holds every batch's brewers, or those of its family (ADR 0206, ADR 0215),
   // then each limit that holds what the intake starts (ADR 0217).
-  const winding = windDownLine(state);
+  const winding = windDownLine(state, openOrders);
   const lines = [
     ...(winding === undefined ? [] : [winding]),
     ...usageWindowsText(state.usageWindows),

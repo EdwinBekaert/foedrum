@@ -786,7 +786,14 @@ export const commands: readonly RegisteredCommand[] = [
           const kept = keptBranchLines(unpushed, readings);
           const interactive = interactiveOwners(store, context);
           return done(
-            formatStatus(state, kept, interactive, limitsHeld(state, context), context.now()),
+            formatStatus(
+              state,
+              kept,
+              interactive,
+              limitsHeld(state, context),
+              context.now(),
+              openOrdersLimit(context),
+            ),
           );
         },
         // A fresh Brewery: serve and brew make the store when they first start.

@@ -11,12 +11,14 @@ import type { Command } from '../../src/engine/decide.ts';
 import { type Driver, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { planTick } from '../../src/engine/supervisor.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
+import { windDownCommand } from '../helpers/wind-down.ts';
 
 const cwd = join(sep, 'work', 'brewery');
 const t0 = new Date('2026-10-15T12:00:00.000Z');
@@ -101,6 +103,47 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
       accept({ kind: 'order', batchId: '1-2', order: { issue: 1 } });
       assert.deepStrictEqual(waiting(), ['#2']);
     });
+
+    it('lists each order once: no order continues under --all, so continue --all adds none twice', () => {
+      brewing(1);
+      brewing(2);
+      accept(pauseCommand(1));
+      accept(pauseCommand());
+      const decision = log.issue(continueCommand(1), t0);
+      assert.equal(decision.kind, 'refused');
+      assert.match(
+        decision.kind === 'refused' ? decision.reason : '',
+        /^the whole Brewery is paused: foedrum continue --all lifts it/,
+      );
+      accept(continueCommand());
+      assert.deepStrictEqual(waiting(), ['#1', '#2']);
+    });
+  });
+
+  describe('the supervisor', () => {
+    const noProgress = { progress: () => undefined };
+    /** The commands a tick at minute 61 plans for the order of batch 2-1, under `openOrders`. */
+    const planned = (openOrders: number) =>
+      planTick({
+        state: log.state(),
+        due: [{ batchId: '2-1', deadlineAt: at(60) }],
+        expiredLeases: [],
+        progress: noProgress,
+        recipes,
+        now: at(61),
+        openOrders,
+      }).commands;
+
+    it('expires the scheduled attempt of a continued order that has its slot, and of none that waits for one', () => {
+      brewing(1);
+      brewing(2);
+      accept(pauseCommand(2));
+      accept(continueCommand(2));
+      assert.deepStrictEqual(planned(1), []);
+      assert.deepStrictEqual(planned(2), [
+        { kind: 'expire', batchId: '2-1', stepId: 'plan', attempt: 1 },
+      ]);
+    });
   });
 
   describe('the driver', () => {
@@ -150,6 +193,39 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
       );
       assert.equal(deadlineOf(driver, '3-1'), at(70).toISOString());
     });
+
+    it('does not make the order Stuck for the deadline that ran out while it waited, once its slot comes', async () => {
+      let now = t0;
+      for (const number of [1, 2, 3]) brewing(number);
+      accept(pauseCommand(3));
+      const driver = await openDriver({
+        store,
+        runner: hung,
+        recipes,
+        clock: () => now,
+        lock: () => fakeLock('cellar'),
+        takes: () => true,
+        stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
+        limits: () => defaultLimits,
+        openOrders: 2,
+      });
+      drivers.push(driver);
+      await driver.tick();
+      accept(continueCommand(3));
+      // Its deadline from the continue is at minute 60: the wait outlasts it.
+      now = at(90);
+      await driver.tick();
+      assert.equal(driver.state().batches.get('3-1')?.lane.kind, 'brewing');
+      accept({ kind: 'cancel', batchId: '1-1', by: 'ada', via: 'terminal' });
+      await driver.tick();
+      await driver.tick();
+      assert.equal(driver.state().batches.get('3-1')?.lane.kind, 'brewing');
+      assert.equal(
+        driver.state().batches.get('3-1')?.steps.get('plan')?.attempts.get(1)?.phase,
+        'started',
+      );
+      assert.equal(deadlineOf(driver, '3-1'), at(150).toISOString());
+    });
   });
 });
 
@@ -167,7 +243,7 @@ describe('foedrum continue at the open-order limit (ADR 0464)', () => {
     runCli(argv, {
       cwd,
       gatherDoctorFacts: async () => linux(),
-      openStore: () => assert.fail('no read-only store here'),
+      openStore: () => ({ ...store, close: () => {} }),
       openWritableStore: () => ({ ...store, close: () => {} }),
       recipes: () => recipes,
       brewers: () => assert.fail('no brewer files to read'),
@@ -211,6 +287,15 @@ describe('foedrum continue at the open-order limit (ADR 0464)', () => {
       stdout: `The Brewery continues; #5 waits for a slot; #6 waits for a slot: ${because}\n`,
       stderr: '',
     });
+  });
+
+  it('counts no order that waits for a slot as still brewing in the wind-down line of status', async () => {
+    for (const number of [1, 2]) order(number);
+    assert.equal((await run(['pause', '2'], 1)).exitCode, 0);
+    assert.equal((await run(['continue', '2'], 1)).exitCode, 0);
+    const winding = createCommandLog({ store, recipes }).issue(windDownCommand(), t0);
+    assert.equal(winding.kind, 'accepted');
+    assert.match((await run(['status'], 1)).stdout, /^winding down: 1 batch still brewing,/);
   });
 
   it('names only the order it continues, though an earlier continue waits too', async () => {
