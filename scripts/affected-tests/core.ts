@@ -14,8 +14,7 @@ export const isTestFile = (path: string): boolean =>
 // Files that set how every test runs.
 const reachesEverything = (path: string): boolean =>
   ['package.json', 'package-lock.json', 'tsconfig.json'].includes(path) ||
-  path.startsWith('scripts/') ||
-  path.startsWith('test/helpers/');
+  path.startsWith('scripts/');
 
 const isDocs = (path: string): boolean =>
   path.startsWith('docs/') || (!path.includes('/') && path.endsWith('.md'));
