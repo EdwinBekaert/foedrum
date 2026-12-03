@@ -149,8 +149,10 @@ export function afterDriverStop(batch: Batch, ref: AttemptRef): boolean {
  * while the repository's setup ran. The loss spent no attempt, so this failure spends none either;
  * the attempt after it starts fresh, as it has no claude report (ADR 0117, ADR 0529).
  */
-export function unresumedAfterDriverStop(step: Step, attempt: Attempt): boolean {
-  if (attempt.phase !== 'finished') return false;
+export function unresumedAfterDriverStop(
+  step: Step,
+  attempt: Extract<Attempt, { phase: 'finished' }>,
+): boolean {
   const { outcome } = attempt;
   const previous = attemptBefore(step, attempt.attempt);
   return (
