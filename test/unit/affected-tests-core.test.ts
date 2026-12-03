@@ -335,9 +335,10 @@ describe('affectedTests with another kind of test file', () => {
 
 describe('affectedTests through the whole chain, as npm run check reads it (#1383)', () => {
   it('reaches a test file through the modules between, when asked for the chain: regression test', () => {
+    const texts = tree({ 'test/unit/format.test.ts': "import '../../src/cli/format.ts';\n" });
     assert.deepEqual(
-      affectedTests(['src/cli/format.ts'], tree(), isTestFile, 'chain'),
-      some('test/unit/status.test.ts'),
+      affectedTests(['src/cli/format.ts'], texts, isTestFile, 'chain'),
+      some('test/unit/format.test.ts', 'test/unit/status.test.ts'),
     );
   });
 });
@@ -381,10 +382,12 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
       'test/helpers/mid.ts': "import { base } from './base.ts';\n",
       'test/helpers/outer.ts': "import { base } from './mid.ts';\n",
       'test/unit/deep.test.ts': "import '../helpers/outer.ts';\n",
+      // A test of its own, so the reach through the helpers is not the chain's.
+      'test/unit/base.test.ts': "import '../helpers/base.ts';\n",
     });
     assert.deepEqual(
       affectedTests(['test/helpers/base.ts'], texts, isTestFile, 'direct'),
-      some('test/unit/deep.test.ts'),
+      some('test/unit/base.test.ts', 'test/unit/deep.test.ts'),
     );
   });
 
@@ -392,8 +395,10 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
     const texts = tree({
       'test/helpers/status-fixture.ts': "import { status } from '../../src/cli/status.ts';\n",
       'test/unit/fixture.test.ts': "import '../helpers/status-fixture.ts';\n",
+      'src/cli/order-user.ts': "import '../schemas/order.ts';\n",
+      'test/unit/order-user.test.ts': "import '../../src/cli/order-user.ts';\n",
     });
-    // format.ts has no closest test; order.ts has one, so its chain is not followed.
+    // format.ts has no closest test; order.ts has one, so its chain (order-user) is not followed.
     assert.deepEqual(
       affectedTests(['src/cli/format.ts', 'src/schemas/order.ts'], texts, isTestFile, 'direct'),
       some('test/unit/fixture.test.ts', 'test/unit/order.test.ts', 'test/unit/status.test.ts'),
