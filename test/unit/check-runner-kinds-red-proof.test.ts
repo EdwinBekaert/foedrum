@@ -67,6 +67,14 @@ const moduleMap: MapRead = {
   kind: 'map',
   map: { derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] }, modules: [api] },
 };
+// The same module with every file under test/ in its test area, the kind's tests too.
+const wideMap: MapRead = {
+  kind: 'map',
+  map: {
+    derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
+    modules: [{ ...api, tests: { paths: ['test/**'] } }],
+  },
+};
 const testTap = join(redTree, 'test.tap');
 
 const repository: RepositoryChecks = {
@@ -105,6 +113,7 @@ const setup = ({
   kindExit = 1,
   kindOutput = '',
   checks = repository,
+  map = moduleMap,
 } = {}) => {
   const order: string[] = [];
   const exec: ExecProcess = (line, _args, options) => {
@@ -157,7 +166,7 @@ const setup = ({
     testMap: {
       at: async (_repo, rev) =>
         [gaugeStart, redStart].includes(rev) || rev.startsWith('refs/heads/')
-          ? moduleMap
+          ? map
           : { kind: 'none' },
       reports: (pattern) => ({ paths: found[pattern] ?? [] }),
       realPath: (path) => path,
@@ -247,6 +256,43 @@ describe('createCheckRunner: the red proof of a test of a kind (#1175)', () => {
     const end = await run();
     assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
     assert.deepEqual(runs(), ['npm test']);
+  });
+
+  it("runs the test check's changed files through testFiles and the kind's command with its own, each once", async () => {
+    const unit = 'test/unit/add.test.ts';
+    const { run, runs } = setup({
+      checks: { ...repository, testFiles: 'npm test -- {files}' },
+      diff: [adding(unit), adding(serve)].join(''),
+      tap: failingTap,
+      kindExit: 1,
+    });
+    const end = await run();
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    assert.deepEqual(runs(), [`npm test -- ${unit}`, kindLine(serve)]);
+  });
+
+  it("names a kind's changed test file only in the kind's run when the module's test area holds it too", async () => {
+    const unit = 'test/unit/add.test.ts';
+    const { run, runs } = setup({
+      checks: { ...repository, testFiles: 'npm test -- {files}' },
+      diff: [adding(unit), adding(serve)].join(''),
+      map: wideMap,
+      tap: failingTap,
+      kindExit: 1,
+    });
+    const end = await run();
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    assert.deepEqual(runs(), [`npm test -- ${unit}`, kindLine(serve)]);
+  });
+
+  it('runs no test line when only a test of a kind changed and the repository names testFiles, as it has no file to name', async () => {
+    const { run, runs } = setup({
+      checks: { ...repository, testFiles: 'npm test -- {files}' },
+      kindExit: 1,
+    });
+    const end = await run();
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    assert.deepEqual(runs(), [kindLine(serve)]);
   });
 
   it('still refuses a step that changed no test file, of a kind or of the test check: regression test', async () => {

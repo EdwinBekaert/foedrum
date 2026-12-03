@@ -2,8 +2,9 @@
 // the driver started, it runs the step's checks one after another in the attempt's worktree through
 // the platform shell and the process runner, which kills the whole tree at the step's deadline or
 // when the engine stops the attempt; the first check that does not pass ends the step. No model.
-// A red proof runs the test check and judges its structured reports, never the exit code: in a
-// repository with a test map, each module's report by checks that read no test name (ADR 0274);
+// A red proof runs the test check, or with the repository's testFiles only the test files the step
+// changed (ADR 0512), and judges its structured reports, never the exit code: in a repository with
+// a test map, each module's report by checks that read no test name (ADR 0274);
 // in one without, the test report against the tests the proven step committed (ADR 0078).
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
