@@ -116,7 +116,10 @@ export const holdsInScenarios = async (invariant: Invariant): Promise<void> => {
  * check, and an invariant is no longer checked once broken. The hooks run in the order of
  * `invariants`, so one whose `atEnd` moves the engine on goes last.
  */
-export const invariantsInScenarios = (invariants: Readonly<Record<string, Invariant>>) => {
+export const invariantsInScenarios = (
+  invariants: Readonly<Record<string, Invariant>>,
+  _options: { scenarios?: number } = {},
+) => {
   let broken: Promise<Map<string, unknown>> | undefined;
   return async (name: string): Promise<void> => {
     if (invariants[name] === undefined) throw new Error(`No invariant named ${name}`);
