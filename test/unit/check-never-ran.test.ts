@@ -105,6 +105,54 @@ describe('a failing check that never ran the tests (#1373, amends ADR 0432 and A
     });
   }
 
+  it('reruns again, and does not stop, when another job than the first never ran the second time', () => {
+    const build: HeadCheck = {
+      name: 'ci / build',
+      kind: 'check_run',
+      conclusion: 'cancelled',
+      url: 'https://github.com/acme/api/actions/runs/3/job/4',
+    };
+    const log = logOf([
+      ...openedOnTap(),
+      checksFinished('b1', firstHead, [neverRan('cancelled'), passedCheck]),
+    ]);
+    assert.deepStrictEqual(tickOf(log), [rerunOf(firstHead)]);
+    issued(log, tickOf(log)[0]);
+    recorded(log, checksPending('b1', firstHead));
+    recorded(
+      log,
+      checksFinished('b1', firstHead, [{ ...failedCheck, conclusion: 'success' }, build]),
+    );
+    assert.deepStrictEqual(tickOf(log), [rerunOf(firstHead)]);
+    const events = issued(log, tickOf(log)[0]);
+    assert.ok(
+      events.some((event) => event.type === 'pull_request.checks_rerun'),
+      JSON.stringify(events),
+    );
+    assert.ok(!events.some((event) => event.type === 'batch.stuck'));
+    assert.equal(plans(log), 1);
+    assert.equal(laneOf(log), 'on_tap');
+  });
+
+  it('counts a round when a cancelled job and a test job that failed are on the same head: regression test', () => {
+    const build: HeadCheck = {
+      name: 'ci / build',
+      kind: 'check_run',
+      conclusion: 'cancelled',
+      url: 'https://github.com/acme/api/actions/runs/3/job/4',
+    };
+    const log = logOf([...openedOnTap(), checksFinished('b1', firstHead, [failedCheck, build])]);
+    const commands = tickOf(log);
+    assert.equal(commands.length, 1, JSON.stringify(commands));
+    assert.equal(commands[0]?.kind, 'fix_pull_request');
+    const events = issued(log, commands[0]);
+    const scheduled = events.find((event) => event.type === 'step.scheduled');
+    assert.ok(scheduled?.type === 'step.scheduled', JSON.stringify(events));
+    assert.equal(scheduled.stepId, 'plan');
+    assert.equal(plans(log), 2);
+    assert.equal(laneOf(log), 'brewing');
+  });
+
   it('reruns a cancelled job on a batch whose rounds are used up, instead of stopping it', () => {
     const log = logOf([
       ...openedOnTap(),
