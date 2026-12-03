@@ -186,7 +186,8 @@ export const startTally = (
     const name = recipeOf(breweryIssueOf(state, batch));
     if (name !== undefined) counts.set(name, (counts.get(name) ?? 0) + 1);
   }
-  let open = openOrders(state, limits.openOrders).size;
+  const { open: holding, waiting } = slots(state, limits.openOrders);
+  let open = holding.size;
   // The sub-orders that are Ordered or Brewing, or that this walk started.
   const active = activeSubOrders(state).map(({ subOrder }) => subOrder);
   const subOrderOf = ({ subOrder }: QueuedOrder): SubOrder | undefined =>
@@ -201,10 +202,13 @@ export const startTally = (
       if (name !== undefined && limit !== undefined && (counts.get(name) ?? 0) >= limit) {
         return { kind: 'recipe', recipe: name, limit };
       }
-      // Only a new order: a sub-order is of an order already open, which it helps finish.
-      if (entry.subOrder === undefined && open >= limits.openOrders) {
-        return { kind: 'open_orders', limit: limits.openOrders };
-      }
+      // A new order waits at the limit. A sub-order is of an order already open, which it helps
+      // finish, unless that order itself waits for a slot (ADR 0464).
+      const waits =
+        entry.subOrder === undefined
+          ? open >= limits.openOrders
+          : waiting.has(orderKey(entry.order));
+      if (waits) return { kind: 'open_orders', limit: limits.openOrders };
       const own = subOrderOf(entry);
       const holder = own === undefined ? undefined : active.find((other) => overlap(own, other));
       return holder === undefined ? undefined : { kind: 'touches', holder: holder.issue };
