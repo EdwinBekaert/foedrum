@@ -4873,3 +4873,45 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
     });
   });
 });
+
+describe('statusEffects: a state it has read (#1356)', () => {
+  const key = (effect: string) => JSON.stringify(['7-1', effect]);
+  const brewing = batch();
+  /** The source over `shown`, with a plan comment that records each batch it is asked for. */
+  const source = (now: { at: Date }) => {
+    const asked: string[] = [];
+    const comments = fakeComments('alice');
+    const status = statusEffects({
+      brewery,
+      comments: comments.host,
+      recipes: fakeRecipes({ nip: fakeRecipe({ steps }) }),
+      clock: () => now.at,
+      planComment: (_state, batchId) => {
+        asked.push(batchId);
+        return undefined;
+      },
+    });
+    return { status, asked };
+  };
+  const stateOf = (shown: Batch, effects: [string, unknown][] = []): State => ({
+    ...emptyState,
+    batches: new Map([['7-1', shown]]),
+    effects: new Map(effects),
+  });
+
+  it('holds back a revision of a state it has read within the minute, and gives it once the minute is over', async () => {
+    const now = { at: new Date(at) };
+    const { status } = source(now);
+    const [shown] = status.due(stateOf(brewing), '7-1');
+    await status.target.apply(effectKey.encode(shown ?? assert.fail('no revision due')));
+    // The first revision is applied, and the batch has moved since.
+    const moved = stateOf(ordered(), [
+      [key('status.1'), { comment: 1, digest: '0'.repeat(16), open: true }],
+    ]);
+    now.at = new Date(Date.parse(at) + minute - 1);
+    assert.deepEqual(status.due(moved, '7-1'), []);
+    now.at = new Date(Date.parse(at) + minute);
+    const [next] = status.due(moved, '7-1');
+    assert.equal(next?.effect, 'status.2');
+  });
+});
