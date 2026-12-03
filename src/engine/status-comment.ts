@@ -30,7 +30,6 @@ import { breweryIssueOf, calledAs } from './claim-orders.ts';
 import { commentRevisions, cutForComment, type DueRevision } from './comment-revisions.ts';
 import type { DriverEffects } from './driver.ts';
 import {
-  type Attempt,
   type Batch,
   baseChecksOn,
   batchEnded,
@@ -75,6 +74,7 @@ import {
   cannotTellText,
   decidesWhat,
   FINDINGS_ANSWER,
+  latestFirst,
   OPTION_DOES,
   ROUTING_DOES,
   stuckLines,
@@ -1021,10 +1021,6 @@ const recipeText = (recipe: Batch['recipe']): string => {
 
 /** What the comment says of an attempt that resumed after a turn overrun (ADR 0175). */
 const afterTheBudget = 'resumed after the turn budget';
-
-/** The attempts of a step, latest first. */
-const latestFirst = (batch: Batch, stepId: string): Attempt[] =>
-  [...(batch.steps.get(stepId)?.attempts.values() ?? [])].sort((a, b) => b.attempt - a.attempt);
 
 /** The latest answer to the questions attempt `n` of `stepId` asked, if one came (#656). */
 const answerOf = (batch: Batch, stepId: string, n: number): Input | undefined =>

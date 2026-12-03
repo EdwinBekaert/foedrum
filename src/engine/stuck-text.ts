@@ -174,6 +174,10 @@ type Exhausted = Extract<StuckReason, { kind: 'attempts_exhausted' }>;
 /** `text` on one line: whitespace of any kind, a line break too, becomes one space. */
 export const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
+/** The attempts of a step, latest first. */
+export const latestFirst = (batch: Batch, stepId: string): Attempt[] =>
+  [...(batch.steps.get(stepId)?.attempts.values() ?? [])].sort((a, b) => b.attempt - a.attempt);
+
 /**
  * How an attempt of a step failed, when it finished failed; undefined for any other attempt, and for
  * one whose deciding reading was killed at the step's deadline: its reason reads the same each time,
@@ -195,9 +199,7 @@ const failedFor = (attempt: Attempt | undefined): string | undefined => {
  */
 const repeatedReason = (batch: Batch, reason: Exhausted): string | undefined => {
   const from = batch.runStarts?.[reason.stepId] ?? 1;
-  const [last, before] = [...(batch.steps.get(reason.stepId)?.attempts.values() ?? [])]
-    .filter(({ attempt }) => attempt >= from)
-    .sort((a, b) => b.attempt - a.attempt);
+  const [last, before] = latestFirst(batch, reason.stepId).filter(({ attempt }) => attempt >= from);
   const failed = failedFor(last);
   return failed !== undefined && failed === failedFor(before) ? failed : undefined;
 };
