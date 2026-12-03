@@ -19,6 +19,15 @@ const reachesEverything = (path: string): boolean =>
 const isDocs = (path: string): boolean =>
   path.startsWith('docs/') || (!path.includes('/') && path.endsWith('.md'));
 
+// The JSON schemas scripts/generate-schemas.ts writes from src/schemas/, whose test files import the
+// source; only a file that reads the generated ones by path is reached by them (ADR 0525).
+const isGeneratedSchema = (path: string): boolean => path.startsWith('schemas/');
+
+// A path that names the generated folder: a `'schemas'` path part, as join() takes it, or a
+// `schemas/<name>.json` not under src/. It may find another folder of that name too, which only
+// adds a test file, never leaves one out.
+const READS_SCHEMAS = /(['"])schemas\1|(?<!src\/)\bschemas\/[\w.-]+\.json/;
+
 // The relative specifiers of `… from '<path>'`, `import '<path>'` and `import('<path>')`. It may
 // find one in a string or a comment too, which only adds a test file, never leaves one out.
 const SPECIFIER = /(?:\bfrom\s*|\bimport\s*|\bimport\s*\(\s*)(['"])(\.\.?\/[^'"\n]*)\1/g;
@@ -48,7 +57,9 @@ export const affectedTests = (
   if (everything !== undefined) return { kind: 'all', why: `${everything} changed` };
   // Tests read such files by path: fixtures, TypeScript ones too, and every other file outside docs.
   const byPath = changed.find(
-    (path) => path.startsWith('test/fixtures/') || (!path.endsWith('.ts') && !isDocs(path)),
+    (path) =>
+      path.startsWith('test/fixtures/') ||
+      (!path.endsWith('.ts') && !isDocs(path) && !isGeneratedSchema(path)),
   );
   if (byPath !== undefined) {
     return {
@@ -64,6 +75,9 @@ export const affectedTests = (
     }
   }
   const reached = new Set(changed.filter((path) => path.endsWith('.ts')));
+  if (changed.some(isGeneratedSchema)) {
+    for (const [path, text] of texts) if (READS_SCHEMAS.test(text)) reached.add(path);
+  }
   for (const path of reached) {
     for (const importer of importers.get(path) ?? []) reached.add(importer);
   }
