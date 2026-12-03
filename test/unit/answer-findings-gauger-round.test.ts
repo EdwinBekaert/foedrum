@@ -1,0 +1,125 @@
+// The code findings a person's answer leaves waiting while the Gauger's round runs first go to the
+// code round only when that Gauger round succeeds: a Gauger round that fails, and a Gauger round a
+// rewind schedules instead, hand them to no round, and a later findings round of the step that
+// stopped never takes them for its own (ADR 0506, amending ADR 0469). Pure: the events the engine
+// decides are folded.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import type { Context, Ending } from '../../src/engine/decide.ts';
+import { fold, inFixRound } from '../../src/engine/fold.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { answerFindings } from '../helpers/answer-findings.ts';
+import {
+  accepted,
+  at,
+  onCode,
+  scheduledBy,
+  stopWithOpenFindings,
+  withGauger,
+} from '../helpers/gauger-answer-stop.ts';
+
+const on: Context = withGauger({}, 5);
+const batchId = 'b1';
+const sha = 'c'.repeat(40);
+const retaste = { ...onCode, line: 40, why: 'the poll has no deadline in its retry either' };
+
+/** The attempt of `stepId` `events` schedule last, and the events that start it. */
+const started = (events: readonly Event[], stepId: string) => {
+  const scheduled = scheduledBy(events).findLast((event) => event.stepId === stepId);
+  assert.ok(scheduled !== undefined, `${stepId} is scheduled`);
+  const { attempt } = scheduled;
+  const start: Event = { type: 'step.started', at, batchId, stepId, attempt };
+  return { attempt, start };
+};
+/** `events` with the attempt of `stepId` they scheduled last started and then ended as `ending`. */
+const ended = (events: readonly Event[], stepId: string, ending: Ending): Event[] => {
+  const { attempt, start } = started(events, stepId);
+  const before = [...events, start];
+  return [...before, ...accepted(before, { kind: 'finish', batchId, stepId, attempt, ending }, on)];
+};
+const succeeded = { kind: 'succeeded', output: null } as const;
+const failed = { kind: 'failed', retryable: false, reason: 'the Gauger could not run' } as const;
+
+/** The stop answered with a fix on both findings, the first being the Gauger's. */
+const answered = (): Event[] => {
+  const stop = stopWithOpenFindings();
+  return [...stop, ...accepted(stop, answerFindings([1, 2], [], { gauger: [1] }), on)];
+};
+/** The answer whose Gauger round failed, and the person rewound the batch to the Gauger. */
+const rewoundAfterFailure = (): Event[] => {
+  const failedRound = ended(answered(), 'gauge', failed);
+  return [
+    ...failedRound,
+    ...accepted(
+      failedRound,
+      {
+        kind: 'rewind',
+        batchId,
+        toStepId: 'gauge',
+        shas: { 'acme/api': sha },
+        by: 'octocat',
+        via: 'comment',
+      },
+      on,
+    ),
+  ];
+};
+const batchOf = (events: readonly Event[]) => {
+  const batch = fold(events).batches.get(batchId);
+  assert.ok(batch !== undefined, 'the batch is folded');
+  return batch;
+};
+
+describe('the code findings a person’s answer leaves waiting for the Gauger’s round (ADR 0506)', () => {
+  it('goes to the code round, as the fix round, when the Gauger round the answer scheduled succeeds', () => {
+    const events = ended(answered(), 'gauge', succeeded);
+    const code = scheduledBy(events).findLast(({ stepId }) => stepId === 'implement');
+    assert.ok(code !== undefined, 'the code round is scheduled');
+    assert.deepStrictEqual(code.route, { from: 'taste', why: 'findings' });
+    const batch = batchOf(events);
+    assert.equal(inFixRound(batch, 'implement', code.attempt), true);
+    assert.deepStrictEqual(batch.fixing?.findings, [onCode]);
+  });
+
+  it('schedules no code round when the Gauger round the answer scheduled fails', () => {
+    const events = ended(answered(), 'gauge', failed);
+    const afterAnswer = events.slice(answered().length);
+    assert.ok(
+      afterAnswer.some(({ type }) => type === 'batch.stuck'),
+      'the failed round stops the batch',
+    );
+    assert.deepStrictEqual(
+      scheduledBy(afterAnswer).filter(({ stepId }) => stepId === 'implement'),
+      [],
+    );
+  });
+
+  it('gives a rewound Gauger round that succeeds no code round with the waiting findings', () => {
+    const rewound = rewoundAfterFailure();
+    const events = ended(rewound, 'gauge', succeeded);
+    const code = scheduledBy(events.slice(rewound.length)).filter(
+      ({ stepId }) => stepId === 'implement',
+    );
+    // The rewound run goes on along the recipe's line, where no route sends the answer's findings.
+    assert.deepStrictEqual(
+      code.map(({ route }) => route),
+      [undefined],
+    );
+    assert.equal(inFixRound(batchOf(events), 'implement', code[0]?.attempt ?? 0), false);
+  });
+
+  it('does not take them for the findings round of the step that stopped, later in the rewound run', () => {
+    let events = ended(rewoundAfterFailure(), 'gauge', succeeded);
+    events = ended(events, 'implement', succeeded);
+    events = ended(events, 'taste', {
+      kind: 'blocked',
+      blockerKind: 'findings',
+      summary: 'the Taster asks for changes',
+      findings: [{ ...retaste }],
+    });
+    const round = scheduledBy(events).findLast(({ stepId }) => stepId === 'implement');
+    assert.deepStrictEqual(round?.route, { from: 'taste', why: 'findings' });
+    assert.equal(inFixRound(batchOf(events), 'implement', round?.attempt ?? 0), false);
+  });
+});

@@ -4,100 +4,17 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { type Context, decide } from '../../src/engine/decide.ts';
-import { fold } from '../../src/engine/fold.ts';
-import type { Event } from '../../src/schemas/events.ts';
 import { answerFindings } from '../helpers/answer-findings.ts';
-import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
-import { findingsStopEvents } from '../helpers/findings-stop.ts';
-
-const at = '2026-10-15T12:00:00.000Z';
-/** Finding 1 of the stop: about a test file the Gauger committed. */
-const onTest = {
-  file: 'test/unit/poll.test.ts',
-  line: 12,
-  severity: 'major',
-  why: 'the test never fails when the poll has no deadline',
-  introduced: true,
-} as const;
-/** Finding 2 of the stop: about code. */
-const onCode = {
-  file: 'src/poll.ts',
-  line: 3,
-  severity: 'major',
-  why: 'the poll has no deadline',
-  introduced: true,
-} as const;
-const open = [onTest, onCode] as const;
-
-const withGauger = (skips: Record<string, string> = {}): Context => ({
-  now: new Date(at),
-  reminderMs: 48 * hour,
-  routingMs: hour,
-  recipes: fakeRecipes({
-    stout: fakeRecipe({
-      steps: ['gauge', 'implement', 'taste', 'tidy'],
-      routes: { taste: { findings: 'implement' } },
-      proven: 'gauge',
-      skips,
-      maxRounds: 1,
-      pullRequests: [],
-    }),
-  }),
-});
-const withoutGauger: Context = {
-  ...withGauger(),
-  recipes: fakeRecipes({
-    stout: fakeRecipe({
-      steps: ['implement', 'taste', 'tidy'],
-      routes: { taste: { findings: 'implement' } },
-      maxRounds: 1,
-      pullRequests: [],
-    }),
-  }),
-};
-
-/** The findings stop of the helper, holding the two findings above instead of its own. */
-const stopWithOpenFindings = (): Event[] =>
-  findingsStopEvents({ at }).map((event) => {
-    if (event.type === 'step.finished' && event.findings !== undefined) {
-      return { ...event, findings: { ...event.findings, kept: open.map((each) => ({ ...each })) } };
-    }
-    if (event.type === 'batch.stuck' && event.reason.kind === 'blocked') {
-      const roundsOut = { rounds: 1, open: open.map((each) => ({ ...each })), more: 0 };
-      return { ...event, reason: { ...event.reason, roundsOut } };
-    }
-    return event;
-  });
-/** The stop with the batch's Gauger step skipped. */
-const stopWithGaugerSkipped = (): Event[] => {
-  const [ordered, chosen, ...rest] = stopWithOpenFindings();
-  assert.ok(ordered !== undefined && chosen !== undefined);
-  return [
-    ordered,
-    chosen,
-    { type: 'step.skipped', batchId: 'b1', stepId: 'gauge', when: 'recipe.gauge' },
-    ...rest,
-  ];
-};
-
-const accepted = (events: readonly Event[], command: Parameters<typeof decide>[1], on: Context) => {
-  const decision = decide(fold(events), command, on);
-  assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
-  return decision.kind === 'accepted' ? decision.events : [];
-};
-const scheduledBy = (events: readonly Event[]) =>
-  events.flatMap((event) => (event.type === 'step.scheduled' ? [event] : []));
-const refusedWith = (
-  events: readonly Event[],
-  command: Parameters<typeof decide>[1],
-  on: Context,
-  reasonText: RegExp,
-): void => {
-  const decision = decide(fold(events), command, on);
-  assert.equal(decision.kind, 'refused', JSON.stringify(decision));
-  assert.match(decision.kind === 'refused' ? decision.reason : '', reasonText);
-};
+import {
+  accepted,
+  at,
+  refusedWith,
+  scheduledBy,
+  stopWithGaugerSkipped,
+  stopWithOpenFindings,
+  withGauger,
+  withoutGauger,
+} from '../helpers/gauger-answer-stop.ts';
 
 describe('a fix on a finding about a test file the batch’s Gauger committed (ADR 0506)', () => {
   it('schedules the Gauger along the findings of the step that stopped', () => {
