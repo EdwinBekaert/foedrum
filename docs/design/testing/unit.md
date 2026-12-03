@@ -25,6 +25,9 @@ flowchart LR
   M -->|"no"| P["The check passes"]
 ```
 
+A unit test drives the serve or brew loop (`serveFixture`, `brewFixture`) only when the loop is its subject; a test of one rendering or one decision calls that function (the house-yeast rule `loop-drives-only-tests-of-the-loop`).
+Both fixtures parse the test Brewery once per test file and give each test its own work root (`workRootSetup`, `test/helpers/serve-brewery.ts`, [ADR 0522](../../adr/0522-a-driver-reuses-what-it-worked-out-from-a-state-it-reads-again.md)).
+
 The budget catches costly files, not a file that only waits.
 That is left to the 20 s goal, the wall time the check lists beside the CPU time, and review.
 
