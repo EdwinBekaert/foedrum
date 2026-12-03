@@ -4284,6 +4284,21 @@ describe("check_slot: a check's deadline from its start (ADR 0526)", () => {
   ];
   const slot = { kind: 'check_slot', batchId: 'b1', stepId: 'green', attempt: 1 } as const;
 
+  it('refuses an attempt that has started', () => {
+    const started: Event = {
+      type: 'step.started',
+      at: atNow,
+      batchId: 'b1',
+      stepId: 'green',
+      attempt: 1,
+    };
+    const decision = decide(fold([...events, started]), slot, { ...context, recipes });
+    assert.deepStrictEqual(decision, {
+      kind: 'refused',
+      reason: 'attempt green#1 of batch b1 is not waiting to start',
+    });
+  });
+
   it('gives the deadline of the recipe the attempt was scheduled under', () => {
     const decision = decide(fold(events), slot, { ...context, recipes });
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));

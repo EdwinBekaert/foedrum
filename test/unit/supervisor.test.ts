@@ -161,6 +161,12 @@ describe('planTick: a cap on check steps (ADR 0526)', () => {
     assert.deepStrictEqual(tick(waiting(), checkSlots(checkRecipes, 1)).commands, []);
   });
 
+  it('still expires a brewer step that has not started past its deadline', () => {
+    const events = stepBatch('b2', { recipe: 'planned', deadlineAt: past });
+    const plan2 = { kind: 'expire', batchId: 'b2', stepId: 'plan', attempt: 1 } as const;
+    assert.deepStrictEqual(tick(events, checkSlots(checkRecipes, 1)).commands, [plan2]);
+  });
+
   it('still expires a started check past its deadline', () => {
     const events = stepBatch('b2', { deadlineAt: past, startedAt: past });
     assert.deepStrictEqual(tick(events, checkSlots(checkRecipes, 1)).commands, [green('b2')]);

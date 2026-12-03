@@ -45,6 +45,16 @@ describe('check slots', () => {
     assert.equal(waitsForSlot(state, slots, green('b2')), true);
   });
 
+  it("gives no place among the waiting checks to a paused batch's check", () => {
+    const slots = checkSlots(checkRecipes, 1) ?? assert.fail('a cap of 1');
+    const state = fold([
+      ...stepBatch('b1', { deadlineAt: at(30) }),
+      { type: 'order.paused', order: { issue: 1 }, by: 'ann', via: 'terminal' },
+      ...stepBatch('b2', { deadlineAt: at(45) }),
+    ]);
+    assert.equal(waitsForSlot(state, slots, green('b2')), false);
+  });
+
   it('lets every check start while the slots outnumber them', () => {
     const slots = checkSlots(checkRecipes, 3) ?? assert.fail('a cap of 3');
     const state = fold([

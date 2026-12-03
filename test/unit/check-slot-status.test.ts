@@ -6,7 +6,7 @@ import { describe, it } from 'node:test';
 import { boardRow, statusRow } from '../../src/cli/status.ts';
 import { checkSlots } from '../../src/engine/check-slots.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
+import { checkRecipes, gatedBatch, stepBatch } from '../helpers/check-batches.ts';
 
 const now = new Date('2026-12-03T12:00:00.000Z');
 const later = '2026-12-03T13:00:00.000Z';
@@ -27,6 +27,16 @@ describe('a check that waits for a slot (ADR 0526)', () => {
   it('says so on its row of the watch board', () => {
     const { cells } = boardRow(state, b2, now, checkSlots(checkRecipes, 1));
     assert.equal(cells[1], waits);
+  });
+
+  it('says so on the row of a running batch whose check waits beside the step it runs', () => {
+    const running = fold([
+      ...stepBatch('b1', { deadlineAt: later, startedAt: now.toISOString() }),
+      ...gatedBatch('b3', now.toISOString(), later),
+    ]);
+    const batch = running.batches.get('b3') ?? assert.fail('b3 is ordered');
+    const row = statusRow(running, batch, new Map(), now, checkSlots(checkRecipes, 1));
+    assert.ok((row[3] ?? '').includes(waits), row[3]);
   });
 
   it("says nothing of a slot for a paused batch's check, which its pause holds", () => {
