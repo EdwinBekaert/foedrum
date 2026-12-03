@@ -114,27 +114,31 @@ export const holdsInScenarios = async (invariant: Invariant): Promise<void> => {
  * it gives checks one of them: it fails with the first scenario that broke it, shrunk and reported
  * as `holdsInScenarios` does, with the invariant's name. The scenarios are played at the first
  * check, and an invariant is no longer checked once broken. The hooks run in the order of
- * `invariants`, so one whose `atEnd` moves the engine on goes last.
+ * `invariants`, so one whose `atEnd` moves the engine on goes last. `scenarios` sets how many it
+ * plays whatever FOEDRUM_RUNS says, for the harness's own tests; FOEDRUM_SEED still replays one.
  */
 export const invariantsInScenarios = (
   invariants: Readonly<Record<string, Invariant>>,
-  _options: { scenarios?: number } = {},
+  { scenarios }: { scenarios?: number } = {},
 ) => {
+  const count =
+    replayed === undefined && scenarios !== undefined ? scenarios : runCount(scenarioRuns);
   let broken: Promise<Map<string, unknown>> | undefined;
   return async (name: string): Promise<void> => {
     if (invariants[name] === undefined) throw new Error(`No invariant named ${name}`);
-    broken ??= brokenInScenarios(invariants);
+    broken ??= brokenInScenarios(invariants, count);
     const error = (await broken).get(name);
     if (error !== undefined) throw error;
   };
 };
 
-/** The reported failure of each of `invariants` some scenario broke, by name. */
+/** The reported failure of each of `invariants` some of `count` scenarios broke, by name. */
 const brokenInScenarios = async (
   invariants: Readonly<Record<string, Invariant>>,
+  count: number,
 ): Promise<Map<string, unknown>> => {
   const broken = new Map<string, unknown>();
-  for (let seed = firstSeed; seed < firstSeed + runCount(scenarioRuns); seed++) {
+  for (let seed = firstSeed; seed < firstSeed + count; seed++) {
     const holding = Object.entries(invariants).filter(([name]) => !broken.has(name));
     if (holding.length === 0) break;
     const scenario: Scenario = { moves: [], plays: [] };
