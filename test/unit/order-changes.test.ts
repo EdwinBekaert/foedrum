@@ -623,6 +623,34 @@ describe('an order whose issue changed after its approval (ADR 0368)', () => {
     assert.deepStrictEqual(started.map(({ stepId }) => stepId).sort(), ['look', 'smell']);
   });
 
+  it('a Brett step under a cap of check steps whose issue cannot be read goes Stuck as failing, though it waits for its slot (ADR 0335)', async () => {
+    const { runner, started } = handRunner();
+    let now = t0;
+    const orderCheck = createOrderCheck({
+      activity: async () => {
+        throw new Error('GitHub answered 502 to the events of acme/app#7');
+      },
+      users,
+      login,
+      filterOf: () => filter,
+    });
+    const driver = await open(runner, {
+      orderCheck,
+      clock: () => now,
+      checkConcurrency: 1,
+      takesCheckSlot: (ref) => ref.stepId === 'plan',
+    });
+    await driver.tick();
+    now = new Date(t0.getTime() + 24 * 60 * 60 * 1000);
+    await driver.tick();
+    assert.deepStrictEqual(started, []);
+    // Marked failing, and Stuck since the reading hides its deadline while it waits (ADR 0335).
+    assert.deepStrictEqual(
+      lane(driver)?.kind === 'stuck' ? lane(driver)?.reason.kind : undefined,
+      'failing',
+    );
+  });
+
   it("a check step's attempt starts without reading the issue", async () => {
     activity = { ...approved(), edited: [{ by: 'stranger', at: after }] };
     const { runner, started } = handRunner();
