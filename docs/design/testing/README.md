@@ -64,6 +64,8 @@ npm run test:integration
   A pull request leaves out macOS, which the push to `main` runs ([ADR 0407](../../adr/0407-a-pull-request-asks-for-one-macos-job.md), [ADR 0510](../../adr/0510-a-pull-request-asks-for-no-macos-job.md), [cross-platform rules](../platform/cross-platform.md)).
 - **Coverage:** `npm test` fails below 90% of lines, 85% of branches and 90% of functions (its script in `package.json`).
   CI runs it on every leg through `npm run check -- --all`.
+- **Compile cache:** a test process that collects no coverage runs with Node's compile cache in the checkout's `.foedrum/compile-cache`, turned on by the preloads of `npm test` and `npm run test:integration` (`scripts/compile-cache.ts`, [ADR 0521](../../adr/0521-a-test-process-that-collects-no-coverage-runs-with-node-s-compile-cache.md)).
+  A process that collects coverage keeps it off, since code read back from the cache gives V8 coverage with fewer branches.
 - **Evaluations** ([evaluation](../evaluation.md)) measure agent quality, separately from correctness tests.
   Among them, the planted-defect samples in `tasting-room/lenses/` check the review skill and a lens after its prompt changes.
   No test runs them: a person compares the run with the sample's table of expected findings.
