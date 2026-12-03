@@ -7,6 +7,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { affectedInCheckout } from '../../scripts/affected-tests.ts';
+import { checkTestsIn } from '../../scripts/check.ts';
 import { changedTestsIn } from '../../scripts/test-changed.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -101,6 +102,15 @@ describe('affectedInCheckout with real git', () => {
         'test/unit/order.test.ts',
       ],
     });
+  });
+
+  it("reaches the whole chain through npm run check's reader (ADR 0540)", async () => {
+    const affected = await checkTestsIn(repo)();
+    // cli/status.test.ts reaches the changed deep/format.ts only through status.ts.
+    assert.ok(
+      affected.kind === 'some' && affected.files.includes('test/unit/cli/status.test.ts'),
+      JSON.stringify(affected),
+    );
   });
 
   it('reaches the test files of every kind of change since the merge base, and no other', async () => {
