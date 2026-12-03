@@ -12,6 +12,14 @@ import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import {
+  failedCheckAttempt,
+  foundFindingsAttempt,
+  roundRef,
+  scheduledAttempt,
+  startedAttempt,
+  succeededAttempt,
+} from '../helpers/commit-round-events.ts';
 
 const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
 assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
@@ -25,72 +33,13 @@ const context: Context = {
 const BASE = 'a'.repeat(40);
 const FIRST = 'c'.repeat(40);
 const SECOND = 'd'.repeat(40);
-const AT = '2026-10-15T12:00:00.000Z';
-const DEADLINE = '2026-10-15T13:00:00.000Z';
 
-const ref = (stepId: string, attempt: number) => ({ batchId: 'b1', stepId, attempt });
-
-const scheduled = (
-  stepId: string,
-  attempt: number,
-  route?: { from: string; why: 'findings' | 'failed' },
-): Event => ({
-  type: 'step.scheduled',
-  ...ref(stepId, attempt),
-  deadlineAt: DEADLINE,
-  ...(route === undefined ? {} : { route }),
-});
-
-/** An attempt that started in a worktree at `commit`. */
-const started = (stepId: string, attempt: number, commit: string): Event => ({
-  type: 'step.started',
-  at: AT,
-  ...ref(stepId, attempt),
-  worktree: {
-    repo: 'acme/api',
-    path: join('/work', `${stepId}-${attempt}`),
-    branch: `foedrum/b1/${stepId}-${attempt}`,
-    commit,
-  },
-});
-
-const passingReading = {
-  result: 'exited',
-  check: 'test',
-  command: 'npm test',
-  durationMs: 1000,
-  exitCode: 0,
-  tail: '',
-} as const;
-
-/** An attempt that succeeded, on the branch tip `tip` when it is a brewer's. */
-const succeeded = (stepId: string, attempt: number, tip?: string, readings = false): Event => ({
-  type: 'step.finished',
-  at: AT,
-  ...ref(stepId, attempt),
-  outcome: { kind: 'succeeded', output: null },
-  ...(tip === undefined ? {} : { tip }),
-  ...(readings ? { readings: [passingReading] } : {}),
-});
-
-const failedCheck = (stepId: string, attempt: number): Event => ({
-  type: 'step.finished',
-  at: AT,
-  ...ref(stepId, attempt),
-  outcome: { kind: 'failed', retryable: false, reason: 'tests fail' },
-  readings: [{ ...passingReading, exitCode: 1 }],
-});
-
-const foundFindings = (stepId: string, attempt: number): Event => ({
-  type: 'step.finished',
-  at: AT,
-  ...ref(stepId, attempt),
-  outcome: {
-    kind: 'failed',
-    retryable: false,
-    reason: 'blocked (findings): a poll has no deadline',
-  },
-});
+const ref = roundRef;
+const scheduled = scheduledAttempt;
+const started = startedAttempt;
+const succeeded = succeededAttempt;
+const failedCheck = failedCheckAttempt;
+const foundFindings = foundFindingsAttempt;
 
 const head: Event[] = [
   {
