@@ -4,7 +4,7 @@
 
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
-import { type CheckSlots, type Leased, queuedForSlot } from './check-slots.ts';
+import { type CheckSlots, queuedForSlot, type Starts } from './check-slots.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
 import { type Batch, runningAttempt, type State } from './fold.ts';
@@ -86,8 +86,8 @@ export interface TickInput {
   checkSlots?: CheckSlots;
   /** Whether the driver gave the check `ref` its slot already, moving its deadline; none by default. */
   slotGiven?: (ref: AttemptRef) => boolean;
-  /** Whether a driver holds a batch with a live lease; every batch by default (ADR 0526). */
-  leased?: Leased;
+  /** Whether a driver will start a scheduled attempt now; every one by default (ADR 0526). */
+  starts?: Starts;
 }
 
 /** An engine command about one batch. */
@@ -111,9 +111,9 @@ export const planTick = (input: TickInput): TickPlan => {
   const waitsForCheck = (batch: Batch, ref: AttemptRef): boolean => {
     if (checkSlots === undefined) return false;
     if (!checkSlots.isCheck(batch, ref.stepId) || input.slotGiven?.(ref) === true) return false;
-    // A batch no driver holds has nobody to give its check the slot: its deadline holds.
-    if (input.leased?.(ref.batchId) === false) return false;
-    return queuedForSlot(state, checkSlots, ref, input.leased);
+    // A check no driver will start now has nobody to give it the slot: its deadline holds.
+    if (input.starts?.(ref) === false) return false;
+    return queuedForSlot(state, checkSlots, ref, input.starts);
   };
   // One command per batch: the first one decided makes the others moot.
   const commands = new Map<string, BatchCommand>();

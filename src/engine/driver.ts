@@ -558,9 +558,16 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The checks this driver gave their slot and their deadline from it: once per attempt, so a
   // start that keeps failing still runs out the deadline it got (ADR 0526).
   const slotted = new Set<string>();
-  // Whether a driver holds the batch with a live lease, so its checks will start.
-  const leased = (batchId: string): boolean =>
-    store.batchLeases(clock()).some((lease) => lease.batchId === batchId);
+  // No brewer starts while a usage window that holds its family is closed; a check or an action
+  // does (ADR 0206, ADR 0215).
+  const heldByWindow = (ref: AttemptRef): boolean =>
+    brews(ref) &&
+    windowHolds(log.state().usageWindows, family(ref)) &&
+    actionOf(log.state(), recipes, ref) === undefined;
+  // Whether a driver will start the scheduled attempt now: it holds the batch with a live lease,
+  // and no closed window holds it, so a check waits behind no attempt that cannot start (ADR 0526).
+  const starts = (ref: AttemptRef): boolean =>
+    store.batchLeases(clock()).some((lease) => lease.batchId === ref.batchId) && !heldByWindow(ref);
   const supervisor = createSupervisor({
     store,
     stateBranch,
@@ -570,7 +577,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       : {
           checkSlots: slots,
           slotGiven: (ref: AttemptRef) => slotted.has(attemptKey.encode(ref)),
-          leased,
+          starts,
         }),
     progress: runner,
     clock,
@@ -1212,16 +1219,13 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (!claim(batch.id)) continue;
       taken.add(batch.id);
       const ref = { batchId: batch.id, stepId, attempt: latest.attempt };
-      // No brewer starts while a usage window that holds its family is closed; a check or an
-      // action does (ADR 0206, ADR 0215).
-      const held = brews(ref) && windowHolds(log.state().usageWindows, family(ref));
-      if (held && actionOf(log.state(), recipes, ref) === undefined) continue;
+      if (heldByWindow(ref)) continue;
       const key = attemptKey.encode(ref);
       if (refused.has(key)) continue;
       // Under the Brewery's cap, a check waits while the slots are full or taken by the checks
       // that wait before it; a brewer step or an action never waits for it (ADR 0526).
       const capped = slots?.isCheck(batch, stepId) === true ? slots : undefined;
-      if (capped !== undefined && waitsForSlot(log.state(), capped, ref, leased)) continue;
+      if (capped !== undefined && waitsForSlot(log.state(), capped, ref, starts)) continue;
       const lease = stepLease(leases, ref);
       if (lease !== undefined) {
         if (!saidWaiting.has(key)) {

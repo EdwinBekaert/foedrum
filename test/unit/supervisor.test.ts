@@ -167,7 +167,7 @@ describe('planTick: a cap on check steps (ADR 0526)', () => {
         due: [dueAt('b2')],
         recipes: checkRecipes,
         checkSlots: checkSlots(checkRecipes, 1) ?? assert.fail('a cap of 1'),
-        leased: (batchId) => batchId !== 'b2',
+        starts: ({ batchId }) => batchId !== 'b2',
       }),
     );
     assert.deepStrictEqual(plan.commands, [green('b2')]);

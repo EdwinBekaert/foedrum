@@ -5,7 +5,7 @@
 
 import { messageOf } from '../platform/errors.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
-import type { CheckSlots, Leased } from './check-slots.ts';
+import type { CheckSlots, Starts } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import type { EngineCommand } from './decide.ts';
 import type { EventStore } from './event-store.ts';
@@ -63,8 +63,8 @@ export interface SupervisorOptions {
   checkSlots?: CheckSlots;
   /** Whether the driver gave a check its slot already (ADR 0526). */
   slotGiven?: (ref: AttemptRef) => boolean;
-  /** Whether a driver holds a batch with a live lease (ADR 0526). */
-  leased?: Leased;
+  /** Whether a driver will start a scheduled attempt now (ADR 0526). */
+  starts?: Starts;
 }
 
 export interface TickReport {
@@ -166,7 +166,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
         now,
         ...(options.checkSlots === undefined ? {} : { checkSlots: options.checkSlots }),
         ...(options.slotGiven === undefined ? {} : { slotGiven: options.slotGiven }),
-        ...(options.leased === undefined ? {} : { leased: options.leased }),
+        ...(options.starts === undefined ? {} : { starts: options.starts }),
       });
       // Before the batches' commands, which were planned while the window was closed (ADR 0206).
       if (reopen === true) appended += apply({ kind: 'reopen' }, now) ?? 0;
