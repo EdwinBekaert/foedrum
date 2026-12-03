@@ -22,6 +22,9 @@ const reachesEverything = (path: string): boolean =>
   ['package.json', 'package-lock.json', 'tsconfig.json'].includes(path) ||
   path.startsWith('scripts/');
 
+// A shared test helper, which a changed helper reaches the tests through (ADR 0515, ADR 0540).
+const isHelper = (path: string): boolean => path.startsWith('test/helpers/');
+
 const isDocs = (path: string): boolean =>
   path.startsWith('docs/') || (!path.includes('/') && path.endsWith('.md'));
 
@@ -58,7 +61,7 @@ export const affectedTests = (
   changed: readonly string[],
   texts: ReadonlyMap<string, string>,
   isTest: (path: string, text: string) => boolean = isTestFile,
-  _reach: Reach = 'chain',
+  reach: Reach = 'chain',
 ): Affected => {
   const everything = changed.find(reachesEverything);
   if (everything !== undefined) return { kind: 'all', why: `${everything} changed` };
@@ -86,8 +89,21 @@ export const affectedTests = (
   if (changed.some(isGeneratedSchema)) {
     for (const [path, text] of texts) if (READS_SCHEMAS.test(text)) reached.add(path);
   }
-  for (const path of reached) {
-    for (const importer of importers.get(path) ?? []) reached.add(importer);
+  if (reach === 'chain') {
+    for (const path of reached) {
+      for (const importer of importers.get(path) ?? []) reached.add(importer);
+    }
+  } else {
+    // Green's reach (ADR 0540): from a changed helper through the helpers that import it, then one
+    // step to the files that import a reached file themselves, never through a module between.
+    for (const path of reached) {
+      if (!isHelper(path)) continue;
+      for (const importer of importers.get(path) ?? [])
+        if (isHelper(importer)) reached.add(importer);
+    }
+    for (const path of [...reached]) {
+      for (const importer of importers.get(path) ?? []) reached.add(importer);
+    }
   }
   // A deleted or moved test file is no longer there to run.
   const files = [...reached].filter((path) => {

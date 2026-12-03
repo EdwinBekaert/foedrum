@@ -12,8 +12,8 @@ if (import.meta.main) {
   const { LCOV_REPORT, TAP_REPORT, planTestChanged } = await import('./test-changed/core.ts');
   const cwd = process.cwd();
   // A change that cannot be read runs every test file, as npm run check does.
-  const plan = await planTestChanged(process.argv.slice(2), (base) =>
-    affectedOrAll(() => affectedInCheckout(cwd, base)),
+  const plan = await planTestChanged(process.argv.slice(2), (base, reach) =>
+    affectedOrAll(() => affectedInCheckout(cwd, base, reach)),
   );
   if (plan.kind === 'empty') {
     await mkdir(dirname(TAP_REPORT), { recursive: true });

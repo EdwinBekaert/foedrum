@@ -40,7 +40,8 @@ export const planTestChanged = async (
   const { base } = parseArgs({ args: argv, options: { base: { type: 'string' } } }).values;
   if (base === undefined) throw new Error('--base <commit> is needed');
   assertFullCommitId(base);
-  const reached = await affected(base, 'chain');
+  // The test files closest to the change; the pull request's checks run every one (ADR 0540).
+  const reached = await affected(base, 'direct');
   if (reached.kind === 'all') return { kind: 'run', args: [...OPTIONS, TEST_GLOB] };
   if (reached.files.length === 0) {
     return {
