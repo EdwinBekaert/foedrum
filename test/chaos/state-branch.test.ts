@@ -6,19 +6,12 @@
 // FOEDRUM_RUNS, as for restarts.test.ts.
 
 import assert from 'node:assert/strict';
-import { after, before, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import { outDocPath } from '../../src/engine/state-branch.ts';
 import type { ChaosChecks, ChaosEngine, ChaosRun, Life } from '../helpers/chaos.ts';
 import { restsWithEffectsOnce } from '../helpers/chaos-checks.ts';
 import { holdsAcrossKills, trialChaos } from '../helpers/chaos-shrink.ts';
 import type { FakeStateBranch } from '../helpers/chaos-state-branch.ts';
-import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
-
-let dir: TempDir;
-before(() => {
-  dir = makeTempDir('chaos-state-branch');
-});
-after(() => dir.remove());
 
 const options = { stateBranch: true };
 
@@ -191,7 +184,7 @@ const outDocGoals: Readonly<Record<string, (engine: ChaosEngine) => boolean>> = 
 
 describe('out docs on the state branch across kills (ADR 0103)', () => {
   it('puts every kept out doc next to its step.finished, and every one on the remote at rest', () =>
-    holdsAcrossKills(dir.path, outDocChecks, withOutDocs));
+    holdsAcrossKills(outDocChecks, withOutDocs));
 
   it('reach every out doc case', async () => {
     const wanted = Object.keys(outDocGoals);
@@ -206,7 +199,7 @@ describe('out docs on the state branch across kills (ADR 0103)', () => {
           }
         },
       };
-      const failure = await trialChaos(dir.path, { seed }, reaching, withOutDocs);
+      const failure = await trialChaos({ seed }, reaching, withOutDocs);
       if (failure !== undefined) throw failure.error;
     }
     assert.deepEqual(
@@ -218,7 +211,7 @@ describe('out docs on the state branch across kills (ADR 0103)', () => {
 
 describe('the state branch across kills', () => {
   it('holds the store’s first events once, never ahead of its marker, and every event at rest', () =>
-    holdsAcrossKills(dir.path, checks, options));
+    holdsAcrossKills(checks, options));
 
   /** How many seeds the coverage test may try before it fails. */
   const maxSeeds = 30;
@@ -239,7 +232,7 @@ describe('the state branch across kills', () => {
           }
         },
       };
-      const failure = await trialChaos(dir.path, { seed }, reaching, options);
+      const failure = await trialChaos({ seed }, reaching, options);
       if (failure !== undefined) throw failure.error;
     }
     assert.deepStrictEqual(
