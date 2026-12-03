@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
@@ -31,14 +31,24 @@ const run = (fixture: string, preload: string, options: string[], env: NodeJS.Pr
   return result.stdout;
 };
 
-const cacheOf = (output: string): string | undefined =>
-  /compile cache: (.*)/.exec(output)?.[1]?.trim();
+// The folder the fixture printed; node keeps the cache in a folder per node version in it.
+const cacheOf = (output: string): string | undefined => {
+  const printed = /compile cache: (.*)/.exec(output)?.[1]?.trim();
+  return printed === undefined || printed === 'off' ? printed : dirname(printed);
+};
 
 describe('the compile cache of the test processes', () => {
+  for (const preload of ['./scripts/test-cpu-time.ts', './scripts/lower-priority.ts']) {
+    it(`${preload} runs a test process with the cache in .foedrum/compile-cache`, () => {
+      const output = run('cache-dir.test.ts', preload, ['--test-reporter=spec']);
+      assert.equal(cacheOf(output), CACHE, output);
+    });
+  }
+
   it('leaves the cache off in a test process that collects coverage', () => {
     const output = run('cache-dir.test.ts', './scripts/test-cpu-time.ts', [
       '--experimental-test-coverage',
-      '--test-reporter=tap',
+      '--test-reporter=spec',
     ]);
     assert.equal(cacheOf(output), 'off', output);
   });
