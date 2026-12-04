@@ -20,6 +20,7 @@ import {
   attemptRecipeOf,
   type Batch,
   baseChecksOn,
+  joinedOfRound,
   latestAttempt,
   onFindings,
   type State,
@@ -112,13 +113,13 @@ const placeOnPath = (batch: Batch, stepId: string, attempt: number): number =>
   (batch.path ?? []).findIndex((each) => each.stepId === stepId && each.attempt === attempt);
 
 /** The attempts a pull request's failure sent back, in the order they started (ADR 0219). */
-const fixRounds = (batch: Batch): { stepId: string; attempt: Attempt; at: number }[] =>
+const fixRounds = (batch: Batch): { step: Step; attempt: Attempt; at: number }[] =>
   [...batch.steps.values()]
     .flatMap((step) =>
       [...step.attempts.values()]
         .filter(({ route }) => route?.why === 'pull_request')
         .map((attempt) => ({
-          stepId: step.id,
+          step,
           attempt,
           at: placeOnPath(batch, step.id, attempt.attempt),
         })),
@@ -128,7 +129,7 @@ const fixRounds = (batch: Batch): { stepId: string; attempt: Attempt; at: number
 /** What changed since the pull request opened: each fix round, its failed head and its push. */
 const changedLines = (state: State, batch: Batch): string[] => {
   const pushes = recordedPushes(state, batch.id);
-  const lines = fixRounds(batch).map(({ attempt }, i) => {
+  const lines = fixRounds(batch).map(({ step, attempt }, i) => {
     const round = i + 2;
     const route = attempt.route?.why === 'pull_request' ? attempt.route : undefined;
     const failed = route?.head ?? '';
@@ -136,9 +137,9 @@ const changedLines = (state: State, batch: Batch): string[] => {
     const after = pushed.success
       ? `it pushed ${code(shortSha(pushed.data.commit))}`
       : 'it pushed nothing yet';
-    // A review round names the reviews that asked for changes (ADR 0382).
+    // A review round names the reviews that asked for changes (ADR 0382), those it took on too (ADR 0534).
     if (route?.cause === 'review') {
-      const ids = route.reviews ?? [];
+      const ids = [...(route.reviews ?? []), ...joinedOfRound(step, attempt.attempt)];
       const named = `${ids.length === 1 ? 'review' : 'reviews'} ${ids.join(', ')}`;
       return `- Round ${round}: ${named} asked for changes on ${code(shortSha(failed))}, and ${after}.`;
     }

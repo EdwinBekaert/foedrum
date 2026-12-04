@@ -69,6 +69,7 @@ import {
   groupOfStep,
   type InputRead,
   inputsOf,
+  joinedRouteOf,
   keptMergeInput,
   keptOutDocOf,
   type LaterRound,
@@ -1049,10 +1050,19 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             heard: commentsHeardBy(step, session.id),
           })
         : [];
+      // A review the round took on in this attempt (ADR 0534), which its session did not read.
+      const joined = joinedRouteOf(batch, ref);
       const { inputs, houseYeast, laterRound, earlierFindings, writesAgain } =
         resumes === undefined
           ? await inputsFor(batch, ref, found, worktree, checkouts)
-          : { inputs: [latest, kept, ...since].filter((input) => input !== undefined) };
+          : {
+              inputs: [
+                latest,
+                kept,
+                joined === undefined ? undefined : routeInput(joined),
+                ...since,
+              ].filter((input) => input !== undefined),
+            };
       const commentsHeard = heardIn(inputs);
       const settingsFile = settingsFileOf(workRoot, ref);
       files.makeFolder(dirname(settingsFile));

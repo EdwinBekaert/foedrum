@@ -206,6 +206,11 @@ export interface Step {
   /** By attempt number. */
   attempts: ReadonlyMap<number, Attempt>;
   inputs: readonly Input[];
+  /**
+   * The reviews the retry or answered attempt `n` of a review round took on, by `n`: recorded while
+   * the round brewed and not acted on yet (ADR 0534). Absent for an attempt that took none.
+   */
+  joined?: ReadonlyMap<number, { pullRequest: string; reviews: readonly number[] }>;
 }
 
 /** How a blocked out doc's failure reason starts, by its blocker kind. */
@@ -276,6 +281,58 @@ export const roundStartOf = (step: Step, n: number): number => {
     attempt = step.attempts.get(start);
   }
   return start;
+};
+
+/** The reviews the attempts of the round that began at `start` took on, up to attempt `last`. */
+const joinedIn = (step: Step, start: number, last: number): number[] =>
+  [...(step.joined ?? [])]
+    .filter(([n]) => n <= last && roundStartOf(step, n) === start)
+    .flatMap(([, { reviews }]) => reviews);
+
+/** The reviews the round attempt `n` of `step` is in took on, up to attempt `n` (ADR 0534). */
+export const joinedUpTo = (step: Step, n: number): number[] =>
+  joinedIn(step, roundStartOf(step, n), n);
+
+/** The reviews every attempt of the round that began at attempt `start` of `step` took on (ADR 0534). */
+export const joinedOfRound = (step: Step, start: number): number[] =>
+  joinedIn(step, start, Number.POSITIVE_INFINITY);
+
+/**
+ * The ids of the reviews that have sent `batch` back from its pull request `url` (ADR 0382), or
+ * that a retry or an answer of a review round took on (ADR 0534).
+ */
+export const actedOn = (batch: Batch, url: string): ReadonlySet<number> => {
+  const ids = new Set<number>();
+  for (const step of batch.steps.values()) {
+    for (const { route } of step.attempts.values()) {
+      if (route?.why !== 'pull_request' || route.pullRequest !== url) continue;
+      for (const id of route.reviews ?? []) ids.add(id);
+    }
+    for (const { pullRequest, reviews } of step.joined?.values() ?? []) {
+      if (pullRequest === url) for (const id of reviews) ids.add(id);
+    }
+  }
+  return ids;
+};
+
+/**
+ * The reviews a retry, or an answered attempt, scheduled on `step` takes on (ADR 0534): when the
+ * round it continues was sent back for reviews, the latest record's reviews no round has acted on,
+ * which the intake recorded while the round brewed.
+ */
+const joinedBy = (
+  batch: Batch,
+  step: Step,
+  continues: boolean,
+): { pullRequest: string; reviews: number[] } | undefined => {
+  const route = continues ? roundRouteOf(step, Math.max(0, ...step.attempts.keys())) : undefined;
+  if (route?.why !== 'pull_request' || route.cause !== 'review') return undefined;
+  const { pullRequest } = route;
+  const acted = actedOn(batch, pullRequest);
+  const reviews = (batch.pullRequestReviews?.[pullRequest]?.reviews ?? [])
+    .map(({ id }) => id)
+    .filter((id) => !acted.has(id));
+  return reviews.length === 0 ? undefined : { pullRequest, reviews };
 };
 
 /**
@@ -987,7 +1044,11 @@ function apply(state: State, event: Event): State {
     case 'step.scheduled': {
       const { batchId, stepId, attempt, deadlineAt, route, retry, answered, rewound } = event;
       return updateBatch(state, batchId, (batch) => {
-        const step = batch.steps.get(stepId) ?? { id: stepId, attempts: new Map(), inputs: [] };
+        const step: Step = batch.steps.get(stepId) ?? {
+          id: stepId,
+          attempts: new Map(),
+          inputs: [],
+        };
         if (step.attempts.has(attempt)) throw attemptError(event, 'was already scheduled');
         const recipe = batch.recipe?.name;
         const recipeType = batch.recipe?.type;
@@ -998,6 +1059,8 @@ function apply(state: State, event: Event): State {
         const chosen = choosing ?? (retry === true ? before?.chosen : undefined);
         // The round a person's fix answer sends back is this one (ADR 0469).
         const { fixing } = rest;
+        // A retry or an answer of a review round takes on the reviews recorded while it brewed (ADR 0534).
+        const joined = joinedBy(batch, step, retry === true || answered === true);
         return {
           ...rest,
           ...(fixing === undefined
@@ -1015,6 +1078,9 @@ function apply(state: State, event: Event): State {
           lane: { kind: 'brewing' },
           steps: put(batch.steps, stepId, {
             ...step,
+            ...(joined === undefined
+              ? {}
+              : { joined: put(step.joined ?? new Map(), attempt, joined) }),
             attempts: put(step.attempts, attempt, {
               phase: 'scheduled',
               attempt,

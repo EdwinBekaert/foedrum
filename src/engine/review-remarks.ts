@@ -5,7 +5,7 @@
 
 import type { AskedReview, ScheduleRoute } from '../schemas/events.ts';
 import { type Disposition, dispositionsOf } from '../schemas/out-doc.ts';
-import { type Batch, roundRouteOf } from './fold.ts';
+import { type Batch, joinedUpTo, roundRouteOf } from './fold.ts';
 import { withDispositions } from './lens-rounds.ts';
 
 /** One remark of a review: its body, with no file, or a comment at its file and line. */
@@ -30,13 +30,17 @@ export const remarksOf = (reviews: readonly AskedReview[]): Remark[] =>
     })),
   ]);
 
-/** The reviews a pull request route names, as recorded, and the ids none records. */
+/**
+ * The reviews a pull request route names, then the `joined` ones its round's attempts took on (ADR
+ * 0534), as recorded, and the ids none records.
+ */
 export const reviewsOfRoute = (
   batch: Batch,
   route: Extract<ScheduleRoute, { why: 'pull_request' }>,
+  joined: readonly number[] = [],
 ): { reviews: AskedReview[]; unrecorded: number[] } => {
   const kept = batch.reviewsKept?.[route.pullRequest] ?? [];
-  const named = (route.reviews ?? []).map((id) => ({
+  const named = [...(route.reviews ?? []), ...joined].map((id) => ({
     id,
     found: kept.find((each) => each.id === id),
   }));
@@ -96,7 +100,7 @@ export const reviewAnswers = (batch: Batch): ReviewAnswer[] => {
     }
     const route = roundRouteOf(step, attempt);
     if (route?.why !== 'pull_request' || route.cause !== 'review') return [];
-    const { reviews } = reviewsOfRoute(batch, route);
+    const { reviews } = reviewsOfRoute(batch, route, joinedUpTo(step, attempt));
     const found = remarksOf(reviews);
     const first = withDispositions(found, dispositionsOf(ran.outcome.output));
     const last = withDispositions(found, laterDispositions(batch, path.slice(at + 1)));
