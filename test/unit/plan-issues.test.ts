@@ -692,6 +692,31 @@ describe('planIssueEffects (ADR 0285)', () => {
       for (const number of under(7)) assert.equal(state.subOrders.get(number)?.order, 7);
       for (const number of under(12)) assert.equal(state.subOrders.get(number)?.order, 12);
     });
+
+    it("applies the plan of a claimed issue whose target number is a sub-order's of another Brewery order", async () => {
+      // Order 7 is applied first: its sub-orders are the Brewery issues 8, 9 and 10.
+      approved();
+      const driver = await open();
+      await driver.applyEffects();
+      assert.deepStrictEqual(log.state().orders.get(7)?.subOrders, [8, 9, 10]);
+      api.issues[brewery]?.push({
+        number: 12,
+        labels: ['recipe:pale'],
+        author: login,
+        title: 'Claimed',
+      });
+      // acme/web#8 shares its number with sub-order 8, and is the order of Brewery issue 12.
+      claimedApproved('web-8', 8, 12);
+      await driver.applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      const state = log.state();
+      assert.equal(state.batches.get('web-8')?.decomposed, true);
+      assert.deepStrictEqual(state.orders.get(12)?.subOrders, api.issue(brewery, 12)?.subIssues);
+      assert.equal(api.issue(brewery, 12)?.subIssues?.length, 3);
+      // Sub-order 8 stays order 7's, with its own breakdown.
+      assert.equal(state.subOrders.get(8)?.order, 7);
+      assert.deepStrictEqual(state.orders.get(7)?.subOrders, [8, 9, 10]);
+    });
   });
 
   describe('when its source cannot be read (ADR 0335)', () => {
