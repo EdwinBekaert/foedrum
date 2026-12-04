@@ -1834,6 +1834,10 @@
                     "more"
                   ],
                   "additionalProperties": false
+                },
+                "pushRejected": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [
