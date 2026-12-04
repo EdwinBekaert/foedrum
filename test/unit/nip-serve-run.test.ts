@@ -355,6 +355,22 @@ describe('Nip through runServe on the fakes', () => {
     assert.doesNotMatch(promptOf('correctness', 1), /# Lens: acceptance/);
   });
 
+  it("lists the bottle branch's commits, each by its short id and subject, in a Taster's change input", () => {
+    const subjects = [
+      NIP_SCRIPT.implement?.[1]?.message,
+      NIP_SCRIPT.implement?.[0]?.message,
+      NIP_SCRIPT.gauge?.[0]?.message,
+    ];
+    const listed = [...promptOf('correctness', 1).matchAll(/^[0-9a-f]{7} (.+)$/gm)].map(
+      ([, subject]) => subject,
+    );
+    assert.deepEqual(
+      listed.filter((subject) => subjects.includes(subject)),
+      subjects,
+      promptOf('correctness', 1),
+    );
+  });
+
   it('opens the pull request on main with the order title and a one-line body that reports no approvals', () => {
     const [pull] = run.api.pulls;
     assert.equal(run.api.pulls.length, 1, JSON.stringify(run.api.pulls));
