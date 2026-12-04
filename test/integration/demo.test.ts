@@ -407,7 +407,10 @@ describe('npm run demo', () => {
       plan,
       /^ +Full plan: \[3-1\/plan-2\.md\]\(<https:\/\/github\.com\/demo\/brewery\/[^>]+>\)$/m,
     );
-    assert.match(plan, /^ +\| Sub-order \| Size \| Recipe \| Depends on \| Ready \|$/m);
+    assert.match(
+      plan,
+      /^ +\| Sub-order \| Builds in \| Size \| Recipe \| Depends on \| Ready \|$/m,
+    );
     assert.match(plan, /^ +```mermaid\n +flowchart LR\n/m);
     assert.match(plan, /^ +s1 -->\|"code"\| s2$/m);
     assert.match(plan, /^ +Next: \S/m);
