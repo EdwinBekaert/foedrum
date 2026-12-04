@@ -1031,8 +1031,9 @@ export const commands: readonly RegisteredCommand[] = [
             if ('refused' in findings) return findings;
             // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger
             // (ADR 0506): git says which, and the engine runs none.
-            const gauger =
-              (await context.gaugerFixes?.(state(), batch, open ?? [], findings.fix)) ?? [];
+            const fixed =
+              findings.fix === 'all' ? (open ?? []).map((_, at) => at + 1) : findings.fix;
+            const gauger = (await context.gaugerFixes?.(state(), batch, open ?? [], fixed)) ?? [];
             return {
               kind: 'answer',
               ...issued(batch),

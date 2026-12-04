@@ -111,6 +111,93 @@ describe('foedrum answer: the words for the open findings (ADR 0469)', () => {
     assert.equal(result.exitCode, 0, result.stderr);
   });
 
+  /** The events the store holds after `since`, with the answer's findings, and what it scheduled. */
+  const appendedSince = (since: number) => {
+    const events = store.eventsAfter(since).map(({ event }) => event);
+    const resumed = events.find((event) => event.type === 'batch.resumed');
+    return {
+      resumed,
+      scheduled: events.flatMap((event) =>
+        event.type === 'step.scheduled'
+          ? [{ stepId: event.stepId, attempt: event.attempt, route: event.route }]
+          : [],
+      ),
+    };
+  };
+
+  it('marks every open finding fix for fix all, and sends the batch back along the findings route', async () => {
+    const before = store.lastEventId();
+    const result = await run(['answer', '100', 'fix', 'all']);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const { resumed, scheduled } = appendedSince(before);
+    assert.ok(resumed?.type === 'batch.resumed', JSON.stringify(resumed));
+    assert.deepStrictEqual(resumed.findings, { fix: [1, 2], ignore: [] });
+    assert.deepStrictEqual(scheduled, [
+      { stepId: 'implement', attempt: 3, route: { from: 'taste', why: 'findings' } },
+    ]);
+  });
+
+  it('takes a --note with fix all, as it does with numbers', async () => {
+    const before = store.lastEventId();
+    const result = await run(['answer', '100', 'fix', 'all', '--note', 'poll first']);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const { resumed } = appendedSince(before);
+    assert.ok(resumed?.type === 'batch.resumed', JSON.stringify(resumed));
+    assert.deepStrictEqual(resumed.findings, { fix: [1, 2], ignore: [] });
+    assert.equal(resumed.note, 'poll first');
+  });
+
+  it('marks every open finding ignore for ignore all, and goes on to the next step as a skip does', async () => {
+    const before = store.lastEventId();
+    const result = await run(['answer', '100', 'ignore', 'all']);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const { resumed, scheduled } = appendedSince(before);
+    assert.ok(resumed?.type === 'batch.resumed', JSON.stringify(resumed));
+    assert.deepStrictEqual(resumed.findings, { fix: [], ignore: [1, 2] });
+    assert.deepStrictEqual(scheduled, [{ stepId: 'tidy', attempt: 1, route: undefined }]);
+  });
+
+  // `all` already names every open finding, so a second list beside it is refused with why.
+  const allBesideTheOtherList: [string, string[]][] = [
+    ['fix all ignore 2', ['fix', 'all', 'ignore', '2']],
+    ['ignore all fix 1', ['ignore', 'all', 'fix', '1']],
+    ['fix all ignore all', ['fix', 'all', 'ignore', 'all']],
+  ];
+  for (const [name, words] of allBesideTheOtherList) {
+    it(`refuses ${name} with why and the line to type, appending nothing`, async () => {
+      const before = store.lastEventId();
+      const result = await run(['answer', '100', ...words]);
+      assert.equal(result.exitCode, 1, result.stderr);
+      assert.equal(result.stdout, '');
+      assert.match(result.stderr, /\ball\b already names every open finding/);
+      assert.match(result.stderr, /foedrum answer 100 fix/);
+      assert.equal(store.lastEventId(), before);
+    });
+  }
+
+  it('marks the numbers given as before for fix 1 ignore 2: regression test', async () => {
+    const before = store.lastEventId();
+    const result = await run(['answer', '100', 'fix', '1', 'ignore', '2']);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const { resumed, scheduled } = appendedSince(before);
+    assert.ok(resumed?.type === 'batch.resumed', JSON.stringify(resumed));
+    assert.deepStrictEqual(resumed.findings, { fix: [1], ignore: [2] });
+    assert.deepStrictEqual(scheduled, [
+      { stepId: 'implement', attempt: 3, route: { from: 'taste', why: 'findings' } },
+    ]);
+  });
+
+  it('refuses all inside a number list as before, appending nothing: regression test', async () => {
+    const before = store.lastEventId();
+    assert.deepStrictEqual(await run(['answer', '100', 'fix', '1,all']), {
+      exitCode: 1,
+      stdout: '',
+      stderr:
+        'foedrum answer: answer fix and ignore, each once, with finding numbers separated by commas: foedrum answer 100 fix <numbers> ignore <numbers>\n',
+    });
+    assert.equal(store.lastEventId(), before);
+  });
+
   it('refuses numbers without fix or ignore, with the line to type, appending nothing', async () => {
     const before = store.lastEventId();
     assert.deepStrictEqual(await run(['answer', '100', '1,3']), {
