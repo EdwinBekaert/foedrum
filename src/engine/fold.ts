@@ -160,6 +160,8 @@ export type Attempt =
       /** An interactive step's: when its session opened (ADR 0222), kept from its start. */
       interactiveSince?: string;
       outcome: StepOutcome;
+      /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
+      outDoc?: true;
       /** The tip of the branch it succeeded on, where its step's commits end (ADR 0478). */
       tip?: string;
       usage?: Usage;
