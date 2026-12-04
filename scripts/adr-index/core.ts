@@ -416,7 +416,7 @@ export const rebuild = (readme: string, records: AdrFile[]): Rebuild => {
   problems.push(...numberClashes(files.map((file) => file.name)));
   const fileOf = new Map<string, string>();
   for (const file of files) {
-    const number = RECORD_NAME.exec(file.name)?.[1] ?? '';
+    const number = file.name.slice(0, 4);
     if (!fileOf.has(number)) fileOf.set(number, file.name);
   }
   for (const record of parsed) {
