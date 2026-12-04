@@ -19,7 +19,9 @@ The Cellarman's version rises, as its prompt changed.
 ## Consequences
 - A Cellarman that follows the rules adds a test for each line of his own and sees a gap before green does. The rules are words in a prompt, so green still catches a line he leaves.
 - The printout takes no test map: it judges every file the LCOV lists, where green judges the code areas of the map's modules. A changed file under a test area that the LCOV lists could be named by the printout and not by green; node's coverage leaves out the test files it runs, so none is expected.
-- The printout does not cap the lines it names, where the reason green gives names up to ten.
+- The printout words the lines as green does, with the same function, so it names the same ranges.
+- The prompt is a default for every Brewery, and only this repository's `testChanged` script prints the untested lines: a Cellarman whose `testChanged` line prints none has nothing to fix from it.
+- When the printout cannot read the change or the LCOV (a failed `git diff`, an LCOV that cannot be read for a reason other than that it is missing), it prints one line that says so and keeps the exit code of the run.
 - **Existing Brewery:** nothing must change by hand. The prompt is a default, and a Brewery that overrides `cellarman.md` copies the two rules in. `scripts/test-changed.ts` is read from the batch's worktree.
 - The measurement the order asks for (green failures on "changed lines no test runs" per batch, before and after, and the time `test-changed.ts` takes with the printout) goes in the pull request.
 

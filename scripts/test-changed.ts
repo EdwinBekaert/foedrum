@@ -3,7 +3,7 @@
 // .foedrum/tmp/test-report.tap and LCOV in .foedrum/tmp/coverage.lcov: a check step's testChanged
 // line (ADR 0513, ADR 0242).
 // The choice is planTestChanged's (scripts/test-changed/core.ts); this only wires it. After the run it
-// prints the changed lines no test ran (untestedChangedLines, #1396); the exit code is the run's.
+// prints the changed lines no test ran (untestedReport, ADR 0541); the exit code is the run's.
 
 import type { Affected, Reach } from './affected-tests/core.ts';
 
@@ -24,7 +24,7 @@ if (import.meta.main) {
   const { spawn } = await import('node:child_process');
   const { mkdir, readFile, writeFile } = await import('node:fs/promises');
   const { dirname } = await import('node:path');
-  const { LCOV_REPORT, TAP_REPORT, baseOf, planTestChanged, untestedChangedLines } = await import(
+  const { LCOV_REPORT, TAP_REPORT, baseOf, planTestChanged, untestedReport } = await import(
     './test-changed/core.ts'
   );
   const { runGit } = await import('../src/workspace/git.ts');
@@ -42,21 +42,14 @@ if (import.meta.main) {
       child.on('close', (code) => resolve(code ?? 1));
     });
   }
-  // The lines the change added that the run's LCOV shows no test ran (#1396); the exit code stays
+  // The lines the change added that the run's LCOV shows no test ran (ADR 0541); the exit code stays
   // the run's, and green is the gate.
-  const diff = await runGit(process.cwd(), [
-    'diff',
-    '--no-color',
-    '--no-renames',
-    '--unified=0',
-    baseOf(argv),
-    '--',
-  ]);
-  if (diff.code !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
-  // A run that died before it wrote its report leaves no LCOV: it has no lines to name.
-  const lcov = await readFile(LCOV_REPORT, 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return '';
-    throw error;
-  });
-  process.stdout.write(untestedChangedLines({ lcov, diff: diff.stdout, root: process.cwd() }));
+  process.stdout.write(
+    await untestedReport({
+      base: baseOf(argv),
+      root: process.cwd(),
+      git: (args) => runGit(process.cwd(), args),
+      readLcov: () => readFile(LCOV_REPORT, 'utf8'),
+    }),
+  );
 }

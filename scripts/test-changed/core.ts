@@ -95,3 +95,34 @@ export const untestedChangedLines = ({
   }
   return untested.length === 0 ? '' : `${uncoveredReason(untested)}\n`;
 };
+
+/**
+ * What the shell prints after the run (ADR 0541): `untestedChangedLines` of the change since `base`,
+ * read through `git` and `readLcov`. A run that wrote no LCOV (ENOENT) has no lines to name; any
+ * other failure is one line that says so, never a throw, since the exit code stays the run's.
+ */
+export const untestedReport = async ({
+  base,
+  root,
+  git,
+  readLcov,
+}: {
+  base: string;
+  root: string;
+  git: (args: string[]) => Promise<{ code: number | null; stdout: string; stderr: string }>;
+  readLcov: () => Promise<string>;
+}): Promise<string> => {
+  try {
+    const diff = await git(['diff', '--no-color', '--no-renames', '--unified=0', base, '--']);
+    if (diff.code !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
+    const lcov = await readLcov().catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return '';
+      throw error;
+    });
+    return untestedChangedLines({ lcov, diff: diff.stdout, root });
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    // One line: \s holds every line break, U+2028 and U+2029 included.
+    return `The changed lines no test ran could not be read: ${why.trim().split(/\s+/).join(' ')}\n`;
+  }
+};
