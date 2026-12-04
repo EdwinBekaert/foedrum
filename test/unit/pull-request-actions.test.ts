@@ -581,6 +581,38 @@ describe('pullRequestActions: the pull request', () => {
     assert.doesNotMatch(body, /^Closes /m);
   });
 
+  it("says in a claimed order's sub-order pull request which claimed issue it is part of, and closes nothing there (ADR 0296)", async () => {
+    const { actions, requests } = actionsWith();
+    // Batch web-3 brews acme/web#3, whose order is the Brewery issue 20, split into #12.
+    const split: Event[] = [
+      {
+        type: 'batch.ordered',
+        batchId: 'web-3',
+        order: { issue: 3, repo: 'acme/web' },
+        routeBy: '2026-12-31T00:00:00.000Z',
+      },
+      {
+        type: 'effect.applied',
+        key: effectKey.encode({ batchId: 'web-3', effect: 'order.issue' }),
+        result: 20,
+      },
+      {
+        type: 'order.decomposed',
+        batchId: 'web-3',
+        subOrders: [{ issue: 12, repo: 'acme/api' }],
+        dependencies: [],
+      },
+    ];
+    keysOf(fold([...split, ordered({ issue: 12 }), ...brewed, ...opening]), actions);
+    await actions.target.apply(open);
+    const body = requests[0]?.request.body ?? '';
+    assert.match(body, /\nBrewed by Foedrum with the recipe ale\.\n/);
+    assert.match(body, /\bpart of acme\/web#3\b/i);
+    assert.doesNotMatch(body, /^(close[sd]?|fix(es|ed)?|resolve[sd]?) /im);
+    assert.doesNotMatch(body, /brewery/i);
+    assert.doesNotMatch(body, /#20\b/);
+  });
+
   /** Batch 1-1 planned the order with the entry `api`, test-first off for `reason`; 12-1 brews it. */
   const subOrderOff = (reason: string): Event[] => {
     const entry = {

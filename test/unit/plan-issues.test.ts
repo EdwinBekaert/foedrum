@@ -13,6 +13,7 @@ import {
   type DriverNotice,
   openDriver,
 } from '../../src/engine/driver.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { combineEffects } from '../../src/engine/effects.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { createIntake } from '../../src/engine/intake.ts';
@@ -518,8 +519,180 @@ describe('planIssueEffects (ADR 0285)', () => {
         return 'edited';
       },
     };
-    return { comments, texts: () => [...bodies.values()].map(({ body }) => body) };
+    return {
+      comments,
+      texts: () => [...bodies.values()].map(({ body }) => body),
+      issues: () => [...bodies.values()].map(({ issue }) => issue),
+    };
   };
+
+  /**
+   * The claimed issue `acme/web#target` planned as `three` and the plan approved, its Brewery issue
+   * `order` recorded by the batch's effect (ADR 0144): batch `batchId` is on tap.
+   */
+  const claimedApproved = (batchId: string, target: number, order: number): void => {
+    issue({ kind: 'order', batchId, order: { issue: target, repo: 'acme/web' } });
+    issue({ kind: 'route', batchId, recipe: 'pale', reason: 'label', source: 'label' });
+    issue({
+      kind: 'record',
+      event: {
+        type: 'effect.applied',
+        key: effectKey.encode({ batchId, effect: 'order.issue' }),
+        result: order,
+      },
+    });
+    const ref = { batchId, stepId: 'plan', attempt: 1 };
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
+    issue({ kind: 'finish', ...ref, ending: planned(three) });
+    issue({ kind: 'approve', batchId, by: 'grace', via: 'terminal' });
+    assert.equal(log.state().batches.get(batchId)?.lane.kind, 'on_tap');
+  };
+
+  describe("a claimed order's approved plan (ADR 0144, ADR 0285)", () => {
+    // Target issue acme/web#3 is the order of Brewery issue 7; the Brewery's own issues are 7 and up.
+    const claimed = () => claimedApproved('web-3', 3, 7);
+
+    it("opens the sub-issues of an approved plan under the claimed order's Brewery issue, once, with the labels and links of a Brewery order's", async () => {
+      claimed();
+      const driver = await open();
+      await driver.applyEffects();
+      await driver.applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.deepStrictEqual(opened(), created);
+      assert.deepStrictEqual(api.issue(brewery, 7)?.subIssues, [8, 9, 10]);
+      assert.equal(posts('issues'), 3);
+      assert.equal(posts('issues/7/sub_issues'), 3);
+      assert.equal(posts('issues/3/sub_issues'), 0);
+      assert.deepStrictEqual(openedSubIssues(log.state(), 'web-3'), [
+        { id: 'api', number: 8 },
+        { id: 'ui', number: 9 },
+        { id: 'cli', number: 10 },
+      ]);
+    });
+
+    it('opens nothing in the target repository, and asks it nothing', async () => {
+      claimed();
+      const driver = await open();
+      await driver.applyEffects();
+      assert.deepStrictEqual(opened(), created);
+      assert.equal(api.issues['acme/web'], undefined);
+      assert.ok(
+        api.requests.every((request) => request.includes('/repos/alice/brewery/')),
+        api.requests.join('\n'),
+      );
+    });
+
+    it("records the breakdown under the order's Brewery issue, never its target issue's number", async () => {
+      claimed();
+      await (await open()).applyEffects();
+      const state = log.state();
+      assert.deepStrictEqual(state.orders.get(7)?.subOrders, [8, 9, 10]);
+      assert.deepStrictEqual(state.orders.get(7)?.dependencies, [
+        { subOrder: 9, blockedBy: 8, kind: 'code' },
+        { subOrder: 10, blockedBy: 8, kind: 'release' },
+      ]);
+      assert.deepStrictEqual(
+        [8, 9, 10].map((number) => state.subOrders.get(number)?.order),
+        [7, 7, 7],
+      );
+      assert.equal(state.orders.get(3), undefined);
+      assert.equal(state.batches.get('web-3')?.decomposed, true);
+    });
+
+    it('lets the ready set start the unblocked sub-order at the claimed order, under its batch', async () => {
+      claimed();
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(readySubOrders(log.state()), [
+        {
+          order: 7,
+          issue: 8,
+          parentBatchId: 'web-3',
+          plan: { batchId: 'web-3', stepId: 'plan', attempt: 1, entry: 'api' },
+        },
+      ]);
+    });
+
+    it('opens nothing twice after a kill between two effects, and the next run finishes the rest', async () => {
+      claimed();
+      const isOpen = (method: string, path: string) =>
+        method === 'POST' && path === '/repos/alice/brewery/issues';
+      // The second issue lands on GitHub, and the run is killed before its answer comes.
+      await (await open(losing(api, isOpen, 2))).applyEffects();
+      assert.equal(failed().length, 1);
+      assert.equal(api.issues[brewery]?.length, 3);
+      assert.deepStrictEqual(log.state().orders.get(7)?.subOrders ?? [], []);
+      for (const driver of drivers.splice(0)) driver.close();
+      await (await open()).applyEffects();
+      assert.equal(failed().length, 1);
+      assert.deepStrictEqual(opened(), created);
+      assert.deepStrictEqual(api.issue(brewery, 7)?.subIssues, [8, 9, 10]);
+      assert.equal(posts('issues'), 3);
+      assert.deepStrictEqual(log.state().orders.get(7)?.subOrders, [8, 9, 10]);
+      const breakdowns = store
+        .eventsAfter(0)
+        .filter(({ event }) => event.type === 'order.decomposed').length;
+      assert.equal(breakdowns, 1);
+    });
+
+    it('applies a plan that was approved and waiting on tap before this run, at its first tick, with no command', async () => {
+      claimed();
+      // Nothing of the plan is applied yet, as for a Brewery whose plan waited for this change.
+      assert.deepStrictEqual(openedSubIssues(log.state(), 'web-3'), []);
+      assert.equal(log.state().batches.get('web-3')?.decomposed, undefined);
+      const { comments, texts } = commentsInMemory();
+      await (await open(api.fetch, comments)).tick();
+      assert.deepStrictEqual(opened(), created);
+      assert.equal(log.state().batches.get('web-3')?.decomposed, true);
+      assert.ok(
+        texts().some((body) => body.includes('Sub-issues: `api` #8, `ui` #9, `cli` #10.')),
+        texts().join('\n---\n'),
+      );
+    });
+
+    it("writes the plan and status comments on the order's Brewery issue only: regression test", async () => {
+      claimed();
+      const { comments, issues } = commentsInMemory();
+      await (await open(api.fetch, comments)).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.ok(issues().length > 0, 'comments are written');
+      assert.ok(
+        issues().every((number) => number === 7),
+        issues().join(', '),
+      );
+    });
+
+    it('keeps the sub-orders of a Brewery order and of a claimed issue of the same number apart', async () => {
+      // A second Brewery issue is the order of acme/web#7, whose number is the Brewery order 7's.
+      api.issues[brewery]?.push({
+        number: 12,
+        labels: ['recipe:pale'],
+        author: login,
+        title: 'Claimed',
+      });
+      approved();
+      claimedApproved('web-7', 7, 12);
+      const driver = await open();
+      await driver.applyEffects();
+      await driver.applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      const under = (order: number) => api.issue(brewery, order)?.subIssues ?? [];
+      assert.equal(under(7).length, 3);
+      assert.equal(under(12).length, 3);
+      assert.deepStrictEqual(
+        under(7).filter((number) => under(12).includes(number)),
+        [],
+      );
+      const state = log.state();
+      assert.deepStrictEqual(state.orders.get(7)?.subOrders, under(7));
+      assert.deepStrictEqual(state.orders.get(12)?.subOrders, under(12));
+      assert.deepStrictEqual(state.orders.get(7)?.batchIds, ['7-1']);
+      for (const number of under(7)) assert.equal(state.subOrders.get(number)?.order, 7);
+      for (const number of under(12)) assert.equal(state.subOrders.get(number)?.order, 12);
+    });
+  });
 
   describe('when its source cannot be read (ADR 0335)', () => {
     const planOf = (texts: readonly string[]) =>

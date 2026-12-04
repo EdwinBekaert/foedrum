@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import {
@@ -161,6 +162,68 @@ describe('readySubOrders', () => {
       ),
       [],
     );
+  });
+
+  describe("a claimed order's sub-orders (ADR 0144)", () => {
+    // Batch web-3 brews acme/web#3, whose order is the Brewery issue 20, and breaks it into 21 and 22.
+    const claimedOrdered: Event = {
+      type: 'batch.ordered',
+      batchId: 'web-3',
+      order: { issue: 3, repo: web },
+      routeBy,
+    };
+    const opened: Event = {
+      type: 'effect.applied',
+      key: effectKey.encode({ batchId: 'web-3', effect: 'order.issue' }),
+      result: 20,
+    };
+    const start = [
+      claimedOrdered,
+      opened,
+      decomposed('web-3', [21, 22], [[22, 21]]),
+      onTap('web-3'),
+    ];
+    const claimedSub = (issue: number) => sub(20, issue, 'web-3');
+
+    it("holds a sub-order with no blocker, at the claimed order's Brewery issue and under its batch", () => {
+      assert.deepStrictEqual(ready(...start), [claimedSub(21)]);
+    });
+
+    it('holds a blocked sub-order only once a pull request of its blocker merged', () => {
+      const brewing = [...start, ordered('21-1', 21, 'web-3')];
+      assert.deepStrictEqual(ready(...brewing), []);
+      assert.deepStrictEqual(ready(...brewing, onTap('21-1', pr(5))), []);
+      assert.deepStrictEqual(
+        ready(...brewing, onTap('21-1', pr(5)), ended('21-1', pr(5), 'closed')),
+        [],
+      );
+      assert.deepStrictEqual(
+        ready(...brewing, onTap('21-1', pr(5)), ended('21-1', pr(5), 'merged')),
+        [claimedSub(22)],
+      );
+    });
+
+    it("keeps the sub-orders of a Brewery order of the target issue's number apart from the claimed order's", () => {
+      // Brewery order 3 is split into 4; the claimed acme/web#3, whose order is 20, into 21 and 22.
+      const both = [...start, ordered('3-1', 3), decomposed('3-1', [4]), onTap('3-1')];
+      const byIssue = (one: { issue: number }, other: { issue: number }) => one.issue - other.issue;
+      assert.deepStrictEqual(ready(...both).sort(byIssue), [sub(3, 4), claimedSub(21)]);
+    });
+
+    it('holds a sub-order blocked by a release only once its repository was released after the merge', () => {
+      const lib = 'acme/lib-core';
+      const waiting = [
+        claimedOrdered,
+        opened,
+        decomposed('web-3', [[21, lib], 22], [[22, 21, 'release']]),
+        onTap('web-3'),
+        ordered('21-1', 21, 'web-3'),
+        onTap('21-1', pr(5)),
+      ];
+      const merged = ended('21-1', pr(5), 'merged');
+      assert.deepStrictEqual(ready(...waiting, released(lib), merged), []);
+      assert.deepStrictEqual(ready(...waiting, merged, released(lib)), [claimedSub(22)]);
+    });
   });
 
   describe('blocked by a release (ADR 0216)', () => {

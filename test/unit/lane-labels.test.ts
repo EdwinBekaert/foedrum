@@ -593,4 +593,27 @@ describe('the lane label of a split order, through its effects (ADR 0293, ADR 03
   it('keeps foedrum:sub-orders while a sub-order has not merged: regression test', async () => {
     assert.equal(await next([...split, ...merged(2, lib)]), undefined);
   });
+
+  describe("on a claimed order's Brewery issue (ADR 0144)", () => {
+    /** The same plan, brewed by 1-1 as the claimed acme/web#1, whose order is the Brewery issue #20. */
+    const claimed: Event[] = [
+      { type: 'batch.ordered', batchId: '1-1', order: { issue: 1, repo: 'acme/web' }, routeBy },
+      {
+        type: 'effect.applied',
+        key: effectKey.encode({ batchId: '1-1', effect: 'order.issue' }),
+        result: 20,
+      },
+      ...split.slice(1),
+    ];
+
+    it('takes foedrum:sub-orders off once every sub-order merged', async () => {
+      assert.deepEqual(await next([...claimed, ...merged(2, lib), ...merged(3, web)]), {
+        label: null,
+      });
+    });
+
+    it('keeps foedrum:sub-orders while a sub-order has not merged', async () => {
+      assert.equal(await next([...claimed, ...merged(2, lib)]), undefined);
+    });
+  });
 });
