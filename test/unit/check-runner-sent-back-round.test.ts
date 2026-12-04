@@ -28,8 +28,8 @@ const redStarted = attemptStartedAt('red', 1, 'b'.repeat(40)).slice(0, 2);
 const firstRound = attemptStartedAt('gauge', 1, baseCommit, {
   output: { tests: ['adds two numbers'], regressionTests: [] },
 });
-const sentBackBy = (from: string) =>
-  attemptStartedAt('gauge', 2, roundStart, { route: { from, why: 'findings' } });
+const sentBackBy = (from: string, why: 'findings' | 'failed' = 'findings') =>
+  attemptStartedAt('gauge', 2, roundStart, { route: { from, why } });
 
 /** The Gauger's first round: a new test file. */
 const wholeDiff = [
@@ -116,13 +116,13 @@ const moduleMap: MapRead = {
   },
 };
 
-/** A passing run of one test, which a report places at `line` of the older test file. */
-const tapAt = (line: number, name = 'adds two numbers'): string =>
+/** A passing run of one test, which a report places at `line` of `file`, by default the older one. */
+const tapAt = (line: number, name = 'adds two numbers', file = 'test/old.test.mjs'): string =>
   [
     'TAP version 13',
     `ok 1 - ${name}`,
     '  ---',
-    `  location: 'test/old.test.mjs:${line}:1'`,
+    `  location: '${file}:${line}:1'`,
     '  ...',
     '1..1',
     '',
@@ -147,12 +147,44 @@ const declarationDiffIn = (quote: string): string =>
   ].join('\n');
 const declarationDiff = declarationDiffIn("'");
 
+/** A round that added a line to the test file the first round added, the batch's own. */
+const ownAdditionDiff = [
+  'diff --git a/test/add.test.mjs b/test/add.test.mjs',
+  '--- a/test/add.test.mjs',
+  '+++ b/test/add.test.mjs',
+  '@@ -3,0 +4,1 @@',
+  '+// a fixture the new code path needs',
+  '',
+].join('\n');
+
+/** A round that added a test to the test file the first round added. */
+const ownNewTestDiff = [
+  'diff --git a/test/add.test.mjs b/test/add.test.mjs',
+  '--- a/test/add.test.mjs',
+  '+++ b/test/add.test.mjs',
+  '@@ -3,0 +4,3 @@',
+  "+test('adds again', () => {",
+  '+  assert.equal(add(2, 2), 4);',
+  '+});',
+  '',
+].join('\n');
+
+/** A round that weakened the assertion the first round added to its own test file. */
+const ownRewriteDiff = [
+  'diff --git a/test/add.test.mjs b/test/add.test.mjs',
+  '--- a/test/add.test.mjs',
+  '+++ b/test/add.test.mjs',
+  '@@ -2 +2 @@',
+  '-  assert.equal(add(1, 2), 3);',
+  '+  assert.ok(true);',
+  '',
+].join('\n');
+
 const answer = (stdout: string): GitResult => ({ code: 0, stdout, stderr: '' });
 
 const setup = ({
   events = [...ordered, ...firstRound, ...sentBackBy('implement'), ...redStarted],
   cellarman = (_recipe: string, stepId: string) => stepId === 'implement',
-  withCellarman = true,
   tap = green,
   roundAnswer = answer(roundDiff),
   firstAnswer = answer(wholeDiff),
@@ -216,7 +248,7 @@ const setup = ({
       manifests: async () => ({ kind: 'fresh' }),
       touched: async () => ({ paths: [] }),
     },
-    ...(withCellarman ? { cellarman } : {}),
+    cellarman,
   });
   return runner.start({ ref, limits: { outDoc: { file: 'out.md', schema: undefined as never } } })
     .ended;
@@ -292,21 +324,146 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     assert.deepEqual(end.ending, { kind: 'succeeded', output: { shownBy: [] } });
   });
 
-  it("refuses the same round when the step its route came from is not the Cellarman's", async () => {
+  it("proves the same round when a mutant step's findings route sent it back", async () => {
     const end = await setup({
       events: [...ordered, ...firstRound, ...sentBackBy('mutants'), ...redStarted],
+    });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
+  it("proves the same round when a Taster's findings route sent it back", async () => {
+    const end = await setup({
+      events: [...ordered, ...firstRound, ...sentBackBy('taste-tests'), ...redStarted],
+    });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
+  it('refuses the same round when a failed route sent it back, as any other round: regression test', async () => {
+    // The red proof's own failed route says the first round's tests did not fail: no passing proof.
+    const end = await setup({
+      events: [...ordered, ...firstRound, ...sentBackBy('red', 'failed'), ...redStarted],
     });
     assert.deepEqual(end.ending, failedWith(refusal));
   });
 
-  it('refuses the same round in a runner that is told no Cellarman', async () => {
-    const end = await setup({ withCellarman: false });
+  it("proves a round the Cellarman's failed route, the guard's hand-over, sent back by passing, when it only updated an older test (ADR 0528)", async () => {
+    const end = await setup({
+      events: [...ordered, ...firstRound, ...sentBackBy('implement', 'failed'), ...redStarted],
+    });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
+  it('refuses a hand-over round that added a test, as any other round: regression test', async () => {
+    const end = await setup({
+      events: [...ordered, ...firstRound, ...sentBackBy('implement', 'failed'), ...redStarted],
+      tap: placedInRound,
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses the same round when the failed route of a mutant step sent it back: regression test', async () => {
+    const end = await setup({
+      events: [...ordered, ...firstRound, ...sentBackBy('mutants', 'failed'), ...redStarted],
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a Taster-sent round that added a test, as any other round: regression test', async () => {
+    const end = await setup({
+      events: [...ordered, ...firstRound, ...sentBackBy('taste-tests'), ...redStarted],
+      tap: placedInRound,
+    });
     assert.deepEqual(end.ending, failedWith(refusal));
   });
 
   it('refuses a round that changed a test file the base does not hold', async () => {
     const end = await setup({ atBase: answer('README.md\0') });
     assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('proves a round that only added a line to a test file the batch itself added, by passing', async () => {
+    const end = await setup({
+      roundAnswer: answer(ownAdditionDiff),
+      tap: tapAt(1, 'adds two numbers', 'test/add.test.mjs'),
+    });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
+  it("proves a Taster-sent round that updated the batch's own test file and an older one, by passing", async () => {
+    const end = await setup({
+      events: [...ordered, ...firstRound, ...sentBackBy('taste-tests'), ...redStarted],
+      roundAnswer: answer(roundDiff + ownAdditionDiff),
+    });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
+  it("refuses a round that added a test to the batch's own test file, as any other round: regression test", async () => {
+    const end = await setup({
+      roundAnswer: answer(ownNewTestDiff),
+      tap: tapAt(4, 'adds again', 'test/add.test.mjs'),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it("refuses a round that removed a red line of the batch's own test file, as any other round: regression test", async () => {
+    const end = await setup({
+      roundAnswer: answer(ownRewriteDiff),
+      tap: tapAt(1, 'adds two numbers', 'test/add.test.mjs'),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round whose own-file edit sits beside a test file neither the base nor the batch added: regression test', async () => {
+    const end = await setup({
+      roundAnswer: answer(roundDiff + ownAdditionDiff),
+      atBase: answer('README.md\0'),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round that changed a test file the first round only edited, which neither the base holds nor the batch added: regression test', async () => {
+    // The first round's change edits the file (it names an older path), so it did not add it.
+    const end = await setup({
+      firstAnswer: answer(firstInOldDiff),
+      atBase: answer('README.md\0'),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses a round that changed a test file the first round only edited, though the first round also added another test file: regression test', async () => {
+    // Every earlier change of the step (the first round's, and the step's whole change the round
+    // is part of) adds test/add.test.mjs and only edits test/old.test.mjs, so the files the batch
+    // added are the first one alone: an edit names both paths, and is not an addition.
+    const earlier = answer(wholeDiff + firstInOldDiff);
+    const end = await setup({
+      firstAnswer: earlier,
+      stepAnswer: earlier,
+      atBase: answer('README.md\0'),
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('proves a round that changed a test file the first round only edited, when the base holds it: regression test', async () => {
+    const end = await setup({ firstAnswer: answer(firstInOldDiff) });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
   });
 
   it('refuses a round whose run places a test in a line the round added', async () => {

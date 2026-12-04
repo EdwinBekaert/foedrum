@@ -4,6 +4,7 @@
 // state, the pass's listing of the Brewery's issues and the limits, so a restart holds the same. An
 // issue "blocked by" an open issue on GitHub is a hold too, but the intake reads its links (ADR 0433).
 
+import type { OrderRef } from '../schemas/events.ts';
 import { breweryIssueOf, orderName } from './claim-orders.ts';
 import {
   type Batch,
@@ -74,22 +75,27 @@ const slots = (
   limit: number,
 ): { open: Map<string, string>; waiting: Map<string, string> } => {
   const keeping = new Map<string, string>();
+  // A sub-order's batch is named by its order, a claimed batch as status names it.
+  const nameOf = (order: OrderRef, batch: Batch): string =>
+    order.repo === undefined ? `#${order.issue}` : orderName(state, batch);
   for (const batch of state.batches.values()) {
     if (!LIVE.has(batch.lane.kind)) continue;
     if (pauseOf(state, batch) !== undefined && !hasRunningAttempt(batch)) continue;
     const order = orderOfBatch(state, batch);
     const key = orderKey(order);
     if (keeping.has(key)) continue;
-    // A sub-order's batch is named by its order, a claimed batch as status names it.
-    keeping.set(key, order.repo === undefined ? `#${order.issue}` : orderName(state, batch));
+    keeping.set(key, nameOf(order, batch));
   }
-  for (const { issue, batchIds } of state.orders.values()) {
+  // A claimed order's latest batch is among the order's, and holds the one slot its target issue's
+  // key names, never its Brewery issue's number (ADR 0545).
+  for (const { batchIds } of state.orders.values()) {
     const latest = state.batches.get(batchIds.at(-1) ?? '');
     if (latest === undefined || latest.lane.kind === 'cancelled') continue;
-    const key = orderKey({ issue });
+    const order = orderOfBatch(state, latest);
+    const key = orderKey(order);
     const paused = state.pauses.all !== undefined || state.pauses.orders.has(key);
-    if (!keeping.has(key) && !paused && hasSubOrdersLeft(state, { issue })) {
-      keeping.set(key, `#${issue}`);
+    if (!keeping.has(key) && !paused && hasSubOrdersLeft(state, order)) {
+      keeping.set(key, nameOf(order, latest));
     }
   }
   const continued = state.pauses.continued ?? [];
@@ -199,9 +205,12 @@ export const startTally = (
   const active = activeSubOrders(state).map(({ subOrder }) => subOrder);
   const subOrderOf = ({ subOrder }: QueuedOrder): SubOrder | undefined =>
     subOrder === undefined ? undefined : state.subOrders.get(subOrder.issue);
-  // A target issue's recipe is its Brewery issue's, which exists only once it is claimed (ADR 0156).
+  // A target issue's recipe is its Brewery issue's, which exists only once it is claimed (ADR 0156);
+  // a sub-order, of a claimed order too, is a Brewery issue with a recipe of its own (ADR 0545).
   const entryRecipe = ({ order, subOrder }: QueuedOrder): string | undefined =>
-    order.repo === undefined ? recipeOf(subOrder?.issue ?? order.issue) : undefined;
+    order.repo === undefined || subOrder !== undefined
+      ? recipeOf(subOrder?.issue ?? order.issue)
+      : undefined;
   return {
     hold: (entry) => {
       const name = entryRecipe(entry);

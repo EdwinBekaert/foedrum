@@ -94,8 +94,9 @@ export interface CheckRunnerOptions {
   setup?: { of: (repo: string) => RepositorySetup | undefined; exec: ExecProcess };
   /**
    * Whether step `stepId` of recipe `recipe` is the Cellarman's: its brewer keeps the red proof's
-   * tests (the testsUnchanged guard). A red proof proves a Gauger round that step's findings route
-   * sent back by passing, when it updated older tests only (ADR 0474); without it, none.
+   * tests (the testsUnchanged guard). A red proof proves a Gauger round a findings route sent back,
+   * or the failed route of such a step, the guard's hand-over, by passing, when it updated test
+   * files the base holds or the batch added, and no test (ADR 0474, ADR 0528); without it, none.
    */
   cellarman?: (recipe: string, stepId: string) => boolean;
   /** git, for the commits of the step a red proof proves (ADR 0078). */

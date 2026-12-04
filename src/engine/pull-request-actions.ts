@@ -17,6 +17,7 @@ import type { BatchEffectKey, BodyResult, ScanFinding } from '../schemas/store.t
 import { MAX_REFUSED, MAX_SENSITIVE, PushResult } from '../schemas/store.ts';
 import { remoteBranch } from '../workspace/attempt-worktrees.ts';
 import { mergedBaseOnLine } from './base-merge.ts';
+import { partOfNamed } from './claim-orders.ts';
 import type { Ending } from './decide.ts';
 import { type DriverActions, repositoryOf } from './driver.ts';
 import { effectKey } from './effect-key.ts';
@@ -177,6 +178,8 @@ export interface PullRequestActionsOptions {
 /** What the pull request's body is rendered from, read when the effect applies (ADR 0167). */
 interface BodyFrom {
   order: OrderIssue;
+  /** The claimed target issue a sub-order of its order is part of (ADR 0545). */
+  partOf?: PullRequestTextInput['partOf'];
   reports: readonly StepReport[];
   isCommit: IsCommit;
   recipe?: string;
@@ -406,11 +409,12 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
   };
 
   const render = async (from: BodyFrom, signal?: AbortSignal) => {
-    const { order, reports, isCommit, recipe, brewed, key, siblings, testFirstOff } = from;
+    const { order, partOf, reports, isCommit, recipe, brewed, key, siblings, testFirstOff } = from;
     return pullRequestText({
       title: await orderTitle(order, signal),
       // Only a claimed target issue: a Brewery issue is private (ADR 0296).
       ...(order.repo === undefined ? {} : { closes: { repo: order.repo, issue: order.issue } }),
+      ...(partOf === undefined ? {} : { partOf }),
       reports,
       isCommit,
       ...(recipe === undefined ? {} : { recipe }),
@@ -627,8 +631,10 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       });
       const siblings = siblingSection(state, batchId, visibility);
       const brewed = brewedOf(batch);
+      const partOf = partOfNamed(state, batch, repo, visibility);
       const from = (key: BatchEffectKey): BodyFrom => ({
         order,
+        ...(partOf === undefined ? {} : { partOf }),
         reports: stepReports(batch),
         isCommit: knownCommits(state, batchId),
         ...(batch.recipe === undefined ? {} : { recipe: batch.recipe.name }),

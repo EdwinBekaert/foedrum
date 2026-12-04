@@ -2,7 +2,7 @@
 // person moved an order with `foedrum rank`. Pure: the intake and `rank` both sort through it.
 
 import type { OrderRef, PlanOrigin } from '../schemas/events.ts';
-import { orderSaid } from './claim-orders.ts';
+import { breweryNumberOf, orderSaid } from './claim-orders.ts';
 import { orderKey, type Rank, type State } from './fold.ts';
 
 /** An order of the intake's queue, as it sorts. */
@@ -22,11 +22,16 @@ export interface QueuedOrder {
 type Ranks = ReadonlyMap<string, Rank>;
 
 /** Whether a sub-order of the latest breakdown of `order` has no batch yet (ADR 0211). */
-export const hasSubOrdersLeft = (state: State, order: OrderRef): boolean =>
-  order.repo === undefined &&
-  (state.orders.get(order.issue)?.subOrders ?? []).some(
-    (issue) => (state.subOrders.get(issue)?.batchIds.length ?? 0) === 0,
+export const hasSubOrdersLeft = (state: State, order: OrderRef): boolean => {
+  // A claimed order's breakdown is kept under its Brewery issue's number (ADR 0545).
+  const kept = breweryNumberOf(state, order);
+  return (
+    kept !== undefined &&
+    (state.orders.get(kept)?.subOrders ?? []).some(
+      (issue) => state.subOrders.get(issue)?.batchIds.length === 0,
+    )
   );
+};
 
 const marked = (rank: Rank | undefined): boolean => rank?.place.kind === 'first';
 
