@@ -54,6 +54,24 @@ const failing = (n: number, name: string, error: string) => [
   '  ...',
 ];
 
+// What node writes for a failed assertion in the step's test file: the diagnostic block carries
+// `code: 'ERR_ASSERTION'`, whatever the message, expected or actual text says.
+const assertionFailing = (n: number, name: string, message: string, expected: string) => [
+  `not ok ${n} - ${name}`,
+  '  ---',
+  '  duration_ms: 1.2',
+  "  type: 'test'",
+  "  location: '/work/app/test/add.test.mjs:1:1'",
+  "  failureType: 'testCodeFailure'",
+  `  error: '${message}'`,
+  "  code: 'ERR_ASSERTION'",
+  "  name: 'AssertionError'",
+  `  expected: '${expected}'`,
+  "  actual: 'not implemented'",
+  "  operator: 'strictEqual'",
+  '  ...',
+];
+
 const judge = (report: TestReport) =>
   judgeMapped({
     reports: [report],
@@ -153,6 +171,85 @@ describe('the red proof refuses a load error (regression tests)', () => {
       why(report),
       'the run has a load, compile, import or collection error: collection failure',
     );
+  });
+});
+
+describe('the red proof refuses a load failure that is no failed assertion (regression tests)', () => {
+  it('refuses a test file that fails to import, though a test of the step fails on its assertion', () => {
+    const report = tap(
+      ...assertionFailing(1, 'adds two numbers', 'not implemented', '3'),
+      "# Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/work/app/src/missing.mjs' imported from /work/app/test/broken.test.mjs",
+      '# Subtest: broken.test.mjs',
+      'not ok 2 - broken.test.mjs',
+      '  ---',
+      "  failureType: 'testCodeFailure'",
+      '  exitCode: 1',
+      "  error: 'test failed'",
+      '  ...',
+    );
+    assert.equal(
+      why(report),
+      "the run has a load, compile, import or collection error: Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/work/app/src/missing.mjs' imported from /work/app/test/broken.test.mjs",
+    );
+  });
+
+  it('refuses a test that fails because an import it runs throws ERR_MODULE_NOT_FOUND', () => {
+    const report = tap(
+      'not ok 1 - adds two numbers',
+      '  ---',
+      "  location: '/work/app/test/add.test.mjs:1:1'",
+      "  failureType: 'testCodeFailure'",
+      '  error: "Cannot find module \'/work/app/src/missing.mjs\' imported from /work/app/test/add.test.mjs"',
+      "  code: 'ERR_MODULE_NOT_FOUND'",
+      "  name: 'Error'",
+      '  ...',
+    );
+    assert.match(
+      why(report),
+      /^the run has a load, compile, import or collection error: .*Cannot find module/,
+    );
+  });
+});
+
+describe('the red proof takes no failed assertion for a load error', () => {
+  it("proves red a failed assert.match whose message names 'a missing file, import or compile error'", () => {
+    // The near miss of 2026-11-30: the test loaded, ran and failed on its assertion.
+    const report = tap(
+      ...assertionFailing(
+        1,
+        'adds two numbers',
+        'the reason names a missing file, import or compile error',
+        'a missing file, import or compile error',
+      ),
+    );
+    assert.deepEqual(judge(report), { proven: true });
+  });
+
+  it("proves red a failed assert.equal whose expected text holds 'Cannot find module'", () => {
+    const report = tap(
+      ...assertionFailing(
+        1,
+        'reports a missing module',
+        'Expected values to be strictly equal',
+        'Cannot find module ./add.mjs',
+      ),
+    );
+    assert.deepEqual(judge(report), { proven: true });
+  });
+
+  it("proves red a failed assertion whose message quotes 'SyntaxError'", () => {
+    const report = tap(
+      ...assertionFailing(1, 'parses bad JSON', 'Expected SyntaxError: Unexpected token', 'ok'),
+    );
+    assert.deepEqual(judge(report), { proven: true });
+  });
+
+  it("proves red a JUnit AssertionError whose message quotes 'ImportError'", () => {
+    // What vitest writes: the failure's type names the assertion, its message quotes the text.
+    const report = junit(`<testsuite>
+      <testcase classname="test/add.test.mjs" name="reports an import error"><failure message="expected 'not implemented' to be 'ImportError: cannot import name add'" type="AssertionError">AssertionError: expected 'not implemented' to be 'ImportError: cannot import name add'</failure></testcase>
+    </testsuite>`);
+    assert.deepEqual(judge(report), { proven: true });
   });
 });
 
