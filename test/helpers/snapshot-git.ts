@@ -1,8 +1,9 @@
 // A git over commits held in memory as whole file snapshots, for engine tests that run brewers who
 // commit files, without a process (ADR 0021): a fake brewer commits the files it writes, and the
 // red proof, the testsUnchanged guard and the test map read them back through the commands below,
-// with the diffs worked out from the snapshots. Any other command throws, naming it, so a test
-// through this fake learns at once when the engine starts asking git something new.
+// with the diffs worked out from the snapshots. Any other command, option or form of revision
+// throws, naming the command, so a test through this fake learns at once when the engine starts
+// asking git something new.
 //
 // Beside commitGraphGit (commit-graph-git.ts), which holds each commit's diff as text: there each
 // fake brewer would write its diff by hand beside its files, and a diff over several commits lists a
@@ -14,13 +15,16 @@
 // - `cat-file blob <blob or rev:path>` and `cat-file -t <rev:path>`;
 // - `ls-files -z <pathspecs>` in a worktree `worktreeAt` places at a commit;
 // - `diff A B [-- <pathspecs>]` with `--unified=0` (the default too), `--name-only`,
-//   `--name-status`, `--diff-filter=D` and `-z`;
+//   `--name-status`, `--diff-filter=D` and `-z`, and the options that only keep git's own
+//   settings out (`--no-color`, `--no-ext-diff`, `--no-textconv`, `--text`, `--no-renames`,
+//   `--src-prefix=a/`, `--dst-prefix=b/`);
 // - `rev-list [--first-parent] [--parents] A..B`, newest first;
-// - `merge-base A B` and `merge-base --is-ancestor A B`.
-// A pathspec is a path, or `:(literal)<path>` or `:(glob)<glob>`.
+// - `merge-base A B` and `merge-base --is-ancestor A B`, along first parents: a history without
+//   merges, which is all `commit` makes.
+// A pathspec is a path, or `:(literal)<path>` or `:(glob)<glob>`, matched as git matches it, with `/`.
 
 import { createHash } from 'node:crypto';
-import { matchesGlob } from 'node:path';
+import { posix } from 'node:path';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 
 export interface SnapshotCommit {
@@ -106,11 +110,37 @@ function hunks(before: readonly string[], after: readonly string[]): string {
   return out.join('');
 }
 
+/** The options each command takes; any other is one the fake does not know. */
+const OPTIONS: Readonly<Record<string, readonly string[]>> = {
+  'ls-tree': ['-r', '-z', '--full-tree', '--name-only'],
+  'cat-file': ['-t'],
+  'ls-files': ['-z'],
+  diff: [
+    '--no-color',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--text',
+    '--no-renames',
+    '--unified=0',
+    '--src-prefix=a/',
+    '--dst-prefix=b/',
+    '--name-only',
+    '--name-status',
+    '--diff-filter=D',
+    '-z',
+  ],
+  'rev-list': ['--first-parent', '--parents'],
+  'merge-base': ['--is-ancestor'],
+};
+
+/** A revision as the fake reads one: a commit id or a branch, and the first parent of either. */
+const REVISION = /^(?:[0-9a-f]{40}|refs\/heads\/[\w/-]+)\^?$/;
+
 /** Whether `path` is one a pathspec names. */
 const named = (path: string, specs: readonly string[]): boolean =>
   specs.length === 0 ||
   specs.some((spec) => {
-    if (spec.startsWith(':(glob)')) return matchesGlob(path, spec.slice(':(glob)'.length));
+    if (spec.startsWith(':(glob)')) return posix.matchesGlob(path, spec.slice(':(glob)'.length));
     return path === (spec.startsWith(':(literal)') ? spec.slice(':(literal)'.length) : spec);
   });
 
@@ -276,7 +306,24 @@ export const snapshotGit = (
     const args = [...all];
     while (args[0] === '-c' || args[0] === '--literal-pathspecs')
       args.splice(0, args[0] === '-c' ? 2 : 1);
-    const [verb, ...rest] = args;
+    const [verb = '', ...rest] = args;
+    const unknown = () => new Error(`the snapshot git does not know: git ${all.join(' ')}`);
+    // Its options and revisions, before the `--` that ends them.
+    const stop = rest.indexOf('--');
+    const before = stop < 0 ? rest : rest.slice(0, stop);
+    const known = OPTIONS[verb] ?? [];
+    if (before.some((arg) => arg.startsWith('-') && !known.includes(arg))) throw unknown();
+    const revisions = before
+      .filter((arg) => !arg.startsWith('-'))
+      .filter((arg) => verb !== 'cat-file' || arg !== 'blob')
+      .flatMap((arg) => {
+        if (verb === 'rev-list') return arg.split('..');
+        if (verb === 'cat-file') return arg.includes(':') ? [arg.split(':')[0] ?? ''] : [];
+        return verb === 'ls-files' ? [] : [arg];
+      });
+    if (revisions.some((rev) => !REVISION.test(rev))) throw unknown();
+    if (verb === 'cat-file' && before[0] !== 'blob' && before[0] !== '-t') throw unknown();
+    if (verb === 'rev-list' && !before.some((arg) => /^[^-].*\.\.[^.]/.test(arg))) throw unknown();
     switch (verb) {
       case 'ls-tree':
         return lsTree(rest);
@@ -291,7 +338,7 @@ export const snapshotGit = (
       case 'merge-base':
         return mergeBase(rest);
       default:
-        throw new Error(`the snapshot git does not know: git ${all.join(' ')}`);
+        throw unknown();
     }
   };
 
