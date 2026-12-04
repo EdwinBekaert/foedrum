@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { attemptKey } from '../../src/engine/attempt-key.ts';
 import { takeOver } from '../../src/engine/batch-leases.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
@@ -144,6 +145,38 @@ describe('the attempt of a driver that stalled is retried by another driver (#13
       );
     });
   }
+
+  // The lease of an attempt goes to the driver that started it last: a start of this driver that
+  // expired an earlier lease of the same key says nothing of a lease another driver holds now
+  // (ADR 0529).
+  it('starts the retry fresh when this driver expired an earlier lease of the attempt that another driver holds now', async () => {
+    order();
+    const earlier = await open('cellar', { sessionId: () => first });
+    await earlier.drive();
+    let now = t0;
+    // This driver's start expires the lease its earlier run left on plan#1.
+    const next = await open('cellar', { sessionId: () => second, clock: () => now });
+    store.withTransaction((tx) =>
+      tx.putLease({
+        attemptKey: attemptKey.encode({ batchId: 'b1', stepId: 'plan', attempt: 1 }),
+        owner: 'session',
+        expiresAt: new Date(t0.getTime() + 5 * minute),
+      }),
+    );
+    now = later;
+    await next.tick();
+    await next.drive();
+    const attempts = startedEvents();
+    assert.deepStrictEqual(
+      attempts.map(({ attempt }) => attempt),
+      [1, 2],
+    );
+    assert.equal(attempts[1]?.session?.resumes, undefined);
+    assert.equal(
+      attempts[1]?.session?.fallback,
+      'plan#1 was lost under a driver that may still run',
+    );
+  });
 
   it('resumes the session of the stalled driver in the worktree after a takeover to this driver that resumes this step', async () => {
     order();

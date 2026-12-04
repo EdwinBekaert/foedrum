@@ -14,13 +14,16 @@ const LOST_REASON = new RegExp(
   `^${lostReason(String.raw`the lease of (.+) expired at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z`)}$`,
 );
 
+/** The owner whose lease ran out, when `reason` is that of an attempt lost for it; else undefined. */
+export const lostLeaseOwner = (reason: string): string | undefined => LOST_REASON.exec(reason)?.[1];
+
 /**
  * Why an attempt was lost, in a person's words: the driver that ran it stopped, named by what it
  * is rather than its owner, and no UTC time a reader would take as local (#277). Undefined for any
  * other reason, which reads as it was recorded.
  */
 export const lostBecause = (reason: string): string | undefined => {
-  const owner = LOST_REASON.exec(reason)?.[1];
+  const owner = lostLeaseOwner(reason);
   if (owner === undefined) return undefined;
   const driver = owner === CELLAR_OWNER ? 'the Cellar' : 'the driver';
   return `${driver} running it stopped, so its lease ran out`;

@@ -53,6 +53,7 @@ import {
   stuckOnFailing,
 } from './fold.ts';
 import { waitsForOpenSlot } from './limits.ts';
+import { lostLeaseOwner } from './lost-reason.ts';
 import type { OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
@@ -1087,13 +1088,16 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // A lost attempt resumes only where this driver's start expired its lease, as that run died
     // with its owner, or where a person took the batch over to resume this step, which waits for
     // its run to end (ADR 0127). Another lease that ran out is of a driver that may stall, its run
-    // going on in the worktree, a hung one of this driver too (ADR 0529).
+    // going on in the worktree, a hung one of this driver too (ADR 0529). The lease must be this
+    // driver's: a start of it that expired an earlier lease of the same key says nothing of the
+    // lease another driver took the attempt under since.
     const takenToResume = batch.takeover?.to === owner && batch.takeover.resumes === ref.stepId;
-    if (
-      afterDriverStop(batch, ref) &&
-      !takenToResume &&
-      (stopped === undefined || !started.expired.includes(keyOf(stopped)))
-    ) {
+    const expiredHere =
+      stopped?.phase === 'finished' &&
+      stopped.outcome.kind === 'failed' &&
+      lostLeaseOwner(stopped.outcome.reason) === owner &&
+      started.expired.includes(keyOf(stopped));
+    if (afterDriverStop(batch, ref) && !takenToResume && !expiredHere) {
       return {
         kind: 'fresh',
         fallback: `${ref.stepId}#${stopped?.attempt} was lost under a driver that may still run`,
