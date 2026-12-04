@@ -5,7 +5,7 @@
 // the Gauger, who adds the tests that catch them before the code is written again (ADR 0319,
 // ADR 0358), then one Taster on the strong level through all seven diff lenses together
 // (ADR 0220), every finding of it going back to Cellarman (ADR 0354), those that name a test the
-// Gauger wrote to the Gauger first (ADR 0528), and the pull request. Brett
+// tests guard keeps from Cellarman to the Gauger first (ADR 0528), and the pull request. Brett
 // comes before the Taster, so a survivor round, which writes the code again from the red proof's
 // tip, never throws away a Taster's fixes (ADR 0366).
 {
@@ -95,7 +95,7 @@
     },
     {
       // One Taster on Opus through every diff lens, at moderate effort, the setup three
-      // lenses together were measured in (ADR 0347, ADR 0366). Every finding goes back to Cellarman, except those that name a test the Gauger wrote, which go to the Gauger first (ADR 0528), through the Finer,
+      // lenses together were measured in (ADR 0347, ADR 0366). Every finding goes back to Cellarman, except those that name a test the tests guard keeps from Cellarman, which go to the Gauger first (ADR 0528), through the Finer,
       // green and Brett again, unless Cellarman commits nothing (every finding dismissed), when the batch goes
       // straight back to the Taster (ADR 0514): three rounds in each run, then the batch is Stuck with the findings
       // still open (ADR 0192, ADR 0354, ADR 0369, ADR 0479).
