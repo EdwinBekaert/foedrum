@@ -9,8 +9,12 @@ export const OPENING_ACTION = { batchId: '12-1', stepId: 'open-pull-request', at
 const at = '2026-10-15T12:00:00.000Z';
 
 /** The state with `later` events after the open-pull-request step started. */
-export const brewingToOpen = (...later: Event[]): State => {
+export const brewingToOpen = (...later: Event[]): State => brewingToOpenAfter([], ...later);
+
+/** The state with `before` events ahead of the batch's order, and `later` ones after the step started. */
+export const brewingToOpenAfter = (before: Event[], ...later: Event[]): State => {
   const events: Event[] = [
+    ...before,
     {
       type: 'batch.ordered',
       batchId: '12-1',

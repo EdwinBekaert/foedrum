@@ -21,7 +21,7 @@ import {
   stuckOnFailing,
 } from '../engine/fold.ts';
 import { changesText } from '../engine/order-changes.ts';
-import { subOrderRows } from '../engine/order-end.ts';
+import { batchRows } from '../engine/order-end.ts';
 import { stopAtText } from '../engine/pauses.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { totalParts } from '../engine/receipt.ts';
@@ -271,7 +271,7 @@ export const describeState = (
   /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
   slots?: CheckSlots,
 ): DescribedState => {
-  const rows = batch.decomposed === true ? subOrderRows(state, batch.issue) : [];
+  const rows = batchRows(state, batch);
   const now = batchState(batch, rows);
   const words = stateWords[now.kind];
   const { lane } = batch;
@@ -484,13 +484,13 @@ export const orderBatches = (state: State, order: OrderRef): Batch[] => {
           ? batch.repo === undefined
           : batch.repo !== undefined && sameRepo(batch.repo, repo)),
     );
-  const own = of(order);
+  let own = of(order);
   if (own.length === 0 && order.repo === undefined) {
     const claimed = claimOfOrder(state, order.issue);
     // Only the claimed issue's batches whose order this Brewery issue is, not an earlier or a
-    // later one's.
+    // later one's; its sub-orders' follow, kept under the Brewery issue's number (ADR 0545).
     if (claimed !== undefined) {
-      return of(claimed).filter(({ id }) => claimOrderOf(state, id).issue === order.issue);
+      own = of(claimed).filter(({ id }) => claimOrderOf(state, id).issue === order.issue);
     }
   }
   if (order.repo !== undefined) return own;

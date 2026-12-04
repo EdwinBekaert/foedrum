@@ -42,6 +42,7 @@ import type { StepOutcome } from '../schemas/step-outcome.ts';
 import type { EffectKey } from '../schemas/store.ts';
 import type { SystemMapEntry } from '../schemas/system-map.ts';
 import type { AttemptRef } from './attempt-key.ts';
+import { claimOrderOf, orderRefOf } from './claim-orders.ts';
 import { effectKey } from './effect-key.ts';
 import { ranIn } from './session-resume.ts';
 import { scopeOf } from './usage-window.ts';
@@ -772,13 +773,17 @@ export const emptyState: State = {
 export const orderKey = ({ issue, repo }: OrderRef): string =>
   `${repo?.toLowerCase() ?? ''}#${issue}`;
 
-/** The order a batch of `issue` in `repo` brews for: its own issue, or for a sub-order's batch its order's. */
+/**
+ * The order a batch of `issue` in `repo` brews for: its own issue, or for a sub-order's batch its
+ * order's, a claimed target issue when the order is that one's Brewery issue (ADR 0545).
+ */
 export const orderOfBatch = (
   state: State,
   { issue, repo }: { issue: number; repo?: string | undefined },
 ): OrderRef => {
   if (repo !== undefined) return { issue, repo };
-  return { issue: state.subOrders.get(issue)?.order ?? issue };
+  const order = state.subOrders.get(issue)?.order;
+  return order === undefined ? { issue } : orderRefOf(state, order);
 };
 
 /**
@@ -871,8 +876,8 @@ export class InvalidLogError extends Error {
  * Throws an InvalidLogError when an event refers to a batch, step or attempt the log never
  * created (an applied effect, to the batch or attempt its key names), repeats one or takes an attempt out
  * of order, opens a bottle or applies an effect twice, records the end of a pull request twice,
- * decomposes a sub-order or a target-repository issue, makes an order or a target issue a
- * sub-order, or moves a sub-order to another order.
+ * decomposes a sub-order or a target-repository issue whose Brewery issue the ledger has not
+ * recorded, makes an order or a target issue a sub-order, or moves a sub-order to another order.
  */
 export function fold(events: readonly Event[], state: State = emptyState): State {
   return events.reduce((current, event, index) => {
@@ -917,7 +922,8 @@ function apply(state: State, event: Event): State {
       const fresh = unwaiting(state, orderKey(orderOfBatch(state, { issue: order.issue, repo })));
       // A claimed target issue, whose order is a Brewery issue the driver opens (ADR 0144), stays
       // out of `orders` and `subOrders`: they hold the Brewery's own issues by number, which its
-      // number would collide with (ADR 0050).
+      // number would collide with (ADR 0050). Its breakdown enters them under its Brewery issue's
+      // number, once `order.decomposed` records it (ADR 0545).
       if (repo !== undefined) return { ...fresh, batches };
       const subOrder = state.subOrders.get(order.issue);
       if (subOrder !== undefined) {
@@ -1202,11 +1208,13 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'order.decomposed': {
-      const { id, issue, repo } = batchOf(state, event.batchId);
-      // Sub-orders are Brewery issues, split from a Brewery order (ADR 0043).
-      if (repo !== undefined) {
+      const { id, issue: brewed, repo } = batchOf(state, event.batchId);
+      // Sub-orders are Brewery issues, split from a Brewery order (ADR 0043); a claimed target issue's
+      // breakdown is kept under its order's Brewery issue, never its own number (ADR 0545).
+      const issue = repo === undefined ? brewed : claimOrderOf(state, id).issue;
+      if (issue === undefined) {
         throw reject(
-          `batch ${id} brews issue ${issue} of ${repo}; only a Brewery order can be decomposed`,
+          `batch ${id} brews issue ${brewed} of ${repo}; only a Brewery order can be decomposed`,
         );
       }
       // One level of breakdown (architecture §3.2, ADR 0013).
@@ -1246,10 +1254,13 @@ function apply(state: State, event: Event): State {
         ...batch,
         decomposed: true as const,
       }));
+      const order = orderOf(state, issue);
       return {
         ...decomposed,
         orders: put(state.orders, issue, {
-          ...orderOf(state, issue),
+          ...order,
+          // A claimed batch joins its order's batches here, the latest the one its sub-orders start under.
+          batchIds: order.batchIds.includes(id) ? order.batchIds : [...order.batchIds, id],
           subOrders: event.subOrders.map((subOrder) => subOrder.issue),
           dependencies: event.dependencies,
         }),
