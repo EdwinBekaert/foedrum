@@ -4,7 +4,7 @@
 // unit tests pass a fake one (ADR 0021).
 
 import { devNull } from 'node:os';
-import type { BranchPush } from '../engine/pull-request-actions.ts';
+import type { BranchPush, PushAnswer } from '../engine/pull-request-actions.ts';
 import {
   commitCandidates,
   messageCommits,
@@ -16,10 +16,10 @@ import {
 import { COMMIT_HEX, isCommitSha, noCommitSha } from '../schemas/store.ts';
 import {
   aborts,
+  ancestryIn,
   fullSha,
   gitOutput,
   inClone,
-  isAncestorIn,
   type OwnGitDir,
   type OwnRemote,
   withOwnGitDir,
@@ -114,6 +114,9 @@ const TRANSFER_TIMEOUT_MS = 300_000;
 
 // A base branch as git reads it in a refspec: never an option, a second refspec or a range.
 const BRANCH_NAME = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/-]+$/;
+// The line git prints for a ref the remote refused: it did not fast-forward, the lease did not
+// hold, or a hook declined it.
+const REMOTE_REFUSAL = /^! \[(?:remote )?rejected\]/;
 // A branch Foedrum pushes, so that nothing from outside reaches git as an option or a refspec.
 const FOEDRUM_BRANCH = /^foedrum\/[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)+$/;
 
@@ -203,6 +206,30 @@ const changeDiff = (
 export const openBranchPush = (options: BranchPushOptions): BranchPush => {
   const { git, clone, remote = 'origin' } = options;
   const local = inClone(git);
+  // No hook of the clone's runs: `--no-verify` alone would skip only pre-push. Only this one ref
+  // goes, whatever push.followTags or push.recurseSubmodules say: nothing past the ledger. What the
+  // remote refuses comes back as its reason (ADR 0507); any other failure throws.
+  const send = async (
+    commit: string,
+    branch: string,
+    lease: readonly string[],
+    signal: AbortSignal | undefined,
+  ): Promise<PushAnswer> => {
+    fullSha(commit);
+    const refspec = `${commit}:refs/heads/${foedrumBranch(branch)}`;
+    const args = ['push', '--no-verify', '--no-follow-tags', '--no-recurse-submodules'];
+    const result = await local(clone, [...args, ...lease, remote, refspec], {
+      ...aborts(signal),
+      timeoutMs: TRANSFER_TIMEOUT_MS,
+    });
+    if (result.code === 0) return undefined;
+    const rejected = result.stderr
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => REMOTE_REFUSAL.test(line));
+    if (rejected !== undefined) return { rejected };
+    throw new Error(`git push failed: ${gitFailure(result)}`);
+  };
   return {
     commit: async (revision, signal) => {
       const args = ['rev-parse', '--verify', '--quiet', '--end-of-options', `${revision}^{commit}`];
@@ -217,7 +244,13 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
       for (const sha of [commit, of]) {
         fullSha(sha);
       }
-      return isAncestorIn(git, clone, signal)(commit, of);
+      const answer = await ancestryIn(git, clone, signal)(commit, of);
+      if (typeof answer === 'boolean') return answer;
+      // A commit the clone never fetched, such as the tip a remote branch was left at, is in no
+      // history of the clone's: `cat-file -e` exits 1 for an object that is not there (ADR 0507).
+      const lacking = await local(clone, ['cat-file', '-e', commit], aborts(signal));
+      if (lacking.code === 1) return false;
+      throw new Error(`git merge-base failed: ${gitFailure(answer)}`);
     },
     // The fetch runs in a git directory of its own (ADR 0090): no fetch at the same time, and
     // nothing a fetch killed at its deadline left (a ref's lock, a ref of a commit the clone has
@@ -262,17 +295,13 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
       }
       return undefined;
     },
-    push: async (commit, branch, signal) => {
-      fullSha(commit);
-      const refspec = `${commit}:refs/heads/${foedrumBranch(branch)}`;
-      // Never by force, and by the commit's sha: no ref of the clone names what is pushed. No hook
-      // of the clone's runs: `--no-verify` alone would skip only pre-push. Only this one ref goes,
-      // whatever push.followTags or push.recurseSubmodules say: nothing past the ledger.
-      const args = ['push', '--no-verify', '--no-follow-tags', '--no-recurse-submodules'];
-      await gitOutput(local, clone, [...args, remote, refspec], {
-        ...aborts(signal),
-        timeoutMs: TRANSFER_TIMEOUT_MS,
-      });
+    // Never by force, and by the commit's sha: no ref of the clone names what is pushed.
+    push: async (commit, branch, signal) => send(commit, branch, [], signal),
+    // By force only over the tip the caller read, and with git checking the remote still has it:
+    // a branch that moved since is refused (ADR 0507).
+    replace: async (commit, branch, expected, signal) => {
+      const lease = `--force-with-lease=refs/heads/${foedrumBranch(branch)}:${fullSha(expected)}`;
+      return send(commit, branch, [lease], signal);
     },
     secretScan: async (base, commit, signal) => {
       for (const sha of [base, commit]) {

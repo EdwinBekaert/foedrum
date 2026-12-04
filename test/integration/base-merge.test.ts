@@ -134,7 +134,7 @@ describe('the merge of the base before green, with real git (ADR 0164)', () => {
     // The pull request's body, which a later round renders again (ADR 0227).
     let body: string | undefined;
     const host: PullRequestHost = {
-      find: async () => undefined,
+      find: async () => [],
       open: async (_repo, request) => {
         body = request.body;
         return url;

@@ -19,6 +19,7 @@ import type {} from '../../src/cli/main.ts';
 import { execProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
+import { listedPullRequest } from '../helpers/listed-pull-request.ts';
 import { hangGuardMs } from '../helpers/load.ts';
 import { realClaude } from '../helpers/real-claude.ts';
 import { brewer, models, recipe } from '../helpers/serve-brewery.ts';
@@ -65,11 +66,14 @@ const brewerysIssue = (body: string, pulls: Pull[]): Route => {
     updated_at: at,
   });
   // A pull request as GitHub answers it, opened by the Brewery's login from acme/web itself.
-  const opened = (pull: Pull, number: number) => ({
-    html_url: `https://github.com/acme/web/pull/${number}`,
-    user: { login },
-    head: { ref: pull.head, repo: { full_name: 'acme/web' } },
-  });
+  const opened = (pull: Pull, number: number) =>
+    listedPullRequest({
+      n: number,
+      url: `https://github.com/acme/web/pull/${number}`,
+      login,
+      ref: pull.head,
+      repo: 'acme/web',
+    });
   return ({ method, path, body: text }, response) => {
     const answer = (status: number, value: unknown): true => {
       response.writeHead(status, { 'content-type': 'application/json' });
