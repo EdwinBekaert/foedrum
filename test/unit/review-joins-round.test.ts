@@ -767,5 +767,15 @@ describe('a review recorded while a review round brews goes to the round (#1378,
         ],
       );
     });
+
+    it('answers no remark of a review the record no longer holds, whatever the findings round gave at no file', () => {
+      const events = [
+        ...findingsRound(doneWith([])),
+        ended(3, { kind: 'succeeded', output: doneWith([{ disposition: 'fixed' }]) as null }),
+      ];
+      const { reviewsKept: _kept, ...unkept } = batchOf(events);
+      const [judged] = reviewAnswers(unkept);
+      assert.deepStrictEqual(judged?.remarks, []);
+    });
   });
 });
