@@ -80,7 +80,7 @@ export const judgeCoverage = ({
     const lines = linesIn(report, path, foldCase);
     if (lines === undefined && report.size === 0 && coverage.format === 'lcov') {
       // An LCOV that lists no file is a run no test reached: no file is one a test left unloaded,
-      // so every line the change added in code is one no test runs (ADR 0542).
+      // so every line the change added in code is one no test runs (ADR 0544).
       for (const line of addedAt) verdict.uncovered.push({ file: path, line, branch: false });
       continue;
     }

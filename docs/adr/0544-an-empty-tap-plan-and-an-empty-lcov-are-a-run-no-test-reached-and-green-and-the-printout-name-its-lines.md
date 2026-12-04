@@ -1,4 +1,4 @@
-# 0542. An empty TAP plan and an empty LCOV are a run no test reached, and green and the printout name the lines
+# 0544. An empty TAP plan and an empty LCOV are a run no test reached, and green and the printout name the lines
 
 Date: 2026-12-04 · Status: Accepted · Amends [0513](0513-foedrum-s-own-testchanged-is-a-script-that-writes-a-tap-report-and-lcov-in-the-checkout-tmp.md) (the empty reports of a change that reaches no test file are read, not refused) and [0541](0541-the-cellarman-writes-a-failing-test-before-code-the-gauger-s-tests-do-not-reach-and-runs-testchanged-before-it-ends.md) (an empty LCOV prints the lines of the change's code files, not nothing), and [0274](0274-the-red-proof-reads-line-coverage-of-the-change-and-a-test-map-not-test-names.md) and [0540](0540-green-runs-the-tests-closest-to-the-change-and-the-pull-request-s-ci-stays-the-full-gate.md) (a changed file an LCOV that lists no file leaves out fails line by line; it is not listed as not loaded)
 

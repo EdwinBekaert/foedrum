@@ -34,7 +34,7 @@ const OPTIONS = [
 ];
 
 // The files whose lines an empty LCOV names: the printout has no test map, so a docs or data file
-// of the change is not one (ADR 0542).
+// of the change is not one (ADR 0544).
 const CODE_FILE = /\.[cm]?[jt]s$/;
 
 /** The `--base` of the command line, a full commit id; it throws when it is missing or is not one. */
@@ -92,7 +92,7 @@ export const untestedChangedLines = ({
   // (ADR 0541).
   if (!read.readable) throw new Error(`the LCOV is not read: ${read.reason}`);
   // An LCOV that lists no file is a run no test reached: each line a code file gained is one no
-  // test runs, as green judges it (ADR 0542).
+  // test runs, as green judges it (ADR 0544).
   const reached = read.report.size > 0;
   const untested: UncoveredLine[] = [];
   for (const { newPath: file = '', addedAt = [] } of parseDiff(diff)) {
@@ -155,7 +155,7 @@ export const untestedReport = async ({
       if (error.code === 'ENOENT') return undefined;
       throw error;
     });
-    // No file is no run: an empty file is one that reached no test (ADR 0542).
+    // No file is no run: an empty file is one that reached no test (ADR 0544).
     if (lcov === undefined) return '';
     return untestedChangedLines({ lcov, diff: diff.stdout, root });
   } catch (error) {

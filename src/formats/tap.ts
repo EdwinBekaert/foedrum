@@ -12,7 +12,7 @@ import {
 // `ok`, `not ok`, an optional number, then the description and directive, at any indent.
 const TEST_POINT = /^( *)(not )?ok\b(?: +\d+)?(?: +-)?(?: +(.*))?$/;
 const BAIL_OUT = /^ *Bail out!(?: +(.*))?$/;
-// The plan of a run of no tests: a run that found no test file to run (ADR 0542).
+// The plan of a run of no tests: a run that found no test file to run (ADR 0544).
 const PLAN_OF_NONE = /^1\.\.0 *$/;
 // The comment node (and TAP 14) writes before each test, naming it: no text outside the tests.
 const SUBTEST = /^ *# Subtest: /;

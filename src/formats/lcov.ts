@@ -61,7 +61,7 @@ export function parseLcov(text: string, root: string): ReadCoverage {
     }
   }
   end();
-  // An empty text is the report of a run no test reached, which lists no file (ADR 0542).
+  // An empty text is the report of a run no test reached, which lists no file (ADR 0544).
   if (records === 0 && text.trim() !== '')
     return { readable: false, reason: 'it has no SF record' };
   return { readable: true, report: files };
