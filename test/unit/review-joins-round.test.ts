@@ -6,10 +6,14 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { joinedRouteOf, routeOf } from '../../src/brewers/attempt-plan.ts';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
+import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import { actedOn, type Batch, fold, joinedOfRound, joinedUpTo } from '../../src/engine/fold.ts';
+import { type PullRequestReviewReader, recordReviews } from '../../src/engine/pr-reviews.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { reviewAnswers } from '../../src/engine/review-remarks.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { AskedReview, Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
@@ -21,11 +25,13 @@ import {
   reviewsRead,
 } from '../helpers/answered-round.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { claudeModels } from '../helpers/models.ts';
 import {
   checksFinished,
   firstHead,
   fixPullRequest,
+  OPEN,
   openedOnTap,
 } from '../helpers/open-pull-request.ts';
 import { claude, crashed, id } from '../helpers/session-events.ts';
@@ -167,6 +173,27 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       assert.equal(stepOf(batchOf(events)).joined, undefined);
     });
 
+    it('keeps none for a retry of a review round with no record of reviews at all', () => {
+      const events = [
+        ...openedOnTap(),
+        ...running(2, { route: reviewRoute([81]) }),
+        ended(2, crashed),
+        ...running(3, { retry: true }, 2),
+      ];
+      assert.equal(stepOf(batchOf(events)).joined, undefined);
+    });
+
+    it('keeps none for a retry when the only record of reviews is of another pull request', () => {
+      const events = [
+        ...openedOnTap(),
+        { ...reviewsRead([late]), pullRequest: elsewhere },
+        ...running(2, { route: reviewRoute([81]) }),
+        ended(2, crashed),
+        ...running(3, { retry: true }, 2),
+      ];
+      assert.equal(stepOf(batchOf(events)).joined, undefined);
+    });
+
     it("reads each round's reviews up to an attempt and of the whole round, not another round's", () => {
       const events = [
         ...retried,
@@ -270,6 +297,16 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       assert.equal(text.match(/- Review 95 by dave/g)?.length, 1);
     });
 
+    it('plans no route and no review input for a step the batch does not have', () => {
+      const batch = batchOf(retried);
+      const ref = { batchId: 'b1', stepId: 'missing', attempt: 3 };
+      assert.equal(
+        routeOf(batch, ref, () => undefined),
+        undefined,
+      );
+      assert.equal(joinedRouteOf(batch, ref), undefined);
+    });
+
     it("asks the retry to judge the remarks of the review it took on, after those of the round's own", () => {
       const limits = (attempt: number) =>
         plans(retried).limits({ batchId: 'b1', stepId: 'plan', attempt });
@@ -279,6 +316,56 @@ describe('a review recorded while a review round brews goes to the round (#1378,
         from: 'open-pull-request',
         findings: [...own, {}, { file: 'src/new.ts', line: 5 }],
       });
+    });
+  });
+
+  describe('the intake', () => {
+    it('reads no review of a batch that is gone from the log when its turn comes', async () => {
+      const store = openSqliteEventStore(':memory:');
+      try {
+        store.withTransaction((tx) => {
+          for (const event of openedOnTap()) tx.append(event);
+        });
+        const log = createCommandLog({
+          store,
+          recipes: fakeRecipes({
+            ale: fakeRecipe({
+              steps: ['plan', OPEN],
+              actions: { [OPEN]: 'openPullRequest' },
+              routes: { [OPEN]: { pull_request: 'plan' } },
+              pullRequests: [],
+            }),
+          }),
+        });
+        const calls: string[] = [];
+        const reader: PullRequestReviewReader = {
+          reviews: async (url) => {
+            calls.push(url);
+            return [];
+          },
+          comments: async () => ({ comments: [] }),
+        };
+        const pass = (from: CommandLog) =>
+          recordReviews(
+            {
+              log: from,
+              reader,
+              clock: () => new Date(at),
+              users: ['dave'],
+              self: 'foedrum-bot',
+              failed: (what) => assert.fail(what),
+            },
+            new AbortController().signal,
+          );
+        await pass(log);
+        assert.deepStrictEqual(calls, [fixPullRequest]);
+        // The pass lists the batch, and the next read of the log no longer has it.
+        let reads = 0;
+        await pass({ ...log, state: () => (reads++ === 0 ? log.state() : fold([])) });
+        assert.deepStrictEqual(calls, [fixPullRequest]);
+      } finally {
+        store.close();
+      }
     });
   });
 

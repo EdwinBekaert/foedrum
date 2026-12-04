@@ -139,8 +139,9 @@ const changedLines = (state: State, batch: Batch): string[] => {
       : 'it pushed nothing yet';
     // A review round names the reviews that asked for changes (ADR 0382), those it took on too (ADR 0534).
     if (route?.cause === 'review') {
-      const ids = [...(route.reviews ?? []), ...joinedOfRound(step, attempt.attempt)];
-      const named = `${ids.length === 1 ? 'review' : 'reviews'} ${ids.join(', ')}`;
+      const ids = route.reviews ?? [];
+      const all = [...ids, ...joinedOfRound(step, attempt.attempt)];
+      const named = `${all.length === 1 ? 'review' : 'reviews'} ${all.join(', ')}`;
       return `- Round ${round}: ${named} asked for changes on ${code(shortSha(failed))}, and ${after}.`;
     }
     // A merged-tree failure names its base check, which names its branch (ADR 0226).
