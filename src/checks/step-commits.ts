@@ -58,7 +58,8 @@ export function stepCommits(
  * tests guard's hand-over (ADR 0528): its own route, or for a retry or an answer that of the attempt
  * it follows. The failed route of any other step, the red proof's or a mutant step's, is not one;
  * `byCellarman` is asked with the recipe that round was scheduled under, which the batch may have
- * left since (`attemptRecipeOf`).
+ * left since (`attemptRecipeOf`). The name is ADR 0474's, from when only the Cellarman's findings
+ * route counted; the tests that import it keep it.
  */
 export function sentBackByCellarman(
   batch: Batch,
