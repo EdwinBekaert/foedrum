@@ -1,4 +1,4 @@
-# 0545. `npm run check` refuses two records in `docs/adr/` with one number
+# 0546. `npm run check` refuses two records in `docs/adr/` with one number
 
 Date: 2026-12-04 · Status: Accepted · Amends [0241](0241-each-test-runs-at-the-stage-where-it-pays-the-check-runs-the-test-files-a-change-reaches.md) (the steps of `npm run check`) and [0249](0249-the-push-gate-runs-no-tests.md) (the steps the push gate runs)
 
