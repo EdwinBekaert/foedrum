@@ -188,7 +188,7 @@ export const snapshotGit = (
     if (at === undefined) return fatal('not a git repository');
     const stop = args.indexOf('--');
     const specs = (stop < 0 ? args : args.slice(stop + 1)).filter((arg) => !arg.startsWith('-'));
-    const files = commits.get(at)?.files ?? {};
+    const files = filesAt(at) ?? {};
     return done(
       Object.keys(files)
         .filter((path) => named(path, specs))
