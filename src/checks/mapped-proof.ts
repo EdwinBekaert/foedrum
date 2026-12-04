@@ -400,16 +400,18 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   };
 
   /**
-   * The round of step `of` its latest success ends, when the Cellarman's findings route sent it
-   * back (ADR 0474): its own change from where its worktree started to `to`, which of those paths
-   * `base` holds, and the red tests the first round named; undefined for any other round, without
-   * a base, or for a round that removed a line the first round added, which may weaken its red
-   * tests. A change git cannot read ends the step.
+   * The round of step `of` its latest success ends, when a findings route or the Cellarman's
+   * hand-over sent it back (ADR 0474, ADR 0528): its own change from where its worktree started to
+   * `to`, which of those paths `base` holds or `whole`, the step's whole change, added, and the red
+   * tests the first round named; undefined for any other round, without a base, or for a round that
+   * removed a line the first round added, which may weaken its red tests. A change git cannot read
+   * ends the step.
    */
   const sentBackOf = async (
     batch: Batch,
     of: string,
     to: string,
+    whole: readonly DiffFile[],
     base: string | undefined,
     repo: string,
     signal: AbortSignal,
@@ -434,7 +436,14 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     if ('error' in atBase) {
       return blocked('environment', `the files at ${base} cannot be read: ${atBase.error}`);
     }
-    const files = new Set(atBase.files);
+    // A file the batch itself added is as much its own to update as one the base holds; an edit
+    // names an old path, so it is not an addition.
+    const files = new Set([
+      ...atBase.files,
+      ...whole.flatMap(({ oldPath, newPath }) =>
+        oldPath === undefined && newPath !== undefined ? [newPath] : [],
+      ),
+    ]);
     const held = changed.files.flatMap(({ oldPath, newPath }) => {
       const path = newPath ?? oldPath;
       return path !== undefined && files.has(path) ? [path] : [];
@@ -480,6 +489,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
       batch,
       of,
       commits.to,
+      diff.files,
       maps.base?.commit,
       worktree.repo,
       signal,

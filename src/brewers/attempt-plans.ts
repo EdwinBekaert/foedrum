@@ -954,6 +954,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       (of) => startMergeOf(state(), of),
       // The other children of a group's round back (ADR 0349).
       (id, attempt) => groupOfStep(stepBrewer(id, attempt)),
+      // A brewer the tests guard binds reads the findings on the Gauger's tests as answered (ADR 0528).
+      found.brewer.guards.includes('testsUnchanged'),
     );
     if (route !== undefined) {
       const { outDoc } = route;
