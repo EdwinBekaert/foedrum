@@ -115,13 +115,19 @@ export type HumanCommand =
    * `why`: the reason given with `allow` to a refused push (ADR 0420). `findings`: the open findings
    * of a findings stop to fix and to ignore, by their numbers, each in exactly one list, with no
    * `answers` (ADR 0469), or one list `all` for every open finding (ADR 0533); `note`: what the
-   * person wants from the fix round.
+   * person wants from the fix round. `findings.gauger`: the numbers of the open findings about a
+   * test file the batch's Gauger committed, as the reader of the batch's commits found them; a
+   * `fix` of one goes to the Gauger (ADR 0506); none when none is.
    */
   | ({
       kind: 'answer';
       answers: readonly Answer[];
       why?: string;
-      findings?: { fix: readonly number[] | 'all'; ignore: readonly number[] | 'all' };
+      findings?: {
+        fix: readonly number[] | 'all';
+        ignore: readonly number[] | 'all';
+        gauger?: readonly number[];
+      };
       note?: string;
     } & Issuer)
   | ({ kind: 'recipe'; recipe: string; reason: string } & Issuer)
@@ -852,6 +858,14 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       : ending;
   const stopped = !byStop && paused === true && stoppedByPause(draft, command);
   const limited = usageLimitOf(draft, command);
+  // The Gauger's round of an answer that fixes code findings too, read before its end is folded: the
+  // code findings waiting for it go to the code round it hands on to (ADR 0506).
+  const waiting = draft.batch(batchId);
+  const { fixing } = waiting;
+  const handOn =
+    fixing?.later !== undefined && inFixRound(waiting, stepId, attempt)
+      ? { from: fixing.stepId, back: recipe?.routesTo(fixing.stepId, 'findings') }
+      : undefined;
   draft.push({
     type: 'step.finished',
     batchId,
@@ -895,6 +909,12 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       // A gate's attempt ends at once, and the batch waits for a person's approve (ADR 0383).
       if (recipe.action(stepId) === 'gate') {
         stick(draft, batchId, { kind: 'plan_review', stepId, attempt });
+        return;
+      }
+      // The code round follows at once, along the findings route of the step that stopped, without
+      // the red proof between (ADR 0506).
+      if (handOn?.back !== undefined) {
+        goBack(draft, batchId, handOn.back, { from: handOn.from, why: 'findings' });
         return;
       }
       succeedWithoutCommit(draft, batchId, stepId, attempt);
@@ -1004,7 +1024,15 @@ function succeedWithoutCommit(
       : undefined;
   const route =
     unchanged === undefined || step === undefined ? undefined : roundRouteOf(step, attempt);
-  if (route?.why === 'findings') {
+  // The step whose findings sent the round ran on the tree the batch had then: a round of the
+  // Gauger's in between may have committed, and then the tree this round left is a new one (ADR 0506).
+  const sentFrom = route?.why === 'findings' ? batch.steps.get(route.from) : undefined;
+  const sentLatest = sentFrom === undefined ? undefined : latestAttempt(sentFrom);
+  const sentOn =
+    sentFrom === undefined || sentLatest === undefined
+      ? undefined
+      : ranIn(sentFrom, sentLatest)?.worktree.commit;
+  if (route?.why === 'findings' && sentOn === unchanged) {
     enter(draft, batchId, recipe.group(route.from) ?? route.from);
     return;
   }
@@ -1521,8 +1549,10 @@ function remind(draft: Draft, batchId: string): void {
  * A person's answer to the open findings of a findings stop (ADR 0469), each in exactly one of the
  * lists `fix` and `ignore` by its number in the stop's list: the batch goes back along the step's
  * findings route when any is marked fix, whatever rounds the route used, and otherwise on to the
- * step after, as a skip goes. Every wrong number is named in one refusal, with the line to type.
- * A list `all` stands for every open finding (ADR 0533), and is read before the check.
+ * step after, as a skip goes. A fix on a finding the command marked as about a test file the batch's
+ * Gauger committed (`gauger`) goes to the Gauger instead, first when a code finding is fixed too
+ * (ADR 0506). Every wrong number is named in one refusal, with the line to type. A list `all`
+ * stands for every open finding (ADR 0533), and is read before the check.
  */
 function answerFindings(
   draft: Draft,
@@ -1538,6 +1568,7 @@ function answerFindings(
   const open = roundsOut.open.map((_, at) => at + 1);
   const fix = lists.fix === 'all' ? open : lists.fix;
   const ignore = lists.ignore === 'all' ? open : lists.ignore;
+  const gauger = lists.gauger ?? [];
   const given = [...fix, ...ignore];
   const problems: string[] = [];
   const numbers = new Set([...given, ...open]);
@@ -1567,11 +1598,34 @@ function answerFindings(
   if (fix.length > 0 && back === undefined) {
     throw new Refusal(`step ${stepId} has no onFindings route any more`);
   }
+  const ways = `ignore them with foedrum answer ${calledAs(draft.state, batch)} ignore <numbers>, rewind the batch, or choose another recipe`;
+  // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger, which
+  // runs first when a code finding is fixed too (ADR 0506).
+  const toGauger = fix.filter((number) => gauger.includes(number));
+  const gaugerStep =
+    toGauger.length === 0 ? undefined : recipe.steps.find((id) => recipe.proven(id));
+  if (toGauger.length > 0 && gaugerStep === undefined) {
+    throw new Refusal(
+      `recipe ${batch.recipe?.name} has no Gauger step to take the findings about a test file the Gauger committed: ${ways}`,
+    );
+  }
+  if (gaugerStep !== undefined && batch.skipped?.has(gaugerStep) === true) {
+    throw new Refusal(
+      `findings about a test file the Gauger committed go to step ${gaugerStep}, which was skipped: ${ways}`,
+    );
+  }
+  const first = gaugerStep ?? back;
+  // The code findings wait for the Gauger's round when the findings route is another step's.
+  const split = gaugerStep !== undefined && toGauger.length < fix.length && back !== gaugerStep;
   // Going back to a skipped step would make the batch Stuck on a divergence with the fix list kept,
   // which a later findings round of the step would take for its own, so nothing is recorded.
-  if (back !== undefined && batch.skipped?.has(back) === true) {
+  if (
+    back !== undefined &&
+    (gaugerStep === undefined || split) &&
+    batch.skipped?.has(back) === true
+  ) {
     throw new Refusal(
-      `step ${stepId} sends its findings back to step ${back}, which was skipped: ignore them with foedrum answer ${calledAs(draft.state, batch)} ignore <numbers>, rewind the batch, or choose another recipe`,
+      `step ${stepId} sends its findings back to step ${back}, which was skipped: ${ways}`,
     );
   }
   draft.push({
@@ -1580,11 +1634,11 @@ function answerFindings(
     by,
     via,
     action: 'answer',
-    findings: { fix: [...fix], ignore: [...ignore] },
+    findings: { fix: [...fix], ignore: [...ignore], ...(split ? { gauger: toGauger } : {}) },
     ...(note === undefined ? {} : { note }),
   });
-  if (back !== undefined) {
-    goBack(draft, batchId, back, { from: stepId, why: 'findings' });
+  if (first !== undefined) {
+    goBack(draft, batchId, first, { from: stepId, why: 'findings' });
     return;
   }
   // A skip of a child skips the rest of its group, and so does an ignore of its findings (ADR 0168).
