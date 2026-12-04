@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { sentBackByCellarman, sentBackRound, stepTests } from '../../src/checks/step-commits.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
+import { firstHead, fixPullRequest } from '../helpers/open-pull-request.ts';
 import { attemptOf, batchOf, rewoundTo } from '../helpers/rewind-events.ts';
 
 const base = 'a'.repeat(40);
@@ -199,5 +200,16 @@ describe('sentBackByCellarman for a step the batch has none of (ADR 0474)', () =
       attemptStartedAt('gauge', 1, base, { route: { from: 'implement', why: 'failed' } }),
     );
     assert.equal(sentBackByCellarman(batch, 'gauge', 1, cellarman), true);
+  });
+
+  it("is false for a round the Cellarman's pull request route sent back: regression test", () => {
+    const route = {
+      from: 'implement',
+      why: 'pull_request',
+      pullRequest: fixPullRequest,
+      head: firstHead,
+    } as const;
+    const batch = batchOf(attemptStartedAt('gauge', 1, base, { route }));
+    assert.equal(sentBackByCellarman(batch, 'gauge', 1, cellarman), false);
   });
 });
