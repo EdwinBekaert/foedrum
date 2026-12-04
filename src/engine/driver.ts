@@ -33,7 +33,7 @@ import {
 } from './base-merge.ts';
 import { defaultLeaseMs, holdBatch, releaseBatch } from './batch-leases.ts';
 import type { AttemptEnd, AttemptLimits, BrewerRunner, RunningAttempt } from './brewer-runner.ts';
-import { checkSlots, waitsForSlot } from './check-slots.ts';
+import { type CheckSlots, checkSlots, waitsForSlot } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
 import type { DriverLock } from './driver-lock.ts';
@@ -282,6 +282,12 @@ export interface Driver {
   applyEffects(): Promise<void>;
   /** The folded state of every committed event. */
   state(): State;
+  /**
+   * The Brewery's cap on check steps, a Brett step's attempt counted, and whether it would start
+   * the scheduled attempt `ref`: what the check of a merged tree queues by (ADR 0539).
+   */
+  readonly checkSlots: CheckSlots | undefined;
+  readonly starts: (ref: AttemptRef) => boolean;
   /** What the runner reports of the running attempt `ref`, for display (ADR 0174). */
   progress(ref: AttemptRef): AttemptProgress | undefined;
   /** Stops the runs it still has and lets its lock go; its batch leases expire on their own. */
@@ -556,15 +562,21 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The batches other drivers hold, as of the start of the current tick.
   let others = new Set<string>();
   // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
-  // mutant runs under it (ADR 0526).
-  const slots = checkSlots(recipes, checkConcurrency, openOrders, (batch, stepId) => {
-    const step = batch.steps.get(stepId);
-    const attempt = step === undefined ? undefined : runningAttempt(step);
-    return (
-      attempt !== undefined &&
-      takesCheckSlot({ batchId: batch.id, stepId, attempt: attempt.attempt })
-    );
-  });
+  // mutant runs under it (ADR 0526); the record of a merged tree's check lapses at its deadline (ADR 0539).
+  const slots = checkSlots(
+    recipes,
+    checkConcurrency,
+    openOrders,
+    (batch, stepId) => {
+      const step = batch.steps.get(stepId);
+      const attempt = step === undefined ? undefined : runningAttempt(step);
+      return (
+        attempt !== undefined &&
+        takesCheckSlot({ batchId: batch.id, stepId, attempt: attempt.attempt })
+      );
+    },
+    clock,
+  );
   // The checks this driver gave their slot and their deadline from it: once per attempt, so a
   // start that keeps failing still runs out the deadline it got (ADR 0526).
   const slotted = new Set<string>();
@@ -1808,6 +1820,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     tick,
     applyEffects: () => applyEffects(),
     state: log.state,
+    checkSlots: slots,
+    starts,
     progress: (ref) => runner.progress(ref),
     close: () => {
       // Their ends are not recorded: the next start of this owner loses them (ADR 0033, ADR 0063).

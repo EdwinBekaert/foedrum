@@ -1,6 +1,7 @@
 // A Brewery's cap on the check steps that run at once (ADR 0526): `checkConcurrency` in
 // foedrum.jsonc. Counted from the folded state across every batch, so each driver and the status
-// board read the same count; brewer steps and actions are not counted and never wait for it.
+// board read the same count; brewer steps and actions are not counted and never wait for it. The
+// check of an open pull request's merged tree takes a slot too (ADR 0539).
 
 import type { AttemptRef } from './attempt-key.ts';
 import { type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
@@ -14,23 +15,28 @@ export interface CheckSlots {
   openOrders: number;
   /** Whether `stepId` of `batch` is a check step under the recipe its attempt runs. */
   isCheck: (batch: Batch, stepId: string) => boolean;
+  /** The time, where a record of a merged tree's check may lapse at its deadline (ADR 0539). */
+  now?: () => Date;
 }
 
 /**
  * The slots of a cap of `cap` check steps over `recipes`, under the open-order limit `openOrders`;
  * none without a cap. `alsoTakes` names the other steps whose attempts run the repository's tests,
- * a Brett step's mutants (ADR 0526).
+ * a Brett step's mutants (ADR 0526). `now` is the time a record of a merged tree's check lapses by
+ * (ADR 0539); none keeps every record.
  */
 export const checkSlots = (
   recipes: Recipes,
   cap: number | undefined,
   openOrders: number = Number.POSITIVE_INFINITY,
   alsoTakes: (batch: Batch, stepId: string) => boolean = () => false,
+  now?: () => Date,
 ): CheckSlots | undefined => {
   if (cap === undefined) return undefined;
   return {
     cap,
     openOrders,
+    ...(now === undefined ? {} : { now }),
     isCheck: (batch, stepId) => {
       const step = batch.steps.get(stepId);
       // The recipe the attempt was scheduled under, which a later choice does not change (ADR 0260).
@@ -42,13 +48,38 @@ export const checkSlots = (
   };
 };
 
+// No recipe step has this id: a step id is path-safe, and this one holds a space (ADR 0024).
+const MERGED_TREE_STEP = 'merged tree';
+
 /** The reference under which the check of `batchId`'s merged tree waits for a check slot (ADR 0539). */
-export const mergedTreeRef = (_batchId: string): AttemptRef => {
-  throw new Error('not implemented');
-};
+export const mergedTreeRef = (batchId: string): AttemptRef => ({
+  batchId,
+  stepId: MERGED_TREE_STEP,
+  attempt: 1,
+});
+
+/**
+ * The checks of open pull requests' merged trees whose record is in `phase`, each with its
+ * deadline (ADR 0539). A pull request that ended, or left the batch's tap, holds no slot, nor does
+ * a record past its deadline when `slots` reads the time: serve that wrote it is gone by then.
+ */
+const mergedTreesIn = (
+  state: State,
+  slots: CheckSlots,
+  phase: 'waits' | 'taken',
+): (AttemptRef & { deadlineAt: string })[] =>
+  [...state.batches.values()].flatMap((batch) => {
+    const { lane, baseCheckSlot } = batch;
+    if (lane.kind !== 'on_tap' || baseCheckSlot?.phase !== phase) return [];
+    const { pullRequest, deadlineAt } = baseCheckSlot;
+    const open =
+      lane.pullRequests.includes(pullRequest) && batch.pullRequestEnds?.[pullRequest] === undefined;
+    const lapsed = slots.now !== undefined && Date.parse(deadlineAt) <= slots.now().getTime();
+    return open && !lapsed ? [{ ...mergedTreeRef(batch.id), deadlineAt }] : [];
+  });
 
 /** The check attempts of brewing batches in `phase`, each with its deadline. */
-const checksIn = (
+const stepChecksIn = (
   state: State,
   slots: CheckSlots,
   phase: 'scheduled' | 'started',
@@ -77,7 +108,17 @@ const checksIn = (
     });
   });
 
-/** How many check-step attempts have started and not ended, across every batch. */
+/** The checks in `phase`, check steps and merged trees alike (ADR 0539). */
+const checksIn = (
+  state: State,
+  slots: CheckSlots,
+  phase: 'scheduled' | 'started',
+): (AttemptRef & { deadlineAt: string })[] => [
+  ...stepChecksIn(state, slots, phase),
+  ...mergedTreesIn(state, slots, phase === 'started' ? 'taken' : 'waits'),
+];
+
+/** How many check-step attempts and merged-tree checks have started and not ended, across every batch. */
 export const runningChecks = (state: State, slots: CheckSlots): number =>
   checksIn(state, slots, 'started').length;
 
@@ -96,7 +137,10 @@ export type Starts = (ref: AttemptRef) => boolean;
 const placeOf = (state: State, slots: CheckSlots, ref: AttemptRef, starts: Starts): number => {
   // Sorted by deadline; the batches' order breaks a tie, as the drive meets them.
   const waiting = checksIn(state, slots, 'scheduled')
-    .filter((check) => sameAttempt(check, ref) || starts(check))
+    // A merged tree's check has no attempt for a driver to start: serve runs it (ADR 0539).
+    .filter(
+      (check) => sameAttempt(check, ref) || check.stepId === MERGED_TREE_STEP || starts(check),
+    )
     .map((check, order) => ({ check, order }))
     .sort(
       (a, b) =>

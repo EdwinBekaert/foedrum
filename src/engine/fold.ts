@@ -1350,13 +1350,23 @@ function apply(state: State, event: Event): State {
         ...(failed === undefined ? {} : { failed }),
         ...(unchecked === undefined ? {} : { unchecked }),
       };
-      return updateBatch(state, batchId, (batch) => ({
+      // The check of the merged tree ended: its slot is free (ADR 0539).
+      return updateBatch(state, batchId, ({ baseCheckSlot, ...batch }) => ({
         ...batch,
+        // The slot of another pull request of the batch stays.
+        ...(baseCheckSlot === undefined || baseCheckSlot.pullRequest === pullRequest
+          ? {}
+          : { baseCheckSlot }),
         baseChecks: [...(batch.baseChecks ?? []), check],
       }));
     }
-    case 'pull_request.base_check_slot':
-      throw new Error('not implemented');
+    case 'pull_request.base_check_slot': {
+      const { batchId, pullRequest, phase, deadlineAt } = event;
+      return updateBatch(state, batchId, (batch) => ({
+        ...batch,
+        baseCheckSlot: { pullRequest, phase, deadlineAt },
+      }));
+    }
     case 'pull_request.pair_checked': {
       const { batchId, pullRequest, head, other, otherHead, conflicts } = event;
       const check: PairCheck = {

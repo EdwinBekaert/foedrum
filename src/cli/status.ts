@@ -8,7 +8,12 @@ import {
   stateWords,
   waitingWords,
 } from '../engine/batch-state.ts';
-import { type CheckSlots, runningChecks, waitsForSlot } from '../engine/check-slots.ts';
+import {
+  type CheckSlots,
+  mergedTreeRef,
+  runningChecks,
+  waitsForSlot,
+} from '../engine/check-slots.ts';
 import { calledAs, claimOfOrder, claimOrderOf, orderName } from '../engine/claim-orders.ts';
 import {
   attemptRecipeTypeOf,
@@ -172,13 +177,20 @@ const underWay = (batch: Batch, checks?: SlotsIn): string[] =>
       checks.slots.isCheck(batch, step.id) &&
       waitsForSlot(checks.state, checks.slots, ref)
     ) {
-      const running = runningChecks(checks.state, checks.slots);
-      return [
-        `${step.id} #${attempt.attempt} ${CHECK_SLOT} (${running} of ${checks.slots.cap} running)`,
-      ];
+      return [`${step.id} #${attempt.attempt} ${slotWait(checks)}`];
     }
     return [`${step.id} #${attempt.attempt} ${attempt.phase}`];
   });
+
+/** What a check that waits for a slot says, and how many hold one. */
+const slotWait = ({ state, slots }: SlotsIn): string =>
+  `${CHECK_SLOT} (${runningChecks(state, slots)} of ${slots.cap} running)`;
+
+/** The line of a batch whose pull request's merged tree waits for a check slot (ADR 0539). */
+const mergedTreeWait = (state: State, batch: Batch, slots?: CheckSlots): string[] =>
+  slots !== undefined && waitsForSlot(state, slots, mergedTreeRef(batch.id))
+    ? [`merged-tree check ${slotWait({ state, slots })}`]
+    : [];
 
 /** A batch's lane, and what it is doing or waiting for there ('' when nothing). */
 export const describeLane = (
@@ -311,10 +323,11 @@ export const describeState = (
           closed: lane.pullRequests.filter((url) => ends[url] === 'closed'),
         });
         const open = now.for.pullRequests.join(' ');
-        const message = [open, ended].filter((part) => part !== '').join('; ');
+        const waits = mergedTreeWait(state, batch, slots);
+        const message = [open, ended, ...waits].filter((part) => part !== '').join('; ');
         return {
           state: words,
-          detail: [`${what}: ${open}`, ended].filter((part) => part !== '').join('; '),
+          detail: [`${what}: ${open}`, ended, ...waits].filter((part) => part !== '').join('; '),
           short: what,
           message,
         };

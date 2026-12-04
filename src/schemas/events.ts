@@ -1176,17 +1176,13 @@ export const Event = z.discriminatedUnion('type', [
     unchecked: z.string().min(1).max(MAX_UNCHECKED_LENGTH).optional(),
   }),
   // The check of an open pull request's merged tree waits for a check slot, or holds one (ADR 0539).
-  z
-    .strictObject({
-      type: z.literal('pull_request.base_check_slot'),
-      batchId: BatchId,
-      pullRequest: PullRequestUrl,
-      phase: z.enum(['waits', 'taken']),
-      deadlineAt: Timestamp,
-    })
-    .refine(() => {
-      throw new Error('not implemented');
-    }),
+  z.strictObject({
+    type: z.literal('pull_request.base_check_slot'),
+    batchId: BatchId,
+    pullRequest: PullRequestUrl,
+    phase: z.enum(['waits', 'taken']),
+    deadlineAt: Timestamp,
+  }),
   // How the head of an open pull request of the batch merges with the head of another open
   // pull request of the Brewery's in the same repository, as the intake's merge-tree saw it once
   // for that pair of heads (ADR 0230): the files they conflict in, none when clean. Recorded for
