@@ -102,6 +102,20 @@ describe('printedFor', () => {
   it('refuses an option it does not know', async () => {
     await assert.rejects(printedFor(['--nope'], cwd, checkout({})), /--nope/);
   });
+
+  it('refuses --untested together with --real-claude, which it would drop', async () => {
+    await assert.rejects(
+      printedFor(['--untested', '--real-claude'], cwd, checkout({})),
+      /--untested.*--real-claude/,
+    );
+  });
+
+  it('refuses --untested together with --all, which it would drop', async () => {
+    await assert.rejects(
+      printedFor(['--untested', '--all'], cwd, checkout({})),
+      /--untested.*--all/,
+    );
+  });
 });
 
 describe('affectedTests at the direct reach', () => {

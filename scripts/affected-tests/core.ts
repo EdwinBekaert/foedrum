@@ -2,6 +2,7 @@
 // whose relative imports lead to a changed file, through the whole chain for npm run check, or
 // only the files closest to the change for green (ADR 0540); read as text with no dependency and
 // no type checker. The shell (scripts/affected-tests.ts) finds the change with git and reads them.
+// It also lists the src/ files that reach finds no test file for (ADR 0547).
 
 import { posix } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -61,7 +62,10 @@ export interface AffectedArgs {
   untested: boolean;
 }
 
-/** The options of the command line, without node and the script; it throws on one it does not know. */
+/**
+ * The options of the command line, without node and the script; it throws on one it does not know,
+ * and on --untested together with --real-claude or --all, which it would drop.
+ */
 export const affectedArgsOf = (argv: readonly string[]): AffectedArgs => {
   const { values } = parseArgs({
     args: [...argv],
@@ -71,6 +75,11 @@ export const affectedArgsOf = (argv: readonly string[]): AffectedArgs => {
       untested: { type: 'boolean' },
     },
   });
+  if (values.untested === true) {
+    for (const other of ['real-claude', 'all'] as const) {
+      if (values[other] === true) throw new Error(`--untested cannot go with --${other}`);
+    }
+  }
   return {
     realClaude: values['real-claude'] === true,
     all: values.all === true,

@@ -1,6 +1,7 @@
 // `node scripts/affected-tests.ts`: lists the test files the change reaches (ADR 0241), the ones
 // `npm run check` runs. The change is the files that differ between the merge base of HEAD with
-// origin/main and the working tree, untracked files included. affected-tests/core.ts decides;
+// origin/main and the working tree, untracked files included. With --untested it lists instead the
+// src/ files no unit, property or chaos test imports (ADR 0547). affected-tests/core.ts decides;
 // this shell asks git and reads the files (ADR 0021).
 
 import { join } from 'node:path';
