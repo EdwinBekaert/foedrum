@@ -426,7 +426,7 @@ export interface Batch {
   approvedUpTo?: string;
   /** The latest refused push a person let go, for its exact commit (ADR 0420); absent before one. */
   pushAllowed?: { stepId: string; commit: string; why: string; by: string; via: Surface };
-  /** How many times a person's retry pushed a push the remote refused once more (ADR 0541); absent before one. */
+  /** How many times a person's retry pushed a push the remote refused once more (ADR 0543); absent before one. */
   pushRetries?: number;
   /** What chose the recipe; a human's choice also records who issued it and from where. */
   recipe?: { name: string; reason: string; type?: RecipeType } & (
@@ -1167,7 +1167,7 @@ function apply(state: State, event: Event): State {
           withFindingsAnswer(batch, stepId, roundsOut.open, findings, note, event.by),
         );
       }
-      // A retry of a push the remote refused pushes it once more, under a key of its own (ADR 0541).
+      // A retry of a push the remote refused pushes it once more, under a key of its own (ADR 0543).
       if (
         event.action === 'retry' &&
         lane?.kind === 'stuck' &&

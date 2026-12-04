@@ -1,4 +1,4 @@
-// A person's retry of a push the remote refused (ADR 0541): the Stuck reason keeps the mark, the
+// A person's retry of a push the remote refused (ADR 0543): the Stuck reason keeps the mark, the
 // retry counts it, each retry's push has a key of its own, and the readers take the latest push.
 
 import assert from 'node:assert/strict';
@@ -80,7 +80,7 @@ const retriedAfter = (
   return events;
 };
 
-describe('a retry of a push the remote refused (ADR 0541)', () => {
+describe('a retry of a push the remote refused (ADR 0543)', () => {
   it('counts the retry of a stop on a refused push, and no other retry of a blocked step', () => {
     const refused = [
       { rejected: true as const, effect: [keyOf('push'), refusedAs('no')] as [string, unknown] },

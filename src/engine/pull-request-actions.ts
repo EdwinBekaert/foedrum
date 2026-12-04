@@ -273,7 +273,7 @@ const refusal = (batchId: string, findings: readonly ScanFinding[]): string => {
 const heldText = (batchId: string, branch: string, pullRequest: string): string =>
   `the push of batch ${batchId} stopped: the bottle branch ${branch} is not left by an ended batch, since ${pullRequest} holds it, so nothing was pushed (ADR 0507). If it is a leftover, delete the branch with "git push origin --delete ${branch}", cancel this batch and order the issue again`;
 
-// The remote refused a push, and said why (ADR 0507); a retry pushes it once more (ADR 0541).
+// The remote refused a push, and said why (ADR 0507); a retry pushes it once more (ADR 0543).
 const rejectedText = (batchId: string, branch: string, reason: string): string =>
   `the push of batch ${batchId} to ${branch} was refused by the remote, so nothing was pushed (ADR 0507): ${reason}`;
 
@@ -335,7 +335,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         };
       }
       // A person's retry of a push the remote refused pushes once more, under a key of its own
-      // (ADR 0541).
+      // (ADR 0543).
       const retries = batch.pushRetries ?? 0;
       const retried =
         pushed?.data?.rejected !== undefined && retries > retriesPushed(state, batchId, round);

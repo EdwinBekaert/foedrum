@@ -1,4 +1,4 @@
-# 0541. A retry of a push the remote refused pushes once more
+# 0543. A retry of a push the remote refused pushes once more
 
 Date: 2026-12-04 · Status: Accepted · Amends [0507](0507-a-first-push-over-an-ended-batch-s-bottle-branch-goes-by-lease-and-a-branch-another-holds-or-a-refusal-stops-the-batch.md) (a refused push is recorded for good, and a retry does not push again)
 

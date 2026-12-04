@@ -173,7 +173,7 @@ export type Ending =
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end (ADR 0418). */
       refused?: PushRefusal;
-      /** The push the remote refused, on an openPullRequest action's end: a retry pushes it again (ADR 0541). */
+      /** The push the remote refused, on an openPullRequest action's end: a retry pushes it again (ADR 0543). */
       rejected?: true;
       /** The tip of the base a check step's base merge conflicted with: its route's cause (ADR 0461). */
       conflict?: { tip: string };
