@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
-import { DEMO_SCRIPT, type DemoBrewersOptions, demoBrewers } from '../../scripts/demo/brewer.ts';
+import {
+  DEMO_GIT_CONFIG,
+  DEMO_SCRIPT,
+  type DemoBrewersOptions,
+  demoBrewers,
+} from '../../scripts/demo/brewer.ts';
 import type { Life } from '../../scripts/demo/core.ts';
 import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
 import type { AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
@@ -76,6 +81,48 @@ describe('the demo brewers', () => {
       `git ${cwd} commit`,
     ]);
     assert.deepStrictEqual(prompts, ['gauge#1 Gauge the order']);
+  });
+
+  describe("the Gauger's git calls, whole", () => {
+    const gitCalls = async () => {
+      const calls: { args: readonly string[]; config: unknown }[] = [];
+      const { runner } = brewers('finish', {
+        git: async (_at, args, options) => {
+          calls.push({ args, config: options?.config });
+          return { code: 0, stdout: '', stderr: '' };
+        },
+      });
+      const { ending } = await runner.start(start).ended;
+      assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+      return calls;
+    };
+    const scripted = NIP_SCRIPT.gauge?.[0];
+
+    it('commit again as an empty commit when the resumed worktree holds the commit already, keeping the scripted flags and message after it', async () => {
+      const [, commit] = await gitCalls();
+      assert.deepStrictEqual(commit?.args, [
+        'commit',
+        '--allow-empty',
+        '-q',
+        '-m',
+        scripted?.message,
+      ]);
+    });
+
+    it('add the scripted files as the script says, with no flag of the commit', async () => {
+      const [add, ...rest] = await gitCalls();
+      assert.deepStrictEqual(add?.args, ['add', '--', ...Object.keys(scripted?.files ?? {})]);
+      assert.equal(rest.length, 1);
+    });
+
+    it("give both git calls the demo's git configuration", async () => {
+      const calls = await gitCalls();
+      assert.equal(calls.length, 2);
+      assert.deepStrictEqual(
+        calls.map((call) => call.config),
+        [DEMO_GIT_CONFIG, DEMO_GIT_CONFIG],
+      );
+    });
   });
 
   it("play the Gauger's script for a retry of an attempt lost with an earlier process", async () => {
