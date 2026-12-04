@@ -57,6 +57,7 @@ The Cellarman's route is the one from a step whose brewer has the `testsUnchange
 The verdict names the first round's red tests (the `tests` of the first success of the batch's current run) as what shows the behaviour missing, and the check step's success carries them as `output.shownBy`.
 A round that removed a line the first round added to the same file (compared trimmed, lines with no letter or digit left out) may have weakened a red test, and a round that is the only success of the current run (after a rewind) is its own first round: both are proven red.
 Any other round is proven red as before: the first, one that adds a test, changes code or a file the base does not hold, one a mutant step's or a Taster's findings route sent back, and one the red proof sent back by its failure.
+The one exception is the Gauger's round of a person's answer that fixes a finding about the Gauger's tests and a code finding too: when it succeeds, the code round follows at once along the findings route, and no red proof runs between ([ADR 0506](../../adr/0506-a-fix-on-a-finding-about-a-test-the-gauger-committed-goes-to-the-gauger-first.md)).
 
 ## With a test map
 

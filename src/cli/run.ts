@@ -17,7 +17,7 @@ import type {
   MashCommand,
   ResumeInput,
 } from '../schemas/commands.ts';
-import type { Surface } from '../schemas/events.ts';
+import type { OpenFinding, Surface } from '../schemas/events.ts';
 import type { z } from '../schemas/zod.ts';
 import type { BrewerSource } from './brewer-report.ts';
 import { columns } from './columns.ts';
@@ -81,6 +81,17 @@ export interface CliContext {
    * reason when one cannot be (ADR 0459). Only `rewind` calls it.
    */
   resolveRewindCommits: (commits: readonly RewindCommit[]) => Promise<ResolvedCommits>;
+  /**
+   * The numbers among `fix` of the `open` findings of batch `batchId`'s findings stop that are
+   * about a test file its Gauger committed, read with git in the clone and the repository's test
+   * map (ADR 0506). Only an `answer` of a findings stop calls it; a context without it marks none.
+   */
+  gaugerFixes?: (
+    state: State,
+    batchId: string,
+    open: readonly OpenFinding[],
+    fix: readonly number[],
+  ) => Promise<number[]>;
   /**
    * The Brewery's `foedrum.jsonc`, checked against its schema; throws with one line when it is
    * missing or does not pass. Only `order` of a target issue reads it (ADR 0105).
