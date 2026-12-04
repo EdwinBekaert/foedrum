@@ -24,6 +24,34 @@ describe('findingsWords (ADR 0469)', () => {
     assert.deepStrictEqual(findingsWords(['ignore', '4'], '31'), { fix: [], ignore: [4] });
   });
 
+  it('reads fix 1,3 ignore 2 as before: regression test', () => {
+    assert.deepStrictEqual(findingsWords(['fix', '1,3', 'ignore', '2'], '31'), {
+      fix: [1, 3],
+      ignore: [2],
+    });
+  });
+
+  // `all` names every open finding, so a second list beside it is refused with why, not as a typo.
+  const allBesideTheOtherList: [string, string[]][] = [
+    ['fix all ignore 2', ['fix', 'all', 'ignore', '2']],
+    ['ignore all fix 1', ['ignore', 'all', 'fix', '1']],
+    ['fix all ignore all', ['fix', 'all', 'ignore', 'all']],
+  ];
+  for (const [name, words] of allBesideTheOtherList) {
+    it(`refuses ${name}, saying all already names every open finding`, () => {
+      const read = findingsWords(words, '31');
+      assert.ok('refused' in read, JSON.stringify(read));
+      assert.match(read.refused, /\ball\b already names every open finding/);
+      assert.match(read.refused, /foedrum answer 31 fix/);
+    });
+  }
+
+  it('refuses all inside a number list with the line to type, as before: regression test', () => {
+    const read = findingsWords(['fix', '1,all'], '31');
+    assert.ok('refused' in read, JSON.stringify(read));
+    assert.ok(read.refused.endsWith(line), read.refused);
+  });
+
   // Each near miss breaks one rule of the form, and is refused with the line to type.
   const refusals: [string, string[]][] = [
     ['a word that is neither fix nor ignore', ['fix', '1', 'retry', '2']],
