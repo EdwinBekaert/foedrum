@@ -53,3 +53,17 @@ export const planTestChanged = async (
   }
   return { kind: 'run', args: [...OPTIONS, ...reached.files] };
 };
+
+/**
+ * What the shell prints after the run: the lines the change added that the run's LCOV shows no test
+ * ran, a branch not taken included, worded as green's uncovered-line check words them; nothing
+ * when none. `diff` is `git diff --no-color --no-renames --unified=0` since `--base`, and `root` the
+ * checkout the LCOV's paths are read against.
+ */
+export const untestedChangedLines = (_input: {
+  lcov: string;
+  diff: string;
+  root: string;
+}): string => {
+  throw new Error('not implemented');
+};
