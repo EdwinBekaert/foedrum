@@ -3,12 +3,11 @@
 // event store and a fake of the reader of the Gauger's commits.
 
 import assert from 'node:assert/strict';
-import { join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { type CliContext, runCli } from '../../src/cli/run.ts';
+import { runCli } from '../../src/cli/run.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { linux } from '../helpers/doctor-facts.ts';
+import { storeCliContext } from '../helpers/cli-context.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
 
@@ -30,42 +29,17 @@ describe('foedrum answer fix all: the numbers asked of the Gauger’s commits (A
   });
   afterEach(() => store.close());
 
-  const run = (argv: string[], asked: number[][], opened: number[] = []) => {
-    const context: CliContext = {
-      cwd: join(sep, 'work', 'brewery'),
-      gatherDoctorFacts: async () => linux(),
-      openStore: () => ({ ...store, close: () => {} }),
-      openWritableStore: () => ({ ...store, close: () => {} }),
-      recipes: () => recipes,
-      brewers: () => ({ brewers: [], step: () => undefined }),
-      lenses: () => ({ lenses: [], step: () => undefined }),
-      user: () => 'ada',
-      surface: 'terminal',
-      now: () => new Date('2026-10-15T12:00:00.000Z'),
-      zone: () => 'Europe/Brussels',
-      readKeptBranches: async () => assert.fail('no kept branch to read'),
-      resolveRewindCommits: async () => assert.fail('no commit to resolve'),
-      gaugerFixes: async (_state, _batchId, open, fix) => {
-        opened.push(open.length);
-        asked.push([...fix]);
-        return [];
-      },
-      config: () => assert.fail('no foedrum.jsonc to read'),
-      claims: () => assert.fail('no claim host to reach'),
-      queue: () => assert.fail('no queue to read'),
-      serve: async () => ({ exitCode: 0, stdout: '', stderr: '' }),
-      brew: async () => assert.fail('no brew here'),
-      watch: async () => assert.fail('no watch here'),
-      resume: async () => assert.fail('no session to resume'),
-      applyEffects: async () => [],
-      driverRuns: () => true,
-      setupProblems: async () => [],
-      init: async () => assert.fail('no init here'),
-      version: () => assert.fail('no version here'),
-      env: {},
-    };
-    return runCli(argv, context);
-  };
+  const run = (argv: string[], asked: number[][], opened: number[] = []) =>
+    runCli(
+      argv,
+      storeCliContext(store, recipes, {
+        gaugerFixes: async (_state, _batchId, open, fix) => {
+          opened.push(open.length);
+          asked.push([...fix]);
+          return [];
+        },
+      }),
+    );
 
   it('asks for the numbers of both open findings, not the word all', async () => {
     const asked: number[][] = [];

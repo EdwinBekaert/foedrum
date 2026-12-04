@@ -13,7 +13,7 @@ A findings answer is `foedrum answer <n> fix 1,3 ignore 2` ([ADR 0469](0469-a-pe
 
 ## Consequences
 - A person who accepts or rejects every open finding types one word and no longer counts.
-- The same `all` in the CLI is not turned into numbers there, so the CLI does not read the state a second time for a count the engine already holds.
+- The engine is the only place that turns `all` into numbers for the check and the `batch.resumed` event. The CLI makes the numbers 1 to the count of open findings once more, from the `open` it already reads from the state, only to ask which fixes are about a test file the Gauger committed ([ADR 0506](0506-a-fix-on-a-finding-about-a-test-the-gauger-committed-goes-to-the-gauger-first.md)); it does not read the state a second time.
 
 ## Alternatives considered
 - **Turn `all` into the numbers in the CLI.** It reads the state, but `findingsWords` would need the count of open findings, and a stop that lists only some of them would have to be told apart there too.
