@@ -7,6 +7,7 @@ import { redTestFiles } from '../checks/red-tests.ts';
 import { firstWorktree, stepCommits } from '../checks/step-commits.ts';
 import type { ReadTestMapAt } from '../checks/test-map.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
+import { provenStepOf } from '../engine/guard-refusal.ts';
 import type { Recipes } from '../engine/recipes.ts';
 import { comparedPath, foldsCase } from '../platform/paths.ts';
 import type { OpenFinding } from '../schemas/events.ts';
@@ -36,7 +37,7 @@ const gaugerOf = (batch: Batch, recipes: Recipes) => {
   );
   for (const name of names) {
     const recipe = recipes.find(name);
-    const proven = recipe?.steps.find((id) => recipe.proven(id));
+    const proven = recipe === undefined ? undefined : provenStepOf(recipe);
     if (proven === undefined) continue;
     const commits = stepCommits(batch, proven);
     const worktree = firstWorktree(batch, proven);
