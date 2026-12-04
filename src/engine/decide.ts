@@ -1020,7 +1020,15 @@ function succeedWithoutCommit(
       : undefined;
   const route =
     unchanged === undefined || step === undefined ? undefined : roundRouteOf(step, attempt);
-  if (route?.why === 'findings') {
+  // The step whose findings sent the round ran on the tree the batch had then: a round of the
+  // Gauger's in between may have committed, and then the tree this round left is a new one (ADR 0506).
+  const sentFrom = route?.why === 'findings' ? batch.steps.get(route.from) : undefined;
+  const sentLatest = sentFrom === undefined ? undefined : latestAttempt(sentFrom);
+  const sentOn =
+    sentFrom === undefined || sentLatest === undefined
+      ? undefined
+      : ranIn(sentFrom, sentLatest)?.worktree.commit;
+  if (route?.why === 'findings' && sentOn === unchanged) {
     enter(draft, batchId, recipe.group(route.from) ?? route.from);
     return;
   }
