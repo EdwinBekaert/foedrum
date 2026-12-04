@@ -6,9 +6,10 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { routeOf } from '../../src/brewers/attempt-plan.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
-import { fold } from '../../src/engine/fold.ts';
+import { type Batch, fold, roundRouteOf } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import {
   type Event,
@@ -16,11 +17,20 @@ import {
   type ScheduleRoute,
 } from '../../src/schemas/events.ts';
 import {
+  failedBrewerAttempt,
+  retriedAttempt,
   roundRef,
   scheduledAttempt,
   startedAttempt,
   succeededAttempt,
 } from '../helpers/commit-round-events.ts';
+import {
+  checksFinished,
+  firstHead,
+  fixPullRequest,
+  OPEN,
+  step as openedStep,
+} from '../helpers/open-pull-request.ts';
 
 const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
 assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
@@ -34,6 +44,7 @@ const context: Context = {
 const BASE = 'a'.repeat(40);
 const FIRST = 'c'.repeat(40);
 const SECOND = 'd'.repeat(40);
+const THIRD = 'e'.repeat(40);
 
 const head: Event[] = [
   {
@@ -61,16 +72,19 @@ const done = (stepId: string, attempt: number, tip: string, route?: ScheduleRout
 const guardReason =
   'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, test/add.test.mjs: assert.ok(true);';
 
-/** The attempt of the Cellarman the tests guard refused: a failed end its retry may answer. */
-const refused = (attempt: number): Event[] => [
-  scheduledAttempt('implement', attempt),
+/** The end of the Cellarman's attempt the tests guard refused: a failed end its retry may answer. */
+const guardRefusal = (attempt: number): Event => ({
+  type: 'step.finished',
+  at: '2026-10-15T12:00:00.000Z',
+  ...roundRef('implement', attempt),
+  outcome: { kind: 'failed', retryable: true, reason: guardReason },
+});
+
+/** The attempt of the Cellarman the tests guard refused, scheduled under `route` when it has one. */
+const refused = (attempt: number, route?: ScheduleRoute): Event[] => [
+  scheduledAttempt('implement', attempt, route),
   startedAttempt('implement', attempt, FIRST),
-  {
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    ...roundRef('implement', attempt),
-    outcome: { kind: 'failed', retryable: true, reason: guardReason },
-  },
+  guardRefusal(attempt),
 ];
 
 /** The batch up to the Cellarman's first attempt, which is running. */
@@ -245,5 +259,189 @@ describe('the Cellarman attempt the tests guard refused goes to the Gauger once 
     assert.deepEqual(scheduledBy([...beforeImplement, ...running(1)], command), [
       { step: 'implement#2', route: undefined, retry: true },
     ]);
+  });
+});
+
+describe("the Gauger's success goes back along the route of the round it was handed over from (ADR 0528 amended)", () => {
+  const recipe = loaded.recipes.find('deep-brew');
+  assert.ok(recipe !== undefined);
+  const tasteRoute = { from: 'taste', why: 'findings' } as const;
+  const tasteReason = 'blocked (findings): Changes asked for';
+  const pullRequestRoute = {
+    from: OPEN,
+    why: 'pull_request',
+    pullRequest: fixPullRequest,
+    head: firstHead,
+  } as const;
+
+  /**
+   * The final Taster's attempt that asked for changes: a finding on code, and one on a test the
+   * guard keeps that the kept-line reader missed, so its end names no finding of the Gauger.
+   */
+  const tasteBlocked = (attempt: number): Event[] => [
+    scheduledAttempt('taste', attempt),
+    startedAttempt('taste', attempt, SECOND),
+    {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      ...roundRef('taste', attempt),
+      outcome: { kind: 'failed', retryable: false, reason: tasteReason },
+      findings: {
+        kept: [found('src/add.mjs', 7), found('test/add.test.mjs', 2)],
+        more: 0,
+      },
+    },
+  ];
+
+  /** One pass of the Cellarman, the Finer, green and Brett, the Cellarman's under `route`. */
+  const built = (attempt: number, route?: ScheduleRoute): Event[] => [
+    ...done('implement', attempt, SECOND, route),
+    ...done('fine', attempt, SECOND),
+    ...done('green', attempt, SECOND),
+    ...done('mutants', attempt, SECOND),
+  ];
+
+  /** The Gauger's round the guard's hand-over sent, running. */
+  const gaugerRound = (attempt: number): Event[] => [
+    scheduledAttempt('gauge', attempt, { from: 'implement', why: 'failed' }),
+    startedAttempt('gauge', attempt, SECOND),
+  ];
+  const gaugerSucceeds = (attempt: number): Command => ({
+    kind: 'finish',
+    ...roundRef('gauge', attempt),
+    ending: { kind: 'succeeded', output: null },
+    tip: THIRD,
+  });
+
+  /** What the Gauger's success schedules, and the batch once those events are folded. */
+  const afterGauger = (events: Event[], attempt: number) => {
+    const before = [...head, ...events];
+    const decision = decide(fold(before), gaugerSucceeds(attempt), context);
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    const decided = decision.kind === 'accepted' ? decision.events : [];
+    const batch = fold([...before, ...decided]).batches.get('b1');
+    assert.ok(batch !== undefined);
+    const scheduled = decided.flatMap((event) =>
+      event.type === 'step.scheduled' ? [`${event.stepId}#${event.attempt}`] : [],
+    );
+    return { batch, scheduled };
+  };
+  const routeOfAttempt = (batch: Batch, attempt: number) => {
+    const implement = batch.steps.get('implement');
+    return implement === undefined ? undefined : roundRouteOf(implement, attempt);
+  };
+  const inputOf = (batch: Batch, attempt: number) =>
+    routeOf(
+      batch,
+      roundRef('implement', attempt),
+      () => undefined,
+      () => undefined,
+      () => undefined,
+      true,
+    );
+
+  // The Taster's findings sent the Cellarman's round 2, whose attempt the guard refused; the
+  // Gauger's round 2 then updated the test.
+  const tasteRefused: Event[] = [
+    ...beforeImplement,
+    ...built(1),
+    ...tasteBlocked(1),
+    ...refused(2, tasteRoute),
+    ...gaugerRound(2),
+  ];
+
+  it("goes back to the Cellarman, not on to the red proof, when the refused round was a Taster's", () => {
+    assert.deepEqual(afterGauger(tasteRefused, 2).scheduled, ['implement#3']);
+  });
+
+  it("sends the Cellarman back along the Taster's route, which the attempt after the Gauger carries", () => {
+    const { batch } = afterGauger(tasteRefused, 2);
+    assert.deepEqual(routeOfAttempt(batch, 3), tasteRoute);
+  });
+
+  it("gives the Cellarman's attempt after the Gauger the Taster's findings as its route input", () => {
+    const { batch } = afterGauger(tasteRefused, 2);
+    assert.equal(inputOf(batch, 3)?.text, `Step taste ended: ${tasteReason}`);
+  });
+
+  it("counts the refused round and the round after the Gauger as one round of the Taster's route", () => {
+    const { batch } = afterGauger(tasteRefused, 2);
+    assert.ok(batch.steps.get('implement')?.attempts.has(3), 'the Cellarman has no attempt 3');
+    assert.equal(recipe.rounds(batch, 'taste', 'findings'), 1);
+  });
+
+  it("leaves the Taster's route a round when the refused round was its second of three", () => {
+    const secondRefused: Event[] = [
+      ...beforeImplement,
+      ...built(1),
+      ...tasteBlocked(1),
+      ...built(2, tasteRoute),
+      ...tasteBlocked(2),
+      ...refused(3, tasteRoute),
+      ...gaugerRound(2),
+    ];
+    const { batch, scheduled } = afterGauger(secondRefused, 2);
+    assert.deepEqual(scheduled, ['implement#4']);
+    assert.equal(recipe.rounds(batch, 'taste', 'findings'), 2);
+    assert.equal(recipe.loopBack(batch, 'taste', 'findings'), 'implement');
+  });
+
+  it('goes back along the route of a refused attempt that retried an attempt the route sent', () => {
+    const retried: Event[] = [
+      ...beforeImplement,
+      ...built(1),
+      ...tasteBlocked(1),
+      scheduledAttempt('implement', 2, tasteRoute),
+      startedAttempt('implement', 2, FIRST),
+      failedBrewerAttempt('implement', 2),
+      retriedAttempt('implement', 3),
+      startedAttempt('implement', 3, FIRST),
+      guardRefusal(3),
+      ...gaugerRound(2),
+    ];
+    const { batch, scheduled } = afterGauger(retried, 2);
+    assert.deepEqual(scheduled, ['implement#4']);
+    assert.deepEqual(routeOfAttempt(batch, 4), tasteRoute);
+    assert.equal(recipe.rounds(batch, 'taste', 'findings'), 1);
+  });
+
+  // A pull request's failed checks went back to the Cellarman, whose attempt the guard refused.
+  const pullRequestRefused: Event[] = [
+    ...beforeImplement,
+    ...built(1),
+    ...done('taste', 1, SECOND),
+    scheduledAttempt(OPEN, 1),
+    ...openedStep('b1', OPEN, 1, { pullRequest: fixPullRequest }),
+    { type: 'batch.on_tap', batchId: 'b1', pullRequests: [fixPullRequest] },
+    checksFinished('b1', firstHead),
+    ...refused(2, pullRequestRoute),
+    ...gaugerRound(2),
+  ];
+
+  it("goes back to the Cellarman, not on to the red proof, when the refused round was a pull request's", () => {
+    assert.deepEqual(afterGauger(pullRequestRefused, 2).scheduled, ['implement#3']);
+  });
+
+  it("goes back along the pull request's route, whose failed checks are the route input", () => {
+    const { batch } = afterGauger(pullRequestRefused, 2);
+    assert.deepEqual(routeOfAttempt(batch, 3), pullRequestRoute);
+    const text = inputOf(batch, 3)?.text ?? '';
+    assert.ok(
+      text.startsWith(`Pull request ${fixPullRequest} failed its checks on ${firstHead}:`),
+      text,
+    );
+    assert.match(text, /- ci \/ test \(check run\): failure/);
+  });
+
+  it("counts the refused round and the round after the Gauger as one round of the pull request's route", () => {
+    const { batch } = afterGauger(pullRequestRefused, 2);
+    assert.ok(batch.steps.get('implement')?.attempts.has(3), 'the Cellarman has no attempt 3');
+    assert.equal(recipe.rounds(batch, OPEN, 'pull_request'), 1);
+    assert.equal(recipe.loopBack(batch, OPEN, 'pull_request'), 'implement');
+  });
+
+  it('goes on in recipe order when the refused attempt was a first attempt with no route: regression test', () => {
+    const plain: Event[] = [...beforeImplement, ...refused(1), ...gaugerRound(2)];
+    assert.deepEqual(afterGauger(plain, 2).scheduled, ['red#2']);
   });
 });
