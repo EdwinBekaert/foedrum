@@ -606,13 +606,13 @@ describe('the lane label of a split order, through its effects (ADR 0293, ADR 03
       ...split.slice(1),
     ];
 
-    it('takes foedrum:sub-orders off once every sub-order merged', async () => {
+    it("takes foedrum:sub-orders off a claimed order's Brewery issue once every sub-order merged", async () => {
       assert.deepEqual(await next([...claimed, ...merged(2, lib), ...merged(3, web)]), {
         label: null,
       });
     });
 
-    it('keeps foedrum:sub-orders while a sub-order has not merged', async () => {
+    it("keeps foedrum:sub-orders on a claimed order's Brewery issue while a sub-order has not merged", async () => {
       assert.equal(await next([...claimed, ...merged(2, lib)]), undefined);
     });
   });

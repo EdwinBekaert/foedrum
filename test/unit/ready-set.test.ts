@@ -189,7 +189,7 @@ describe('readySubOrders', () => {
       assert.deepStrictEqual(ready(...start), [claimedSub(21)]);
     });
 
-    it('holds a blocked sub-order only once a pull request of its blocker merged', () => {
+    it("holds a claimed order's blocked sub-order only once a pull request of its blocker merged", () => {
       const brewing = [...start, ordered('21-1', 21, 'web-3')];
       assert.deepStrictEqual(ready(...brewing), []);
       assert.deepStrictEqual(ready(...brewing, onTap('21-1', pr(5))), []);
