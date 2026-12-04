@@ -109,7 +109,7 @@ describe('the resume of a session its driver stopped before claude set it up (#1
     );
   });
 
-  it('still spends an attempt for another failure of the retry (regression test)', async () => {
+  it('spends an attempt for another failure of the retry a cut-off attempt gave', async () => {
     const driver = await restarted(1, [behave.fail(true)]);
     const lane = driver.state().batches.get('b1')?.lane;
     assert.equal(lane?.kind === 'stuck' && lane.reason.kind, 'attempts_exhausted');
