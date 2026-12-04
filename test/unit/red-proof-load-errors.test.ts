@@ -211,8 +211,13 @@ describe('the red proof refuses a load failure that is no failed assertion (regr
   });
 });
 
+// These tests compare only the verdict's flag, never the verdict: while the rule is missing, the
+// verdict's `why` quotes the text this suite's reports hold, and a failure that printed it would
+// itself read as a load error to the red proof (ADR 0017). The names say the case without the text.
+const provenRed = (report: TestReport): boolean => judge(report).proven;
+
 describe('the red proof takes no failed assertion for a load error', () => {
-  it("proves red a failed assert.match whose message names 'a missing file, import or compile error'", () => {
+  it('proves red a failed assert.match whose message names the reasons a run may not start', () => {
     // The near miss of 2026-11-30: the test loaded, ran and failed on its assertion.
     const report = tap(
       ...assertionFailing(
@@ -222,10 +227,10 @@ describe('the red proof takes no failed assertion for a load error', () => {
         'a missing file, import or compile error',
       ),
     );
-    assert.deepEqual(judge(report), { proven: true });
+    assert.equal(provenRed(report), true, 'a failed assertion should prove the run red');
   });
 
-  it("proves red a failed assert.equal whose expected text holds 'Cannot find module'", () => {
+  it('proves red a failed assert.equal whose expected text names a module that is not found', () => {
     const report = tap(
       ...assertionFailing(
         1,
@@ -234,22 +239,22 @@ describe('the red proof takes no failed assertion for a load error', () => {
         'Cannot find module ./add.mjs',
       ),
     );
-    assert.deepEqual(judge(report), { proven: true });
+    assert.equal(provenRed(report), true, 'a failed assertion should prove the run red');
   });
 
-  it("proves red a failed assertion whose message quotes 'SyntaxError'", () => {
+  it('proves red a failed assertion whose message quotes the name of a syntax failure', () => {
     const report = tap(
       ...assertionFailing(1, 'parses bad JSON', 'Expected SyntaxError: Unexpected token', 'ok'),
     );
-    assert.deepEqual(judge(report), { proven: true });
+    assert.equal(provenRed(report), true, 'a failed assertion should prove the run red');
   });
 
-  it("proves red a JUnit AssertionError whose message quotes 'ImportError'", () => {
+  it('proves red a JUnit assertion failure whose message quotes the name of an import failure', () => {
     // What vitest writes: the failure's type names the assertion, its message quotes the text.
     const report = junit(`<testsuite>
-      <testcase classname="test/add.test.mjs" name="reports an import error"><failure message="expected 'not implemented' to be 'ImportError: cannot import name add'" type="AssertionError">AssertionError: expected 'not implemented' to be 'ImportError: cannot import name add'</failure></testcase>
+      <testcase classname="test/add.test.mjs" name="reports a failed load"><failure message="expected 'not implemented' to be 'ImportError: cannot import name add'" type="AssertionError">AssertionError: expected 'not implemented' to be 'ImportError: cannot import name add'</failure></testcase>
     </testsuite>`);
-    assert.deepEqual(judge(report), { proven: true });
+    assert.equal(provenRed(report), true, 'a failed assertion should prove the run red');
   });
 });
 
