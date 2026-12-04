@@ -3,6 +3,10 @@
 // finds the change, writes the reports and starts node (ADR 0021).
 
 import { parseArgs } from 'node:util';
+import { linesIn, type UncoveredLine, uncoveredReason } from '../../src/checks/uncovered.ts';
+import { parseLcov } from '../../src/formats/lcov.ts';
+import { parseDiff } from '../../src/formats/unified-diff.ts';
+import { foldsCase } from '../../src/platform/paths.ts';
 import type { Affected, Reach } from '../affected-tests/core.ts';
 import { assertFullCommitId, TEST_COMMAND, TEST_GLOB } from '../check.ts';
 
@@ -29,6 +33,18 @@ const OPTIONS = [
   `--test-reporter-destination=${LCOV_REPORT}`,
 ];
 
+// The files whose lines an empty LCOV names: the printout has no test map, so a docs or data file
+// of the change is not one (ADR 0544).
+const CODE_FILE = /\.[cm]?[jt]s$/;
+
+/** The `--base` of the command line, a full commit id; it throws when it is missing or is not one. */
+export const baseOf = (argv: string[]): string => {
+  const { base } = parseArgs({ args: argv, options: { base: { type: 'string' } } }).values;
+  if (base === undefined) throw new Error('--base <commit> is needed');
+  assertFullCommitId(base);
+  return base;
+};
+
 /**
  * The plan for the change since `--base`, a full commit id, which `affected` reads; it throws,
  * before reading anything, when `--base` is missing or is not a full commit id.
@@ -37,9 +53,7 @@ export const planTestChanged = async (
   argv: string[],
   affected: (base: string, reach: Reach) => Promise<Affected>,
 ): Promise<TestChangedPlan> => {
-  const { base } = parseArgs({ args: argv, options: { base: { type: 'string' } } }).values;
-  if (base === undefined) throw new Error('--base <commit> is needed');
-  assertFullCommitId(base);
+  const base = baseOf(argv);
   // The test files closest to the change; the pull request's checks run every one (ADR 0540).
   const reached = await affected(base, 'direct');
   if (reached.kind === 'all') return { kind: 'run', args: [...OPTIONS, TEST_GLOB] };
@@ -52,4 +66,101 @@ export const planTestChanged = async (
     };
   }
   return { kind: 'run', args: [...OPTIONS, ...reached.files] };
+};
+
+/**
+ * What the shell prints after the run: the lines the change added that the run's LCOV shows no test
+ * ran, a branch not taken included, worded as green's uncovered-line check words them; nothing
+ * when none. `diff` is `git diff --no-color --no-renames --unified=0` since `--base`, and `root` the
+ * checkout the LCOV's paths are read against. A file's name is looked up in either case where the
+ * platform's file system folds it, as green looks it up (`foldCase`, this platform's by default).
+ * It throws for an LCOV that is there and is not LCOV.
+ */
+export const untestedChangedLines = ({
+  lcov,
+  diff,
+  root,
+  foldCase = foldsCase(),
+}: {
+  lcov: string;
+  diff: string;
+  root: string;
+  foldCase?: boolean;
+}): string => {
+  const read = parseLcov(lcov, root);
+  // Text that is not LCOV (a run cut off partway) is not taken for a report with nothing in it
+  // (ADR 0541).
+  if (!read.readable) throw new Error(`the LCOV is not read: ${read.reason}`);
+  // An LCOV that lists no file is a run no test reached: each line a code file gained is one no
+  // test runs, as green judges it (ADR 0544).
+  const reached = read.report.size > 0;
+  const untested: UncoveredLine[] = [];
+  for (const { newPath: file = '', addedAt = [] } of parseDiff(diff)) {
+    if (!reached) {
+      if (CODE_FILE.test(file)) {
+        for (const line of addedAt) untested.push({ file, line, branch: false });
+      }
+      continue;
+    }
+    const lines = linesIn(read.report, file, foldCase);
+    for (const line of addedAt) {
+      // Only the lines the report lists as executable, as green judges them (ADR 0274).
+      const covered = lines?.get(line);
+      if (covered === undefined) continue;
+      if (covered.hits === 0) untested.push({ file, line, branch: false });
+      else if (covered.branches !== undefined && covered.branches.taken < covered.branches.total) {
+        untested.push({ file, line, branch: true });
+      }
+    }
+  }
+  return untested.length === 0 ? '' : `${uncoveredReason(untested)}\n`;
+};
+
+/**
+ * What the shell prints after the run (ADR 0541): `untestedChangedLines` of the change since `base`,
+ * read through `git` and `readLcov`. A run that wrote no LCOV (ENOENT) has no lines to name; any
+ * other failure is one line that says so, never a throw, since the exit code stays the run's.
+ */
+export const untestedReport = async ({
+  base,
+  root,
+  git,
+  readLcov,
+}: {
+  base: string;
+  root: string;
+  git: (args: string[]) => Promise<{ code: number | null; stdout: string; stderr: string }>;
+  readLcov: () => Promise<string>;
+}): Promise<string> => {
+  try {
+    // The options green's diff pins (readDiff, src/checks/step-commits.ts), so the clone's git
+    // configuration (a mnemonic prefix, an external diff, a `-diff` attribute) cannot change what is read.
+    const diff = await git([
+      '-c',
+      'core.quotePath=false',
+      'diff',
+      '--no-color',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--text',
+      '--no-renames',
+      '--unified=0',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
+      base,
+      '--',
+    ]);
+    if (diff.code !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
+    const lcov = await readLcov().catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return undefined;
+      throw error;
+    });
+    // No file is no run: an empty file is one that reached no test (ADR 0544).
+    if (lcov === undefined) return '';
+    return untestedChangedLines({ lcov, diff: diff.stdout, root });
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    // One line: \s holds every line break, U+2028 and U+2029 included.
+    return `The changed lines no test ran could not be read: ${why.trim().split(/\s+/).join(' ')}\n`;
+  }
 };

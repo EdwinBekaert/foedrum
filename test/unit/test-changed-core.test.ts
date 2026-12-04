@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Affected } from '../../scripts/affected-tests/core.ts';
 import { TEST_COMMAND, TEST_GLOB } from '../../scripts/check.ts';
-import { planTestChanged } from '../../scripts/test-changed/core.ts';
+import { planTestChanged, untestedChangedLines } from '../../scripts/test-changed/core.ts';
+import { parseLcov } from '../../src/formats/lcov.ts';
+import { parseTap } from '../../src/formats/tap.ts';
 
 const SHA1 = 'a'.repeat(40);
 const SHA256 = '0123456789abcdef'.repeat(4);
@@ -108,6 +110,22 @@ describe('planTestChanged for a change that reaches no test file', () => {
     assert.doesNotMatch(plan.tap, /^not ok/m);
   });
 
+  it("writes a TAP report green's reader reads, as a run of no tests (#1344)", async () => {
+    const plan = await planFor(some());
+    assert.ok(plan.kind === 'empty', `expected no run, got ${plan.kind}`);
+    const read = parseTap(plan.tap);
+    assert.equal(read.readable, true, read.readable ? '' : read.reason);
+    assert.deepEqual(read.readable ? read.report.tests : undefined, []);
+  });
+
+  it("writes an LCOV green's reader reads, as a report that lists no file (#1344)", async () => {
+    const plan = await planFor(some());
+    assert.ok(plan.kind === 'empty', `expected no run, got ${plan.kind}`);
+    const read = parseLcov(plan.lcov, ROOT);
+    assert.equal(read.readable, true, read.readable ? '' : read.reason);
+    assert.deepEqual(read.readable ? [...read.report.keys()] : undefined, []);
+  });
+
   it('says that no test file was reached', async () => {
     const plan = await planFor(some());
     assert.ok(plan.kind === 'empty', `expected no run, got ${plan.kind}`);
@@ -148,6 +166,212 @@ describe('planTestChanged arguments for node', () => {
       args.filter((arg) => arg.startsWith('--test-coverage-')),
       [],
     );
+  });
+});
+
+// An LCOV record as node writes it: an absolute path under the checkout, `DA` per executable line
+// as [line, hits], and `BRDA` per branch as [line, taken].
+const ROOT = '/work/repo';
+const record = (
+  file: string,
+  lines: [number, number][],
+  branches: [number, number][] = [],
+): string =>
+  [
+    `SF:${ROOT}/${file}`,
+    ...lines.map(([line, hits]) => `DA:${line},${hits}`),
+    ...branches.map(([line, taken], index) => `BRDA:${line},0,${index},${taken}`),
+    'end_of_record',
+    '',
+  ].join('\n');
+
+// `git diff --unified=0` of files that gained lines: each hunk adds the lines `count` from `from`.
+const gained = (...files: { path: string; hunks: [from: number, count: number][] }[]): string =>
+  files
+    .map(({ path, hunks }) =>
+      [
+        `diff --git a/${path} b/${path}`,
+        'index 1111111..2222222 100644',
+        `--- a/${path}`,
+        `+++ b/${path}`,
+        ...hunks.flatMap(([from, count]) => [
+          `@@ -${from - 1},0 +${from},${count} @@`,
+          ...Array.from({ length: count }, (_, index) => `+line ${from + index}`),
+        ]),
+        '',
+      ].join('\n'),
+    )
+    .join('');
+
+const untested = (lcov: string, diff: string): string =>
+  untestedChangedLines({ lcov, diff, root: ROOT });
+
+describe('untestedChangedLines prints the changed lines no test ran (#1396)', () => {
+  it('prints a line the change added that has no hits, by its file and line', () => {
+    const lcov = record('src/a.ts', [
+      [1, 1],
+      [2, 1],
+      [3, 0],
+    ]);
+    assert.equal(
+      untested(lcov, gained({ path: 'src/a.ts', hunks: [[2, 2]] })),
+      '1 changed line no test runs, all in src/a.ts: line 3\n',
+    );
+  });
+
+  it('prints nothing when every line the change added ran', () => {
+    const lcov = record('src/a.ts', [
+      [1, 0],
+      [2, 3],
+      [3, 1],
+    ]);
+    assert.equal(untested(lcov, gained({ path: 'src/a.ts', hunks: [[2, 2]] })), '');
+  });
+
+  it('joins lines in a row into a range, and names each file once, in the order of the change', () => {
+    const lcov = [
+      record('src/b.ts', [[5, 0]]),
+      record('src/a.ts', [
+        [2, 0],
+        [3, 0],
+        [4, 0],
+        [9, 1],
+      ]),
+    ].join('');
+    assert.equal(
+      untested(
+        lcov,
+        gained(
+          { path: 'src/a.ts', hunks: [[2, 2]] },
+          { path: 'src/b.ts', hunks: [[5, 1]] },
+          { path: 'src/c.ts', hunks: [[1, 1]] },
+        ),
+      ),
+      '3 changed lines no test runs: src/a.ts: lines 2–3; src/b.ts: line 5\n',
+    );
+  });
+
+  it('prints a line the change added that ran, but with a branch no test took, as a branch', () => {
+    const lcov = record(
+      'src/a.ts',
+      [[3, 4]],
+      [
+        [3, 1],
+        [3, 0],
+      ],
+    );
+    assert.equal(
+      untested(lcov, gained({ path: 'src/a.ts', hunks: [[3, 1]] })),
+      '1 changed line no test runs, all in src/a.ts: line 3 (branch not taken)\n',
+    );
+  });
+
+  it('prints nothing for a line the change added whose every branch a test took', () => {
+    const lcov = record(
+      'src/a.ts',
+      [[3, 4]],
+      [
+        [3, 2],
+        [3, 1],
+      ],
+    );
+    assert.equal(untested(lcov, gained({ path: 'src/a.ts', hunks: [[3, 1]] })), '');
+  });
+
+  it('prints only the lines the change added, not the file’s other lines no test ran', () => {
+    const lcov = record('src/a.ts', [
+      [2, 0],
+      [7, 0],
+      [8, 0],
+    ]);
+    assert.equal(
+      untested(lcov, gained({ path: 'src/a.ts', hunks: [[7, 1]] })),
+      '1 changed line no test runs, all in src/a.ts: line 7\n',
+    );
+  });
+
+  it('reads each hunk of a file', () => {
+    const lcov = record('src/a.ts', [
+      [2, 0],
+      [3, 1],
+      [10, 0],
+    ]);
+    assert.equal(
+      untested(
+        lcov,
+        gained({
+          path: 'src/a.ts',
+          hunks: [
+            [2, 2],
+            [10, 1],
+          ],
+        }),
+      ),
+      '2 changed lines no test runs, all in src/a.ts: lines 2, 10\n',
+    );
+  });
+
+  it('leaves out a line the report does not list as executable, such as a comment', () => {
+    const lcov = record('src/a.ts', [
+      [1, 1],
+      [4, 0],
+    ]);
+    assert.equal(
+      untested(lcov, gained({ path: 'src/a.ts', hunks: [[2, 3]] })),
+      '1 changed line no test runs, all in src/a.ts: line 4\n',
+    );
+  });
+
+  it('prints nothing for a changed file the report does not list, as green judges none', () => {
+    const lcov = record('src/other.ts', [[1, 0]]);
+    assert.equal(untested(lcov, gained({ path: 'src/a.ts', hunks: [[1, 3]] })), '');
+  });
+
+  it('prints every line a new code file added when no test file was reached and the LCOV is empty (#1344)', () => {
+    assert.equal(
+      untested('', gained({ path: 'src/a.ts', hunks: [[1, 3]] })),
+      '3 changed lines no test runs, all in src/a.ts: lines 1–3\n',
+    );
+  });
+
+  it('prints the lines of each hunk of a file when the LCOV is empty (#1344)', () => {
+    assert.equal(
+      untested(
+        '',
+        gained({
+          path: 'src/a.ts',
+          hunks: [
+            [2, 1],
+            [8, 2],
+          ],
+        }),
+      ),
+      '3 changed lines no test runs, all in src/a.ts: lines 2, 8–9\n',
+    );
+  });
+
+  it('prints nothing for a change that added no line when the LCOV is empty', () => {
+    const removal = [
+      'diff --git a/src/a.ts b/src/a.ts',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      '@@ -2,1 +1,0 @@',
+      '-gone',
+      '',
+    ].join('\n');
+    assert.equal(untested('', removal), '');
+  });
+
+  it('prints nothing for a change that added no line', () => {
+    const removal = [
+      'diff --git a/src/a.ts b/src/a.ts',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      '@@ -2,1 +1,0 @@',
+      '-gone',
+      '',
+    ].join('\n');
+    assert.equal(untested(record('src/a.ts', [[1, 0]]), removal), '');
   });
 });
 

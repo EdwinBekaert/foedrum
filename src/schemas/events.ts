@@ -572,11 +572,14 @@ export type MutantRecord = z.infer<typeof MutantRecord>;
 
 /**
  * The findings of an attempt blocked by findings, a routed Taster's (ADR 0221, ADR 0354): the
- * first of them, cut as a Stuck reason's open findings are, and how many more there were.
+ * first of them, cut as a Stuck reason's open findings are, and how many more there were; and the
+ * numbers in `kept` of those that name a place the Gauger's tests guard keeps, which went back to
+ * the Gauger (ADR 0528), absent when none did.
  */
 export const RecordedFindings = z.strictObject({
   kept: z.array(OpenFinding).max(MOST_RECORDED_FINDINGS),
   more: Count,
+  ofGauger: z.array(Count).min(1).max(MOST_RECORDED_FINDINGS).optional(),
 });
 export type RecordedFindings = z.infer<typeof RecordedFindings>;
 
@@ -617,6 +620,8 @@ export const StuckReason = z.discriminatedUnion('kind', [
     summary: NonEmpty,
     // Only when a findings route ran out of rounds; an older Foedrum cannot read it (ADR 0192).
     roundsOut: RoundsOut.optional(),
+    // Only when the remote refused the push: a retry pushes it once more (ADR 0543).
+    pushRejected: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal('attempts_exhausted'),
@@ -959,6 +964,8 @@ export const Event = z.discriminatedUnion('type', [
     commentsHeard: z.array(HeardComments).min(1).optional(),
     // What the brewer's out doc handed over: proposals a person reads, in no later prompt (ADR 0340).
     handover: z.array(NonEmpty).max(MOST_HANDOVER_LINES).optional(),
+    // Its runner read an out doc, which the state branch keeps: a failed attempt's line links it.
+    outDoc: z.literal(true).optional(),
     // Stopped when its batch's pause reached its stopAt: it counts against no retry (ADR 0202).
     paused: z.literal(true).optional(),
     // The cancelled end of an attempt a person's stop abandoned, recorded while its batch stays

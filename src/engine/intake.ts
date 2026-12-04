@@ -28,7 +28,13 @@ import type { Event, OrderRef } from '../schemas/events.ts';
 import { type BaseCheckRepository, checkBases } from './base-check.ts';
 import { nextBatchId, targetBatchId } from './batch-id.ts';
 import { defaultLeaseMs } from './batch-leases.ts';
-import { breweryIssueOf, claimOfOrder, dueStandingOf } from './claim-orders.ts';
+import {
+  breweryIssueOf,
+  breweryNumberOf,
+  claimOfOrder,
+  dueStandingOf,
+  orderRefOf,
+} from './claim-orders.ts';
 import type { CommandLog } from './command-log.ts';
 import type { EngineCommand } from './decide.ts';
 import { type Batch, emptyState, orderKey, type State } from './fold.ts';
@@ -262,8 +268,10 @@ const subOrdersQueued = (state: State, listed: readonly TargetIssue[]): QueuedIs
     // A sub-order waits for a person while it is marked, recipe label or not (ADR 0285).
     if (listed.labels.some((label) => same(label, NEEDS_REFINEMENT))) return [];
     const subOrder = { issue, parentBatchId, ...(plan === undefined ? {} : { plan }) };
-    // Left to the ledger, which holds it until its blockers merged (ADR 0211, ADR 0433).
-    return [{ order: { issue: order }, created, source: 0, subOrder, blockedBy: 0 }];
+    // Left to the ledger, which holds it until its blockers merged (ADR 0211, ADR 0433). It sorts
+    // where a rank put its order: a claimed order's is its target issue, at its Brewery issue's
+    // arrival (ADR 0545).
+    return [{ order: orderRefOf(state, order), created, source: 0, subOrder, blockedBy: 0 }];
   });
 };
 
@@ -360,11 +368,12 @@ export const intakeQueue = (
     }));
   orders.push(...subOrdersQueued(state, listed.brewery));
   if (placed !== undefined && hasSubOrdersLeft(state, placed)) {
-    const found = listed.brewery.find((each) => each.number === placed.issue);
+    const kept = breweryNumberOf(state, placed);
+    const found = listed.brewery.find((each) => each.number === kept);
     const queued = orders.some(({ order }) => orderKey(order) === orderKey(placed));
     if (found?.state === 'open' && !queued) {
       const { created, blockedBy } = found;
-      orders.push({ order: { issue: placed.issue }, created, source: 0, blockedBy });
+      orders.push({ order: placed, created, source: 0, blockedBy });
     }
   }
   listed.repositories.forEach(({ repository, issues }, index) => {

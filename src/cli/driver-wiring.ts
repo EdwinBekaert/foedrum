@@ -8,6 +8,8 @@ import { dirname, join } from 'node:path';
 import { createAttemptPlans } from '../brewers/attempt-plans.ts';
 import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
 import { type CheckTree, createCheckRunner } from '../checks/check-runner.ts';
+import { markGaugerFindings } from '../checks/kept-findings.ts';
+import { keptTestsReader } from '../checks/kept-tests-read.ts';
 import { mutated } from '../checks/mutant-run.ts';
 import { needsTestMap } from '../checks/red-proof.ts';
 import { surveyed } from '../checks/survey.ts';
@@ -33,8 +35,10 @@ import {
 import type { DriverLock } from '../engine/driver-lock.ts';
 import { combineEffects } from '../engine/effects.ts';
 import type { EventStore } from '../engine/event-store.ts';
+import { attemptRecipeOf } from '../engine/fold.ts';
+import { gaugerInRecipe } from '../engine/guard-refusal.ts';
 import { type Claimant, type ClaimHost, same } from '../engine/issue-claims.ts';
-import { keepOutDocs } from '../engine/kept-out-docs.ts';
+import { keepOutDocs, markOutDocs } from '../engine/kept-out-docs.ts';
 import { laneLabelEffects } from '../engine/lane-labels.ts';
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { createOrderCheck } from '../engine/order-changes.ts';
@@ -504,7 +508,7 @@ export const wireDriver = async (
   });
   // A Brett attempt's mutants run in scratch trees once its session ends (ADR 0313).
   const { commitTree } = shell;
-  const brewer =
+  const mutating =
     commitTree === undefined
       ? guarded
       : mutated({
@@ -518,6 +522,18 @@ export const wireDriver = async (
           testRun: checks.testRun,
           clock,
         });
+  // A Taster's findings that name a place the Gauger's tests guard keeps go back to the Gauger, in
+  // the recipe the attempt was scheduled under (ADR 0528, ADR 0310).
+  const brewer = markGaugerFindings({
+    runner: mutating,
+    keptOf: keptTestsReader({
+      state,
+      provenOf: (ref) => gaugerInRecipe(setup.recipes, attemptRecipeOf(state(), ref), ref.stepId),
+      git: shell.git,
+      clone,
+      testMap: mapAt,
+    }),
+  });
   const isCheck = ({ batchId, stepId }: AttemptRef) => {
     const recipe = recipeOf(batchId);
     return recipe !== undefined && setup.checks.find(recipe, stepId) !== undefined;
@@ -567,7 +583,7 @@ export const wireDriver = async (
     store,
     // Each out doc read is kept for the state branch before its step.finished (ADR 0103).
     runner: keepOutDocs({
-      runner: shell.awake === undefined ? runner : heldAwake(runner, shell.awake),
+      runner: markOutDocs(shell.awake === undefined ? runner : heldAwake(runner, shell.awake)),
       store,
       closed: () => opened.closed === true,
       report: (error, { batchId, stepId, attempt }) =>

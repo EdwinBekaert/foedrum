@@ -40,6 +40,19 @@ const RECORD_NAME = /^(\d{4})-.+\.md$/;
 /** Whether a file in docs/adr/ is a record, by its name (`0024-state-branch.md`). */
 export const isRecordName = (name: string): boolean => RECORD_NAME.test(name);
 
+/** One problem per record that takes a number an earlier one (by name) has: `a.md and b.md: two records numbered N`. */
+export const numberClashes = (names: string[]): string[] => {
+  const fileOf = new Map<string, string>();
+  const clashes: string[] = [];
+  for (const name of names.filter(isRecordName).sort((a, b) => a.localeCompare(b))) {
+    const number = name.slice(0, 4);
+    const other = fileOf.get(number);
+    if (other !== undefined) clashes.push(`${other} and ${name}: two records numbered ${number}`);
+    else fileOf.set(number, name);
+  }
+  return clashes;
+};
+
 // A forward link followed by a possessive names only part of the record: `[0008](…)'s client`.
 const PART = /^['’]s\b/;
 const TITLE = /^# (\d{4})\. (.+)$/;
@@ -400,14 +413,9 @@ export const rebuild = (readme: string, records: AdrFile[]): Rebuild => {
     .filter((file) => RECORD_NAME.test(file.name))
     .sort((a, b) => a.name.localeCompare(b.name));
   const parsed = files.flatMap((file) => parse(file, problems) ?? []);
-  const fileOf = new Map<string, string>();
-  for (const file of files) {
-    const number = RECORD_NAME.exec(file.name)?.[1] ?? '';
-    const other = fileOf.get(number);
-    if (other !== undefined)
-      problems.push(`${other} and ${file.name}: two records numbered ${number}`);
-    else fileOf.set(number, file.name);
-  }
+  problems.push(...numberClashes(files.map((file) => file.name)));
+  // With a clash the problems end the rebuild below, so which file a number maps to does not matter.
+  const fileOf = new Map(files.map((file): [string, string] => [file.name.slice(0, 4), file.name]));
   for (const record of parsed) {
     for (const number of new Set(record.links)) {
       if (!fileOf.has(number)) {

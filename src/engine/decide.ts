@@ -31,7 +31,7 @@ import {
   type WaitCondition,
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
-import type { BlockerKind, TastingFinding } from '../schemas/out-doc.ts';
+import { type BlockerKind, type TastingFinding, tastingOf } from '../schemas/out-doc.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import {
@@ -74,6 +74,7 @@ import {
   type UsageWindow,
   unendedPullRequests,
 } from './fold.ts';
+import { gaugerOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
@@ -114,17 +115,18 @@ export type HumanCommand =
   /**
    * `why`: the reason given with `allow` to a refused push (ADR 0420). `findings`: the open findings
    * of a findings stop to fix and to ignore, by their numbers, each in exactly one list, with no
-   * `answers` (ADR 0469); `note`: what the person wants from the fix round. `findings.gauger`: the
-   * numbers of the open findings about a test file the batch's Gauger committed, as the reader of
-   * the batch's commits found them; a `fix` of one goes to the Gauger (ADR 0506); none when none is.
+   * `answers` (ADR 0469), or one list `all` for every open finding (ADR 0533); `note`: what the
+   * person wants from the fix round. `findings.gauger`: the numbers of the open findings about a
+   * test file the batch's Gauger committed, as the reader of the batch's commits found them; a
+   * `fix` of one goes to the Gauger (ADR 0506); none when none is.
    */
   | ({
       kind: 'answer';
       answers: readonly Answer[];
       why?: string;
       findings?: {
-        fix: readonly number[];
-        ignore: readonly number[];
+        fix: readonly number[] | 'all';
+        ignore: readonly number[] | 'all';
         gauger?: readonly number[];
       };
       note?: string;
@@ -168,10 +170,17 @@ export type Ending =
       blockerKind: BlockerKind;
       summary: string;
       findings?: readonly TastingFinding[];
+      /**
+       * The numbers, from 0, of the `findings` that name a place the Gauger's tests guard keeps
+       * (`gaugerFindings`): they go to the Gauger, the rest along the step's own route (ADR 0528).
+       */
+      ofGauger?: readonly number[];
       /** The usage window claude said ran out, on an end blocked on the environment (ADR 0206). */
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end (ADR 0418). */
       refused?: PushRefusal;
+      /** The push the remote refused, on an openPullRequest action's end: a retry pushes it again (ADR 0543). */
+      rejected?: true;
       /** The tip of the base a check step's base merge conflicted with: its route's cause (ADR 0461). */
       conflict?: { tip: string };
     };
@@ -240,6 +249,8 @@ export type EngineCommand =
       commentsHeard?: readonly HeardComments[];
       /** What its out doc handed over (ADR 0340). */
       handover?: readonly string[];
+      /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
+      wroteOutDoc?: true;
       /** The driver stopped it when its batch's pause reached its stopAt (ADR 0202). */
       paused?: true;
       /**
@@ -835,6 +846,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     houseYeast,
     commentsHeard,
     handover,
+    wroteOutDoc,
     paused,
     reopensAt,
   } = command;
@@ -858,6 +870,11 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       : ending;
   const stopped = !byStop && paused === true && stoppedByPause(draft, command);
   const limited = usageLimitOf(draft, command);
+  // The findings the end names as the Gauger's, of those `step.finished` keeps (ADR 0528).
+  const ofGauger =
+    ending.kind === 'blocked'
+      ? (ending.ofGauger ?? []).filter((number) => number < MOST_RECORDED_FINDINGS)
+      : [];
   // The Gauger's round of an answer that fixes code findings too, read before its end is folded: the
   // code findings waiting for it go to the code round it hands on to (ADR 0506).
   const waiting = draft.batch(batchId);
@@ -885,12 +902,19 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(houseYeast === undefined ? {} : { houseYeast }),
     ...(commentsHeard === undefined ? {} : { commentsHeard: [...commentsHeard] }),
     ...(handover === undefined ? {} : { handover: [...handover] }),
+    ...(wroteOutDoc === undefined ? {} : { outDoc: true }),
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),
     ...(limited === undefined ? {} : { usageLimited: true }),
-    // A routed Taster's findings, which no other event keeps unless its rounds run out (ADR 0221).
+    // A routed Taster's findings, which no other event keeps unless its rounds run out (ADR 0221),
+    // and the numbers of those that went to the Gauger (ADR 0528).
     ...(ending.kind === 'blocked' && ending.findings !== undefined
-      ? { findings: cutFindings(ending.findings, MOST_RECORDED_FINDINGS) }
+      ? {
+          findings: {
+            ...cutFindings(ending.findings, MOST_RECORDED_FINDINGS),
+            ...(ofGauger.length === 0 ? {} : { ofGauger }),
+          },
+        }
       : {}),
   });
   // The window is the subscription's, whatever becomes of this step. An end refused because its
@@ -905,7 +929,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
   }
   const batch = draft.batch(batchId);
   switch (ending.kind) {
-    case 'succeeded':
+    case 'succeeded': {
       // A gate's attempt ends at once, and the batch waits for a person's approve (ADR 0383).
       if (recipe.action(stepId) === 'gate') {
         stick(draft, batchId, { kind: 'plan_review', stepId, attempt });
@@ -917,9 +941,24 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         goBack(draft, batchId, handOn.back, { from: handOn.from, why: 'findings' });
         return;
       }
+      // So does the code round of a lone Taster's findings that were not the Gauger's, along the
+      // Taster's own route, whose rounds the Gauger's round counted (ADR 0528).
+      const handedOn = handOnOf(recipe, batch, stepId, attempt);
+      if (handedOn !== undefined) {
+        goBack(draft, batchId, handedOn.back, { from: handedOn.from, why: 'findings' });
+        return;
+      }
       succeedWithoutCommit(draft, batchId, stepId, attempt);
       return;
-    case 'failed':
+    }
+    case 'failed': {
+      // An attempt the tests guard refused goes to the Gauger once in each pass, instead of
+      // trying again (ADR 0528).
+      const handOver = handOverOf(recipe, batch, stepId, ending.reason);
+      if (handOver !== undefined) {
+        goBack(draft, batchId, handOver, { from: stepId, why: 'failed' });
+        return;
+      }
       // A check killed at the step's deadline is never a failure of the tree, so never routed (ADR 0511).
       retryOrStick(
         draft,
@@ -930,6 +969,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         ending.timedOut !== true,
       );
       return;
+    }
     case 'cancelled':
       retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
       return;
@@ -938,7 +978,13 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       return;
     case 'blocked': {
       const { blockerKind, summary, conflict } = ending;
-      const blocked: StuckReason = { kind: 'blocked', stepId, blockerKind, summary };
+      const blocked: StuckReason = {
+        kind: 'blocked',
+        stepId,
+        blockerKind,
+        summary,
+        ...(ending.rejected === undefined ? {} : { pushRejected: ending.rejected }),
+      };
       // A conflict at a check's base merge goes back along its onFail route, while the pass has a
       // round left, for the step it goes back to to resolve (ADR 0461); when the batch skipped that
       // step, the batch is Stuck on the ending, which names the conflicting files (ADR 0480).
@@ -969,7 +1015,12 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
                 ? blocked
                 : { ...blocked, roundsOut: roundsOut(rounds, ending.findings ?? []) },
             );
-          } else goBack(draft, batchId, back, { from: stepId, why: 'findings' });
+          } else {
+            // A lone step's findings that name tests the guard keeps go to the Gauger, whose round
+            // the route counts, before the rest go to the step's own route (ADR 0528).
+            const gauger = ofGauger.length === 0 ? undefined : gaugerOf(recipe, stepId);
+            goBack(draft, batchId, gauger ?? back, { from: stepId, why: 'findings' });
+          }
           return;
         }
         // Another round would hit the same wall, or the plan does not match reality.
@@ -1552,12 +1603,13 @@ function remind(draft: Draft, batchId: string): void {
  * findings route when any is marked fix, whatever rounds the route used, and otherwise on to the
  * step after, as a skip goes. A fix on a finding the command marked as about a test file the batch's
  * Gauger committed (`gauger`) goes to the Gauger instead, first when a code finding is fixed too
- * (ADR 0506). Every wrong number is named in one refusal, with the line to type.
+ * (ADR 0506). Every wrong number is named in one refusal, with the line to type. A list `all`
+ * stands for every open finding (ADR 0533), and is read before the check.
  */
 function answerFindings(
   draft: Draft,
   { batchId, by, via, note }: Extract<Command, { kind: 'answer' }>,
-  { fix, ignore, gauger = [] }: NonNullable<Extract<Command, { kind: 'answer' }>['findings']>,
+  lists: NonNullable<Extract<Command, { kind: 'answer' }>['findings']>,
   reason: StuckReason,
 ): void {
   if (reason.kind !== 'blocked' || reason.roundsOut === undefined) {
@@ -1565,9 +1617,13 @@ function answerFindings(
   }
   const { stepId, roundsOut } = reason;
   const batch = draft.batch(batchId);
+  const open = roundsOut.open.map((_, at) => at + 1);
+  const fix = lists.fix === 'all' ? open : lists.fix;
+  const ignore = lists.ignore === 'all' ? open : lists.ignore;
+  const gauger = lists.gauger ?? [];
   const given = [...fix, ...ignore];
   const problems: string[] = [];
-  const numbers = new Set([...given, ...roundsOut.open.map((_, at) => at + 1)]);
+  const numbers = new Set([...given, ...open]);
   for (const number of [...numbers].sort((a, b) => a - b)) {
     const times = given.filter((each) => each === number).length;
     if (number < 1 || number > roundsOut.open.length)
@@ -1598,8 +1654,7 @@ function answerFindings(
   // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger, which
   // runs first when a code finding is fixed too (ADR 0506).
   const toGauger = fix.filter((number) => gauger.includes(number));
-  const gaugerStep =
-    toGauger.length === 0 ? undefined : recipe.steps.find((id) => recipe.proven(id));
+  const gaugerStep = toGauger.length === 0 ? undefined : provenStepOf(recipe);
   if (toGauger.length > 0 && gaugerStep === undefined) {
     throw new Refusal(
       `recipe ${batch.recipe?.name} has no Gauger step to take the findings about a test file the Gauger committed: ${ways}`,
@@ -1997,7 +2052,8 @@ function blockedChild(
  * The `children` of a parallel group the batch does not run again as it enters the group
  * (ADR 0357): after a round back for findings, which a child blocked by them since the batch's
  * latest recipe choice or rewind shows, each child without `everyRound` whose latest attempt
- * succeeded and so found nothing; none on any other entry.
+ * succeeded with no finding; one that approved with minor findings runs again, as the round
+ * answered them (ADR 0547); none on any other entry.
  */
 function keptChildren(batch: Batch, recipe: Recipe, children: readonly string[]): Set<string> {
   const path = batch.path ?? [];
@@ -2008,7 +2064,20 @@ function keptChildren(batch: Batch, recipe: Recipe, children: readonly string[])
     return attempt !== undefined && at >= from;
   });
   if (!sentBack) return new Set();
-  return new Set(children.filter((child) => !recipe.everyRound(child) && succeeded(batch, child)));
+  return new Set(
+    children.filter((child) => !recipe.everyRound(child) && foundNothing(batch, child)),
+  );
+}
+
+/** Whether the latest attempt of `stepId` succeeded with no finding in its out doc. */
+function foundNothing(batch: Batch, stepId: string): boolean {
+  const step = batch.steps.get(stepId);
+  const latest = step && latestAttempt(step);
+  return (
+    latest?.phase === 'finished' &&
+    latest.outcome.kind === 'succeeded' &&
+    (tastingOf(latest.outcome.output)?.findings.length ?? 0) === 0
+  );
 }
 
 /** Whether the latest attempt of `stepId` succeeded. */

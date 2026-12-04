@@ -55,9 +55,10 @@ const waitsOf = ({ dependencies }: PlannedSubOrder, told: Told): string =>
 
 /** A row of the summary table (#658): what to take in at a glance, the rest in its section. */
 const row = (subOrder: PlannedSubOrder, told: Told): string => {
-  const { size, recipe, ready } = subOrder;
+  const { repo, size, recipe, ready } = subOrder;
   const cells = [
     named(subOrder, told),
+    plain(repo),
     `about ${size.lines} lines`,
     code(told(recipe)),
     waitsOf(subOrder, told),
@@ -318,8 +319,8 @@ export const renderPlan = (
   const table = [
     '**Sub-orders**',
     '',
-    '| Sub-order | Size | Recipe | Depends on | Ready |',
-    '| --- | --- | --- | --- | --- |',
+    '| Sub-order | Builds in | Size | Recipe | Depends on | Ready |',
+    '| --- | --- | --- | --- | --- | --- |',
     ...subOrders.map((subOrder) => row(subOrder, told)),
   ];
   // A graph of one node says nothing the table does not (#658).

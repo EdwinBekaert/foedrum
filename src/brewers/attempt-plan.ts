@@ -22,6 +22,7 @@ import {
   roundRouteOf,
   type State,
 } from '../engine/fold.ts';
+import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
 import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
@@ -146,7 +147,8 @@ export interface PlanFacts {
  * The limits the runner enforces for an attempt of `brewer` in a worktree that started at
  * `start`: a brewer that produces commits needs one after it for a `done` (ADR 0074). A Taster's
  * out doc is read with its findings and verdict, and on a `blocking` step, one with a findings route,
- * any finding blocks it by findings (ADR 0161, ADR 0354). Each finding that names a lens names one of the step's `lenses`,
+ * a `changes` verdict or a finding the change did not introduce blocks it by findings (ADR 0161,
+ * ADR 0354, ADR 0547). Each finding that names a lens names one of the step's `lenses`,
  * and on a step of several together each finding names one (ADR 0220). A recipe choice's question
  * offers only the step's `choices` (ADR 0232), and a plan's sub-orders run only with them, the
  * recipes of type `brew` (ADR 0365).
@@ -1167,6 +1169,7 @@ export function routeOf(
   outDocOf: (stepId: string, attempt: number) => string | undefined,
   mergeOf: (ref: AttemptRef) => MergeResult | undefined = () => undefined,
   groupOf: GroupOf = () => undefined,
+  guarded = false,
 ): PlannedRoute | undefined {
   const step = batch.steps.get(ref.stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
@@ -1231,10 +1234,21 @@ export function routeOf(
   // (ADR 0502).
   const merge = mergeOf(ref);
   const checkFailed = route.why === 'failed' && (route.cause !== undefined || merge !== undefined);
+  // Of the findings it recorded, those that name tests the guard keeps are the Gauger's: the Gauger
+  // reads the rest as waiting for the step the Taster's route goes to, and that step reads these as
+  // answered (ADR 0528).
+  const { kept = [], ofGauger = [] } = routing.findings ?? {};
+  const mine = kept.filter((_, number) => ofGauger.includes(number));
+  const ofMine = guarded
+    ? 'Of its findings, these name tests the guard keeps from you, which the Gauger has answered, so leave them as they are:'
+    : 'Of its findings, these name tests the guard keeps from the Cellarman, so they are yours; the rest wait for the Cellarman, so leave them as they are:';
   const text = [
     `Step ${from} ended: ${said}`,
     ...readings.flatMap(failedReading),
     ...unfound,
+    ...(mine.length === 0
+      ? []
+      : [[ofMine, ...mine.map((found) => findingLine(found, 'change'))].join('\n')]),
     ...(merge?.kept !== undefined
       ? [keptLines(merge.kept), RESOLVE]
       : checkFailed
@@ -1247,7 +1261,10 @@ export function routeOf(
   const group =
     why === 'findings' ? groupRoundOf(batch, from, routing.attempt, groupOf) : undefined;
   const others = group === undefined ? {} : { group };
-  if (why === 'failed' || root === undefined || doc === undefined)
+  // A check's failure sends no out doc, but a refusal of the tests guard does: it names the tests
+  // the refused attempt wanted changed (ADR 0528).
+  const refused = outcome.kind === 'failed' && outcome.reason.startsWith(TESTS_GUARD_REFUSAL);
+  if ((why === 'failed' && !refused) || root === undefined || doc === undefined)
     return { source, text, ...others };
   return { source, text, outDoc: { path: join(root, doc), root }, ...others };
 }

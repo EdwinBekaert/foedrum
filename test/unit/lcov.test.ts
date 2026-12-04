@@ -130,6 +130,20 @@ describe('parseLcov', () => {
     assert.match(malformed.readable ? '' : malformed.reason, /line 2 is not LCOV/);
   });
 
+  it('reads an empty text as a report that lists no file, a run no test reached (#1344)', () => {
+    for (const text of ['', ' \n', '\r\n\r\n']) {
+      const parsed = parseLcov(text, '/repo');
+      assert.equal(parsed.readable, true, JSON.stringify(text));
+      assert.deepEqual(parsed.readable ? [...parsed.report.keys()] : undefined, []);
+    }
+  });
+
+  it('still refuses a text with a line but no SF record', () => {
+    const refused = parseLcov('DA:1,1\nend_of_record\n', '/repo');
+    assert.equal(refused.readable, false);
+    assert.match(refused.readable ? '' : refused.reason, /no SF record/);
+  });
+
   it('names a refused LCOV line by its number, never by its text', () => {
     // The report is the tested code's output: its text stays out of a reason that reaches a status line.
     const planted = `DA:${'x'.repeat(500)}${String.fromCodePoint(0x2028)}forged line`;

@@ -12,7 +12,7 @@ import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch } from './fold.ts';
 import { same } from './issue-claims.ts';
-import { orderEnd, type SubOrderRow, subOrderRows } from './order-end.ts';
+import { batchRows, orderEnd, type SubOrderRow } from './order-end.ts';
 import { planApproval } from './plan-applied.ts';
 
 /** The labels of the lanes, in the order a batch moves through them. */
@@ -128,8 +128,7 @@ export const laneLabelEffects = (options: LaneLabelEffectsOptions): DriverEffect
       );
       const revision = revisions.length + 1;
       const previous = revisions.at(-1);
-      const rows = batch.decomposed === true ? subOrderRows(state, batch.issue) : [];
-      const label = laneLabel(batch, rows) ?? null;
+      const label = laneLabel(batch, batchRows(state, batch)) ?? null;
       // Nothing to show, or shown already; a batch cancelled before its first label has none.
       if (previous === undefined ? label === null : previous.label === label) return [];
       // An older Foedrum's on-tap label stays until the lane changes: no upgrade rewrites every

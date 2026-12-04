@@ -42,6 +42,7 @@ import type { StepOutcome } from '../schemas/step-outcome.ts';
 import type { EffectKey } from '../schemas/store.ts';
 import type { SystemMapEntry } from '../schemas/system-map.ts';
 import type { AttemptRef } from './attempt-key.ts';
+import { claimOrderOf, orderRefOf } from './claim-orders.ts';
 import { effectKey } from './effect-key.ts';
 import { ranIn } from './session-resume.ts';
 import { scopeOf } from './usage-window.ts';
@@ -160,6 +161,8 @@ export type Attempt =
       /** An interactive step's: when its session opened (ADR 0222), kept from its start. */
       interactiveSince?: string;
       outcome: StepOutcome;
+      /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
+      outDoc?: true;
       /** The tip of the branch it succeeded on, where its step's commits end (ADR 0478). */
       tip?: string;
       usage?: Usage;
@@ -426,6 +429,8 @@ export interface Batch {
   approvedUpTo?: string;
   /** The latest refused push a person let go, for its exact commit (ADR 0420); absent before one. */
   pushAllowed?: { stepId: string; commit: string; why: string; by: string; via: Surface };
+  /** How many times a person's retry pushed a push the remote refused once more (ADR 0543); absent before one. */
+  pushRetries?: number;
   /** What chose the recipe; a human's choice also records who issued it and from where. */
   recipe?: { name: string; reason: string; type?: RecipeType } & (
     | { source: 'label' | 'router' }
@@ -773,13 +778,17 @@ export const emptyState: State = {
 export const orderKey = ({ issue, repo }: OrderRef): string =>
   `${repo?.toLowerCase() ?? ''}#${issue}`;
 
-/** The order a batch of `issue` in `repo` brews for: its own issue, or for a sub-order's batch its order's. */
+/**
+ * The order a batch of `issue` in `repo` brews for: its own issue, or for a sub-order's batch its
+ * order's, a claimed target issue when the order is that one's Brewery issue (ADR 0545).
+ */
 export const orderOfBatch = (
   state: State,
   { issue, repo }: { issue: number; repo?: string | undefined },
 ): OrderRef => {
   if (repo !== undefined) return { issue, repo };
-  return { issue: state.subOrders.get(issue)?.order ?? issue };
+  const order = state.subOrders.get(issue)?.order;
+  return order === undefined ? { issue } : orderRefOf(state, order);
 };
 
 /**
@@ -872,8 +881,8 @@ export class InvalidLogError extends Error {
  * Throws an InvalidLogError when an event refers to a batch, step or attempt the log never
  * created (an applied effect, to the batch or attempt its key names), repeats one or takes an attempt out
  * of order, opens a bottle or applies an effect twice, records the end of a pull request twice,
- * decomposes a sub-order or a target-repository issue, makes an order or a target issue a
- * sub-order, or moves a sub-order to another order.
+ * decomposes a sub-order or a target-repository issue whose Brewery issue the ledger has not
+ * recorded, makes an order or a target issue a sub-order, or moves a sub-order to another order.
  */
 export function fold(events: readonly Event[], state: State = emptyState): State {
   return events.reduce((current, event, index) => {
@@ -918,7 +927,8 @@ function apply(state: State, event: Event): State {
       const fresh = unwaiting(state, orderKey(orderOfBatch(state, { issue: order.issue, repo })));
       // A claimed target issue, whose order is a Brewery issue the driver opens (ADR 0144), stays
       // out of `orders` and `subOrders`: they hold the Brewery's own issues by number, which its
-      // number would collide with (ADR 0050).
+      // number would collide with (ADR 0050). Its breakdown enters them under its Brewery issue's
+      // number, once `order.decomposed` records it (ADR 0545).
       if (repo !== undefined) return { ...fresh, batches };
       const subOrder = state.subOrders.get(order.issue);
       if (subOrder !== undefined) {
@@ -945,6 +955,13 @@ function apply(state: State, event: Event): State {
       const { recipe: name, recipeType: type } = event;
       // Its type, when the choice recorded one (ADR 0365).
       const chose = { name, reason: event.reason, ...(type === undefined ? {} : { type }) };
+      // A later choice of a person, with no question of its own, keeps the step that chose the
+      // recipe before it, so the status comment still lists that step first (ADR 0542).
+      const own = event.source === 'human' ? event.askedBy : undefined;
+      const asking = (before: Batch['recipe']): { askedBy?: string } => {
+        const askedBy = own ?? (before?.source === 'human' ? before.askedBy : undefined);
+        return askedBy === undefined ? {} : { askedBy };
+      };
       // The skips belonged to the run of the recipe before (ADR 0064), and so did the marks of its
       // answered findings stops (ADR 0469). The findings a person ignored and the fix list stay, as
       // they do after a rewind: the commits of every run are on the head (ADR 0491).
@@ -971,7 +988,7 @@ function apply(state: State, event: Event): State {
                   source: event.source,
                   by: event.by,
                   via: event.via,
-                  ...(event.askedBy === undefined ? {} : { askedBy: event.askedBy }),
+                  ...asking(batch.recipe),
                   ...(event.suggested === undefined ? {} : { suggested: event.suggested }),
                 }
               : { ...chose, source: event.source },
@@ -1079,6 +1096,7 @@ function apply(state: State, event: Event): State {
           ...(event.receipt === undefined ? {} : { receipt: event.receipt }),
           ...(event.commentsHeard === undefined ? {} : { commentsHeard: event.commentsHeard }),
           ...(event.handover === undefined ? {} : { handover: event.handover }),
+          ...(event.outDoc === undefined ? {} : { outDoc: event.outDoc }),
           ...(event.paused === undefined ? {} : { paused: event.paused }),
           ...(event.stopped === undefined ? {} : { stopped: event.stopped }),
           ...(event.usageLimited === undefined ? {} : { usageLimited: event.usageLimited }),
@@ -1170,6 +1188,18 @@ function apply(state: State, event: Event): State {
           withFindingsAnswer(batch, stepId, roundsOut.open, findings, note, event.by),
         );
       }
+      // A retry of a push the remote refused pushes it once more, under a key of its own (ADR 0543).
+      if (
+        event.action === 'retry' &&
+        lane?.kind === 'stuck' &&
+        lane.reason.kind === 'blocked' &&
+        lane.reason.pushRejected === true
+      ) {
+        return updateBatch(resumed, event.batchId, (batch) => ({
+          ...batch,
+          pushRetries: (batch.pushRetries ?? 0) + 1,
+        }));
+      }
       // A skip of a batch Stuck on its pull request's checks leaves that head as it is (ADR 0219).
       if (event.action !== 'skip' || lane?.kind !== 'stuck') return resumed;
       if (lane.reason.kind !== 'pull_request_failed') {
@@ -1183,11 +1213,13 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'order.decomposed': {
-      const { id, issue, repo } = batchOf(state, event.batchId);
-      // Sub-orders are Brewery issues, split from a Brewery order (ADR 0043).
-      if (repo !== undefined) {
+      const { id, issue: brewed, repo } = batchOf(state, event.batchId);
+      // Sub-orders are Brewery issues, split from a Brewery order (ADR 0043); a claimed target issue's
+      // breakdown is kept under its order's Brewery issue, never its own number (ADR 0545).
+      const issue = repo === undefined ? brewed : claimOrderOf(state, id).issue;
+      if (issue === undefined) {
         throw reject(
-          `batch ${id} brews issue ${issue} of ${repo}; only a Brewery order can be decomposed`,
+          `batch ${id} brews issue ${brewed} of ${repo}; only a Brewery order can be decomposed`,
         );
       }
       // One level of breakdown (architecture §3.2, ADR 0013).
@@ -1227,10 +1259,13 @@ function apply(state: State, event: Event): State {
         ...batch,
         decomposed: true as const,
       }));
+      const order = orderOf(state, issue);
       return {
         ...decomposed,
         orders: put(state.orders, issue, {
-          ...orderOf(state, issue),
+          ...order,
+          // A claimed batch joins its order's batches here, the latest the one its sub-orders start under.
+          batchIds: order.batchIds.includes(id) ? order.batchIds : [...order.batchIds, id],
           subOrders: event.subOrders.map((subOrder) => subOrder.issue),
           dependencies: event.dependencies,
         }),

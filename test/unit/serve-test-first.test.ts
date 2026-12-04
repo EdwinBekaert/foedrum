@@ -548,20 +548,23 @@ describe('runServe', () => {
         // The worktree's manifests, as the map records them: the map is fresh (ADR 0282).
         if (args[0] === 'ls-files') return ok('package.json\0');
         const end = args.indexOf('--');
-        return ok(args[end - 1]?.endsWith('/implement/1') ? own : gauged);
+        // Every attempt of the cellarman makes the same edit: the second one is refused too.
+        return ok(/\/implement\/\d+$/.test(args[end - 1] ?? '') ? own : gauged);
       };
       // The run writes the report the map names, so the red proof proves the Gauger's test red.
-      const { batch } = await brewTestFirst(
+      const { brewed, batch } = await brewTestFirst(
         testFirstSetup({ testReport: { format: 'tap' } }),
         [],
         git,
         undefined,
         'report.tap',
       );
+      // The first refusal goes to the Gauger once (ADR 0528); the second one stops the batch.
+      assert.deepStrictEqual(brewed, ['gauge', 'implement', 'gauge', 'implement']);
       assert.deepStrictEqual(batch?.lane.kind === 'stuck' && batch.lane.reason, {
         kind: 'attempts_exhausted',
         stepId: 'implement',
-        attempts: 1,
+        attempts: 2,
         lastReason: `the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, add.test.mjs: ${importLine}`,
       });
     });

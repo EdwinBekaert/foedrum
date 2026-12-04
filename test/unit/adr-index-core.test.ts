@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { type AdrFile, rebuild } from '../../scripts/adr-index/core.ts';
+import { type AdrFile, numberClashes, rebuild } from '../../scripts/adr-index/core.ts';
 
 const INTRO = '# Architecture decision records\n\nWhat the records are.\n\n';
 const TEMPLATE = '\n## Template\n\n```markdown\n# NNNN. Title\n```\n';
@@ -374,5 +374,81 @@ describe('rebuilding the ADR index', () => {
       ok: false,
       problems: ['README.md: no `| # | Decision | Status |` table before `## Template`'],
     });
+  });
+
+  // The rule that refuses two records with one number moves to a function of its own: what it
+  // lets through stays as it is.
+  it('lists two records whose numbers are one apart, without a clash', () => {
+    const result = built(readmeWith([]), [
+      record('0541-a.md', 'First', 'Accepted'),
+      record('0542-b.md', 'Second', 'Accepted'),
+    ]);
+    assert.deepEqual(result.changes, ['README.md: row 0541 added', 'README.md: row 0542 added']);
+  });
+
+  it('leaves README.md out of the records, whatever the number a record has', () => {
+    const result = built(readmeWith([]), [
+      record(A, 'First', 'Accepted'),
+      { name: 'README.md', text: '# Architecture decision records\n' },
+    ]);
+    assert.deepEqual(result.changes, ['README.md: row 0001 added']);
+  });
+
+  it('leaves a file with a record’s number but another extension out of the records', () => {
+    const result = built(readmeWith([]), [
+      record(A, 'First', 'Accepted'),
+      { name: '0001-a.txt', text: 'not a record\n' },
+    ]);
+    assert.deepEqual(result.changes, ['README.md: row 0001 added']);
+  });
+});
+
+describe('numberClashes', () => {
+  it('names both files of two records with one number', () => {
+    assert.deepEqual(numberClashes(['0541-first.md', '0541-second.md']), [
+      '0541-first.md and 0541-second.md: two records numbered 0541',
+    ]);
+  });
+
+  it('finds no clash in two records whose numbers are one apart', () => {
+    assert.deepEqual(numberClashes(['0541-first.md', '0542-second.md']), []);
+  });
+
+  it('finds no clash in a folder with no records', () => {
+    assert.deepEqual(numberClashes([]), []);
+  });
+
+  it('does not take README.md for a record', () => {
+    assert.deepEqual(numberClashes(['README.md', '0541-first.md', '0542-second.md']), []);
+  });
+
+  it('does not take a file with a record’s number but another extension for a record', () => {
+    assert.deepEqual(numberClashes(['0541-first.md', '0541-first.txt', '0541-notes']), []);
+  });
+
+  it('names a clash next to files that are no records', () => {
+    assert.deepEqual(numberClashes(['README.md', '0541-first.md', 'images', '0541-second.md']), [
+      '0541-first.md and 0541-second.md: two records numbered 0541',
+    ]);
+  });
+
+  it('names the two files in name order, whatever order it is given them in', () => {
+    assert.deepEqual(numberClashes(['0541-b.md', '0541-a.md']), [
+      '0541-a.md and 0541-b.md: two records numbered 0541',
+    ]);
+  });
+
+  it('names the first file with each later one when three share a number', () => {
+    assert.deepEqual(numberClashes(['0541-c.md', '0541-a.md', '0541-b.md']), [
+      '0541-a.md and 0541-b.md: two records numbered 0541',
+      '0541-a.md and 0541-c.md: two records numbered 0541',
+    ]);
+  });
+
+  it('names each number that two records share, in name order', () => {
+    assert.deepEqual(numberClashes(['0542-a.md', '0541-a.md', '0542-b.md', '0541-b.md']), [
+      '0541-a.md and 0541-b.md: two records numbered 0541',
+      '0542-a.md and 0542-b.md: two records numbered 0542',
+    ]);
   });
 });

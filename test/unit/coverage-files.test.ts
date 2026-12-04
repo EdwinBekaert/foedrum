@@ -85,6 +85,11 @@ describe('readCoverage', () => {
     assert.match(missing.readable ? '' : missing.reason, /no LCOV report at gone\/lcov\.info/);
   });
 
+  it('reads an empty LCOV file as a report that lists no file (#1344)', () => {
+    write('empty/lcov.info', '');
+    assert.deepEqual([...read('lcov', 'empty/lcov.info').keys()], []);
+  });
+
   it("marks a report it cannot read as the environment's, never one that does not parse", () => {
     write('big/lcov.info', Buffer.alloc(MAX_REPORT_BYTES + 1, 'D'));
     const big = readCoverage('lcov', 'big/lcov.info', dir.path);

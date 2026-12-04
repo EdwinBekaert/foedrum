@@ -78,13 +78,43 @@ export const pushed = (
   result: { branch: branchOf(batchId), commit, from: `refs/heads/${commit}`, ...more },
 });
 
-const step = (
+/** The order of batch `batchId` (issue `issue`) and the choice of `recipe` for it. */
+export const orderedWith = (batchId: string, recipe: string, issue = 100): Event[] => [
+  { type: 'batch.ordered', batchId, order: { issue }, routeBy: '2026-12-31T00:00:00.000Z' },
+  { type: 'batch.recipe_chosen', batchId, recipe, reason: 'label', source: 'label' },
+];
+
+/** The schedule of attempt `attempt` of `stepId`, along `route` when it has one. */
+export const scheduled = (
+  batchId: string,
+  stepId: string,
+  attempt: number,
+  route?: Extract<Event, { type: 'step.scheduled' }>['route'],
+): Event => ({
+  type: 'step.scheduled',
+  batchId,
+  stepId,
+  attempt,
+  deadlineAt: '2026-10-15T14:00:00.000Z',
+  ...(route === undefined ? {} : { route }),
+});
+
+/** The start and the success of attempt `attempt` of `stepId`, started in `worktree` when it has one. */
+export const step = (
   batchId: string,
   stepId: string,
   attempt: number,
   output: unknown = null,
+  worktree?: Extract<Event, { type: 'step.started' }>['worktree'],
 ): Event[] => [
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
+  {
+    type: 'step.started',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId,
+    stepId,
+    attempt,
+    ...(worktree === undefined ? {} : { worktree }),
+  },
   {
     type: 'step.finished',
     at: '2026-10-15T12:00:00.000Z',

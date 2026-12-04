@@ -7,8 +7,9 @@ import { redTestFiles } from '../checks/red-tests.ts';
 import { firstWorktree, stepCommits } from '../checks/step-commits.ts';
 import type { ReadTestMapAt } from '../checks/test-map.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
+import { provenStepOf } from '../engine/guard-refusal.ts';
 import type { Recipes } from '../engine/recipes.ts';
-import { foldsCase } from '../platform/paths.ts';
+import { comparedPath, foldsCase } from '../platform/paths.ts';
 import type { OpenFinding } from '../schemas/events.ts';
 import type { Git } from '../workspace/git.ts';
 
@@ -36,7 +37,7 @@ const gaugerOf = (batch: Batch, recipes: Recipes) => {
   );
   for (const name of names) {
     const recipe = recipes.find(name);
-    const proven = recipe?.steps.find((id) => recipe.proven(id));
+    const proven = recipe === undefined ? undefined : provenStepOf(recipe);
     if (proven === undefined) continue;
     const commits = stepCommits(batch, proven);
     const worktree = firstWorktree(batch, proven);
@@ -45,15 +46,6 @@ const gaugerOf = (batch: Batch, recipes: Recipes) => {
     }
   }
   return undefined;
-};
-
-/**
- * A path as git names it and a finding may write it: forward slashes, no leading `./`, and in one
- * case where the file system takes two cases for one file.
- */
-const compared = (path: string, foldCase: boolean): string => {
-  const slashed = path.replaceAll('\\', '/').replace(/^(?:\.\/)+/, '');
-  return foldCase ? slashed.toLowerCase() : slashed;
 };
 
 /**
@@ -84,9 +76,9 @@ export async function gaugerFixes(
     platform,
   });
   const foldCase = foldsCase(platform);
-  const committed = new Set(files.map((file) => compared(file, foldCase)));
+  const committed = new Set(files.map((file) => comparedPath(file, foldCase)));
   return fix.filter((number) => {
     const file = open[number - 1]?.file;
-    return file !== undefined && committed.has(compared(file, foldCase));
+    return file !== undefined && committed.has(comparedPath(file, foldCase));
   });
 }

@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import type { SubIssues } from '../../src/engine/sub-issues.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubSubIssues } from '../../src/github/sub-issues.ts';
 import { fakeFetch } from '../helpers/fake-fetch.ts';
@@ -17,7 +18,8 @@ const marker = '<!-- foedrum:["7-1","plan.api.issue"] -->';
 const onFake = (issues: FakeApiIssue[] = []) => {
   const api = fakeGitHubApi({ login, issues: { [brewery]: issues } });
   const client = createGitHubClient({ exec: ghOver(api.fetch).exec });
-  return { api, subIssues: githubSubIssues({ client, brewery, login }) };
+  const subIssues: SubIssues = githubSubIssues({ client, brewery, login });
+  return { api, subIssues };
 };
 
 // A new one each time: the fake records links on the issue it is given.

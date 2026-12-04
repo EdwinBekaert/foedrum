@@ -1,0 +1,252 @@
+// The red step's test files, for the checks before a brewer's end (ADR 0381): the files the proven
+// step's commits added or changed in a test area of the test map, read through a fake git and
+// injected test maps: no process, no repository.
+
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { redTestFiles } from '../../src/checks/red-tests.ts';
+import type { MapRead } from '../../src/checks/test-map.ts';
+import { baseMergeKey } from '../../src/engine/base-merge.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
+import { fold } from '../../src/engine/fold.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import type { TestMapModule } from '../../src/schemas/test-map.ts';
+import { failed, fakeGit, ok } from '../helpers/attempt-worktrees.ts';
+
+const batchId = '12-1';
+const at = '2026-10-15T12:00:00.000Z';
+const deadlineAt = '2026-10-31T12:30:00.000Z';
+const start = 'a'.repeat(40);
+const tip = 'c'.repeat(40);
+const head = 'd'.repeat(40);
+const merged = 'e'.repeat(40);
+const merge = 'f'.repeat(40);
+const clone = join('/work', 'acme.api', 'clone.git');
+
+const web: TestMapModule = {
+  name: 'web',
+  code: ['web/src/**'],
+  tests: { paths: ['web/test/**'] },
+  testReport: { format: 'junit', path: 'web/test-results.xml' },
+  coverage: 'none',
+};
+const py: TestMapModule = {
+  name: 'py',
+  code: ['py/src/**'],
+  tests: { paths: ['py/tests/**'] },
+  testReport: { format: 'junit', path: 'py/report.xml' },
+  coverage: 'none',
+};
+const mapOf = (...modules: TestMapModule[]): MapRead => ({
+  kind: 'map',
+  map: { derivedFrom: { globs: ['**/*.csproj'], paths: [] }, modules },
+});
+
+/** The diff git prints for files added with one line each. */
+const diffOf = (...paths: string[]): string =>
+  paths
+    .map((path) =>
+      [
+        `diff --git a/${path} b/${path}`,
+        'new file mode 100644',
+        '--- /dev/null',
+        `+++ b/${path}`,
+        '@@ -0,0 +1 @@',
+        '+x',
+        '',
+      ].join('\n'),
+    )
+    .join('');
+
+/** The batch: its red step started at `start` and ended at `tip`, unless `tipped` is false. */
+const eventsOf = ({ repo = 'acme/api', tipped = true, more = [] as Event[] } = {}): Event[] => [
+  { type: 'batch.ordered', batchId, order: { issue: 12 }, routeBy: deadlineAt },
+  { type: 'batch.recipe_chosen', batchId, recipe: 'pale', reason: 'l', source: 'label' },
+  { type: 'step.scheduled', batchId, stepId: 'gauge', attempt: 1, deadlineAt },
+  {
+    type: 'step.started',
+    at,
+    batchId,
+    stepId: 'gauge',
+    attempt: 1,
+    worktree: { repo, path: join('/work', 'g'), branch: 'foedrum/12-1/gauge/1', commit: start },
+  },
+  {
+    type: 'step.finished',
+    at,
+    batchId,
+    stepId: 'gauge',
+    attempt: 1,
+    outcome: { kind: 'succeeded', output: null },
+    ...(tipped ? { tip } : {}),
+  },
+  ...more,
+];
+
+/** The green step, and the merge of the base that made `merge` of `merged` before it. */
+const mergeEvents = (): Event[] => [
+  { type: 'step.scheduled', batchId, stepId: 'green', attempt: 1, deadlineAt },
+  {
+    type: 'effect.applied',
+    key: effectKey.encode(baseMergeKey({ batchId, stepId: 'green', attempt: 1 })),
+    result: { base: merged, merged: merge },
+  },
+];
+
+const setup = ({
+  diff = diffOf('web/test/a.test.mjs'),
+  diffEnd = undefined as ReturnType<typeof failed> | undefined,
+  maps = { [start]: mapOf(web), [tip]: mapOf(web) } as Record<string, MapRead>,
+  ancestors = [] as string[],
+  platform = 'linux' as NodeJS.Platform,
+  events = eventsOf(),
+  repo = 'acme/api',
+  /** The step the recipe's red proof proves; null when the recipe has none. */
+  of = 'gauge' as string | null,
+} = {}) => {
+  const { git, calls, options } = fakeGit((_cwd, args) => {
+    if (args.includes('merge-base'))
+      return args[2] !== undefined && ancestors.includes(args[2]) ? ok() : failed('');
+    return args.includes('diff') ? (diffEnd ?? ok(diff)) : undefined;
+  });
+  const read: string[] = [];
+  const state = fold(events);
+  const batch = state.batches.get(batchId) ?? assert.fail();
+  const files = () =>
+    redTestFiles({
+      git,
+      clone,
+      head,
+      testMap: async (mapRepo, commit) => {
+        read.push(`${mapRepo} at ${commit}`);
+        return maps[commit] ?? { kind: 'none' };
+      },
+      state,
+      batch,
+      repo,
+      of: of ?? undefined,
+      platform,
+    });
+  const diffs = () => calls.filter(([, ...args]) => args.includes('diff'));
+  return { files, read, calls, options, diffs };
+};
+
+describe('redTestFiles: the files the red step changed in a test area of the map', () => {
+  it('names the files of its commits that lie in a test area, and no code or other file', async () => {
+    const { files } = setup({
+      diff: diffOf('web/test/a.test.mjs', 'web/src/a.mjs', 'docs/notes.md', 'web/test/b.test.mjs'),
+    });
+    assert.deepEqual(await files(), ['web/test/a.test.mjs', 'web/test/b.test.mjs']);
+  });
+
+  it("reads the diff in the clone, from where the step started to its tip, as git's own", async () => {
+    const { files, diffs, options } = setup();
+    await files();
+    const [only, ...rest] = diffs();
+    assert.deepEqual(rest, []);
+    assert.equal(only?.[0], clone);
+    assert.deepEqual(only?.slice(-3), [start, tip, '--']);
+    const config = options[0]?.config ?? {};
+    assert.equal(config['core.fsmonitor'], 'false');
+  });
+
+  it('names a file once however many of its diffs hold it', async () => {
+    const { files } = setup({ diff: diffOf('web/test/a.test.mjs', 'web/test/a.test.mjs') });
+    assert.deepEqual(await files(), ['web/test/a.test.mjs']);
+  });
+
+  it('names none for a batch whose recipe has no red step', async () => {
+    const { files, calls, read } = setup({ of: null });
+    assert.deepEqual(await files(), []);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(read, []);
+  });
+
+  it('names none for a red step that has no commits: it never succeeded, or recorded no tip', async () => {
+    const { files, calls } = setup({ events: eventsOf({ tipped: false }) });
+    assert.deepEqual(await files(), []);
+    assert.deepEqual(calls, []);
+  });
+
+  it('names none when git cannot read the diff, and reads no map', async () => {
+    const { files, read } = setup({ diffEnd: failed('fatal: bad object\n') });
+    assert.deepEqual(await files(), []);
+    assert.deepEqual(read, []);
+  });
+});
+
+describe('redTestFiles: the effective map the files are judged by (ADR 0274)', () => {
+  it("reads the base's map where the batch started and the map the red step committed", async () => {
+    const { files, read } = setup();
+    await files();
+    assert.deepEqual(read, [`acme/api at ${start}`, `acme/api at ${tip}`]);
+  });
+
+  it('finds the start of a repository the step recorded in another case', async () => {
+    const { files, read } = setup({
+      repo: 'Acme/API',
+      events: eventsOf({ repo: 'acme/api' }),
+    });
+    assert.deepEqual(await files(), ['web/test/a.test.mjs']);
+    assert.deepEqual(read, [`Acme/API at ${start}`, `Acme/API at ${tip}`]);
+  });
+
+  it("reads the base the batch merged when its merge is on the line to the brewer's head", async () => {
+    const { files, read, calls } = setup({
+      events: eventsOf({ more: mergeEvents() }),
+      maps: { [merged]: mapOf(web), [tip]: mapOf(web) },
+      ancestors: [merge],
+    });
+    assert.deepEqual(await files(), ['web/test/a.test.mjs']);
+    assert.deepEqual(read, [`acme/api at ${merged}`, `acme/api at ${tip}`]);
+    const asked = calls.find(([, ...args]) => args.includes('merge-base'));
+    assert.deepEqual(asked, [clone, 'merge-base', '--is-ancestor', merge, head]);
+  });
+
+  it('reads where the batch started when its merge is not on the line to the head', async () => {
+    const { files, read } = setup({
+      events: eventsOf({ more: mergeEvents() }),
+      ancestors: [],
+    });
+    await files();
+    assert.deepEqual(read, [`acme/api at ${start}`, `acme/api at ${tip}`]);
+  });
+
+  it("judges a file by the modules of both maps: the base's, and those only the red step's map adds", async () => {
+    const { files } = setup({
+      diff: diffOf('web/test/a.test.mjs', 'py/tests/test_a.py'),
+      maps: { [start]: mapOf(web), [tip]: mapOf(py) },
+    });
+    // The base lists web, so it stays; the red step's map has py, which the base does not list.
+    assert.deepEqual(await files(), ['web/test/a.test.mjs', 'py/tests/test_a.py']);
+  });
+
+  it("judges a file by the red step's map alone when the base has none", async () => {
+    const { files } = setup({ maps: { [tip]: mapOf(web) } });
+    assert.deepEqual(await files(), ['web/test/a.test.mjs']);
+  });
+
+  it("judges a file by the base's map alone when the red step's cannot be read", async () => {
+    const unreadable: MapRead = { kind: 'unreadable', reason: 'it is not JSONC' };
+    const { files } = setup({ maps: { [start]: mapOf(web), [tip]: unreadable } });
+    assert.deepEqual(await files(), ['web/test/a.test.mjs']);
+  });
+
+  it('names none when neither map can say where the tests are', async () => {
+    const { files } = setup({ maps: {} });
+    assert.deepEqual(await files(), []);
+  });
+
+  it("reads no map of the base when the batch has no start in the repository and no merge, and judges by the red step's", async () => {
+    const { files, read } = setup({ repo: 'other/repo', maps: { [tip]: mapOf(web) } });
+    assert.deepEqual(await files(), ['web/test/a.test.mjs']);
+    assert.deepEqual(read, [`other/repo at ${tip}`]);
+  });
+
+  it('judges the paths by case only where the file system folds it', async () => {
+    const diff = diffOf('Web/Test/A.test.mjs');
+    assert.deepEqual(await setup({ diff, platform: 'linux' }).files(), []);
+    assert.deepEqual(await setup({ diff, platform: 'win32' }).files(), ['Web/Test/A.test.mjs']);
+  });
+});

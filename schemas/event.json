@@ -1198,6 +1198,10 @@
             "pattern": "\\S"
           }
         },
+        "outDoc": {
+          "type": "boolean",
+          "const": true
+        },
         "paused": {
           "type": "boolean",
           "const": true
@@ -1276,6 +1280,16 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
+            },
+            "ofGauger": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
             }
           },
           "required": [
@@ -1830,6 +1844,10 @@
                     "more"
                   ],
                   "additionalProperties": false
+                },
+                "pushRejected": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [

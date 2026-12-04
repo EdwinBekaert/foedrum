@@ -42,8 +42,8 @@ Those are the files whose relative imports lead to a file changed since the merg
 - A change to a file under `test/helpers/` runs the test files that import it, directly or through other files ([ADR 0515](../../adr/0515-a-changed-test-helper-reaches-only-the-test-files-that-import-it.md)).
 - A change only to the docs runs none.
 
-The push gate runs `npm run check -- --no-tests`: typecheck, lint and the guards, no tests, and CI runs every test ([ADR 0249](../../adr/0249-the-push-gate-runs-no-tests.md)).
+The push gate runs `npm run check -- --no-tests`: typecheck, lint and the guards (the dependency guard, the test layers and the ADR numbers), no tests, and CI runs every test ([ADR 0249](../../adr/0249-the-push-gate-runs-no-tests.md)).
 CI runs `npm run check -- --all` on every leg: every test file with coverage and its thresholds, the full gate a merge waits for.
 CI reports how long the check took.
 
-**Code, test fakes:** `fakeBranchPush` in `test/helpers/fake-branch-push.ts`; `fakeGitHub`'s `target` runs `claimEffectTarget`, `behave.exceedBudget` takes its error from `test/fixtures/claude-stream/max-turns.jsonl`, and `fakeRecipe` counts with `deliveryRound`, `readingRound` and `routeRounds` and retries actions and its `checks` with `actionMayRetry` and `checkMayRetry`, so the fakes reuse the real code (#1108, #1121, #1276)
+**Code, test fakes:** `fakeBranchPush` in `test/helpers/fake-branch-push.ts`; `snapshotGit` in `test/helpers/snapshot-git.ts`, a git over commits held as whole files for a run through `openDriver` ([ADR 0550](../../adr/0550-the-test-first-run-through-opendriver-is-a-unit-test-on-the-fakes.md)); `fakeGitHub`'s `target` runs `claimEffectTarget`, `behave.exceedBudget` takes its error from `test/fixtures/claude-stream/max-turns.jsonl`, and `fakeRecipe` counts with `deliveryRound`, `readingRound` and `routeRounds` and retries actions and its `checks` with `actionMayRetry` and `checkMayRetry`, so the fakes reuse the real code (#1108, #1121, #1276)

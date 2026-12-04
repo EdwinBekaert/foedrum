@@ -17,6 +17,7 @@ import {
   releaseClaim,
   same,
 } from './issue-claims.ts';
+import { splitMerged } from './order-end.ts';
 
 /**
  * The code host side of an issue's marks, as the Brewery's own identity sees and makes them. Every
@@ -232,6 +233,7 @@ export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
           lane: batch.lane,
           order,
           intakeLabel: intakeLabel(batch.repo),
+          splitMerged: splitMerged(state, batch),
         },
         claimant,
         (url) => ends[url] ?? 'open',

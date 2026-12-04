@@ -9,6 +9,15 @@ const pathModule = (platform: NodeJS.Platform) => (platform === 'win32' ? win32 
 export const foldsCase = (platform = process.platform): boolean =>
   platform === 'win32' || platform === 'darwin';
 
+/**
+ * A path as git names it and a finding may write it: forward slashes, no leading `./`, and in one
+ * case (lower) where the file system takes two cases for one file (`foldCase`).
+ */
+export const comparedPath = (path: string, foldCase: boolean): string => {
+  const slashed = path.replaceAll('\\', '/').replace(/^(?:\.\/)+/, '');
+  return foldCase ? slashed.toLowerCase() : slashed;
+};
+
 // A resolved form of the path in which equal paths are equal strings.
 const comparable = (path: string, platform: NodeJS.Platform): string => {
   const resolved = pathModule(platform).resolve(path);
