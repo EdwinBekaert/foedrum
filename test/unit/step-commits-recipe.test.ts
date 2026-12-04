@@ -1,6 +1,8 @@
 // Which recipe a Gauger round the findings route sent back was scheduled under no longer decides
 // whether the red proof proves it by passing (ADR 0474, ADR 0528): whichever step's findings sent
-// it back, so a callback that names no step the Cellarman's changes nothing.
+// it back, so a callback that names no step the Cellarman's changes nothing; a failed route's round,
+// the guard's hand-over, counts only when the step it came from is the Cellarman's in the recipe the
+// round was scheduled under.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -9,17 +11,45 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { attemptOf, orderedEvents } from '../helpers/rewind-events.ts';
 
-describe('sentBackByCellarman is true for a findings round whatever recipe it was scheduled under (ADR 0528)', () => {
-  const [ordering] = orderedEvents;
-  assert.ok(ordering !== undefined);
-  const chosen = (recipe: string): Event => ({
-    type: 'batch.recipe_chosen',
-    batchId: '12-1',
-    recipe,
-    reason: 'label',
-    source: 'label',
+const [ordering] = orderedEvents;
+assert.ok(ordering !== undefined);
+const chosen = (recipe: string): Event => ({
+  type: 'batch.recipe_chosen',
+  batchId: '12-1',
+  recipe,
+  reason: 'label',
+  source: 'label',
+});
+const nip = chosen('nip');
+
+describe("sentBackByCellarman asks a failed route's step under the recipe the round was scheduled under (ADR 0528)", () => {
+  const handedOver = attemptOf('gauge', 2, { route: { from: 'implement', why: 'failed' } });
+  /** Whether round 2 counts as sent back, when only `implement` of the recipe `nip` is the Cellarman. */
+  const sentBack = (events: readonly Event[]): boolean => {
+    const batch = fold([ordering, ...events]).batches.get('12-1');
+    assert.ok(batch !== undefined);
+    return sentBackByCellarman(
+      batch,
+      'gauge',
+      2,
+      (stepId, recipe) => stepId === 'implement' && recipe === 'nip',
+    );
+  };
+
+  it("when the batch has left the attempt's own recipe since", () => {
+    assert.equal(sentBack([nip, ...handedOver, chosen('deep-brew')]), true);
   });
-  const nip = chosen('nip');
+
+  it('when the attempt recorded no recipe and the batch has one', () => {
+    assert.equal(sentBack([...handedOver, nip]), true);
+  });
+
+  it("is false when the attempt's own recipe is not the one that names the Cellarman, though the batch has since moved to it: regression test", () => {
+    assert.equal(sentBack([chosen('deep-brew'), ...handedOver, nip]), false);
+  });
+});
+
+describe('sentBackByCellarman is true for a findings round whatever recipe it was scheduled under (ADR 0528)', () => {
   const round = attemptOf('gauge', 2, { route: { from: 'taste-tests', why: 'findings' } });
   /** Whether round 2 of the Gauger counts as sent back, when no step of any recipe is the Cellarman's. */
   const sentBack = (events: readonly Event[]): boolean => {

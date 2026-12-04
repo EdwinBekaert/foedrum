@@ -67,8 +67,28 @@ describe('sentBackByCellarman (ADR 0474)', () => {
     assert.equal(sentBack({ from: 'taste-tests', why: 'findings' }), true);
   });
 
-  it('is false for a round the red proof sent back by its failure', () => {
-    assert.equal(sentBack({ from: 'implement', why: 'failed' }), false);
+  it('is false for a round the red proof sent back by its failure: regression test', () => {
+    assert.equal(sentBack({ from: 'red', why: 'failed' }), false);
+  });
+
+  it('is false for a round the failed route of a mutant step sent back: regression test', () => {
+    assert.equal(sentBack({ from: 'mutants', why: 'failed' }), false);
+  });
+
+  it("is true for a round the Cellarman's failed route, the guard's hand-over, sent back (ADR 0528)", () => {
+    assert.equal(sentBack({ from: 'implement', why: 'failed' }), true);
+  });
+
+  it("is true for a retry in a round the Cellarman's failed route sent back (ADR 0528)", () => {
+    assert.equal(sentBack({ from: 'implement', why: 'failed' }, 'retry'), true);
+  });
+
+  it("is true for an answer in a round the Cellarman's failed route sent back (ADR 0528)", () => {
+    assert.equal(sentBack({ from: 'implement', why: 'failed' }, 'answer'), true);
+  });
+
+  it('is false for a retry in a round the red proof sent back by its failure: regression test', () => {
+    assert.equal(sentBack({ from: 'red', why: 'failed' }, 'retry'), false);
   });
 
   it('is true for a retry in a round the Cellarman sent back', () => {

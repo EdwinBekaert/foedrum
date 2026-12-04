@@ -352,6 +352,31 @@ describe('the red proof of a Gauger round the Cellarman sent back (ADR 0474)', (
     assert.deepEqual(end.ending, failedWith(refusal));
   });
 
+  it("proves a round the Cellarman's failed route, the guard's hand-over, sent back by passing, when it only updated an older test (ADR 0528)", async () => {
+    const end = await setup({
+      events: [...ordered, ...firstRound, ...sentBackBy('implement', 'failed'), ...redStarted],
+    });
+    assert.deepEqual(end.ending, {
+      kind: 'succeeded',
+      output: { shownBy: ['adds two numbers'] },
+    });
+  });
+
+  it('refuses a hand-over round that added a test, as any other round: regression test', async () => {
+    const end = await setup({
+      events: [...ordered, ...firstRound, ...sentBackBy('implement', 'failed'), ...redStarted],
+      tap: placedInRound,
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
+  it('refuses the same round when the failed route of a mutant step sent it back: regression test', async () => {
+    const end = await setup({
+      events: [...ordered, ...firstRound, ...sentBackBy('mutants', 'failed'), ...redStarted],
+    });
+    assert.deepEqual(end.ending, failedWith(refusal));
+  });
+
   it('refuses a Taster-sent round that added a test, as any other round: regression test', async () => {
     const end = await setup({
       events: [...ordered, ...firstRound, ...sentBackBy('taste-tests'), ...redStarted],
