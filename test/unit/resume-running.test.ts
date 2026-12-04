@@ -408,11 +408,11 @@ describe('runResumeRunning (ADR 0127)', () => {
     assert.equal(resumeLease(t0), undefined);
   });
 
-  it('says the attempt the Cellar lost before it was stopped was lost because the Cellar stopped, without the owner of the lease or a UTC time (#277)', async () => {
+  it('continues the session as the next attempt when the Cellar lost brew#1 before it was stopped, though brew has no retry left: the loss spends no attempt (#1372)', async () => {
     const setup = setupWith(1);
     cellarRuns(setup);
     // The supervisor finds the Cellar's lease of brew#1 expired before the Cellar stops its run, and
-    // brew has no retry left.
+    // brew has no retry left: the Cellar stopped, which counts against no attempt.
     const lost = (): void => {
       const log = createCommandLog({ store, recipes: setup.recipes });
       const state = log.state().batches.get('12-1')?.steps.get('brew')?.attempts.get(1);
@@ -422,11 +422,17 @@ describe('runResumeRunning (ADR 0127)', () => {
       store.withTransaction((tx) => tx.releaseLease(attemptKey.encode(brew1)));
     };
     const result = await runResumeRunning(setup, shell(behave.succeed(), lost), request);
-    assert.equal(result, 1);
-    assert.deepStrictEqual(started, []);
+    assert.equal(result, 0, lines.join('\n'));
+    assert.deepStrictEqual(started, ['brew#2']);
+    const resumed = events().find((event) => event.type === 'step.started' && event.attempt === 2);
+    assert.deepStrictEqual(resumed?.type === 'step.started' ? resumed.session : undefined, {
+      id: session,
+      resumes: session,
+      worktree: folder(),
+    });
     assert.equal(
       lines.at(-1),
-      'foedrum resume: brew#1 failed: the attempt was lost: the Cellar running it stopped, so its lease ran out before it was stopped; nothing was resumed',
+      'foedrum resume: brew#2 succeeded; #12 goes on from its next step under the driver that takes it',
     );
   });
 

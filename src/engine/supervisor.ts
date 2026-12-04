@@ -2,13 +2,13 @@
 // due deadlines and the expired leases, the engine commands one tick issues. It never builds events:
 // decide does, so the supervisor cannot do what the state machine refuses.
 
-import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
 import { type CheckSlots, queuedForSlot, type Starts } from './check-slots.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
 import { type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
 import { waitsForOpenSlot } from './limits.ts';
+import { lostBecause, lostReason } from './lost-reason.ts';
 import {
   causeOf,
   fixHeld,
@@ -24,26 +24,7 @@ import type { FlushResult } from './state-branch-git.ts';
 export const expiredLeaseReason = (owner: string, expiresAt: Date): string =>
   `the lease of ${owner} expired at ${expiresAt.toISOString()}`;
 
-/** The reason a lost attempt finishes with, which decide records (ADR 0027). */
-export const lostReason = (reason: string): string => `the attempt was lost: ${reason}`;
-
-// The reason of an attempt lost because its lease ran out, as lostReason and expiredLeaseReason
-// make it.
-const LOST_REASON = new RegExp(
-  `^${lostReason(String.raw`the lease of (.+) expired at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z`)}$`,
-);
-
-/**
- * Why an attempt was lost, in a person's words: the driver that ran it stopped, named by what it
- * is rather than its owner, and no UTC time a reader would take as local (#277). Undefined for any
- * other reason, which reads as it was recorded.
- */
-export const lostBecause = (reason: string): string | undefined => {
-  const owner = LOST_REASON.exec(reason)?.[1];
-  if (owner === undefined) return undefined;
-  const driver = owner === CELLAR_OWNER ? 'the Cellar' : 'the driver';
-  return `${driver} running it stopped, so its lease ran out`;
-};
+export { lostReason };
 
 /** A failed attempt's reason as a person reads it: a lost attempt's in plain words. */
 export const plainReason = (reason: string): string => {

@@ -15,6 +15,7 @@ import {
   type ServeShell,
 } from '../../src/cli/serve.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
+import { attemptKey } from '../../src/engine/attempt-key.ts';
 import type { AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
@@ -879,6 +880,65 @@ describe('runServe', () => {
     assert.match(status[0]?.body ?? '', /`brew`/);
     // The batch goes on tap within the first tick, so whether an edit came first is the timing's.
     assert.match(status[0]?.body ?? '', /<!-- foedrum:\["12-1","status\.\d+"\] -->$/);
+  });
+
+  describe('the attempts the last serve cut off (#1372)', () => {
+    /** Batch `issue`-1 brews its first attempt of `brew` under `owner`'s lease, as an earlier serve left it. */
+    const leftBy = (owner: string, issue: number): void => {
+      const batchId = `${issue}-1`;
+      const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
+      if (issue !== 12) {
+        log.issue({ kind: 'order', batchId, order: { issue } }, t0);
+        log.issue(
+          { kind: 'route', batchId, recipe: 'stout', reason: 'label', source: 'label' },
+          t0,
+        );
+      }
+      const ref = { batchId, stepId: 'brew', attempt: 1 };
+      f.store.withTransaction((tx) => {
+        tx.append({ type: 'step.started', at: t0.toISOString(), ...ref });
+        tx.putLease({
+          attemptKey: attemptKey.encode(ref),
+          owner,
+          expiresAt: new Date(t0.getTime() + 300_000),
+        });
+      });
+    };
+    const startsAgain = (line: string) => line.includes('starting again');
+
+    it('says which attempts it starts again, among its first lines', async () => {
+      leftBy('cellar', 12);
+      leftBy('cellar', 13);
+      assert.equal(await runServe(f.setup, shell()), 0);
+      assert.ok(
+        f.lines
+          .slice(0, 3)
+          .includes(
+            'foedrum serve: starting again what the last serve cut off: #12 brew #1, #13 brew #1',
+          ),
+        f.lines.join('\n'),
+      );
+      assert.equal(f.lines.filter(startsAgain).length, 1);
+    });
+
+    it('says nothing of attempts started again when the last serve cut none off (regression test)', async () => {
+      assert.equal(await runServe(f.setup, shell()), 0);
+      assert.equal(
+        f.lines[0],
+        `foedrum serve: brewing for Acme/Brewery in ${f.dir.path}; Ctrl+C stops it`,
+      );
+      assert.deepStrictEqual(f.lines.filter(startsAgain), []);
+    });
+
+    it('does not say an attempt another driver runs is started again (regression test)', async () => {
+      leftBy('ann', 12);
+      assert.equal(await runServe(f.setup, shell()), 0);
+      assert.equal(
+        f.lines[0],
+        `foedrum serve: brewing for Acme/Brewery in ${f.dir.path}; Ctrl+C stops it`,
+      );
+      assert.deepStrictEqual(f.lines.filter(startsAgain), []);
+    });
   });
 
   it('holds the machine awake only while an attempt runs, and lets the hold go when it stops (ADR 0195)', async () => {
