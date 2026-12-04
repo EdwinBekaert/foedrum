@@ -75,6 +75,7 @@ import {
   unendedPullRequests,
 } from './fold.ts';
 import { same } from './issue-claims.ts';
+import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
 import { latestPlan } from './plan-comment.ts';
 import { openedPullRequest } from './pull-request.ts';
@@ -94,7 +95,6 @@ import type { Recipe, Recipes } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
-import { lostReason, lostToStoppedDriver } from './supervisor.ts';
 import { type Reopen, scopeOf } from './usage-window.ts';
 
 /** Who issued a human command, and from where (ADR 0019). */

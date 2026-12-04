@@ -6,7 +6,7 @@ import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { UNRESUMED_REASON } from './brewer-runner.ts';
 import { type Attempt, attemptBefore, type Batch, type Step } from './fold.ts';
-import { lostToStoppedDriver } from './supervisor.ts';
+import { lostToStoppedDriver } from './lost-reason.ts';
 
 /** How attempt `ref` starts when its brewer resumes: in a session it continues, or fresh, and why. */
 export type Resumption =
