@@ -45,7 +45,7 @@ export const numberClashes = (names: string[]): string[] => {
   const fileOf = new Map<string, string>();
   const clashes: string[] = [];
   for (const name of names.filter(isRecordName).sort((a, b) => a.localeCompare(b))) {
-    const number = RECORD_NAME.exec(name)?.[1] ?? '';
+    const number = name.slice(0, 4);
     const other = fileOf.get(number);
     if (other !== undefined) clashes.push(`${other} and ${name}: two records numbered ${number}`);
     else fileOf.set(number, name);
