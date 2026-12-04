@@ -117,12 +117,15 @@ const unpushedOf = (state: State): Map<string, string> => {
     const pushed = latestPush(state, batch.id);
     // The revision the latest push of the openPullRequest action records (ADR 0071, ADR 0219). A
     // push the secret scan refused left nothing on the remote (ADR 0079), nor did a round that
-    // found the branch moved or gone (ADR 0219).
+    // found the branch moved or gone (ADR 0219); nor did one that found the branch another's, or
+    // that the remote refused (ADR 0507).
     if (
       pushed?.from === held.revision &&
       pushed.refused === undefined &&
       pushed.moved === undefined &&
-      pushed.gone === undefined
+      pushed.gone === undefined &&
+      pushed.held === undefined &&
+      pushed.rejected === undefined
     ) {
       continue;
     }

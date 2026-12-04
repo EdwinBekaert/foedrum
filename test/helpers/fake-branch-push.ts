@@ -11,6 +11,7 @@ export const fakeBranchPush = (overrides: Partial<BranchPush> = {}): BranchPush 
   isAncestor: async (commit, of) => commit === of,
   remoteTip: async () => undefined,
   push: async () => {},
+  replace: async () => {},
   secretScan: async () => [],
   touchedFiles: async () => [],
   changedLines: async () => [],

@@ -211,8 +211,14 @@ export const GitHubOpenedPullRequest = z.object({
   html_url: z.string(),
   /** null for an account that was deleted since. */
   user: Account.nullable(),
-  /** `repo` is null when the head's repository was deleted. */
-  head: z.object({ ref: z.string(), repo: z.object({ full_name: z.string() }).nullable() }),
+  /** `open` or `closed`, a merged one too (ADR 0507). */
+  state: z.string(),
+  /** `repo` is null when the head's repository was deleted; `sha` is the commit at its head. */
+  head: z.object({
+    ref: z.string(),
+    sha: z.string(),
+    repo: z.object({ full_name: z.string() }).nullable(),
+  }),
 });
 
 /** GitHub's 422 answer with the errors it found in a request, each with its message. */
