@@ -239,6 +239,8 @@ export type EngineCommand =
       commentsHeard?: readonly HeardComments[];
       /** What its out doc handed over (ADR 0340). */
       handover?: readonly string[];
+      /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
+      wroteOutDoc?: true;
       /** The driver stopped it when its batch's pause reached its stopAt (ADR 0202). */
       paused?: true;
       /**
@@ -834,6 +836,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     houseYeast,
     commentsHeard,
     handover,
+    wroteOutDoc,
     paused,
     reopensAt,
   } = command;
@@ -884,6 +887,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(houseYeast === undefined ? {} : { houseYeast }),
     ...(commentsHeard === undefined ? {} : { commentsHeard: [...commentsHeard] }),
     ...(handover === undefined ? {} : { handover: [...handover] }),
+    ...(wroteOutDoc === undefined ? {} : { outDoc: true }),
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),
     ...(limited === undefined ? {} : { usageLimited: true }),

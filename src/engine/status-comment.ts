@@ -1108,8 +1108,13 @@ const stepLine = (
         ? `- ✅ ${ran}: done`
         : `- ✅ ${ran}: done, its report: ${outDocLabelled(batch, stepId, { attempt: n, output: outcome.output }, stateBranchUrl, true)}`;
     }
-    case 'failed':
-      return `- ❌ ${id}: attempt ${n} failed: ${told(plainReason(outcome.reason), stepId)}`;
+    case 'failed': {
+      const failed = `- ❌ ${id}: attempt ${n} failed: ${told(plainReason(outcome.reason), stepId)}`;
+      // The out doc it wrote, when it wrote one: a reader finds why it failed there.
+      return stateBranchUrl === undefined || latest.outDoc !== true
+        ? failed
+        : `${failed}, its report: ${outDocLabelled(batch, stepId, { attempt: n, output: undefined }, stateBranchUrl, true)}`;
+    }
     case 'needs_input': {
       const asked = `- ❓ ${id}: attempt ${n} asked for input`;
       const input = answerOf(batch, stepId, n);
@@ -1597,7 +1602,8 @@ const leftBodyText: Record<LeftBody['left'], string> = {
 
 /**
  * The status comment's text for `batch`, without its marker: its lane, its recipe's `steps` (the
- * steps the batch has when the recipe is unknown) with the current one marked, the `sensitive`
+ * steps the batch has when the recipe is unknown), after the step whose answer chose the recipe,
+ * with the current one marked, the `sensitive`
  * files its pushed change touches (ADR 0201), the assumptions of its out docs and, on tap, its pull
  * requests, with a link to the `brief` that says one is ready to merge (ADR 0225), or a line that
  * none is (ADR 0229), and the body the latest round `left` as it is (ADR 0227). Every text a brewer
@@ -1642,8 +1648,13 @@ export const renderStatus = (
     const kept = withoutSecrets(shown, stepId, isCommit);
     return plainWithin(kept === shown ? cut(kept) : kept, most);
   };
-  // The recipe's steps, then any the batch has that the recipe no longer lists.
-  const stepIds = [...new Set([...(steps ?? []), ...batch.steps.keys(), ...(batch.skipped ?? [])])];
+  // The step whose answer chose the recipe ran before it, and no recipe lists it: first. Then the
+  // recipe's steps, then any the batch has that the recipe no longer lists.
+  const choosing = batch.recipe?.source === 'human' ? batch.recipe.askedBy : undefined;
+  const before = choosing !== undefined && batch.steps.has(choosing) ? [choosing] : [];
+  const stepIds = [
+    ...new Set([...before, ...(steps ?? []), ...batch.steps.keys(), ...(batch.skipped ?? [])]),
+  ];
   const stuck = stuckSection(batch, told, called, login, planComment);
   const sections = [
     [`### Foedrum · batch ${code(batch.id)}`],
