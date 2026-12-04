@@ -3,29 +3,34 @@
 // board read the same count; brewer steps and actions are not counted and never wait for it.
 
 import type { AttemptRef } from './attempt-key.ts';
-import { type Batch, runningAttempt, type State } from './fold.ts';
-import { pauseOf } from './pauses.ts';
+import { type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
+import { waitsForOpenSlot } from './limits.ts';
 import type { Recipes } from './recipes.ts';
 
 /** The cap, and which steps it counts. */
 export interface CheckSlots {
   cap: number;
+  /** The Brewery's open-order limit (ADR 0217): an order that waits for one of its slots starts no check (ADR 0464). */
+  openOrders: number;
   /** Whether `stepId` of `batch` is a check step under the recipe its attempt runs. */
   isCheck: (batch: Batch, stepId: string) => boolean;
 }
 
 /**
- * The slots of a cap of `cap` check steps over `recipes`; none without a cap. `alsoTakes` names
- * the other steps whose attempts run the repository's tests, a Brett step's mutants (ADR 0526).
+ * The slots of a cap of `cap` check steps over `recipes`, under the open-order limit `openOrders`;
+ * none without a cap. `alsoTakes` names the other steps whose attempts run the repository's tests,
+ * a Brett step's mutants (ADR 0526).
  */
 export const checkSlots = (
   recipes: Recipes,
   cap: number | undefined,
+  openOrders: number = Number.POSITIVE_INFINITY,
   alsoTakes: (batch: Batch, stepId: string) => boolean = () => false,
 ): CheckSlots | undefined => {
   if (cap === undefined) return undefined;
   return {
     cap,
+    openOrders,
     isCheck: (batch, stepId) => {
       const step = batch.steps.get(stepId);
       // The recipe the attempt was scheduled under, which a later choice does not change (ADR 0260).
@@ -45,8 +50,14 @@ const checksIn = (
 ): (AttemptRef & { deadlineAt: string })[] =>
   [...state.batches.values()].flatMap((batch) => {
     if (batch.lane.kind !== 'brewing') return [];
-    // A paused batch's check does not start, so it takes no place among those that wait (ADR 0202).
-    if (phase === 'scheduled' && pauseOf(state, batch) !== undefined) return [];
+    // The check of a paused batch, or of an order that waits for an open-order slot, does not
+    // start, so it takes no place among those that wait (ADR 0202, ADR 0464).
+    if (
+      phase === 'scheduled' &&
+      (pauseOf(state, batch) !== undefined || waitsForOpenSlot(state, batch, slots.openOrders))
+    ) {
+      return [];
+    }
     return [...batch.steps.values()].flatMap((step) => {
       const attempt = runningAttempt(step);
       if (attempt?.phase !== phase || !slots.isCheck(batch, step.id)) return [];
@@ -73,9 +84,9 @@ export type Starts = (ref: AttemptRef) => boolean;
 
 /**
  * The place of the scheduled check attempt `ref` among the checks that wait for a slot, or -1 when
- * it waits for none: a paused batch's check. They wait in the order of their deadlines, and only
- * behind the checks a driver would start, so a batch no driver drives, or a Brett step a closed
- * usage window holds, holds no slot back.
+ * it waits for none: the check of a paused batch or of an order that waits for an open-order slot.
+ * They wait in the order of their deadlines, and only behind the checks a driver would start, so a
+ * batch no driver drives, or a Brett step a closed usage window holds, holds no slot back.
  */
 const placeOf = (state: State, slots: CheckSlots, ref: AttemptRef, starts: Starts): number => {
   // Sorted by deadline; the batches' order breaks a tie, as the drive meets them.

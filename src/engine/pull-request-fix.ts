@@ -20,10 +20,10 @@ import {
   type Batch,
   baseChecksOn,
   orderKey,
+  orderOfBatch,
   roundRouteOf,
   type State,
 } from './fold.ts';
-import { orderOfBatch } from './pauses.ts';
 import { checkPassed, neverRan } from './pr-checks.ts';
 import { askedOf } from './pr-reviews.ts';
 import { openOf } from './pull-request.ts';

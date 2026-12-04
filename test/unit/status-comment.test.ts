@@ -1827,6 +1827,110 @@ describe('renderStatus', () => {
     ]);
   });
 
+  /** A Brett attempt that succeeded with `mutants`. */
+  const brewedMutants = (mutants: MutantRecord[]): Attempt => ({
+    phase: 'finished',
+    finishedAt: '2026-10-15T12:00:00.000Z',
+    startedAt: '2026-10-15T12:00:00.000Z',
+    attempt: 1,
+    deadlineAt: at,
+    outcome: {
+      kind: 'succeeded',
+      output: { status: 'done', summary: 'Mutants', assumptions: [], mutants: [] },
+    },
+    mutants,
+  });
+  /** A mutant of `src/a.ts` left unjudged, with the edit it made and why. */
+  const unjudged = (line: number, original: string, replacement: string, why: string) => ({
+    file: 'src/a.ts',
+    line,
+    description: `edit ${line}`,
+    original,
+    replacement,
+    verdict: { kind: 'notJudged' as const, why },
+    durationMs: 0,
+  });
+  const deadline = "the step's deadline came before its run ended";
+  /** The lines after the mutants step's own line, while a step after it has not run yet. */
+  const afterMutantsLine = (text: string): string[] => {
+    const lines = text.split('\n');
+    const from = lines.indexOf('- ✅ `mutants`: done') + 1;
+    const to = lines.indexOf('- ⬜ `taste`: not run yet') + 1;
+    assert.ok(from > 0 && to > from, text);
+    return lines.slice(from, to);
+  };
+
+  it("the status comment names each mutant left unjudged under the Brett step's line, with its edit and why", () => {
+    const mutated = brewedMutants([
+      unjudged(12, 'if (n >= 1)', 'if (n > 1)', deadline),
+      unjudged(4, 'while (i < n)', 'while (i <= n)', 'the baseline did not run: npm ci failed'),
+    ]);
+    const text = renderStatus(batch({ steps: new Map([step('mutants', mutated)]) }), [
+      'mutants',
+      'taste',
+    ]);
+    assert.deepEqual(afterMutantsLine(text), [
+      "  - not judged: src/a.ts:12 if (n &gt;= 1) → if (n &gt; 1): the step's deadline came before its run ended",
+      '  - not judged: src/a.ts:4 while (i &lt; n) → while (i &lt;= n): the baseline did not run: npm ci failed',
+      '- ⬜ `taste`: not run yet',
+    ]);
+  });
+
+  it('the status comment shows ten unjudged mutants of a Brett step and counts the rest', () => {
+    const mutated = brewedMutants(
+      Array.from({ length: 12 }, (_, at_) =>
+        unjudged(at_ + 1, `limit = ${at_ + 1}`, `limit = ${at_ + 2}`, deadline),
+      ),
+    );
+    const text = renderStatus(batch({ steps: new Map([step('mutants', mutated)]) }), [
+      'mutants',
+      'taste',
+    ]);
+    assert.deepEqual(afterMutantsLine(text), [
+      ...Array.from(
+        { length: 10 },
+        (_, at_) =>
+          `  - not judged: src/a.ts:${at_ + 1} limit = ${at_ + 1} → limit = ${at_ + 2}: ${deadline}`,
+      ),
+      '  - and 2 more not judged',
+      '- ⬜ `taste`: not run yet',
+    ]);
+    assert.doesNotMatch(text, /src\/a\.ts:1[12] /);
+  });
+
+  it("the status comment tells an unjudged mutant's why as a finding's text is told", () => {
+    const mutated = brewedMutants([
+      unjudged(12, 'if (n >= 1)', 'if (n > 1)', `its test check printed ${token}`),
+    ]);
+    const text = renderStatus(batch({ steps: new Map([step('mutants', mutated)]) }), [
+      'mutants',
+      'taste',
+    ]);
+    noToken(text);
+    assert.deepEqual(afterMutantsLine(text), [
+      `  - not judged: src/a.ts:12 if (n &gt;= 1) → if (n &gt; 1): ${leftOut('mutants')}`,
+      '- ⬜ `taste`: not run yet',
+    ]);
+  });
+
+  it("a Brett step with no unjudged mutant adds nothing under the step's line (regression test)", () => {
+    const mutated = brewedMutants([
+      {
+        file: 'src/a.ts',
+        line: 12,
+        description: 'clamp at zero',
+        verdict: { kind: 'killed', by: 'clamps big numbers' },
+        durationMs: 0,
+      },
+    ]);
+    const text = renderStatus(batch({ steps: new Map([step('mutants', mutated)]) }), [
+      'mutants',
+      'taste',
+    ]);
+    assert.deepEqual(afterMutantsLine(text), ['- ⬜ `taste`: not run yet']);
+    assert.doesNotMatch(text, /not judged/);
+  });
+
   it("lists a survivor recorded without its edit, after the Tasters' findings (regression test)", () => {
     const tasted: Attempt = {
       phase: 'finished',

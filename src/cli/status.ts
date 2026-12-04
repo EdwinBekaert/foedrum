@@ -15,13 +15,14 @@ import {
   type Batch,
   type Failing,
   type Pause,
+  pauseOf,
   runningAttempt,
   type State,
   stuckOnFailing,
 } from '../engine/fold.ts';
 import { changesText } from '../engine/order-changes.ts';
 import { subOrderRows } from '../engine/order-end.ts';
-import { pauseOf, stopAtText } from '../engine/pauses.ts';
+import { stopAtText } from '../engine/pauses.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { totalParts } from '../engine/receipt.ts';
 import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/status-comment.ts';
@@ -446,13 +447,15 @@ export const formatStatus = (
   held: readonly string[] = [],
   /** The time a `since` is counted from, as `(4 min)` after it (ADR 0428). */
   now?: Date,
+  /** The open-order limit a continued order waits for a slot under, which a wind-down does not wait for (ADR 0464). */
+  openOrders?: number,
   /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
   slots?: CheckSlots,
 ): string => {
   const batches = [...state.batches.values()];
   // Above the board: each holds every batch's brewers, or those of its family (ADR 0206, ADR 0215),
   // then each limit that holds what the intake starts (ADR 0217).
-  const winding = windDownLine(state);
+  const winding = windDownLine(state, openOrders);
   const lines = [
     ...(winding === undefined ? [] : [winding]),
     ...usageWindowsText(state.usageWindows),

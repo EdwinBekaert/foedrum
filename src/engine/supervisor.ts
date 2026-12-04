@@ -7,8 +7,8 @@ import { type AttemptRef, attemptKey } from './attempt-key.ts';
 import { type CheckSlots, queuedForSlot, type Starts } from './check-slots.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
-import { type Batch, runningAttempt, type State } from './fold.ts';
-import { pauseOf } from './pauses.ts';
+import { type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
+import { waitsForOpenSlot } from './limits.ts';
 import {
   causeOf,
   fixHeld,
@@ -83,6 +83,8 @@ export interface TickInput {
   progress: ProgressSource;
   recipes: Recipes;
   now: Date;
+  /** The Brewery's open-order limit (ADR 0217), which a continued order's wait for a slot reads (ADR 0464); none by default. */
+  openOrders?: number;
   /** The Brewery's cap on check steps that run at once, if it sets one (ADR 0526). */
   checkSlots?: CheckSlots;
   /** Whether the driver gave the check `ref` its slot already, moving its deadline; none by default. */
@@ -107,7 +109,16 @@ export interface TickPlan {
 
 /** The commands one tick issues: deadlines first (invariant I5), then lost, then stalled attempts. */
 export const planTick = (input: TickInput): TickPlan => {
-  const { state, due, expiredLeases, progress, recipes, now, checkSlots } = input;
+  const {
+    state,
+    due,
+    expiredLeases,
+    progress,
+    recipes,
+    now,
+    checkSlots,
+    openOrders = Number.POSITIVE_INFINITY,
+  } = input;
   // A check that waits for a slot, until its driver gives it the slot and its deadline (ADR 0526).
   const waitsForCheck = (batch: Batch, ref: AttemptRef): boolean => {
     if (checkSlots === undefined) return false;
@@ -137,7 +148,7 @@ export const planTick = (input: TickInput): TickPlan => {
   for (const { batchId } of due) {
     const batch = state.batches.get(batchId);
     if (batch !== undefined)
-      reading(batchId, () => dueCommand(state, batch, now, recipes, waitsForCheck));
+      reading(batchId, () => dueCommand(state, batch, now, recipes, openOrders, waitsForCheck));
   }
   // The expired leases of lost attempts this tick leaves to the next: a batch's other children
   // of a parallel group, or one of a batch that threw, which would otherwise wait out their
@@ -211,6 +222,7 @@ function dueCommand(
   batch: Batch,
   now: Date,
   recipes: Recipes,
+  openOrders: number,
   waitsForCheck: (batch: Batch, ref: AttemptRef) => boolean = () => false,
 ): BatchCommand | undefined {
   const { lane } = batch;
@@ -218,10 +230,12 @@ function dueCommand(
   switch (lane.kind) {
     case 'brewing': {
       // A paused batch's attempt that has not started waits for continue, not its step (ADR 0202),
-      // and any while a usage window is closed for its reopen, whatever its family (ADR 0206,
-      // ADR 0215).
+      // and a continued order's, only while it waits for a slot (ADR 0464), and any while a usage
+      // window is closed for its reopen, whatever its family (ADR 0206, ADR 0215).
       const held =
-        pauseOf(state, batch) !== undefined || Object.keys(state.usageWindows).length > 0;
+        pauseOf(state, batch) !== undefined ||
+        waitsForOpenSlot(state, batch, openOrders) ||
+        Object.keys(state.usageWindows).length > 0;
       // An interactive step's open session is a person's wait, with no deadline: its lease ends it
       // when its driver dies (ADR 0222).
       const recipe = batch.recipe && recipes.find(batch.recipe.name);
