@@ -148,7 +148,7 @@ const linesOf = (files: readonly string[]): string => files.map((file) => `${fil
 export const printedFor = async (
   argv: readonly string[],
   cwd: string,
-  checkout: (cwd: string) => Promise<ChangeOptions> = inCheckout,
+  checkout: (cwd: string) => Promise<ChangeOptions>,
 ): Promise<string> => {
   const args = affectedArgsOf(argv);
   const options = await checkout(cwd);
