@@ -89,7 +89,7 @@ const green = (output: string): ProcessOutcome => ({ exitCode: 0, output });
 const labels = (): string[] => checkSteps(npmCli).map(({ label }) => label);
 
 describe('checkSteps', () => {
-  it('are the typecheck, lint, tests and both guards, npm scripts through npm_execpath', () => {
+  it('are the typecheck, lint, tests and the three guards, npm scripts through npm_execpath', () => {
     assert.deepEqual(checkSteps(npmCli), [
       { label: 'npm run typecheck', args: [npmCli, 'run', 'typecheck'] },
       { label: 'npm run lint', args: [npmCli, 'run', 'lint'] },
@@ -99,6 +99,7 @@ describe('checkSteps', () => {
         label: 'node scripts/check-deps.ts --offline',
         args: ['scripts/check-deps.ts', '--offline'],
       },
+      { label: 'node scripts/check-adr-numbers.ts', args: ['scripts/check-adr-numbers.ts'] },
     ]);
   });
 });
@@ -116,7 +117,9 @@ const testRun = [
   '--test-reporter-destination=stdout',
 ];
 const testStepOf = (steps: { label: string; args: string[] }[]) =>
-  steps.filter(({ label }) => !/typecheck|lint|check-test-layers|check-deps/.test(label));
+  steps.filter(
+    ({ label }) => !/typecheck|lint|check-test-layers|check-deps|check-adr-numbers/.test(label),
+  );
 
 describe('checkSteps for the test files a change reaches', () => {
   it('runs the files the change reaches with the test command, without coverage', () => {
@@ -186,6 +189,7 @@ describe('checkSteps for the test files a change reaches', () => {
         'npm run lint',
         'node scripts/check-test-layers.ts',
         'node scripts/check-deps.ts --offline',
+        'node scripts/check-adr-numbers.ts',
       ],
     );
   });
@@ -198,6 +202,7 @@ describe('checkSteps for the test files a change reaches', () => {
         'npm run lint',
         'node scripts/check-test-layers.ts',
         'node scripts/check-deps.ts --offline',
+        'node scripts/check-adr-numbers.ts',
       ],
     );
   });
@@ -369,7 +374,7 @@ describe('runCheck with the test files a change reaches', () => {
     const { exitCode, written, calls } = await run(async () => ({ kind: 'some', files: [] }));
     assert.equal(exitCode, 0);
     assert.ok(written.startsWith('No test file reached by the change.\n'), written);
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
   });
 
   it('runs every test file without coverage when the change reaches them all, saying why', async () => {
@@ -471,7 +476,7 @@ describe('runCheck', () => {
   });
 
   it('writes each step under its label in step order, whatever order they finish in', async () => {
-    const { written } = await check(allGreen(), [4, 2, 0, 3, 1]);
+    const { written } = await check(allGreen(), [5, 4, 2, 0, 3, 1]);
     const expected = labels()
       .map((label) => `> ${label}\n${label} ok\n`)
       .join('');

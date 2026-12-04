@@ -287,6 +287,75 @@ describe('the end of a split order (ADR 0293)', () => {
     assert.deepEqual(statusRow(state, order).slice(2), ['done', 'every sub-order merged']);
   });
 
+  describe("a claimed order's end (ADR 0144, ADR 0293)", () => {
+    /**
+     * `split`, but batch 1-1 brews the claimed acme/web#1, whose order is the Brewery issue 100: the
+     * sub-orders are #2, #3 and the ones `more` adds.
+     */
+    const claimedSplit = (more: { issue: number; entry: PlannedSubOrder }[] = []): Event[] => {
+      const [, ...planned] = split(more);
+      return [
+        { type: 'batch.ordered', batchId: '1-1', order: { issue: 1, repo: web }, routeBy },
+        {
+          type: 'effect.applied',
+          key: effectKey.encode({ batchId: '1-1', effect: 'order.issue' }),
+          result: 100,
+        },
+        ...planned,
+      ];
+    };
+    const cancelledSub: Event[] = [
+      ordered('4-1', 4, '1-1'),
+      {
+        type: 'batch.cancelled',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '4-1',
+        by: 'ann',
+        via: 'terminal',
+      },
+    ];
+    const more = [{ issue: 4, entry: entry('cli', 'acme/cli') }];
+
+    it('rolls up the sub-orders of the claimed order in its status comment, which says when every one merged', async () => {
+      const lines = await statusLines(fold([...claimedSplit(), ...bothMerged]));
+      assert.ok(
+        lines.includes(
+          `- #2 in acme/lib: <${libPull}>, merged, released as v1.4.0 <${libRelease}>`,
+        ),
+        lines.join('\n'),
+      );
+      assert.ok(lines.includes('🍻 **Done**: every sub-order merged'), lines.join('\n'));
+    });
+
+    it('has none of the Done line while a sub-order is not merged', async () => {
+      const lines = await statusLines(fold([...claimedSplit(), ...libReleased]));
+      assert.ok(lines.includes('- #3 in acme/web: ready, no pull request yet'), lines.join('\n'));
+      assert.ok(!lines.some((line) => line.startsWith('🍻 **Done**')), lines.join('\n'));
+    });
+
+    it('keeps the claimed order open and names a sub-order whose batch a person cancelled', async () => {
+      const state = fold([...claimedSplit(more), ...bothMerged, ...cancelledSub]);
+      const lines = await statusLines(state);
+      assert.ok(lines.includes('Keeps the order open: #4 (cancelled)'), lines.join('\n'));
+      assert.ok(!lines.some((line) => line.startsWith('🍻 **Done**')), lines.join('\n'));
+    });
+
+    it('shows the claimed order whose sub-orders all merged as done in foedrum status', () => {
+      const state = fold([...claimedSplit(), ...bothMerged]);
+      const order = state.batches.get('1-1') ?? assert.fail('no batch 1-1');
+      assert.deepEqual(statusRow(state, order).slice(2), ['done', 'every sub-order merged']);
+    });
+
+    it('shows the claimed order a cancelled sub-order keeps open as waiting for you in foedrum status', () => {
+      const state = fold([...claimedSplit(more), ...bothMerged, ...cancelledSub]);
+      const order = state.batches.get('1-1') ?? assert.fail('no batch 1-1');
+      assert.deepEqual(statusRow(state, order).slice(2), [
+        'waiting for you',
+        'see to what keeps the order open (#4)',
+      ]);
+    });
+  });
+
   it("shows a Stuck sub-order's row as waiting for you (ADR 0385): regression test", async () => {
     const state = fold([
       ...split(),

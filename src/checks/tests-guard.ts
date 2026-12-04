@@ -8,6 +8,7 @@ import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine } from '../engine/base-merge.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import type { State } from '../engine/fold.ts';
+import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
 import { ranIn } from '../engine/session-resume.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
@@ -347,7 +348,7 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
       if (first !== undefined) {
         const lines = changed.length === 1 ? 'a line' : `${changed.length} lines`;
         const more = changed.length > 1 ? ` (and ${changed.length - 1} more)` : '';
-        const reason = `the guard testsUnchanged: the attempt changed or removed ${lines} of the tests of step ${of}, ${first.path}: ${cut(first.line)}${more}`;
+        const reason = `${TESTS_GUARD_REFUSAL}the attempt changed or removed ${lines} of the tests of step ${of}, ${first.path}: ${cut(first.line)}${more}`;
         // Another attempt starts afresh at the task tree, and may keep the tests.
         return { ...end, ending: { kind: 'failed', retryable: true, reason } };
       }
@@ -383,7 +384,7 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
       if (path === undefined) return end;
       const count = older.length === 1 ? 'a test file' : `${older.length} test files`;
       const more = older.length > 1 ? ` (and ${older.length - 1} more)` : '';
-      const reason = `the guard testsUnchanged: the attempt changed ${count} the batch's base holds, ${path}${more}: a test that must change goes back to the Gauger as a finding (ADR 0358)`;
+      const reason = `${TESTS_GUARD_REFUSAL}the attempt changed ${count} the batch's base holds, ${path}${more}: a test that must change goes back to the Gauger as a finding (ADR 0358)`;
       return { ...end, ending: { kind: 'failed', retryable: true, reason } };
     } finally {
       checking.delete(key);

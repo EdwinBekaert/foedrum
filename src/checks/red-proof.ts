@@ -63,13 +63,13 @@ function loadError(text: string): string | undefined {
 export type MappedReport = TestReport & { module?: string };
 
 /**
- * A Gauger round the Cellarman's findings route sent back, which the red proof may prove by a run
- * that shows no failing test when it only updated older tests (ADR 0474).
+ * A Gauger round a findings route or the Cellarman's hand-over sent back, which the red proof may
+ * prove by a run that shows no failing test when it only updated older tests (ADR 0474, ADR 0528).
  */
 export interface SentBackRound {
   /** The round's own change: its commits from where its worktree started to its success. */
   diff: readonly DiffFile[];
-  /** The paths of the round's change that the batch's base holds. */
+  /** The paths of the round's change that the batch's base holds or the batch itself added. */
   held: readonly string[];
   /** Whether the round added a test. */
   addsTest: boolean;
@@ -79,7 +79,7 @@ export interface SentBackRound {
 
 /** What a red proof in a repository with a test map judges (ADR 0274). */
 export interface MappedRun {
-  /** Set for a Gauger round the Cellarman's findings route sent back, absent for any other. */
+  /** Set for a Gauger round a findings route or the guard's hand-over sent back, absent for any other. */
   round?: SentBackRound;
   /** The test report of each module that wrote one. */
   reports: readonly MappedReport[];
@@ -157,8 +157,9 @@ const inModuleOf =
  * the base's map lists wrote its reports; the step changed a file in a test area, or in a module
  * whose tests are inline; a test fails, and where the report places every failing test, one lies
  * in such a file; and no skip lies in a line the step added. The base is green, so a failing test
- * is the step's doing, and a passing one is just a passing test. A round the Cellarman sent back
- * that only changed test files the base holds, and added no test, needs no failing test (ADR 0474).
+ * is the step's doing, and a passing one is just a passing test. A round a findings route or the
+ * guard's hand-over sent back that only changed test files the base holds or the batch added, and
+ * added no test, needs no failing test (ADR 0474, ADR 0528).
  */
 export function judgeMapped(
   run: MappedRun,

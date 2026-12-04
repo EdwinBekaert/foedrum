@@ -632,6 +632,11 @@ export interface PullRequestTextInput {
    * which a target repository's pull request never names (ADR 0296).
    */
   closes?: { repo: string; issue: number };
+  /**
+   * The claimed target issue a sub-order's pull request is part of: named, never closed, and never
+   * through its Brewery issue (ADR 0545).
+   */
+  partOf?: { repo: string; issue: number };
   /** Model output: untrusted. */
   reports: readonly StepReport[];
   /** Whether a 40-character hexadecimal word is a commit, not a key; none is when absent. */
@@ -1080,6 +1085,7 @@ const draftLine = (reports: readonly StepReport[]): string => {
 export const pullRequestText = ({
   title,
   closes,
+  partOf,
   reports,
   isCommit = () => false,
   recipe,
@@ -1101,6 +1107,7 @@ export const pullRequestText = ({
     '## How this was brewed',
     // One line (ADR 0451): the rest of how it was brewed stays on the Brewery issue's status comment.
     `Brewed by Foedrum${order === undefined ? '' : ` from ${order}`}${recipe === undefined ? '' : ` with the recipe ${recipe}`}${brewed === undefined ? '' : `: ${brewedText(brewed)}`}.`,
+    ...(partOf === undefined ? [] : [`Part of ${partOf.repo}#${partOf.issue}.`]),
     ...(testFirstOff === undefined ? [] : [testFirstOffLine(testFirstOff, isCommit)]),
     // Without how it works, a person reads the change first, whatever the Tasters say.
     ...(written?.sections?.howItWorks === undefined ? [NO_HOW] : []),

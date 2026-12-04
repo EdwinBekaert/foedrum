@@ -572,11 +572,14 @@ export type MutantRecord = z.infer<typeof MutantRecord>;
 
 /**
  * The findings of an attempt blocked by findings, a routed Taster's (ADR 0221, ADR 0354): the
- * first of them, cut as a Stuck reason's open findings are, and how many more there were.
+ * first of them, cut as a Stuck reason's open findings are, and how many more there were; and the
+ * numbers in `kept` of those that name a place the Gauger's tests guard keeps, which went back to
+ * the Gauger (ADR 0528), absent when none did.
  */
 export const RecordedFindings = z.strictObject({
   kept: z.array(OpenFinding).max(MOST_RECORDED_FINDINGS),
   more: Count,
+  ofGauger: z.array(Count).min(1).max(MOST_RECORDED_FINDINGS).optional(),
 });
 export type RecordedFindings = z.infer<typeof RecordedFindings>;
 

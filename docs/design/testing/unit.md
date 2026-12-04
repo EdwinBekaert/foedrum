@@ -42,7 +42,7 @@ Those are the files whose relative imports lead to a file changed since the merg
 - A change to a file under `test/helpers/` runs the test files that import it, directly or through other files ([ADR 0515](../../adr/0515-a-changed-test-helper-reaches-only-the-test-files-that-import-it.md)).
 - A change only to the docs runs none.
 
-The push gate runs `npm run check -- --no-tests`: typecheck, lint and the guards, no tests, and CI runs every test ([ADR 0249](../../adr/0249-the-push-gate-runs-no-tests.md)).
+The push gate runs `npm run check -- --no-tests`: typecheck, lint and the guards (the dependency guard, the test layers and the ADR numbers), no tests, and CI runs every test ([ADR 0249](../../adr/0249-the-push-gate-runs-no-tests.md)).
 CI runs `npm run check -- --all` on every leg: every test file with coverage and its thresholds, the full gate a merge waits for.
 CI reports how long the check took.
 
