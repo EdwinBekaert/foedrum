@@ -1,23 +1,25 @@
 # End-to-end tests
 
-**End-to-end tests** (from M1): a labelled issue in a throwaway Brewery becomes a pull request through serve's own `runServe` with Nip from `defaults/`.
-The test is `test/integration/nip.test.ts`, in `npm run test:integration` on every CI leg.
+**The end-to-end proof** is `npm run demo`, run by `test/integration/demo.test.ts` in `npm run test:integration` on every CI leg ([ADR 0551](../../adr/0551-nip-test-ts-goes-and-the-demo-is-the-end-to-end-proof.md)).
+A labelled issue in a throwaway Brewery becomes a pull request through serve's own Cellar, with Nip's steps from `defaults/` in the demo Brewery's own recipe, killed mid-attempt and started again.
+No recipe gets an end-to-end test of its own.
 
 - **Real:** git, the attempt worktrees, the target's own test command in the check steps, the red proof, the guard, the route input and the push.
-- **Faked:** GitHub is the fake code host behind the fake gh.
-  The brewers are a scripted Maltster, which commits the target's test map, Gauger, Cellarman, Finer and Taster (`test/helpers/nip-fixture.ts`).
+- **Faked:** GitHub is the demo's in-process code host.
+  The brewers are scripted (`scripts/demo/brewer.ts` over the Nip fixture, `test/helpers/nip-fixture.ts`).
   So the run is deterministic and needs no login or model.
+- What the demo walks through, and why each step: [the demo's rules](../../../.claude/rules/demo.md).
 
 ```mermaid
 flowchart LR
-  I["A labelled issue on the fake code host"] --> S["runServe with Nip"]
+  I["A labelled issue on the fake code host"] --> S["serve's Cellar with Nip's steps"]
   S --> B["Scripted brewers commit"]
   B --> C["Real git, checks, red proof and guard"]
   C --> P["The push, real"]
   P --> R["A pull request on the fake code host"]
 ```
 
-The same run with the real `claude` against the fake Messages API is opt-in with `FOEDRUM_REAL_CLAUDE=1`, which CI's `real-claude` job sets ([ADR 0399](../../adr/0399-ci-runs-the-tests-against-the-installed-claude-with-a-claude-pinned-in-a-lockfile-of-its-own.md), [ADR 0121](../../adr/0121-the-m1-end-to-end-test-runs-nip-through-serve-with-real-git-and-checks-and-faked-github-and-brewers.md)).
+What a run of Nip itself shows and the demo's recipe does not (the acceptance Taster's checklist and lens, the Cellarman's route input with the failed check's TAP line, the bottle branch's commits and the pull request's one-line body) is a unit test on the fakes, `test/unit/nip-serve-run.test.ts`: `runServe` with the fake code host, `fakeWorktrees` over `snapshotGit` and `node --test` TAP recorded once ([ADR 0551](../../adr/0551-nip-test-ts-goes-and-the-demo-is-the-end-to-end-proof.md)).
 
 `foedrum brew`'s run of a Brewery is held by the demo's second order in `test/integration/demo.test.ts` ([ADR 0367](../../adr/0367-the-demo-s-second-order-holds-what-foedrum-brew-s-integration-test-held.md)).
 `problemsOf` (`scripts/demo/core.ts`) fails the run when:

@@ -9,7 +9,7 @@ Stability is proven, not claimed.
 | [Fake brewer runner](fake-runner.md) | Scripted brewer behaviours |
 | [Property tests](property.md) | Invariants I1–I6 on generated scenarios |
 | [Chaos tests](chaos.md) | The real driver, killed at random points |
-| [End-to-end tests](end-to-end.md) | Nip through serve, end to end; browser tests not yet |
+| [End-to-end tests](end-to-end.md) | The demo, the one end-to-end proof; browser tests not yet |
 
 No test of any layer holds the wall clock to a limit, since load from other sessions stretches it (only a lower bound may read it, [ADR 0075](../../adr/0075-only-a-lower-bound-reads-the-wall-clock-and-doctor-runs-against-stub-tools.md)).
 Instead ([ADR 0070](../../adr/0070-tests-never-hold-the-wall-clock-to-a-limit.md)):
