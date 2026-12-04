@@ -1504,6 +1504,20 @@ describe('mutated, its edges', () => {
     ]);
   });
 
+  it('a mutant not judged keeps the edit it made, so the reports can show it', async () => {
+    const unrun = () => ({ kind: 'unrun', why: 'npm ci failed' }) as const;
+    const { end } = setup({ runner: brett([boundary]), runs: unrun });
+    const ended = await end();
+    assert.deepStrictEqual(
+      ended.mutants?.map(({ verdict, original, replacement }) => [
+        verdict.kind,
+        original,
+        replacement,
+      ]),
+      [['notJudged', boundary.original, boundary.replacement]],
+    );
+  });
+
   it("a Brewery order's attempt with checkouts and no worktree runs no mutant (regression test)", async () => {
     const events = eventsOf().map((event) =>
       event.type === 'step.started' && event.stepId === 'brett'

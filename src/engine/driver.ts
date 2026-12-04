@@ -47,13 +47,15 @@ import {
   attemptBefore,
   attemptRecipeOf,
   type Batch,
+  pauseOf,
   runningAttempt,
   type State,
   stuckOnFailing,
 } from './fold.ts';
+import { waitsForOpenSlot } from './limits.ts';
 import type { OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
-import { pauseOf, stopsNow } from './pauses.ts';
+import { stopsNow } from './pauses.ts';
 import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
 import {
   afterAnswer,
@@ -166,6 +168,11 @@ export interface DriverOptions {
   stateBranch: Pick<StateBranch, 'flush'>;
   /** The limits of an attempt: its brewer's, from the recipe its batch brews. */
   limits: (attempt: AttemptRef) => AttemptLimits;
+  /**
+   * How many orders may be open at once: the Brewery's `openOrders` (ADR 0217). A continued order
+   * that finds them at the limit starts no attempt until a slot frees (ADR 0464); no limit by default.
+   */
+  openOrders?: number;
   /**
    * The out doc of an attempt's brewer, in the recipe it was scheduled under, which the worktree
    * cleanup lets go (ADR 0081, ADR 0260).
@@ -441,6 +448,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     takes,
     stateBranch,
     limits,
+    openOrders = Number.POSITIVE_INFINITY,
     outDoc,
     worktrees = [],
     brews = () => true,
@@ -547,7 +555,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   let others = new Set<string>();
   // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
   // mutant runs under it (ADR 0526).
-  const slots = checkSlots(recipes, checkConcurrency, (batch, stepId) => {
+  const slots = checkSlots(recipes, checkConcurrency, openOrders, (batch, stepId) => {
     const step = batch.steps.get(stepId);
     const attempt = step === undefined ? undefined : runningAttempt(step);
     return (
@@ -589,6 +597,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       else report(notice);
     },
     acts: (batchId) => !others.has(batchId) && !untaken.has(batchId),
+    openOrders,
   });
 
   const runs = new Map<string, { ref: AttemptRef; run: RunningAttempt }>();
@@ -1201,6 +1210,19 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The batches whose take threw in the current tick: they keep their old deadline, so neither the
   // supervisor expires them nor the drive starts them before the next take (ADR 0435).
   let untaken = new Set<string>();
+  // The batches whose order waited for a slot when the drive last read them, taken again when it
+  // does not (ADR 0464).
+  const slotWaited = new Set<string>();
+
+  /** Moves the deadline of `batch`'s scheduled attempt on, when it has one and this driver takes it. */
+  const take = (batch: Batch): void => {
+    const waits = [...batch.steps.values()].some(
+      (step) => runningAttempt(step)?.phase === 'scheduled',
+    );
+    if (!waits || !claim(batch.id)) return;
+    issue({ kind: 'take', batchId: batch.id });
+    taken.add(batch.id);
+  };
 
   /** Starts the scheduled attempts of `batch` that may start; whether any step of it moved. */
   const driveBatch = async (
@@ -1211,6 +1233,18 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     let moved = false;
     // A paused batch starts nothing until it continues (ADR 0202).
     if (batch.lane.kind !== 'brewing' || pauseOf(log.state(), batch) !== undefined) return moved;
+    // A continued order that finds the open orders at the limit starts nothing until a slot frees
+    // (ADR 0464); the tick that finds its slot free takes it again first, for a new deadline.
+    if (waitsForOpenSlot(log.state(), batch, openOrders)) {
+      slotWaited.add(batch.id);
+      return moved;
+    }
+    // A slot that came in the middle of this drive: it takes the batch again before it starts, as
+    // the tick does, so the attempt does not start with the deadline it had before it waited.
+    if (slotWaited.has(batch.id)) {
+      take(batch);
+      slotWaited.delete(batch.id);
+    }
     if (untaken.has(batch.id)) return moved;
     for (const [stepId, step] of batch.steps) {
       const latest = runningAttempt(step);
@@ -1662,14 +1696,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   const takeBatches = (): void => {
     untaken = new Set();
     for (const batch of log.state().batches.values()) {
-      if (taken.has(batch.id) || batch.lane.kind !== 'brewing') continue;
+      if (batch.lane.kind !== 'brewing') continue;
+      // A batch whose order waited for a slot is taken again once the slot comes, before the
+      // supervisor, which holds its deadline only while it waits (ADR 0464).
+      const freed = slotWaited.has(batch.id) && !waitsForOpenSlot(log.state(), batch, openOrders);
+      if (freed) slotWaited.delete(batch.id);
+      else if (taken.has(batch.id)) continue;
       try {
-        const waits = [...batch.steps.values()].some(
-          (step) => runningAttempt(step)?.phase === 'scheduled',
-        );
-        if (!waits || !claim(batch.id)) continue;
-        issue({ kind: 'take', batchId: batch.id });
-        taken.add(batch.id);
+        take(batch);
       } catch (error) {
         untaken.add(batch.id);
         sayFailure({ kind: 'batch_failed', batchId: batch.id, pass: 'supervisor', error });

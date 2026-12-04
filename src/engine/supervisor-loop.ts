@@ -59,6 +59,8 @@ export interface SupervisorOptions {
    * another driver holds (ADR 0019). Default every batch.
    */
   acts?: (batchId: string) => boolean;
+  /** The open-order limit a continued order waits for a slot under (ADR 0464). Default none. */
+  openOrders?: number;
   /** The Brewery's cap on check steps, if it sets one: a check that waits for it does not expire (ADR 0526). */
   checkSlots?: CheckSlots;
   /** Whether the driver gave a check its slot already (ADR 0526). */
@@ -90,6 +92,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
     flushDeadlineMs = 10 * 60_000,
     report: reportTo = () => {},
     acts = () => true,
+    openOrders,
   } = options;
   // A report that throws must not stop the supervisor: deadlines and reminders still need it.
   const report = (notice: Notice): void => {
@@ -164,6 +167,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
         progress,
         recipes,
         now,
+        ...(openOrders === undefined ? {} : { openOrders }),
         ...(options.checkSlots === undefined ? {} : { checkSlots: options.checkSlots }),
         ...(options.slotGiven === undefined ? {} : { slotGiven: options.slotGiven }),
         ...(options.starts === undefined ? {} : { starts: options.starts }),

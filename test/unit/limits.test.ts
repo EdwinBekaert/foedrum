@@ -21,6 +21,7 @@ import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
+import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
 
 const brewery = 'alice/brewery';
 const web = 'acme/web';
@@ -29,6 +30,8 @@ const alice: Claimant = { brewery, login: 'alice' };
 const recipes = fakeRecipes({
   nip: { ...fakeRecipe({ steps: ['plan'] }), concurrency: 1 },
   half: fakeRecipe({ steps: ['plan'] }),
+  // Two steps: an order whose plan ended is still brewing, with its implement scheduled.
+  pair: fakeRecipe({ steps: ['plan', 'implement'] }),
 });
 const succeeded: Ending = {
   kind: 'succeeded',
@@ -456,7 +459,7 @@ describe('the limits of a pass (ADR 0217)', () => {
       assert.equal(mayHold(log.state()), true);
     });
 
-    it('counts a paused order, a stopped one and a Stuck one', () => {
+    it('counts a stopped order and a Stuck one, and not a paused one with nothing running (ADR 0464)', () => {
       brewing(1, 'half');
       accept({ kind: 'pause', order: { issue: 1 }, by: 'alice', via: 'terminal' });
       brewing(2, 'half');
@@ -477,7 +480,7 @@ describe('the limits of a pass (ADR 0217)', () => {
         [...log.state().batches.values()].map(({ lane }) => lane.kind),
         ['brewing', 'stuck', 'stuck'],
       );
-      assert.deepStrictEqual(open(), ['#1', '#2', '#3']);
+      assert.deepStrictEqual(open(), ['#2', '#3']);
     });
 
     it('does not count an order on tap with its pull request open, nor a cancelled one', () => {
@@ -525,6 +528,246 @@ describe('the limits of a pass (ADR 0217)', () => {
       decompose('1-1', [10]);
       accept({ kind: 'cancel', batchId: '1-1', by: 'alice', via: 'terminal' });
       assert.deepStrictEqual(open(), []);
+    });
+  });
+
+  describe('a paused order and the open-order limit (ADR 0464)', () => {
+    const pause = (number?: number): void => accept(pauseCommand(number));
+    const resume = (number?: number): void => accept(continueCommand(number));
+    const start = (batchId: string): void =>
+      accept({
+        kind: 'record',
+        event: {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId,
+          stepId: 'plan',
+          attempt: 1,
+        },
+      });
+    const open = () => [...openOrders(log.state()).keys()];
+    const decompose = (batchId: string, issues: readonly number[]): void =>
+      accept({
+        kind: 'record',
+        event: {
+          type: 'order.decomposed',
+          batchId,
+          subOrders: issues.map((n) => ({ issue: n, repo: web })),
+          dependencies: [],
+        },
+      });
+    const linesOf = (openLimit: number, from: CommandLog = log): string[] =>
+      limitLines(from.state(), { ...unlimited, openOrders: openLimit });
+    /** The orders the `open orders: n of m (...)` line names, sorted: their place in it is not the point. */
+    const holders = (lines: readonly string[]): string[] => {
+      const found = lines.map((line) =>
+        /^open orders: \d+ of \d+ \(([^)]*)\); new orders wait$/.exec(line),
+      );
+      return (found.find((match) => match !== null)?.[1] ?? '').split(', ').filter(Boolean).sort();
+    };
+    /** The order numbers the lines that say an order waits for a slot name, in the order they name them. */
+    const waiting = (lines: readonly string[]): string[] =>
+      lines
+        .filter((line) => /waits for a slot/.test(line))
+        .flatMap((line) => [...line.matchAll(/#(\d+)/g)].map((match) => match[1] ?? ''));
+
+    it('leaves the count while a pause holds it with nothing running', () => {
+      brewing(1, 'half');
+      brewing(2, 'half');
+      pause(2);
+      assert.deepStrictEqual(open(), ['#1']);
+    });
+
+    it('counts an order again once it continues below the limit: regression test', () => {
+      brewing(1, 'half');
+      pause(1);
+      resume(1);
+      assert.deepStrictEqual(open(), ['#1']);
+      assert.deepStrictEqual(linesOf(2), []);
+    });
+
+    it('claims a new issue in the slot of a paused order that has nothing running', async () => {
+      brewing(1, 'half');
+      brewing(2, 'half');
+      brewing(3, 'half');
+      pause(3);
+      const listed = { [brewery]: [issue(4, ['recipe:half'])] };
+      await intake(listed, { limits: { ...unlimited, openOrders: 3 } }).poll();
+      assert.deepStrictEqual(lanes(), [
+        '1-1 brewing half',
+        '2-1 brewing half',
+        '3-1 brewing half',
+        '4-1 brewing half',
+      ]);
+      assert.deepStrictEqual(held(), []);
+    });
+
+    it('claims no target issue in a slot while the whole Brewery is paused: regression test', async () => {
+      brewing(1, 'half');
+      brewing(2, 'half');
+      brewing(3, 'half');
+      pause();
+      const listed = { [brewery]: [issue(4, ['recipe:half'])], [web]: [issue(7, ['foedrum'])] };
+      await intake(listed, { limits: { ...unlimited, openOrders: 3 } }).poll();
+      assert.deepStrictEqual(lanes(), ['1-1 brewing half', '2-1 brewing half', '3-1 brewing half']);
+      assert.equal(github.refs.size, 0);
+    });
+
+    it('keeps the slot of a paused order while its attempt runs: regression test', () => {
+      brewing(1, 'pair');
+      brewing(2, 'pair');
+      start('2-1');
+      pause(2);
+      assert.deepStrictEqual(open(), ['#1', '#2']);
+    });
+
+    it('frees the slot of a paused order once its running attempt ends', () => {
+      brewing(1, 'pair');
+      brewing(2, 'pair');
+      start('2-1');
+      pause(2);
+      accept({ kind: 'finish', batchId: '2-1', stepId: 'plan', attempt: 1, ending: succeeded });
+      assert.equal(log.state().batches.get('2-1')?.lane.kind, 'brewing');
+      assert.deepStrictEqual(open(), ['#1']);
+    });
+
+    it("keeps an order's slot while an attempt of its sub-order runs, paused or not: regression test", () => {
+      brewing(1, 'pair');
+      decompose('1-1', [10]);
+      accept({ kind: 'order', batchId: '10-1', order: { issue: 10 }, parentBatchId: '1-1' });
+      accept({
+        kind: 'route',
+        batchId: '10-1',
+        recipe: 'pair',
+        reason: 'the label recipe:pair',
+        source: 'label',
+      });
+      start('10-1');
+      pause(1);
+      assert.deepStrictEqual(open(), ['#1']);
+    });
+
+    it('frees the slot of a paused order that has sub-orders left and nothing running', () => {
+      brewing(1, 'pair');
+      decompose('1-1', [10, 11]);
+      pause(1);
+      assert.deepStrictEqual(open(), []);
+    });
+
+    it('keeps the slot of a Stuck order nobody paused, and holds a new issue: regression test', async () => {
+      accept({ kind: 'order', batchId: '1-1', order: { issue: 1 } });
+      accept({ kind: 'unrouted', batchId: '1-1' }, new Date('2026-10-26T10:00:00.000Z'));
+      assert.equal(log.state().batches.get('1-1')?.lane.kind, 'stuck');
+      const listed = { [brewery]: [issue(2, ['recipe:half'])] };
+      await intake(listed, { limits: { ...unlimited, openOrders: 1 } }).poll();
+      assert.deepStrictEqual(open(), ['#1']);
+      assert.deepStrictEqual(lanes(), ['1-1 stuck']);
+      assert.deepStrictEqual(held(), [
+        {
+          kind: 'held',
+          repo: brewery,
+          issue: 2,
+          reason: "1 order is open, the Brewery's openOrders",
+        },
+      ]);
+    });
+
+    it('frees the slot of a Stuck order a person paused', () => {
+      accept({ kind: 'order', batchId: '1-1', order: { issue: 1 } });
+      accept({ kind: 'unrouted', batchId: '1-1' }, new Date('2026-10-26T10:00:00.000Z'));
+      pause(1);
+      assert.deepStrictEqual(open(), []);
+    });
+
+    describe('a continue at the limit', () => {
+      /** Orders #4 and #5 first and pauses them, then fills the three slots with #1, #2 and #3. */
+      const atTheLimit = (): void => {
+        brewing(4, 'half');
+        pause(4);
+        brewing(5, 'half');
+        pause(5);
+        brewing(1, 'half');
+        brewing(2, 'half');
+        brewing(3, 'half');
+      };
+
+      it('is accepted and counts no slot for the order, which waits and says that pausing another order frees one', () => {
+        atTheLimit();
+        resume(4);
+        const lines = linesOf(3);
+        assert.deepStrictEqual(holders(lines), ['#1', '#2', '#3']);
+        assert.deepStrictEqual(waiting(lines), ['4']);
+        assert.match(lines.join('\n'), /pausing another order frees one/);
+      });
+
+      it('lists the orders that wait in the order they continued, not the order of their batches', () => {
+        atTheLimit();
+        resume(5);
+        resume(4);
+        assert.deepStrictEqual(waiting(linesOf(3)), ['5', '4']);
+      });
+
+      it('gives a slot that frees to the order that continued first, and a new issue none', async () => {
+        atTheLimit();
+        resume(5);
+        resume(4);
+        onTap('1-1');
+        const lines = linesOf(3);
+        assert.deepStrictEqual(holders(lines), ['#2', '#3', '#5']);
+        assert.deepStrictEqual(waiting(lines), ['4']);
+        const listed = { [brewery]: [issue(6, ['recipe:half'])] };
+        await intake(listed, { limits: { ...unlimited, openOrders: 3 } }).poll();
+        assert.equal(log.state().batches.has('6-1'), false);
+        assert.deepStrictEqual(held(), [
+          {
+            kind: 'held',
+            repo: brewery,
+            issue: 6,
+            reason: "3 orders are open, the Brewery's openOrders",
+          },
+        ]);
+      });
+
+      it('keeps who waits and in which order after a restart, from the same events', () => {
+        atTheLimit();
+        resume(5);
+        resume(4);
+        onTap('1-1');
+        const restarted = createCommandLog({ store, recipes });
+        const lines = linesOf(3, restarted);
+        assert.deepStrictEqual(holders(lines), ['#2', '#3', '#5']);
+        assert.deepStrictEqual(waiting(lines), ['4']);
+        // The order that continued first takes the next slot too, whoever else restarted.
+        onTap('2-1');
+        const after = linesOf(3, createCommandLog({ store, recipes }));
+        assert.deepStrictEqual(holders(after), ['#3', '#4', '#5']);
+        assert.deepStrictEqual(waiting(after), []);
+      });
+
+      it('lets continue --all make the orders it continues wait in the order their batches were ordered', () => {
+        brewing(7, 'half');
+        brewing(5, 'half');
+        brewing(6, 'half');
+        pause();
+        resume();
+        const lines = linesOf(2);
+        assert.deepStrictEqual(holders(lines), ['#5', '#7']);
+        assert.deepStrictEqual(waiting(lines), ['6']);
+        onTap('7-1');
+        const after = linesOf(2);
+        assert.deepStrictEqual(holders(after), ['#5', '#6']);
+        assert.deepStrictEqual(waiting(after), []);
+      });
+    });
+
+    describe('foedrum status', () => {
+      it('names a paused order in no open-order line while nothing of it runs', () => {
+        brewing(1, 'half');
+        brewing(2, 'half');
+        pause(2);
+        assert.deepStrictEqual(linesOf(2), []);
+        assert.deepStrictEqual(linesOf(1), ['open orders: 1 of 1 (#1); new orders wait']);
+      });
     });
   });
 
