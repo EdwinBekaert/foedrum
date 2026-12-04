@@ -351,13 +351,14 @@ export const openSqliteEventStore = (
       case 'batch.recovered':
       case 'pull_request.ended':
       case 'pull_request.base_checked':
-      case 'pull_request.base_check_slot':
       case 'pull_request.pair_checked':
       case 'pull_request.checks_pending':
       case 'pull_request.checks_finished':
       case 'pull_request.reviews_read':
       case 'pull_request.checks_rerun':
         return;
+      case 'pull_request.base_check_slot':
+        throw new Error('not implemented');
       case 'step.rescheduled':
         // A paused attempt's new deadline as its pause is lifted (ADR 0202).
         setDeadline.run(event.batchId, event.stepId, event.attempt, Date.parse(event.deadlineAt));

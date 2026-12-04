@@ -8,12 +8,7 @@ import {
   stateWords,
   waitingWords,
 } from '../engine/batch-state.ts';
-import {
-  type CheckSlots,
-  mergedTreeRef,
-  runningChecks,
-  waitsForSlot,
-} from '../engine/check-slots.ts';
+import { type CheckSlots, runningChecks, waitsForSlot } from '../engine/check-slots.ts';
 import { calledAs, claimOfOrder, claimOrderOf, orderName } from '../engine/claim-orders.ts';
 import {
   attemptRecipeTypeOf,
@@ -185,14 +180,6 @@ const underWay = (batch: Batch, checks?: SlotsIn): string[] =>
     return [`${step.id} #${attempt.attempt} ${attempt.phase}`];
   });
 
-/** What the check of an open pull request's merged tree says while it waits for a check slot (ADR 0539). */
-const mergedWait = (batch: Batch, checks?: SlotsIn): string[] =>
-  checks !== undefined && waitsForSlot(checks.state, checks.slots, mergedTreeRef(batch.id))
-    ? [
-        `merged-tree check ${CHECK_SLOT} (${runningChecks(checks.state, checks.slots)} of ${checks.slots.cap} running)`,
-      ]
-    : [];
-
 /** A batch's lane, and what it is doing or waiting for there ('' when nothing). */
 export const describeLane = (
   batch: Batch,
@@ -324,12 +311,10 @@ export const describeState = (
           closed: lane.pullRequests.filter((url) => ends[url] === 'closed'),
         });
         const open = now.for.pullRequests.join(' ');
-        // The check of a merged tree that waits for a slot under the Brewery's cap says so (ADR 0539).
-        const waiting = mergedWait(batch, slots === undefined ? undefined : { state, slots });
-        const message = [open, ended, ...waiting].filter((part) => part !== '').join('; ');
+        const message = [open, ended].filter((part) => part !== '').join('; ');
         return {
           state: words,
-          detail: [`${what}: ${open}`, ended, ...waiting].filter((part) => part !== '').join('; '),
+          detail: [`${what}: ${open}`, ended].filter((part) => part !== '').join('; '),
           short: what,
           message,
         };
