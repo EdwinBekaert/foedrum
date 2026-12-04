@@ -1,6 +1,6 @@
 # 0542. An empty TAP plan and an empty LCOV are a run no test reached, and green and the printout name the lines
 
-Date: 2026-12-04 · Status: Accepted · Amends [0513](0513-foedrum-s-own-testchanged-is-a-script-that-writes-a-tap-report-and-lcov-in-the-checkout-tmp.md) (the empty reports of a change that reaches no test file are read, not refused) and [0541](0541-the-cellarman-writes-a-failing-test-before-code-the-gauger-s-tests-do-not-reach-and-runs-testchanged-before-it-ends.md) (an empty LCOV prints the lines of the change's code files, not nothing)
+Date: 2026-12-04 · Status: Accepted · Amends [0513](0513-foedrum-s-own-testchanged-is-a-script-that-writes-a-tap-report-and-lcov-in-the-checkout-tmp.md) (the empty reports of a change that reaches no test file are read, not refused) and [0541](0541-the-cellarman-writes-a-failing-test-before-code-the-gauger-s-tests-do-not-reach-and-runs-testchanged-before-it-ends.md) (an empty LCOV prints the lines of the change's code files, not nothing), and [0274](0274-the-red-proof-reads-line-coverage-of-the-change-and-a-test-map-not-test-names.md) and [0540](0540-green-runs-the-tests-closest-to-the-change-and-the-pull-request-s-ci-stays-the-full-gate.md) (a changed file an LCOV that lists no file leaves out fails line by line; it is not listed as not loaded)
 
 ## Context
 For a change that reaches no test file, `scripts/test-changed.ts` writes the TAP report `TAP version 13`, `1..0` and an empty LCOV (ADR 0513). Foedrum's readers refused both: `parseTap` said "it has no TAP test point" and `parseLcov` said "it has no SF record". A change to code no test imports then failed green with "the coverage report … cannot be read" and not with the lines no test runs. The printout of ADR 0541 read an empty LCOV as nothing to name, so it was silent about a change green failed.
@@ -14,6 +14,7 @@ For a change that reaches no test file, `scripts/test-changed.ts` writes the TAP
 - A change whose code no test reaches fails green with `N changed lines no test runs, all in src/a.ts: lines 1–3`, the same words the printout prints for it.
 - A TAP report of a plan `1..0` is a run of no tests to every reader of TAP, the red proof's included, where it was refused as not TAP; it holds no failing test.
 - The printout can name a file in a test or fixture folder that green lists as outside, as ADR 0541 already says of files outside the map's code areas.
+- A report that lists no file is read after the paths are made relative to the worktree's root: an LCOV whose every `SF` path lies outside the root (a worktree under another path in a container) reads as one that lists no file too, and green then names every added line of the change's code as one no test runs, where it listed them as not loaded and failed nothing. The reader keeps no record of the files it left out, so it cannot tell the two apart.
 - **Existing Brewery:** nothing must change by hand. Nothing before the first publish (M7) needs to keep reading the refusal.
 
 ## Alternatives considered
