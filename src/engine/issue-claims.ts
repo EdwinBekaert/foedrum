@@ -260,7 +260,7 @@ export interface ClaimedBatch {
   intakeLabel: string;
   /**
    * Whether every sub-order of the breakdown its approved plan opened merged; absent for a batch
-   * that was not split. Such a batch opens no pull request, so its claim waits for them (ADR 0542).
+   * that was not split. Such a batch opens no pull request, so its claim waits for them (ADR 0545).
    */
   splitMerged?: boolean | undefined;
 }
@@ -299,7 +299,7 @@ const releaseOf = (
       return 'cancelled';
     case 'on_tap': {
       const states = lane.pullRequests.map(pullRequest);
-      // A split batch has none of its own: its sub-orders' pull requests are its work (ADR 0542).
+      // A split batch has none of its own: its sub-orders' pull requests are its work (ADR 0545).
       if (states.length === 0 && splitMerged !== undefined)
         return splitMerged ? 'merged' : undefined;
       // `every` holds for no pull requests at all, which merged nothing.
@@ -384,7 +384,7 @@ export const claimEffectsDue = (
           repo,
           issue,
           brewery,
-          body: `The order of ${target}, which this Brewery claimed. Its batches brew here, and their pull requests close ${target}.`,
+          body: `The order of ${target}, which this Brewery claimed. Its batches brew here, and their pull requests close ${target}, unless a plan splits the order into sub-orders, whose pull requests close nothing there.`,
         }),
       );
     }

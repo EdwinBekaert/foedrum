@@ -775,7 +775,7 @@ export const orderKey = ({ issue, repo }: OrderRef): string =>
 
 /**
  * The order a batch of `issue` in `repo` brews for: its own issue, or for a sub-order's batch its
- * order's, a claimed target issue when the order is that one's Brewery issue (ADR 0542).
+ * order's, a claimed target issue when the order is that one's Brewery issue (ADR 0545).
  */
 export const orderOfBatch = (
   state: State,
@@ -923,7 +923,7 @@ function apply(state: State, event: Event): State {
       // A claimed target issue, whose order is a Brewery issue the driver opens (ADR 0144), stays
       // out of `orders` and `subOrders`: they hold the Brewery's own issues by number, which its
       // number would collide with (ADR 0050). Its breakdown enters them under its Brewery issue's
-      // number, once `order.decomposed` records it (ADR 0542).
+      // number, once `order.decomposed` records it (ADR 0545).
       if (repo !== undefined) return { ...fresh, batches };
       const subOrder = state.subOrders.get(order.issue);
       if (subOrder !== undefined) {
@@ -1210,7 +1210,7 @@ function apply(state: State, event: Event): State {
     case 'order.decomposed': {
       const { id, issue: brewed, repo } = batchOf(state, event.batchId);
       // Sub-orders are Brewery issues, split from a Brewery order (ADR 0043); a claimed target issue's
-      // breakdown is kept under its order's Brewery issue, never its own number (ADR 0542).
+      // breakdown is kept under its order's Brewery issue, never its own number (ADR 0545).
       const issue = repo === undefined ? brewed : claimOrderOf(state, id).issue;
       if (issue === undefined) {
         throw reject(

@@ -610,7 +610,7 @@ export interface PullRequestTextInput {
   closes?: { repo: string; issue: number };
   /**
    * The claimed target issue a sub-order's pull request is part of: named, never closed, and never
-   * through its Brewery issue (ADR 0542).
+   * through its Brewery issue (ADR 0545).
    */
   partOf?: { repo: string; issue: number };
   /** Model output: untrusted. */

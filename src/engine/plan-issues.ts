@@ -45,7 +45,7 @@ export interface PlanIssueEffectsOptions {
 /**
  * What an approved, not yet decomposed order's batch applies, or undefined: the Brewery issue the
  * sub-issues open under is the batch's own, or a claimed batch's once the ledger records it
- * (ADR 0542).
+ * (ADR 0545).
  */
 const applying = (state: State, batchId: string) => {
   const batch = state.batches.get(batchId);

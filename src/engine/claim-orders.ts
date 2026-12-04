@@ -10,6 +10,7 @@ import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
 import { type ClaimOrder, claimStanding, orderEffects, releaseRef, same } from './issue-claims.ts';
 import { splitMerged } from './order-end.ts';
+import { mayName, type VisibilityOf } from './sibling-pull-requests.ts';
 
 // The Brewery issue the batch opened, as the ledger recorded it; a result that is no issue number
 // never names one.
@@ -81,7 +82,7 @@ export const claimOfOrder = (state: State, issue: number): Batch | undefined => 
 /**
  * The order the Brewery issue `issue` stands for: the claimed target issue whose order it is, or its
  * own number. A pause, a rank and the open-order limit know an order by it, the breakdown by its
- * Brewery issue's number (ADR 0542).
+ * Brewery issue's number (ADR 0545).
  */
 export const orderRefOf = (state: State, issue: number): OrderRef => {
   const claimed = claimOfOrder(state, issue);
@@ -90,7 +91,7 @@ export const orderRefOf = (state: State, issue: number): OrderRef => {
 
 /**
  * The Brewery issue the sub-orders of `order` are kept under: a Brewery order's own number, a
- * claimed order's Brewery issue while it is alive (ADR 0542).
+ * claimed order's Brewery issue while it is alive (ADR 0545).
  */
 export const breweryNumberOf = (state: State, order: OrderRef): number | undefined =>
   order.repo === undefined ? order.issue : liveOrderOf(state, order);
@@ -105,7 +106,7 @@ export const breweryIssueOf = (state: State, batch: Batch): number | undefined =
 
 /**
  * The claimed target issue the Brewery sub-order `batch` brews is part of, or undefined: a sub-order
- * of a Brewery order, or a claimed batch, is part of none (ADR 0542).
+ * of a Brewery order, or a claimed batch, is part of none (ADR 0545).
  */
 export const partOfClaimed = (
   state: State,
@@ -114,6 +115,20 @@ export const partOfClaimed = (
   const order = batch.repo === undefined ? state.subOrders.get(batch.issue)?.order : undefined;
   const claimed = order === undefined ? undefined : claimOfOrder(state, order);
   return claimed?.repo === undefined ? undefined : { repo: claimed.repo, issue: claimed.issue };
+};
+
+/**
+ * The claimed issue a pull request of `batch` in `at` may name as the one it is part of: none where
+ * a reader of that pull request could not read the claimed issue's repository (ADR 0300).
+ */
+export const partOfNamed = (
+  state: State,
+  batch: Batch,
+  at: string,
+  visibility: VisibilityOf,
+): { repo: string; issue: number } | undefined => {
+  const claimed = partOfClaimed(state, batch);
+  return claimed !== undefined && mayName(visibility, at, claimed.repo) ? claimed : undefined;
 };
 
 /** Whether `batch` is the latest batch of the Brewery issue `issue`, the one that labels it. */

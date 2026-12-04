@@ -87,7 +87,7 @@ const slots = (
     keeping.set(key, nameOf(order, batch));
   }
   // A claimed order's latest batch is among the order's, and holds the one slot its target issue's
-  // key names, never its Brewery issue's number (ADR 0542).
+  // key names, never its Brewery issue's number (ADR 0545).
   for (const { batchIds } of state.orders.values()) {
     const latest = state.batches.get(batchIds.at(-1) ?? '');
     if (latest === undefined || latest.lane.kind === 'cancelled') continue;
@@ -206,7 +206,7 @@ export const startTally = (
   const subOrderOf = ({ subOrder }: QueuedOrder): SubOrder | undefined =>
     subOrder === undefined ? undefined : state.subOrders.get(subOrder.issue);
   // A target issue's recipe is its Brewery issue's, which exists only once it is claimed (ADR 0156);
-  // a sub-order, of a claimed order too, is a Brewery issue with a recipe of its own (ADR 0542).
+  // a sub-order, of a claimed order too, is a Brewery issue with a recipe of its own (ADR 0545).
   const entryRecipe = ({ order, subOrder }: QueuedOrder): string | undefined =>
     order.repo === undefined || subOrder !== undefined
       ? recipeOf(subOrder?.issue ?? order.issue)

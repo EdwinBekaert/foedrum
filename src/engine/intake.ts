@@ -270,7 +270,7 @@ const subOrdersQueued = (state: State, listed: readonly TargetIssue[]): QueuedIs
     const subOrder = { issue, parentBatchId, ...(plan === undefined ? {} : { plan }) };
     // Left to the ledger, which holds it until its blockers merged (ADR 0211, ADR 0433). It sorts
     // where a rank put its order: a claimed order's is its target issue, at its Brewery issue's
-    // arrival (ADR 0542).
+    // arrival (ADR 0545).
     return [{ order: orderRefOf(state, order), created, source: 0, subOrder, blockedBy: 0 }];
   });
 };

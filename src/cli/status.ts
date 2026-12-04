@@ -488,7 +488,7 @@ export const orderBatches = (state: State, order: OrderRef): Batch[] => {
   if (own.length === 0 && order.repo === undefined) {
     const claimed = claimOfOrder(state, order.issue);
     // Only the claimed issue's batches whose order this Brewery issue is, not an earlier or a
-    // later one's; its sub-orders' follow, kept under the Brewery issue's number (ADR 0542).
+    // later one's; its sub-orders' follow, kept under the Brewery issue's number (ADR 0545).
     if (claimed !== undefined) {
       own = of(claimed).filter(({ id }) => claimOrderOf(state, id).issue === order.issue);
     }

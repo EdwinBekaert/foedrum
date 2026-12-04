@@ -90,6 +90,13 @@ export const subOrderPullRequests = (state: State, order: number): SubOrderPullR
 const audience = (visibility: Visibility, as: 'public' | 'private'): number =>
   ({ private: 0, internal: 1, public: 2 })[visibility === 'unknown' ? as : visibility];
 
+/**
+ * Whether a pull request in `at` may name `repo`: everyone who reads it can read `repo` too, a
+ * repository that could not be read counting as private, `at` as public (ADR 0300).
+ */
+export const mayName = (visibility: VisibilityOf, at: string, repo: string): boolean =>
+  audience(visibility(repo), 'private') >= audience(visibility(at), 'public');
+
 const HEADING = '## Pull requests of this order';
 /** The line that ends the section, so a revision finds where it stops. */
 const END = '<!-- foedrum:siblings -->';

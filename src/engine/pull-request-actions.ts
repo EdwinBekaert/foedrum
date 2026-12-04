@@ -17,7 +17,7 @@ import type { BatchEffectKey, BodyResult, ScanFinding } from '../schemas/store.t
 import { MAX_REFUSED, MAX_SENSITIVE, PushResult } from '../schemas/store.ts';
 import { remoteBranch } from '../workspace/attempt-worktrees.ts';
 import { mergedBaseOnLine } from './base-merge.ts';
-import { partOfClaimed } from './claim-orders.ts';
+import { partOfNamed } from './claim-orders.ts';
 import type { Ending } from './decide.ts';
 import { type DriverActions, repositoryOf } from './driver.ts';
 import { effectKey } from './effect-key.ts';
@@ -178,7 +178,7 @@ export interface PullRequestActionsOptions {
 /** What the pull request's body is rendered from, read when the effect applies (ADR 0167). */
 interface BodyFrom {
   order: OrderIssue;
-  /** The claimed target issue a sub-order of its order is part of (ADR 0542). */
+  /** The claimed target issue a sub-order of its order is part of (ADR 0545). */
   partOf?: PullRequestTextInput['partOf'];
   reports: readonly StepReport[];
   isCommit: IsCommit;
@@ -631,7 +631,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       });
       const siblings = siblingSection(state, batchId, visibility);
       const brewed = brewedOf(batch);
-      const partOf = partOfClaimed(state, batch);
+      const partOf = partOfNamed(state, batch, repo, visibility);
       const from = (key: BatchEffectKey): BodyFrom => ({
         order,
         ...(partOf === undefined ? {} : { partOf }),

@@ -6,6 +6,7 @@
 import { planOf } from '../schemas/plan.ts';
 import { type BatchState, batchState } from './batch-state.ts';
 import type { Batch, Release, State, SubOrder } from './fold.ts';
+import { approvedPlan } from './plan-applied.ts';
 import { openedPullRequest } from './pull-request.ts';
 import { mergedOf, releaseAfterMerge } from './ready-set.ts';
 import { type SubOrderPullRequest, subOrderPullRequests } from './sibling-pull-requests.ts';
@@ -70,7 +71,7 @@ export const subOrderRows = (state: State, order: number): SubOrderRow[] =>
 /**
  * The rows of the split order `batch` brews, none for a batch that was not split: under the number
  * of the order that lists the batch, its Brewery issue's, which a claimed batch's is not its target
- * issue's (ADR 0542).
+ * issue's (ADR 0545).
  */
 export const batchRows = (state: State, batch: Batch): SubOrderRow[] =>
   batch.decomposed === true
@@ -81,10 +82,12 @@ export const batchRows = (state: State, batch: Batch): SubOrderRow[] =>
 
 /**
  * Whether every sub-order of the breakdown of `batch` has a pull request that merged, or undefined
- * for a batch that was not split: the claim of a claimed batch waits for it (ADR 0542).
+ * for a batch that was not split: the claim of a claimed batch waits for it (ADR 0545). A batch
+ * whose plan is approved but not yet recorded as a breakdown is split already, with none merged:
+ * the pass that opens its sub-issues must not release its claim.
  */
 export const splitMerged = (state: State, batch: Batch): boolean | undefined => {
-  if (batch.decomposed !== true) return undefined;
+  if (batch.decomposed !== true) return approvedPlan(batch) === undefined ? undefined : false;
   const rows = batchRows(state, batch);
   return rows.length > 0 && rows.every(({ subOrder }) => mergedOf(state, subOrder).length > 0);
 };

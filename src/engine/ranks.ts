@@ -23,7 +23,7 @@ type Ranks = ReadonlyMap<string, Rank>;
 
 /** Whether a sub-order of the latest breakdown of `order` has no batch yet (ADR 0211). */
 export const hasSubOrdersLeft = (state: State, order: OrderRef): boolean => {
-  // A claimed order's breakdown is kept under its Brewery issue's number (ADR 0542).
+  // A claimed order's breakdown is kept under its Brewery issue's number (ADR 0545).
   const kept = breweryNumberOf(state, order);
   return (
     kept !== undefined &&

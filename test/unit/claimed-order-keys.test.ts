@@ -1,5 +1,5 @@
 // The breakdown of a claimed order is kept under its Brewery issue's number, and what reads it by the
-// claimed target issue (a pause, a rank, the open-order limit, the claim) says so (ADR 0542). Recorded
+// claimed target issue (a pause, a rank, the open-order limit, the claim) says so (ADR 0545). Recorded
 // events folded into a state, and the functions of each reader called with it: no loop, no network
 // (ADR 0021).
 
@@ -66,7 +66,7 @@ const merged = (issue: number, n: number): Event[] => [
 const batchOf = (state: State, id: string) =>
   state.batches.get(id) ?? assert.fail(`no batch ${id}`);
 
-describe("a claimed order's plan waits for its Brewery issue (ADR 0542)", () => {
+describe("a claimed order's plan waits for its Brewery issue (ADR 0545)", () => {
   const recipes = fakeRecipes({ pale: fakeRecipe({ steps: ['plan'], pullRequests: [] }) });
   const plan: PlanReport = {
     subOrders: [
@@ -123,7 +123,7 @@ describe("a claimed order's plan waits for its Brewery issue (ADR 0542)", () => 
   });
 });
 
-describe("a sub-order's pull request is part of a claimed issue (ADR 0542)", () => {
+describe("a sub-order's pull request is part of a claimed issue (ADR 0545)", () => {
   const state = fold([
     claimedOrdered,
     orderOpened,
@@ -153,7 +153,7 @@ describe("a sub-order's pull request is part of a claimed issue (ADR 0542)", () 
   });
 });
 
-describe('the sub-orders left of a claimed order (ADR 0542)', () => {
+describe('the sub-orders left of a claimed order (ADR 0545)', () => {
   const order = { issue: 3, repo: web };
 
   it('are none while its Brewery issue is not open, though its target number is a Brewery order', () => {
@@ -179,7 +179,7 @@ describe('the sub-orders left of a claimed order (ADR 0542)', () => {
   });
 });
 
-describe("a claimed order's split batch holds its claim (ADR 0542)", () => {
+describe("a claimed order's split batch holds its claim (ADR 0545)", () => {
   const base: Event[] = [
     claimedOrdered,
     orderOpened,
@@ -215,7 +215,7 @@ describe("a claimed order's split batch holds its claim (ADR 0542)", () => {
   });
 });
 
-describe("a claimed order's sub-orders follow its pause and its stop (ADR 0542)", () => {
+describe("a claimed order's sub-orders follow its pause and its stop (ADR 0545)", () => {
   const base: Event[] = [claimedOrdered, orderOpened, split(21, 22), onTap('web-3')];
   const ready = (...events: Event[]) =>
     readySubOrders(fold([...base, ...events])).map((s) => s.issue);
@@ -259,7 +259,7 @@ describe("a claimed order's sub-orders follow its pause and its stop (ADR 0542)"
   });
 });
 
-describe("a claimed order's slot of the open-order limit (ADR 0542)", () => {
+describe("a claimed order's slot of the open-order limit (ADR 0545)", () => {
   const base: Event[] = [claimedOrdered, orderOpened, split(21, 22), onTap('web-3')];
   const brewing = (issue: number): Event[] => [
     subOrdered(issue),
@@ -314,7 +314,7 @@ describe("a claimed order's slot of the open-order limit (ADR 0542)", () => {
   });
 });
 
-describe("the batches of a claimed order's Brewery issue (ADR 0542)", () => {
+describe("the batches of a claimed order's Brewery issue (ADR 0545)", () => {
   it('are its own and its sub-orders, as for a Brewery order', () => {
     const state = fold([
       claimedOrdered,
