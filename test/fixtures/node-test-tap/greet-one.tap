@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: greets a visitor by name
+ok 1 - greets a visitor by name
+  ---
+  duration_ms: 2.0931
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 444.5741
