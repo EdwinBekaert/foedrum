@@ -91,6 +91,56 @@ describe('createMergedChecks and the checks no driver starts (ADR 0539)', () => 
     return started;
   };
 
+  /** A merged check over a log that refuses every record, whose due run passes at once. */
+  const refusing = (slots?: ReturnType<typeof checkSlots>) => {
+    const opened = judgedLog(openedOnTap('m1'));
+    stores.push(opened.store);
+    const said: string[] = [];
+    const started: string[] = [];
+    const merged = createMergedChecks({
+      log: {
+        ...opened.log,
+        issue: () => ({ kind: 'refused' as const, reason: 'the log is not ours' }),
+      },
+      clock: () => judgedNow,
+      run: async (due) => {
+        started.push(due.batchId);
+        return { kind: 'passed' };
+      },
+      failed: (what, error) => said.push(`${what}: ${String(error)}`),
+      ...(slots === undefined ? {} : { slots }),
+    });
+    merged.due({
+      batchId: 'm1',
+      pullRequest: 'https://github.com/acme/api/pull/12',
+      branch: 'main',
+      tip: 'e'.repeat(40),
+      head: firstHead,
+      checked: 0,
+    });
+    merged.poll(new AbortController().signal);
+    return { merged, said, started };
+  };
+
+  it('says what it could not record of its slot, and starts its run', () => {
+    const { said, started } = refusing(checkSlots(checkRecipes, 1));
+    assert.deepStrictEqual(started, ['m1']);
+    // The wait and the slot are each refused, and each is said.
+    assert.deepStrictEqual(said, [
+      'recording the check slot of https://github.com/acme/api/pull/12: Error: the log is not ours',
+      'recording the check slot of https://github.com/acme/api/pull/12: Error: the log is not ours',
+    ]);
+  });
+
+  it('says what it could not record of its checks', async () => {
+    const { merged, said, started } = refusing();
+    await merged.settled();
+    assert.deepStrictEqual(started, ['m1']);
+    assert.deepStrictEqual(said, [
+      'recording the checks of https://github.com/acme/api/pull/12: Error: the log is not ours',
+    ]);
+  });
+
   it('waits behind a scheduled check a driver would start', () => {
     assert.deepStrictEqual(
       startedWhen((batchId) => batchId === 'c2'),
