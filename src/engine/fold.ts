@@ -329,10 +329,13 @@ export const attemptRecipeTypeOf = (state: State, ref: AttemptRef): RecipeType |
 /**
  * The findings a person's answer to a findings stop marked fix (ADR 0469), the step that stopped,
  * what the person wants from the round they send back, and the attempt that round scheduled.
+ * `later`: the code findings that wait for the Gauger's round, which `findings` holds, to succeed
+ * (ADR 0506); the code round they then go to is the next one scheduled.
  */
 export interface Fixing {
   stepId: string;
   findings: readonly OpenFinding[];
+  later?: readonly OpenFinding[];
   note?: string;
   scheduled?: { stepId: string; attempt: number };
 }
@@ -986,12 +989,18 @@ function apply(state: State, event: Event): State {
         const { fixing } = rest;
         return {
           ...rest,
-          ...(fixing !== undefined &&
-          fixing.scheduled === undefined &&
-          route?.why === 'findings' &&
-          route.from === fixing.stepId
-            ? { fixing: { ...fixing, scheduled: { stepId, attempt } } }
-            : {}),
+          ...(fixing === undefined
+            ? {}
+            : {
+                fixing: fixingScheduled(fixing, {
+                  stepId,
+                  attempt,
+                  route,
+                  retry,
+                  answered,
+                  rewound,
+                }),
+              }),
           lane: { kind: 'brewing' },
           steps: put(batch.steps, stepId, {
             ...step,
@@ -1635,20 +1644,59 @@ function offOf(state: State, origin: PlanOrigin | undefined): { testFirstOff?: s
     : {};
 }
 
+type ScheduledEvent = Extract<Event, { type: 'step.scheduled' }>;
+
+/**
+ * `fixing` as the attempt `attempt` of `stepId` schedules it (ADR 0469, ADR 0506): the round a
+ * person's fix answer sends back is the first one its route schedules. The code findings waiting for
+ * the Gauger's round go to the next round that route schedules, and stay for an attempt in place of
+ * the Gauger's (a retry, an answered attempt, a resume's); any other schedule drops them.
+ */
+const fixingScheduled = (
+  fixing: Fixing,
+  {
+    stepId,
+    attempt,
+    route,
+    retry,
+    answered,
+    rewound,
+  }: Pick<ScheduledEvent, 'stepId' | 'attempt' | 'route' | 'retry' | 'answered' | 'rewound'>,
+): Fixing => {
+  const sent = route?.why === 'findings' && route.from === fixing.stepId;
+  const { later, scheduled, ...kept } = fixing;
+  if (scheduled === undefined) return sent ? { ...fixing, scheduled: { stepId, attempt } } : fixing;
+  const inPlace =
+    scheduled.stepId === stepId && (retry === true || answered === true || rewound === true);
+  if (later === undefined || inPlace) return fixing;
+  return sent
+    ? { ...kept, findings: later, scheduled: { stepId, attempt } }
+    : { ...kept, scheduled };
+};
+
 /**
  * `batch` with a person's answer to the `open` findings of its findings stop at `stepId`
  * (ADR 0469): those marked fix wait for the round they send back, with the person's note, and those
  * marked ignore are kept with who ignored them. Both lists hold numbers of `open`, counted from 1.
+ * `gauger`: the numbers among `fix` that go to the Gauger's round first, the others waiting for the
+ * round after it (ADR 0506).
  */
 const withFindingsAnswer = (
   batch: Batch,
   stepId: string,
   open: readonly OpenFinding[],
-  { fix, ignore }: { fix: readonly number[]; ignore: readonly number[] },
+  {
+    fix,
+    ignore,
+    gauger,
+  }: { fix: readonly number[]; ignore: readonly number[]; gauger?: readonly number[] | undefined },
   note: string | undefined,
   by: string,
 ): Batch => {
-  const fixed = open.filter((_, at) => fix.includes(at + 1));
+  const marked = open.filter((_, at) => fix.includes(at + 1));
+  const fixed = gauger === undefined ? marked : open.filter((_, at) => gauger.includes(at + 1));
+  const later =
+    gauger === undefined ? undefined : marked.filter((finding) => !fixed.includes(finding));
   // Every step blocked by its findings now, a group's other children too, whose stop this answers.
   const blocked = [...batch.steps.values()].flatMap((step) => {
     const latest = latestAttempt(step);
@@ -1672,7 +1720,12 @@ const withFindingsAnswer = (
     ...(fixed.length === 0
       ? {}
       : {
-          fixing: { stepId, findings: fixed, ...(note === undefined ? {} : { note }) },
+          fixing: {
+            stepId,
+            findings: fixed,
+            ...(later === undefined ? {} : { later }),
+            ...(note === undefined ? {} : { note }),
+          },
         }),
     ...(ignored.length === 0 ? {} : { ignored: [...(batch.ignored ?? []), ...ignored] }),
   };
