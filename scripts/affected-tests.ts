@@ -157,4 +157,24 @@ export const printedFor = async (
   return affected.kind === 'all' ? `every test file: ${affected.why}\n` : linesOf(affected.files);
 };
 
-if (import.meta.main) process.stdout.write(await printedFor(process.argv.slice(2), process.cwd()));
+/**
+ * Writes `printedFor` of the command line only when the file is the script run (`isMain`), so the
+ * script's last line has no branch of its own and both cases run under a test.
+ */
+export const printWhenMain = async (
+  isMain: boolean,
+  argv: readonly string[],
+  cwd: string,
+  write: (text: string) => unknown,
+  checkout: (cwd: string) => Promise<ChangeOptions>,
+): Promise<void> => {
+  if (isMain) write(await printedFor(argv, cwd, checkout));
+};
+
+await printWhenMain(
+  import.meta.main,
+  process.argv.slice(2),
+  process.cwd(),
+  process.stdout.write.bind(process.stdout),
+  inCheckout,
+);
