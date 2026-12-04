@@ -876,8 +876,8 @@ export class InvalidLogError extends Error {
  * Throws an InvalidLogError when an event refers to a batch, step or attempt the log never
  * created (an applied effect, to the batch or attempt its key names), repeats one or takes an attempt out
  * of order, opens a bottle or applies an effect twice, records the end of a pull request twice,
- * decomposes a sub-order or a target-repository issue whose Brewery issue the ledger has not recorded, makes an order or a target issue a
- * sub-order, or moves a sub-order to another order.
+ * decomposes a sub-order or a target-repository issue whose Brewery issue the ledger has not
+ * recorded, makes an order or a target issue a sub-order, or moves a sub-order to another order.
  */
 export function fold(events: readonly Event[], state: State = emptyState): State {
   return events.reduce((current, event, index) => {
