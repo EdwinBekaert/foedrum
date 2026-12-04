@@ -22,6 +22,7 @@ import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
+import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -854,6 +855,23 @@ describe('foedrum: commands that change state', () => {
       );
     });
 
+    it('says a check waits for a check slot under the cap foedrum.jsonc sets (ADR 0526)', async () => {
+      const later = '2026-10-15T13:00:00.000Z';
+      store.withTransaction((tx) => {
+        for (const event of [
+          ...stepBatch('91-1', { deadlineAt: later, startedAt: t0.toISOString() }),
+          ...stepBatch('92-1', { deadlineAt: later }),
+        ]) {
+          tx.append(event);
+        }
+      });
+      const result = await run(['status'], {
+        config: config({ checkConcurrency: 1 }),
+        recipes: () => checkRecipes,
+      });
+      assert.match(result.stdout, /92-1 .*green #1 waits for a check slot \(1 of 1 running\)/);
+    });
+
     it('holds at 3 open orders when foedrum.jsonc names no openOrders', async () => {
       const result = await run(['status'], { config: config(), recipes: () => recipes });
       assert.match(
@@ -889,6 +907,75 @@ describe('foedrum: commands that change state', () => {
       const result = await run(['status'], { recipes });
       assert.equal(result.exitCode, 0);
       assert.match(result.stdout, /^6 batches\n/);
+    });
+  });
+
+  describe('a paused order and a continue at the open-order limit (ADR 0464)', () => {
+    const config = (openOrders: number) => () =>
+      BreweryConfig.parse({
+        brewery: 'acme/brewery',
+        users: ['ada'],
+        repositories: {},
+        openOrders,
+      });
+    /** The six orders of the fixture hold their slots; 28-1 brews on top of them. */
+    const brewing28 = (): void => {
+      const log = createCommandLog({ store, recipes });
+      for (const command of [
+        { kind: 'order', batchId: '28-1', order: { issue: 28 } },
+        { kind: 'route', batchId: '28-1', recipe: 'pint', reason: 'label', source: 'label' },
+      ] as const) {
+        assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
+      }
+    };
+    const six = 'open orders: 6 of 6 (#21, #22, #23, #24, #25, #26); new orders wait';
+    const statusLines = async (openOrders: number): Promise<string[]> =>
+      (await run(['status'], { config: config(openOrders) })).stdout.split('\n');
+
+    it('leaves a paused order that has nothing running out of the open orders status names', async () => {
+      brewing28();
+      assert.equal((await run(['pause', '28'])).exitCode, 0);
+      assert.ok((await statusLines(6)).includes(six));
+    });
+
+    it('records a continue at the limit and says the order waits for a slot, and that pausing another order frees one', async () => {
+      brewing28();
+      await run(['pause', '28']);
+      const result = await run(['continue', '28'], { config: config(6) });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.match(result.stdout, /^#28 continues\b.*\bwaits for a slot\b/);
+      assert.match(result.stdout, /pausing another order frees one/);
+      assert.deepStrictEqual(
+        appended(3).filter((event) => event.type === 'order.continued'),
+        [{ type: 'order.continued', order: { issue: 28 }, by: 'ada', via: 'terminal' }],
+      );
+    });
+
+    it('says in status that the continued order waits for a slot, and counts only the holders', async () => {
+      brewing28();
+      await run(['pause', '28']);
+      await run(['continue', '28'], { config: config(6) });
+      const lines = await statusLines(6);
+      assert.ok(lines.includes(six), lines.join('\n'));
+      assert.ok(
+        lines.some((line) => /#28\b.*\bwaits for a slot\b/.test(line)),
+        lines.join('\n'),
+      );
+    });
+
+    it('says nothing of a wait for a continue below the limit, which starts at once: regression test', async () => {
+      brewing28();
+      await run(['pause', '28']);
+      assert.deepStrictEqual(
+        await run(['continue', '28'], { config: config(7) }),
+        ok('#28 continues\n'),
+      );
+      const lines = await statusLines(7);
+      assert.ok(
+        lines.includes('open orders: 7 of 7 (#21, #22, #23, #24, #25, #26, #28); new orders wait'),
+        lines.join('\n'),
+      );
+      assert.doesNotMatch(lines.join('\n'), /waits for a slot/);
     });
   });
 

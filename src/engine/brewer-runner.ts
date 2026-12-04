@@ -193,6 +193,9 @@ export type SpendLimit =
     }
   | { kind: 'credit' };
 
+/** How the failure of an attempt that claude could not resume begins (ADR 0117). */
+export const UNRESUMED_REASON = 'claude could not resume the session: ';
+
 /** What the runner saw of one attempt. */
 export interface AttemptFacts {
   /**
@@ -370,7 +373,7 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
   // The session it resumes is gone: the next attempt starts a fresh one. After the limits, which
   // a fresh attempt would meet too (ADR 0117).
   if (facts.unresumed !== undefined) {
-    return failed(true, `claude could not resume the session: ${facts.unresumed}`);
+    return failed(true, `${UNRESUMED_REASON}${facts.unresumed}`);
   }
   if (exit.kind === 'unstartable') {
     return failed(false, `the brewer could not start: ${exit.reason}`);

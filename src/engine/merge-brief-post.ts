@@ -53,7 +53,7 @@ import { readFirstLine } from './read-first.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 import { endedText, pastBySkip } from './skip-past.ts';
 import { capped, checkOf, code, link, plain, readingText, shortSha } from './status-comment.ts';
-import { leftOutOf, notCoveredOf, survivorsOf, survivorText } from './survivors.ts';
+import { leftOutOf, notCoveredOf, survivorsOf, survivorText, unjudgedTexts } from './survivors.ts';
 
 /** The pull request's comments and title on the code host, as the Brewery's own identity has them. */
 export interface MergeBriefHost {
@@ -156,17 +156,14 @@ const changedLines = (state: State, batch: Batch): string[] => {
   return lines.length === 0 ? ['- Nothing.'] : lines;
 };
 
-/** Each check of the ready record, as the Stuck reason writes them, and how many more passed. */
-const checkLines = ({ checks, more }: ReadyRecord): string[] => {
-  if (checks.length === 0 && more === undefined) return ['- No check ran on this head.'];
-  // A check's name and link are whoever runs CI's words (ADR 0213).
-  return [
-    ...checks.map(
-      ({ name, conclusion, url }) =>
-        `- ✅ ${plain(name)} (${conclusion})${url === undefined ? '' : ` ${link(url)}`}`,
-    ),
-    ...(more === undefined ? [] : [`- and ${more} more checks, which passed`]),
-  ];
+/**
+ * The checks of the ready record in one line, each of which passed since the pull request is ready
+ * (ADR 0451): GitHub shows them with their links.
+ */
+const checkLine = ({ checks, more = 0 }: ReadyRecord, head: string): string => {
+  const count = checks.length + more;
+  if (count === 0) return '- No check ran on this head.';
+  return count === 1 ? `- 1 check passed on ${head}.` : `- All ${count} checks passed on ${head}.`;
 };
 
 /**
@@ -460,8 +457,8 @@ const riskLines = (steps: Steps, told: Told): string[] =>
 
 /**
  * Each confirmed survivor of a Brett step whose latest attempt succeeded (ADR 0319): a gap in the
- * change's tests that the merge leaves, and after them each mutant no test covers and the test
- * files Brett named that no run used (ADR 0489).
+ * change's tests that the merge leaves, and after them each mutant no test covers, each mutant
+ * left unjudged (ADR 0531) and the test files Brett named that no run used (ADR 0489).
  */
 const survivorLines = (steps: Steps, told: Told): string[] =>
   steps.ids.flatMap((stepId) => {
@@ -474,6 +471,9 @@ const survivorLines = (steps: Steps, told: Told): string[] =>
     return [
       ...survivorsOf(mutants).map(line('survived')),
       ...notCoveredOf(mutants).map(line('not covered')),
+      ...unjudgedTexts(mutants, (text) => told(text, stepId)).map(
+        (text) => `- ${code(stepId)}: ${text}`,
+      ),
       ...(leftOut === undefined ? [] : [`- ${code(stepId)}: ${told(leftOut, stepId)}`]),
     ];
   });
@@ -550,7 +550,7 @@ const briefRest = (
     ['**What changed since it opened**', ...changedLines(state, batch)],
     [
       `**Evidence on ${head}**`,
-      ...checkLines(ready),
+      checkLine(ready, head),
       baseLine(batch, ready.pullRequest, ready.head),
       ...pairLines(state, batch),
       redProofLine(steps, proof, told),

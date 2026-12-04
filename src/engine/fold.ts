@@ -329,10 +329,13 @@ export const attemptRecipeTypeOf = (state: State, ref: AttemptRef): RecipeType |
 /**
  * The findings a person's answer to a findings stop marked fix (ADR 0469), the step that stopped,
  * what the person wants from the round they send back, and the attempt that round scheduled.
+ * `later`: the code findings that wait for the Gauger's round, which `findings` holds, to succeed
+ * (ADR 0506); the code round they then go to is the next one scheduled.
  */
 export interface Fixing {
   stepId: string;
   findings: readonly OpenFinding[];
+  later?: readonly OpenFinding[];
   note?: string;
   scheduled?: { stepId: string; attempt: number };
 }
@@ -511,9 +514,17 @@ export interface Batch {
   /**
    * The head whose failed checks of each open pull request were run again, by URL (ADR 0432), and
    * whether a record of them running (`pending`) came since: the checks recorded finished after that
-   * ran again; absent while none was. A head's checks run again once.
+   * ran again; absent while none was. A head's checks run again once for a round's judgment
+   * (`judged`), and any number of times when they never ran the tests: `never` names those of the
+   * latest rerun, which runs again with no round counted, and `reruns` counts the head's reruns, so
+   * that each has its own effect (ADR 0530).
    */
-  pullRequestRerun?: Readonly<Record<string, { head: string; ran: boolean }>>;
+  pullRequestRerun?: Readonly<
+    Record<
+      string,
+      { head: string; ran: boolean; reruns: number; judged: boolean; never?: readonly string[] }
+    >
+  >;
   /**
    * The latest merge-tree of its open pull request's head with each other open pull request's
    * head of the Brewery's in its repository, by the other's URL (ADR 0230); absent while none was.
@@ -707,6 +718,12 @@ export interface Rank {
 export interface Pauses {
   all?: Pause;
   orders: ReadonlyMap<string, Pause>;
+  /**
+   * The orders (by `orderKey`) a continue lifted the pause of while nothing of them ran, and of
+   * which no attempt has started since, in the order they continued: each waits for a slot of the
+   * open-order limit, or takes one at once (ADR 0464). Absent while none does.
+   */
+  continued?: readonly string[];
 }
 
 export interface State {
@@ -750,6 +767,67 @@ export const emptyState: State = {
 /** The key of an order's pause: its repository in lower case (GitHub's are case-insensitive), and its issue. */
 export const orderKey = ({ issue, repo }: OrderRef): string =>
   `${repo?.toLowerCase() ?? ''}#${issue}`;
+
+/** The order a batch of `issue` in `repo` brews for: its own issue, or for a sub-order's batch its order's. */
+export const orderOfBatch = (
+  state: State,
+  { issue, repo }: { issue: number; repo?: string | undefined },
+): OrderRef => {
+  if (repo !== undefined) return { issue, repo };
+  return { issue: state.subOrders.get(issue)?.order ?? issue };
+};
+
+/**
+ * The pause that holds `batch`, if any: `--all`, else its order's (a sub-order's batch is held by
+ * its order's), with the earlier stopAt of the two. A batch that ended is held by none.
+ */
+export const pauseOf = (state: State, batch: Batch): Pause | undefined => {
+  if (batch.lane.kind === 'on_tap' || batch.lane.kind === 'cancelled') return undefined;
+  const { all } = state.pauses;
+  const own = state.pauses.orders.get(orderKey(orderOfBatch(state, batch)));
+  if (all === undefined || own?.stopAt === undefined) return all ?? own;
+  // Under --all an order's own --by still stops it, when it comes first.
+  const { stopAt: _, ...rest } = all;
+  const earlier =
+    all.stopAt === undefined || Date.parse(own.stopAt.at) < Date.parse(all.stopAt.at)
+      ? own.stopAt
+      : all.stopAt;
+  return { ...rest, stopAt: earlier };
+};
+
+/** Whether an attempt of `batch` has started and not ended. */
+export const hasRunningAttempt = (batch: Batch): boolean =>
+  [...batch.steps.values()].some((step) => runningAttempt(step)?.phase === 'started');
+
+/** `pauses` with `continued` as given, and with none while it is empty. */
+const withContinued = (pauses: Pauses, continued: readonly string[]): Pauses => {
+  const { continued: _, ...rest } = pauses;
+  return continued.length === 0 ? rest : { ...rest, continued };
+};
+
+/** The orders of `batches` that nothing runs of, by `orderKey`, in the order of their first batch. */
+const idleOrders = (state: State, batches: readonly Batch[]): string[] => {
+  const running = new Set(
+    [...state.batches.values()]
+      .filter(hasRunningAttempt)
+      .map((batch) => orderKey(orderOfBatch(state, batch))),
+  );
+  const keys = batches.map((batch) => orderKey(orderOfBatch(state, batch)));
+  return [...new Set(keys)].filter((key) => !running.has(key));
+};
+
+/** `state` without `key` among the orders that wait to start: its pause, its start or a new batch ends the wait. */
+const unwaiting = (state: State, key: string): State => {
+  const { continued = [] } = state.pauses;
+  if (!continued.includes(key)) return state;
+  return {
+    ...state,
+    pauses: withContinued(
+      state.pauses,
+      continued.filter((each) => each !== key),
+    ),
+  };
+};
 
 /** The batch `batchId` names, which the caller knows is in the fold; throws naming it when not. */
 export const foldedBatch = (state: State, batchId: string): Batch => {
@@ -831,14 +909,16 @@ function apply(state: State, event: Event): State {
         steps: new Map(),
         rewinds: [],
       });
+      // A new batch of an order ends the wait of a continue of its earlier batches (ADR 0464).
+      const fresh = unwaiting(state, orderKey(orderOfBatch(state, { issue: order.issue, repo })));
       // A claimed target issue, whose order is a Brewery issue the driver opens (ADR 0144), stays
       // out of `orders` and `subOrders`: they hold the Brewery's own issues by number, which its
       // number would collide with (ADR 0050).
-      if (repo !== undefined) return { ...state, batches };
+      if (repo !== undefined) return { ...fresh, batches };
       const subOrder = state.subOrders.get(order.issue);
       if (subOrder !== undefined) {
         return {
-          ...state,
+          ...fresh,
           subOrders: put(state.subOrders, order.issue, {
             ...subOrder,
             batchIds: [...subOrder.batchIds, batchId],
@@ -848,7 +928,7 @@ function apply(state: State, event: Event): State {
       }
       const existing = orderOf(state, order.issue);
       return {
-        ...state,
+        ...fresh,
         orders: put(state.orders, order.issue, {
           ...existing,
           batchIds: [...existing.batchIds, batchId],
@@ -909,12 +989,18 @@ function apply(state: State, event: Event): State {
         const { fixing } = rest;
         return {
           ...rest,
-          ...(fixing !== undefined &&
-          fixing.scheduled === undefined &&
-          route?.why === 'findings' &&
-          route.from === fixing.stepId
-            ? { fixing: { ...fixing, scheduled: { stepId, attempt } } }
-            : {}),
+          ...(fixing === undefined
+            ? {}
+            : {
+                fixing: fixingScheduled(fixing, {
+                  stepId,
+                  attempt,
+                  route,
+                  retry,
+                  answered,
+                  rewound,
+                }),
+              }),
           lane: { kind: 'brewing' },
           steps: put(batch.steps, stepId, {
             ...step,
@@ -955,10 +1041,15 @@ function apply(state: State, event: Event): State {
         };
       });
       const { worktree, stepId, attempt } = event;
-      return updateBatch(next, event.batchId, (batch) => {
+      const started = updateBatch(next, event.batchId, (batch) => {
         const onPath = { ...batch, path: [...(batch.path ?? []), { stepId, attempt }] };
         return worktree === undefined ? onPath : startAt(onPath, worktree, false);
       });
+      // An attempt that starts ends its order's wait for a slot: the order holds one (ADR 0464).
+      return unwaiting(
+        started,
+        orderKey(orderOfBatch(started, foldedBatch(started, event.batchId))),
+      );
     }
     case 'step.finished': {
       // The worktree it ran in, and the attempt that made it: its own, or for a resumed attempt
@@ -1285,11 +1376,25 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'pull_request.checks_rerun': {
-      const { batchId, pullRequest, head } = event;
-      return updateBatch(state, batchId, (batch) => ({
-        ...batch,
-        pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { head, ran: false } },
-      }));
+      const { batchId, pullRequest, head, never } = event;
+      return updateBatch(state, batchId, (batch) => {
+        const before = batch.pullRequestRerun?.[pullRequest];
+        const same = before?.head === head ? before : undefined;
+        return {
+          ...batch,
+          pullRequestRerun: {
+            ...batch.pullRequestRerun,
+            [pullRequest]: {
+              head,
+              ran: false,
+              reruns: (same?.reruns ?? 0) + 1,
+              // A rerun for checks that never ran the tests keeps the mark of a judged one before it.
+              judged: never === undefined || same?.judged === true,
+              ...(never === undefined ? {} : { never }),
+            },
+          },
+        };
+      });
     }
     case 'pull_request.checks_finished': {
       const { batchId, pullRequest, head, checks, more } = event;
@@ -1318,28 +1423,45 @@ function apply(state: State, event: Event): State {
         ...(stopAt === undefined || zone === undefined ? {} : { stopAt: { at: stopAt, zone } }),
       };
       const { pauses } = state;
-      // A later pause of the same order, or a later --all, replaces the earlier one (ADR 0202).
-      return {
-        ...state,
-        pauses:
-          order === undefined
-            ? { ...pauses, all: pause }
-            : { ...pauses, orders: put(pauses.orders, orderKey(order), pause) },
-      };
+      // A later pause of the same order, or a later --all, replaces the earlier one (ADR 0202). It
+      // ends the wait of the orders it holds for a slot: they hold none while nothing runs (ADR 0464).
+      if (order === undefined) return { ...state, pauses: { all: pause, orders: pauses.orders } };
+      const key = orderKey(order);
+      const { pauses: paused } = unwaiting(state, key);
+      return { ...state, pauses: { ...paused, orders: put(pauses.orders, key, pause) } };
     }
     case 'order.continued': {
       const { order } = event;
       const { pauses } = state;
+      const { continued = [] } = pauses;
+      // The batches a pause holds from starting their next attempt, Ordered, Brewing or
+      // Conditioning (a Stuck one has none waiting): the orders they are for wait for a slot once
+      // the pause lifts, in the order their batches were ordered, behind those that continued
+      // before (ADR 0464). So do the orders a pause holds whose sub-orders have no batch yet, by
+      // their latest batch.
+      const held = [...state.batches.values()].filter(
+        (batch) =>
+          (['ordered', 'brewing', 'conditioning'].includes(batch.lane.kind) &&
+            pauseOf(state, batch) !== undefined) ||
+          (batch.lane.kind !== 'cancelled' &&
+            state.orders.get(batch.issue)?.batchIds.at(-1) === batch.id &&
+            (pauses.all !== undefined || pauses.orders.has(orderKey({ issue: batch.issue }))) &&
+            (state.orders.get(batch.issue)?.subOrders ?? []).some(
+              (issue) => state.subOrders.get(issue)?.batchIds.length === 0,
+            )),
+      );
       // --all lifts every pause (ADR 0202).
       if (order === undefined) {
         if (pauses.all === undefined && pauses.orders.size === 0) throw reject('nothing is paused');
-        return { ...state, pauses: { orders: new Map() } };
+        const waits = idleOrders(state, held);
+        return { ...state, pauses: withContinued({ orders: new Map() }, [...continued, ...waits]) };
       }
       const key = orderKey(order);
       if (!pauses.orders.has(key)) throw reject(`order ${key} is not paused`);
       const orders = new Map(pauses.orders);
       orders.delete(key);
-      return { ...state, pauses: { ...pauses, orders } };
+      const waits = idleOrders(state, held).filter((each) => each === key);
+      return { ...state, pauses: withContinued({ ...pauses, orders }, [...continued, ...waits]) };
     }
     case 'wind_down.started': {
       const { by, via } = event;
@@ -1522,20 +1644,59 @@ function offOf(state: State, origin: PlanOrigin | undefined): { testFirstOff?: s
     : {};
 }
 
+type ScheduledEvent = Extract<Event, { type: 'step.scheduled' }>;
+
+/**
+ * `fixing` as the attempt `attempt` of `stepId` schedules it (ADR 0469, ADR 0506): the round a
+ * person's fix answer sends back is the first one its route schedules. The code findings waiting for
+ * the Gauger's round go to the next round that route schedules, and stay for an attempt in place of
+ * the Gauger's (a retry, an answered attempt, a resume's); any other schedule drops them.
+ */
+const fixingScheduled = (
+  fixing: Fixing,
+  {
+    stepId,
+    attempt,
+    route,
+    retry,
+    answered,
+    rewound,
+  }: Pick<ScheduledEvent, 'stepId' | 'attempt' | 'route' | 'retry' | 'answered' | 'rewound'>,
+): Fixing => {
+  const sent = route?.why === 'findings' && route.from === fixing.stepId;
+  const { later, scheduled, ...kept } = fixing;
+  if (scheduled === undefined) return sent ? { ...fixing, scheduled: { stepId, attempt } } : fixing;
+  const inPlace =
+    scheduled.stepId === stepId && (retry === true || answered === true || rewound === true);
+  if (later === undefined || inPlace) return fixing;
+  return sent
+    ? { ...kept, findings: later, scheduled: { stepId, attempt } }
+    : { ...kept, scheduled };
+};
+
 /**
  * `batch` with a person's answer to the `open` findings of its findings stop at `stepId`
  * (ADR 0469): those marked fix wait for the round they send back, with the person's note, and those
  * marked ignore are kept with who ignored them. Both lists hold numbers of `open`, counted from 1.
+ * `gauger`: the numbers among `fix` that go to the Gauger's round first, the others waiting for the
+ * round after it (ADR 0506).
  */
 const withFindingsAnswer = (
   batch: Batch,
   stepId: string,
   open: readonly OpenFinding[],
-  { fix, ignore }: { fix: readonly number[]; ignore: readonly number[] },
+  {
+    fix,
+    ignore,
+    gauger,
+  }: { fix: readonly number[]; ignore: readonly number[]; gauger?: readonly number[] | undefined },
   note: string | undefined,
   by: string,
 ): Batch => {
-  const fixed = open.filter((_, at) => fix.includes(at + 1));
+  const marked = open.filter((_, at) => fix.includes(at + 1));
+  const fixed = gauger === undefined ? marked : open.filter((_, at) => gauger.includes(at + 1));
+  const later =
+    gauger === undefined ? undefined : marked.filter((finding) => !fixed.includes(finding));
   // Every step blocked by its findings now, a group's other children too, whose stop this answers.
   const blocked = [...batch.steps.values()].flatMap((step) => {
     const latest = latestAttempt(step);
@@ -1559,7 +1720,12 @@ const withFindingsAnswer = (
     ...(fixed.length === 0
       ? {}
       : {
-          fixing: { stepId, findings: fixed, ...(note === undefined ? {} : { note }) },
+          fixing: {
+            stepId,
+            findings: fixed,
+            ...(later === undefined ? {} : { later }),
+            ...(note === undefined ? {} : { note }),
+          },
         }),
     ...(ignored.length === 0 ? {} : { ignored: [...(batch.ignored ?? []), ...ignored] }),
   };
@@ -1583,8 +1749,11 @@ function updateBatch(state: State, batchId: string, update: (batch: Batch) => Ba
  * the checks say next is their rerun's (ADR 0432). Nothing when no rerun of this head waits.
  */
 function checksRan(batch: Batch, pullRequest: string, head: string): Partial<Batch> {
-  if (batch.pullRequestRerun?.[pullRequest]?.head !== head) return {};
-  return { pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { head, ran: true } } };
+  const rerun = batch.pullRequestRerun?.[pullRequest];
+  if (rerun?.head !== head) return {};
+  return {
+    pullRequestRerun: { ...batch.pullRequestRerun, [pullRequest]: { ...rerun, ran: true } },
+  };
 }
 
 function setLane(state: State, batchId: string, lane: Lane): State {

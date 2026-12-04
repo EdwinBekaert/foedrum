@@ -20,6 +20,12 @@ type Succeeded = Extract<Attempt, { phase: 'finished' }> & { outcome: { kind: 's
 const succeeded = (attempt: Attempt): attempt is Succeeded =>
   attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded';
 
+/** The worktree of the first attempt of step `stepId` that started. */
+export const firstWorktree = (batch: Batch, stepId: string) =>
+  [...(batch.steps.get(stepId)?.attempts.values() ?? [])]
+    .map((attempt) => (attempt.phase === 'scheduled' ? undefined : attempt.worktree))
+    .find((each) => each !== undefined);
+
 /**
  * The commits of step `stepId`: from where its first attempt started to the tip recorded when its
  * latest attempt that succeeded finished, so a step a route sent back counts its earlier attempts'
@@ -33,9 +39,7 @@ export function stepCommits(
   stepId: string,
 ): { from: string; to: string } | undefined {
   const attempts = [...(batch.steps.get(stepId)?.attempts.values() ?? [])];
-  const worktree = attempts
-    .map((attempt) => (attempt.phase === 'scheduled' ? undefined : attempt.worktree))
-    .find((each) => each !== undefined);
+  const worktree = firstWorktree(batch, stepId);
   const from = worktree?.commit;
   const done = attempts.findLast(succeeded);
   const rewound =

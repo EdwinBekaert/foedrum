@@ -250,6 +250,14 @@ export const BreweryConfig = z
       .max(20)
       .optional()
       .describe('How many batches may be Ordered or Brewing at once; default 1 (ADR 0068)'),
+    checkConcurrency: z
+      .int()
+      .min(1)
+      .max(20)
+      .optional()
+      .describe(
+        'How many check steps may run at once across every batch; a due check past it waits for one to end, and brewer steps never wait; default no cap (ADR 0526)',
+      ),
     openOrders: z
       .int()
       .min(1)

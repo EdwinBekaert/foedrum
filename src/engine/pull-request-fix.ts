@@ -6,7 +6,12 @@
 // (ADR 0382). Pure: the supervisor reads it to issue the command, and decide reads it again to act
 // on it.
 
-import type { AskedReview, GravityReading, HeadCheck } from '../schemas/events.ts';
+import {
+  type AskedReview,
+  type GravityReading,
+  type HeadCheck,
+  MOST_FAILED_CHECKS,
+} from '../schemas/events.ts';
 import { dispositionsOf } from '../schemas/out-doc.ts';
 import type { FixCause } from './decide.ts';
 import {
@@ -15,11 +20,11 @@ import {
   type Batch,
   baseChecksOn,
   orderKey,
+  orderOfBatch,
   roundRouteOf,
   type State,
 } from './fold.ts';
-import { orderOfBatch } from './pauses.ts';
-import { checkPassed } from './pr-checks.ts';
+import { checkPassed, neverRan } from './pr-checks.ts';
 import { askedOf } from './pr-reviews.ts';
 import { openOf } from './pull-request.ts';
 import type { Recipe } from './recipes.ts';
@@ -137,8 +142,50 @@ export const noRerunWhy = (
   { pullRequest, head, failed }: FailedPullRequest,
 ): 'no_run' | 'ran' | undefined => {
   if (failed.some((check) => runsOf([check]).length === 0)) return 'no_run';
-  return batch.pullRequestRerun?.[pullRequest]?.head === head ? 'ran' : undefined;
+  return judgedRerunOf(batch, pullRequest, head) ? 'ran' : undefined;
 };
+
+/**
+ * Whether the checks of `pullRequest` on `head` ran again for a round's judgment (ADR 0432), not
+ * because they never ran the tests (ADR 0530): a head's checks run again once for it, and a rerun for
+ * checks that never ran the tests after it leaves it so.
+ */
+export const judgedRerunOf = (batch: Batch, pullRequest: string, head: string): boolean => {
+  const rerun = batch.pullRequestRerun?.[pullRequest];
+  return rerun?.head === head && rerun.judged;
+};
+
+/**
+ * The names of the failed checks when none of them ran the tests, and each has an Actions run to run
+ * again (ADR 0530); `undefined` when a failed check ran its tests or has no run, which count a round
+ * as before.
+ */
+const neverRanNames = ({ failed }: FailedPullRequest): string[] | undefined =>
+  failed.every(
+    (check, index) => neverRan(check, index < MOST_FAILED_CHECKS) && runsOf([check]).length === 1,
+  )
+    ? failed.map(({ name }) => name)
+    : undefined;
+
+/**
+ * Whether a check that never ran the tests on `failedChecks` never ran them on the rerun before this
+ * record either, the same head and the same check (ADR 0530): no further rerun, the batch stops.
+ */
+export const neverRanAgain = (batch: Batch, failedChecks: FailedPullRequest): boolean => {
+  const names = neverRanNames(failedChecks);
+  const rerun = batch.pullRequestRerun?.[failedChecks.pullRequest];
+  return (
+    rerun?.head === failedChecks.head &&
+    names?.some((name) => rerun.never?.includes(name) === true) === true
+  );
+};
+
+/**
+ * The names of the checks that never ran the tests when `failedChecks` runs them again without a
+ * round (ADR 0530); `undefined` when it does not, or when the same check never ran twice in a row.
+ */
+export const neverRanDue = (batch: Batch, failedChecks: FailedPullRequest): string[] | undefined =>
+  neverRanAgain(batch, failedChecks) ? undefined : neverRanNames(failedChecks);
 
 /**
  * The attempts of the rounds that went back for the failing checks of `pullRequest` on `head`: a

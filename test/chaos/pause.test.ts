@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { pauseOf } from '../../src/engine/pauses.ts';
+import { pauseOf } from '../../src/engine/fold.ts';
 import { seededRandom } from '../helpers/event-sequences.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { handDrivenRun } from '../helpers/hand-driven.ts';

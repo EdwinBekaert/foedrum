@@ -1,6 +1,7 @@
 // The lasting lines `foedrum serve` prints for what a person must know (ADR 0434): what a batch did
 // between two ticks, the cleanup of a batch and a read of GitHub that failed, in a person's words.
 
+import { attemptKey } from '../engine/attempt-key.ts';
 import { calledAs, orderName } from '../engine/claim-orders.ts';
 import type { DriverNotice } from '../engine/driver.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
@@ -11,7 +12,7 @@ import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { openTaskTreeReason } from '../workspace/attempt-worktrees.ts';
 import { number } from './brewer-report.ts';
 import { numberedFindings } from './finding-lines.ts';
-import { elapsed } from './live-line.ts';
+import { elapsed, runningAttempts } from './live-line.ts';
 import { stuckOn, stuckOneLine } from './status.ts';
 
 /** The attempts of `batch`, each named `<step> #<n>`; none for a batch the other tick did not know. */
@@ -96,6 +97,22 @@ export const lastingLines = (
       );
     return [...endedLines(name, batch, earlier), ...stuck, ...opened, ...ended];
   });
+
+/**
+ * The line that says which attempts the next ticks start again: the running ones whose lease the
+ * driver's start expired, so the last serve cut them off (ADR 0529). Undefined when there are none.
+ */
+export const cutOffLine = (state: State, expired: readonly string[]): string | undefined => {
+  const cutOff = new Set(expired);
+  const names = [...state.batches.values()].flatMap((batch) =>
+    runningAttempts(batch)
+      .filter(({ ref }) => cutOff.has(attemptKey.encode(ref)))
+      .map(({ label }) => `${orderName(state, batch)} ${label}`),
+  );
+  return names.length === 0
+    ? undefined
+    : `starting again what the last serve cut off: ${names.join(', ')}`;
+};
 
 /** A pull request's link as `#<n>`. */
 const shortLink = (url: string): string => `#${pullRequestOf(url).number}`;

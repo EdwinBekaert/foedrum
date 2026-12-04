@@ -108,6 +108,12 @@ export const MOST_FAILING_TESTS = 10;
 export const MAX_TEST_NAME_LENGTH = 200;
 /** The longest line a record keeps of why a failed job's log could not be read (ADR 0228). */
 export const MAX_LOG_UNREAD_LENGTH = 200;
+/**
+ * Why a log is unread when the job left none: GitHub answered 404, or the log came back empty. A
+ * cancelled job with either never started, any other reason is a log that may exist (ADR 0530).
+ */
+export const LOG_NOT_KEPT = 'GitHub has no log of it (404)';
+export const LOG_EMPTY = 'it came back empty';
 
 /**
  * A failed GitHub Actions job's log as a record keeps it (ADR 0228): the end of its failing step up
@@ -550,8 +556,9 @@ export const MutantRecord = z.strictObject({
   file: MutantText,
   line: z.int().positive(),
   description: MutantText,
-  // A survivor's edit, the line it replaced and the line that replaced it (empty to delete it), so
-  // the pull request can show it (ADR 0319); optional, so a store from before reads as today.
+  // The edit of a survivor or of a mutant left unjudged, the line it replaced and the line that
+  // replaced it (empty to delete it), so the reports can show it (ADR 0319, ADR 0531); optional, so
+  // a store from before reads as today.
   original: z.string().max(MAX_MUTANT_TEXT).optional(),
   replacement: z.string().max(MAX_MUTANT_TEXT).optional(),
   verdict: MutantVerdict,
@@ -683,6 +690,9 @@ export const StuckReason = z.discriminatedUnion('kind', [
         // A round already went back for these checks on this head, and a failed one has no Actions
         // run to run again, so no round that judges them not this change's can follow (ADR 0508).
         z.strictObject({ kind: z.literal('no_rerun') }),
+        // A failed check that never ran the tests (a job cancelled, a job GitHub gave no runner) never
+        // ran them on its one rerun either; `failed` names them (ADR 0530).
+        z.strictObject({ kind: z.literal('no_runner') }),
       ])
       .optional(),
   }),
@@ -1005,11 +1015,14 @@ export const Event = z.discriminatedUnion('type', [
       routeBy: Timestamp.optional(),
       // An answer to the open findings of a findings stop (ADR 0469): their numbers in the stop's
       // list, each in exactly one of the two, and what the person wants from the fix round. Only an
-      // answer has them (ADR 0491).
+      // answer has them (ADR 0491). `gauger`: the numbers among `fix` about a test file the batch's
+      // Gauger committed, which go to its round first while the other `fix` numbers wait for the
+      // code round after it; only an answer that needs both rounds has it (ADR 0506).
       findings: z
         .strictObject({
           fix: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
           ignore: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
+          gauger: z.array(FindingNumber).max(MOST_OPEN_FINDINGS).optional(),
         })
         .optional(),
       note: NonEmpty.optional(),
@@ -1022,6 +1035,9 @@ export const Event = z.discriminatedUnion('type', [
       if (action !== 'answer' && note !== undefined) only('note', 'Only an answer takes a note');
       if (findings?.fix.some((number) => findings.ignore.includes(number))) {
         only('findings', 'Must put each finding in one list, fix or ignore');
+      }
+      if (findings?.gauger?.some((number) => !findings.fix.includes(number))) {
+        only('findings', 'Must take the Gauger’s findings from the fix list');
       }
     }),
   // A person signed off the plan attempt `attempt` of `stepId` wrote, the batch Stuck for its
@@ -1209,11 +1225,14 @@ export const Event = z.discriminatedUnion('type', [
   // The failed checks on an open pull request's `head` are run again, once, because the brewer a
   // failing-check round brought back judged them not this change's (ADR 0432): the checks run again
   // are recorded after this one, and the same checks failing again on this head stop the batch.
+  // `never`: the names of the failed checks that never ran the tests, run again with no round
+  // counted (ADR 0530); absent for checks a round judged not this change's.
   z.strictObject({
     type: z.literal('pull_request.checks_rerun'),
     batchId: BatchId,
     pullRequest: PullRequestUrl,
     head: CommitSha,
+    never: z.array(HeadCheck.shape.name).min(1).max(MAX_HEAD_CHECKS).optional(),
   }),
   // The idempotency ledger for external side effects (invariant I4).
   z.strictObject({ type: z.literal('effect.applied'), key: EffectKeyText, result: z.unknown() }),

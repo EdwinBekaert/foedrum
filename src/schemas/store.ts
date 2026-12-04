@@ -200,7 +200,11 @@ export type ChangeSize = z.infer<typeof ChangeSize>;
  * change is, when it holds a file other than a lock file (ADR 0422). A later round's push
  * that found the
  * branch at another commit than the round before pushed (`moved`), or gone (`gone`), pushed nothing
- * (ADR 0219).
+ * (ADR 0219). A round 1 push that went over the tip of an ended batch's bottle branch keeps that tip
+ * (`replaced`); one that found the branch held by an open pull request pushed nothing (`held`: the
+ * branch's tip and that pull request: an open one, or the newest, ended at another tip than the
+ * branch's); one the remote refused pushed nothing either, and keeps the remote's reason
+ * (`rejected`) (ADR 0507).
  */
 export const PushResult = z.strictObject({
   branch: Filled,
@@ -213,6 +217,9 @@ export const PushResult = z.strictObject({
   size: ChangeSize.optional(),
   moved: CommitSha.optional(),
   gone: z.literal(true).optional(),
+  replaced: CommitSha.optional(),
+  held: z.strictObject({ tip: CommitSha, pullRequest: Filled }).optional(),
+  rejected: Filled.optional(),
 });
 export type PushResult = z.infer<typeof PushResult>;
 

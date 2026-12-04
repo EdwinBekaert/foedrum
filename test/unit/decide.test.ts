@@ -783,39 +783,123 @@ describe('decide expire: brewing → Stuck (invariant I5)', () => {
 });
 
 describe('decide lose: a lost attempt is retried (ADR 0027)', () => {
-  const lose = (stepId = 'plan', attempt = 1): Command => ({
+  // A lease that ran out with its owner gone: the driver that ran the attempt stopped (#1372).
+  const stopped = 'the lease of runner-1 expired at 2026-10-15T11:59:00.000Z';
+  // A loss that is no driver's stop: the supervisor records no other reason today, but a `lose`
+  // command may carry any (a crash of the attempt itself, a lost worktree).
+  const gone = 'the worktree of the attempt is gone';
+  const lose = (stepId = 'plan', attempt = 1, reason = stopped): Command => ({
     kind: 'lose',
     batchId: 'b1',
     stepId,
     attempt,
-    reason: 'the lease of runner-1 expired at 2026-10-15T11:59:00.000Z',
+    reason,
   });
-  const lastReason =
-    'the attempt was lost: the lease of runner-1 expired at 2026-10-15T11:59:00.000Z';
-  const lost = (stepId = 'plan', attempt = 1): Event => ({
+  const lastReason = (reason = stopped) => `the attempt was lost: ${reason}`;
+  const lost = (stepId = 'plan', attempt = 1, reason = stopped): Event => ({
     type: 'step.finished',
     at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     stepId,
     attempt,
-    outcome: { kind: 'failed', retryable: true, reason: lastReason },
+    outcome: { kind: 'failed', retryable: true, reason: lastReason(reason) },
   });
+  /** Batch b1 with `stepId`'s earlier attempts lost for `reasons`, and the next one running. */
+  const afterLosses = (stepId: string, reasons: readonly string[]): Event[] => [
+    ordered,
+    chosen(),
+    ...reasons.flatMap((reason, i) => [
+      scheduled(stepId, i + 1),
+      started(stepId, i + 1),
+      lost(stepId, i + 1, reason),
+    ]),
+    scheduled(stepId, reasons.length + 1),
+    started(stepId, reasons.length + 1),
+  ];
 
   it('records the attempt as a retryable failure and schedules the next attempt', () => {
     accepts(brewing(), lose(), [lost(), retried('plan', 2)]);
   });
 
-  it('makes the batch Stuck when the step has no attempts left', () => {
-    accepts(brewing('plan', 2), lose('plan', 2), [
-      lost('plan', 2),
-      stuckOn({ kind: 'attempts_exhausted', stepId: 'plan', attempts: 2, lastReason }),
+  for (const owner of ['runner-1', 'cellar']) {
+    it(`schedules the attempt again when the driver ${owner} stopped, though the step has no attempts left (#1372)`, () => {
+      const reason = `the lease of ${owner} expired at 2026-10-15T11:59:00.000Z`;
+      accepts(brewing('plan', 2), lose('plan', 2, reason), [
+        lost('plan', 2, reason),
+        retried('plan', 3),
+      ]);
+    });
+  }
+
+  it('schedules a check step again after a stopped driver, however often it did before (#1372)', () => {
+    const events = afterLosses('green', [stopped, stopped, stopped, stopped]);
+    accepts(events, lose('green', 5), [lost('green', 5), retried('green', 6)]);
+  });
+
+  it('counts none of the attempts a stopped driver lost against a failure that comes after (#1372)', () => {
+    accepts(afterLosses('plan', [stopped]), lose('plan', 2, gone), [
+      lost('plan', 2, gone),
+      retried('plan', 3),
     ]);
   });
 
-  it('never sends a lost attempt along a route', () => {
-    accepts(brewing('green', 3), lose('green', 3), [
-      lost('green', 3),
-      stuckOn({ kind: 'attempts_exhausted', stepId: 'green', attempts: 3, lastReason }),
+  it('still counts the attempts that failed for another reason, beside those a stopped driver lost (#1372)', () => {
+    // plan#1 failed (counts), plan#2 was cut off (does not), plan#3 failed (counts): none is left.
+    const events = [
+      ...brewing('plan', 2),
+      lost('plan', 2),
+      scheduled('plan', 3),
+      started('plan', 3),
+    ];
+    accepts(events, lose('plan', 3, gone), [
+      lost('plan', 3, gone),
+      stuckOn({
+        kind: 'attempts_exhausted',
+        stepId: 'plan',
+        attempts: 2,
+        lastReason: lastReason(gone),
+      }),
+    ]);
+  });
+
+  it('makes the batch Stuck when the step has no attempts left for a loss that is no driver stop (regression test)', () => {
+    accepts(brewing('plan', 2), lose('plan', 2, gone), [
+      lost('plan', 2, gone),
+      stuckOn({
+        kind: 'attempts_exhausted',
+        stepId: 'plan',
+        attempts: 2,
+        lastReason: lastReason(gone),
+      }),
+    ]);
+  });
+
+  it('counts a lease that ran out in words the supervisor does not record (regression test)', () => {
+    const reason = 'the lease of runner-1 expired at yesterday';
+    accepts(brewing('plan', 2), lose('plan', 2, reason), [
+      lost('plan', 2, reason),
+      stuckOn({
+        kind: 'attempts_exhausted',
+        stepId: 'plan',
+        attempts: 2,
+        lastReason: lastReason(reason),
+      }),
+    ]);
+  });
+
+  it('never sends a lost attempt along a route, a stopped driver’s too', () => {
+    accepts(brewing('green', 3), lose('green', 3), [lost('green', 3), retried('green', 4)]);
+  });
+
+  it('never sends a lost attempt along a route when no attempt is left (regression test)', () => {
+    accepts(brewing('green', 3), lose('green', 3, gone), [
+      lost('green', 3, gone),
+      stuckOn({
+        kind: 'attempts_exhausted',
+        stepId: 'green',
+        attempts: 3,
+        lastReason: lastReason(gone),
+      }),
     ]);
   });
 
@@ -4249,5 +4333,66 @@ describe('decide answer: the open findings of a findings stop (ADR 0469)', () =>
       ...by,
     };
     refusedWith(command, /is not waiting for answers/);
+  });
+});
+
+describe("check_slot: a check's deadline from its start (ADR 0526)", () => {
+  const recipes = fakeRecipes({
+    checked: fakeRecipe({ steps: ['green'], checks: ['green'] }),
+    slow: fakeRecipe({ steps: ['green'], checks: ['green'], deadlineMs: 2 * hour }),
+  });
+  // Scheduled under checked; the batch brews slow since.
+  const events: Event[] = [
+    { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: inAnHour },
+    {
+      type: 'batch.recipe_chosen',
+      batchId: 'b1',
+      recipe: 'checked',
+      reason: 'label',
+      source: 'label',
+    },
+    {
+      type: 'step.scheduled',
+      batchId: 'b1',
+      stepId: 'green',
+      attempt: 1,
+      deadlineAt: atNow,
+    },
+    {
+      type: 'batch.recipe_chosen',
+      batchId: 'b1',
+      recipe: 'slow',
+      reason: 'label',
+      source: 'label',
+    },
+  ];
+  const slot = { kind: 'check_slot', batchId: 'b1', stepId: 'green', attempt: 1 } as const;
+
+  it('refuses an attempt that has started', () => {
+    const started: Event = {
+      type: 'step.started',
+      at: atNow,
+      batchId: 'b1',
+      stepId: 'green',
+      attempt: 1,
+    };
+    const decision = decide(fold([...events, started]), slot, { ...context, recipes });
+    assert.deepStrictEqual(decision, {
+      kind: 'refused',
+      reason: 'attempt green#1 of batch b1 is not waiting to start',
+    });
+  });
+
+  it('gives the deadline of the recipe the attempt was scheduled under', () => {
+    const decision = decide(fold(events), slot, { ...context, recipes });
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    const [event] = decision.kind === 'accepted' ? decision.events : [];
+    assert.deepStrictEqual(event, {
+      type: 'step.rescheduled',
+      batchId: 'b1',
+      stepId: 'green',
+      attempt: 1,
+      deadlineAt: inAnHour,
+    });
   });
 });

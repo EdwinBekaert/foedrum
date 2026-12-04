@@ -2,16 +2,18 @@
 // due deadlines and the expired leases, the engine commands one tick issues. It never builds events:
 // decide does, so the supervisor cannot do what the state machine refuses.
 
-import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
+import { type CheckSlots, queuedForSlot, type Starts } from './check-slots.ts';
 import type { EngineCommand } from './decide.ts';
 import type { DueBatch, Lease } from './event-store.ts';
-import { type Batch, runningAttempt, type State } from './fold.ts';
-import { pauseOf } from './pauses.ts';
+import { type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
+import { waitsForOpenSlot } from './limits.ts';
+import { lostBecause, lostReason } from './lost-reason.ts';
 import {
   causeOf,
   fixHeld,
   judgedNotOurs,
+  neverRanDue,
   pullRequestProblem,
   pullRequestRoute,
 } from './pull-request-fix.ts';
@@ -22,26 +24,7 @@ import type { FlushResult } from './state-branch-git.ts';
 export const expiredLeaseReason = (owner: string, expiresAt: Date): string =>
   `the lease of ${owner} expired at ${expiresAt.toISOString()}`;
 
-/** The reason a lost attempt finishes with, which decide records (ADR 0027). */
-export const lostReason = (reason: string): string => `the attempt was lost: ${reason}`;
-
-// The reason of an attempt lost because its lease ran out, as lostReason and expiredLeaseReason
-// make it.
-const LOST_REASON = new RegExp(
-  `^${lostReason(String.raw`the lease of (.+) expired at \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z`)}$`,
-);
-
-/**
- * Why an attempt was lost, in a person's words: the driver that ran it stopped, named by what it
- * is rather than its owner, and no UTC time a reader would take as local (#277). Undefined for any
- * other reason, which reads as it was recorded.
- */
-export const lostBecause = (reason: string): string | undefined => {
-  const owner = LOST_REASON.exec(reason)?.[1];
-  if (owner === undefined) return undefined;
-  const driver = owner === CELLAR_OWNER ? 'the Cellar' : 'the driver';
-  return `${driver} running it stopped, so its lease ran out`;
-};
+export { lostReason };
 
 /** A failed attempt's reason as a person reads it: a lost attempt's in plain words. */
 export const plainReason = (reason: string): string => {
@@ -81,6 +64,14 @@ export interface TickInput {
   progress: ProgressSource;
   recipes: Recipes;
   now: Date;
+  /** The Brewery's open-order limit (ADR 0217), which a continued order's wait for a slot reads (ADR 0464); none by default. */
+  openOrders?: number;
+  /** The Brewery's cap on check steps that run at once, if it sets one (ADR 0526). */
+  checkSlots?: CheckSlots;
+  /** Whether the driver gave the check `ref` its slot already, moving its deadline; none by default. */
+  slotGiven?: (ref: AttemptRef) => boolean;
+  /** Whether a driver would start a scheduled attempt; every one by default (ADR 0526). */
+  starts?: Starts;
 }
 
 /** An engine command about one batch. */
@@ -99,7 +90,24 @@ export interface TickPlan {
 
 /** The commands one tick issues: deadlines first (invariant I5), then lost, then stalled attempts. */
 export const planTick = (input: TickInput): TickPlan => {
-  const { state, due, expiredLeases, progress, recipes, now } = input;
+  const {
+    state,
+    due,
+    expiredLeases,
+    progress,
+    recipes,
+    now,
+    checkSlots,
+    openOrders = Number.POSITIVE_INFINITY,
+  } = input;
+  // A check that waits for a slot, until its driver gives it the slot and its deadline (ADR 0526).
+  const waitsForCheck = (batch: Batch, ref: AttemptRef): boolean => {
+    if (checkSlots === undefined) return false;
+    if (!checkSlots.isCheck(batch, ref.stepId) || input.slotGiven?.(ref) === true) return false;
+    // A check no driver would start has nobody to give it the slot: its deadline holds.
+    if (input.starts?.(ref) === false) return false;
+    return queuedForSlot(state, checkSlots, ref, input.starts);
+  };
   // One command per batch: the first one decided makes the others moot.
   const commands = new Map<string, BatchCommand>();
   const issue = (command: BatchCommand | undefined): void => {
@@ -120,7 +128,8 @@ export const planTick = (input: TickInput): TickPlan => {
   };
   for (const { batchId } of due) {
     const batch = state.batches.get(batchId);
-    if (batch !== undefined) reading(batchId, () => dueCommand(state, batch, now, recipes));
+    if (batch !== undefined)
+      reading(batchId, () => dueCommand(state, batch, now, recipes, openOrders, waitsForCheck));
   }
   // The expired leases of lost attempts this tick leaves to the next: a batch's other children
   // of a parallel group, or one of a batch that threw, which would otherwise wait out their
@@ -194,16 +203,20 @@ function dueCommand(
   batch: Batch,
   now: Date,
   recipes: Recipes,
+  openOrders: number,
+  waitsForCheck: (batch: Batch, ref: AttemptRef) => boolean = () => false,
 ): BatchCommand | undefined {
   const { lane } = batch;
   const isDue = (at: string): boolean => Date.parse(at) <= now.getTime();
   switch (lane.kind) {
     case 'brewing': {
       // A paused batch's attempt that has not started waits for continue, not its step (ADR 0202),
-      // and any while a usage window is closed for its reopen, whatever its family (ADR 0206,
-      // ADR 0215).
+      // and a continued order's, only while it waits for a slot (ADR 0464), and any while a usage
+      // window is closed for its reopen, whatever its family (ADR 0206, ADR 0215).
       const held =
-        pauseOf(state, batch) !== undefined || Object.keys(state.usageWindows).length > 0;
+        pauseOf(state, batch) !== undefined ||
+        waitsForOpenSlot(state, batch, openOrders) ||
+        Object.keys(state.usageWindows).length > 0;
       // An interactive step's open session is a person's wait, with no deadline: its lease ends it
       // when its driver dies (ADR 0222).
       const recipe = batch.recipe && recipes.find(batch.recipe.name);
@@ -211,11 +224,12 @@ function dueCommand(
         attempt.phase === 'started' &&
         recipe?.has(attempt.stepId) === true &&
         recipe.interactive(attempt.stepId);
+      // Under a cap on check steps, a check that waits for a slot keeps waiting, and gets its
+      // deadline from its start (ADR 0526).
+      const waits = (attempt: AttemptRef & { phase: string }): boolean =>
+        attempt.phase === 'scheduled' && (held || waitsForCheck(batch, attempt));
       const [late] = running(batch)
-        .filter(
-          (attempt) =>
-            isDue(attempt.deadlineAt) && !(held && attempt.phase === 'scheduled') && !open(attempt),
-        )
+        .filter((attempt) => isDue(attempt.deadlineAt) && !waits(attempt) && !open(attempt))
         .sort((a, b) => Date.parse(a.deadlineAt) - Date.parse(b.deadlineAt));
       return (
         late && { kind: 'expire', batchId: batch.id, stepId: late.stepId, attempt: late.attempt }
@@ -254,8 +268,12 @@ function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand 
   const problem = pullRequestProblem(state, batch);
   if (problem === undefined) return undefined;
   const { pullRequest, head } = problem;
-  // A failure its round's brewer judged not this change's runs again once instead (ADR 0432).
-  if (problem.kind === 'checks' && judgedNotOurs(batch, problem)) {
+  // A failure its round's brewer judged not this change's runs again once instead (ADR 0432), and
+  // so do checks that never ran the tests, with no round counted (ADR 0530).
+  if (
+    problem.kind === 'checks' &&
+    (neverRanDue(batch, problem) !== undefined || judgedNotOurs(batch, problem))
+  ) {
     return { kind: 'rerun_checks', batchId: batch.id, pullRequest, head };
   }
   return {

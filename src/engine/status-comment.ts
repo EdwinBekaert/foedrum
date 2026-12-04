@@ -30,12 +30,12 @@ import { breweryIssueOf, calledAs } from './claim-orders.ts';
 import { commentRevisions, cutForComment, type DueRevision } from './comment-revisions.ts';
 import type { DriverEffects } from './driver.ts';
 import {
-  type Attempt,
   type Batch,
   baseChecksOn,
   batchEnded,
   type Input,
   type Pause,
+  pauseOf,
   type State,
   stuckOnFailing,
   type UsageWindows,
@@ -47,7 +47,7 @@ import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { changesText, issueUrl } from './order-changes.ts';
 import { orderEnd, type SubOrderRow, subOrderRows } from './order-end.ts';
 import { withoutSecrets } from './out-doc-text.ts';
-import { pauseOf, stopAtText } from './pauses.ts';
+import { stopAtText } from './pauses.ts';
 import { allSubIssues, atGate, planApproval } from './plan-applied.ts';
 import { checkPassed } from './pr-checks.ts';
 import { type FiledIssue, filedIssues } from './pre-existing-issues.ts';
@@ -75,13 +75,14 @@ import {
   cannotTellText,
   decidesWhat,
   FINDINGS_ANSWER,
+  latestFirst,
   OPTION_DOES,
   ROUTING_DOES,
   stuckLines,
   takes,
 } from './stuck-text.ts';
 import { plainReason } from './supervisor.ts';
-import { mutantLines } from './survivors.ts';
+import { mutantLines, unjudgedTexts } from './survivors.ts';
 import { usageWindowsText } from './usage-window.ts';
 import { utcMinute } from './wall-clock.ts';
 
@@ -338,7 +339,8 @@ const stuckText = (
       if (
         reason.cause !== undefined &&
         reason.cause.kind !== 'rerun' &&
-        reason.cause.kind !== 'no_rerun'
+        reason.cause.kind !== 'no_rerun' &&
+        reason.cause.kind !== 'no_runner'
       ) {
         // The files are the repository's names (ADR 0244).
         if (reason.cause.kind === 'conflict') {
@@ -368,6 +370,10 @@ const stuckText = (
       // A failed check has no Actions run to run again, so no round can judge it not this change's (ADR 0508).
       if (reason.cause?.kind === 'no_rerun') {
         return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}, and a failed check has no Actions run to run again: ${failed}`;
+      }
+      // Checks that never ran the tests never ran them on their rerun either (ADR 0530).
+      if (reason.cause?.kind === 'no_runner') {
+        return `${code(reason.stepId)}: ${link(reason.pullRequest)} never ran the tests of its checks on ${code(reason.head)}, not even when they ran again ${after}: ${failed}`;
       }
       return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}: ${failed}`;
     }
@@ -429,7 +435,8 @@ const happenedText = (
 
 /**
  * What a Stuck batch says in full after its first block (ADR 0467): what happened, what the person
- * decides, each option with its command and what it does, and that Foedrum cannot tell which is right.
+ * decides, each option with its command and what it does, and what Foedrum recommends, or that it
+ * cannot tell which is right (ADR 0494).
  */
 const stuckSection = (
   batch: Batch,
@@ -450,7 +457,7 @@ const stuckSection = (
     ),
     // A blank line ends the list: after the last bullet, GitHub would read this line as part of it.
     '',
-    cannotTellText(batch, reason, called, code),
+    cannotTellText(batch, reason, called, code, told),
   ];
 };
 
@@ -1021,10 +1028,6 @@ const recipeText = (recipe: Batch['recipe']): string => {
 /** What the comment says of an attempt that resumed after a turn overrun (ADR 0175). */
 const afterTheBudget = 'resumed after the turn budget';
 
-/** The attempts of a step, latest first. */
-const latestFirst = (batch: Batch, stepId: string): Attempt[] =>
-  [...(batch.steps.get(stepId)?.attempts.values() ?? [])].sort((a, b) => b.attempt - a.attempt);
-
 /** The latest answer to the questions attempt `n` of `stepId` asked, if one came (#656). */
 const answerOf = (batch: Batch, stepId: string, n: number): Input | undefined =>
   batch.steps
@@ -1434,6 +1437,15 @@ const survivorLines = (batch: Batch, stepIds: readonly string[], told: Told): st
     ).map((line) => `- ${code(stepId)}: ${line}`),
   );
 
+/**
+ * Each mutant left unjudged of a Brett step whose latest finished attempt succeeded, under the
+ * step's line (ADR 0531): it blocks nothing, but a reader sees each, while the batch brews and after.
+ */
+const unjudgedLines = (batch: Batch, stepId: string, told: Told): string[] =>
+  unjudgedTexts(latestSucceededAttempt(batch, stepId)?.mutants, (text) => told(text, stepId)).map(
+    (text) => `  - ${text}`,
+  );
+
 /** How many items of one Taster's risk left the comment shows. */
 const mostRisksLeft = 5;
 
@@ -1653,6 +1665,7 @@ export const renderStatus = (
         ...nextStepLines(batch, stepId),
         ...allowedLines(batch, stepId, told, login),
         ...coverageLines(batch, stepId, told),
+        ...unjudgedLines(batch, stepId, told),
       ]),
     ],
   ];

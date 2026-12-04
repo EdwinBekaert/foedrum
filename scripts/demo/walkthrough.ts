@@ -4,7 +4,7 @@
 
 import { columns } from '../../src/cli/columns.ts';
 import type { ServeInputs } from '../../src/cli/serve-config.ts';
-import { lostBecause } from '../../src/engine/supervisor.ts';
+import { lostBecause } from '../../src/engine/lost-reason.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { BREW_ORDER, MASH_ORDER, USER } from './core.ts';
 

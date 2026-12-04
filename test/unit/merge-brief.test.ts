@@ -508,8 +508,8 @@ describe('the merge brief (ADR 0225)', () => {
       nip();
       finished([failed('ci/test')]);
       assert.deepStrictEqual(await post(effectsOf(fakeHost().host)), []);
-      finished([passed('ci/test')]);
-      assert.match(await brief(), /ci\/test \(success\)/);
+      finished([passed('ci/test'), passed('ci/lint')]);
+      assert.match(await brief(), /- All 2 checks passed on `aaaaaaaa`\./);
     });
 
     it('posts nothing again when the same record goes pending and finishes the same', async () => {
@@ -664,14 +664,35 @@ describe('the merge brief (ADR 0225)', () => {
       assert.match(await brief(), /\*\*What changed since it opened\*\*\n- Nothing\./);
     });
 
-    it('lists each check with its conclusion and link, and how many more passed', async () => {
+    it('says all the checks passed on its head in one line, the ones it lists and the ones it counts (#1200)', async () => {
       nip();
       finished([passed('ci/build', build), passed('ci/lint')], head, 3);
       const body = await brief();
-      assert.match(body, /\*\*Evidence on `aaaaaaaa`\*\*/);
-      assert.ok(body.includes(`- ✅ ci/build (success) <${build}>`));
-      assert.ok(body.includes('- ✅ ci/lint (success)\n'));
-      assert.match(body, /- and 3 more checks, which passed/);
+      assert.match(body, /\*\*Evidence on `aaaaaaaa`\*\*\n- All 5 checks passed on `aaaaaaaa`\.\n/);
+    });
+
+    it('lists no check by name or link: GitHub shows them (#1200)', async () => {
+      nip();
+      finished([passed('ci/build', build), passed('ci/lint')], head, 3);
+      const body = await brief();
+      assert.match(body, /- All 5 checks passed on `aaaaaaaa`\./);
+      assert.doesNotMatch(body, /ci\/build|ci\/lint|\(success\)|and 3 more checks/);
+      assert.ok(!body.includes(build), body);
+    });
+
+    it('still names the head it holds for, in its title and above its evidence (ADR 0350, regression test)', async () => {
+      nip();
+      finished([passed('ci/build'), passed('ci/lint')]);
+      const body = await brief();
+      assert.match(body, /^### Merge\? .* @ `aaaaaaaa`\n/);
+      assert.match(body, /\*\*Evidence on `aaaaaaaa`\*\*\n/);
+      assert.match(body, /Every check on `aaaaaaaa` finished and passed/);
+    });
+
+    it('says one check in one line too (#1200)', async () => {
+      nip();
+      finished([passed('ci/build')]);
+      assert.match(await brief(), /^- (?:\w+ )?1 check passed on `aaaaaaaa`\.$/m);
     });
 
     it('says how it merges with its base, a merged tree not checked included', async () => {
@@ -1512,6 +1533,105 @@ describe('the merge brief (ADR 0225)', () => {
       );
     });
 
+    /** A mutant of `src/a.ts` Brett's step left unjudged, with the edit it made and why. */
+    const unjudged = (line: number, edit: [string, string], why: string): MutantRecord => ({
+      file: 'src/a.ts',
+      line,
+      description: `edit ${line}`,
+      original: edit[0],
+      replacement: edit[1],
+      verdict: { kind: 'notJudged', why },
+      durationMs: 0,
+    });
+    const deadline = "the step's deadline came before its run ended";
+
+    it("the merge brief's risk left names each mutant left unjudged, with its edit and why", async () => {
+      order('mutated');
+      run('implement');
+      run('mutants', done, {
+        commit: head,
+        mutants: [
+          unjudged(12, ['if (n >= 1)', 'if (n > 1)'], deadline),
+          unjudged(
+            4,
+            ['while (i < n)', 'while (i <= n)'],
+            'the baseline did not run: npm ci failed',
+          ),
+        ],
+      });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(
+        body,
+        /\*\*Risk left\*\*\n- `mutants`: not judged: src\/a\.ts:12 if \(n &gt;= 1\) → if \(n &gt; 1\): the step's deadline came before its run ended\n- `mutants`: not judged: src\/a\.ts:4 while \(i &lt; n\) → while \(i &lt;= n\): the baseline did not run: npm ci failed$/m,
+      );
+    });
+
+    it("the merge brief's risk left shows ten unjudged mutants and counts the rest", async () => {
+      const edit = (line: number): [string, string] => [`limit = ${line}`, `limit = ${line + 1}`];
+      const all = Array.from({ length: 12 }, (_, at) => unjudged(at + 1, edit(at + 1), deadline));
+      order('mutated');
+      run('implement');
+      run('mutants', done, { commit: head, mutants: all });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      const shown = all
+        .slice(0, 10)
+        .map(
+          ({ line }) =>
+            `- \`mutants\`: not judged: src/a.ts:${line} limit = ${line} → limit = ${line + 1}: ${deadline}`,
+        );
+      assert.ok(
+        body.includes(
+          `**Risk left**\n${[...shown, '- `mutants`: and 2 more not judged'].join('\n')}`,
+        ),
+        body,
+      );
+      assert.doesNotMatch(body, /src\/a\.ts:1[12] /);
+    });
+
+    it("the merge brief's risk left tells a mutant's why as a finding's text is told", async () => {
+      const shaped = ['ghp', 'A1b2'.repeat(9)].join('_');
+      order('mutated');
+      run('implement');
+      run('mutants', done, {
+        commit: head,
+        mutants: [unjudged(12, ['if (n >= 1)', 'if (n > 1)'], `its test check printed ${shaped}`)],
+      });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.doesNotMatch(body, /ghp|A1b2/);
+      assert.match(
+        body,
+        /- `mutants`: not judged: src\/a\.ts:12 if \(n &gt;= 1\) → if \(n &gt; 1\): /,
+      );
+    });
+
+    it("a Brett step with no unjudged mutant adds nothing to the merge brief's risk left (regression test)", async () => {
+      order('mutated');
+      run('implement');
+      run('mutants', done, {
+        commit: head,
+        mutants: [
+          {
+            file: 'src/a.ts',
+            line: 12,
+            description: 'clamp at zero',
+            verdict: { kind: 'killed', by: 'clamps big numbers' },
+            durationMs: 0,
+          },
+        ],
+      });
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(body, /\*\*Risk left\*\*\nNone recorded\.$/m);
+      assert.doesNotMatch(body, /not judged/);
+    });
+
     it("the merge brief's risk left says which named tests the test run reports under no name (ADR 0342)", async () => {
       order('bare');
       run('implement', done, { unreported: { tests: ['adds', 'subtracts'], more: 3 } });
@@ -1849,7 +1969,7 @@ describe('the merge brief (ADR 0225)', () => {
         });
         assert.match(
           body,
-          /^ {2}ignored by octocat: diff\/correctness, major in src\/a\.ts:7: Breaks the flag$/m,
+          /^taste: ignored by octocat: diff\/correctness, major in src\/a\.ts:7: Breaks the flag$/m,
         );
         assert.doesNotMatch(body, /left open by a skip/);
       });
@@ -1863,7 +1983,7 @@ describe('the merge brief (ADR 0225)', () => {
           reports: stepReports(batch),
           login: 'octocat',
         });
-        assert.match(body, /^ {2}ignored by octocat: diff\/correctness/m);
+        assert.match(body, /^taste: ignored by octocat: diff\/correctness/m);
         assert.doesNotMatch(body, /jdoe-mbp/);
       });
 
@@ -1874,7 +1994,7 @@ describe('the merge brief (ADR 0225)', () => {
         const { body } = pullRequestText({ title: 'Add a flag', reports: stepReports(batch) });
         assert.match(
           body,
-          /^ {2}ignored by a person: diff\/correctness, major in src\/a\.ts:7: Breaks the flag$/m,
+          /^taste: ignored by a person: diff\/correctness, major in src\/a\.ts:7: Breaks the flag$/m,
         );
         assert.doesNotMatch(body, /jdoe-mbp/);
       });
@@ -1920,7 +2040,8 @@ describe('the merge brief (ADR 0225)', () => {
       assert.equal(comments.length, 2);
       const recorded = log.state().effects.get(effectKey.encode(key)) as { comment: number };
       assert.equal(recorded.comment, 102);
-      assert.match(comments[1]?.body ?? '', /ci\/late/);
+      assert.match(comments[0]?.body ?? '', /^- (?:\w+ )?1 check passed on `aaaaaaaa`\.$/m);
+      assert.match(comments[1]?.body ?? '', /^- All 2 checks passed on `aaaaaaaa`\.$/m);
     });
 
     it("takes this record's brief as posted when only its base moved after the kill", async () => {
@@ -2405,20 +2526,15 @@ describe('the merge brief (ADR 0225)', () => {
       assert.doesNotMatch(body, /src\/f10\.ts/);
     });
 
-    it('cuts a brief past its length at a whole line', async () => {
+    it('says a hundred checks in one line, however long their links, so the brief is not cut (#1200)', async () => {
       nip();
       const long = (n: number) =>
         `https://github.com/acme/web/actions/runs/${n}?${'x'.repeat(1_900)}`;
       finished(Array.from({ length: 100 }, (_, n) => passed(`ci/${n}`, long(n))));
       const body = await brief();
-      const note = '\n\n… the rest is cut: GitHub keeps comments shorter.';
-      assert.ok(body.includes(note));
-      const before = body.slice(0, body.indexOf(note));
-      assert.match(
-        before.slice(before.lastIndexOf('\n') + 1),
-        /^- ✅ ci\/\d+ \(success\) <https:.*x>$/,
-      );
-      assert.ok(body.length < 65_536);
+      assert.match(body, /^- All 100 checks passed on `aaaaaaaa`\.$/m);
+      assert.doesNotMatch(body, /the rest is cut|actions\/runs/);
+      assert.ok(body.length < 10_000, `${body.length}`);
     });
   });
 

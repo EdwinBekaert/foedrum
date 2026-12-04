@@ -4,11 +4,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { breweryMapPath, testMaps } from '../checks/test-map.ts';
 import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
 import { driverRuns } from '../engine/driver-lock.ts';
 import { emptyState, fold } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
+import { sameRepo } from '../engine/task-tree.ts';
 import { githubClaimHost } from '../github/claims.ts';
 import { createGitHubClient } from '../github/client.ts';
 import { githubLogin } from '../github/login.ts';
@@ -20,8 +22,10 @@ import { stopOnSignals } from '../platform/processes.ts';
 import { z } from '../schemas/zod.ts';
 import { runGit, runGitWith } from '../workspace/git.ts';
 import { brewerSource } from './brewer-report.ts';
+import { breweryCheckSlots } from './commands.ts';
 import type { DoctorShell } from './doctor-facts.ts';
 import { doctorFromCheckout } from './doctor-main.ts';
+import { gaugerFixes } from './gauger-findings.ts';
 import { readKeptBranches } from './kept-branches-git.ts';
 import { lensSource } from './lens-report.ts';
 import { boardTerminal, type TerminalStream } from './live-terminal.ts';
@@ -98,6 +102,31 @@ export const cliFromCheckout = async (
           cloneOf: (repo) => attemptClone(configFiles(), homedir(), repo),
           exists: existsSync,
         }),
+      // The Gauger's test files, read in the clone of the batch's repository as serve finds it, with
+      // the repository's test map where foedrum.jsonc says it is kept (ADR 0506).
+      gaugerFixes: (state, batchId, open, fix) => {
+        const git = runGitWith(options?.exec);
+        const clone = (repo: string) => attemptClone(configFiles(), homedir(), repo);
+        const { repositories } = readBreweryConfig(readText('foedrum.jsonc'), cwd);
+        return gaugerFixes(state, batchId, open, fix, {
+          git,
+          recipes: breweryRecipes(cwd),
+          clone,
+          testMap: (cloneOf) =>
+            testMaps({
+              git,
+              clone: () => cloneOf,
+              keptIn: (repo) =>
+                Object.entries(repositories).some(
+                  ([name, { testMap }]) => sameRepo(name, repo) && testMap === 'brewery',
+                )
+                  ? 'brewery'
+                  : 'repo',
+              brewery: (repo) => readText(breweryMapPath(repo)),
+            }),
+          platform: process.platform,
+        });
+      },
       config: () => readBreweryConfig(readText('foedrum.jsonc'), cwd),
       archived: () => {
         const worktree = stateWorktreeOf(configFiles(), homedir());
@@ -151,6 +180,12 @@ export const cliFromCheckout = async (
             signal: stopOnSignals(listening.listen),
             clock: () => new Date(),
             wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),
+            // The cap on check steps whose waiting checks the rows name (ADR 0526).
+            slots: () =>
+              breweryCheckSlots({
+                config: () => readBreweryConfig(readText('foedrum.jsonc'), cwd),
+                recipes: () => breweryRecipes(cwd),
+              }),
           });
         } finally {
           listening.stop();

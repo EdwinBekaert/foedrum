@@ -118,7 +118,10 @@ const codeHost = (kills: readonly AnyPoint[]) => {
     },
   });
   const host: PullRequestHost = {
-    find: async (_repo, head) => opened.get(head),
+    find: async (_repo, head) => {
+      const url = opened.get(head);
+      return url === undefined ? [] : [{ url, open: true, commit: FAKE_COMMIT }];
+    },
     open: async (_repo, request) => {
       point('before the pull request was opened');
       const url = `https://github.com/acme/app/pull/${opened.size + 1}`;
@@ -578,7 +581,8 @@ describe('chaos: the merge brief killed around its post (ADR 0225)', () => {
   it('posts the changed record its own brief when a kill left an older one', async () => {
     const { state, comments } = await briefRun([briefPoints[1]], true);
     assert.equal(comments.length, 2);
-    assert.match(comments[1]?.body ?? '', /ci \/ late/);
+    assert.match(comments[0]?.body ?? '', /- (?:\w+ )?1 check passed on `/);
+    assert.match(comments[1]?.body ?? '', /- All 2 checks passed on `/);
     assert.equal(
       (state.effects.get(JSON.stringify(['12-1', 'brief.1'])) as { comment: number }).comment,
       102,

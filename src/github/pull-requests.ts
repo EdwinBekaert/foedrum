@@ -3,7 +3,7 @@
 // round reads and updates the body only (ADR 0227).
 
 import { same } from '../engine/issue-claims.ts';
-import type { PullRequestHost } from '../engine/pull-request-actions.ts';
+import type { FoundPullRequest, PullRequestHost } from '../engine/pull-request-actions.ts';
 import type { PullRequestDrafts } from '../engine/ready-for-review.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import {
@@ -46,7 +46,9 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
     return login;
   };
   return {
-    find: async (repo, head, signal) => {
+    // Every pull request of the branch, newest first as GitHub lists them, closed ones too: whether
+    // one is the batch's own is for the action to say (ADR 0507).
+    find: async (repo, head, signal, anyAuthor = false) => {
       const [owner] = repo.split('/');
       const query = new URLSearchParams({
         state: 'all',
@@ -56,20 +58,25 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
       const what = `the pull requests from ${head} in ${repo}`;
       const items = await reads.pages(`/repos/${repoPath(repo)}/pulls?${query}`, what, signal);
       const me = await ours();
+      const found: FoundPullRequest[] = [];
       for (const item of items) {
-        const found = checked(GitHubOpenedPullRequest, item, what);
-        // Only the Brewery's own, from the repository itself: a fork's branch can have any name.
+        const listed = checked(GitHubOpenedPullRequest, item, what);
+        // Only the Brewery's own unless asked for any author, from the repository itself: a fork's
+        // branch can have any name.
         if (
-          found.user !== null &&
-          same(found.user.login, me) &&
-          found.head.ref === head &&
-          found.head.repo !== null &&
-          same(found.head.repo.full_name, repo)
+          (anyAuthor || (listed.user !== null && same(listed.user.login, me))) &&
+          listed.head.ref === head &&
+          listed.head.repo !== null &&
+          same(listed.head.repo.full_name, repo)
         ) {
-          return found.html_url;
+          found.push({
+            url: listed.html_url,
+            open: listed.state === 'open',
+            commit: listed.head.sha,
+          });
         }
       }
-      return undefined;
+      return found;
     },
     open: async (repo, { head, base, title, body, draft = false }, signal) => {
       const what = `opening a pull request from ${head} in ${repo}`;

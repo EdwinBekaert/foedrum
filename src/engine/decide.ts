@@ -65,6 +65,8 @@ import {
   latestAttempt,
   onFindings,
   orderKey,
+  orderOfBatch,
+  pauseOf,
   roundRouteOf,
   runningAttempt,
   type State,
@@ -74,14 +76,17 @@ import {
 } from './fold.ts';
 import { gaugerOf, handOverOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
+import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
-import { orderOfBatch, pauseOf } from './pauses.ts';
 import { latestPlan } from './plan-comment.ts';
 import { openedPullRequest } from './pull-request.ts';
 import {
   causeOf,
   fixHeld,
   judgedNotOurs,
+  judgedRerunOf,
+  neverRanAgain,
+  neverRanDue,
   noRerunWhy,
   type PullRequestProblem,
   pullRequestProblem,
@@ -91,10 +96,9 @@ import {
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { rankRefusal } from './ranks.ts';
 import type { Recipe, Recipes } from './recipes.ts';
-import { ranIn } from './session-resume.ts';
+import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
-import { lostReason } from './supervisor.ts';
 import { type Reopen, scopeOf } from './usage-window.ts';
 
 /** Who issued a human command, and from where (ADR 0019). */
@@ -111,13 +115,19 @@ export type HumanCommand =
   /**
    * `why`: the reason given with `allow` to a refused push (ADR 0420). `findings`: the open findings
    * of a findings stop to fix and to ignore, by their numbers, each in exactly one list, with no
-   * `answers` (ADR 0469); `note`: what the person wants from the fix round.
+   * `answers` (ADR 0469); `note`: what the person wants from the fix round. `findings.gauger`: the
+   * numbers of the open findings about a test file the batch's Gauger committed, as the reader of
+   * the batch's commits found them; a `fix` of one goes to the Gauger (ADR 0506); none when none is.
    */
   | ({
       kind: 'answer';
       answers: readonly Answer[];
       why?: string;
-      findings?: { fix: readonly number[]; ignore: readonly number[] };
+      findings?: {
+        fix: readonly number[];
+        ignore: readonly number[];
+        gauger?: readonly number[];
+      };
       note?: string;
     } & Issuer)
   | ({ kind: 'recipe'; recipe: string; reason: string } & Issuer)
@@ -287,6 +297,11 @@ export type EngineCommand =
    * deadline, set when it was scheduled, may have run out while no driver ran (ADR 0435).
    */
   | { kind: 'take'; batchId: string }
+  /**
+   * A check step's scheduled attempt gets a slot under the Brewery's cap on check steps: its
+   * deadline counts from now, its start, not from when it was scheduled (ADR 0526).
+   */
+  | { kind: 'check_slot'; batchId: string; stepId: string; attempt: number }
   /**
    * The supervisor found the batch's open pull request failed on `head`, the commit of its latest
    * push: the batch goes back along its recipe's onPullRequestFail route, or Stuck (ADR 0219).
@@ -725,6 +740,9 @@ function run(draft: Draft, command: Command): Event[] {
     case 'take':
       rescheduleWaiting(draft, command.batchId);
       break;
+    case 'check_slot':
+      rescheduleCheck(draft, command);
+      break;
     default: {
       const unhandled: never = command;
       throw new Error(`Unhandled command ${JSON.stringify(unhandled)}`);
@@ -850,6 +868,14 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ending.kind === 'blocked'
       ? (ending.ofGauger ?? []).filter((number) => number < MOST_RECORDED_FINDINGS)
       : [];
+  // The Gauger's round of an answer that fixes code findings too, read before its end is folded: the
+  // code findings waiting for it go to the code round it hands on to (ADR 0506).
+  const waiting = draft.batch(batchId);
+  const { fixing } = waiting;
+  const handOn =
+    fixing?.later !== undefined && inFixRound(waiting, stepId, attempt)
+      ? { from: fixing.stepId, back: recipe?.routesTo(fixing.stepId, 'findings') }
+      : undefined;
   draft.push({
     type: 'step.finished',
     batchId,
@@ -899,6 +925,12 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       // A gate's attempt ends at once, and the batch waits for a person's approve (ADR 0383).
       if (recipe.action(stepId) === 'gate') {
         stick(draft, batchId, { kind: 'plan_review', stepId, attempt });
+        return;
+      }
+      // The code round follows at once, along the findings route of the step that stopped, without
+      // the red proof between (ADR 0506).
+      if (handOn?.back !== undefined) {
+        goBack(draft, batchId, handOn.back, { from: handOn.from, why: 'findings' });
         return;
       }
       succeedWithoutCommit(draft, batchId, stepId, attempt);
@@ -1021,7 +1053,15 @@ function succeedWithoutCommit(
       : undefined;
   const route =
     unchanged === undefined || step === undefined ? undefined : roundRouteOf(step, attempt);
-  if (route?.why === 'findings') {
+  // The step whose findings sent the round ran on the tree the batch had then: a round of the
+  // Gauger's in between may have committed, and then the tree this round left is a new one (ADR 0506).
+  const sentFrom = route?.why === 'findings' ? batch.steps.get(route.from) : undefined;
+  const sentLatest = sentFrom === undefined ? undefined : latestAttempt(sentFrom);
+  const sentOn =
+    sentFrom === undefined || sentLatest === undefined
+      ? undefined
+      : ranIn(sentFrom, sentLatest)?.worktree.commit;
+  if (route?.why === 'findings' && sentOn === unchanged) {
     enter(draft, batchId, recipe.group(route.from) ?? route.from);
     return;
   }
@@ -1055,7 +1095,8 @@ function retryOrStick(
   const batch = draft.batch(batchId);
   const recipe = recipeOf(draft, batch);
   if (leftRecipe(draft, recipe, batchId, stepId)) return;
-  // An attempt a pause or a person's stop stopped counts against no retry (ADR 0202, ADR 0302).
+  // An attempt a pause, a person's stop or a stopped driver cut off counts against no retry
+  // (ADR 0202, ADR 0302, ADR 0529).
   const counted = countedAttempts(batch, stepId);
   if (retryable && recipe.mayRetry(counted, stepId)) {
     // An interactive step waits for a person to open its session again, never at once (ADR 0222).
@@ -1136,9 +1177,16 @@ function fixPullRequest(
     rounds: recipe.rounds(batch, from, 'pull_request') ?? 0,
     ...stuckChecks(problem),
   };
+  // Checks that never ran the tests never ran them on their rerun either: no round counted, however
+  // many are left (ADR 0530). Before the judged stop, which a judged rerun's kept mark would
+  // otherwise give for a check that never ran.
+  if (problem.kind === 'checks' && neverRanAgain(batch, problem)) {
+    stick(draft, batchId, { ...stuck, cause: { kind: 'no_runner' } });
+    return;
+  }
   // The checks its round's brewer judged not this change's ran again and failed again: no further
   // round, however many are left (ADR 0432).
-  if (problem.kind === 'checks' && batch.pullRequestRerun?.[pullRequest]?.head === head) {
+  if (problem.kind === 'checks' && judgedRerunOf(batch, pullRequest, head)) {
     stick(draft, batchId, { ...stuck, cause: { kind: 'rerun' } });
     return;
   }
@@ -1170,27 +1218,35 @@ function fixPullRequest(
 
 /**
  * A batch on tap whose failed checks on `head` the round that went back for them judged not this
- * change's runs them again, once (ADR 0432): `pull_request.checks_rerun` says so, and an effect asks
- * the code host. The facts the supervisor read are checked again on the state decided on.
+ * change's runs them again, once (ADR 0432), as do failed checks that never ran the tests, with no
+ * round counted (ADR 0530): `pull_request.checks_rerun` says so, and an effect asks the code host.
+ * The facts the supervisor read are checked again on the state decided on.
  */
 function rerunChecks(draft: Draft, command: Extract<Command, { kind: 'rerun_checks' }>): void {
   const { batchId, pullRequest, head } = command;
   const batch = requireLane(draft.batch(batchId), 'rerun_checks', ['on_tap']);
   const problem = pullRequestProblem(draft.state, batch);
+  const never = problem?.kind === 'checks' ? neverRanDue(batch, problem) : undefined;
   if (
     problem?.kind !== 'checks' ||
     problem.pullRequest !== pullRequest ||
     problem.head !== head ||
-    !judgedNotOurs(batch, problem)
+    (never === undefined && !judgedNotOurs(batch, problem))
   ) {
     throw new Refusal(
-      `pull request ${pullRequest} of batch ${batchId} has no failed checks on ${head} judged not this change's that have not run again`,
+      `pull request ${pullRequest} of batch ${batchId} has no failed checks on ${head} judged not this change's or that never ran the tests, that have not run again`,
     );
   }
   if (fixHeld(draft.state, batch)) {
     throw new Refusal(fixHeldText(draft.state, batch, 'its checks run again'));
   }
-  draft.push({ type: 'pull_request.checks_rerun', batchId, pullRequest, head });
+  draft.push({
+    type: 'pull_request.checks_rerun',
+    batchId,
+    pullRequest,
+    head,
+    ...(never === undefined ? {} : { never }),
+  });
 }
 
 /**
@@ -1228,6 +1284,7 @@ const routeCause = (
     case 'checks':
     case 'rerun':
     case 'no_rerun':
+    case 'no_runner':
       return {};
     case 'review':
       return {
@@ -1522,12 +1579,14 @@ function remind(draft: Draft, batchId: string): void {
  * A person's answer to the open findings of a findings stop (ADR 0469), each in exactly one of the
  * lists `fix` and `ignore` by its number in the stop's list: the batch goes back along the step's
  * findings route when any is marked fix, whatever rounds the route used, and otherwise on to the
- * step after, as a skip goes. Every wrong number is named in one refusal, with the line to type.
+ * step after, as a skip goes. A fix on a finding the command marked as about a test file the batch's
+ * Gauger committed (`gauger`) goes to the Gauger instead, first when a code finding is fixed too
+ * (ADR 0506). Every wrong number is named in one refusal, with the line to type.
  */
 function answerFindings(
   draft: Draft,
   { batchId, by, via, note }: Extract<Command, { kind: 'answer' }>,
-  { fix, ignore }: { fix: readonly number[]; ignore: readonly number[] },
+  { fix, ignore, gauger = [] }: NonNullable<Extract<Command, { kind: 'answer' }>['findings']>,
   reason: StuckReason,
 ): void {
   if (reason.kind !== 'blocked' || reason.roundsOut === undefined) {
@@ -1564,11 +1623,34 @@ function answerFindings(
   if (fix.length > 0 && back === undefined) {
     throw new Refusal(`step ${stepId} has no onFindings route any more`);
   }
+  const ways = `ignore them with foedrum answer ${calledAs(draft.state, batch)} ignore <numbers>, rewind the batch, or choose another recipe`;
+  // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger, which
+  // runs first when a code finding is fixed too (ADR 0506).
+  const toGauger = fix.filter((number) => gauger.includes(number));
+  const gaugerStep =
+    toGauger.length === 0 ? undefined : recipe.steps.find((id) => recipe.proven(id));
+  if (toGauger.length > 0 && gaugerStep === undefined) {
+    throw new Refusal(
+      `recipe ${batch.recipe?.name} has no Gauger step to take the findings about a test file the Gauger committed: ${ways}`,
+    );
+  }
+  if (gaugerStep !== undefined && batch.skipped?.has(gaugerStep) === true) {
+    throw new Refusal(
+      `findings about a test file the Gauger committed go to step ${gaugerStep}, which was skipped: ${ways}`,
+    );
+  }
+  const first = gaugerStep ?? back;
+  // The code findings wait for the Gauger's round when the findings route is another step's.
+  const split = gaugerStep !== undefined && toGauger.length < fix.length && back !== gaugerStep;
   // Going back to a skipped step would make the batch Stuck on a divergence with the fix list kept,
   // which a later findings round of the step would take for its own, so nothing is recorded.
-  if (back !== undefined && batch.skipped?.has(back) === true) {
+  if (
+    back !== undefined &&
+    (gaugerStep === undefined || split) &&
+    batch.skipped?.has(back) === true
+  ) {
     throw new Refusal(
-      `step ${stepId} sends its findings back to step ${back}, which was skipped: ignore them with foedrum answer ${calledAs(draft.state, batch)} ignore <numbers>, rewind the batch, or choose another recipe`,
+      `step ${stepId} sends its findings back to step ${back}, which was skipped: ${ways}`,
     );
   }
   draft.push({
@@ -1577,11 +1659,11 @@ function answerFindings(
     by,
     via,
     action: 'answer',
-    findings: { fix: [...fix], ignore: [...ignore] },
+    findings: { fix: [...fix], ignore: [...ignore], ...(split ? { gauger: toGauger } : {}) },
     ...(note === undefined ? {} : { note }),
   });
-  if (back !== undefined) {
-    goBack(draft, batchId, back, { from: stepId, why: 'findings' });
+  if (first !== undefined) {
+    goBack(draft, batchId, first, { from: stepId, why: 'findings' });
     return;
   }
   // A skip of a child skips the rest of its group, and so does an ignore of its findings (ADR 0168).
@@ -2236,6 +2318,27 @@ function rescheduleWaiting(draft: Draft, batchId: string): void {
   }
 }
 
+/** Gives the scheduled attempt a check slot was given a deadline from now (ADR 0526). */
+function rescheduleCheck(
+  draft: Draft,
+  { batchId, stepId, attempt }: Extract<Command, { kind: 'check_slot' }>,
+): void {
+  const batch = draft.batch(batchId);
+  const current = batch.steps.get(stepId)?.attempts.get(attempt);
+  // The recipe the attempt was scheduled under, which a later choice does not change (ADR 0260).
+  // The fold refuses the event for an attempt that is not waiting to start.
+  const named =
+    current?.recipe === undefined ? undefined : draft.context.recipes.find(current.recipe);
+  const recipe = named?.has(stepId) === true ? named : recipeOf(draft, batch);
+  draft.push({
+    type: 'step.rescheduled',
+    batchId,
+    stepId,
+    attempt,
+    deadlineAt: draft.after(recipe.deadlineMs(stepId)),
+  });
+}
+
 /**
  * Whether the end of an attempt the driver stopped as its batch's pause reached its stopAt
  * (ADR 0202) is recorded as the pause's: it counts against no retry. The driver's flag decides,
@@ -2254,7 +2357,9 @@ function stoppedByPause(draft: Draft, command: Extract<Command, { kind: 'finish'
 /**
  * `batch` as a recipe counts the attempts of `stepId`: without those a pause stopped (ADR 0202),
  * those a usage limit ended (ADR 0206), those a Stuck abandoned before they started (ADR 0222), and
- * those a person's stop abandoned, whether their end was recorded or not (ADR 0302).
+ * those a person's stop abandoned, whether their end was recorded or not (ADR 0302), and those lost
+ * because their driver stopped, and the resume of one of those that claude could not set up
+ * (ADR 0529).
  */
 function countedAttempts(batch: Batch, stepId: string): Batch {
   const step = batch.steps.get(stepId);
@@ -2264,7 +2369,10 @@ function countedAttempts(batch: Batch, stepId: string): Batch {
     ([, attempt]) =>
       attempt.stopped !== true &&
       (attempt.phase === 'finished'
-        ? attempt.paused !== true && attempt.usageLimited !== true
+        ? attempt.paused !== true &&
+          attempt.usageLimited !== true &&
+          !lostToStoppedDriver(attempt.outcome) &&
+          !unresumedAfterDriverStop(step, attempt)
         : attempt.phase !== 'scheduled' || attempt.abandoned !== true),
   );
   if (attempts.length === step.attempts.size) return batch;

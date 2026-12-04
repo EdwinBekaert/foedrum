@@ -2,17 +2,20 @@
 
 import type { Command } from '../../src/engine/decide.ts';
 
-/** The numbers marked fix and ignore, as `foedrum answer <n> fix … ignore …` gives them, and a note. */
+/**
+ * The numbers marked fix and ignore, as `foedrum answer <n> fix … ignore …` gives them, a note, and
+ * `gauger`: the numbers of the findings about a test file the batch's Gauger committed (ADR 0506).
+ */
 export const answerFindings = (
   fix: number[],
   ignore: number[],
-  more: { note?: string } = {},
+  { note, gauger }: { note?: string; gauger?: number[] } = {},
 ): Command => ({
   kind: 'answer',
   batchId: 'b1',
   answers: [],
-  findings: { fix, ignore },
-  ...more,
+  findings: { fix, ignore, ...(gauger === undefined ? {} : { gauger }) },
+  ...(note === undefined ? {} : { note }),
   by: 'octocat',
   via: 'comment',
 });

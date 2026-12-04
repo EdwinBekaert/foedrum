@@ -7,6 +7,7 @@
 
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
+import { type CheckSlots, checkSlots } from '../engine/check-slots.ts';
 import {
   calledAs,
   latestBatch,
@@ -24,6 +25,8 @@ import {
   foldedBatch,
   InvalidLogError,
   orderKey,
+  orderOfBatch,
+  pauseOf,
   type Rank,
   type State,
 } from '../engine/fold.ts';
@@ -42,9 +45,11 @@ import {
   limitLines,
   limitsOf,
   mayHold,
+  slotWaitText,
+  waitingOrders,
 } from '../engine/limits.ts';
 import { ORDER_CHANGED_QUESTION } from '../engine/order-changes.ts';
-import { orderOfBatch, pauseOf, stopAtText } from '../engine/pauses.ts';
+import { stopAtText } from '../engine/pauses.ts';
 import { PUSH_REFUSED_QUESTION } from '../engine/push-refused.ts';
 import { onePerOrder, placeAt, rankQueue, rankRefusal } from '../engine/ranks.ts';
 import { batchOf } from '../engine/state-branch.ts';
@@ -84,7 +89,7 @@ import {
   TakeoverCommand,
   WindDownCommand,
 } from '../schemas/commands.ts';
-import type { Event, OrderRef, Surface, UsageScope } from '../schemas/events.ts';
+import type { Event, OpenFinding, OrderRef, Surface, UsageScope } from '../schemas/events.ts';
 import { NonEmpty } from '../schemas/step-outcome.ts';
 import type { z } from '../schemas/zod.ts';
 import { brewerReport, formatBrewerReport, recipesRun } from './brewer-report.ts';
@@ -179,6 +184,31 @@ const limitsHeld = (state: State, { config, recipes }: CliContext): string[] => 
     return [`the limits could not be read: ${first}`];
   }
   return limitLines(state, limits);
+};
+
+/** The open-order limit foedrum.jsonc gives (ADR 0217), or undefined while it cannot be read. */
+const openOrdersLimit = ({ config }: CliContext): number | undefined => {
+  try {
+    return config().openOrders ?? DEFAULT_OPEN_ORDERS;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * The Brewery's cap on check steps, from foedrum.jsonc and its recipes (ADR 0526); none when it
+ * sets none or they cannot be read, which the limits' line above the board already says.
+ */
+export const breweryCheckSlots = ({
+  config,
+  recipes,
+}: Pick<CliContext, 'config' | 'recipes'>): CheckSlots | undefined => {
+  try {
+    const { checkConcurrency, openOrders = DEFAULT_OPEN_ORDERS } = config();
+    return checkSlots(recipes(), checkConcurrency, openOrders);
+  } catch {
+    return undefined;
+  }
 };
 
 /** Each line by its id, `<step>#<attempt>.<line>`, under a head that says who wrote them. */
@@ -436,7 +466,7 @@ const changeBatch = (
     batchId: string,
     issued: Issued,
     state: () => State,
-  ) => HumanCommand | { refused: string },
+  ) => HumanCommand | { refused: string } | Promise<HumanCommand | { refused: string }>,
   saysIdle = false,
 ): Promise<CliResult> =>
   changeBrewery(
@@ -641,15 +671,15 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
   return lane.reason.kind === 'needs_input' ? lane.reason.questions.map(({ q }) => q) : [];
 };
 
-/** Whether `batch` is Stuck at a findings stop that offers the answer to its open findings (ADR 0469). */
-const answersFindings = (state: State, batchId: string): boolean => {
+/**
+ * The open findings of `batch`'s findings stop when it offers the answer to them (ADR 0469); none
+ * for a batch that is not Stuck at one.
+ */
+const answerableFindings = (state: State, batchId: string): readonly OpenFinding[] | undefined => {
   const lane = state.batches.get(batchId)?.lane;
-  return (
-    lane?.kind === 'stuck' &&
-    lane.reason.kind === 'blocked' &&
-    lane.reason.roundsOut !== undefined &&
-    lane.options.includes('answer')
-  );
+  return lane?.kind === 'stuck' && lane.reason.kind === 'blocked' && lane.options.includes('answer')
+    ? lane.reason.roundsOut?.open
+    : undefined;
 };
 
 /** The target repository an order claims its issue in, and the Brewery the claim records. */
@@ -775,7 +805,15 @@ export const commands: readonly RegisteredCommand[] = [
           const kept = keptBranchLines(unpushed, readings);
           const interactive = interactiveOwners(store, context);
           return done(
-            formatStatus(state, kept, interactive, limitsHeld(state, context), context.now()),
+            formatStatus(
+              state,
+              kept,
+              interactive,
+              limitsHeld(state, context),
+              context.now(),
+              openOrdersLimit(context),
+              breweryCheckSlots(context),
+            ),
           );
         },
         // A fresh Brewery: serve and brew make the store when they first start.
@@ -980,24 +1018,26 @@ export const commands: readonly RegisteredCommand[] = [
         'answer',
         issue,
         context,
-        (batch, issued, state) => {
+        async (batch, issued, state) => {
           const asked = questionsOf(state(), batch);
           // The words after allow are its reason, which the engine checks (ADR 0420).
           const [first, ...reason] = answers;
+          const open = answerableFindings(state(), batch);
           // A findings stop asks no question: its open findings are answered by their numbers, and
           // the engine checks each is in exactly one list (ADR 0469). At a stop that offers the
           // answer, other words are refused with the line to type.
-          if (
-            asked.length === 0 &&
-            (first === 'fix' || first === 'ignore' || answersFindings(state(), batch))
-          ) {
+          if (asked.length === 0 && (first === 'fix' || first === 'ignore' || open !== undefined)) {
             const findings = findingsWords(answers, calledOf(state(), batch));
             if ('refused' in findings) return findings;
+            // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger
+            // (ADR 0506): git says which, and the engine runs none.
+            const gauger =
+              (await context.gaugerFixes?.(state(), batch, open ?? [], findings.fix)) ?? [];
             return {
               kind: 'answer',
               ...issued(batch),
               answers: [],
-              findings,
+              findings: { ...findings, ...(gauger.length === 0 ? {} : { gauger }) },
               ...(note === undefined ? {} : { note }),
             };
           }
@@ -1247,9 +1287,18 @@ export const commands: readonly RegisteredCommand[] = [
           context.now(),
         );
         if (decision.kind === 'refused') return failed('continue', decision.reason);
-        return done(
-          target === undefined ? 'The Brewery continues\n' : `${givenName(target)} continues\n`,
-        );
+        const said =
+          target === undefined ? 'The Brewery continues' : `${givenName(target)} continues`;
+        // An order that finds the open orders at the limit waits for a slot (ADR 0464). Without a
+        // limit to read, `foedrum status` says why, and the continue says nothing of it.
+        const limit = openOrdersLimit(context);
+        if (limit === undefined) return done(`${said}\n`);
+        const waits = [...waitingOrders(log.state(), limit)]
+          .filter(([key]) => order === undefined || key === orderKey(order))
+          .map(([, name]) => name);
+        if (waits.length === 0) return done(`${said}\n`);
+        const says = waits.map((name) => `${name} waits for a slot`).join('; ');
+        return done(`${said}; ${says}: ${slotWaitText(limit)}\n`);
       });
     },
   }),

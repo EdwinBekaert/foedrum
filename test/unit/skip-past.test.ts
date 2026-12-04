@@ -69,7 +69,7 @@ const brewed = async (scripts: Record<string, Behaviour[]>) => {
       },
     ],
     host: {
-      find: async () => undefined,
+      find: async () => [],
       open: async (_repo, request) => {
         opened.push({ draft: request.draft, body: request.body });
         return url;
@@ -284,7 +284,8 @@ describe('what a pull request says of a step a skip went past', () => {
       body,
       /`correctness` is left open by a skip: its attempt 4 was blocked by its findings/,
     );
-    assert.match(body, /acceptance: Nothing found\n\s+verdict: approve/);
+    // An approval with no finding leaves nothing in the body (#1200).
+    assert.doesNotMatch(body, /acceptance: |Nothing found|verdict: approve/);
   });
 
   it('does not count a step that ran again after the skip', async () => {
