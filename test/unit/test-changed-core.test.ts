@@ -6,6 +6,8 @@ import { describe, it } from 'node:test';
 import type { Affected } from '../../scripts/affected-tests/core.ts';
 import { TEST_COMMAND, TEST_GLOB } from '../../scripts/check.ts';
 import { planTestChanged, untestedChangedLines } from '../../scripts/test-changed/core.ts';
+import { parseLcov } from '../../src/formats/lcov.ts';
+import { parseTap } from '../../src/formats/tap.ts';
 
 const SHA1 = 'a'.repeat(40);
 const SHA256 = '0123456789abcdef'.repeat(4);
@@ -106,6 +108,22 @@ describe('planTestChanged for a change that reaches no test file', () => {
     assert.match(plan.tap, /^TAP version 13\r?\n/);
     assert.match(plan.tap, /^1\.\.0$/m);
     assert.doesNotMatch(plan.tap, /^not ok/m);
+  });
+
+  it("writes a TAP report green's reader reads, as a run of no tests (#1344)", async () => {
+    const plan = await planFor(some());
+    assert.ok(plan.kind === 'empty', `expected no run, got ${plan.kind}`);
+    const read = parseTap(plan.tap);
+    assert.equal(read.readable, true, read.readable ? '' : read.reason);
+    assert.deepEqual(read.readable ? read.report.tests : undefined, []);
+  });
+
+  it("writes an LCOV green's reader reads, as a report that lists no file (#1344)", async () => {
+    const plan = await planFor(some());
+    assert.ok(plan.kind === 'empty', `expected no run, got ${plan.kind}`);
+    const read = parseLcov(plan.lcov, ROOT);
+    assert.equal(read.readable, true, read.readable ? '' : read.reason);
+    assert.deepEqual(read.readable ? [...read.report.keys()] : undefined, []);
   });
 
   it('says that no test file was reached', async () => {
@@ -309,8 +327,39 @@ describe('untestedChangedLines prints the changed lines no test ran (#1396)', ()
     assert.equal(untested(lcov, gained({ path: 'src/a.ts', hunks: [[1, 3]] })), '');
   });
 
-  it('prints nothing when no test file was reached and the LCOV is empty', () => {
-    assert.equal(untested('', gained({ path: 'src/a.ts', hunks: [[1, 3]] })), '');
+  it('prints every line a new code file added when no test file was reached and the LCOV is empty (#1344)', () => {
+    assert.equal(
+      untested('', gained({ path: 'src/a.ts', hunks: [[1, 3]] })),
+      '3 changed lines no test runs, all in src/a.ts: lines 1–3\n',
+    );
+  });
+
+  it('prints the lines of each hunk of a file when the LCOV is empty (#1344)', () => {
+    assert.equal(
+      untested(
+        '',
+        gained({
+          path: 'src/a.ts',
+          hunks: [
+            [2, 1],
+            [8, 2],
+          ],
+        }),
+      ),
+      '3 changed lines no test runs, all in src/a.ts: lines 2, 8–9\n',
+    );
+  });
+
+  it('prints nothing for a change that added no line when the LCOV is empty', () => {
+    const removal = [
+      'diff --git a/src/a.ts b/src/a.ts',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      '@@ -2,1 +1,0 @@',
+      '-gone',
+      '',
+    ].join('\n');
+    assert.equal(untested('', removal), '');
   });
 
   it('prints nothing for a change that added no line', () => {

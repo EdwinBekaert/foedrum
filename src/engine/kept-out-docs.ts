@@ -19,6 +19,24 @@ export interface KeepOutDocsOptions {
 }
 
 /**
+ * `runner`, whose attempts' ends that read an out doc say so (`wroteOutDoc`), which `keepOutDocs`
+ * leaves on the end when it takes the text off: the driver records it on the step.finished, so a
+ * failed step's line in the status comment links the out doc only when there is one.
+ */
+export function markOutDocs(runner: BrewerRunner): BrewerRunner {
+  return {
+    start: (attempt) => {
+      const running = runner.start(attempt);
+      const ended = running.ended.then((end) =>
+        end.outDoc === undefined ? end : { ...end, wroteOutDoc: true as const },
+      );
+      return { ended, stop: () => running.stop() };
+    },
+    progress: (ref) => runner.progress(ref),
+  };
+}
+
+/**
  * `runner`, whose attempts' out docs are kept in their own transaction before their ends settle:
  * the driver records the step.finished after it, so a flush that has the event has the doc too.
  * The end goes on without the text, which no notice or command should carry, with what the text

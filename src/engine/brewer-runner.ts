@@ -121,6 +121,8 @@ export interface AttemptEnd {
    * keeps and nothing follows (ADR 0103).
    */
   outDoc?: string;
+  /** The runner read an out doc: set by `markOutDocs`, since `keepOutDocs` takes the text off. */
+  wroteOutDoc?: true;
 }
 
 export interface RunningAttempt {

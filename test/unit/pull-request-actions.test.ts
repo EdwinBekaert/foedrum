@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { sensitivePathsOf, TEST_MAP_PATH } from '../../src/checks/test-map.ts';
 import { baseMergeKey } from '../../src/engine/base-merge.ts';
+import { type Context, decide } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
 import { withoutSecrets } from '../../src/engine/out-doc-text.ts';
@@ -20,9 +21,10 @@ import {
 } from '../../src/engine/pull-request-actions.ts';
 import type { ChangedFile } from '../../src/engine/read-first.ts';
 import type { VisibilityOf } from '../../src/engine/sibling-pull-requests.ts';
-import { sensitiveLine } from '../../src/engine/status-comment.ts';
+import { renderStatus, sensitiveLine } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { ScanFinding } from '../../src/schemas/store.ts';
+import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const tip = 'c'.repeat(40);
 const other = 'd'.repeat(40);
@@ -496,6 +498,109 @@ describe("pullRequestActions: the bottle branch an earlier batch's name left (AD
     });
     assert.deepEqual([...pushes, ...replaces], []);
     assert.equal(remote[branch], other);
+  });
+});
+
+// A person's `foedrum retry` of a batch Stuck on a push the remote refused pushes once more: the
+// refusal can be one-off. The batch goes through `decide`, as the driver and the CLI take it.
+describe('pullRequestActions: a retry of a push the remote refused', () => {
+  const declined = '! [remote rejected] cccc -> foedrum/x (pre-receive hook declined)';
+  const raced = '! [rejected] cccc -> foedrum/x (fetch first)';
+  const openUrl = 'https://github.com/acme/api/pull/8';
+  const by = { by: 'ada', via: 'terminal' } as const;
+  const second = { ...action, attempt: 2 };
+  const context: Context = {
+    now: new Date('2026-12-04T12:00:00.000Z'),
+    reminderMs: 48 * hour,
+    routingMs: hour,
+    recipes: fakeRecipes({ ale: fakeRecipe({ steps: ['implement', 'open-pull-request'] }) }),
+  };
+  const accepted = (decision: ReturnType<typeof decide>): Event[] => {
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    return decision.kind === 'accepted' ? [...decision.events] : [];
+  };
+
+  /** The ledger of a batch whose open attempt recorded `result` for its push, and is Stuck on it. */
+  const stuckOn = (result: unknown): Event[] => {
+    const events = [ordered({ issue: 12 }), ...brewed, ...opening, applied(push, result)];
+    const { actions } = actionsWith();
+    const ending = actions.ending(fold(events), action);
+    return [
+      ...events,
+      ...accepted(decide(fold(events), { kind: 'finish', ...action, ending }, context)),
+    ];
+  };
+  /** The ledger once a person ran `foedrum retry` on it. */
+  const retried = (events: Event[]): Event[] => [
+    ...events,
+    ...accepted(decide(fold(events), { kind: 'retry', batchId: '12-1', ...by }, context)),
+  ];
+  const keysAfter = (
+    events: Event[],
+    actions: ReturnType<typeof actionsWith>['actions'],
+  ): string[] => actions.due(fold(events), second).map((key) => effectKey.encode(key));
+  const rejectedPush = (reason: string) => ({ branch, commit: tip, from, rejected: reason });
+
+  it('pushes once more, and records that push, where the first was refused', async () => {
+    const stuck = stuckOn(rejectedPush(declined));
+    const { actions, pushes, remote } = actionsWith();
+    const [again] = keysAfter(retried(stuck), actions);
+    assert.ok(again !== undefined, 'a retry calls for a push');
+    assert.deepEqual(await actions.target.apply(again), { branch, commit: tip, from });
+    assert.deepEqual(pushes, [`${tip} ${branch}`]);
+    assert.equal(remote[branch], tip);
+  });
+
+  it('stops the batch again on a second refusal, with the new reason and not the first', async () => {
+    const retriedEvents = retried(stuckOn(rejectedPush(declined)));
+    const { actions, pushes } = actionsWith({ refuses: raced });
+    const [again] = keysAfter(retriedEvents, actions);
+    assert.ok(again !== undefined, 'a retry calls for a push');
+    const result = await actions.target.apply(again);
+    assert.deepEqual(result, rejectedPush(raced));
+    assert.deepEqual(pushes, [`${tip} ${branch}`]);
+    const state = fold([...retriedEvents, applied(again, result)]);
+    assert.deepEqual(actions.due(state, second), []);
+    const ending = actions.ending(state, second);
+    assert.equal(ending.kind, 'blocked');
+    assert.equal(ending.kind === 'blocked' ? ending.blockerKind : undefined, 'environment');
+    const summary = ending.kind === 'blocked' ? ending.summary : '';
+    assert.ok(summary.includes(raced), summary);
+    assert.ok(summary.includes(branch), summary);
+    assert.ok(!summary.includes(declined), summary);
+  });
+
+  it("says in the status comment's Next: line that retry pushes again", () => {
+    const batch = fold(stuckOn(rejectedPush(declined))).batches.get('12-1');
+    assert.ok(batch !== undefined);
+    const next = renderStatus(batch)
+      .split('\n')
+      .find((line) => line.startsWith('Next:'));
+    assert.match(next ?? '', /`foedrum retry 12` \([^)]*\bpush/);
+  });
+
+  // Regression tests: what stays as it is.
+  it('leaves a branch another holds as it is on a retry: nothing is due, and the batch stays Stuck on it (regression test)', () => {
+    const held = { branch, commit: tip, from, held: { tip: other, pullRequest: openUrl } };
+    const { actions } = actionsWith();
+    const events = retried(stuckOn(held));
+    assert.deepEqual(keysAfter(events, actions), []);
+    const ending = actions.ending(fold(events), second);
+    assert.equal(ending.kind, 'blocked');
+    const summary = ending.kind === 'blocked' ? ending.summary : '';
+    assert.ok(summary.includes(openUrl), summary);
+    assert.match(summary, new RegExp(`git push \\S+ --delete ${branch}`));
+  });
+
+  it('does not say in the Next: line that retry pushes again over a branch another holds (regression test)', () => {
+    const held = { branch, commit: tip, from, held: { tip: other, pullRequest: openUrl } };
+    const batch = fold(stuckOn(held)).batches.get('12-1');
+    assert.ok(batch !== undefined);
+    const next = renderStatus(batch)
+      .split('\n')
+      .find((line) => line.startsWith('Next:'));
+    assert.ok((next ?? '').includes('`foedrum retry 12`'), next);
+    assert.doesNotMatch(next ?? '', /`foedrum retry 12` \([^)]*\bpush/);
   });
 });
 
