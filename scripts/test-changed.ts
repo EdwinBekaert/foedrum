@@ -2,7 +2,8 @@
 // the commit, not the whole chain npm run check -- --base follows (ADR 0540), with a TAP report in
 // .foedrum/tmp/test-report.tap and LCOV in .foedrum/tmp/coverage.lcov: a check step's testChanged
 // line (ADR 0513, ADR 0242).
-// The choice is planTestChanged's (scripts/test-changed/core.ts); this only wires it.
+// The choice is planTestChanged's (scripts/test-changed/core.ts); this only wires it. After the run it
+// prints the changed lines no test ran (untestedReport, ADR 0541); the exit code is the run's.
 
 import type { Affected, Reach } from './affected-tests/core.ts';
 
@@ -21,10 +22,14 @@ export const changedTestsIn =
 
 if (import.meta.main) {
   const { spawn } = await import('node:child_process');
-  const { mkdir, writeFile } = await import('node:fs/promises');
+  const { mkdir, readFile, writeFile } = await import('node:fs/promises');
   const { dirname } = await import('node:path');
-  const { LCOV_REPORT, TAP_REPORT, planTestChanged } = await import('./test-changed/core.ts');
-  const plan = await planTestChanged(process.argv.slice(2), changedTestsIn(process.cwd()));
+  const { LCOV_REPORT, TAP_REPORT, baseOf, planTestChanged, untestedReport } = await import(
+    './test-changed/core.ts'
+  );
+  const { runGit } = await import('../src/workspace/git.ts');
+  const argv = process.argv.slice(2);
+  const plan = await planTestChanged(argv, changedTestsIn(process.cwd()));
   if (plan.kind === 'empty') {
     await mkdir(dirname(TAP_REPORT), { recursive: true });
     await writeFile(TAP_REPORT, plan.tap);
@@ -37,4 +42,14 @@ if (import.meta.main) {
       child.on('close', (code) => resolve(code ?? 1));
     });
   }
+  // The lines the change added that the run's LCOV shows no test ran (ADR 0541); the exit code stays
+  // the run's, and green is the gate.
+  process.stdout.write(
+    await untestedReport({
+      base: baseOf(argv),
+      root: process.cwd(),
+      git: (args) => runGit(process.cwd(), args),
+      readLcov: () => readFile(LCOV_REPORT, 'utf8'),
+    }),
+  );
 }
