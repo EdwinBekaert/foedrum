@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: adds two numbers
+ok 1 - adds two numbers
+  ---
+  duration_ms: 2.2664
+  type: 'test'
+  ...
+# Subtest: adds two other numbers
+ok 2 - adds two other numbers
+  ---
+  duration_ms: 0.4818
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 283.3262
