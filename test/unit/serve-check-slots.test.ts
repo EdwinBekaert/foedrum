@@ -257,13 +257,15 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
 
   describe('with a Brett step', () => {
     /** Batches 13-1 and 14-1 of the `porter` and `tasting` recipes, a Brett step that runs until serve stops. */
-    const withBrett = (issues: Record<number, string>) => {
+    const withBrett = (issues: Record<number, string>, cap: number | undefined = 1) => {
       const files = serveInputs().files;
       const ready = serveSetup(
         serveInputs({
           files: {
             ...files,
-            config: config({ checkConcurrency: 1 }, { testMap: 'brewery' }),
+            config: config(cap === undefined ? {} : { checkConcurrency: cap }, {
+              testMap: 'brewery',
+            }),
             local: local({ workRoot: f.dir.path }),
             brewery: {
               ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
@@ -329,8 +331,13 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
       assert.equal(brettStarts.length, 1, brettStarts.join(', '));
     });
 
-    it("holds the check of a merged tree while a Brett step holds the only slot, through serve's own wiring", async () => {
-      const { setup, log, runner, brettStarts, onBrett } = withBrett({ 13: 'porter' });
+    /**
+     * Batch 13-1 opens its pull request; batch 14-1 is ordered then, and its Brett step runs until
+     * serve stops. The base of the pull request moves when Brett has started, so the merged tree of
+     * 13-1 is due while Brett holds its slot. Returns what ran in the merged folder.
+     */
+    const mergedAfterBrett = async (cap: number | undefined) => {
+      const { setup, log, runner, brettStarts, onBrett } = withBrett({ 13: 'porter' }, cap);
       const mergedRoot = join(f.dir.path, 'merged', 'one.tree');
       const ran: string[] = [];
       let moved = false;
@@ -370,10 +377,16 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
       );
       assert.equal(code, 0);
       assert.deepStrictEqual(brettStarts, ['14-1']);
-      assert.deepStrictEqual(
-        ran.filter((line) => line.endsWith(mergedRoot)),
-        [],
-      );
+      return ran.filter((line) => line.endsWith(mergedRoot));
+    };
+
+    it("holds the check of a merged tree while a Brett step holds the only slot, through serve's own wiring", async () => {
+      assert.deepStrictEqual(await mergedAfterBrett(1), []);
+    });
+
+    it('runs the check of a merged tree while a Brett step runs when the Brewery sets no cap: regression test', async () => {
+      const ran = await mergedAfterBrett(undefined);
+      assert.ok(ran.length > 0, 'the check of the merged tree is due in this fixture');
     });
   });
 });
