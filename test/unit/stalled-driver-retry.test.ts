@@ -178,6 +178,30 @@ describe('the attempt of a driver that stalled is retried by another driver (#13
     );
   });
 
+  // The lease is this driver's own, but its start did not expire it: it lapsed while a run of this
+  // owner went on, a hung one, so that run may still use the worktree (ADR 0529).
+  it('starts the retry fresh when the lease of the attempt is this driver’s own but its start did not expire it', async () => {
+    let now = t0;
+    const next = await open('cellar', { sessionId: () => second, clock: () => now });
+    order();
+    const hung = await open('cellar', { sessionId: () => first });
+    await hung.drive();
+    now = later;
+    await next.tick();
+    await next.drive();
+    const attempts = startedEvents();
+    assert.deepStrictEqual(
+      attempts.map(({ attempt }) => attempt),
+      [1, 2],
+    );
+    assert.equal(attempts[1]?.session?.id, second);
+    assert.equal(attempts[1]?.session?.resumes, undefined);
+    assert.equal(
+      attempts[1]?.session?.fallback,
+      'plan#1 was lost under a driver that may still run',
+    );
+  });
+
   it('resumes the session of the stalled driver in the worktree after a takeover to this driver that resumes this step', async () => {
     order();
     const stalled = await open('cellar', { sessionId: () => first });
