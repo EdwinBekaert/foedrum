@@ -1,4 +1,4 @@
-# 0541. The status comment lists the innkeep step first, links a failed step's report, and a Taster's report lists its findings
+# 0542. The status comment lists the innkeep step first, links a failed step's report, and a Taster's report lists its findings
 
 Date: 2026-12-04 · Status: Accepted · Amends [0261](0261-the-status-path-says-why-a-failed-attempt-failed-and-what-answered-a-question.md) (the step line of a step whose answer chose the recipe, and of a failed attempt), [0275](0275-a-finished-plan-waits-stuck-for-its-review-and-every-comment-links-the-doc-it-sums-up.md) (which step lines link their out doc), [0103](0103-out-docs-reach-the-state-branch-through-the-store.md) and [0378](0378-out-doc-lines-that-look-like-secrets-stay-off-the-state-branch-and-a-push-refused-for-one-stops-the-engine.md) (a Taster's out doc on the state branch is no longer only the text as it was, less its secret lines)
 

@@ -943,7 +943,7 @@ function apply(state: State, event: Event): State {
       // Its type, when the choice recorded one (ADR 0365).
       const chose = { name, reason: event.reason, ...(type === undefined ? {} : { type }) };
       // A later choice of a person, with no question of its own, keeps the step that chose the
-      // recipe before it, so the status comment still lists that step first (ADR 0541).
+      // recipe before it, so the status comment still lists that step first (ADR 0542).
       const own = event.source === 'human' ? event.askedBy : undefined;
       const asking = (before: Batch['recipe']): { askedBy?: string } => {
         const askedBy = own ?? (before?.source === 'human' ? before.askedBy : undefined);
