@@ -12,7 +12,7 @@ Its `--check` cannot join `npm run check`: a pull request adds its record as a n
 - `scripts/check-adr-numbers.ts` lists `docs/adr/` of the working folder, prints each clash as `docs/adr/<a> and <b>: two records numbered N` and exits 1. It reads no file text and runs none of the index's other checks.
 - `scripts/check.ts` runs it as the last step of `npm run check`, so the push gate (`npm run check -- --no-tests`) and CI (`npm run check -- --all`) run it too.
 - Green does not run it. Green runs the repository's configured checks, which take the names `build`, `typecheck`, `lint`, `format` and `test` (`src/schemas/primitives.ts`), and none of them is `npm run check`. A batch that took a number `main` has since taken is therefore not stopped by green after its base merge. The push gate and CI stop it, and a new check name for green would be a change of the engine, which is a decision of its own.
-- A brewer or person whose record clashes with a record on `main` renumbers their own record to the next free number and updates its references. The line is in `CONTRIBUTING.md`, beside the rule to take the next free number. No brewer's prompt or rule file says how an ADR is numbered, so none changes.
+- A brewer or person whose record clashes with a record on `main` renumbers their own record to the next free number and updates its references. The line is in `CONTRIBUTING.md`, beside the rule to take the next free number, and in `.claude/rules/hand-sessions.md`, beside the rule to merge `origin/main` before choosing a number. No file under `defaults/brewers` says how an ADR is numbered.
 
 ## Consequences
 - Two records with one number fail `npm run check` at once, naming both files, instead of at the next last call.
