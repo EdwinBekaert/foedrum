@@ -94,6 +94,16 @@ export const retriedPush = (state: State, batchId: string, round: number): numbe
 };
 
 /**
+ * The number of the latest retry whose push any round up to `round` recorded, 0 while none is: the
+ * retries are counted over the batch's life, so a retry is still to push only when it is past this.
+ */
+export const retriesPushed = (state: State, batchId: string, round: number): number => {
+  let latest = 0;
+  for (let at = 1; at <= round; at++) latest = Math.max(latest, retriedPush(state, batchId, at));
+  return latest;
+};
+
+/**
  * What the ledger recorded for each push of `batchId`, round by round from the first, as far as
  * they go: a round pushes only after the one before (ADR 0219), a round's push after an allowance
  * stands for its refused one (ADR 0420), and its latest push after a retry stands for the one the

@@ -7,6 +7,11 @@ import { type Context, decide } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { latestPush, recordedPushes, retriedPush } from '../../src/engine/pull-request.ts';
+import {
+  type BranchPush,
+  type PullRequestHost,
+  pullRequestActions,
+} from '../../src/engine/pull-request-actions.ts';
 import { stuckLines } from '../../src/engine/stuck-text.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
@@ -23,6 +28,21 @@ const context: Context = {
   recipes: fakeRecipes({ ale: fakeRecipe({ steps: ['open-pull-request'] }) }),
 };
 const keyOf = (effect: string) => effectKey.encode({ batchId: '12-1', effect });
+// What the plan of the action reads never calls the remote or the code host: each call fails.
+const unused = async (): Promise<never> => assert.fail('the plan calls no remote or code host');
+const unusedTarget: BranchPush = {
+  commit: unused,
+  isAncestor: unused,
+  baseTip: unused,
+  remoteTip: unused,
+  push: unused,
+  replace: unused,
+  secretScan: unused,
+  touchedFiles: unused,
+  changedLines: unused,
+  fileAt: unused,
+};
+const unusedHost: PullRequestHost = { find: unused, open: unused, body: unused, update: unused };
 const pushed = { branch, commit: tip, from };
 const refusedAs = (reason: string) => ({ ...pushed, rejected: reason });
 
@@ -44,7 +64,10 @@ const opening = (attempt: number): Event[] => [
 ];
 
 /** The ledger of a batch whose attempts of open-pull-request ended blocked, and a person retried each. */
-const retriedAfter = (stops: { rejected?: true; effect?: [string, unknown] }[]): Event[] => {
+const retriedAfter = (
+  stops: { rejected?: true; effect?: [string, unknown] }[],
+  brewed: Event[] = [],
+): Event[] => {
   const events: Event[] = [
     {
       type: 'batch.ordered',
@@ -59,6 +82,7 @@ const retriedAfter = (stops: { rejected?: true; effect?: [string, unknown] }[]):
       reason: 'label',
       source: 'label',
     },
+    ...brewed,
   ];
   const take = (command: Parameters<typeof decide>[1]) => {
     const decision = decide(fold(events), command, context);
@@ -113,6 +137,132 @@ describe('a retry of a push the remote refused (ADR 0541)', () => {
     ]);
     assert.deepEqual(recordedPushes(state, '12-1'), [pushed]);
     assert.equal(latestPush(state, '12-1')?.rejected, undefined);
+  });
+
+  it("stops on a later round's first refusal, though an earlier round's push was retried", () => {
+    const at = '2026-10-15T12:00:00.000Z';
+    const deadlineAt = '2026-10-15T14:00:00.000Z';
+    const worktree = (commit: string) => ({
+      repo: 'acme/api',
+      path: '/work/acme.api/12-1/implement',
+      branch: 'foedrum/12-1/implement',
+      commit,
+    });
+    const implemented: Event[] = [
+      { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
+      {
+        type: 'step.started',
+        at,
+        batchId: '12-1',
+        stepId: 'implement',
+        attempt: 1,
+        worktree: worktree('b'.repeat(40)),
+      },
+      {
+        type: 'step.finished',
+        at,
+        batchId: '12-1',
+        stepId: 'implement',
+        attempt: 1,
+        outcome: {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Added', assumptions: [] },
+        },
+      },
+    ];
+    // Round 1: refused, retried, pushed. Round 2: its first push is refused.
+    const secondRound: Event[] = [
+      { type: 'effect.applied', key: keyOf('push.again.1'), result: pushed },
+      { type: 'step.started', at, batchId: '12-1', stepId: 'open-pull-request', attempt: 2 },
+      {
+        type: 'step.finished',
+        at,
+        batchId: '12-1',
+        stepId: 'open-pull-request',
+        attempt: 2,
+        outcome: { kind: 'succeeded', output: null },
+      },
+      {
+        type: 'step.scheduled',
+        batchId: '12-1',
+        stepId: 'implement',
+        attempt: 2,
+        deadlineAt,
+        route: {
+          from: 'open-pull-request',
+          why: 'pull_request',
+          pullRequest: 'https://github.com/acme/api/pull/9',
+          head: tip,
+        },
+      },
+      {
+        type: 'step.started',
+        at,
+        batchId: '12-1',
+        stepId: 'implement',
+        attempt: 2,
+        worktree: worktree('d'.repeat(40)),
+      },
+      {
+        type: 'step.finished',
+        at,
+        batchId: '12-1',
+        stepId: 'implement',
+        attempt: 2,
+        outcome: {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Fixed', assumptions: [] },
+        },
+      },
+      {
+        type: 'step.scheduled',
+        batchId: '12-1',
+        stepId: 'open-pull-request',
+        attempt: 3,
+        deadlineAt,
+      },
+      { type: 'step.started', at, batchId: '12-1', stepId: 'open-pull-request', attempt: 3 },
+      { type: 'effect.applied', key: keyOf('push.2'), result: refusedAs('round two') },
+    ];
+    const state = fold([
+      ...retriedAfter(
+        [{ rejected: true, effect: [keyOf('push'), refusedAs('round one')] }],
+        implemented,
+      ),
+      ...secondRound,
+    ]);
+    const actions = pullRequestActions({
+      brewery: 'acme/brewery',
+      repositories: [{ repo: 'acme/api', base: 'main', push: unusedTarget }],
+      host: unusedHost,
+      orderTitle: async () => 'Add a --json flag',
+      visibility: () => 'public',
+    });
+    const third = { ...action, attempt: 3 };
+    assert.deepEqual(actions.due(state, third), []);
+    const ending = actions.ending(state, third);
+    assert.equal(ending.kind, 'blocked');
+    const summary = ending.kind === 'blocked' ? ending.summary : '';
+    assert.ok(summary.includes('round two'), summary);
+    assert.ok(!summary.includes('round one'), summary);
+    // A person's retry then pushes round 2 once more: the second retry of the batch.
+    const finish = decide(state, { kind: 'finish', ...third, ending }, context);
+    assert.equal(finish.kind, 'accepted', JSON.stringify(finish));
+    const events = [
+      ...retriedAfter(
+        [{ rejected: true, effect: [keyOf('push'), refusedAs('round one')] }],
+        implemented,
+      ),
+      ...secondRound,
+      ...(finish.kind === 'accepted' ? finish.events : []),
+    ];
+    const retry = decide(fold(events), { kind: 'retry', batchId: '12-1', ...by }, context);
+    assert.equal(retry.kind, 'accepted', JSON.stringify(retry));
+    const next = fold([...events, ...(retry.kind === 'accepted' ? retry.events : [])]);
+    assert.deepEqual(
+      actions.due(next, { ...action, attempt: 4 }).map((key) => effectKey.encode(key)),
+      [keyOf('push.2.again.2'), keyOf('pull_request')],
+    );
   });
 
   it('says in `foedrum stuck` that retry pushes once more, only for a refused push', () => {

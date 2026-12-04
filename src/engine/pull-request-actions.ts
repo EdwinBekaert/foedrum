@@ -39,6 +39,7 @@ import {
   pushKey,
   recordedPushes,
   retriedPush,
+  retriesPushed,
   type StepReport,
   stepReports,
 } from './pull-request.ts';
@@ -336,7 +337,8 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       // A person's retry of a push the remote refused pushes once more, under a key of its own
       // (ADR 0541).
       const retries = batch.pushRetries ?? 0;
-      const retried = pushed?.data?.rejected !== undefined && retries > again;
+      const retried =
+        pushed?.data?.rejected !== undefined && retries > retriesPushed(state, batchId, round);
       const key = retried ? againPushKey(batchId, round, retries) : latest;
       const why = retried ? undefined : pushed?.data;
       // Recorded for good: a rewind after it does not scan again (ADR 0079).
