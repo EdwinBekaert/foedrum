@@ -414,11 +414,8 @@ export const rebuild = (readme: string, records: AdrFile[]): Rebuild => {
     .sort((a, b) => a.name.localeCompare(b.name));
   const parsed = files.flatMap((file) => parse(file, problems) ?? []);
   problems.push(...numberClashes(files.map((file) => file.name)));
-  const fileOf = new Map<string, string>();
-  for (const file of files) {
-    const number = file.name.slice(0, 4);
-    if (!fileOf.has(number)) fileOf.set(number, file.name);
-  }
+  // With a clash the problems end the rebuild below, so which file a number maps to does not matter.
+  const fileOf = new Map(files.map((file): [string, string] => [file.name.slice(0, 4), file.name]));
   for (const record of parsed) {
     for (const number of new Set(record.links)) {
       if (!fileOf.has(number)) {
