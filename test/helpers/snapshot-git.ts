@@ -324,21 +324,18 @@ export const snapshotGit = (
     const before = stop < 0 ? rest : rest.slice(0, stop);
     const known = OPTIONS[verb] ?? [];
     if (before.some((arg) => arg.startsWith('-') && !known.includes(arg))) throw unknown();
+    const ranged = verb === 'rev-list' || verb === 'log';
     const revisions = before
       .filter((arg) => !arg.startsWith('-'))
       .filter((arg) => verb !== 'cat-file' || arg !== 'blob')
       .flatMap((arg) => {
-        if (verb === 'rev-list' || verb === 'log') return arg.split('..');
+        if (ranged) return arg.split('..');
         if (verb === 'cat-file') return arg.includes(':') ? [arg.split(':')[0] ?? ''] : [];
         return verb === 'ls-files' ? [] : [arg];
       });
     if (revisions.some((rev) => !REVISION.test(rev))) throw unknown();
     if (verb === 'cat-file' && before[0] !== 'blob' && before[0] !== '-t') throw unknown();
-    if (
-      (verb === 'rev-list' || verb === 'log') &&
-      !before.some((arg) => /^[^-].*\.\.[^.]/.test(arg))
-    )
-      throw unknown();
+    if (ranged && !before.some((arg) => /^[^-].*\.\.[^.]/.test(arg))) throw unknown();
     switch (verb) {
       case 'ls-tree':
         return lsTree(rest);
