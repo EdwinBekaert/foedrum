@@ -494,8 +494,9 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
   const asPull = (pull: FakeApiPull) => ({
     number: pull.number,
     html_url: `https://github.com/${pull.repo}/pull/${pull.number}`,
+    state: pull.merged === undefined ? 'open' : 'closed',
     user: { login: pull.author },
-    head: { ref: pull.head, repo: { full_name: pull.repo } },
+    head: { ref: pull.head, sha: headOf(pull.number), repo: { full_name: pull.repo } },
   });
   // The pull requests of a repository: listed by head (`owner:branch`), opened, and read by number,
   // each open on its head with no check run or commit status on it, as a fresh one is on GitHub.

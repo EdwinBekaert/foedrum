@@ -118,7 +118,10 @@ const codeHost = (kills: readonly AnyPoint[]) => {
     },
   });
   const host: PullRequestHost = {
-    find: async (_repo, head) => opened.get(head),
+    find: async (_repo, head) => {
+      const url = opened.get(head);
+      return url === undefined ? [] : [{ url, open: true, commit: FAKE_COMMIT }];
+    },
     open: async (_repo, request) => {
       point('before the pull request was opened');
       const url = `https://github.com/acme/app/pull/${opened.size + 1}`;
