@@ -25,6 +25,7 @@ import type { Batch, State } from './fold.ts';
 import { type FileAt, lookOf } from './look-before-merging.ts';
 import { matchesWithDots } from './path-globs.ts';
 import {
+  againPushKey,
   allowedPushKey,
   bodyKey,
   bodyOwner,
@@ -37,6 +38,8 @@ import {
   pullRequestText,
   pushKey,
   recordedPushes,
+  retriedPush,
+  retriesPushed,
   type StepReport,
   stepReports,
 } from './pull-request.ts';
@@ -247,7 +250,7 @@ type Plan =
    * The push stopped, and the batch waits on a human: the secret scan refused it, with what it found
    * (ADR 0079, ADR 0418); or the branch is another's, or the remote refused the push (ADR 0507).
    */
-  | { kind: 'blocked'; summary: string; refused?: PushRefusal };
+  | { kind: 'blocked'; summary: string; refused?: PushRefusal; rejected?: true };
 
 /** The findings the blocked summary names; it counts the rest. */
 const NAMED_FINDINGS = 3;
@@ -270,7 +273,7 @@ const refusal = (batchId: string, findings: readonly ScanFinding[]): string => {
 const heldText = (batchId: string, branch: string, pullRequest: string): string =>
   `the push of batch ${batchId} stopped: the bottle branch ${branch} is not left by an ended batch, since ${pullRequest} holds it, so nothing was pushed (ADR 0507). If it is a leftover, delete the branch with "git push origin --delete ${branch}", cancel this batch and order the issue again`;
 
-// The remote refused a push, and said why (ADR 0507).
+// The remote refused a push, and said why (ADR 0507); a retry pushes it once more (ADR 0543).
 const rejectedText = (batchId: string, branch: string, reason: string): string =>
   `the push of batch ${batchId} to ${branch} was refused by the remote, so nothing was pushed (ADR 0507): ${reason}`;
 
@@ -320,8 +323,10 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       const revision = taskTreeStart(batch, { repo: repository.repo, base: repository.base });
       // One push per round of the pull request (ADR 0219).
       const round = pullRequestRound(batch);
-      const { key, allowed } = pushOfRound(state, batch, round);
-      const recorded = state.effects.get(effectKey.encode(key));
+      const { key: first, allowed } = pushOfRound(state, batch, round);
+      const again = retriedPush(state, batchId, round);
+      const latest = again === 0 ? first : againPushKey(batchId, round, again);
+      const recorded = state.effects.get(effectKey.encode(latest));
       const pushed = recorded === undefined ? undefined : PushResult.safeParse(recorded);
       if (pushed?.success === false) {
         return {
@@ -329,7 +334,13 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
           reason: `the ledger holds a push of batch ${batchId} that is not one the engine records`,
         };
       }
-      const why = pushed?.data;
+      // A person's retry of a push the remote refused pushes once more, under a key of its own
+      // (ADR 0543).
+      const retries = batch.pushRetries ?? 0;
+      const retried =
+        pushed?.data?.rejected !== undefined && retries > retriesPushed(state, batchId, round);
+      const key = retried ? againPushKey(batchId, round, retries) : latest;
+      const why = retried ? undefined : pushed?.data;
       // Recorded for good: a rewind after it does not scan again (ADR 0079).
       if (why?.refused !== undefined) {
         return {
@@ -342,7 +353,11 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         return { kind: 'blocked', summary: heldText(batchId, why.branch, why.held.pullRequest) };
       }
       if (why?.rejected !== undefined) {
-        return { kind: 'blocked', summary: rejectedText(batchId, why.branch, why.rejected) };
+        return {
+          kind: 'blocked',
+          summary: rejectedText(batchId, why.branch, why.rejected),
+          rejected: true,
+        };
       }
       if (why?.empty === true) {
         return {
@@ -669,12 +684,13 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       if (planned.kind === 'fail')
         return { kind: 'failed', retryable: false, reason: planned.reason };
       if (planned.kind === 'blocked') {
-        const { summary, refused } = planned;
+        const { summary, refused, rejected } = planned;
         return {
           kind: 'blocked',
           blockerKind: 'environment',
           summary,
           ...(refused === undefined ? {} : { refused }),
+          ...(rejected === undefined ? {} : { rejected }),
         };
       }
       const url = openedPullRequest(state, batchId);

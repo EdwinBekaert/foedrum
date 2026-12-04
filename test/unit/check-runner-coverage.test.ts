@@ -1026,6 +1026,38 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
     );
   });
 
+  it('fails a new code file no test reaches, with the empty LCOV of a run of testChanged that ran no test (#1344)', async () => {
+    const { run } = setup({
+      diff: adding('src/calc.ts', 1, 3),
+      coverage: { 'lcov.info': lcov('') },
+      testChanged: 'npm test -- --changed {base}',
+    });
+    const end = await run();
+    assert.equal(end.ending.kind, 'failed');
+    assert.equal(reasonOf(end), '3 changed lines no test runs, all in src/calc.ts: lines 1–3');
+  });
+
+  it('names only the code files of the change when the LCOV is empty, and lists a fixture as outside (#1344)', async () => {
+    const { run } = setup({
+      diff: `${adding('src/calc.ts', 4, 2)}${adding('fixtures/rates.json', 1, 2)}`,
+      coverage: { 'lcov.info': lcov('') },
+      testChanged: 'npm test -- --changed {base}',
+    });
+    const end = await run();
+    assert.equal(reasonOf(end), '2 changed lines no test runs, all in src/calc.ts: lines 4–5');
+    assert.deepEqual(end.coverage, { outside: { files: ['fixtures/rates.json'], more: 0 } });
+  });
+
+  it('passes a change to a fixture alone, and reads neither report: regression test', async () => {
+    const { run, asked } = setup({
+      diff: adding('fixtures/rates.json', 1, 2),
+      testChanged: 'npm test -- --changed {base}',
+    });
+    const end = await run();
+    assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    assert.ok(!asked.some((line) => line.startsWith('coverage ')), asked.join('\n'));
+  });
+
   it("refuses to clear a coverage path that names git's own files or every top folder", async () => {
     for (const [path, why] of [
       ['.git', ".git is git's own, never a report"],

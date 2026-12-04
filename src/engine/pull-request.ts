@@ -77,15 +77,46 @@ export const allowedPushKey = (batchId: string, round = 1): BatchEffectKey => ({
 });
 
 /**
+ * The effect that pushes `round` once more at a person's `n`th retry of a push the remote refused:
+ * `push.again.<n>`, then `push.<round>.again.<n>` (ADR 0543).
+ */
+export const againPushKey = (batchId: string, round: number, n: number): BatchEffectKey => ({
+  batchId,
+  effect: `${pushKey(batchId, round).effect}.again.${n}`,
+});
+
+/** The number of the latest retry whose push of `round` the ledger recorded, 0 while none is. */
+export const retriedPush = (state: State, batchId: string, round: number): number => {
+  for (let n = state.batches.get(batchId)?.pushRetries ?? 0; n > 0; n--) {
+    if (state.effects.has(effectKey.encode(againPushKey(batchId, round, n)))) return n;
+  }
+  return 0;
+};
+
+/**
+ * The number of the latest retry whose push any round up to `round` recorded, 0 while none is: the
+ * retries are counted over the batch's life, so a retry is still to push only when it is past this.
+ */
+export const retriesPushed = (state: State, batchId: string, round: number): number => {
+  let latest = 0;
+  for (let at = 1; at <= round; at++) latest = Math.max(latest, retriedPush(state, batchId, at));
+  return latest;
+};
+
+/**
  * What the ledger recorded for each push of `batchId`, round by round from the first, as far as
- * they go: a round pushes only after the one before (ADR 0219), and a round's push after an
- * allowance stands for its refused one (ADR 0420). Unread here: each reader passes over a result
- * that is no push.
+ * they go: a round pushes only after the one before (ADR 0219), a round's push after an allowance
+ * stands for its refused one (ADR 0420), and its latest push after a retry stands for the one the
+ * remote refused (ADR 0543). Unread here: each reader passes over a result that is no push.
  */
 export const recordedPushes = (state: State, batchId: string): unknown[] =>
   numberedEffects(state, (round) => pushKey(batchId, round), z.unknown(), 'a push').map(
-    (refusedOrNot, at) =>
-      state.effects.get(effectKey.encode(allowedPushKey(batchId, at + 1))) ?? refusedOrNot,
+    (refusedOrNot, at) => {
+      const again = retriedPush(state, batchId, at + 1);
+      const stands =
+        again === 0 ? allowedPushKey(batchId, at + 1) : againPushKey(batchId, at + 1, again);
+      return state.effects.get(effectKey.encode(stands)) ?? refusedOrNot;
+    },
   );
 
 /** The latest push the ledger recorded for `batchId` (ADR 0219), when it is one the engine records. */
@@ -217,9 +248,9 @@ export const someoneElsePushed = (state: State, batch: Batch, url: string): bool
 /**
  * The commits the state records for `batchId`, which a 40-character hexadecimal word may name
  * without being a key (ADR 0088): where its attempts' worktrees started, its rewinds' commits, and
- * the commit each push recorded, the commits it refused (ADR 0079) and the commit it found the
- * branch moved to (ADR 0219). Read from the folded state,
- * never from git.
+ * the commit each push recorded, the commits it refused (ADR 0079), the commit it found the
+ * branch moved to (ADR 0219), and the tip it found held by a pull request or replaced (ADR 0507).
+ * Read from the folded state, never from git.
  */
 export const knownCommits = (state: State, batchId: string): IsCommit => {
   const batch = state.batches.get(batchId);
@@ -240,6 +271,8 @@ export const knownCommits = (state: State, batchId: string): IsCommit => {
     commits.add(pushed.data.commit);
     for (const { commit } of pushed.data.refused ?? []) commits.add(commit);
     if (pushed.data.moved !== undefined) commits.add(pushed.data.moved);
+    if (pushed.data.held !== undefined) commits.add(pushed.data.held.tip);
+    if (pushed.data.replaced !== undefined) commits.add(pushed.data.replaced);
   }
   return (word) => commits.has(word);
 };

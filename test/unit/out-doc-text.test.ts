@@ -124,6 +124,46 @@ describe('knownCommits', () => {
     for (const sha of [pushed, fixed, moved]) assert.equal(isCommit(sha), true, sha);
   });
 
+  it('knows the tip a push found held by a pull request, so a summary naming it keeps it (ADR 0507)', () => {
+    const held = 'f'.repeat(40);
+    const stopped = fold([
+      ...events('12-1', started),
+      {
+        type: 'effect.applied',
+        key: effectKey.encode({ batchId: '12-1', effect: 'push' }),
+        result: {
+          branch: 'foedrum/acme.brewery/12-1/acme.api',
+          commit: pushed,
+          from: 'start',
+          held: { tip: held, pullRequest: 'https://github.com/acme/api/pull/8' },
+        },
+      },
+    ]);
+    const isCommit = knownCommits(stopped, '12-1');
+    assert.equal(isCommit(held), true);
+    assert.equal(withoutSecrets(`held at ${held}`, 'brew', isCommit), `held at ${held}`);
+  });
+
+  it('knows the tip a push replaced, so a summary naming it keeps it (ADR 0507)', () => {
+    const replaced = 'b'.repeat(40);
+    const over = fold([
+      ...events('12-1', started),
+      {
+        type: 'effect.applied',
+        key: effectKey.encode({ batchId: '12-1', effect: 'push' }),
+        result: {
+          branch: 'foedrum/acme.brewery/12-1/acme.api',
+          commit: pushed,
+          from: 'start',
+          replaced,
+        },
+      },
+    ]);
+    const isCommit = knownCommits(over, '12-1');
+    assert.equal(isCommit(replaced), true);
+    assert.equal(withoutSecrets(`replaced ${replaced}`, 'brew', isCommit), `replaced ${replaced}`);
+  });
+
   it("knows the commits of the batch's rewinds", () => {
     assert.equal(knownCommits(withRewind, '12-1')(rewound), true);
   });

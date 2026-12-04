@@ -179,6 +179,8 @@ export type Ending =
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end (ADR 0418). */
       refused?: PushRefusal;
+      /** The push the remote refused, on an openPullRequest action's end: a retry pushes it again (ADR 0543). */
+      rejected?: true;
       /** The tip of the base a check step's base merge conflicted with: its route's cause (ADR 0461). */
       conflict?: { tip: string };
     };
@@ -246,6 +248,8 @@ export type EngineCommand =
       commentsHeard?: readonly HeardComments[];
       /** What its out doc handed over (ADR 0340). */
       handover?: readonly string[];
+      /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
+      wroteOutDoc?: true;
       /** The driver stopped it when its batch's pause reached its stopAt (ADR 0202). */
       paused?: true;
       /**
@@ -841,6 +845,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     houseYeast,
     commentsHeard,
     handover,
+    wroteOutDoc,
     paused,
     reopensAt,
   } = command;
@@ -896,6 +901,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(houseYeast === undefined ? {} : { houseYeast }),
     ...(commentsHeard === undefined ? {} : { commentsHeard: [...commentsHeard] }),
     ...(handover === undefined ? {} : { handover: [...handover] }),
+    ...(wroteOutDoc === undefined ? {} : { outDoc: true }),
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),
     ...(limited === undefined ? {} : { usageLimited: true }),
@@ -971,7 +977,13 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       return;
     case 'blocked': {
       const { blockerKind, summary, conflict } = ending;
-      const blocked: StuckReason = { kind: 'blocked', stepId, blockerKind, summary };
+      const blocked: StuckReason = {
+        kind: 'blocked',
+        stepId,
+        blockerKind,
+        summary,
+        ...(ending.rejected === undefined ? {} : { pushRejected: ending.rejected }),
+      };
       // A conflict at a check's base merge goes back along its onFail route, while the pass has a
       // round left, for the step it goes back to to resolve (ADR 0461); when the batch skipped that
       // step, the batch is Stuck on the ending, which names the conflicting files (ADR 0480).

@@ -38,7 +38,7 @@ import type { EventStore } from '../engine/event-store.ts';
 import { attemptRecipeOf } from '../engine/fold.ts';
 import { gaugerInRecipe } from '../engine/guard-refusal.ts';
 import { type Claimant, type ClaimHost, same } from '../engine/issue-claims.ts';
-import { keepOutDocs } from '../engine/kept-out-docs.ts';
+import { keepOutDocs, markOutDocs } from '../engine/kept-out-docs.ts';
 import { laneLabelEffects } from '../engine/lane-labels.ts';
 import { mergeBriefEffects } from '../engine/merge-brief-post.ts';
 import { createOrderCheck } from '../engine/order-changes.ts';
@@ -583,7 +583,7 @@ export const wireDriver = async (
     store,
     // Each out doc read is kept for the state branch before its step.finished (ADR 0103).
     runner: keepOutDocs({
-      runner: shell.awake === undefined ? runner : heldAwake(runner, shell.awake),
+      runner: markOutDocs(shell.awake === undefined ? runner : heldAwake(runner, shell.awake)),
       store,
       closed: () => opened.closed === true,
       report: (error, { batchId, stepId, attempt }) =>

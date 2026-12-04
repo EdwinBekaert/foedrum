@@ -36,6 +36,9 @@ export const ROUTING_DOES = {
   recipe: 'brew it with this recipe, from the first step',
 } as const;
 
+/** What `retry` does at a stop on a push the remote refused (ADR 0543). */
+export const PUSH_AGAIN = 'push the branch once more';
+
 /** What an option does in a stop where it does not do what it does in the others. */
 const DOES_IN: Partial<Record<StuckReason['kind'], Partial<Record<Moving, string>>>> = {
   routing: ROUTING_DOES,
@@ -163,7 +166,10 @@ export const stuckLines = (
       : [
           {
             command: `foedrum ${option} ${called}${takes(reason, option)}`,
-            does: DOES_IN[reason.kind]?.[option] ?? OPTION_DOES[option],
+            does:
+              option === 'retry' && reason.kind === 'blocked' && reason.pushRejected === true
+                ? PUSH_AGAIN
+                : (DOES_IN[reason.kind]?.[option] ?? OPTION_DOES[option]),
           },
         ],
   );

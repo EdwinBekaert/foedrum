@@ -620,6 +620,8 @@ export const StuckReason = z.discriminatedUnion('kind', [
     summary: NonEmpty,
     // Only when a findings route ran out of rounds; an older Foedrum cannot read it (ADR 0192).
     roundsOut: RoundsOut.optional(),
+    // Only when the remote refused the push: a retry pushes it once more (ADR 0543).
+    pushRejected: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal('attempts_exhausted'),
@@ -962,6 +964,8 @@ export const Event = z.discriminatedUnion('type', [
     commentsHeard: z.array(HeardComments).min(1).optional(),
     // What the brewer's out doc handed over: proposals a person reads, in no later prompt (ADR 0340).
     handover: z.array(NonEmpty).max(MOST_HANDOVER_LINES).optional(),
+    // Its runner read an out doc, which the state branch keeps: a failed attempt's line links it.
+    outDoc: z.literal(true).optional(),
     // Stopped when its batch's pause reached its stopAt: it counts against no retry (ADR 0202).
     paused: z.literal(true).optional(),
     // The cancelled end of an attempt a person's stop abandoned, recorded while its batch stays

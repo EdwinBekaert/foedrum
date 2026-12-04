@@ -1198,6 +1198,10 @@
             "pattern": "\\S"
           }
         },
+        "outDoc": {
+          "type": "boolean",
+          "const": true
+        },
         "paused": {
           "type": "boolean",
           "const": true
@@ -1840,6 +1844,10 @@
                     "more"
                   ],
                   "additionalProperties": false
+                },
+                "pushRejected": {
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": [

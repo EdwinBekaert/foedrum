@@ -5057,3 +5057,138 @@ describe('statusEffects: a state it has read (#1356)', () => {
     assert.equal(next?.effect, 'status.2');
   });
 });
+
+describe('renderStatus: the order of the step lines, and the report a failed step links (#1391)', () => {
+  const stateBranchUrl = 'https://github.example/alice/brewery/blob/foedrum/state';
+  const recipeSteps = ['plan', 'brew', 'taste', 'open-pull-request'];
+  const question = { q: 'Which?', options: ['a', 'b'], recommended: 'a', whyBlocking: 'x' };
+  const asked = (attempt: number): Attempt => ({
+    phase: 'finished',
+    finishedAt: '2026-10-15T12:00:00.000Z',
+    startedAt: '2026-10-15T12:00:00.000Z',
+    attempt,
+    deadlineAt: at,
+    outcome: { kind: 'needs_input', questions: [question] },
+  });
+  /** The innkeep step, whose question a person answered, and which no recipe lists. */
+  const innkeep = (): [string, Step] => {
+    const [id, asking] = step('innkeep', asked(1));
+    const input: Step['inputs'][number] = {
+      by: 'ann',
+      via: 'terminal',
+      answers: [{ q: 'Which?', answer: 'deep-brew' }],
+      attempt: 1,
+    };
+    return [id, { ...asking, inputs: [input] }];
+  };
+  const chosenAtInnkeep = {
+    name: 'deep-brew',
+    reason: 'the answer at innkeep: deep-brew',
+    source: 'human',
+    by: 'ann',
+    via: 'terminal',
+    askedBy: 'innkeep',
+  } as NonNullable<Batch['recipe']>;
+  /** The step ids of the step list, in the order its lines come. */
+  const listed = (text: string): string[] =>
+    text
+      .split('\n')
+      .map((line) => /^- [^\s`]+ `([^`]+)`/u.exec(line)?.[1])
+      .filter((id): id is string => id !== undefined);
+  const linkOf = (file: string, plain = true): string =>
+    `[${file}](<${stateBranchUrl}/batches/7-1/${file}${plain ? '?plain=1' : ''}>)`;
+  const withOutDoc = (attempt: Attempt): Attempt =>
+    attempt.phase === 'finished' ? { ...attempt, outDoc: true } : attempt;
+  const brewing = (...attempts: Attempt[]): Batch =>
+    batch({ steps: new Map([step('brew', ...attempts)]) });
+  const showing = (shown: Batch, url?: string): string =>
+    renderStatus(
+      shown,
+      ['brew'],
+      undefined,
+      undefined,
+      undefined,
+      {},
+      undefined,
+      undefined,
+      undefined,
+      [],
+      url,
+    );
+
+  describe('the innkeep step, which runs before the recipe is chosen, is listed first', () => {
+    it("lists innkeep before the recipe's steps, though the recipe does not list it", () => {
+      const text = renderStatus(
+        batch({
+          recipe: chosenAtInnkeep,
+          steps: new Map([innkeep(), step('plan', done(1)), step('brew', running(1))]),
+        }),
+        recipeSteps,
+      );
+      assert.deepEqual(listed(text), ['innkeep', 'plan', 'brew', 'taste', 'open-pull-request']);
+    });
+
+    it('lists innkeep first when the recipe is unknown and the steps are the batch own', () => {
+      const text = renderStatus(
+        batch({
+          recipe: chosenAtInnkeep,
+          steps: new Map([step('plan', done(1)), innkeep(), step('brew', running(1))]),
+        }),
+      );
+      assert.deepEqual(listed(text), ['innkeep', 'plan', 'brew']);
+    });
+
+    it("lists innkeep before the recipe's steps and the steps the recipe no longer lists after them", () => {
+      const text = renderStatus(
+        batch({
+          recipe: chosenAtInnkeep,
+          steps: new Map([step('legacy', done(1)), innkeep(), step('plan', done(1))]),
+        }),
+        ['plan', 'taste'],
+      );
+      assert.deepEqual(listed(text), ['innkeep', 'plan', 'taste', 'legacy']);
+    });
+
+    it('lists the steps a recipe chosen by a label has in the recipe order: regression test', () => {
+      const text = renderStatus(
+        batch({ steps: new Map([step('taste', done(1)), step('plan', done(1))]) }),
+        recipeSteps,
+      );
+      assert.deepEqual(listed(text), recipeSteps);
+    });
+
+    it('keeps a step the recipe no longer lists at the end, after the recipe steps: regression test', () => {
+      const text = renderStatus(
+        batch({ steps: new Map([step('legacy', done(1)), step('plan', done(1))]) }),
+        ['plan', 'taste'],
+      );
+      assert.deepEqual(listed(text), ['plan', 'taste', 'legacy']);
+    });
+  });
+
+  describe("a failed step's line links its out doc when the attempt wrote one", () => {
+    it('links the out doc of the failed attempt, as the line of a step that succeeded does', () => {
+      const line = lineOf(showing(brewing(withOutDoc(failed(1, 'no'))), stateBranchUrl), 'brew');
+      assert.ok(line.startsWith('- ❌ `brew`: attempt 1 failed: no'), line);
+      assert.ok(line.includes(linkOf('brew-1.md')), line);
+    });
+
+    it('links the out doc of the latest attempt, not of an earlier one', () => {
+      const attempts = [1, 2, 3].map((n) => withOutDoc(failed(n, 'no')));
+      const line = lineOf(showing(brewing(...attempts), stateBranchUrl), 'brew');
+      assert.ok(line.startsWith('- ❌ `brew`: attempt 3 failed: no'), line);
+      assert.ok(line.includes(linkOf('brew-3.md')), line);
+      assert.ok(!line.includes('brew-1.md') && !line.includes('brew-2.md'), line);
+    });
+
+    it('links no out doc of a failed attempt that wrote none: regression test', () => {
+      const line = lineOf(showing(brewing(failed(1, 'no')), stateBranchUrl), 'brew');
+      assert.equal(line, '- ❌ `brew`: attempt 1 failed: no');
+    });
+
+    it('links no out doc without a state branch to link, though the attempt wrote one: regression test', () => {
+      const line = lineOf(showing(brewing(withOutDoc(failed(1, 'no')))), 'brew');
+      assert.equal(line, '- ❌ `brew`: attempt 1 failed: no');
+    });
+  });
+});

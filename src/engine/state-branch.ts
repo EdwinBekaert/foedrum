@@ -7,6 +7,7 @@ import { parseJson } from '../formats/json.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import { Event } from '../schemas/events.ts';
 import { PathSafeId } from '../schemas/ids.ts';
+import { readOutDoc, StoredTastingOutDoc } from '../schemas/out-doc.ts';
 import {
   BranchLogLine,
   CommitSha,
@@ -17,6 +18,8 @@ import {
 import { effectKey } from './effect-key.ts';
 import type { LoggedEvent, StoredEvent } from './event-store.ts';
 import type { State } from './fold.ts';
+import { withoutSecrets } from './out-doc-text.ts';
+import { findingText } from './pull-request.ts';
 
 /** The engine must stop: the state branch and this engine's store disagree (ADR 0024). */
 export class StateBranchStopError extends Error {
@@ -268,15 +271,34 @@ const withoutSecretLines = (text: string, stepId: string, attempt: number): stri
 };
 
 /**
+ * The findings of a Taster's out doc `text` as numbered lines, in the out doc's order, which is the
+ * order `foedrum answer` numbers them in for a Taster alone (ADR 0542): each item is one line, with
+ * a text that looks like a secret left out in its place, so the numbering holds. Empty for an out
+ * doc that is no Taster's, or has no findings.
+ */
+const findingsList = (text: string, stepId: string): string => {
+  const read = readOutDoc(text, StoredTastingOutDoc);
+  if (!read.valid || read.frontmatter.findings.length === 0) return '';
+  const items = read.frontmatter.findings.map((finding, at) => {
+    const item = `${findingText(finding)} — ${finding.why}`.replace(/[\p{Cc}\s]+/gu, ' ').trim();
+    return `${at + 1}. ${withoutSecrets(item, stepId, namedCommit)}\n`;
+  });
+  return `\n## Findings\n\n${items.join('')}`;
+};
+
+/**
  * A kept out doc as a file on the branch: model output, never read back as a log or an order (ADR
- * 0103), stored as it is but for its lines that look like a secret (ADR 0378). Past
+ * 0103), stored as it is but for its lines that look like a secret (ADR 0378), and, for a Taster's,
+ * with its findings as text after it, since its frontmatter holds them as one JSON line each. Past
  * `MAX_BRANCH_OUT_DOC_BYTES` a fixed line takes its place.
  */
 const outDocFile = (doc: KeptOutDoc): BranchFile => {
   const path = outDocPath(doc);
   const bytes = Buffer.byteLength(doc.text, 'utf8');
   if (bytes <= MAX_BRANCH_OUT_DOC_BYTES) {
-    return { path, text: withoutSecretLines(doc.text, doc.stepId, doc.attempt) };
+    const kept = withoutSecretLines(doc.text, doc.stepId, doc.attempt);
+    const list = findingsList(doc.text, doc.stepId);
+    return { path, text: list === '' ? kept : `${kept}${kept.endsWith('\n') ? '' : '\n'}${list}` };
   }
   const text = `[left out: the out doc of ${doc.stepId}#${doc.attempt} is ${bytes} bytes, more than the ${MAX_BRANCH_OUT_DOC_BYTES} the state branch keeps]\n`;
   return { path, text };
