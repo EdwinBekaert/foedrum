@@ -18,6 +18,7 @@ import {
   failedBrewerAttempt,
   failedCheckAttempt,
   foundFindingsAttempt,
+  refusedByGuardAttempt,
   retriedAttempt,
   scheduledAttempt,
   startedAttempt,
@@ -82,6 +83,7 @@ const SOURCES = {
   // Brett's surviving mutant (ADR 0319).
   mutants: {
     at: FIRST,
+    why: 'findings',
     events: [
       ...implemented,
       scheduledAttempt('mutants', 1),
@@ -92,6 +94,7 @@ const SOURCES = {
   // The Taster's finding about a test the Gauger committed (ADR 0506).
   taste: {
     at: FIRST,
+    why: 'findings',
     events: [
       ...implemented,
       scheduledAttempt('mutants', 1),
@@ -102,13 +105,15 @@ const SOURCES = {
       foundFindingsAttempt('taste', 1),
     ],
   },
-  // The Cellarman's own refusal, blocked on findings, as the tests-unchanged guard sends it back.
+  // The Cellarman's own round, refused by the tests-unchanged guard, which hands it over along a
+  // `failed` route (ADR 0358).
   implement: {
     at: TESTS,
+    why: 'failed',
     events: [
       scheduledAttempt('implement', 1),
       startedAttempt('implement', 1, TESTS),
-      foundFindingsAttempt('implement', 1),
+      refusedByGuardAttempt('implement', 1),
     ],
   },
 } as const;
@@ -121,12 +126,12 @@ type Source = keyof typeof SOURCES;
  * committed, its start when not.
  */
 const afterGauger = (source: Source, tip: string, route?: ScheduleRoute): Event[] => {
-  const { at, events } = SOURCES[source];
+  const { at, why, events } = SOURCES[source];
   return [
     ...head,
     ...tested,
     ...events,
-    scheduledAttempt('gauge', 2, { from: source, why: 'findings' }),
+    scheduledAttempt('gauge', 2, { from: source, why }),
     startedAttempt('gauge', 2, at),
     succeededAttempt('gauge', 2, tip),
     scheduledAttempt('red', 2),
@@ -191,7 +196,7 @@ const diverged = (start: string) => ({
 
 describe('a Cellarman round with no commit after a Gauger round that committed (#1415)', () => {
   for (const source of ['mutants', 'taste', 'implement'] as const) {
-    it(`goes on when the Gauger's round sent by ${source} committed the test the code already passes`, () => {
+    it(`goes on when the Gauger's round sent by ${source === 'implement' ? 'the tests guard' : source} committed the test the code already passes`, () => {
       const ending = settle(afterGauger(source, GAUGER), 2);
       assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
     });

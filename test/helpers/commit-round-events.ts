@@ -130,6 +130,22 @@ export const failedCheckAttempt = (stepId: string, attempt: number): Event => ({
   readings: [{ ...passingReading, exitCode: 1 }],
 });
 
+/**
+ * An attempt the tests-unchanged guard refused: a retryable failure whose reason starts as the guard
+ * writes it (ADR 0358), the end that hands the round over to the Gauger along a `failed` route.
+ */
+export const refusedByGuardAttempt = (stepId: string, attempt: number): Event => ({
+  type: 'step.finished',
+  at: AT,
+  ...roundRef(stepId, attempt),
+  outcome: {
+    kind: 'failed',
+    retryable: true,
+    reason:
+      'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, test/add.test.mjs: assert.equal(add(1, 2), 3);',
+  },
+});
+
 /** A Taster's attempt that ended blocked with findings. */
 export const foundFindingsAttempt = (stepId: string, attempt: number): Event => ({
   type: 'step.finished',
