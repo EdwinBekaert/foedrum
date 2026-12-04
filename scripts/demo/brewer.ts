@@ -221,15 +221,12 @@ const PLAN_CORRECTED: Scripted = {
   },
 };
 
-/** A plan lens's Taster that approves, with `findings` for the plan comment's Review (ADR 0321). */
-const planTasting = (
-  summary: string,
-  findings: readonly Record<string, unknown>[] = [],
-): Scripted => ({
+/** A plan lens's Taster that approves with no finding (ADR 0321). */
+const planTasting = (summary: string): Scripted => ({
   files: {},
   message: '',
   summary,
-  tasting: { verdict: 'approve', findings },
+  tasting: { verdict: 'approve', findings: [] },
 });
 
 /** The line of greet.mjs the Cellarman's fix of the finding leaves, which Brett mutates. */
