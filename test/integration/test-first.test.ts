@@ -54,6 +54,12 @@ const test = [
   '});',
   '',
 ].join('\n');
+const otherCase = [
+  "test('adds two other numbers', () => {",
+  '  assert.equal(add(2, 5), 7);',
+  '});',
+  '',
+].join('\n');
 const stub = "export function add() {\n  throw new Error('not implemented');\n}\n";
 const implementation = 'export function add(a, b) {\n  return a + b;\n}\n';
 
@@ -131,6 +137,10 @@ describe('a test-first recipe with real git and a real test run', () => {
           { 'add.test.mjs': test, 'add.mjs': 'export const other = 1;\n' },
           'Red: test adds two numbers',
         );
+      } else if (ref.stepId === 'gauge' && ref.attempt === 3) {
+        // The guard refused the weakened test, so the Gauger's round it was handed to adds a case
+        // of its own (ADR 0528): the stub fails it, so the round is proven red.
+        commit(path, { 'add.test.mjs': `${test}${otherCase}` }, 'Red: test adds two other numbers');
       } else if (ref.stepId === 'gauge') {
         commit(path, { 'add.mjs': stub }, 'Red: a stub that throws');
       } else if (ref.attempt === 1) {
@@ -281,6 +291,8 @@ describe('a test-first recipe with real git and a real test run', () => {
         'gauge#2',
         'red#2',
         'implement#1',
+        'gauge#3',
+        'red#3',
         'implement#2',
         'green#1',
         'open-pull-request#1',
@@ -295,13 +307,18 @@ describe('a test-first recipe with real git and a real test run', () => {
       ends[4]?.[1],
       'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, add.test.mjs: assert.equal(add(1, 2), 3);',
     );
+    // The refusal went to the Gauger once, and its round was proven red (ADR 0528).
+    assert.equal(ends[5]?.[1], 'succeeded');
     assert.equal(ends[6]?.[1], 'succeeded');
+    assert.equal(ends[7]?.[1], 'succeeded');
+    assert.equal(ends[8]?.[1], 'succeeded');
 
     // Each brewer attempt that succeeded recorded the tip of its branch when it finished, the commit
     // its step's commits end at once the cleanup has removed the branch (ADR 0478).
     for (const [stepId, attempt] of [
       ['gauge', 1],
       ['gauge', 2],
+      ['gauge', 3],
       ['implement', 2],
     ] as const) {
       const recorded = events.flatMap((event) =>
@@ -326,6 +343,7 @@ describe('a test-first recipe with real git and a real test run', () => {
         .split('\n'),
       [
         'Green: add two numbers',
+        'Red: test adds two other numbers',
         'Red: a stub that throws',
         'Red: test adds two numbers',
         'Initial commit',

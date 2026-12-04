@@ -55,7 +55,8 @@ describe('runServe', () => {
       '"maxAttempts": 1',
       '"maxAttempts": 1,\n  "guards": ["testsUnchanged"]',
     );
-    // A brewer of the same step shape with no guard: the round it sends back is not the Cellarman's.
+    // A brewer of the same step shape with no guard: the round it sends back is not the Cellarman's,
+    // and is proven by passing as well (a Taster's or a mutant step's findings route does the same).
     const reviewer = brewer.replace('"name": "cellarman"', '"name": "reviewer"');
     const gauger = brewer
       .replace('"name": "cellarman"', '"name": "gauger"')
@@ -189,13 +190,11 @@ describe('runServe', () => {
       });
     });
 
-    it("refuses the same round when the step that sent it back has no such guard, so is not the Cellarman's: regression test", async () => {
+    it("proves the same round by passing when the step that sent it back has no such guard, so is not the Cellarman's", async () => {
       const batch = await brew('review');
       assert.deepEqual(redEnding(batch, 2), {
-        kind: 'failed',
-        retryable: false,
-        reason:
-          'the red proof of step gauge failed: no test fails, so none shows the behaviour missing',
+        kind: 'succeeded',
+        output: { shownBy: ['adds two numbers'] },
       });
     });
   });

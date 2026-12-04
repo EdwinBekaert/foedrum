@@ -74,6 +74,7 @@ import {
   type UsageWindow,
   unendedPullRequests,
 } from './fold.ts';
+import { gaugerOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
@@ -169,6 +170,11 @@ export type Ending =
       blockerKind: BlockerKind;
       summary: string;
       findings?: readonly TastingFinding[];
+      /**
+       * The numbers, from 0, of the `findings` that name a place the Gauger's tests guard keeps
+       * (`gaugerFindings`): they go to the Gauger, the rest along the step's own route (ADR 0528).
+       */
+      ofGauger?: readonly number[];
       /** The usage window claude said ran out, on an end blocked on the environment (ADR 0206). */
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end (ADR 0418). */
@@ -863,6 +869,11 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       : ending;
   const stopped = !byStop && paused === true && stoppedByPause(draft, command);
   const limited = usageLimitOf(draft, command);
+  // The findings the end names as the Gauger's, of those `step.finished` keeps (ADR 0528).
+  const ofGauger =
+    ending.kind === 'blocked'
+      ? (ending.ofGauger ?? []).filter((number) => number < MOST_RECORDED_FINDINGS)
+      : [];
   // The Gauger's round of an answer that fixes code findings too, read before its end is folded: the
   // code findings waiting for it go to the code round it hands on to (ADR 0506).
   const waiting = draft.batch(batchId);
@@ -894,9 +905,15 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),
     ...(limited === undefined ? {} : { usageLimited: true }),
-    // A routed Taster's findings, which no other event keeps unless its rounds run out (ADR 0221).
+    // A routed Taster's findings, which no other event keeps unless its rounds run out (ADR 0221),
+    // and the numbers of those that went to the Gauger (ADR 0528).
     ...(ending.kind === 'blocked' && ending.findings !== undefined
-      ? { findings: cutFindings(ending.findings, MOST_RECORDED_FINDINGS) }
+      ? {
+          findings: {
+            ...cutFindings(ending.findings, MOST_RECORDED_FINDINGS),
+            ...(ofGauger.length === 0 ? {} : { ofGauger }),
+          },
+        }
       : {}),
   });
   // The window is the subscription's, whatever becomes of this step. An end refused because its
@@ -911,7 +928,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
   }
   const batch = draft.batch(batchId);
   switch (ending.kind) {
-    case 'succeeded':
+    case 'succeeded': {
       // A gate's attempt ends at once, and the batch waits for a person's approve (ADR 0383).
       if (recipe.action(stepId) === 'gate') {
         stick(draft, batchId, { kind: 'plan_review', stepId, attempt });
@@ -923,9 +940,24 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         goBack(draft, batchId, handOn.back, { from: handOn.from, why: 'findings' });
         return;
       }
+      // So does the code round of a lone Taster's findings that were not the Gauger's, along the
+      // Taster's own route, whose rounds the Gauger's round counted (ADR 0528).
+      const handedOn = handOnOf(recipe, batch, stepId, attempt);
+      if (handedOn !== undefined) {
+        goBack(draft, batchId, handedOn.back, { from: handedOn.from, why: 'findings' });
+        return;
+      }
       succeedWithoutCommit(draft, batchId, stepId, attempt);
       return;
-    case 'failed':
+    }
+    case 'failed': {
+      // An attempt the tests guard refused goes to the Gauger once in each pass, instead of
+      // trying again (ADR 0528).
+      const handOver = handOverOf(recipe, batch, stepId, ending.reason);
+      if (handOver !== undefined) {
+        goBack(draft, batchId, handOver, { from: stepId, why: 'failed' });
+        return;
+      }
       // A check killed at the step's deadline is never a failure of the tree, so never routed (ADR 0511).
       retryOrStick(
         draft,
@@ -936,6 +968,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         ending.timedOut !== true,
       );
       return;
+    }
     case 'cancelled':
       retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
       return;
@@ -981,7 +1014,12 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
                 ? blocked
                 : { ...blocked, roundsOut: roundsOut(rounds, ending.findings ?? []) },
             );
-          } else goBack(draft, batchId, back, { from: stepId, why: 'findings' });
+          } else {
+            // A lone step's findings that name tests the guard keeps go to the Gauger, whose round
+            // the route counts, before the rest go to the step's own route (ADR 0528).
+            const gauger = ofGauger.length === 0 ? undefined : gaugerOf(recipe, stepId);
+            goBack(draft, batchId, gauger ?? back, { from: stepId, why: 'findings' });
+          }
           return;
         }
         // Another round would hit the same wall, or the plan does not match reality.
@@ -1615,8 +1653,7 @@ function answerFindings(
   // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger, which
   // runs first when a code finding is fixed too (ADR 0506).
   const toGauger = fix.filter((number) => gauger.includes(number));
-  const gaugerStep =
-    toGauger.length === 0 ? undefined : recipe.steps.find((id) => recipe.proven(id));
+  const gaugerStep = toGauger.length === 0 ? undefined : provenStepOf(recipe);
   if (toGauger.length > 0 && gaugerStep === undefined) {
     throw new Refusal(
       `recipe ${batch.recipe?.name} has no Gauger step to take the findings about a test file the Gauger committed: ${ways}`,
