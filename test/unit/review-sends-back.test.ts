@@ -29,8 +29,11 @@ import {
   fixPullRequest,
   OPEN,
   openedOnTap,
+  orderedWith,
   pushed,
+  scheduled,
   secondHead,
+  step,
 } from '../helpers/open-pull-request.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -982,6 +985,73 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
             cause: { kind: 'review', reviews: [93] },
           },
         ]);
+      });
+
+      /** The batch as `lane` leaves it, its pull request open and its push recorded, `submitted` on GitHub. */
+      const readsNothing = async (lane: Event, kind: string) => {
+        const log = logOf([...openedOnTap(), lane]);
+        assert.equal(batch(log).lane.kind, kind);
+        const { reader, calls } = fakeReader(submitted());
+        assert.deepStrictEqual(await pass(log, reader), []);
+        assert.deepStrictEqual(calls, []);
+        assert.deepStrictEqual(recorded(log), []);
+      };
+
+      it('a batch Stuck with its pull request open reads no review', async () => {
+        await readsNothing(
+          {
+            type: 'batch.stuck',
+            at,
+            batchId: 'b1',
+            reason: {
+              kind: 'needs_input',
+              stepId: 'plan',
+              questions: [
+                {
+                  q: 'Keep the v1 endpoint?',
+                  options: ['keep', 'remove'],
+                  recommended: 'keep',
+                  whyBlocking: 'Removing it breaks the mobile app',
+                },
+              ],
+            },
+            options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+            remindAt: '2026-10-17T10:00:00.000Z',
+          },
+          'stuck',
+        );
+      });
+
+      it('a batch conditioning for its merge, its pull request open, reads no review', async () => {
+        await readsNothing(
+          {
+            type: 'batch.waiting',
+            batchId: 'b1',
+            on: { kind: 'merge', pullRequest: fixPullRequest },
+            remindAt: '2026-10-17T10:00:00.000Z',
+          },
+          'conditioning',
+        );
+      });
+
+      it('a cancelled batch with its pull request open reads no review', async () => {
+        await readsNothing(
+          { type: 'batch.cancelled', at, batchId: 'b1', by: 'octocat', via: 'plugin' },
+          'cancelled',
+        );
+      });
+
+      it('a batch brewing its first round, with no pull request opened yet, reads no review', async () => {
+        const log = logOf([
+          ...orderedWith('b1', 'ale'),
+          scheduled('b1', 'plan', 1),
+          ...step('b1', 'plan', 1).slice(0, 1),
+        ]);
+        assert.equal(batch(log).lane.kind, 'brewing');
+        const { reader, calls } = fakeReader(submitted());
+        assert.deepStrictEqual(await pass(log, reader), []);
+        assert.deepStrictEqual(calls, []);
+        assert.deepStrictEqual(recorded(log), []);
       });
 
       it('a round whose branch someone else pushed to reads no review', async () => {
