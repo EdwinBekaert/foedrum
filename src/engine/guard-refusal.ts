@@ -3,7 +3,7 @@
 
 import type { Batch } from './fold.ts';
 import { routeRounds } from './recipe-files.ts';
-import type { Recipe } from './recipes.ts';
+import type { Recipe, Recipes } from './recipes.ts';
 
 /** How the reason of an attempt the testsUnchanged guard refused starts. */
 export const TESTS_GUARD_REFUSAL = 'the guard testsUnchanged: ';
@@ -23,6 +23,19 @@ export function gaugerOf(recipe: Recipe, stepId: string): string | undefined {
   return goto === undefined || goto === proven || recipe.group(stepId) !== undefined
     ? undefined
     : proven;
+}
+
+/**
+ * `gaugerOf` in the recipe `name` of `recipes`, the one an attempt was scheduled under; none when
+ * the attempt names no recipe or the Brewery has none of that name any more.
+ */
+export function gaugerInRecipe(
+  recipes: Recipes,
+  name: string | undefined,
+  stepId: string,
+): string | undefined {
+  const recipe = name === undefined ? undefined : recipes.find(name);
+  return recipe === undefined ? undefined : gaugerOf(recipe, stepId);
 }
 
 /**

@@ -36,7 +36,7 @@ import type { DriverLock } from '../engine/driver-lock.ts';
 import { combineEffects } from '../engine/effects.ts';
 import type { EventStore } from '../engine/event-store.ts';
 import { attemptRecipeOf } from '../engine/fold.ts';
-import { gaugerOf } from '../engine/guard-refusal.ts';
+import { gaugerInRecipe } from '../engine/guard-refusal.ts';
 import { type Claimant, type ClaimHost, same } from '../engine/issue-claims.ts';
 import { keepOutDocs } from '../engine/kept-out-docs.ts';
 import { laneLabelEffects } from '../engine/lane-labels.ts';
@@ -528,11 +528,7 @@ export const wireDriver = async (
     runner: mutating,
     keptOf: keptTestsReader({
       state,
-      provenOf: (ref) => {
-        const name = attemptRecipeOf(state(), ref);
-        const recipe = name === undefined ? undefined : setup.recipes.find(name);
-        return recipe === undefined ? undefined : gaugerOf(recipe, ref.stepId);
-      },
+      provenOf: (ref) => gaugerInRecipe(setup.recipes, attemptRecipeOf(state(), ref), ref.stepId),
       git: shell.git,
       clone,
       testMap: mapAt,
