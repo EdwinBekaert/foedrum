@@ -8,7 +8,6 @@ import { describe, it } from 'node:test';
 import { orderBatches } from '../../src/cli/status.ts';
 import { claimStandingOf, partOfClaimed } from '../../src/engine/claim-orders.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
-import type { Ending } from '../../src/engine/decide.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold, orderKey, orderOfBatch, type State } from '../../src/engine/fold.ts';
 import type { TargetIssue } from '../../src/engine/issue-claims.ts';
@@ -20,11 +19,16 @@ import { readySubOrders } from '../../src/engine/ready-set.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { SubIssues } from '../../src/engine/sub-issues.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import type { PlanReport } from '../../src/schemas/plan.ts';
+import {
+  approveClaimedPlan,
+  CLAIMED_REPO,
+  claimedOrderOpened,
+  claimedRecipes,
+  issueAccepted,
+} from '../helpers/claimed-order-approval.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
-import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
-const web = 'acme/web';
+const web = CLAIMED_REPO;
 const routeBy = '2026-10-26T13:00:00.000Z';
 const at = '2026-10-15T12:00:00.000Z';
 const pr = (n: number): string => `https://github.com/acme/web/pull/${n}`;
@@ -36,11 +40,7 @@ const claimedOrdered: Event = {
   order: { issue: 3, repo: web },
   routeBy,
 };
-const orderOpened: Event = {
-  type: 'effect.applied',
-  key: effectKey.encode({ batchId: 'web-3', effect: 'order.issue' }),
-  result: 20,
-};
+const orderOpened = claimedOrderOpened;
 const split = (...issues: number[]): Event => ({
   type: 'order.decomposed',
   batchId: 'web-3',
@@ -67,29 +67,6 @@ const batchOf = (state: State, id: string) =>
   state.batches.get(id) ?? assert.fail(`no batch ${id}`);
 
 describe("a claimed order's plan waits for its Brewery issue (ADR 0545)", () => {
-  const recipes = fakeRecipes({ pale: fakeRecipe({ steps: ['plan'], pullRequests: [] }) });
-  const plan: PlanReport = {
-    subOrders: [
-      {
-        id: 'api',
-        title: 'Build api',
-        repo: web,
-        size: { lines: 300, mechanism: 'one endpoint' },
-        doneWhen: 'api answers 200',
-        touches: [{ path: 'src/api.ts' }],
-        dependencies: [],
-        recipe: 'tdd',
-        why: 'a test can pin it',
-        ready: true,
-      },
-    ],
-  };
-  const planned: Ending = {
-    kind: 'succeeded',
-    output: JSON.parse(
-      JSON.stringify({ status: 'done', summary: 'A plan', assumptions: [], ...plan }),
-    ),
-  };
   // The sub-issues are never asked: the plan is not applied until its order is known.
   const subIssues: SubIssues = new Proxy({} as SubIssues, {
     get: (_target, name) => assert.fail(`the plan asked ${String(name)}`),
@@ -98,21 +75,12 @@ describe("a claimed order's plan waits for its Brewery issue (ADR 0545)", () => 
   it('applies nothing until the ledger records the Brewery issue, then the first issue', () => {
     const store = openSqliteEventStore(':memory:');
     try {
-      const log = createCommandLog({ store, recipes });
-      const issue = (command: Parameters<typeof log.issue>[0]): void => {
-        const decision = log.issue(command, new Date(at));
-        assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
-      };
-      issue({ kind: 'order', batchId: 'web-3', order: { issue: 3, repo: web } });
-      issue({ kind: 'route', batchId: 'web-3', recipe: 'pale', reason: 'label', source: 'label' });
-      const ref = { batchId: 'web-3', stepId: 'plan', attempt: 1 };
-      issue({ kind: 'record', event: { type: 'step.started', at, ...ref } });
-      issue({ kind: 'finish', ...ref, ending: planned });
-      issue({ kind: 'approve', batchId: 'web-3', by: 'grace', via: 'terminal' });
+      const log = createCommandLog({ store, recipes: claimedRecipes });
+      approveClaimedPlan(log);
       assert.equal(log.state().batches.get('web-3')?.lane.kind, 'on_tap');
       const effects = planIssueEffects({ subIssues });
       assert.deepStrictEqual(effects.due(log.state(), 'web-3'), []);
-      issue({ kind: 'record', event: orderOpened });
+      issueAccepted(log, { kind: 'record', event: orderOpened });
       assert.deepStrictEqual(
         effects.due(log.state(), 'web-3').map((key) => key.effect),
         ['plan.api.issue'],

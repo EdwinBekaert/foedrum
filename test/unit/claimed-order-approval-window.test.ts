@@ -8,63 +8,26 @@ import { describe, it } from 'node:test';
 import { claimEffects } from '../../src/engine/claim-effects.ts';
 import { claimStandingOf } from '../../src/engine/claim-orders.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
-import type { Ending } from '../../src/engine/decide.ts';
-import { effectKey } from '../../src/engine/effect-key.ts';
 import { splitMerged } from '../../src/engine/order-end.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import type { Event } from '../../src/schemas/events.ts';
-import type { PlanReport } from '../../src/schemas/plan.ts';
+import {
+  approveClaimedPlan,
+  CLAIMED_REPO,
+  claimedOrderOpened,
+  claimedRecipes,
+  issueAccepted,
+} from '../helpers/claimed-order-approval.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
-import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
-const web = 'acme/web';
-const at = '2026-10-15T12:00:00.000Z';
-const recipes = fakeRecipes({ pale: fakeRecipe({ steps: ['plan'], pullRequests: [] }) });
-const plan: PlanReport = {
-  subOrders: [
-    {
-      id: 'api',
-      title: 'Build api',
-      repo: web,
-      size: { lines: 300, mechanism: 'one endpoint' },
-      doneWhen: 'api answers 200',
-      touches: [{ path: 'src/api.ts' }],
-      dependencies: [],
-      recipe: 'tdd',
-      why: 'a test can pin it',
-      ready: true,
-    },
-  ],
-};
-const planned: Ending = {
-  kind: 'succeeded',
-  output: JSON.parse(
-    JSON.stringify({ status: 'done', summary: 'A plan', assumptions: [], ...plan }),
-  ),
-};
-const orderOpened: Event = {
-  type: 'effect.applied',
-  key: effectKey.encode({ batchId: 'web-3', effect: 'order.issue' }),
-  result: 20,
-};
 const releases = ['release.label', 'release.comment', 'release.order', 'release.ref'];
 
 describe("a claimed order's approved plan holds its claim before the breakdown (ADR 0545)", () => {
   /** The log of batch web-3 with its plan approved and its Brewery issue opened, nothing applied. */
   const approved = () => {
     const store = openSqliteEventStore(':memory:');
-    const log = createCommandLog({ store, recipes });
-    const issue = (command: Parameters<typeof log.issue>[0]): void => {
-      const decision = log.issue(command, new Date(at));
-      assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
-    };
-    issue({ kind: 'order', batchId: 'web-3', order: { issue: 3, repo: web } });
-    issue({ kind: 'route', batchId: 'web-3', recipe: 'pale', reason: 'label', source: 'label' });
-    const ref = { batchId: 'web-3', stepId: 'plan', attempt: 1 };
-    issue({ kind: 'record', event: { type: 'step.started', at, ...ref } });
-    issue({ kind: 'finish', ...ref, ending: planned });
-    issue({ kind: 'approve', batchId: 'web-3', by: 'grace', via: 'terminal' });
-    issue({ kind: 'record', event: orderOpened });
+    const log = createCommandLog({ store, recipes: claimedRecipes });
+    approveClaimedPlan(log);
+    issueAccepted(log, { kind: 'record', event: claimedOrderOpened });
     return { log, store };
   };
 
@@ -76,7 +39,7 @@ describe("a claimed order's approved plan holds its claim before the breakdown (
       assert.equal(batch.lane.kind, 'on_tap');
       assert.equal(batch.decomposed, undefined);
       assert.equal(splitMerged(state, batch), false);
-      assert.equal(claimStandingOf(state, batch, web), 'held');
+      assert.equal(claimStandingOf(state, batch, CLAIMED_REPO), 'held');
     } finally {
       store.close();
     }

@@ -119,7 +119,8 @@ export const partOfClaimed = (
 
 /**
  * The claimed issue a pull request of `batch` in `at` may name as the one it is part of: none where
- * a reader of that pull request could not read the claimed issue's repository (ADR 0300).
+ * a reader of that pull request could not read the claimed issue's repository (ADR 0545, which
+ * names a sibling by the same rule, ADR 0300).
  */
 export const partOfNamed = (
   state: State,
