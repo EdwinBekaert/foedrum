@@ -285,11 +285,15 @@ export const roundStartOf = (step: Step, n: number): number => {
   return start;
 };
 
-/** The reviews the attempts of the round that began at `start` took on, up to attempt `last`. */
-const joinedIn = (step: Step, start: number, last: number): number[] =>
+/** What the attempts of the round that began at `start` took on, up to attempt `last`. */
+const joinedOf = (step: Step, start: number, last: number) =>
   [...(step.joined ?? [])]
     .filter(([n]) => n <= last && roundStartOf(step, n) === start)
-    .flatMap(([, { reviews }]) => reviews);
+    .map(([, joined]) => joined);
+
+/** The reviews the attempts of the round that began at `start` took on, up to attempt `last`. */
+const joinedIn = (step: Step, start: number, last: number): number[] =>
+  joinedOf(step, start, last).flatMap(({ reviews }) => reviews);
 
 /** The reviews the round attempt `n` of `step` is in took on, up to attempt `n` (ADR 0534). */
 export const joinedUpTo = (step: Step, n: number): number[] =>
@@ -301,9 +305,7 @@ export const joinedOfRound = (step: Step, start: number): number[] =>
 
 /** The pull request of the reviews the round attempt `n` of `step` is in took on, up to `n` (ADR 0534). */
 export const joinedPullRequestOf = (step: Step, n: number): string | undefined =>
-  [...(step.joined ?? [])].find(
-    ([each]) => each <= n && roundStartOf(step, each) === roundStartOf(step, n),
-  )?.[1].pullRequest;
+  joinedOf(step, roundStartOf(step, n), n)[0]?.pullRequest;
 
 /**
  * The reviews the findings rounds took on that came after the attempt at place `at` on the path of
