@@ -1069,6 +1069,9 @@ describe('the default Nip', () => {
     });
     const nit = (why: string, introduced = true): Behaviour =>
       behave.succeedWith({ verdict: 'approve', findings: [finding(why, introduced)] });
+    const defect = (why: string) => ({ ...finding(why), line: 9, severity: 'major' });
+    const asks = (why: string): Behaviour =>
+      behave.succeedWith({ verdict: 'changes', findings: [defect(why)] });
     const startedOf = (events: readonly Event[]) =>
       events.flatMap((event) => (event.type === 'step.started' ? [event.stepId] : []));
     const ROUND = ['correctness', 'acceptance', 'security', 'design-conformance'];
@@ -1082,7 +1085,7 @@ describe('the default Nip', () => {
       'taste-tests': [approves],
     };
 
-    it('sends a batch whose design conformance alone approves with a minor finding back to Cellarman, then tastes again', async () => {
+    it('goes on to the pull request, with no round, when design conformance alone approves with only a minor finding (#1414)', async () => {
       const events = await brewNipEvents(
         {
           ...before,
@@ -1097,16 +1100,96 @@ describe('the default Nip', () => {
         },
         tasted,
       );
-      // Correctness every round, and the Taster that had findings; acceptance and security keep
-      // their approval (ADR 0357).
-      assert.deepEqual(startedOf(events).slice(6), [
-        ...BACK,
-        ...ROUND,
-        ...BACK,
-        'correctness',
-        'design-conformance',
-        'open-pull-request',
-      ]);
+      assert.deepEqual(startedOf(events).slice(6), [...BACK, ...ROUND, 'open-pull-request']);
+      assert.notEqual(fold(events).batches.get('b1')?.lane.kind, 'stuck');
+    });
+
+    it("lists the minor findings a Taster approved with in the pull request's leftovers, each with its lens, place and text (#1414, #1392)", async () => {
+      const lensed = {
+        ...finding('the page still names the old flag'),
+        lens: 'diff/design-conformance',
+      };
+      const events = await brewNipEvents(
+        {
+          ...before,
+          implement: [done, done],
+          fine: [done, done],
+          green: [done, done],
+          correctness: [approves, approves],
+          acceptance: [approves, approves],
+          security: [approves, approves],
+          'design-conformance': [
+            behave.succeedWith({ verdict: 'approve', findings: [lensed] }),
+            approves,
+          ],
+          'open-pull-request': [done],
+        },
+        tasted,
+      );
+      const batch = fold(events).batches.get('b1');
+      assert.ok(batch !== undefined);
+      const { body } = pullRequestText({ title: 'A title', reports: stepReports(batch) });
+      assert.match(body, /## What the review left/);
+      assert.ok(
+        body.includes(
+          'design-conformance: open: diff/design-conformance, minor in docs/design/rounds.md:4: the page still names the old flag',
+        ),
+        body,
+      );
+    });
+
+    it('sends the group back for a Taster that asks for changes, with the findings of one that approved with only minors (#1414, ADR 0354)', async () => {
+      const events = await brewNipEvents(
+        {
+          ...before,
+          implement: [done, done],
+          fine: [done, done],
+          green: [done, done],
+          correctness: [approves, approves],
+          acceptance: [nit('a gap in the page'), approves],
+          security: [asks('the name may hold ../'), approves],
+          'design-conformance': [approves, approves],
+          'open-pull-request': [done],
+        },
+        tasted,
+      );
+      const finishedOf = (stepId: string) =>
+        events.flatMap((event) =>
+          event.type === 'step.finished' && event.stepId === stepId && event.attempt === 1
+            ? [event.outcome.kind]
+            : [],
+        );
+      // The minor-only Taster ends with its approval; the other one is blocked by its findings.
+      assert.deepEqual(finishedOf('acceptance'), ['succeeded']);
+      assert.deepEqual(finishedOf('security'), ['failed']);
+      const started = startedOf(events);
+      assert.equal(started.filter((step) => step === 'implement').length, 2, started.join(', '));
+      // Cellarman's second attempt reads both Tasters' findings, those that asked for changes first.
+      const { brewers } = valid(loadRecipes(noFiles));
+      const sent = events.findIndex(
+        (event) =>
+          event.type === 'step.started' && event.stepId === 'implement' && event.attempt === 2,
+      );
+      const batch = fold(events.slice(0, sent + 1)).batches.get('b1');
+      assert.ok(batch !== undefined);
+      const route = routeOf(
+        batch,
+        { batchId: 'b1', stepId: 'implement', attempt: 2 },
+        (id) => brewers.find('nip', id)?.brewer.output.doc,
+        undefined,
+        (id) => groupOfStep(brewers.find('nip', id)),
+      );
+      assert.ok(route !== undefined);
+      assert.deepEqual(route.source, {
+        kind: 'route',
+        step: 'implement',
+        from: 'security',
+        why: 'findings',
+      });
+      assert.match(
+        routeInput(route, { kind: 'text', text: 'the out doc of security' }).text,
+        /^Step security ended: blocked \(findings\): the Taster asks for changes: Done\n[\s\S]*\nStep acceptance, through diff\/acceptance, approves with findings:\n- minor in docs\/design\/rounds\.md:4: a gap in the page(\n|$)/,
+      );
     });
 
     it('sends a finding that was there before the change back too, and a round that raises it no more goes on', async () => {
@@ -1137,8 +1220,13 @@ describe('the default Nip', () => {
           implement: [done, done, done, done],
           fine: [done, done, done, done],
           green: [done, done, done, done],
-          correctness: [nit('round one'), approves, approves, approves],
-          acceptance: [nit('a gap'), nit('round two'), nit('round three'), nit('round four')],
+          correctness: [nit('round one', false), approves, approves, approves],
+          acceptance: [
+            nit('a gap', false),
+            nit('round two', false),
+            nit('round three', false),
+            nit('round four', false),
+          ],
           security: [approves],
           'design-conformance': [approves],
           'open-pull-request': [done],
@@ -1155,7 +1243,7 @@ describe('the default Nip', () => {
         stepId: 'acceptance',
         blockerKind: 'findings',
         summary: 'the Taster approves with findings: Done',
-        roundsOut: { rounds: 3, open: [finding('round four')], more: 0 },
+        roundsOut: { rounds: 3, open: [finding('round four', false)], more: 0 },
       });
     });
 
@@ -1166,8 +1254,18 @@ describe('the default Nip', () => {
           implement: [done, done, done, done],
           fine: [done, done, done, done],
           green: [done, done, done, done],
-          correctness: [nit('one'), nit('two'), nit('three'), nit('four')],
-          acceptance: [nit('a gap'), nit('a gap'), nit('a gap'), nit('a gap')],
+          correctness: [
+            nit('one', false),
+            nit('two', false),
+            nit('three', false),
+            nit('four', false),
+          ],
+          acceptance: [
+            nit('a gap', false),
+            nit('a gap', false),
+            nit('a gap', false),
+            nit('a gap', false),
+          ],
           security: [approves, approves, approves, approves],
           'design-conformance': [approves, approves, approves, approves],
           'open-pull-request': [done],

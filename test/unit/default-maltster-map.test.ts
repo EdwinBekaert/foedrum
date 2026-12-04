@@ -154,8 +154,8 @@ describe('the default Nip and Deep-brew map the code before the Gauger (ADR 0395
 
   it("keeps the first map when the Tasters' findings send the batch back to Cellarman", async () => {
     const nit = behave.succeedWith({
-      verdict: 'approve',
-      findings: [{ file: 'a.ts', line: 1, severity: 'minor', why: 'a nit', introduced: true }],
+      verdict: 'changes',
+      findings: [{ file: 'a.ts', line: 1, severity: 'major', why: 'a defect', introduced: true }],
     });
     const started = await brew(
       'nip',

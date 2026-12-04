@@ -71,9 +71,9 @@ export interface AttemptLimits {
    */
   readableBody?: true;
   /**
-   * For a blocking step: a Taster's `done` with any finding, or the verdict `changes`, is blocked
-   * by findings, as its step has a findings route (ADR 0161, ADR 0354), and a Brett attempt with a
-   * surviving mutant is (ADR 0319).
+   * For a blocking step: a Taster's `done` with the verdict `changes`, or with a finding that was
+   * there before the change, is blocked by findings, as its step has a findings route (ADR 0161,
+   * ADR 0354, ADR 0547), and a Brett attempt with a surviving mutant is (ADR 0319).
    */
   blocking?: boolean;
   /**
@@ -426,12 +426,14 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
   const frontmatter = read.frontmatter;
   switch (frontmatter.status) {
     case 'done':
-      // The engine reads the out doc; the Taster does not choose to block (ADR 0161). Every
-      // finding of a routed Taster goes back, whatever its verdict (ADR 0354).
+      // The engine reads the out doc; the Taster does not choose to block (ADR 0161). A routed
+      // Taster goes back with every finding when it asks for changes or a finding was there before
+      // the change; one that approves with only minor findings the change introduced goes on, and
+      // its findings stay open for the pull request (ADR 0354, ADR 0356, ADR 0547).
       if (limits.blocking === true && 'verdict' in frontmatter) {
         // The findings stay open on the Stuck reason when the route has no rounds left (ADR 0192).
         const findings = tastingOf(frontmatter)?.findings ?? [];
-        if (frontmatter.verdict === 'changes' || findings.length > 0) {
+        if (frontmatter.verdict === 'changes' || findings.some(({ introduced }) => !introduced)) {
           const said = frontmatter.verdict === 'changes' ? ASKS_CHANGES : APPROVES_WITH_FINDINGS;
           const summary = `${said}: ${frontmatter.summary}`;
           return { kind: 'blocked', blockerKind: 'findings', summary, findings };
