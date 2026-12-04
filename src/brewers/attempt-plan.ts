@@ -19,9 +19,11 @@ import {
   type Fixing,
   inFixRound,
   inRewindRound,
+  joinedPullRequestOf,
   joinedUpTo,
   roundRouteOf,
   type State,
+  type Step,
 } from '../engine/fold.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
@@ -1299,8 +1301,9 @@ export function findingsRouteOf(
   groupOf: GroupOf,
 ): AttemptLimits['findingsRoute'] {
   const step = batch.steps.get(ref.stepId);
-  const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
-  if (step !== undefined && route?.why === 'pull_request') {
+  if (step === undefined) return undefined;
+  const route = roundRouteOf(step, ref.attempt);
+  if (route?.why === 'pull_request') {
     return pullRequestFindingsOf(batch, route, joinedUpTo(step, ref.attempt));
   }
   if (route?.why !== 'findings') return undefined;
@@ -1311,13 +1314,16 @@ export function findingsRouteOf(
   });
   const routing = routingAttempt(batch, from);
   if (routing === undefined) return undefined;
+  // The remarks of the reviews this round took on (ADR 0534), judged beside the Taster's findings.
+  const joined = joinedFindingsOf(batch, step, ref.attempt);
+  if (joined === undefined) return undefined;
   // A round a person's fix answer sent back answers only the findings it marked fix (ADR 0469).
   const fixed = fixedFor(batch, ref);
   if (fixed !== undefined) {
     const findings = fixedBy(batch, routing, from, fixed, groupOf).map(({ step, finding }) =>
       step === undefined ? place(finding) : { step, ...place(finding) },
     );
-    return { from, findings };
+    return { from, findings: [...findings, ...joined] };
   }
   const own = roundFindings(routing).map(place);
   const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
@@ -1326,7 +1332,7 @@ export function findingsRouteOf(
   const others = group.flatMap(({ step: found, findings }) =>
     findings.map((finding) => ({ step: found, ...place(finding) })),
   );
-  return { from, findings: [...own, ...others] };
+  return { from, findings: [...own, ...others, ...joined] };
 }
 
 /**
@@ -1378,6 +1384,29 @@ function pullRequestFindingsOf(
     case 'merged_check':
       return undefined;
   }
+}
+
+/**
+ * The place of each remark of the reviews the round attempt `n` of `step` took on (ADR 0534): none
+ * when it took none on, and `undefined` when the record left a review's comments out, since the
+ * brewer cannot be shown to have answered what it cannot read. A review it took on is recorded: the
+ * record keeps every review it read.
+ */
+function joinedFindingsOf(
+  batch: Batch,
+  step: Step,
+  n: number,
+): { file?: string; line?: number }[] | undefined {
+  const pullRequest = joinedPullRequestOf(step, n);
+  if (pullRequest === undefined) return [];
+  const kept = batch.reviewsKept?.[pullRequest] ?? [];
+  const ids = joinedUpTo(step, n);
+  const reviews = kept.filter(({ id }) => ids.includes(id));
+  if (reviews.some(({ more }) => more !== undefined)) return undefined;
+  return remarksOf(reviews).map(({ file, line }) => ({
+    ...(file === undefined ? {} : { file }),
+    ...(line === undefined ? {} : { line }),
+  }));
 }
 
 /**
@@ -1573,22 +1602,31 @@ function reviewLines(batch: Batch, pullRequest: string, ids: readonly number[]):
 }
 
 /**
- * What a resumed attempt of a review round is told of the reviews it took on (ADR 0534): its
- * session read the round's route input before, so it gets those alone, as an input of its own.
- * None for an attempt that took none on.
+ * What an attempt of a review round is told of the reviews it took on (ADR 0534): a resumed one
+ * read the round's route input before, so it gets those it took on alone, as an input of its own;
+ * a findings round, or a retry of one, on a fresh session (`all`) gets those of its whole round,
+ * since its route input is the Taster's. None for an attempt that took none on.
  */
-export function joinedRouteOf(batch: Batch, ref: AttemptRef): PlannedRoute | undefined {
+export function joinedRouteOf(
+  batch: Batch,
+  ref: AttemptRef,
+  all = false,
+): PlannedRoute | undefined {
   const step = batch.steps.get(ref.stepId);
-  const joined = step?.joined?.get(ref.attempt);
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
-  if (joined === undefined || route?.why !== 'pull_request') return undefined;
-  const { from, why } = route;
-  const { pullRequest, reviews } = joined;
+  const pullRequest = step === undefined ? undefined : joinedPullRequestOf(step, ref.attempt);
+  const reviews =
+    step === undefined
+      ? []
+      : all
+        ? joinedUpTo(step, ref.attempt)
+        : (step.joined?.get(ref.attempt)?.reviews ?? []);
+  if (route === undefined || pullRequest === undefined || reviews.length === 0) return undefined;
   const source = {
     kind: 'route',
     step: ref.stepId,
-    from,
-    why,
+    from: route.from,
+    why: 'pull_request',
     pullRequest,
     cause: 'review',
   } as const;

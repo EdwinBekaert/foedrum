@@ -6,10 +6,17 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { joinedRouteOf, routeOf } from '../../src/brewers/attempt-plan.ts';
+import { findingsRouteOf, joinedRouteOf, routeOf } from '../../src/brewers/attempt-plan.ts';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
-import { actedOn, type Batch, fold, joinedOfRound, joinedUpTo } from '../../src/engine/fold.ts';
+import {
+  actedOn,
+  type Batch,
+  fold,
+  joinedAfter,
+  joinedOfRound,
+  joinedUpTo,
+} from '../../src/engine/fold.ts';
 import { type PullRequestReviewReader, recordReviews } from '../../src/engine/pr-reviews.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { reviewAnswers } from '../../src/engine/review-remarks.ts';
@@ -116,6 +123,40 @@ const retried = [
   ...running(3, { retry: true }, 2),
 ];
 
+const tasteRoute: ScheduleRoute = { from: 'taste', why: 'findings' };
+/** A Taster's attempt that asked for changes at src/a.ts line 1: what sends the step back. */
+const tasted = (attempt = 1): Event[] => [
+  { type: 'step.scheduled', batchId: 'b1', stepId: 'taste', attempt, deadlineAt },
+  { type: 'step.started', at, batchId: 'b1', stepId: 'taste', attempt },
+  {
+    type: 'step.finished',
+    at,
+    batchId: 'b1',
+    stepId: 'taste',
+    attempt,
+    outcome: {
+      kind: 'failed',
+      retryable: false,
+      reason: 'blocked (findings): the Taster asks for changes: Too bitter',
+    },
+    findings: {
+      kept: [{ file: 'src/a.ts', line: 1, severity: 'minor', why: 'Too bitter', introduced: true }],
+      more: 0,
+    },
+  } as Event,
+];
+/**
+ * The round's Cellarman answered review 81 with `output`; review 95 was recorded while it brewed;
+ * a Taster's findings then sent the step back along the findings route as attempt 3.
+ */
+const findingsRound = (output: unknown = null): Event[] => [
+  ...brewing,
+  reviewsRead([late]),
+  ended(2, { kind: 'succeeded', output: output as null }),
+  ...tasted(),
+  ...running(3, { route: tasteRoute }),
+];
+
 const batchOf = (events: readonly Event[]): Batch => {
   const found = fold([...events]).batches.get('b1');
   assert.ok(found);
@@ -158,6 +199,15 @@ describe('a review recorded while a review round brews goes to the round (#1378,
 
     it('keeps none for an attempt that is no retry and answers nothing', () => {
       const events = [...brewing, reviewsRead([late]), ended(2, crashed), ...running(3)];
+      assert.equal(stepOf(batchOf(events)).joined, undefined);
+    });
+
+    it('keeps none for a review round that is scheduled, whatever the record holds besides its reviews', () => {
+      const events = [
+        ...openedOnTap(),
+        reviewsRead([askedReview, late]),
+        ...running(2, { route: reviewRoute([81]) }),
+      ];
       assert.equal(stepOf(batchOf(events)).joined, undefined);
     });
 
@@ -214,6 +264,71 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       assert.deepStrictEqual(joinedUpTo(step, 6), [101]);
       assert.deepStrictEqual(joinedOfRound(step, 5), [101]);
     });
+
+    it('keeps on a findings round of a review round the reviews recorded and not acted on', () => {
+      const batch = batchOf(findingsRound());
+      assert.deepStrictEqual(stepOf(batch).joined?.get(3), {
+        pullRequest: fixPullRequest,
+        reviews: [95],
+      });
+      assert.deepStrictEqual([...actedOn(batch, fixPullRequest)].sort(), [81, 95]);
+    });
+
+    it('keeps on a retry of that findings round the reviews recorded since, with its start joined', () => {
+      const events = [
+        ...findingsRound(),
+        reviewsRead([asked(97, 'Again.')]),
+        ended(3, crashed),
+        ...running(4, { retry: true }, 3),
+      ];
+      const step = stepOf(batchOf(events));
+      assert.deepStrictEqual(step.joined?.get(4)?.reviews, [97]);
+      assert.deepStrictEqual(joinedUpTo(step, 4), [95, 97]);
+      assert.deepStrictEqual(joinedOfRound(step, 3), [95, 97]);
+    });
+
+    it('keeps none for a findings round that follows a round sent back for its checks', () => {
+      const events = [
+        ...brewing,
+        ended(2, { kind: 'succeeded', output: null }),
+        // The review round pushed, and its checks failed: the nearest round is the checks round.
+        ...running(3, { route: checksRoute() }),
+        reviewsRead([late]),
+        ended(3, { kind: 'succeeded', output: null }),
+        ...tasted(),
+        ...running(4, { route: tasteRoute }),
+      ];
+      assert.equal(stepOf(batchOf(events)).joined, undefined);
+    });
+
+    it('keeps none for a findings round no round sent back from the pull request came before', () => {
+      const events = [
+        ...openedOnTap(),
+        reviewsRead([late]),
+        ...tasted(),
+        ...running(2, { route: tasteRoute }),
+      ];
+      assert.equal(stepOf(batchOf(events)).joined, undefined);
+    });
+
+    it('reads the reviews the findings rounds after a round took on, up to its next round', () => {
+      const events = [
+        ...findingsRound(),
+        ended(3, { kind: 'succeeded', output: null }),
+        ...running(4, { route: reviewRoute([99]) }),
+        reviewsRead([late, asked(97, 'Again.')]),
+        ended(4, { kind: 'succeeded', output: null }),
+        ...tasted(2),
+        ...running(5, { route: tasteRoute }),
+      ];
+      const batch = batchOf(events);
+      const place = (attempt: number) =>
+        batch.path?.findIndex((each) => each.stepId === 'plan' && each.attempt === attempt) ?? -1;
+      // After attempt 2, attempt 3 joined review 95, and the next round, attempt 4, ends the reading
+      // before attempt 5's review 97, which the reading after attempt 4 has.
+      assert.deepStrictEqual(joinedAfter(batch, place(2)), [95]);
+      assert.deepStrictEqual(joinedAfter(batch, place(4)), [97]);
+    });
   });
 
   describe('the attempt plans', () => {
@@ -253,6 +368,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
         limits: { outDoc: { file: 'brew.md', schema: OutDocFrontmatter } },
       });
     const route = /name="route">\n([\s\S]*?)<\/untrusted-input-/;
+    const stepRef = (attempt: number) => ({ batchId: 'b1', stepId: 'plan', attempt });
 
     it('gives a retry that resumes its session the review it took on as an input of its own', async () => {
       const { prompt } = await planned(retried, 3);
@@ -297,9 +413,52 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       assert.equal(text.match(/- Review 95 by dave/g)?.length, 1);
     });
 
-    it('plans no route and no review input for a step the batch does not have', () => {
+    it('gives a findings round of the round the review it took on as an input of its own, once', async () => {
+      const { prompt } = await planned(findingsRound(), 3);
+      assert.match(prompt, /got more changes asked for in its reviews while this round ran:/);
+      assert.equal(prompt.match(/- Review 95 by dave on c{40}:\n {4}Rename it\./g)?.length, 1);
+      assert.match(prompt, /- dave on src\/new\.ts line 5:\n {4}Drop this\./);
+      assert.doesNotMatch(prompt, /Review 81/);
+    });
+
+    it('gives a retry of that findings round on a fresh session the reviews of the whole round', async () => {
+      const events = [
+        ...findingsRound(),
+        reviewsRead([late, asked(97, 'Again.')]),
+        ended(3, crashed),
+        ...running(4, { retry: true }),
+      ];
+      const { prompt } = await planned(events, 4);
+      assert.equal(prompt.match(/- Review 95 by dave/g)?.length, 1);
+      assert.equal(prompt.match(/- Review 97 by dave/g)?.length, 1);
+    });
+
+    it('gives a retry of that findings round that resumes its session the review recorded since', async () => {
+      const events = [
+        ...findingsRound(),
+        reviewsRead([late, asked(97, 'Again.')]),
+        ended(3, crashed),
+        ...running(4, { retry: true }, 3),
+      ];
+      const { prompt } = await planned(events, 4);
+      assert.match(prompt, /- Review 97 by dave on c{40}:\n {4}Again\./);
+      // The session read review 95 as the findings round began.
+      assert.doesNotMatch(prompt, /Review 95|Rename it\./);
+    });
+
+    it('gives a retry that took none on no review input, though an attempt of its round did', async () => {
+      const events = [...findingsRound(), ended(3, crashed), ...running(4, { retry: true }, 3)];
+      const { prompt } = await planned(events, 4);
+      assert.doesNotMatch(prompt, /got more changes asked for|Review 95|Rename it\./);
+    });
+
+    it('plans no route, review input or findings for a step the batch does not have', () => {
       const batch = batchOf(retried);
       const ref = { batchId: 'b1', stepId: 'missing', attempt: 3 };
+      assert.equal(
+        findingsRouteOf(batch, ref, () => undefined),
+        undefined,
+      );
       assert.equal(
         routeOf(batch, ref, () => undefined),
         undefined,
@@ -316,6 +475,22 @@ describe('a review recorded while a review round brews goes to the round (#1378,
         from: 'open-pull-request',
         findings: [...own, {}, { file: 'src/new.ts', line: 5 }],
       });
+    });
+
+    it("asks the findings round to judge the remarks of the review it took on, after the Taster's", () => {
+      assert.deepStrictEqual(plans(findingsRound()).limits(stepRef(3)).findingsRoute, {
+        from: 'taste',
+        findings: [{ file: 'src/a.ts', line: 1 }, {}, { file: 'src/new.ts', line: 5 }],
+      });
+    });
+
+    it('asks for none when the record left comments of the review it took on out', () => {
+      const events = findingsRound().map((event) =>
+        event.type === 'pull_request.reviews_read' && event.reviews[0]?.id === 95
+          ? { ...event, reviews: [{ ...late, more: 3 }] }
+          : event,
+      );
+      assert.equal(plans(events).limits(stepRef(3)).findingsRoute, undefined);
     });
   });
 
@@ -369,6 +544,64 @@ describe('a review recorded while a review round brews goes to the round (#1378,
     });
   });
 
+  describe('admission', () => {
+    it('refuses the record of the pull request of a batch Stuck with it open, which a brewing batch admits', () => {
+      const store = openSqliteEventStore(':memory:');
+      try {
+        const stuck: Event = {
+          type: 'batch.stuck',
+          at,
+          batchId: 'b1',
+          reason: {
+            kind: 'needs_input',
+            stepId: 'plan',
+            questions: [
+              {
+                q: 'Which name?',
+                options: ['--json', '--yaml'],
+                recommended: '--json',
+                whyBlocking: 'Both fit',
+              },
+            ],
+          },
+          options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+          remindAt: deadlineAt,
+        };
+        store.withTransaction((tx) => {
+          for (const event of [...openedOnTap(), stuck]) tx.append(event);
+        });
+        const log = createCommandLog({
+          store,
+          recipes: fakeRecipes({
+            ale: fakeRecipe({
+              steps: ['plan', OPEN],
+              actions: { [OPEN]: 'openPullRequest' },
+              routes: { [OPEN]: { pull_request: 'plan' } },
+              pullRequests: [],
+            }),
+          }),
+        });
+        assert.equal(log.state().batches.get('b1')?.lane.kind, 'stuck');
+        const decision = log.issue(
+          {
+            kind: 'record',
+            event: {
+              type: 'pull_request.reviews_read',
+              batchId: 'b1',
+              pullRequest: fixPullRequest,
+              reviews: [late],
+            },
+          },
+          new Date(at),
+        );
+        assert.equal(decision.kind, 'refused');
+        assert.match(decision.kind === 'refused' ? decision.reason : '', /no open pull request/);
+      } finally {
+        store.close();
+      }
+    });
+  });
+
   describe("Foedrum's reply", () => {
     it("names the remarks of the review the round's retry took on, with those of the review that sent it back", () => {
       const events = [...retried, ended(3, { kind: 'succeeded', output: doneWith([]) as null })];
@@ -380,6 +613,27 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       assert.deepStrictEqual(
         judged?.remarks.map(({ remark }) => remark.review),
         [81, 81, 81, 95, 95],
+      );
+    });
+
+    it("names the remarks of the review a findings round took on, at the round's answer, as that round gave it", () => {
+      const answered = doneWith([{ disposition: 'fixed', file: 'src/new.ts', line: 5 }]);
+      const events = [
+        ...findingsRound(doneWith([])),
+        ended(3, { kind: 'succeeded', output: answered as null }),
+      ];
+      const [judged] = reviewAnswers(batchOf(events));
+      assert.deepStrictEqual(
+        judged?.reviews.map(({ id: number }) => number),
+        [81, 95],
+      );
+      const taken = judged?.remarks.filter(({ remark }) => remark.review === 95);
+      assert.deepStrictEqual(
+        taken?.map(({ remark, disposition }) => [remark.file, disposition?.disposition]),
+        [
+          [undefined, undefined],
+          ['src/new.ts', 'fixed'],
+        ],
       );
     });
   });

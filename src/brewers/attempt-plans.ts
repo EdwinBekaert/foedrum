@@ -964,6 +964,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           : laterRead(files.read(outDoc.path, MAX_INPUT_BYTES, outDoc.root));
       inputs.push(routeInput(route, read));
     }
+    // A findings round of a review round takes on the reviews recorded while it brewed, with the
+    // Taster's findings its route input holds (ADR 0534); a review round's own route input names them.
+    const joined = route?.source.why === 'findings' ? joinedRouteOf(batch, ref, true) : undefined;
+    if (joined !== undefined) inputs.push(routeInput(joined));
     // What a person wants from the step they rewound the batch to (ADR 0470).
     const rewound = rewindNoteOf(batch, ref);
     if (rewound !== undefined) inputs.push(rewound);

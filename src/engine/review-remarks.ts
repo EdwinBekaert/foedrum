@@ -5,7 +5,7 @@
 
 import type { AskedReview, ScheduleRoute } from '../schemas/events.ts';
 import { type Disposition, dispositionsOf } from '../schemas/out-doc.ts';
-import { type Batch, joinedUpTo, roundRouteOf } from './fold.ts';
+import { type Batch, joinedAfter, joinedUpTo, roundRouteOf } from './fold.ts';
 import { withDispositions } from './lens-rounds.ts';
 
 /** One remark of a review: its body, with no file, or a comment at its file and line. */
@@ -100,7 +100,9 @@ export const reviewAnswers = (batch: Batch): ReviewAnswer[] => {
     }
     const route = roundRouteOf(step, attempt);
     if (route?.why !== 'pull_request' || route.cause !== 'review') return [];
-    const { reviews } = reviewsOfRoute(batch, route, joinedUpTo(step, attempt));
+    // The reviews its retries and answers took on, and those the findings rounds after it did.
+    const joined = [...joinedUpTo(step, attempt), ...joinedAfter(batch, at)];
+    const { reviews } = reviewsOfRoute(batch, route, joined);
     const found = remarksOf(reviews);
     const first = withDispositions(found, dispositionsOf(ran.outcome.output));
     const last = withDispositions(found, laterDispositions(batch, path.slice(at + 1)));

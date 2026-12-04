@@ -27,6 +27,12 @@ const recipes = fakeRecipes({
     routes: { [OPEN]: { pull_request: 'implement' } },
     pullRequests: [],
   }),
+  tasted: fakeRecipe({
+    steps: ['implement', 'taste', OPEN],
+    actions: { [OPEN]: 'openPullRequest' },
+    routes: { [OPEN]: { pull_request: 'implement' }, taste: { findings: 'implement' } },
+    pullRequests: [],
+  }),
 });
 const done: Ending = {
   kind: 'succeeded',
@@ -82,10 +88,12 @@ describe('the merge brief names the reviews a round took on (#1378, ADR 0534)', 
       event: { type: 'pull_request.reviews_read', batchId: 'web-7', pullRequest: url, reviews },
     });
 
-  it('says a round that took review 95 on asked for changes with review 81', async () => {
+  /** Review 81 sent the batch back, and review 95 is recorded while the round's Cellarman runs. */
+  const sentBack = (recipe: 'bare' | 'tasted' = 'bare'): void => {
     accept({ kind: 'order', batchId: 'web-7', order: { issue: 7 } });
-    accept({ kind: 'route', batchId: 'web-7', recipe: 'bare', reason: 'label', source: 'label' });
+    accept({ kind: 'route', batchId: 'web-7', recipe, reason: 'label', source: 'label' });
     run('implement');
+    if (recipe === 'tasted') run('taste');
     open(1, head);
     read([asked(81, 'ann')]);
     accept({
@@ -95,10 +103,9 @@ describe('the merge brief names the reviews a round took on (#1378, ADR 0534)', 
       head,
       cause: { kind: 'review', reviews: [81] },
     });
-    // Review 95 is recorded while the round's Cellarman runs, and its retry takes it on.
     read([asked(95, 'bob')]);
-    run('implement', crashed);
-    run('implement');
+  };
+  const pushedRound = (): void => {
     open(2, fixed);
     accept({
       kind: 'record',
@@ -110,6 +117,10 @@ describe('the merge brief names the reviews a round took on (#1378, ADR 0534)', 
         checks: [passed],
       },
     });
+  };
+
+  /** The merge brief the batch's effects post, the latest comment. */
+  const brief = async (): Promise<string> => {
     const comments: string[] = [];
     const host: MergeBriefHost = {
       find: async () => undefined,
@@ -124,9 +135,28 @@ describe('the merge brief names the reviews a round took on (#1378, ADR 0534)', 
       const result = await effects.target.apply(encoded);
       accept({ kind: 'record', event: { type: 'effect.applied', key: encoded, result } });
     }
-    assert.match(
-      comments.at(-1) ?? '',
-      /Round 2: reviews 81, 95 asked for changes on `aaaaaaaa`, and it pushed `ffffffff`\./,
-    );
+    return comments.at(-1) ?? '';
+  };
+  const round2 =
+    /Round 2: reviews 81, 95 asked for changes on `aaaaaaaa`, and it pushed `ffffffff`\./;
+
+  it('says a round that took review 95 on asked for changes with review 81', async () => {
+    sentBack();
+    // The round's Cellarman crashes, and its retry takes review 95 on.
+    run('implement', crashed);
+    run('implement');
+    pushedRound();
+    assert.match(await brief(), round2);
+  });
+
+  it('says it of a round whose findings round took review 95 on', async () => {
+    sentBack('tasted');
+    run('implement');
+    // A Taster's findings send the Cellarman back before the push: its round takes review 95 on.
+    run('taste', { kind: 'blocked', blockerKind: 'findings', summary: 'Too bitter' });
+    run('implement');
+    run('taste');
+    pushedRound();
+    assert.match(await brief(), round2);
   });
 });
