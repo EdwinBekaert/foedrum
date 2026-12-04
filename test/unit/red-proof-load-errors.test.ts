@@ -193,6 +193,17 @@ describe('the red proof refuses a load failure that is no failed assertion (regr
     );
   });
 
+  it('refuses a JUnit failure whose type is an import error, not an assertion', () => {
+    // What a runner writes when the code under test throws the load error itself.
+    const report = junit(`<testsuite>
+      <testcase classname="test/add.test.mjs" name="adds two numbers"><failure message="cannot import name 'add' from 'app'" type="ImportError">ImportError: cannot import name 'add' from 'app'</failure></testcase>
+    </testsuite>`);
+    assert.match(
+      why(report),
+      /^the run has a load, compile, import or collection error: ImportError/,
+    );
+  });
+
   it('refuses a test that fails because an import it runs throws ERR_MODULE_NOT_FOUND', () => {
     const report = tap(
       'not ok 1 - adds two numbers',
