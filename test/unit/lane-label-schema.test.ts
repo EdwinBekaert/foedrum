@@ -8,6 +8,7 @@ import {
   LaneLabelRevision,
   RetiredLaneLabel,
 } from '../../src/schemas/lane-label.ts';
+import { refusesAt } from '../helpers/schema-refusals.ts';
 
 const lanes = [
   'foedrum:ordered',
@@ -31,19 +32,14 @@ describe('LaneLabelName', () => {
     });
   }
 
-  const invalid: [string, unknown][] = [
-    ['the retired on-tap label', 'foedrum:on-tap'],
-    ['a lane without the prefix', 'brewing'],
-    ['a lane in capitals', 'foedrum:Brewing'],
-    ['a foedrum label that is no lane', 'foedrum:unknown'],
-    ['an empty string', ''],
-    ['null', null],
-  ];
-  for (const [name, value] of invalid) {
-    it(`refuses ${name}`, () => {
-      assert.equal(LaneLabelName.safeParse(value).success, false);
-    });
-  }
+  refusesAt(LaneLabelName, [
+    ['the retired on-tap label', 'foedrum:on-tap', []],
+    ['a lane without the prefix', 'brewing', []],
+    ['a lane in capitals', 'foedrum:Brewing', []],
+    ['a foedrum label that is no lane', 'foedrum:unknown', []],
+    ['an empty string', '', []],
+    ['null', null, []],
+  ]);
 });
 
 describe('RetiredLaneLabel', () => {
@@ -51,9 +47,7 @@ describe('RetiredLaneLabel', () => {
     assert.deepEqual(RetiredLaneLabel.options, ['foedrum:on-tap']);
   });
 
-  it('refuses a current lane label', () => {
-    assert.equal(RetiredLaneLabel.safeParse('foedrum:brewing').success, false);
-  });
+  refusesAt(RetiredLaneLabel, [['a current lane label', 'foedrum:brewing', []]]);
 });
 
 describe('LaneLabelRevision', () => {
@@ -73,17 +67,12 @@ describe('LaneLabelRevision', () => {
     assert.deepEqual(LaneLabelRevision.parse({ label: null }), { label: null });
   });
 
-  const invalid: [string, unknown][] = [
-    ['a label that is no lane', { label: 'foedrum:unknown' }],
-    ['an empty label', { label: '' }],
-    ['a missing label', {}],
-    ['an undefined label', { label: undefined }],
-    ['an unknown field', { label: null, issue: 7 }],
-    ['a bare string', 'foedrum:brewing'],
-  ];
-  for (const [name, value] of invalid) {
-    it(`refuses ${name}`, () => {
-      assert.equal(LaneLabelRevision.safeParse(value).success, false);
-    });
-  }
+  refusesAt(LaneLabelRevision, [
+    ['a label that is no lane', { label: 'foedrum:unknown' }, ['label']],
+    ['an empty label', { label: '' }, ['label']],
+    ['a missing label', {}, ['label']],
+    ['an undefined label', { label: undefined }, ['label']],
+    ['an unknown field', { label: null, issue: 7 }, []],
+    ['a bare string', 'foedrum:brewing', []],
+  ]);
 });

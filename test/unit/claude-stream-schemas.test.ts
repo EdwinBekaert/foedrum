@@ -15,16 +15,7 @@ import {
   ClaudeToolUse,
   ClaudeUser,
 } from '../../src/schemas/claude-stream.ts';
-
-type Schema = { safeParse: (value: unknown) => { success: boolean } };
-
-const refuses = (schema: Schema, cases: [string, unknown][]): void => {
-  for (const [name, value] of cases) {
-    it(`refuses ${name}`, () => {
-      assert.equal(schema.safeParse(value).success, false);
-    });
-  }
-};
+import { type Refused, refusesAt } from '../helpers/schema-refusals.ts';
 
 /** The event without `key`, for the near miss of a field gone missing. */
 const without = (event: Record<string, unknown>, key: string): Record<string, unknown> => {
@@ -55,12 +46,16 @@ describe('ClaudeInit', () => {
     assert.deepEqual(parsed.skills, ['a', { name: 'b' }]);
   });
 
-  refuses(ClaudeInit, [
-    ['a type that is not system', { ...init, type: 'assistant' }],
-    ['a subtype that is not init', { ...init, subtype: 'permission_denied' }],
-    ['a tool list holding a non-string', { ...init, tools: ['Read', 7] }],
-    ['an mcp server without a name', { ...init, mcp_servers: [{ status: 'connected' }] }],
-    ['a session id that is no string', { ...init, session_id: 7 }],
+  refusesAt(ClaudeInit, [
+    ['a type that is not system', { ...init, type: 'assistant' }, ['type']],
+    ['a subtype that is not init', { ...init, subtype: 'permission_denied' }, ['subtype']],
+    ['a tool list holding a non-string', { ...init, tools: ['Read', 7] }, ['tools', 1]],
+    [
+      'an mcp server without a name',
+      { ...init, mcp_servers: [{ status: 'connected' }] },
+      ['mcp_servers', 0, 'name'],
+    ],
+    ['a session id that is no string', { ...init, session_id: 7 }, ['session_id']],
     ...(
       [
         'session_id',
@@ -72,7 +67,7 @@ describe('ClaudeInit', () => {
         'slash_commands',
         'claude_code_version',
       ] as const
-    ).map((key): [string, unknown] => [`a missing ${key}`, without(init, key)]),
+    ).map((key): Refused => [`a missing ${key}`, without(init, key), [key]]),
   ]);
 });
 
@@ -84,11 +79,11 @@ describe('ClaudeEvent', () => {
     });
   });
 
-  refuses(ClaudeEvent, [
-    ['an object without a type', { subtype: 'init' }],
-    ['a type that is no string', { type: 7 }],
-    ['a list', ['assistant']],
-    ['null', null],
+  refusesAt(ClaudeEvent, [
+    ['an object without a type', { subtype: 'init' }, ['type']],
+    ['a type that is no string', { type: 7 }, ['type']],
+    ['a list', ['assistant'], []],
+    ['null', null, []],
   ]);
 });
 
@@ -103,13 +98,13 @@ describe('ClaudeToolUse', () => {
     assert.deepEqual(ClaudeToolUse.parse({ ...toolUse, input: {} }).input, {});
   });
 
-  refuses(ClaudeToolUse, [
-    ['a block that is no tool call', { ...toolUse, type: 'text' }],
-    ['a missing id', without(toolUse, 'id')],
-    ['a missing name', without(toolUse, 'name')],
-    ['a missing input', without(toolUse, 'input')],
-    ['an input that is a string', { ...toolUse, input: 'ls' }],
-    ['an input that is a list', { ...toolUse, input: ['ls'] }],
+  refusesAt(ClaudeToolUse, [
+    ['a block that is no tool call', { ...toolUse, type: 'text' }, ['type']],
+    ['a missing id', without(toolUse, 'id'), ['id']],
+    ['a missing name', without(toolUse, 'name'), ['name']],
+    ['a missing input', without(toolUse, 'input'), ['input']],
+    ['an input that is a string', { ...toolUse, input: 'ls' }, ['input']],
+    ['an input that is a list', { ...toolUse, input: ['ls'] }, ['input']],
   ]);
 });
 
@@ -124,10 +119,10 @@ describe('ClaudeToolResult', () => {
     assert.equal(ClaudeToolResult.parse({ ...result, is_error: true }).is_error, true);
   });
 
-  refuses(ClaudeToolResult, [
-    ['a block that is no tool result', { ...result, type: 'tool_use' }],
-    ['a missing tool_use_id', { type: 'tool_result' }],
-    ['an is_error that is a string', { ...result, is_error: 'true' }],
+  refusesAt(ClaudeToolResult, [
+    ['a block that is no tool result', { ...result, type: 'tool_use' }, ['type']],
+    ['a missing tool_use_id', { type: 'tool_result' }, ['tool_use_id']],
+    ['an is_error that is a string', { ...result, is_error: 'true' }, ['is_error']],
   ]);
 });
 
@@ -164,18 +159,31 @@ describe('ClaudeAssistant', () => {
     assert.deepEqual(ClaudeAssistant.parse(empty).message.content, []);
   });
 
-  refuses(ClaudeAssistant, [
-    ['a type that is not assistant', { ...assistant, type: 'user' }],
-    ['a missing message', without(assistant, 'message')],
-    ['a message without an id', { ...assistant, message: { content: [] } }],
-    ['a message without content', { ...assistant, message: { id: 'msg_1' } }],
-    ['content that is a string', { ...assistant, message: { id: 'msg_1', content: 'hi' } }],
+  refusesAt(ClaudeAssistant, [
+    ['a type that is not assistant', { ...assistant, type: 'user' }, ['type']],
+    ['a missing message', without(assistant, 'message'), ['message']],
+    ['a message without an id', { ...assistant, message: { content: [] } }, ['message', 'id']],
+    [
+      'a message without content',
+      { ...assistant, message: { id: 'msg_1' } },
+      ['message', 'content'],
+    ],
+    [
+      'content that is a string',
+      { ...assistant, message: { id: 'msg_1', content: 'hi' } },
+      ['message', 'content'],
+    ],
     [
       'a block without a type',
       { ...assistant, message: { id: 'msg_1', content: [{ text: 'hi' }] } },
+      ['message', 'content', 0, 'type'],
     ],
-    ['an error that is a number', { ...assistant, error: 429 }],
-    ['a parent_tool_use_id that is a number', { ...assistant, parent_tool_use_id: 7 }],
+    ['an error that is a number', { ...assistant, error: 429 }, ['error']],
+    [
+      'a parent_tool_use_id that is a number',
+      { ...assistant, parent_tool_use_id: 7 },
+      ['parent_tool_use_id'],
+    ],
   ]);
 });
 
@@ -194,12 +202,17 @@ describe('ClaudeUser', () => {
     assert.deepEqual(ClaudeUser.parse(text), text);
   });
 
-  refuses(ClaudeUser, [
-    ['a type that is not user', { ...user, type: 'assistant' }],
-    ['a missing message', without(user, 'message')],
-    ['a message without content', { ...user, message: {} }],
-    ['content that is a number', { ...user, message: { content: 7 } }],
-    ['a block without a type', { ...user, message: { content: [{ tool_use_id: 'x' }] } }],
+  // Content is a list of blocks or a string, so a bad block or kind fails the union as a whole.
+  refusesAt(ClaudeUser, [
+    ['a type that is not user', { ...user, type: 'assistant' }, ['type']],
+    ['a missing message', without(user, 'message'), ['message']],
+    ['a message without content', { ...user, message: {} }, ['message', 'content']],
+    ['content that is a number', { ...user, message: { content: 7 } }, ['message', 'content']],
+    [
+      'a block without a type',
+      { ...user, message: { content: [{ tool_use_id: 'x' }] } },
+      ['message', 'content'],
+    ],
   ]);
 });
 
@@ -225,11 +238,11 @@ describe('ClaudeDenial', () => {
     assert.equal(parsed.tool_name, 'Bash');
   });
 
-  refuses(ClaudeDenial, [
-    ['a subtype that is not permission_denied', { ...denial, subtype: 'init' }],
-    ['a type that is not system', { ...denial, type: 'result' }],
-    ['a missing tool_name', without(denial, 'tool_name')],
-    ['a tool_name that is no string', { ...denial, tool_name: 7 }],
+  refusesAt(ClaudeDenial, [
+    ['a subtype that is not permission_denied', { ...denial, subtype: 'init' }, ['subtype']],
+    ['a type that is not system', { ...denial, type: 'result' }, ['type']],
+    ['a missing tool_name', without(denial, 'tool_name'), ['tool_name']],
+    ['a tool_name that is no string', { ...denial, tool_name: 7 }, ['tool_name']],
   ]);
 });
 
@@ -273,24 +286,34 @@ describe('ClaudeResult', () => {
     assert.equal(ClaudeResult.parse(zero).num_turns, 0);
   });
 
-  refuses(ClaudeResult, [
-    ['a type that is not result', { ...result, type: 'assistant' }],
-    ['a missing subtype', without(result, 'subtype')],
-    ['a missing is_error', without(result, 'is_error')],
-    ['an is_error that is a string', { ...result, is_error: 'false' }],
-    ['negative turns', { ...result, num_turns: -1 }],
-    ['fractional turns', { ...result, num_turns: 1.5 }],
-    ['errors holding a non-string', { ...result, errors: ['one', 2] }],
-    ['a result that is a number', { ...result, result: 7 }],
-    ['usage with negative tokens', { ...result, usage: { ...usage, output_tokens: -1 } }],
-    ['usage with fractional tokens', { ...result, usage: { ...usage, input_tokens: 0.5 } }],
+  refusesAt(ClaudeResult, [
+    ['a type that is not result', { ...result, type: 'assistant' }, ['type']],
+    ['a missing subtype', without(result, 'subtype'), ['subtype']],
+    ['a missing is_error', without(result, 'is_error'), ['is_error']],
+    ['an is_error that is a string', { ...result, is_error: 'false' }, ['is_error']],
+    ['negative turns', { ...result, num_turns: -1 }, ['num_turns']],
+    ['fractional turns', { ...result, num_turns: 1.5 }, ['num_turns']],
+    ['errors holding a non-string', { ...result, errors: ['one', 2] }, ['errors', 1]],
+    ['a result that is a number', { ...result, result: 7 }, ['result']],
+    [
+      'usage with negative tokens',
+      { ...result, usage: { ...usage, output_tokens: -1 } },
+      ['usage', 'output_tokens'],
+    ],
+    [
+      'usage with fractional tokens',
+      { ...result, usage: { ...usage, input_tokens: 0.5 } },
+      ['usage', 'input_tokens'],
+    ],
     [
       'usage without cache_read_input_tokens',
       { ...result, usage: without(usage, 'cache_read_input_tokens') },
+      ['usage', 'cache_read_input_tokens'],
     ],
     [
       'usage without cache_creation_input_tokens',
       { ...result, usage: without(usage, 'cache_creation_input_tokens') },
+      ['usage', 'cache_creation_input_tokens'],
     ],
   ]);
 });
@@ -373,9 +396,9 @@ describe('ClaudeResultReceipt', () => {
     });
   }
 
-  refuses(ClaudeResultReceipt, [
-    ['a list', [receipt]],
-    ['null', null],
-    ['a string', 'result'],
+  refusesAt(ClaudeResultReceipt, [
+    ['a list', [receipt], []],
+    ['null', null, []],
+    ['a string', 'result', []],
   ]);
 });

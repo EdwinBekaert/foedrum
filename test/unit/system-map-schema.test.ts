@@ -10,17 +10,7 @@ import {
   MapDependencyVia,
   SystemMapEntry,
 } from '../../src/schemas/system-map.ts';
-
-const refuses = (
-  schema: { safeParse: (value: unknown) => { success: boolean } },
-  cases: [string, unknown][],
-): void => {
-  for (const [name, value] of cases) {
-    it(`refuses ${name}`, () => {
-      assert.equal(schema.safeParse(value).success, false);
-    });
-  }
-};
+import { refusesAt } from '../helpers/schema-refusals.ts';
 
 const items = <T>(count: number, item: T): T[] => Array.from({ length: count }, () => item);
 
@@ -49,23 +39,28 @@ describe('MapDependencyVia', () => {
     });
   });
 
-  refuses(MapDependencyVia, [
-    ['a kind that is none of the three', { kind: 'registry' }],
-    ['a missing kind', { version: '1' }],
-    ['a version on a project', { kind: 'project', path: 'a', version: '1' }],
-    ['a project without a path', { kind: 'project' }],
-    ['a url on a package', { kind: 'package', url: 'u' }],
-    ['a git dependency without a url', { kind: 'git', ref: 'main' }],
-    ['a git ref that is no string', { kind: 'git', url: 'u', ref: 7 }],
-    ['an empty version', { kind: 'package', version: '' }],
-    ['an empty path', { kind: 'project', path: '' }],
+  refusesAt(MapDependencyVia, [
+    ['a kind that is none of the three', { kind: 'registry' }, ['kind']],
+    ['a missing kind', { version: '1' }, ['kind']],
+    ['a version on a project', { kind: 'project', path: 'a', version: '1' }, []],
+    ['a project without a path', { kind: 'project' }, ['path']],
+    ['a url on a package', { kind: 'package', url: 'u' }, []],
+    ['a git dependency without a url', { kind: 'git', ref: 'main' }, ['url']],
+    ['a git ref that is no string', { kind: 'git', url: 'u', ref: 7 }, ['ref']],
+    ['an empty version', { kind: 'package', version: '' }, ['version']],
+    ['an empty path', { kind: 'project', path: '' }, ['path']],
     [
       'a version one character past the longest',
       { kind: 'package', version: 'v'.repeat(MAX_MAP_NAME_LENGTH + 1) },
+      ['version'],
     ],
-    ['a version of two lines', { kind: 'package', version: '1\n2' }],
-    ['a url with a line separator', { kind: 'git', url: `a${lineSeparator}b` }],
-    ['a path with a paragraph separator', { kind: 'project', path: `a${paragraphSeparator}b` }],
+    ['a version of two lines', { kind: 'package', version: '1\n2' }, ['version']],
+    ['a url with a line separator', { kind: 'git', url: `a${lineSeparator}b` }, ['url']],
+    [
+      'a path with a paragraph separator',
+      { kind: 'project', path: `a${paragraphSeparator}b` },
+      ['path'],
+    ],
   ]);
 });
 
@@ -111,33 +106,60 @@ describe('SystemMapEntry', () => {
     assert.deepEqual(SystemMapEntry.parse({ ...required, modules }).modules, modules);
   });
 
-  refuses(SystemMapEntry, [
-    ['a missing publishes', { dependsOn: [], modules: [], unreadable: [] }],
-    ['a missing dependsOn', { publishes: [], modules: [], unreadable: [] }],
-    ['a missing modules', { publishes: [], dependsOn: [], unreadable: [] }],
-    ['a missing unreadable', { publishes: [], dependsOn: [], modules: [] }],
-    ['an unknown field', { ...required, extra: true }],
-    ['left 0', { ...required, left: 0 }],
-    ['a negative left', { ...required, left: -1 }],
-    ['a fractional left', { ...required, left: 1.5 }],
-    ['one manifest past the most', { ...required, manifests: items(MAX_MAP_ITEMS + 1, manifest) }],
+  refusesAt(SystemMapEntry, [
+    ['a missing publishes', { dependsOn: [], modules: [], unreadable: [] }, ['publishes']],
+    ['a missing dependsOn', { publishes: [], modules: [], unreadable: [] }, ['dependsOn']],
+    ['a missing modules', { publishes: [], dependsOn: [], unreadable: [] }, ['modules']],
+    ['a missing unreadable', { publishes: [], dependsOn: [], modules: [] }, ['unreadable']],
+    ['an unknown field', { ...required, extra: true }, []],
+    ['left 0', { ...required, left: 0 }, ['left']],
+    ['a negative left', { ...required, left: -1 }, ['left']],
+    ['a fractional left', { ...required, left: 1.5 }, ['left']],
+    [
+      'one manifest past the most',
+      { ...required, manifests: items(MAX_MAP_ITEMS + 1, manifest) },
+      ['manifests'],
+    ],
     [
       'one published package past the most',
       { ...required, publishes: items(MAX_MAP_ITEMS + 1, published) },
+      ['publishes'],
     ],
     [
       'one dependency past the most',
       { ...required, dependsOn: items(MAX_MAP_ITEMS + 1, dependency) },
+      ['dependsOn'],
     ],
-    ['one module past the most', { ...required, modules: items(MAX_MAP_ITEMS + 1, 'm') }],
+    [
+      'one module past the most',
+      { ...required, modules: items(MAX_MAP_ITEMS + 1, 'm') },
+      ['modules'],
+    ],
     [
       'one unreadable manifest past the most',
       { ...required, unreadable: items(MAX_MAP_ITEMS + 1, unread) },
+      ['unreadable'],
     ],
-    ['a manifest with an unknown field', { ...required, manifests: [{ ...manifest, x: 1 }] }],
-    ['a manifest without an ecosystem', { ...required, manifests: [{ path: 'p' }] }],
-    ['a published package without an ecosystem', { ...required, publishes: [{ name: 'n' }] }],
-    ['a dependency without a via', { ...required, dependsOn: [{ name: 'n', ecosystem: 'npm' }] }],
+    [
+      'a manifest with an unknown field',
+      { ...required, manifests: [{ ...manifest, x: 1 }] },
+      ['manifests', 0],
+    ],
+    [
+      'a manifest without an ecosystem',
+      { ...required, manifests: [{ path: 'p' }] },
+      ['manifests', 0, 'ecosystem'],
+    ],
+    [
+      'a published package without an ecosystem',
+      { ...required, publishes: [{ name: 'n' }] },
+      ['publishes', 0, 'ecosystem'],
+    ],
+    [
+      'a dependency without a via',
+      { ...required, dependsOn: [{ name: 'n', ecosystem: 'npm' }] },
+      ['dependsOn', 0, 'via'],
+    ],
     [
       'a dependency whose project via has a version',
       {
@@ -146,20 +168,35 @@ describe('SystemMapEntry', () => {
           { name: 'n', ecosystem: 'npm', via: { kind: 'project', path: 'p', version: '1' } },
         ],
       },
+      ['dependsOn', 0, 'via'],
     ],
-    ['an empty module', { ...required, modules: [''] }],
+    ['an empty module', { ...required, modules: [''] }, ['modules', 0]],
     [
       'a module one character past the longest',
       { ...required, modules: ['m'.repeat(MAX_MAP_NAME_LENGTH + 1)] },
+      ['modules', 0],
     ],
-    ['a module of two lines', { ...required, modules: ['a\nb'] }],
-    ['a module with a tab', { ...required, modules: ['a\tb'] }],
-    ['a module with a line separator', { ...required, modules: [`a${lineSeparator}b`] }],
-    ['an ecosystem of two lines', { ...required, publishes: [{ name: 'n', ecosystem: 'a\nb' }] }],
+    ['a module of two lines', { ...required, modules: ['a\nb'] }, ['modules', 0]],
+    ['a module with a tab', { ...required, modules: ['a\tb'] }, ['modules', 0]],
+    [
+      'a module with a line separator',
+      { ...required, modules: [`a${lineSeparator}b`] },
+      ['modules', 0],
+    ],
+    [
+      'an ecosystem of two lines',
+      { ...required, publishes: [{ name: 'n', ecosystem: 'a\nb' }] },
+      ['publishes', 0, 'ecosystem'],
+    ],
     [
       'an unreadable reason of two lines',
       { ...required, unreadable: [{ path: 'p', reason: 'a\nb' }] },
+      ['unreadable', 0, 'reason'],
     ],
-    ['an unreadable manifest without a reason', { ...required, unreadable: [{ path: 'p' }] }],
+    [
+      'an unreadable manifest without a reason',
+      { ...required, unreadable: [{ path: 'p' }] },
+      ['unreadable', 0, 'reason'],
+    ],
   ]);
 });

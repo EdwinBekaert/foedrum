@@ -1,7 +1,8 @@
 // What Foedrum reads of GitHub's answers (ADR 0033): a regression test of what each schema of
 // src/schemas/github.ts accepts and refuses, parsed from synthetic answers. Each schema has the
 // answers GitHub gives and, beside them, near misses: the answer with one field gone, one of the
-// wrong kind, or one past a limit. GitHub adds fields freely, so an unknown field is never one.
+// wrong kind, or one past a limit, each refused at the path of that field. GitHub adds fields
+// freely, so an unknown field is never one.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -43,14 +44,11 @@ import {
   MinimizedComment,
   RepositoryId,
 } from '../../src/schemas/github.ts';
+import { type Refused, type RefusingSchema, refusesAt } from '../helpers/schema-refusals.ts';
 
-type Schema = {
-  parse: (value: unknown) => unknown;
-  safeParse: (value: unknown) => { success: boolean };
-};
+type Schema = RefusingSchema & { parse: (value: unknown) => unknown };
 /** An answer a schema accepts, and what it parses to when that differs from the answer. */
 type Accepted = [name: string, answer: unknown, parsed?: unknown];
-type Refused = [name: string, answer: unknown];
 
 const describeSchema = (
   name: string,
@@ -64,11 +62,7 @@ const describeSchema = (
         assert.deepEqual(schema.parse(answer), parsed === undefined ? answer : parsed);
       });
     }
-    for (const [what, answer] of refused) {
-      it(`refuses ${what}`, () => {
-        assert.equal(schema.safeParse(answer).success, false);
-      });
-    }
+    refusesAt(schema, refused);
   });
 };
 
@@ -91,12 +85,12 @@ describeSchema(
     ['a sha with a message', { sha, message: 'claim' }],
   ],
   [
-    ['a SHA-256 commit id', { sha: sha256 }],
-    ['a sha of 39 characters', { sha: 'a'.repeat(39) }],
-    ['a sha in capitals', { sha: 'A'.repeat(40) }],
-    ['a sha that is not hex', { sha: 'g'.repeat(40) }],
-    ['a missing sha', { message: 'claim' }],
-    ['a message that is no string', { sha, message: 7 }],
+    ['a SHA-256 commit id', { sha: sha256 }, ['sha']],
+    ['a sha of 39 characters', { sha: 'a'.repeat(39) }, ['sha']],
+    ['a sha in capitals', { sha: 'A'.repeat(40) }, ['sha']],
+    ['a sha that is not hex', { sha: 'g'.repeat(40) }, ['sha']],
+    ['a missing sha', { message: 'claim' }, ['sha']],
+    ['a message that is no string', { sha, message: 7 }, ['message']],
   ],
 );
 
@@ -108,15 +102,21 @@ describeSchema(
     [
       'a ref at a SHA-256 commit id',
       { ref: 'refs/heads/main', object: { type: 'commit', sha: sha256 } },
+      ['object', 'sha'],
     ],
-    ['a missing object', { ref: 'refs/heads/main' }],
-    ['an object without a type', { ref: 'refs/heads/main', object: { sha } }],
-    ['an object without a sha', { ref: 'refs/heads/main', object: { type: 'commit' } }],
-    ['a missing ref', { object: { type: 'commit', sha } }],
+    ['a missing object', { ref: 'refs/heads/main' }, ['object']],
+    ['an object without a type', { ref: 'refs/heads/main', object: { sha } }, ['object', 'type']],
+    [
+      'an object without a sha',
+      { ref: 'refs/heads/main', object: { type: 'commit' } },
+      ['object', 'sha'],
+    ],
+    ['a missing ref', { object: { type: 'commit', sha } }, ['ref']],
     // A partial ref name gives a list, never one ref.
     [
       'the list a partial name gives',
       [{ ref: 'refs/heads/main', object: { type: 'commit', sha } }],
+      [],
     ],
   ],
 );
@@ -129,8 +129,8 @@ describeSchema(
     ['a page of items of any kind', [1, 'a', null, { x: 1 }]],
   ],
   [
-    ['an object', { items: [] }],
-    ['null', null],
+    ['an object', { items: [] }, []],
+    ['null', null, []],
   ],
 );
 
@@ -142,8 +142,8 @@ describeSchema(
     ['an empty object', {}],
   ],
   [
-    ['a list', []],
-    ['null', null],
+    ['a list', [], []],
+    ['null', null, []],
   ],
 );
 
@@ -158,8 +158,8 @@ describeSchema(
     ],
   ],
   [
-    ['a missing message', { status: '404' }],
-    ['a message that is no string', { message: 404 }],
+    ['a missing message', { status: '404' }, ['message']],
+    ['a message that is no string', { message: 404 }, ['message']],
   ],
 );
 
@@ -171,10 +171,10 @@ describeSchema(
     ['no errors', { errors: [] }],
   ],
   [
-    ['a missing errors', { message: 'Validation Failed' }],
-    ['errors that are no list', { errors: { code: 'invalid' } }],
-    ['an error without a code', { errors: [{ message: 'invalid' }] }],
-    ['an error with a code that is no string', { errors: [{ code: 1 }] }],
+    ['a missing errors', { message: 'Validation Failed' }, ['errors']],
+    ['errors that are no list', { errors: { code: 'invalid' } }, ['errors']],
+    ['an error without a code', { errors: [{ message: 'invalid' }] }, ['errors', 0, 'code']],
+    ['an error with a code that is no string', { errors: [{ code: 1 }] }, ['errors', 0, 'code']],
   ],
 );
 
@@ -183,11 +183,15 @@ describeSchema(
   RepositoryId,
   [['a repository id', { repository: { id: 'R_kgDOA' } }]],
   [
-    ['an empty id', { repository: { id: '' } }],
-    ['an id that is a number', { repository: { id: 7 } }],
-    ['a missing id', { repository: {} }],
-    ['a repository that is null, as GraphQL gives for one it cannot find', { repository: null }],
-    ['a missing repository', {}],
+    ['an empty id', { repository: { id: '' } }, ['repository', 'id']],
+    ['an id that is a number', { repository: { id: 7 } }, ['repository', 'id']],
+    ['a missing id', { repository: {} }, ['repository', 'id']],
+    [
+      'a repository that is null, as GraphQL gives for one it cannot find',
+      { repository: null },
+      ['repository'],
+    ],
+    ['a missing repository', {}, ['repository']],
   ],
 );
 
@@ -228,20 +232,20 @@ describeSchema(
     ],
   ],
   [
-    ['number 0', { ...issue, number: 0 }],
-    ['a fractional number', { ...issue, number: 1.5 }],
-    ['a missing number', without(issue, 'number')],
-    ['a state that is neither open nor closed', { ...issue, state: 'merged' }],
-    ['a missing state', without(issue, 'state')],
-    ['a missing user', without(issue, 'user')],
-    ['a user without a login', { ...issue, user: {} }],
-    ['a missing labels', without(issue, 'labels')],
-    ['a label object without a name', { ...issue, labels: [{ id: 1 }] }],
-    ['a label that is a number', { ...issue, labels: [7] }],
-    ['a milestone without a title', { ...issue, milestone: {} }],
-    ['an assignee without a login', { ...issue, assignees: [{}] }],
-    ['a title that is a number', { ...issue, title: 7 }],
-    ['a body that is a number', { ...issue, body: 7 }],
+    ['number 0', { ...issue, number: 0 }, ['number']],
+    ['a fractional number', { ...issue, number: 1.5 }, ['number']],
+    ['a missing number', without(issue, 'number'), ['number']],
+    ['a state that is neither open nor closed', { ...issue, state: 'merged' }, ['state']],
+    ['a missing state', without(issue, 'state'), ['state']],
+    ['a missing user', without(issue, 'user'), ['user']],
+    ['a user without a login', { ...issue, user: {} }, ['user', 'login']],
+    ['a missing labels', without(issue, 'labels'), ['labels']],
+    ['a label object without a name', { ...issue, labels: [{ id: 1 }] }, ['labels', 0]],
+    ['a label that is a number', { ...issue, labels: [7] }, ['labels', 0]],
+    ['a milestone without a title', { ...issue, milestone: {} }, ['milestone', 'title']],
+    ['an assignee without a login', { ...issue, assignees: [{}] }, ['assignees', 0, 'login']],
+    ['a title that is a number', { ...issue, title: 7 }, ['title']],
+    ['a body that is a number', { ...issue, body: 7 }, ['body']],
   ],
 );
 
@@ -250,10 +254,14 @@ describeSchema(
   GitHubIssueWithId,
   [['an issue with its REST id', { ...issue, id: 9001 }]],
   [
-    ['an issue without its id', issue],
-    ['an id of 0', { ...issue, id: 0 }],
-    ['an id that is a string', { ...issue, id: '9001' }],
-    ['an id without the issue fields', { id: 9001 }],
+    ['an issue without its id', issue, ['id']],
+    ['an id of 0', { ...issue, id: 0 }, ['id']],
+    ['an id that is a string', { ...issue, id: '9001' }, ['id']],
+    [
+      'an id beside an issue without its number',
+      { ...without(issue, 'number'), id: 9001 },
+      ['number'],
+    ],
   ],
 );
 
@@ -279,20 +287,30 @@ describeSchema(
     ],
   ],
   [
-    ['an issue without a summary', without(listed, 'issue_dependencies_summary')],
-    ['a missing creation time', without(listed, 'created_at')],
-    ['a creation time of a date only', { ...listed, created_at: '2026-10-23' }],
-    ['a creation time that is no date', { ...listed, created_at: 'yesterday' }],
+    [
+      'an issue without a summary',
+      without(listed, 'issue_dependencies_summary'),
+      ['issue_dependencies_summary'],
+    ],
+    ['a missing creation time', without(listed, 'created_at'), ['created_at']],
+    ['a creation time of a date only', { ...listed, created_at: '2026-10-23' }, ['created_at']],
+    ['a creation time that is no date', { ...listed, created_at: 'yesterday' }, ['created_at']],
     [
       'a summary of negative blocked_by',
       { ...listed, issue_dependencies_summary: { blocked_by: -1 } },
+      ['issue_dependencies_summary', 'blocked_by'],
     ],
     [
       'a summary of fractional blocked_by',
       { ...listed, issue_dependencies_summary: { blocked_by: 0.5 } },
+      ['issue_dependencies_summary', 'blocked_by'],
     ],
-    ['a summary without blocked_by', { ...listed, issue_dependencies_summary: {} }],
-    ['an issue of a number 0', { ...listed, number: 0 }],
+    [
+      'a summary without blocked_by',
+      { ...listed, issue_dependencies_summary: {} },
+      ['issue_dependencies_summary', 'blocked_by'],
+    ],
+    ['an issue of a number 0', { ...listed, number: 0 }, ['number']],
   ],
 );
 
@@ -307,12 +325,12 @@ describeSchema(
     ['a blocker, without the other fields of an issue', { ...issue, ...blocker }, blocker],
   ],
   [
-    ['a missing repository_url', without(blocker, 'repository_url')],
-    ['a repository_url that is no string', { ...blocker, repository_url: 7 }],
-    ['a state that is neither open nor closed', { ...blocker, state: 'merged' }],
-    ['a missing state', without(blocker, 'state')],
-    ['number 0', { ...blocker, number: 0 }],
-    ['a missing number', without(blocker, 'number')],
+    ['a missing repository_url', without(blocker, 'repository_url'), ['repository_url']],
+    ['a repository_url that is no string', { ...blocker, repository_url: 7 }, ['repository_url']],
+    ['a state that is neither open nor closed', { ...blocker, state: 'merged' }, ['state']],
+    ['a missing state', without(blocker, 'state'), ['state']],
+    ['number 0', { ...blocker, number: 0 }, ['number']],
+    ['a missing number', without(blocker, 'number'), ['number']],
   ],
 );
 
@@ -335,14 +353,14 @@ describeSchema(
     ['an event of a deleted account', { ...event, actor: null }],
   ],
   [
-    ['id 0', { ...event, id: 0 }],
-    ['a missing id', without(event, 'id')],
-    ['a missing event', without(event, 'event')],
-    ['a label without a name', { ...event, label: {} }],
-    ['a label that is null', { ...event, label: null }],
-    ['an actor without a login', { ...event, actor: {} }],
-    ['a time of a date only', { ...event, created_at: '2026-10-23' }],
-    ['a time that is null', { ...event, created_at: null }],
+    ['id 0', { ...event, id: 0 }, ['id']],
+    ['a missing id', without(event, 'id'), ['id']],
+    ['a missing event', without(event, 'event'), ['event']],
+    ['a label without a name', { ...event, label: {} }, ['label', 'name']],
+    ['a label that is null', { ...event, label: null }, ['label']],
+    ['an actor without a login', { ...event, actor: {} }, ['actor', 'login']],
+    ['a time of a date only', { ...event, created_at: '2026-10-23' }, ['created_at']],
+    ['a time that is null', { ...event, created_at: null }, ['created_at']],
   ],
 );
 
@@ -367,6 +385,8 @@ const editsOf = (userContentEdits: Record<string, unknown>): unknown =>
   editsWith({
     userContentEdits: { ...edits.repository.issue.userContentEdits, ...userContentEdits },
   });
+const issuePath = ['repository', 'issue'];
+const contentEdits = [...issuePath, 'userContentEdits'];
 
 describeSchema(
   'GitHubIssueEdits',
@@ -383,18 +403,51 @@ describeSchema(
     ['edits with a page after them', editsOf({ pageInfo: { hasNextPage: true } })],
   ],
   [
-    ['a missing lastEditedAt', editsWith({ lastEditedAt: undefined })],
-    ['a lastEditedAt of a date only', editsWith({ lastEditedAt: '2026-10-23' })],
-    ['a missing hasNextPage', editsOf({ pageInfo: {} })],
-    ['a hasNextPage that is a string', editsOf({ pageInfo: { hasNextPage: 'false' } })],
-    ['nodes that are no list', editsOf({ nodes: {} })],
-    ['an edit without editedAt', editsOf({ nodes: [{ editor: null }] })],
-    ['an edit of a date only', editsOf({ nodes: [{ editedAt: '2026-10-23', editor: null }] })],
-    ['an edit without an editor key', editsOf({ nodes: [{ editedAt: time }] })],
-    ['an editor without a login', editsOf({ nodes: [{ editedAt: time, editor: {} }] })],
+    [
+      'a missing lastEditedAt',
+      editsWith({ lastEditedAt: undefined }),
+      [...issuePath, 'lastEditedAt'],
+    ],
+    [
+      'a lastEditedAt of a date only',
+      editsWith({ lastEditedAt: '2026-10-23' }),
+      [...issuePath, 'lastEditedAt'],
+    ],
+    [
+      'a missing hasNextPage',
+      editsOf({ pageInfo: {} }),
+      [...contentEdits, 'pageInfo', 'hasNextPage'],
+    ],
+    [
+      'a hasNextPage that is a string',
+      editsOf({ pageInfo: { hasNextPage: 'false' } }),
+      [...contentEdits, 'pageInfo', 'hasNextPage'],
+    ],
+    ['nodes that are no list', editsOf({ nodes: {} }), [...contentEdits, 'nodes']],
+    [
+      'an edit without editedAt',
+      editsOf({ nodes: [{ editor: null }] }),
+      [...contentEdits, 'nodes', 0, 'editedAt'],
+    ],
+    [
+      'an edit of a date only',
+      editsOf({ nodes: [{ editedAt: '2026-10-23', editor: null }] }),
+      [...contentEdits, 'nodes', 0, 'editedAt'],
+    ],
+    [
+      'an edit without an editor key',
+      editsOf({ nodes: [{ editedAt: time }] }),
+      [...contentEdits, 'nodes', 0, 'editor'],
+    ],
+    [
+      'an editor without a login',
+      editsOf({ nodes: [{ editedAt: time, editor: {} }] }),
+      [...contentEdits, 'nodes', 0, 'editor', 'login'],
+    ],
     [
       'an issue that is null, as GraphQL gives for one it cannot find',
       { repository: { issue: null } },
+      issuePath,
     ],
   ],
 );
@@ -423,14 +476,22 @@ describeSchema(
     ['a pull request without a description', { state: 'open', body: null }],
   ],
   [
-    ['a state that is neither open nor closed', { state: 'merged' }],
-    ['a missing state', { merged: true }],
-    ['a merged that is a string', { state: 'closed', merged: 'true' }],
-    ['a merge commit of a SHA-256 id', { state: 'closed', merge_commit_sha: sha256 }],
-    ['a merge commit in capitals', { state: 'closed', merge_commit_sha: 'A'.repeat(40) }],
-    ['a draft that is a string', { state: 'open', draft: 'yes' }],
-    ['an empty node id', { state: 'open', node_id: '' }],
-    ['a body that is a number', { state: 'open', body: 7 }],
+    ['a state that is neither open nor closed', { state: 'merged' }, ['state']],
+    ['a missing state', { merged: true }, ['state']],
+    ['a merged that is a string', { state: 'closed', merged: 'true' }, ['merged']],
+    [
+      'a merge commit of a SHA-256 id',
+      { state: 'closed', merge_commit_sha: sha256 },
+      ['merge_commit_sha'],
+    ],
+    [
+      'a merge commit in capitals',
+      { state: 'closed', merge_commit_sha: 'A'.repeat(40) },
+      ['merge_commit_sha'],
+    ],
+    ['a draft that is a string', { state: 'open', draft: 'yes' }, ['draft']],
+    ['an empty node id', { state: 'open', node_id: '' }, ['node_id']],
+    ['a body that is a number', { state: 'open', body: 7 }, ['body']],
   ],
 );
 
@@ -453,12 +514,16 @@ describeSchema(
     ['a release without notes', { ...release, body: null }],
   ],
   [
-    ['a missing tag_name', without(release, 'tag_name')],
-    ['a missing published_at', without(release, 'published_at')],
-    ['a published_at of a date only', { ...release, published_at: '2026-10-23' }],
-    ['a published_at that is null, as a draft release has', { ...release, published_at: null }],
-    ['a html_url that is null', { ...release, html_url: null }],
-    ['a body that is a number', { ...release, body: 7 }],
+    ['a missing tag_name', without(release, 'tag_name'), ['tag_name']],
+    ['a missing published_at', without(release, 'published_at'), ['published_at']],
+    ['a published_at of a date only', { ...release, published_at: '2026-10-23' }, ['published_at']],
+    [
+      'a published_at that is null, as a draft release has',
+      { ...release, published_at: null },
+      ['published_at'],
+    ],
+    ['a html_url that is null', { ...release, html_url: null }, ['html_url']],
+    ['a body that is a number', { ...release, body: 7 }, ['body']],
   ],
 );
 
@@ -466,6 +531,7 @@ const tagged = (target: unknown, name = 'v1') => ({
   repository: { refs: { nodes: [{ name, target }] } },
 });
 const commitDate = { committedDate: time };
+const tagNodes = ['repository', 'refs', 'nodes'];
 
 describeSchema(
   'GitHubLatestTag',
@@ -495,14 +561,27 @@ describeSchema(
           },
         },
       },
+      tagNodes,
     ],
-    ['a tag without a name', { repository: { refs: { nodes: [{ target: commitDate }] } } }],
-    ['a tag without a target', { repository: { refs: { nodes: [{ name: 'v1' }] } } }],
-    ['a tag whose target is null', tagged(null)],
-    ['a tag whose target is a string', tagged('v1')],
-    ['nodes that are no list', { repository: { refs: { nodes: {} } } }],
-    ['a missing refs', { repository: {} }],
-    ['a repository that is null, as GraphQL gives for one it cannot find', { repository: null }],
+    [
+      'a tag without a name',
+      { repository: { refs: { nodes: [{ target: commitDate }] } } },
+      [...tagNodes, 0, 'name'],
+    ],
+    [
+      'a tag without a target',
+      { repository: { refs: { nodes: [{ name: 'v1' }] } } },
+      [...tagNodes, 0, 'target'],
+    ],
+    ['a tag whose target is null', tagged(null), [...tagNodes, 0, 'target']],
+    ['a tag whose target is a string', tagged('v1'), [...tagNodes, 0, 'target']],
+    ['nodes that are no list', { repository: { refs: { nodes: {} } } }, tagNodes],
+    ['a missing refs', { repository: {} }, ['repository', 'refs']],
+    [
+      'a repository that is null, as GraphQL gives for one it cannot find',
+      { repository: null },
+      ['repository'],
+    ],
   ],
 );
 
@@ -514,10 +593,10 @@ describeSchema(
     ['a commit date with an offset', { committer: { date: timeWithOffset } }],
   ],
   [
-    ['a missing committer', {}],
-    ['a committer without a date', { committer: {} }],
-    ['a date of a date only', { committer: { date: '2026-10-23' } }],
-    ['a date that is a number', { committer: { date: 1761210000 } }],
+    ['a missing committer', {}, ['committer']],
+    ['a committer without a date', { committer: {} }, ['committer', 'date']],
+    ['a date of a date only', { committer: { date: '2026-10-23' } }, ['committer', 'date']],
+    ['a date that is a number', { committer: { date: 1761210000 } }, ['committer', 'date']],
   ],
 );
 
@@ -528,9 +607,9 @@ describeSchema(
     (status): Accepted => [`the status ${status}`, { status }],
   ),
   [
-    ['a status of none of the four', { status: 'merged' }],
-    ['a status in capitals', { status: 'Ahead' }],
-    ['a missing status', { ahead_by: 1 }],
+    ['a status of none of the four', { status: 'merged' }, ['status']],
+    ['a status in capitals', { status: 'Ahead' }, ['status']],
+    ['a missing status', { ahead_by: 1 }, ['status']],
   ],
 );
 
@@ -539,9 +618,9 @@ describeSchema(
   GitHubPullRequestHead,
   [['a head commit', { head: { sha } }, { head: { sha } }]],
   [
-    ['a head of a SHA-256 commit id', { head: { sha: sha256 } }],
-    ['a head without a sha', { head: {} }],
-    ['a missing head', {}],
+    ['a head of a SHA-256 commit id', { head: { sha: sha256 } }, ['head', 'sha']],
+    ['a head without a sha', { head: {} }, ['head', 'sha']],
+    ['a missing head', {}, ['head']],
   ],
 );
 
@@ -571,12 +650,12 @@ describeSchema(
     ['a check run of an app of no slug key', { ...checkRun, app: {} }],
   ],
   [
-    ['a missing name', without(checkRun, 'name')],
-    ['a missing status', without(checkRun, 'status')],
-    ['an id that is a string', { ...checkRun, id: '99' }],
-    ['a slug that is a number', { ...checkRun, app: { slug: 7 } }],
-    ['a conclusion that is a number', { ...checkRun, conclusion: 1 }],
-    ['an html_url that is a number', { ...checkRun, html_url: 1 }],
+    ['a missing name', without(checkRun, 'name'), ['name']],
+    ['a missing status', without(checkRun, 'status'), ['status']],
+    ['an id that is a string', { ...checkRun, id: '99' }, ['id']],
+    ['a slug that is a number', { ...checkRun, app: { slug: 7 } }, ['app', 'slug']],
+    ['a conclusion that is a number', { ...checkRun, conclusion: 1 }, ['conclusion']],
+    ['an html_url that is a number', { ...checkRun, html_url: 1 }, ['html_url']],
   ],
 );
 
@@ -592,14 +671,14 @@ describeSchema(
     ['a review without text or commit', { ...review, body: null, commit_id: null }],
   ],
   [
-    ['id 0', { ...review, id: 0 }],
-    ['a fractional id', { ...review, id: 1.5 }],
-    ['a missing id', without(review, 'id')],
-    ['a missing user', without(review, 'user')],
-    ['a user without a login', { ...review, user: {} }],
-    ['a missing state', without(review, 'state')],
-    ['a body that is a number', { ...review, body: 7 }],
-    ['a commit_id that is a number', { ...review, commit_id: 7 }],
+    ['id 0', { ...review, id: 0 }, ['id']],
+    ['a fractional id', { ...review, id: 1.5 }, ['id']],
+    ['a missing id', without(review, 'id'), ['id']],
+    ['a missing user', without(review, 'user'), ['user']],
+    ['a user without a login', { ...review, user: {} }, ['user', 'login']],
+    ['a missing state', without(review, 'state'), ['state']],
+    ['a body that is a number', { ...review, body: 7 }, ['body']],
+    ['a commit_id that is a number', { ...review, commit_id: 7 }, ['commit_id']],
   ],
 );
 
@@ -614,10 +693,10 @@ describeSchema(
     ['an outdated comment, with no line', { ...reviewComment, line: null }],
   ],
   [
-    ['a missing path', without(reviewComment, 'path')],
-    ['a missing body', without(reviewComment, 'body')],
-    ['a fractional line', { ...reviewComment, line: 1.5 }],
-    ['a line that is a string', { ...reviewComment, line: '12' }],
+    ['a missing path', without(reviewComment, 'path'), ['path']],
+    ['a missing body', without(reviewComment, 'body'), ['body']],
+    ['a fractional line', { ...reviewComment, line: 1.5 }, ['line']],
+    ['a line that is a string', { ...reviewComment, line: '12' }, ['line']],
   ],
 );
 
@@ -632,9 +711,9 @@ describeSchema(
     ['a status with no url', { ...status, target_url: null }],
   ],
   [
-    ['a missing context', without(status, 'context')],
-    ['a missing state', without(status, 'state')],
-    ['a target_url that is a number', { ...status, target_url: 7 }],
+    ['a missing context', without(status, 'context'), ['context']],
+    ['a missing state', without(status, 'state'), ['state']],
+    ['a target_url that is a number', { ...status, target_url: 7 }, ['target_url']],
   ],
 );
 
@@ -658,15 +737,23 @@ describeSchema(
     ],
   ],
   [
-    ['a missing html_url', without(opened, 'html_url')],
-    ['a missing user', without(opened, 'user')],
-    ['a state that is a number', { ...opened, state: 1 }],
-    ['a missing state', without(opened, 'state')],
-    ['a missing head', without(opened, 'head')],
-    ['a head without a ref', { ...opened, head: { sha, repo: null } }],
-    ['a head without a sha', { ...opened, head: { ref: 'foedrum/1', repo: null } }],
-    ['a head without a repo key', { ...opened, head: { ref: 'foedrum/1', sha } }],
-    ['a head repository without a full_name', { ...opened, head: { ...opened.head, repo: {} } }],
+    ['a missing html_url', without(opened, 'html_url'), ['html_url']],
+    ['a missing user', without(opened, 'user'), ['user']],
+    ['a state that is a number', { ...opened, state: 1 }, ['state']],
+    ['a missing state', without(opened, 'state'), ['state']],
+    ['a missing head', without(opened, 'head'), ['head']],
+    ['a head without a ref', { ...opened, head: { sha, repo: null } }, ['head', 'ref']],
+    [
+      'a head without a sha',
+      { ...opened, head: { ref: 'foedrum/1', repo: null } },
+      ['head', 'sha'],
+    ],
+    ['a head without a repo key', { ...opened, head: { ref: 'foedrum/1', sha } }, ['head', 'repo']],
+    [
+      'a head repository without a full_name',
+      { ...opened, head: { ...opened.head, repo: {} } },
+      ['head', 'repo', 'full_name'],
+    ],
   ],
 );
 
@@ -678,9 +765,9 @@ describeSchema(
     ['no errors', { errors: [] }],
   ],
   [
-    ['a missing errors', { message: 'Validation Failed' }],
-    ['an error without a message', { errors: [{ code: 'invalid' }] }],
-    ['errors that are no list', { errors: 'invalid' }],
+    ['a missing errors', { message: 'Validation Failed' }, ['errors']],
+    ['an error without a message', { errors: [{ code: 'invalid' }] }, ['errors', 0, 'message']],
+    ['errors that are no list', { errors: 'invalid' }, ['errors']],
   ],
 );
 
@@ -698,12 +785,12 @@ describeSchema(
     ['a comment of a deleted account', { ...comment, user: null }],
   ],
   [
-    ['id 0', { id: 0 }],
-    ['a missing id', { body: 'Hi' }],
-    ['an id that is a string', { id: '8' }],
-    ['a user without a login', { ...comment, user: {} }],
-    ['a body that is a number', { ...comment, body: 7 }],
-    ['an empty node id', { ...comment, node_id: '' }],
+    ['id 0', { id: 0 }, ['id']],
+    ['a missing id', { body: 'Hi' }, ['id']],
+    ['an id that is a string', { id: '8' }, ['id']],
+    ['a user without a login', { ...comment, user: {} }, ['user', 'login']],
+    ['a body that is a number', { ...comment, body: 7 }, ['body']],
+    ['an empty node id', { ...comment, node_id: '' }, ['node_id']],
   ],
 );
 
@@ -725,11 +812,15 @@ describeSchema(
     ],
   ],
   [
-    ['a missing body', without(orderComment, 'body')],
-    ['a missing created_at', without(orderComment, 'created_at')],
-    ['a created_at of a date only', { ...orderComment, created_at: '2026-10-23' }],
-    ['a missing author_association', without(orderComment, 'author_association')],
-    ['id 0', { ...orderComment, id: 0 }],
+    ['a missing body', without(orderComment, 'body'), ['body']],
+    ['a missing created_at', without(orderComment, 'created_at'), ['created_at']],
+    ['a created_at of a date only', { ...orderComment, created_at: '2026-10-23' }, ['created_at']],
+    [
+      'a missing author_association',
+      without(orderComment, 'author_association'),
+      ['author_association'],
+    ],
+    ['id 0', { ...orderComment, id: 0 }, ['id']],
   ],
 );
 
@@ -740,9 +831,9 @@ describeSchema(
   GitHubActivityComment,
   [['a comment with when it last changed', activityComment]],
   [
-    ['a missing updated_at', orderComment],
-    ['an updated_at of a date only', { ...orderComment, updated_at: '2026-10-23' }],
-    ['a missing body', without(activityComment, 'body')],
+    ['a missing updated_at', orderComment, ['updated_at']],
+    ['an updated_at of a date only', { ...orderComment, updated_at: '2026-10-23' }, ['updated_at']],
+    ['a missing body', without(activityComment, 'body'), ['body']],
   ],
 );
 
@@ -754,10 +845,14 @@ describeSchema(
     ['a shown comment', { node: { isMinimized: false } }],
   ],
   [
-    ['a node that is null, as GraphQL gives for a comment it cannot find', { node: null }],
-    ['an isMinimized that is a string', { node: { isMinimized: 'true' } }],
-    ['a missing isMinimized', { node: {} }],
-    ['a missing node', {}],
+    [
+      'a node that is null, as GraphQL gives for a comment it cannot find',
+      { node: null },
+      ['node'],
+    ],
+    ['an isMinimized that is a string', { node: { isMinimized: 'true' } }, ['node', 'isMinimized']],
+    ['a missing isMinimized', { node: {} }, ['node', 'isMinimized']],
+    ['a missing node', {}, ['node']],
   ],
 );
 
@@ -766,12 +861,17 @@ describeSchema(
   MinimizedComment,
   [['a comment that was hidden', { minimizeComment: { minimizedComment: { isMinimized: true } } }]],
   [
-    ['a minimizedComment that is null', { minimizeComment: { minimizedComment: null } }],
+    [
+      'a minimizedComment that is null',
+      { minimizeComment: { minimizedComment: null } },
+      ['minimizeComment', 'minimizedComment'],
+    ],
     [
       'an isMinimized that is a string',
       { minimizeComment: { minimizedComment: { isMinimized: 'true' } } },
+      ['minimizeComment', 'minimizedComment', 'isMinimized'],
     ],
-    ['a missing minimizeComment', {}],
+    ['a missing minimizeComment', {}, ['minimizeComment']],
   ],
 );
 
@@ -788,14 +888,17 @@ describeSchema(
     [
       'a pull request still a draft',
       { markPullRequestReadyForReview: { pullRequest: { isDraft: true } } },
+      ['markPullRequestReadyForReview', 'pullRequest', 'isDraft'],
     ],
     [
       'an isDraft that is a string',
       { markPullRequestReadyForReview: { pullRequest: { isDraft: 'false' } } },
+      ['markPullRequestReadyForReview', 'pullRequest', 'isDraft'],
     ],
     [
       'the answer of the other change',
       { convertPullRequestToDraft: { pullRequest: { isDraft: false } } },
+      ['markPullRequestReadyForReview'],
     ],
   ],
 );
@@ -813,14 +916,17 @@ describeSchema(
     [
       'a pull request not a draft',
       { convertPullRequestToDraft: { pullRequest: { isDraft: false } } },
+      ['convertPullRequestToDraft', 'pullRequest', 'isDraft'],
     ],
     [
       'an isDraft that is a string',
       { convertPullRequestToDraft: { pullRequest: { isDraft: 'true' } } },
+      ['convertPullRequestToDraft', 'pullRequest', 'isDraft'],
     ],
     [
       'the answer of the other change',
       { markPullRequestReadyForReview: { pullRequest: { isDraft: true } } },
+      ['convertPullRequestToDraft'],
     ],
   ],
 );
@@ -830,9 +936,9 @@ describeSchema(
   GitHubUser,
   [['a login', { login: 'alice' }]],
   [
-    ['an empty login', { login: '' }],
-    ['a missing login', {}],
-    ['a login that is a number', { login: 7 }],
+    ['an empty login', { login: '' }, ['login']],
+    ['a missing login', {}, ['login']],
+    ['a login that is a number', { login: 7 }, ['login']],
   ],
 );
 
@@ -841,9 +947,9 @@ describeSchema(
   GitHubRepository,
   [['a default branch', { default_branch: 'main' }]],
   [
-    ['an empty default branch', { default_branch: '' }],
-    ['a missing default branch', {}],
-    ['a default branch that is null', { default_branch: null }],
+    ['an empty default branch', { default_branch: '' }, ['default_branch']],
+    ['a missing default branch', {}, ['default_branch']],
+    ['a default branch that is null', { default_branch: null }, ['default_branch']],
   ],
 );
 
@@ -855,9 +961,9 @@ describeSchema(
     ['a public repository, with its visibility', { private: false, visibility: 'public' }],
   ],
   [
-    ['a missing private', { visibility: 'public' }],
-    ['a private that is a string', { private: 'false' }],
-    ['a visibility that is a number', { private: false, visibility: 1 }],
+    ['a missing private', { visibility: 'public' }, ['private']],
+    ['a private that is a string', { private: 'false' }, ['private']],
+    ['a visibility that is a number', { private: false, visibility: 1 }, ['visibility']],
   ],
 );
 
@@ -869,8 +975,8 @@ describeSchema(
     ['a file too large, with encoding none', { encoding: 'none', content: '' }],
   ],
   [
-    ['a missing content', { encoding: 'base64' }],
-    ['a missing encoding', { content: 'aGk=' }],
-    ['a content that is null', { encoding: 'base64', content: null }],
+    ['a missing content', { encoding: 'base64' }, ['content']],
+    ['a missing encoding', { content: 'aGk=' }, ['encoding']],
+    ['a content that is null', { encoding: 'base64', content: null }, ['content']],
   ],
 );
