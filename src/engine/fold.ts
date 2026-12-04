@@ -942,6 +942,13 @@ function apply(state: State, event: Event): State {
       const { recipe: name, recipeType: type } = event;
       // Its type, when the choice recorded one (ADR 0365).
       const chose = { name, reason: event.reason, ...(type === undefined ? {} : { type }) };
+      // A later choice of a person, with no question of its own, keeps the step that chose the
+      // recipe before it, so the status comment still lists that step first (ADR 0541).
+      const own = event.source === 'human' ? event.askedBy : undefined;
+      const asking = (before: Batch['recipe']): { askedBy?: string } => {
+        const askedBy = own ?? (before?.source === 'human' ? before.askedBy : undefined);
+        return askedBy === undefined ? {} : { askedBy };
+      };
       // The skips belonged to the run of the recipe before (ADR 0064), and so did the marks of its
       // answered findings stops (ADR 0469). The findings a person ignored and the fix list stay, as
       // they do after a rewind: the commits of every run are on the head (ADR 0491).
@@ -968,7 +975,7 @@ function apply(state: State, event: Event): State {
                   source: event.source,
                   by: event.by,
                   via: event.via,
-                  ...(event.askedBy === undefined ? {} : { askedBy: event.askedBy }),
+                  ...asking(batch.recipe),
                   ...(event.suggested === undefined ? {} : { suggested: event.suggested }),
                 }
               : { ...chose, source: event.source },
