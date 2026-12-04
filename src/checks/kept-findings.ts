@@ -21,10 +21,14 @@ export interface KeptTests {
  * or at a line the guard does not keep, is the step's own.
  */
 export function gaugerFindings(
-  _findings: readonly Pick<TastingFinding, 'file' | 'line'>[],
-  _kept: KeptTests,
+  findings: readonly Pick<TastingFinding, 'file' | 'line'>[],
+  kept: KeptTests,
 ): number[] {
-  throw new Error('not implemented');
+  return findings.flatMap(({ file, line }, number) => {
+    if (file === undefined) return [];
+    const keptLine = line !== undefined && kept.lines.get(file)?.has(line) === true;
+    return kept.files.has(file) || keptLine ? [number] : [];
+  });
 }
 
 /**
@@ -32,12 +36,17 @@ export function gaugerFindings(
  * lines the `red` step's diff added to a file `isTest` says is a test file (a file the step deleted
  * or that is no test file keeps no line).
  */
-export function keptTestsOf(_input: {
+export function keptTestsOf(input: {
   held: ReadonlySet<string>;
   red: readonly DiffFile[];
   isTest: (path: string) => boolean;
 }): KeptTests {
-  throw new Error('not implemented');
+  const { held, red, isTest } = input;
+  const lines = new Map<string, ReadonlySet<number>>();
+  for (const { newPath, addedAt } of red) {
+    if (newPath !== undefined && isTest(newPath)) lines.set(newPath, new Set(addedAt));
+  }
+  return { files: held, lines };
 }
 
 /**
@@ -45,9 +54,32 @@ export function keptTestsOf(_input: {
  * `gaugerFindings` finds in the `kept` tests `keptOf` reads for it; any other end, and an attempt
  * `keptOf` knows no kept tests for, passes as the runner ended it.
  */
-export function markGaugerFindings(_options: {
+export function markGaugerFindings(options: {
   runner: BrewerRunner;
   keptOf: (ref: AttemptRef) => Promise<KeptTests | undefined>;
 }): BrewerRunner {
-  throw new Error('not implemented');
+  const { runner, keptOf } = options;
+  return {
+    start: (attempt) => {
+      const running = runner.start(attempt);
+      return {
+        stop: () => running.stop(),
+        ended: running.ended.then(async (end) => {
+          const { ending } = end;
+          if (
+            ending.kind !== 'blocked' ||
+            ending.blockerKind !== 'findings' ||
+            ending.findings === undefined
+          ) {
+            return end;
+          }
+          const kept = await keptOf(attempt.ref);
+          return kept === undefined
+            ? end
+            : { ...end, ending: { ...ending, ofGauger: gaugerFindings(ending.findings, kept) } };
+        }),
+      };
+    },
+    progress: (ref) => runner.progress(ref),
+  };
 }

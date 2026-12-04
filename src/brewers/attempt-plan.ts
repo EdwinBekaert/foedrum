@@ -22,6 +22,7 @@ import {
   roundRouteOf,
   type State,
 } from '../engine/fold.ts';
+import { TESTS_GUARD_REFUSAL } from '../engine/guard-refusal.ts';
 import { lensRounds, reviewed, roundFindings, withDispositions } from '../engine/lens-rounds.ts';
 import { latestPlan } from '../engine/plan-comment.ts';
 import { failedOn, noRerunWhy } from '../engine/pull-request-fix.ts';
@@ -1231,10 +1232,22 @@ export function routeOf(
   // (ADR 0502).
   const merge = mergeOf(ref);
   const checkFailed = route.why === 'failed' && (route.cause !== undefined || merge !== undefined);
+  // Of the findings it recorded, those that name tests the guard keeps are this step's, the
+  // Gauger's: the rest wait for the step the Taster's route goes to (ADR 0528).
+  const { kept = [], ofGauger = [] } = routing.findings ?? {};
+  const mine = kept.filter((_, number) => ofGauger.includes(number));
   const text = [
     `Step ${from} ended: ${said}`,
     ...readings.flatMap(failedReading),
     ...unfound,
+    ...(mine.length === 0
+      ? []
+      : [
+          [
+            'Of its findings, these name tests the guard keeps from the Cellarman, so they are yours; the rest wait for the Cellarman, so leave them as they are:',
+            ...mine.map((found) => findingLine(found, 'change')),
+          ].join('\n'),
+        ]),
     ...(merge?.kept !== undefined
       ? [keptLines(merge.kept), RESOLVE]
       : checkFailed
@@ -1247,7 +1260,10 @@ export function routeOf(
   const group =
     why === 'findings' ? groupRoundOf(batch, from, routing.attempt, groupOf) : undefined;
   const others = group === undefined ? {} : { group };
-  if (why === 'failed' || root === undefined || doc === undefined)
+  // A check's failure sends no out doc, but a refusal of the tests guard does: it names the tests
+  // the refused attempt wanted changed (ADR 0528).
+  const refused = outcome.kind === 'failed' && outcome.reason.startsWith(TESTS_GUARD_REFUSAL);
+  if ((why === 'failed' && !refused) || root === undefined || doc === undefined)
     return { source, text, ...others };
   return { source, text, outDoc: { path: join(root, doc), root }, ...others };
 }

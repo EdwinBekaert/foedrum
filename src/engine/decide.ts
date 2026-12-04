@@ -72,6 +72,7 @@ import {
   type UsageWindow,
   unendedPullRequests,
 } from './fold.ts';
+import { gaugerOf, handOverOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
 import { orderOfBatch, pauseOf } from './pauses.ts';
@@ -844,6 +845,11 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       : ending;
   const stopped = !byStop && paused === true && stoppedByPause(draft, command);
   const limited = usageLimitOf(draft, command);
+  // The findings the end names as the Gauger's, of those `step.finished` keeps (ADR 0528).
+  const ofGauger =
+    ending.kind === 'blocked'
+      ? (ending.ofGauger ?? []).filter((number) => number < MOST_RECORDED_FINDINGS)
+      : [];
   draft.push({
     type: 'step.finished',
     batchId,
@@ -866,9 +872,15 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
     ...(stopped ? { paused: true } : {}),
     ...(byStop ? { stopped: true } : {}),
     ...(limited === undefined ? {} : { usageLimited: true }),
-    // A routed Taster's findings, which no other event keeps unless its rounds run out (ADR 0221).
+    // A routed Taster's findings, which no other event keeps unless its rounds run out (ADR 0221),
+    // and the numbers of those that went to the Gauger (ADR 0528).
     ...(ending.kind === 'blocked' && ending.findings !== undefined
-      ? { findings: cutFindings(ending.findings, MOST_RECORDED_FINDINGS) }
+      ? {
+          findings: {
+            ...cutFindings(ending.findings, MOST_RECORDED_FINDINGS),
+            ...(ofGauger.length === 0 ? {} : { ofGauger }),
+          },
+        }
       : {}),
   });
   // The window is the subscription's, whatever becomes of this step. An end refused because its
@@ -891,7 +903,14 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       }
       succeedWithoutCommit(draft, batchId, stepId, attempt);
       return;
-    case 'failed':
+    case 'failed': {
+      // An attempt the tests guard refused goes to the Gauger once in each pass, instead of
+      // trying again (ADR 0528).
+      const handOver = handOverOf(recipe, batch, stepId, ending.reason);
+      if (handOver !== undefined) {
+        goBack(draft, batchId, handOver, { from: stepId, why: 'failed' });
+        return;
+      }
       // A check killed at the step's deadline is never a failure of the tree, so never routed (ADR 0511).
       retryOrStick(
         draft,
@@ -902,6 +921,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         ending.timedOut !== true,
       );
       return;
+    }
     case 'cancelled':
       retryOrStick(draft, batchId, stepId, true, 'the attempt was cancelled', false);
       return;
@@ -941,7 +961,12 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
                 ? blocked
                 : { ...blocked, roundsOut: roundsOut(rounds, ending.findings ?? []) },
             );
-          } else goBack(draft, batchId, back, { from: stepId, why: 'findings' });
+          } else {
+            // A lone step's findings that name tests the guard keeps go to the Gauger, whose round
+            // the route counts, before the rest go to the step's own route (ADR 0528).
+            const gauger = ofGauger.length === 0 ? undefined : gaugerOf(recipe, stepId);
+            goBack(draft, batchId, gauger ?? back, { from: stepId, why: 'findings' });
+          }
           return;
         }
         // Another round would hit the same wall, or the plan does not match reality.
