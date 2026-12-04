@@ -18,7 +18,8 @@ import {
  * What a run says when a test did not load, compile, import or get collected, in the languages
  * and runners a Brewery is likely to use. A test that fails with one of these never reached the
  * behaviour it tests, so it does not prove the behaviour is missing, even when the code under test
- * threw it: a Gauger that tests such an error asserts on it instead.
+ * threw it. A failed assertion that only quotes one is no load error (ADR 0535): a Gauger that
+ * tests such an error asserts on it.
  */
 const LOAD_ERRORS: readonly RegExp[] = [
   /\bSyntaxError\b/,
@@ -173,7 +174,12 @@ export function judgeMapped(
   const failures = reports.flatMap(({ tests, module }) =>
     tests.filter(({ result }) => result === 'failed').map((test) => ({ ...test, module })),
   );
-  const text = [...reports.map(({ other }) => other), ...failures.map(({ detail }) => detail)];
+  // A failed assertion's text is no load error, whatever it quotes (ADR 0535): only the report's
+  // own mark leaves it out, so a test that threw a load error itself still counts.
+  const text = [
+    ...reports.map(({ other }) => other),
+    ...failures.filter(({ assertion }) => assertion !== true).map(({ detail }) => detail),
+  ];
   const error = loadError(text.join('\n')) ?? unreported[0];
   if (error !== undefined) {
     return refused(`the run has a load, compile, import or collection error: ${error}`);
