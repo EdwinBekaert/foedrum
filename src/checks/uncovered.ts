@@ -78,6 +78,12 @@ export const judgeCoverage = ({
       continue;
     }
     const lines = linesIn(report, path, foldCase);
+    if (lines === undefined && report.size === 0 && coverage.format === 'lcov') {
+      // An LCOV that lists no file is a run no test reached: no file is one a test left unloaded,
+      // so every line the change added in code is one no test runs (ADR 0542).
+      for (const line of addedAt) verdict.uncovered.push({ file: path, line, branch: false });
+      continue;
+    }
     if (lines === undefined) {
       // coverlet lists every file with a sequence point, run or not, so one no report holds has no
       // executable line, such as an interface or a project file (ADR 0288); Node leaves out every

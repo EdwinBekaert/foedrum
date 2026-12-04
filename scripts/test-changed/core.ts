@@ -33,6 +33,10 @@ const OPTIONS = [
   `--test-reporter-destination=${LCOV_REPORT}`,
 ];
 
+// The files whose lines an empty LCOV names: the printout has no test map, so a docs or data file
+// of the change is not one (ADR 0542).
+const CODE_FILE = /\.[cm]?[jt]s$/;
+
 /** The `--base` of the command line, a full commit id; it throws when it is missing or is not one. */
 export const baseOf = (argv: string[]): string => {
   const { base } = parseArgs({ args: argv, options: { base: { type: 'string' } } }).values;
@@ -84,14 +88,20 @@ export const untestedChangedLines = ({
   foldCase?: boolean;
 }): string => {
   const read = parseLcov(lcov, root);
-  if (!read.readable) {
-    // An empty LCOV is a run no test reached; any other text that is not LCOV (a run cut off
-    // partway) is not taken for a report with nothing in it (ADR 0541).
-    if (lcov.trim() === '') return '';
-    throw new Error(`the LCOV is not read: ${read.reason}`);
-  }
+  // Text that is not LCOV (a run cut off partway) is not taken for a report with nothing in it
+  // (ADR 0541).
+  if (!read.readable) throw new Error(`the LCOV is not read: ${read.reason}`);
+  // An LCOV that lists no file is a run no test reached: each line a code file gained is one no
+  // test runs, as green judges it (ADR 0542).
+  const reached = read.report.size > 0;
   const untested: UncoveredLine[] = [];
   for (const { newPath: file = '', addedAt = [] } of parseDiff(diff)) {
+    if (!reached) {
+      if (CODE_FILE.test(file)) {
+        for (const line of addedAt) untested.push({ file, line, branch: false });
+      }
+      continue;
+    }
     const lines = linesIn(read.report, file, foldCase);
     for (const line of addedAt) {
       // Only the lines the report lists as executable, as green judges them (ADR 0274).
@@ -142,9 +152,11 @@ export const untestedReport = async ({
     ]);
     if (diff.code !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
     const lcov = await readLcov().catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return '';
+      if (error.code === 'ENOENT') return undefined;
       throw error;
     });
+    // No file is no run: an empty file is one that reached no test (ADR 0542).
+    if (lcov === undefined) return '';
     return untestedChangedLines({ lcov, diff: diff.stdout, root });
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);

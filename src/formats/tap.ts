@@ -12,6 +12,8 @@ import {
 // `ok`, `not ok`, an optional number, then the description and directive, at any indent.
 const TEST_POINT = /^( *)(not )?ok\b(?: +\d+)?(?: +-)?(?: +(.*))?$/;
 const BAIL_OUT = /^ *Bail out!(?: +(.*))?$/;
+// The plan of a run of no tests: a run that found no test file to run (ADR 0542).
+const PLAN_OF_NONE = /^1\.\.0 *$/;
 // The comment node (and TAP 14) writes before each test, naming it: no text outside the tests.
 const SUBTEST = /^ *# Subtest: /;
 // A directive follows the first `#` that is not escaped.
@@ -63,6 +65,7 @@ export function parseTap(text: string): ReadReport {
   const points: Point[] = [];
   const other: string[] = [];
   let bailedOut: string | undefined;
+  let plannedNone = false;
   // The open diagnostic block: the point it belongs to and the indent of its `---`.
   let block: { point: Point; indent: number } | undefined;
   for (const line of lines) {
@@ -109,9 +112,12 @@ export function parseTap(text: string): ReadReport {
       bailedOut = (bail[1] ?? '').trim();
       continue;
     }
+    if (PLAN_OF_NONE.test(line)) plannedNone = true;
     other.push(line);
   }
-  if (points.length === 0) return { readable: false, reason: 'it has no TAP test point' };
+  if (points.length === 0 && !plannedNone) {
+    return { readable: false, reason: 'it has no TAP test point' };
+  }
   const tests = points.map(({ test, detail }) => ({ ...test, detail: detail.join('\n') }));
   return {
     readable: true,
