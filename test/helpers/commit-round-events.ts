@@ -4,6 +4,7 @@
 
 import { join } from 'node:path';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
+import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 
 const AT = '2026-10-15T12:00:00.000Z';
 const DEADLINE = '2026-10-15T13:00:00.000Z';
@@ -104,6 +105,20 @@ export const succeededAttempt = (
   outcome: { kind: 'succeeded', output: null },
   ...(tip === undefined ? {} : { tip }),
   ...(readings ? { readings: [passingReading] } : {}),
+});
+
+/** A brewer's attempt that succeeded on the branch tip `tip` with `output`, its out doc's frontmatter. */
+export const succeededWithOutput = (
+  stepId: string,
+  attempt: number,
+  tip: string,
+  output: Extract<StepOutcome, { kind: 'succeeded' }>['output'],
+): Event => ({
+  type: 'step.finished',
+  at: AT,
+  ...roundRef(stepId, attempt),
+  outcome: { kind: 'succeeded', output },
+  tip,
 });
 
 /** A check attempt whose test line failed. */

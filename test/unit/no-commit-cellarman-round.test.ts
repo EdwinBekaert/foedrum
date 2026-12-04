@@ -20,6 +20,7 @@ import {
   scheduledAttempt,
   startedAttempt,
   succeededAttempt,
+  succeededWithOutput,
 } from '../helpers/commit-round-events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
@@ -247,18 +248,11 @@ describe('a Cellarman round with no commit after a failing check (#1415)', () =>
   /** The same, after his second round judged the failure not in the code and green failed again. */
   const failedTwice = (): Event[] => [
     ...failedOnce(),
-    {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: 'b1',
-      stepId: 'implement',
-      attempt: 2,
-      outcome: {
-        kind: 'succeeded',
-        output: { status: 'done', summary: SUMMARY, dispositions: [slow] } as never,
-      },
-      tip: FIRST,
-    },
+    succeededWithOutput('implement', 2, FIRST, {
+      status: 'done',
+      summary: SUMMARY,
+      dispositions: [slow],
+    }),
     scheduledAttempt('green', 2),
     startedAttempt('green', 2, FIRST),
     failedCheckAttempt('green', 2),
