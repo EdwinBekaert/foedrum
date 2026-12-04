@@ -37,9 +37,10 @@ const gaugerOf = (batch: Batch, recipes: Recipes) => {
   for (const name of names) {
     const recipe = recipes.find(name);
     const proven = recipe?.steps.find((id) => recipe.proven(id));
-    const commits = proven === undefined ? undefined : stepCommits(batch, proven);
-    const worktree = proven === undefined ? undefined : firstWorktree(batch, proven);
-    if (proven !== undefined && commits !== undefined && worktree !== undefined) {
+    if (proven === undefined) continue;
+    const commits = stepCommits(batch, proven);
+    const worktree = firstWorktree(batch, proven);
+    if (commits !== undefined && worktree !== undefined) {
       return { of: proven, commits, repo: worktree.repo };
     }
   }
