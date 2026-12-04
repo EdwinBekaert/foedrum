@@ -14,6 +14,7 @@ import {
   accepted,
   at,
   onCode,
+  onTest,
   scheduledBy,
   stopWithOpenFindings,
   withGauger,
@@ -150,6 +151,30 @@ describe('the code findings a person’s answer leaves waiting for the Gauger’
       [undefined],
     );
     assert.equal(inFixRound(batchOf(events), 'implement', code[0]?.attempt ?? 0), false);
+  });
+
+  it('leaves the Gauger’s round as the fix round when an attempt of another step is scheduled in place', () => {
+    const gauge = scheduledBy(answered()).findLast(({ stepId }) => stepId === 'gauge');
+    assert.ok(gauge !== undefined, 'the Gauger is scheduled');
+    const marks = [{ retry: true }, { answered: true }, { rewound: true }] as const;
+    for (const mark of marks) {
+      const events: Event[] = [
+        ...answered(),
+        {
+          type: 'step.scheduled',
+          batchId,
+          stepId: 'implement',
+          attempt: 3,
+          deadlineAt: at,
+          ...mark,
+        },
+      ];
+      const { fixing } = batchOf(events);
+      const label = JSON.stringify(mark);
+      // The unrelated attempt is no fix round: the answer's findings and round are as they were.
+      assert.deepStrictEqual(fixing?.findings, [onTest], label);
+      assert.deepStrictEqual(fixing?.scheduled, { stepId: 'gauge', attempt: gauge.attempt }, label);
+    }
   });
 
   it('does not take them for the findings round of the step that stopped, later in the rewound run', () => {
