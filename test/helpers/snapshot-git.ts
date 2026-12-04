@@ -348,6 +348,8 @@ export const snapshotGit = (
       case 'rev-list':
         return revList(rest);
       case 'log': {
+        // Without its format, git prints each commit over several lines, which the fake does not.
+        if (!before.includes('--format=%h %s')) throw unknown();
         const listed = revList(rest);
         if (listed.code !== 0) return listed;
         const lines = listed.stdout.split('\n').filter((sha) => sha !== '');
