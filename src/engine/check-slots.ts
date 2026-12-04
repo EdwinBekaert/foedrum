@@ -29,7 +29,7 @@ export const checkSlots = (
   recipes: Recipes,
   cap: number | undefined,
   openOrders: number = Number.POSITIVE_INFINITY,
-  alsoTakes: (batch: Batch, stepId: string) => boolean = () => false,
+  alsoTakes: (ref: AttemptRef) => boolean = () => false,
   now?: () => Date,
 ): CheckSlots | undefined => {
   if (cap === undefined) return undefined;
@@ -39,11 +39,15 @@ export const checkSlots = (
     ...(now === undefined ? {} : { now }),
     isCheck: (batch, stepId) => {
       const step = batch.steps.get(stepId);
+      const attempt = step === undefined ? undefined : runningAttempt(step);
       // The recipe the attempt was scheduled under, which a later choice does not change (ADR 0260).
-      const name =
-        (step === undefined ? undefined : runningAttempt(step)?.recipe) ?? batch.recipe?.name;
+      const name = attempt?.recipe ?? batch.recipe?.name;
       const recipe = name === undefined ? undefined : recipes.find(name);
-      return (recipe?.has(stepId) === true && recipe.check(stepId)) || alsoTakes(batch, stepId);
+      return (
+        (recipe?.has(stepId) === true && recipe.check(stepId)) ||
+        (attempt !== undefined &&
+          alsoTakes({ batchId: batch.id, stepId, attempt: attempt.attempt }))
+      );
     },
   };
 };

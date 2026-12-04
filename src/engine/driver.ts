@@ -563,20 +563,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   let others = new Set<string>();
   // The Brewery's cap on check steps that run at once, if it sets one, and a Brett step's
   // mutant runs under it (ADR 0526); the record of a merged tree's check lapses at its deadline (ADR 0539).
-  const slots = checkSlots(
-    recipes,
-    checkConcurrency,
-    openOrders,
-    (batch, stepId) => {
-      const step = batch.steps.get(stepId);
-      const attempt = step === undefined ? undefined : runningAttempt(step);
-      return (
-        attempt !== undefined &&
-        takesCheckSlot({ batchId: batch.id, stepId, attempt: attempt.attempt })
-      );
-    },
-    clock,
-  );
+  const slots = checkSlots(recipes, checkConcurrency, openOrders, takesCheckSlot, clock);
   // The checks this driver gave their slot and their deadline from it: once per attempt, so a
   // start that keeps failing still runs out the deadline it got (ADR 0526).
   const slotted = new Set<string>();

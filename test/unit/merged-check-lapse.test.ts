@@ -48,6 +48,20 @@ describe('a record of the check of a merged tree lapses at its deadline (ADR 053
     assert.equal(waitsForSlot(state, slots(41), mergedTreeRef('m1')), true);
   });
 
+  it('asks what else takes a slot of the running attempt, and of no step that has none', () => {
+    const asked: unknown[] = [];
+    const capped =
+      checkSlots(checkRecipes, 1, undefined, (ref) => asked.push(ref) > 0) ?? assert.fail('a cap');
+    const state = fold(
+      stepBatch('b2', { recipe: 'planned', deadlineAt: at(30), startedAt: at(0) }),
+    );
+    const batch = state.batches.get('b2') ?? assert.fail('b2');
+    assert.equal(capped.isCheck(batch, 'plan'), true);
+    assert.deepStrictEqual(asked, [{ batchId: 'b2', stepId: 'plan', attempt: 1 }]);
+    assert.equal(capped.isCheck(batch, 'no such step'), false);
+    assert.equal(asked.length, 1);
+  });
+
   it('keeps every record when it reads no time', () => {
     const state = fold([...openedOnTap('m1'), slotRecord('m1', 'taken', at(50))]);
     assert.equal(runningChecks(state, checkSlots(checkRecipes, 1) ?? assert.fail('a cap')), 1);
