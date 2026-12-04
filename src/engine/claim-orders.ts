@@ -9,6 +9,7 @@ import { aliasOf } from './batch-id.ts';
 import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
 import { type ClaimOrder, claimStanding, orderEffects, releaseRef, same } from './issue-claims.ts';
+import { splitMerged } from './order-end.ts';
 
 // The Brewery issue the batch opened, as the ledger recorded it; a result that is no issue number
 // never names one.
@@ -78,12 +79,42 @@ export const claimOfOrder = (state: State, issue: number): Batch | undefined => 
 };
 
 /**
+ * The order the Brewery issue `issue` stands for: the claimed target issue whose order it is, or its
+ * own number. A pause, a rank and the open-order limit know an order by it, the breakdown by its
+ * Brewery issue's number (ADR 0542).
+ */
+export const orderRefOf = (state: State, issue: number): OrderRef => {
+  const claimed = claimOfOrder(state, issue);
+  return claimed?.repo === undefined ? { issue } : { issue: claimed.issue, repo: claimed.repo };
+};
+
+/**
+ * The Brewery issue the sub-orders of `order` are kept under: a Brewery order's own number, a
+ * claimed order's Brewery issue while it is alive (ADR 0542).
+ */
+export const breweryNumberOf = (state: State, order: OrderRef): number | undefined =>
+  order.repo === undefined ? order.issue : liveOrderOf(state, order);
+
+/**
  * The Brewery issue that routes a batch and shows its status comment and lane label: a Brewery
  * issue's batch's own, and a claimed batch's order once the ledger records it, never the target
  * issue's number (ADR 0155, ADR 0156).
  */
 export const breweryIssueOf = (state: State, batch: Batch): number | undefined =>
   batch.repo === undefined ? batch.issue : claimOrderOf(state, batch.id).issue;
+
+/**
+ * The claimed target issue the Brewery sub-order `batch` brews is part of, or undefined: a sub-order
+ * of a Brewery order, or a claimed batch, is part of none (ADR 0542).
+ */
+export const partOfClaimed = (
+  state: State,
+  batch: Batch,
+): { repo: string; issue: number } | undefined => {
+  const order = batch.repo === undefined ? state.subOrders.get(batch.issue)?.order : undefined;
+  const claimed = order === undefined ? undefined : claimOfOrder(state, order);
+  return claimed?.repo === undefined ? undefined : { repo: claimed.repo, issue: claimed.issue };
+};
 
 /** Whether `batch` is the latest batch of the Brewery issue `issue`, the one that labels it. */
 export const latestOf = (state: State, batch: Batch, issue: number): boolean => {
@@ -203,9 +234,18 @@ export const dueStandingOf = (
 ): 'held' | 'releasing' | 'released' => {
   const ends = batch.pullRequestEnds ?? {};
   const { id: batchId, issue, lane } = batch;
+  const merged = splitMerged(state, batch);
   return claimStanding(
     // Only the keys count, and no key names the label.
-    { batchId, repo, issue, lane, order: claimOrderOf(state, batchId), intakeLabel: '' },
+    {
+      batchId,
+      repo,
+      issue,
+      lane,
+      order: claimOrderOf(state, batchId),
+      intakeLabel: '',
+      ...(merged === undefined ? {} : { splitMerged: merged }),
+    },
     (url) => ends[url] ?? 'open',
     (key) => state.effects.has(effectKey.encode(key)),
   );

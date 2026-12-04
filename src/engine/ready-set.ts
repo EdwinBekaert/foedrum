@@ -5,6 +5,7 @@
 // repositories' releases the intake reads for that (ADR 0223).
 
 import type { Dependency, PlanOrigin } from '../schemas/events.ts';
+import { orderRefOf } from './claim-orders.ts';
 import { orderKey, orderOfBatch, type Release, type State } from './fold.ts';
 
 /** A ready sub-order, with the batch it is ordered under: its order's latest. */
@@ -20,7 +21,7 @@ export interface ReadySubOrder {
  * The merged pull requests of `issue`, by URL: of one of its batches, or of a bottle it is in,
  * which its bottled batches record as theirs (ADR 0211).
  */
-const mergedOf = (state: State, issue: number): string[] =>
+export const mergedOf = (state: State, issue: number): string[] =>
   [
     ...(state.subOrders.get(issue)?.batchIds ?? []).flatMap((id) =>
       Object.entries(state.batches.get(id)?.pullRequestEnds ?? {})
@@ -71,13 +72,12 @@ const isDone = (state: State, { blockedBy, kind }: Dependency): boolean => {
   }
 };
 
-/** The Brewery orders a person stopped that still have a batch Stuck for it (ADR 0205). */
-const stoppedOrders = (state: State): Set<number> => {
-  const stopped = new Set<number>();
+/** The orders a person stopped that still have a batch Stuck for it, by `orderKey` (ADR 0205). */
+const stoppedOrders = (state: State): Set<string> => {
+  const stopped = new Set<string>();
   for (const batch of state.batches.values()) {
     if (batch.lane.kind !== 'stuck' || batch.lane.reason.kind !== 'stopped') continue;
-    const order = orderOfBatch(state, batch);
-    if (order.repo === undefined) stopped.add(order.issue);
+    stopped.add(orderKey(orderOfBatch(state, batch)));
   }
   return stopped;
 };
@@ -92,7 +92,8 @@ export const readySubOrders = (state: State): ReadySubOrder[] => {
     if (parentBatchId === undefined || subOrders.length === 0) continue;
     // A paused or stopped order would only hold the slot (ADR 0202, ADR 0205); a cancelled one
     // wants nothing more.
-    if (state.pauses.orders.has(orderKey({ issue: order })) || stopped.has(order)) continue;
+    const key = orderKey(orderRefOf(state, order));
+    if (state.pauses.orders.has(key) || stopped.has(key)) continue;
     if (state.batches.get(parentBatchId)?.lane.kind === 'cancelled') continue;
     for (const issue of subOrders) {
       if ((state.subOrders.get(issue)?.batchIds.length ?? 0) > 0) continue;

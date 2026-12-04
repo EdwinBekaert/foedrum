@@ -45,7 +45,7 @@ import { keptRound } from './lens-rounds.ts';
 import { briefLine } from './merge-brief.ts';
 import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { changesText, issueUrl } from './order-changes.ts';
-import { orderEnd, type SubOrderRow, subOrderRows } from './order-end.ts';
+import { batchRows, orderEnd, type SubOrderRow } from './order-end.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopAtText } from './pauses.ts';
 import { allSubIssues, atGate, planApproval } from './plan-applied.ts';
@@ -1805,7 +1805,7 @@ const statusDue = (
     stateBranchUrl,
     planComment,
     allSubIssues(state, batchId),
-    batch.decomposed === true ? subOrderRows(state, batch.issue) : [],
+    batchRows(state, batch),
     issue,
     calledAs(state, batch),
     filedIssues(state, batchId),

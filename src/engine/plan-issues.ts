@@ -5,6 +5,7 @@
 import type { Event } from '../schemas/events.ts';
 import type { PlannedSubOrder } from '../schemas/plan.ts';
 import { effectMarker } from './claim-effects.ts';
+import { breweryIssueOf } from './claim-orders.ts';
 import type { RecordedEvent } from './decide.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
@@ -41,22 +42,28 @@ export interface PlanIssueEffectsOptions {
   deadlineMs?: number;
 }
 
-/** What an approved, not yet decomposed Brewery order's batch applies, or undefined. */
+/**
+ * What an approved, not yet decomposed order's batch applies, or undefined: the Brewery issue the
+ * sub-issues open under is the batch's own, or a claimed batch's once the ledger records it
+ * (ADR 0542).
+ */
 const applying = (state: State, batchId: string) => {
   const batch = state.batches.get(batchId);
-  // Sub-orders are Brewery issues of a Brewery order (ADR 0043); one breakdown per approval.
-  if (batch === undefined || batch.repo !== undefined || batch.decomposed === true) return;
-  if (state.subOrders.has(batch.issue)) return;
+  // One breakdown per approval.
+  if (batch === undefined || batch.decomposed === true) return;
+  const order = breweryIssueOf(state, batch);
+  // Sub-orders are Brewery issues of a Brewery order (ADR 0043).
+  if (order === undefined || state.subOrders.has(order)) return;
   const approved = approvedPlan(batch);
-  return approved === undefined ? undefined : { batch, ...approved };
+  return approved === undefined ? undefined : { batch, order, ...approved };
 };
 
 /** The sub-issue's text: what it builds, when it is done, why its recipe, and its order. */
-const bodyOf = (batch: Batch, stepId: string, subOrder: PlannedSubOrder): string => {
+const bodyOf = (batch: Batch, order: number, stepId: string, subOrder: PlannedSubOrder): string => {
   const told = (text: string): string => plain(withoutSecrets(text, stepId, () => false));
   const { id, repo, size, doneWhen, recipe, why } = subOrder;
   return [
-    `Sub-order ${code(id)} of #${batch.issue}, from the plan of batch ${code(batch.id)} (ADR 0285).`,
+    `Sub-order ${code(id)} of #${order}, from the plan of batch ${code(batch.id)} (ADR 0285).`,
     '',
     `- Builds in ${plain(repo)}: ${told(size.mechanism)}, about ${size.lines} lines`,
     `- Done when: ${told(doneWhen)}`,
@@ -93,7 +100,12 @@ const listedTarget = (
 export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffects => {
   const { subIssues, deadlineMs } = options;
   const targets = new Map<string, EffectTarget>();
-  const issueTarget = (batch: Batch, stepId: string, subOrder: PlannedSubOrder): EffectTarget => ({
+  const issueTarget = (
+    batch: Batch,
+    order: number,
+    stepId: string,
+    subOrder: PlannedSubOrder,
+  ): EffectTarget => ({
     find: async (key, signal) => {
       const found = await subIssues.findIssue(effectMarker(key), signal);
       return found === undefined ? undefined : { result: OpenedIssue.parse(found) };
@@ -102,7 +114,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
       const recipe = `recipe:${subOrder.recipe}`;
       const labels = [SUB_ORDER, recipe, ...(subOrder.ready ? [] : [NEEDS_REFINEMENT])];
       const title = withoutSecrets(subOrder.title, stepId, () => false);
-      const body = `${bodyOf(batch, stepId, subOrder)}\n\n${effectMarker(key)}`;
+      const body = `${bodyOf(batch, order, stepId, subOrder)}\n\n${effectMarker(key)}`;
       return OpenedIssue.parse(await subIssues.openIssue(title, body, labels, signal));
     },
   });
@@ -130,7 +142,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
   const keysOf = (state: State, batchId: string) => {
     const applied = applying(state, batchId);
     if (applied === undefined) return undefined;
-    const { batch, stepId, plan } = applied;
+    const { batch, order, stepId, plan } = applied;
     const issues = new Map(
       plan.subOrders.map(({ id }) => [id, openedIssue(state, issueKey(batchId, id))]),
     );
@@ -138,13 +150,13 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
     for (const subOrder of plan.subOrders) {
       due.push({
         key: issueKey(batchId, subOrder.id),
-        target: () => issueTarget(batch, stepId, subOrder),
+        target: () => issueTarget(batch, order, stepId, subOrder),
       });
     }
     for (const { id } of plan.subOrders) {
       const child = issues.get(id);
       if (child === undefined) continue;
-      due.push({ key: parentKey(batchId, id), target: () => parentTarget(batch.issue, child) });
+      due.push({ key: parentKey(batchId, id), target: () => parentTarget(order, child) });
     }
     for (const { id, dependencies } of plan.subOrders) {
       for (const { on } of dependencies) {
