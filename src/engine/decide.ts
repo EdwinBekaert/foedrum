@@ -74,7 +74,7 @@ import {
   type UsageWindow,
   unendedPullRequests,
 } from './fold.ts';
-import { gaugerOf, handOverOf } from './guard-refusal.ts';
+import { gaugerOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
@@ -1627,8 +1627,7 @@ function answerFindings(
   // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger, which
   // runs first when a code finding is fixed too (ADR 0506).
   const toGauger = fix.filter((number) => gauger.includes(number));
-  const gaugerStep =
-    toGauger.length === 0 ? undefined : recipe.steps.find((id) => recipe.proven(id));
+  const gaugerStep = toGauger.length === 0 ? undefined : provenStepOf(recipe);
   if (toGauger.length > 0 && gaugerStep === undefined) {
     throw new Refusal(
       `recipe ${batch.recipe?.name} has no Gauger step to take the findings about a test file the Gauger committed: ${ways}`,
