@@ -272,9 +272,9 @@ const withoutSecretLines = (text: string, stepId: string, attempt: number): stri
 
 /**
  * The findings of a Taster's out doc `text` as numbered lines, in the out doc's order, which is the
- * order `foedrum answer` numbers them in for a Taster alone (ADR 0541): each item is one line, with a text that looks like a secret
- * left out in its place, so the numbering holds. Empty for an out doc that is no Taster's, or has no
- * findings.
+ * order `foedrum answer` numbers them in for a Taster alone (ADR 0541): each item is one line, with
+ * a text that looks like a secret left out in its place, so the numbering holds. Empty for an out
+ * doc that is no Taster's, or has no findings.
  */
 const findingsList = (text: string, stepId: string): string => {
   const read = readOutDoc(text, StoredTastingOutDoc);

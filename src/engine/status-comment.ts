@@ -1603,11 +1603,10 @@ const leftBodyText: Record<LeftBody['left'], string> = {
 /**
  * The status comment's text for `batch`, without its marker: its lane, its recipe's `steps` (the
  * steps the batch has when the recipe is unknown), after the step whose answer chose the recipe,
- * with the current one marked, the `sensitive`
- * files its pushed change touches (ADR 0201), the assumptions of its out docs and, on tap, its pull
- * requests, with a link to the `brief` that says one is ready to merge (ADR 0225), or a line that
- * none is (ADR 0229), and the body the latest round `left` as it is (ADR 0227). Every text a brewer
- * or an issue wrote is one escaped line.
+ * with the current one marked, the `sensitive` files its pushed change touches (ADR 0201), the
+ * assumptions of its out docs and, on tap, its pull requests, with a link to the `brief` that says
+ * one is ready to merge (ADR 0225), or a line that none is (ADR 0229), and the body the latest
+ * round `left` as it is (ADR 0227). Every text a brewer or an issue wrote is one escaped line.
  */
 export const renderStatus = (
   batch: Batch,
