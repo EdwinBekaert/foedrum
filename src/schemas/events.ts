@@ -617,6 +617,8 @@ export const StuckReason = z.discriminatedUnion('kind', [
     summary: NonEmpty,
     // Only when a findings route ran out of rounds; an older Foedrum cannot read it (ADR 0192).
     roundsOut: RoundsOut.optional(),
+    // Only when the remote refused the push: a retry pushes it once more (ADR 0541).
+    pushRejected: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal('attempts_exhausted'),

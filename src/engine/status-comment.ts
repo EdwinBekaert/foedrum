@@ -77,6 +77,7 @@ import {
   FINDINGS_ANSWER,
   latestFirst,
   OPTION_DOES,
+  PUSH_AGAIN,
   ROUTING_DOES,
   stuckLines,
   takes,
@@ -911,7 +912,9 @@ const nextLines = (
           ? [
               `Next: answer the open findings above with ${code(`foedrum answer ${called} ${FINDINGS_ANSWER}`)}, or ${moving(options)}.`,
             ]
-          : [`Next: ${moving(options)}.`];
+          : [
+              `Next: ${moving(options, reason.pushRejected === true ? { retry: PUSH_AGAIN } : {})}.`,
+            ];
       default:
         return [`Next: ${moving(options)}.`];
     }

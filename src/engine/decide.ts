@@ -172,6 +172,8 @@ export type Ending =
       usageLimit?: UsageLimit;
       /** The push the secret scan refused, on an openPullRequest action's end (ADR 0418). */
       refused?: PushRefusal;
+      /** The push the remote refused, on an openPullRequest action's end: a retry pushes it again (ADR 0541). */
+      rejected?: true;
       /** The tip of the base a check step's base merge conflicted with: its route's cause (ADR 0461). */
       conflict?: { tip: string };
     };
@@ -937,7 +939,13 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       return;
     case 'blocked': {
       const { blockerKind, summary, conflict } = ending;
-      const blocked: StuckReason = { kind: 'blocked', stepId, blockerKind, summary };
+      const blocked: StuckReason = {
+        kind: 'blocked',
+        stepId,
+        blockerKind,
+        summary,
+        ...(ending.rejected === undefined ? {} : { pushRejected: ending.rejected }),
+      };
       // A conflict at a check's base merge goes back along its onFail route, while the pass has a
       // round left, for the step it goes back to to resolve (ADR 0461); when the batch skipped that
       // step, the batch is Stuck on the ending, which names the conflicting files (ADR 0480).

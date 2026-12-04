@@ -426,6 +426,8 @@ export interface Batch {
   approvedUpTo?: string;
   /** The latest refused push a person let go, for its exact commit (ADR 0420); absent before one. */
   pushAllowed?: { stepId: string; commit: string; why: string; by: string; via: Surface };
+  /** How many times a person's retry pushed a push the remote refused once more (ADR 0541); absent before one. */
+  pushRetries?: number;
   /** What chose the recipe; a human's choice also records who issued it and from where. */
   recipe?: { name: string; reason: string; type?: RecipeType } & (
     | { source: 'label' | 'router' }
@@ -1164,6 +1166,18 @@ function apply(state: State, event: Event): State {
         return updateBatch(resumed, event.batchId, (batch) =>
           withFindingsAnswer(batch, stepId, roundsOut.open, findings, note, event.by),
         );
+      }
+      // A retry of a push the remote refused pushes it once more, under a key of its own (ADR 0541).
+      if (
+        event.action === 'retry' &&
+        lane?.kind === 'stuck' &&
+        lane.reason.kind === 'blocked' &&
+        lane.reason.pushRejected === true
+      ) {
+        return updateBatch(resumed, event.batchId, (batch) => ({
+          ...batch,
+          pushRetries: (batch.pushRetries ?? 0) + 1,
+        }));
       }
       // A skip of a batch Stuck on its pull request's checks leaves that head as it is (ADR 0219).
       if (event.action !== 'skip' || lane?.kind !== 'stuck') return resumed;
