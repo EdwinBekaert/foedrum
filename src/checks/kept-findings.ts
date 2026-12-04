@@ -4,6 +4,7 @@
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { BrewerRunner } from '../engine/brewer-runner.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
+import { comparedPath, foldsCase } from '../platform/paths.ts';
 import type { TastingFinding } from '../schemas/out-doc.ts';
 
 /**
@@ -18,16 +19,24 @@ export interface KeptTests {
 /**
  * The numbers, from 0 and in order, of the `findings` whose file and line `kept` keeps: a line of a
  * file in `kept.files`, or a line in `kept.lines` of its file. A finding with no file, or in a file
- * or at a line the guard does not keep, is the step's own.
+ * or at a line the guard does not keep, is the step's own. A finding's file, which a model wrote,
+ * and git's paths are compared in one form (`comparedPath`), `foldCase` where the file system takes
+ * two cases for one file.
  */
 export function gaugerFindings(
   findings: readonly Pick<TastingFinding, 'file' | 'line'>[],
   kept: KeptTests,
+  foldCase = false,
 ): number[] {
+  const files = new Set([...kept.files].map((path) => comparedPath(path, foldCase)));
+  const lines = new Map(
+    [...kept.lines].map(([path, at]) => [comparedPath(path, foldCase), at] as const),
+  );
   return findings.flatMap(({ file, line }, number) => {
     if (file === undefined) return [];
-    const keptLine = line !== undefined && kept.lines.get(file)?.has(line) === true;
-    return kept.files.has(file) || keptLine ? [number] : [];
+    const path = comparedPath(file, foldCase);
+    const keptLine = line !== undefined && lines.get(path)?.has(line) === true;
+    return files.has(path) || keptLine ? [number] : [];
   });
 }
 
@@ -57,8 +66,11 @@ export function keptTestsOf(input: {
 export function markGaugerFindings(options: {
   runner: BrewerRunner;
   keptOf: (ref: AttemptRef) => Promise<KeptTests | undefined>;
+  /** Whose file system's case rule the findings' files are compared by. Default this process's. */
+  platform?: NodeJS.Platform;
 }): BrewerRunner {
-  const { runner, keptOf } = options;
+  const { runner, keptOf, platform } = options;
+  const foldCase = foldsCase(platform);
   return {
     start: (attempt) => {
       const running = runner.start(attempt);
@@ -76,7 +88,10 @@ export function markGaugerFindings(options: {
           const kept = await keptOf(attempt.ref);
           return kept === undefined
             ? end
-            : { ...end, ending: { ...ending, ofGauger: gaugerFindings(ending.findings, kept) } };
+            : {
+                ...end,
+                ending: { ...ending, ofGauger: gaugerFindings(ending.findings, kept, foldCase) },
+              };
         }),
       };
     },

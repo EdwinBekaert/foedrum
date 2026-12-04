@@ -3,11 +3,13 @@
 // read of what the guard keeps of the Gauger's tests, from git.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
+import { mergedBaseOnLine } from '../engine/base-merge.ts';
 import type { State } from '../engine/fold.ts';
 import { ranIn } from '../engine/session-resume.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { foldsCase } from '../platform/paths.ts';
 import type { TestMap } from '../schemas/test-map.ts';
+import { isAncestorIn } from '../workspace/clone-git.ts';
 import type { Git } from '../workspace/git.ts';
 import { type KeptTests, keptTestsOf } from './kept-findings.ts';
 import { readDiff, readFilesAt, stepCommits } from './step-commits.ts';
@@ -15,11 +17,18 @@ import { areaOf, effectiveMap, type ReadTestMapAt } from './test-map.ts';
 
 /**
  * The line `line` of a test file as the red step left it, as it is after a later step's change of
- * the file, `file`: moved up by each line the step removed before it, by the line it had before the
- * change (`removedAt`). A line removed at `line` itself is not before it.
+ * the file: moved up by each line the step removed before it, by the line it had before the change
+ * (`removedAt`), and then down past each line the step added at or before the place it has by then,
+ * by the line it has after the change (`addedAt`). A line removed at `line` itself is not before it.
  */
-export function movedLine(line: number, { removedAt = [] }: Pick<DiffFile, 'removedAt'>): number {
-  return line - removedAt.filter((at) => at < line).length;
+export function movedLine(
+  line: number,
+  { removedAt = [], addedAt = [] }: Pick<DiffFile, 'removedAt' | 'addedAt'>,
+): number {
+  const up = line - removedAt.filter((at) => at < line).length;
+  return [...addedAt]
+    .sort((a, b) => a - b)
+    .reduce((moved, at) => (at <= moved ? moved + 1 : moved), up);
 }
 
 export interface KeptTestsSources {
@@ -53,10 +62,21 @@ export function keptTestsReader(
     const proven = batch === undefined || of === undefined ? undefined : stepCommits(batch, of);
     if (ran === undefined || proven === undefined) return undefined;
     const { repo } = ran.worktree;
-    // Where the batch started in the repository, whose test files are the Gauger's to change.
-    const base = batch?.starts?.[repo.toLowerCase()]?.commit;
-    if (base === undefined) return undefined;
     const cwd = clone(repo);
+    // The base the batch has on the line to the attempt's tree, whose test files are the Gauger's to
+    // change, as the guard reads it: the one it merged, else where it started (ADR 0452).
+    let base: string | undefined;
+    try {
+      base =
+        (await mergedBaseOnLine(state(), ref.batchId, {
+          head: ran.worktree.commit,
+          isAncestor: isAncestorIn(git, cwd),
+        })) ?? batch?.starts?.[repo.toLowerCase()]?.commit;
+    } catch {
+      // Git could not say which merge is on the line: its findings keep to the step's own route.
+      return undefined;
+    }
+    if (base === undefined) return undefined;
     const maps: (TestMap | undefined)[] = [];
     for (const commit of [base, proven.to]) {
       const map = await testMap(repo, commit);

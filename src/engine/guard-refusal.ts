@@ -1,7 +1,7 @@
 // Where an attempt the tests guard refused goes (ADR 0528, amending ADR 0358): to the step whose
 // tests it kept, once in each pass, instead of trying again until the batch is Stuck.
 
-import type { Batch } from './fold.ts';
+import { type Batch, inFixRound, latestAttempt, roundRouteOf } from './fold.ts';
 import { routeRounds } from './recipe-files.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 
@@ -23,6 +23,32 @@ export function gaugerOf(recipe: Recipe, stepId: string): string | undefined {
   return goto === undefined || goto === proven || recipe.group(stepId) !== undefined
     ? undefined
     : proven;
+}
+
+/**
+ * Where the code round goes once attempt `attempt` of `stepId`, the Gauger, succeeds, and from which
+ * step's findings: the Taster whose route sent it, when some of that Taster's findings were not the
+ * Gauger's, so they go on along the Taster's own findings route (ADR 0528). None for a round a
+ * person's answer sent, which hands its own findings on (ADR 0506), and for a round the step's own
+ * route sent.
+ */
+export function handOnOf(
+  recipe: Recipe,
+  batch: Batch,
+  stepId: string,
+  attempt: number,
+): { from: string; back: string } | undefined {
+  const step = batch.steps.get(stepId);
+  const route = step === undefined ? undefined : roundRouteOf(step, attempt);
+  if (route?.why !== 'findings' || gaugerOf(recipe, route.from) !== stepId) return undefined;
+  if (inFixRound(batch, stepId, attempt)) return undefined;
+  const taster = batch.steps.get(route.from);
+  const latest = taster === undefined ? undefined : latestAttempt(taster);
+  const found = latest?.phase === 'finished' ? latest.findings : undefined;
+  const { kept = [], more = 0, ofGauger = [] } = found ?? {};
+  const back = recipe.routesTo(route.from, 'findings');
+  const waiting = ofGauger.length > 0 && kept.length + more > ofGauger.length;
+  return back === undefined || !waiting ? undefined : { from: route.from, back };
 }
 
 /**

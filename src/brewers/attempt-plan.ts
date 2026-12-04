@@ -1168,6 +1168,7 @@ export function routeOf(
   outDocOf: (stepId: string, attempt: number) => string | undefined,
   mergeOf: (ref: AttemptRef) => MergeResult | undefined = () => undefined,
   groupOf: GroupOf = () => undefined,
+  guarded = false,
 ): PlannedRoute | undefined {
   const step = batch.steps.get(ref.stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
@@ -1232,22 +1233,21 @@ export function routeOf(
   // (ADR 0502).
   const merge = mergeOf(ref);
   const checkFailed = route.why === 'failed' && (route.cause !== undefined || merge !== undefined);
-  // Of the findings it recorded, those that name tests the guard keeps are this step's, the
-  // Gauger's: the rest wait for the step the Taster's route goes to (ADR 0528).
+  // Of the findings it recorded, those that name tests the guard keeps are the Gauger's: the Gauger
+  // reads the rest as waiting for the step the Taster's route goes to, and that step reads these as
+  // answered (ADR 0528).
   const { kept = [], ofGauger = [] } = routing.findings ?? {};
   const mine = kept.filter((_, number) => ofGauger.includes(number));
+  const ofMine = guarded
+    ? 'Of its findings, these name tests the guard keeps from you, which the Gauger has answered, so leave them as they are:'
+    : 'Of its findings, these name tests the guard keeps from the Cellarman, so they are yours; the rest wait for the Cellarman, so leave them as they are:';
   const text = [
     `Step ${from} ended: ${said}`,
     ...readings.flatMap(failedReading),
     ...unfound,
     ...(mine.length === 0
       ? []
-      : [
-          [
-            'Of its findings, these name tests the guard keeps from the Cellarman, so they are yours; the rest wait for the Cellarman, so leave them as they are:',
-            ...mine.map((found) => findingLine(found, 'change')),
-          ].join('\n'),
-        ]),
+      : [[ofMine, ...mine.map((found) => findingLine(found, 'change'))].join('\n')]),
     ...(merge?.kept !== undefined
       ? [keptLines(merge.kept), RESOLVE]
       : checkFailed

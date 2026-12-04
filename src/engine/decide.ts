@@ -74,7 +74,7 @@ import {
   type UsageWindow,
   unendedPullRequests,
 } from './fold.ts';
-import { gaugerOf, handOverOf, provenStepOf } from './guard-refusal.ts';
+import { gaugerOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
@@ -922,7 +922,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
   }
   const batch = draft.batch(batchId);
   switch (ending.kind) {
-    case 'succeeded':
+    case 'succeeded': {
       // A gate's attempt ends at once, and the batch waits for a person's approve (ADR 0383).
       if (recipe.action(stepId) === 'gate') {
         stick(draft, batchId, { kind: 'plan_review', stepId, attempt });
@@ -934,8 +934,16 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         goBack(draft, batchId, handOn.back, { from: handOn.from, why: 'findings' });
         return;
       }
+      // So does the code round of a lone Taster's findings that were not the Gauger's, along the
+      // Taster's own route, whose rounds the Gauger's round counted (ADR 0528).
+      const handedOn = handOnOf(recipe, batch, stepId, attempt);
+      if (handedOn !== undefined) {
+        goBack(draft, batchId, handedOn.back, { from: handedOn.from, why: 'findings' });
+        return;
+      }
       succeedWithoutCommit(draft, batchId, stepId, attempt);
       return;
+    }
     case 'failed': {
       // An attempt the tests guard refused goes to the Gauger once in each pass, instead of
       // trying again (ADR 0528).
