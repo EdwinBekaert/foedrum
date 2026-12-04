@@ -191,7 +191,7 @@
               "additionalProperties": false
             },
             "everyRound": {
-              "description": "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something (ADR 0357, ADR 0545)",
+              "description": "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something (ADR 0357, ADR 0547)",
               "type": "boolean"
             },
             "deadline": {
@@ -603,7 +603,7 @@
                     "additionalProperties": false
                   },
                   "everyRound": {
-                    "description": "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something (ADR 0357, ADR 0545)",
+                    "description": "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something (ADR 0357, ADR 0547)",
                     "type": "boolean"
                   },
                   "deadline": {

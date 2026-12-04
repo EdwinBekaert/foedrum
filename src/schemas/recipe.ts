@@ -84,7 +84,7 @@ const BrewerStep = z
       .boolean()
       .optional()
       .describe(
-        "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something (ADR 0357, ADR 0545)",
+        "A Taster's step in a parallel group with onFindings: runs again after every round back, whatever it found; the group's other children run again only when they found something (ADR 0357, ADR 0547)",
       ),
     deadline: Duration.optional().describe("Overrides the brewer's deadline"),
     // Required on every brewer step: the recipe loader refuses a step without one, naming the step

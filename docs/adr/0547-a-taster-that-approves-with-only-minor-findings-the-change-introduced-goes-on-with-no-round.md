@@ -1,4 +1,4 @@
-# 0545. A Taster that approves with only minor findings the change introduced goes on with no round
+# 0547. A Taster that approves with only minor findings the change introduced goes on with no round
 
 Date: 2026-12-04 · Status: Accepted · Amends [0354](0354-every-finding-of-a-taster-goes-back-along-one-on-findings-route.md) (not every finding goes back: a routed Taster's `done` with only minor findings the change introduced succeeds) and [0357](0357-after-a-round-back-a-group-runs-again-only-its-every-round-children-and-those-with-findings.md) (such a child ended with its approval, but a round back for a sibling runs it again, since the round answered its minor findings; only a child that approved with none is kept)
 

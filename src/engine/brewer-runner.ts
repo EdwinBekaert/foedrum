@@ -73,7 +73,7 @@ export interface AttemptLimits {
   /**
    * For a blocking step: a Taster's `done` with the verdict `changes`, or with a finding that was
    * there before the change, is blocked by findings, as its step has a findings route (ADR 0161,
-   * ADR 0354, ADR 0545), and a Brett attempt with a surviving mutant is (ADR 0319).
+   * ADR 0354, ADR 0547), and a Brett attempt with a surviving mutant is (ADR 0319).
    */
   blocking?: boolean;
   /**
@@ -429,7 +429,7 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
       // The engine reads the out doc; the Taster does not choose to block (ADR 0161). A routed
       // Taster goes back with every finding when it asks for changes or a finding was there before
       // the change; one that approves with only minor findings the change introduced goes on, and
-      // its findings stay open for the pull request (ADR 0354, ADR 0356, ADR 0545).
+      // its findings stay open for the pull request (ADR 0354, ADR 0356, ADR 0547).
       if (limits.blocking === true && 'verdict' in frontmatter) {
         // The findings stay open on the Stuck reason when the route has no rounds left (ADR 0192).
         const findings = tastingOf(frontmatter)?.findings ?? [];

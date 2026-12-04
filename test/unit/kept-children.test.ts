@@ -1,4 +1,4 @@
-// The children of a parallel group a round back keeps and those it runs again (ADR 0357, ADR 0545).
+// The children of a parallel group a round back keeps and those it runs again (ADR 0357, ADR 0547).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -65,7 +65,7 @@ const implemented = {
   ending: { kind: 'succeeded', output: null },
 } as const;
 
-describe('the children a parallel group runs again after a round back (ADR 0545)', () => {
+describe('the children a parallel group runs again after a round back (ADR 0547)', () => {
   it('runs a child again that approved with a minor finding the round answered', () => {
     assert.deepStrictEqual(decide(fold(sentBack([minorFinding])), implemented, context), {
       kind: 'accepted',

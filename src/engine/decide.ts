@@ -2052,7 +2052,7 @@ function blockedChild(
  * (ADR 0357): after a round back for findings, which a child blocked by them since the batch's
  * latest recipe choice or rewind shows, each child without `everyRound` whose latest attempt
  * succeeded with no finding; one that approved with minor findings runs again, as the round
- * answered them (ADR 0545); none on any other entry.
+ * answered them (ADR 0547); none on any other entry.
  */
 function keptChildren(batch: Batch, recipe: Recipe, children: readonly string[]): Set<string> {
   const path = batch.path ?? [];
