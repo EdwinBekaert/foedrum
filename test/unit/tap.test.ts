@@ -274,9 +274,32 @@ describe('parseTap', () => {
       readable: false,
       reason: 'it has no TAP test point',
     });
-    assert.deepEqual(parseTap('TAP version 13\n1..0\n'), {
+  });
+
+  it('refuses a TAP version line with no plan and no test point', () => {
+    assert.deepEqual(parseTap('TAP version 13\n# tests 0\n# pass 0\n# fail 0\n'), {
       readable: false,
       reason: 'it has no TAP test point',
     });
+  });
+
+  it('refuses a plan of tests that has no test point, a run cut off before its first test', () => {
+    assert.deepEqual(parseTap('TAP version 13\n1..2\n'), {
+      readable: false,
+      reason: 'it has no TAP test point',
+    });
+  });
+
+  it('reads the plan 1..0 as a run of no tests (#1344)', () => {
+    const read = parseTap('TAP version 13\n1..0\n# tests 0\n# pass 0\n# fail 0\n');
+    assert.equal(read.readable, true);
+    assert.deepEqual(read.readable ? read.report.tests : undefined, []);
+    assert.equal(read.readable ? read.report.bailedOut : 'unread', undefined);
+  });
+
+  it('reads the plan 1..0 of a text with no version line as a run of no tests (#1344)', () => {
+    const read = parseTap('1..0\n');
+    assert.equal(read.readable, true);
+    assert.deepEqual(read.readable ? read.report.tests : undefined, []);
   });
 });
