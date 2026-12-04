@@ -10,7 +10,11 @@ import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-fil
 import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
-import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
+import {
+  type Event,
+  MOST_RECORDED_FINDINGS,
+  type ScheduleRoute,
+} from '../../src/schemas/events.ts';
 import {
   roundRef,
   scheduledAttempt,
@@ -140,6 +144,48 @@ describe('the findings of a Taster that name a place the Gauger keeps (ADR 0528)
   it('goes back to the Cellarman, as before, when the end names no finding of the Gauger: regression test', () => {
     assert.deepEqual(scheduledBy(tasting, tasted()), [
       { step: 'implement#2', route: { from: 'taste', why: 'findings' }, retry: undefined },
+    ]);
+  });
+});
+
+describe("the numbers of the Gauger's findings that a Taster's end records (ADR 0528)", () => {
+  // More findings than `step.finished` keeps, so the number MOST_RECORDED_FINDINGS names a finding
+  // that was cut: it is one past the last kept finding.
+  const all = Array.from({ length: MOST_RECORDED_FINDINGS + 1 }, (_, index) =>
+    found('test/add.test.mjs', index + 1),
+  );
+  const tasting: Event[] = [
+    ...beforeImplement,
+    ...done('implement', 1, SECOND),
+    ...done('fine', 1, SECOND),
+    scheduledAttempt('taste', 1),
+    startedAttempt('taste', 1, SECOND),
+  ];
+  const recordedBy = (ofGauger: readonly number[]) => {
+    const decision = decide(
+      fold([...head, ...tasting]),
+      {
+        kind: 'finish',
+        ...roundRef('taste', 1),
+        ending: {
+          kind: 'blocked',
+          blockerKind: 'findings',
+          summary: 'The tests cannot fail',
+          findings: all,
+          ofGauger,
+        },
+      },
+      context,
+    );
+    assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
+    const events = decision.kind === 'accepted' ? decision.events : [];
+    return events.flatMap((event) => (event.type === 'step.finished' ? [event.findings] : []));
+  };
+
+  it('records the numbers of the kept findings only, not the one past the last kept finding', () => {
+    const last = MOST_RECORDED_FINDINGS - 1;
+    assert.deepEqual(recordedBy([0, last, MOST_RECORDED_FINDINGS]), [
+      { kept: all.slice(0, MOST_RECORDED_FINDINGS), more: 1, ofGauger: [0, last] },
     ]);
   });
 });
