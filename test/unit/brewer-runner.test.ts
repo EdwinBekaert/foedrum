@@ -485,13 +485,53 @@ describe("settleAttempt: a Taster's riskLeft past its limit (#889, ADR 0337)", (
     assert.equal(report?.riskLeft?.[0]?.length, MAX_RISK_LEFT);
   });
 
-  it('a routed Taster that approves with a minor finding is blocked by it, its findings sent back (ADR 0354)', () => {
+  it('a routed Taster whose findings the change introduced are all minor succeeds, with its findings kept and no round (#1414, ADR 0354)', () => {
     const minor = { ...finding, severity: 'minor' };
+    const other = { ...minor, line: 40, why: 'the name is long' };
     const approved = outDoc({
       status: 'done',
-      summary: 'One nit',
+      summary: 'Two nits',
       verdict: 'approve',
-      findings: [minor],
+      findings: [minor, other],
+    });
+    const ending = settleAttempt(facts({ outDoc: approved }), {
+      outDoc: { file: 'taste.md', schema },
+      blocking: true,
+    });
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+    const report = ending.kind === 'succeeded' ? tastingOf(ending.output) : undefined;
+    assert.deepEqual(report?.findings, [minor, other]);
+  });
+
+  it('a routed Taster with one major and two minor findings is blocked, all three sent back (#1414, ADR 0354): regression test', () => {
+    const major = finding;
+    const minor = { ...finding, severity: 'minor', line: 20, why: 'the name is long' };
+    const more = { ...minor, line: 40, why: 'the comment is stale' };
+    const asked = outDoc({
+      status: 'done',
+      summary: 'One defect',
+      verdict: 'changes',
+      findings: [minor, major, more],
+    });
+    const ending = settleAttempt(facts({ outDoc: asked }), {
+      outDoc: { file: 'taste.md', schema },
+      blocking: true,
+    });
+    assert.deepEqual(ending, {
+      kind: 'blocked',
+      blockerKind: 'findings',
+      summary: 'the Taster asks for changes: One defect',
+      findings: [minor, major, more],
+    });
+  });
+
+  it('a routed Taster that approves with only a minor finding that was there before the change is blocked by it (#1414, ADR 0356): regression test', () => {
+    const before = { ...finding, severity: 'minor', introduced: false };
+    const approved = outDoc({
+      status: 'done',
+      summary: 'One old nit',
+      verdict: 'approve',
+      findings: [before],
     });
     const ending = settleAttempt(facts({ outDoc: approved }), {
       outDoc: { file: 'taste.md', schema },
@@ -500,8 +540,8 @@ describe("settleAttempt: a Taster's riskLeft past its limit (#889, ADR 0337)", (
     assert.deepEqual(ending, {
       kind: 'blocked',
       blockerKind: 'findings',
-      summary: 'the Taster approves with findings: One nit',
-      findings: [minor],
+      summary: 'the Taster approves with findings: One old nit',
+      findings: [before],
     });
   });
 

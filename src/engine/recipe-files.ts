@@ -1172,7 +1172,8 @@ function brewerLine(
       ...stepLensFiles.map((lens): [string, Lens] => [lens.name, lens]),
     ]),
     ...(step.lenses === undefined ? { lens: first.name } : { together: names }),
-    // Every finding of a routed Taster holds the batch up and goes back (ADR 0354).
+    // A routed Taster's changes or pre-existing finding holds the batch up and goes back (ADR 0354,
+    // ADR 0547).
     blocking: findings !== undefined,
     ...(group === undefined ? {} : { group }),
   };
