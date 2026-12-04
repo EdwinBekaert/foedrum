@@ -1,8 +1,8 @@
 // Part of `npm run check`: fails when two files in docs/adr/ have the same four-digit number,
 // naming both. Only the names are read; the index's other checks run at a milestone's end.
+// It reads docs/adr/ of the working folder, where `npm run check` runs it.
 
 import { readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { numberClashes } from './adr-index/core.ts';
 
 export interface RunDeps {
@@ -21,9 +21,8 @@ export const run = ({ list, out }: RunDeps): number => {
 };
 
 if (import.meta.main) {
-  const folder = fileURLToPath(new URL('../docs/adr/', import.meta.url));
   process.exitCode = run({
-    list: () => readdirSync(folder),
+    list: () => readdirSync(FOLDER),
     out: (text) => process.stdout.write(text),
   });
 }
