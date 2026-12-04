@@ -94,7 +94,7 @@ describe('untestedReport prints the changed lines no test ran after a run (ADR 0
     );
   });
 
-  it('says in one line that an LCOV cut off partway is not read, and prints nothing for an empty one', async () => {
+  it('says in one line that an LCOV cut off partway is not read, and names the added lines for an empty one (#1344)', async () => {
     const cut = `SF:${ROOT}/src/a.ts\nDA:1,1\nDA:2,\n`;
     assert.equal(
       await untestedReport({
@@ -112,7 +112,7 @@ describe('untestedReport prints the changed lines no test ran after a run (ADR 0
         git: gitSaying(0, DIFF),
         readLcov: reading(' \n'),
       }),
-      '',
+      '1 changed line no test runs, all in src/a.ts: line 2\n',
     );
   });
 
