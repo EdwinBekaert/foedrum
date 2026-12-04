@@ -4,6 +4,10 @@
 // with the diffs worked out from the snapshots. Any other command throws, naming it, so a test
 // through this fake learns at once when the engine starts asking git something new.
 //
+// Beside commitGraphGit (commit-graph-git.ts), which holds each commit's diff as text: there each
+// fake brewer would write its diff by hand beside its files, and a diff over several commits lists a
+// file once per commit, where git lists it once (ADR 0550).
+//
 // What it understands, after any `-c key=value` pairs and `--literal-pathspecs`:
 // - a revision as a commit id, `refs/heads/<branch>`, `<rev>^` or `<rev>:<path>` (cat-file);
 // - `ls-tree [-r] [-z] [--full-tree] [--name-only] <rev> [-- <paths>]`, every file of the snapshot;
