@@ -1022,21 +1022,17 @@ export const commands: readonly RegisteredCommand[] = [
           const asked = questionsOf(state(), batch);
           // The words after allow are its reason, which the engine checks (ADR 0420).
           const [first, ...reason] = answers;
+          const open = answerableFindings(state(), batch);
           // A findings stop asks no question: its open findings are answered by their numbers, and
           // the engine checks each is in exactly one list (ADR 0469). At a stop that offers the
           // answer, other words are refused with the line to type.
-          if (
-            asked.length === 0 &&
-            (first === 'fix' ||
-              first === 'ignore' ||
-              answerableFindings(state(), batch) !== undefined)
-          ) {
+          if (asked.length === 0 && (first === 'fix' || first === 'ignore' || open !== undefined)) {
             const findings = findingsWords(answers, calledOf(state(), batch));
             if ('refused' in findings) return findings;
             // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger
             // (ADR 0506): git says which, and the engine runs none.
-            const open = answerableFindings(state(), batch) ?? [];
-            const gauger = (await context.gaugerFixes?.(state(), batch, open, findings.fix)) ?? [];
+            const gauger =
+              (await context.gaugerFixes?.(state(), batch, open ?? [], findings.fix)) ?? [];
             return {
               kind: 'answer',
               ...issued(batch),
