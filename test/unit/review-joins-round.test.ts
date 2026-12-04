@@ -329,6 +329,12 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       assert.deepStrictEqual(joinedAfter(batch, place(2)), [95]);
       assert.deepStrictEqual(joinedAfter(batch, place(4)), [97]);
     });
+
+    it('reads no review after a place of a batch that has no path yet', () => {
+      const ordered = batchOf(openedOnTap().slice(0, 1));
+      assert.equal(ordered.path, undefined);
+      assert.deepStrictEqual(joinedAfter(ordered, -1), []);
+    });
   });
 
   describe('the attempt plans', () => {
@@ -346,9 +352,12 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       brewers: [{ path: 'brewers/brewmaster.md', text: brewerText('brewmaster') }],
     });
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
-    const plans = (events: readonly Event[]) =>
+    const plans = (
+      events: readonly Event[],
+      shaped: (state: ReturnType<typeof fold>) => ReturnType<typeof fold> = (state) => state,
+    ) =>
       createAttemptPlans({
-        state: () => fold([...events]),
+        state: () => shaped(fold([...events])),
         brewers: loaded.brewers,
         models: claudeModels({ standard: 'claude-sonnet-5-5' }),
         repoTools: () => [],
@@ -481,6 +490,17 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       assert.deepStrictEqual(plans(findingsRound()).limits(stepRef(3)).findingsRoute, {
         from: 'taste',
         findings: [{ file: 'src/a.ts', line: 1 }, {}, { file: 'src/new.ts', line: 5 }],
+      });
+    });
+
+    it('asks for the remarks of no review of a record that holds none of the pull request', () => {
+      const bare = plans(findingsRound(), (state) => {
+        const { reviewsKept: _kept, ...unkept } = batchOf(findingsRound());
+        return { ...state, batches: new Map(state.batches).set('b1', unkept) };
+      });
+      assert.deepStrictEqual(bare.limits(stepRef(3)).findingsRoute, {
+        from: 'taste',
+        findings: [{ file: 'src/a.ts', line: 1 }],
       });
     });
 
