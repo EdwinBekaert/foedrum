@@ -257,7 +257,7 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
 
   describe('with a Brett step', () => {
     /** Batches 13-1 and 14-1 of the `porter` and `tasting` recipes, a Brett step that runs until serve stops. */
-    const withBrett = (issues: Record<number, string>, cap: number | undefined = 1) => {
+    const withBrett = (issues: Record<number, string>, cap: number | undefined) => {
       const files = serveInputs().files;
       const ready = serveSetup(
         serveInputs({
@@ -313,7 +313,7 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
     };
 
     it("starts one Brett step at a time under a cap of one, through serve's own wiring: regression test", async () => {
-      const { setup, runner, brettStarts } = withBrett({ 13: 'tasting', 14: 'tasting' });
+      const { setup, runner, brettStarts } = withBrett({ 13: 'tasting', 14: 'tasting' }, 1);
       let ticks = 0;
       const code = await runServe(
         setup,
