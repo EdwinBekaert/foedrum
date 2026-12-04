@@ -1,5 +1,5 @@
-// A Cellarman's `done` with no commit, settled with the limits the plan gives his round (#1415, ADR
-// 0514, ADR 0506): it goes on after a Gauger round that committed, since the Gauger's new or changed
+// A Cellarman's `done` with no commit, settled with the limits the plan gives his round (ADR 0547,
+// which amends ADR 0514): it goes on after a Gauger round that committed, since the Gauger's new or changed
 // test passes on the code already, and after a failing check he judged not in the code, once; a
 // round where nobody committed and nothing failed outside the code stays the divergence stop. The
 // limits are the real ones of `createAttemptPlans` on the default deep-brew recipe, the end the
@@ -15,8 +15,10 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import {
+  failedBrewerAttempt,
   failedCheckAttempt,
   foundFindingsAttempt,
+  retriedAttempt,
   scheduledAttempt,
   startedAttempt,
   succeededAttempt,
@@ -215,33 +217,50 @@ describe('a Cellarman round with no commit after a Gauger round that committed (
     assert.deepEqual(settle(events, 1), diverged(TESTS));
   });
 
+  /** The Gauger's tests found wanting by their Taster, his round that committed GAUGER, and the checks after it, before any Cellarman round. */
+  const gaugerFixedTests: Event[] = [
+    ...head,
+    scheduledAttempt('gauge', 1),
+    startedAttempt('gauge', 1, BASE),
+    succeededAttempt('gauge', 1, TESTS),
+    scheduledAttempt('red', 1),
+    startedAttempt('red', 1, TESTS),
+    succeededAttempt('red', 1, undefined, true),
+    scheduledAttempt('taste-tests', 1),
+    startedAttempt('taste-tests', 1, TESTS),
+    foundFindingsAttempt('taste-tests', 1),
+    scheduledAttempt('gauge', 2, { from: 'taste-tests', why: 'findings' }),
+    startedAttempt('gauge', 2, TESTS),
+    succeededAttempt('gauge', 2, GAUGER),
+    scheduledAttempt('red', 2),
+    startedAttempt('red', 2, GAUGER),
+    succeededAttempt('red', 2, undefined, true),
+    scheduledAttempt('taste-tests', 2),
+    startedAttempt('taste-tests', 2, GAUGER),
+    succeededAttempt('taste-tests', 2),
+  ];
+
   it('goes on only from his second round: his first round after a Gauger round sent back by the Taster’s findings stops, his second after one sent by a mutant goes on', () => {
     const firstRound: Event[] = [
-      ...head,
-      scheduledAttempt('gauge', 1),
-      startedAttempt('gauge', 1, BASE),
-      succeededAttempt('gauge', 1, TESTS),
-      scheduledAttempt('red', 1),
-      startedAttempt('red', 1, TESTS),
-      succeededAttempt('red', 1, undefined, true),
-      scheduledAttempt('taste-tests', 1),
-      startedAttempt('taste-tests', 1, TESTS),
-      foundFindingsAttempt('taste-tests', 1),
-      scheduledAttempt('gauge', 2, { from: 'taste-tests', why: 'findings' }),
-      startedAttempt('gauge', 2, TESTS),
-      succeededAttempt('gauge', 2, GAUGER),
-      scheduledAttempt('red', 2),
-      startedAttempt('red', 2, GAUGER),
-      succeededAttempt('red', 2, undefined, true),
-      scheduledAttempt('taste-tests', 2),
-      startedAttempt('taste-tests', 2, GAUGER),
-      succeededAttempt('taste-tests', 2),
+      ...gaugerFixedTests,
       scheduledAttempt('implement', 1),
       startedAttempt('implement', 1, GAUGER),
     ];
     assert.deepEqual(settle(firstRound, 1), diverged(GAUGER));
     const secondRound = settle(afterGauger('mutants', GAUGER), 2);
     assert.equal(secondRound.kind, 'succeeded', JSON.stringify(secondRound));
+  });
+
+  it('regression test: stays the divergence stop in a retry of his first round, which is attempt 2 but not his second round', () => {
+    const retried: Event[] = [
+      ...gaugerFixedTests,
+      scheduledAttempt('implement', 1),
+      startedAttempt('implement', 1, GAUGER),
+      failedBrewerAttempt('implement', 1),
+      retriedAttempt('implement', 2),
+      startedAttempt('implement', 2, GAUGER),
+    ];
+    assert.deepEqual(settle(retried, 2), diverged(GAUGER));
   });
 
   it('regression test: succeeds with a commit, as it does for any done with one', () => {
