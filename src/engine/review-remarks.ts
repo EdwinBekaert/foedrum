@@ -65,8 +65,8 @@ export interface ReviewAnswer {
  * the next round sent back from the pull request, the newest round first so the last answer to a
  * remark is the one found first: a Taster's finding contested a disposition, and the round that
  * answered it again changed it (ADR 0508). A disposition with no file is the change as a whole's,
- * never a remark's, except in a round that took reviews on (ADR 0534): its no-file dispositions are
- * the answers to the bodies of those reviews, in order, and are returned by the review's id.
+ * never a remark's, except in a round that took reviews on (ADR 0534): its last no-file dispositions,
+ * as many as the bodies of those reviews, are their answers, in order, returned by the review's id.
  */
 const laterDispositions = (
   batch: Batch,
@@ -93,7 +93,9 @@ const laterDispositions = (
         (id) => kept.find((each) => each.id === id) ?? [],
       );
       const asked = remarksOf(taken).filter(({ file }) => file === undefined);
-      const wholes = given.filter(({ file }) => file === undefined);
+      // The round's findings list its own and its group's first, the bodies it took on last, so the
+      // last no-file answers are the bodies'.
+      const wholes = given.filter(({ file }) => file === undefined).slice(-asked.length);
       for (const { finding, disposition } of withDispositions(asked, wholes)) {
         if (disposition !== undefined) bodies.set(finding.review, disposition);
       }

@@ -149,6 +149,16 @@ const tasted = (attempt = 1): Event[] => [
     },
   } as Event,
 ];
+/** The same Taster's attempt, its finding about the change as a whole, with no file. */
+const tastedAsAWhole = (): Event[] =>
+  tasted().map((event) =>
+    event.type === 'step.finished'
+      ? ({
+          ...event,
+          findings: { kept: [{ severity: 'minor', why: 'Too bitter', introduced: true }], more: 0 },
+        } as Event)
+      : event,
+  );
 /**
  * The round's Cellarman answered review 81 with `output`; review 95 was recorded while it brewed;
  * a Taster's findings then sent the step back along the findings route as attempt 3.
@@ -764,6 +774,54 @@ describe('a review recorded while a review round brews goes to the round (#1378,
           [81, fileComment.path, undefined],
           [95, undefined, 'fixed'],
           [95, 'src/new.ts', undefined],
+        ],
+      );
+    });
+
+    it("gives the body of the review a findings round took on its own answer, not the one a Taster's finding about the change as a whole took", () => {
+      const sentBack = doneWith([{ disposition: 'dismissed', why: 'Not a defect' }]);
+      // The findings round's findings: the Taster's, with no file, then review 95's body, then its comment.
+      const answered = doneWith([
+        { disposition: 'pre-existing', why: 'Was there before' },
+        { disposition: 'fixed' },
+      ]);
+      const events = [
+        ...brewing,
+        reviewsRead([late]),
+        ended(2, { kind: 'succeeded', output: sentBack as null }),
+        ...tastedAsAWhole(),
+        ...running(3, { route: tasteRoute }),
+        ended(3, { kind: 'succeeded', output: answered as null }),
+      ];
+      const [judged] = reviewAnswers(batchOf(events));
+      assert.deepStrictEqual(
+        judged?.remarks
+          .filter(({ remark }) => remark.file === undefined)
+          .map(({ remark, disposition }) => [remark.review, disposition?.disposition]),
+        [
+          [81, 'dismissed'],
+          [95, 'fixed'],
+        ],
+      );
+    });
+
+    it("keeps the review round's second answer at no file from the body of the review a findings round took on", () => {
+      const sentBack = doneWith([
+        { disposition: 'dismissed', why: 'Not a defect' },
+        { disposition: 'pre-existing', why: 'Was there before' },
+      ]);
+      const events = [
+        ...findingsRound(sentBack),
+        ended(3, { kind: 'succeeded', output: doneWith([{ disposition: 'fixed' }]) as null }),
+      ];
+      const [judged] = reviewAnswers(batchOf(events));
+      assert.deepStrictEqual(
+        judged?.remarks
+          .filter(({ remark }) => remark.file === undefined)
+          .map(({ remark, disposition }) => [remark.review, disposition?.disposition]),
+        [
+          [81, 'dismissed'],
+          [95, 'fixed'],
         ],
       );
     });
