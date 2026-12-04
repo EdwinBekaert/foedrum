@@ -33,7 +33,7 @@ import {
 } from './base-merge.ts';
 import { defaultLeaseMs, holdBatch, releaseBatch } from './batch-leases.ts';
 import type { AttemptEnd, AttemptLimits, BrewerRunner, RunningAttempt } from './brewer-runner.ts';
-import { checkSlots, waitsForSlot } from './check-slots.ts';
+import { type CheckSlots, checkSlots, waitsForSlot } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import { type Ending, type EngineCommand, failingStep, type RecordedEvent } from './decide.ts';
 import type { DriverLock } from './driver-lock.ts';
@@ -269,6 +269,8 @@ export interface Driver {
   readonly owner: string;
   /** What its start did: the leases of its earlier run that expired, and the worktree repair. */
   readonly started: DriverStart;
+  /** The Brewery's cap on check steps, none without one: serve's check of a merged tree takes a slot under it (ADR 0539). */
+  readonly slots: CheckSlots | undefined;
   /** The batches it holds, by id. */
   held(): string[];
   /** Starts the scheduled attempts of the batches it holds or takes, and finishes the ended ones. */
@@ -1803,6 +1805,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   return {
     owner,
     started,
+    slots,
     held: () => [...held].sort(),
     drive,
     tick,

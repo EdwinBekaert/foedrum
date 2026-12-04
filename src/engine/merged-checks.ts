@@ -1,11 +1,14 @@
 // The checks of an open pull request's merged tree (ADR 0203): the intake pass hands a clean
 // merge-tree of a moved base on, and this run reads the batch's checks on the merged tree, one run
-// at a time in the Cellar, beside the ticks and the pass. Nothing is recorded until a run ends, so
-// a kill loses no run: the next pass finds the tip moved and hands it on again.
+// at a time in the Cellar, beside the ticks and the pass. No result is recorded until a run ends, so
+// a kill loses no run: the next pass finds the tip moved and hands it on again. Under the Brewery's
+// cap on check steps a run first waits for a check slot, and records that it waits and then holds
+// one (ADR 0539); its end frees the slot.
 
 import { messageOf } from '../platform/errors.ts';
 import { type GravityReading, MAX_UNCHECKED_LENGTH } from '../schemas/events.ts';
 import type { CheckRef } from '../schemas/recipe.ts';
+import { type CheckSlots, mergedTreeRef, waitsForSlot } from './check-slots.ts';
 import type { CommandLog } from './command-log.ts';
 import type { Batch } from './fold.ts';
 import type { StepChecks } from './recipe-files.ts';
@@ -68,6 +71,11 @@ export interface MergedChecksOptions {
   run: (due: MergedCheckDue, signal: AbortSignal) => Promise<MergedCheckEnd>;
   /** What it could not do: a run that threw, a refused record. */
   failed: (what: string, error: unknown) => void;
+  /**
+   * The Brewery's cap on check steps, none without one: a run then waits for a check slot among
+   * the checks of the Brewery, and holds it until its end is recorded (ADR 0539).
+   */
+  slots?: CheckSlots;
 }
 
 export interface MergedChecks {
@@ -100,7 +108,7 @@ const reasonOf = (why: string): string => {
 };
 
 export const createMergedChecks = (options: MergedChecksOptions): MergedChecks => {
-  const { log, clock, run, failed } = options;
+  const { log, clock, run, failed, slots } = options;
   // The due runs by pull request, in the order they came; each at its newest tip.
   const queue = new Map<string, MergedCheckDue>();
   let running: { due: MergedCheckDue; ended: Promise<void> } | undefined;
@@ -121,6 +129,27 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
     if (decision.kind === 'refused') {
       failed(`recording the checks of ${due.pullRequest}`, new Error(decision.reason));
     }
+  };
+
+  /**
+   * Whether `due` holds a check slot now. It joins the checks that wait first, with the deadline
+   * its run may take at most, then takes the slot once the checks before it leave one free (ADR 0539).
+   * `stillDue` held a moment ago, so the log accepts both records.
+   */
+  const takesSlot = (due: MergedCheckDue, capped: CheckSlots): boolean => {
+    const slot = {
+      type: 'pull_request.base_check_slot',
+      batchId: due.batchId,
+      pullRequest: due.pullRequest,
+      deadlineAt: new Date(clock().getTime() + MOST_RUN_MS).toISOString(),
+    } as const;
+    const held = log.state().batches.get(due.batchId)?.baseCheckSlot;
+    if (held?.pullRequest !== due.pullRequest || held.phase !== 'waits') {
+      log.issue({ kind: 'record', event: { ...slot, phase: 'waits' } }, clock());
+    }
+    if (waitsForSlot(log.state(), capped, mergedTreeRef(due.batchId))) return false;
+    log.issue({ kind: 'record', event: { ...slot, phase: 'taken' } }, clock());
+    return true;
   };
 
   const runOne = async (due: MergedCheckDue, signal: AbortSignal): Promise<void> => {
@@ -157,8 +186,13 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
     poll: (signal) => {
       if (running !== undefined || signal.aborted) return;
       for (const [pullRequest, due] of queue) {
+        if (!stillDue(log, due)) {
+          queue.delete(pullRequest);
+          continue;
+        }
+        // One that waits for a slot stays queued, and the next one may take a slot it is not first for.
+        if (slots !== undefined && !takesSlot(due, slots)) continue;
         queue.delete(pullRequest);
-        if (!stillDue(log, due)) continue;
         const ended = runOne(due, signal)
           .catch((error: unknown) => failed(`checking the merged tree of ${pullRequest}`, error))
           .finally(() => {

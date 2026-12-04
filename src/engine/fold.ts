@@ -496,6 +496,11 @@ export interface Batch {
    */
   baseChecks?: readonly BaseCheck[];
   /**
+   * The check of one of its pull requests' merged tree that waits for a check slot or holds one,
+   * until that pull request's next base check (ADR 0539); absent while none does.
+   */
+  baseCheckSlot?: BaseCheckSlot;
+  /**
    * The latest record of the checks on each open pull request's head, by URL (ADR 0213); absent
    * while none was. A record names its head: it says nothing of another.
    */
@@ -618,6 +623,14 @@ export interface BaseCheck {
   failed?: GravityReading;
   /** Why the checks did not run on the merged tree (ADR 0203). */
   unchecked?: string;
+}
+
+/** A check of an open pull request's merged tree under the Brewery's cap on check steps (ADR 0539). */
+export interface BaseCheckSlot {
+  pullRequest: string;
+  phase: 'waits' | 'taken';
+  /** Where it stands among the checks that wait for a slot. */
+  deadlineAt: string;
 }
 
 /** One attempt on a batch's path: its step and its number. */
@@ -1345,9 +1358,20 @@ function apply(state: State, event: Event): State {
         ...(failed === undefined ? {} : { failed }),
         ...(unchecked === undefined ? {} : { unchecked }),
       };
+      // The check of the merged tree that held a slot has ended, or none is due (ADR 0539).
+      return updateBatch(state, batchId, ({ baseCheckSlot, ...batch }) => ({
+        ...batch,
+        ...(baseCheckSlot !== undefined && baseCheckSlot.pullRequest !== pullRequest
+          ? { baseCheckSlot }
+          : {}),
+        baseChecks: [...(batch.baseChecks ?? []), check],
+      }));
+    }
+    case 'pull_request.base_check_slot': {
+      const { batchId, pullRequest, phase, deadlineAt } = event;
       return updateBatch(state, batchId, (batch) => ({
         ...batch,
-        baseChecks: [...(batch.baseChecks ?? []), check],
+        baseCheckSlot: { pullRequest, phase, deadlineAt },
       }));
     }
     case 'pull_request.pair_checked': {

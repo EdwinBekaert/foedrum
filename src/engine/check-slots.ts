@@ -72,9 +72,40 @@ const checksIn = (
     });
   });
 
-/** How many check-step attempts have started and not ended, across every batch. */
+/**
+ * The step a check of a pull request's merged tree stands under among the checks that wait, which
+ * no recipe names, so no step of a batch is taken for it (ADR 0539).
+ */
+const MERGED_TREE = 'merged tree';
+
+/** The place of the check of the merged tree of `batchId`'s pull request among the attempts (ADR 0539). */
+export const mergedTreeRef = (batchId: string): AttemptRef => ({
+  batchId,
+  stepId: MERGED_TREE,
+  attempt: 0,
+});
+
+/**
+ * The checks of open pull requests' merged trees in `phase`, each with its deadline: a record of an
+ * ended pull request, or of a batch no longer on tap, holds nothing (ADR 0539).
+ */
+const mergedChecksIn = (
+  state: State,
+  phase: 'waits' | 'taken',
+): (AttemptRef & { deadlineAt: string })[] =>
+  [...state.batches.values()].flatMap((batch) => {
+    const slot = batch.baseCheckSlot;
+    if (slot?.phase !== phase || batch.lane.kind !== 'on_tap') return [];
+    if (batch.pullRequestEnds?.[slot.pullRequest] !== undefined) return [];
+    return [{ ...mergedTreeRef(batch.id), deadlineAt: slot.deadlineAt }];
+  });
+
+/**
+ * How many check-step attempts have started and not ended, across every batch, and the checks of
+ * merged trees that hold a slot (ADR 0539).
+ */
 export const runningChecks = (state: State, slots: CheckSlots): number =>
-  checksIn(state, slots, 'started').length;
+  checksIn(state, slots, 'started').length + mergedChecksIn(state, 'taken').length;
 
 /**
  * Whether a driver would start the scheduled attempt `ref`: it holds its batch with a live
@@ -86,12 +117,17 @@ export type Starts = (ref: AttemptRef) => boolean;
  * The place of the scheduled check attempt `ref` among the checks that wait for a slot, or -1 when
  * it waits for none: the check of a paused batch or of an order that waits for an open-order slot.
  * They wait in the order of their deadlines, and only behind the checks a driver would start, so a
- * batch no driver drives, or a Brett step a closed usage window holds, holds no slot back.
+ * batch no driver drives, or a Brett step a closed usage window holds, holds no slot back. A check of
+ * a merged tree waits among them, and serve starts it (ADR 0539).
  */
 const placeOf = (state: State, slots: CheckSlots, ref: AttemptRef, starts: Starts): number => {
   // Sorted by deadline; the batches' order breaks a tie, as the drive meets them.
-  const waiting = checksIn(state, slots, 'scheduled')
-    .filter((check) => sameAttempt(check, ref) || starts(check))
+  const waiting = [
+    ...checksIn(state, slots, 'scheduled').filter(
+      (check) => sameAttempt(check, ref) || starts(check),
+    ),
+    ...mergedChecksIn(state, 'waits'),
+  ]
     .map((check, order) => ({ check, order }))
     .sort(
       (a, b) =>

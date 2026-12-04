@@ -181,6 +181,7 @@ function rule(state: State, event: Event): string | undefined {
     case 'pull_request.ended':
       return endable(state, event);
     case 'pull_request.base_checked':
+    case 'pull_request.base_check_slot':
       return checkable(state, event);
     case 'pull_request.pair_checked':
       return checkable(state, event) ?? unpaired(state, event);
@@ -429,6 +430,7 @@ function checkable(
     {
       type:
         | 'pull_request.base_checked'
+        | 'pull_request.base_check_slot'
         | 'pull_request.pair_checked'
         | 'pull_request.checks_pending'
         | 'pull_request.checks_finished'

@@ -189,6 +189,7 @@ export type RecordedEvent = Extract<
       | 'batch.recovered'
       | 'pull_request.ended'
       | 'pull_request.base_checked'
+      | 'pull_request.base_check_slot'
       | 'pull_request.pair_checked'
       | 'pull_request.checks_pending'
       | 'pull_request.checks_finished'

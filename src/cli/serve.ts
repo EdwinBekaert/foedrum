@@ -400,6 +400,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             log,
             clock,
             failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),
+            // The check of a merged tree takes a slot of the Brewery's cap as a check step does (ADR 0539).
+            ...(driver.slots === undefined ? {} : { slots: driver.slots }),
             run: mergedCheckRun({ setup, log, tree: shell.mergedTree, checkTree, clock }),
           });
     const bases = baseChecks(setup, shell, pushes, merged);
