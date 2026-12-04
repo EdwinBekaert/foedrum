@@ -31,7 +31,7 @@ import {
   type WaitCondition,
 } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
-import type { BlockerKind, TastingFinding } from '../schemas/out-doc.ts';
+import { type BlockerKind, type TastingFinding, tastingOf } from '../schemas/out-doc.ts';
 import { ChosenBy } from '../schemas/recipe.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import {
@@ -2014,7 +2014,8 @@ function blockedChild(
  * The `children` of a parallel group the batch does not run again as it enters the group
  * (ADR 0357): after a round back for findings, which a child blocked by them since the batch's
  * latest recipe choice or rewind shows, each child without `everyRound` whose latest attempt
- * succeeded and so found nothing; none on any other entry.
+ * succeeded with no finding; one that approved with minor findings runs again, as the round
+ * answered them (ADR 0545); none on any other entry.
  */
 function keptChildren(batch: Batch, recipe: Recipe, children: readonly string[]): Set<string> {
   const path = batch.path ?? [];
@@ -2025,7 +2026,20 @@ function keptChildren(batch: Batch, recipe: Recipe, children: readonly string[])
     return attempt !== undefined && at >= from;
   });
   if (!sentBack) return new Set();
-  return new Set(children.filter((child) => !recipe.everyRound(child) && succeeded(batch, child)));
+  return new Set(
+    children.filter((child) => !recipe.everyRound(child) && foundNothing(batch, child)),
+  );
+}
+
+/** Whether the latest attempt of `stepId` succeeded with no finding in its out doc. */
+function foundNothing(batch: Batch, stepId: string): boolean {
+  const step = batch.steps.get(stepId);
+  const latest = step && latestAttempt(step);
+  return (
+    latest?.phase === 'finished' &&
+    latest.outcome.kind === 'succeeded' &&
+    (tastingOf(latest.outcome.output)?.findings.length ?? 0) === 0
+  );
 }
 
 /** Whether the latest attempt of `stepId` succeeded. */

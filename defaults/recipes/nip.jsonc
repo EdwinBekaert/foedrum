@@ -9,7 +9,7 @@
 // simplifies the change (ADR 0166), the checks read the result, four Tasters review the change side
 // by side, through the correctness, acceptance, security and design conformance lenses (ADR 0168,
 // ADR 0197, ADR 0306, ADR 0343), a round of them with more than minor findings the change
-// introduced sends every finding back to Cellarman (ADR 0354, ADR 0545), after which correctness and the Tasters that had findings run again (ADR 0357), and
+// introduced sends every finding back to Cellarman (ADR 0354, ADR 0545), after which correctness and the Tasters that found something run again (ADR 0357, ADR 0545), and
 // the pull request opens with what came of them (ADR 0161). Correctness,
 // acceptance and security run at larger effort, and design conformance at moderate, as the other Taster steps
 // (ADR 0352).
@@ -91,7 +91,7 @@
     // there with a reason, through the Finer and green again, unless Cellarman commits nothing (every
     // finding dismissed), when the batch goes straight back to the Tasters (ADR 0514): three rounds in each run, then the
     // batch is Stuck with the findings still open (ADR 0192, ADR 0354, ADR 0369, ADR 0479). A round back runs correctness and
-    // the Tasters that had findings again; one that found nothing keeps its approval (ADR 0357).
+    // the Tasters that found something again, minor findings too; one that found nothing keeps its approval (ADR 0357, ADR 0545).
     {
       "id": "taste",
       "parallel": [
