@@ -53,12 +53,14 @@ import {
   stuckOnFailing,
 } from './fold.ts';
 import { waitsForOpenSlot } from './limits.ts';
+import { lostLeaseOwner } from './lost-reason.ts';
 import type { OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopsNow } from './pauses.ts';
 import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
 import {
   afterAnswer,
+  afterDriverStop,
   afterLimitStop,
   afterOverrun,
   madeBy,
@@ -1061,16 +1063,17 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   ): Promise<
     { kind: 'resumed'; session: SessionRef; start?: string } | { kind: 'fresh'; fallback?: string }
   > => {
-    // After a turn overrun, a deadline or a hung process whatever the brewer's retryMode: a fresh
-    // start would meet the same budget or throw the work done away (ADR 0175, ADR 0457). So after
-    // an answer: the run that asked paused with its work in its worktree (ADR 0486), but an
-    // interactive step's session opens anew (ADR 0222).
+    // After a turn overrun, a deadline, a hung process or a stopped driver whatever the brewer's
+    // retryMode: a fresh start would meet the same budget or throw the work done away
+    // (ADR 0175, ADR 0457, ADR 0529). So after an answer: the run that asked paused with its work
+    // in its worktree (ADR 0486), but an interactive step's session opens anew (ADR 0222).
     const found =
       brews(ref) &&
       (resumes(ref) ||
         (afterAnswer(batch, ref) && !interactiveOf(log.state(), recipes, ref)) ||
         afterOverrun(batch, ref) ||
-        afterLimitStop(batch, ref))
+        afterLimitStop(batch, ref) ||
+        afterDriverStop(batch, ref))
         ? resumeOf(batch, ref)
         : undefined;
     if (found === undefined) return { kind: 'fresh' };
@@ -1080,16 +1083,34 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // run of this one that no tick stopped yet (ADR 0457).
     const step = batch.steps.get(ref.stepId);
     const stopped = step && attemptBefore(step, ref.attempt);
+    const keyOf = (attempt: { attempt: number }) =>
+      attemptKey.encode({ ...ref, attempt: attempt.attempt });
+    // A lost attempt resumes only where this driver's start expired its lease, as that run died
+    // with its owner, or where a person took the batch over to resume this step, which waits for
+    // its run to end (ADR 0127). Another lease that ran out is of a driver that may stall, its run
+    // going on in the worktree, a hung one of this driver too (ADR 0529). The lease must be this
+    // driver's: a start of it that expired an earlier lease of the same key says nothing of the
+    // lease another driver took the attempt under since.
+    const takenToResume = batch.takeover?.to === owner && batch.takeover.resumes === ref.stepId;
+    const expiredHere =
+      stopped?.phase === 'finished' &&
+      stopped.outcome.kind === 'failed' &&
+      lostLeaseOwner(stopped.outcome.reason) === owner &&
+      started.expired.includes(keyOf(stopped));
+    if (afterDriverStop(batch, ref) && !takenToResume && !expiredHere) {
+      return {
+        kind: 'fresh',
+        fallback: `${ref.stepId}#${stopped?.attempt} was lost under a driver that may still run`,
+      };
+    }
     if (afterLimitStop(batch, ref)) {
-      const stoppedKey =
-        stopped === undefined ? undefined : attemptKey.encode({ ...ref, attempt: stopped.attempt });
-      if (stoppedKey === undefined || !startedHere.has(stoppedKey)) {
+      if (stopped === undefined || !startedHere.has(keyOf(stopped))) {
         return {
           kind: 'fresh',
           fallback: `${ref.stepId}#${stopped?.attempt} ran under another process`,
         };
       }
-      if (runs.has(stoppedKey)) {
+      if (runs.has(keyOf(stopped))) {
         return {
           kind: 'fresh',
           fallback: `${ref.stepId}#${stopped?.attempt} has not stopped running yet`,

@@ -279,6 +279,10 @@ describe('runServe', () => {
           'x-ratelimit-reset': String(Math.floor((t0.getTime() + minute * 60_000) / 1000)),
         },
       });
+      // No batch brews: the fake clock lets every lease lapse at each tick, and a lost attempt of a
+      // live driver is retried without a count (ADR 0529), so a brewing batch would hold the
+      // intake's capacity for good and its listing at 55 minutes would never go out.
+      f.store = openSqliteEventStore(':memory:');
       let rackRefused = false;
       let listingRefused = false;
       const { readAt } = await serve([rackIssue(5, 1, 'closed')], {

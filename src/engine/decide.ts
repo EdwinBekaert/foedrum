@@ -75,6 +75,7 @@ import {
   unendedPullRequests,
 } from './fold.ts';
 import { same } from './issue-claims.ts';
+import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
 import { latestPlan } from './plan-comment.ts';
 import { openedPullRequest } from './pull-request.ts';
@@ -94,10 +95,9 @@ import {
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { rankRefusal } from './ranks.ts';
 import type { Recipe, Recipes } from './recipes.ts';
-import { ranIn } from './session-resume.ts';
+import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
-import { lostReason } from './supervisor.ts';
 import { type Reopen, scopeOf } from './usage-window.ts';
 
 /** Who issued a human command, and from where (ADR 0019). */
@@ -1065,7 +1065,8 @@ function retryOrStick(
   const batch = draft.batch(batchId);
   const recipe = recipeOf(draft, batch);
   if (leftRecipe(draft, recipe, batchId, stepId)) return;
-  // An attempt a pause or a person's stop stopped counts against no retry (ADR 0202, ADR 0302).
+  // An attempt a pause, a person's stop or a stopped driver cut off counts against no retry
+  // (ADR 0202, ADR 0302, ADR 0529).
   const counted = countedAttempts(batch, stepId);
   if (retryable && recipe.mayRetry(counted, stepId)) {
     // An interactive step waits for a person to open its session again, never at once (ADR 0222).
@@ -2326,7 +2327,9 @@ function stoppedByPause(draft: Draft, command: Extract<Command, { kind: 'finish'
 /**
  * `batch` as a recipe counts the attempts of `stepId`: without those a pause stopped (ADR 0202),
  * those a usage limit ended (ADR 0206), those a Stuck abandoned before they started (ADR 0222), and
- * those a person's stop abandoned, whether their end was recorded or not (ADR 0302).
+ * those a person's stop abandoned, whether their end was recorded or not (ADR 0302), and those lost
+ * because their driver stopped, and the resume of one of those that claude could not set up
+ * (ADR 0529).
  */
 function countedAttempts(batch: Batch, stepId: string): Batch {
   const step = batch.steps.get(stepId);
@@ -2336,7 +2339,10 @@ function countedAttempts(batch: Batch, stepId: string): Batch {
     ([, attempt]) =>
       attempt.stopped !== true &&
       (attempt.phase === 'finished'
-        ? attempt.paused !== true && attempt.usageLimited !== true
+        ? attempt.paused !== true &&
+          attempt.usageLimited !== true &&
+          !lostToStoppedDriver(attempt.outcome) &&
+          !unresumedAfterDriverStop(step, attempt)
         : attempt.phase !== 'scheduled' || attempt.abandoned !== true),
   );
   if (attempts.length === step.attempts.size) return batch;
