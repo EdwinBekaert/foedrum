@@ -30,7 +30,7 @@ describe('foedrum answer fix all: the numbers asked of the Gauger’s commits (A
   });
   afterEach(() => store.close());
 
-  const run = (argv: string[], asked: number[][]) => {
+  const run = (argv: string[], asked: number[][], opened: number[] = []) => {
     const context: CliContext = {
       cwd: join(sep, 'work', 'brewery'),
       gatherDoctorFacts: async () => linux(),
@@ -45,7 +45,8 @@ describe('foedrum answer fix all: the numbers asked of the Gauger’s commits (A
       zone: () => 'Europe/Brussels',
       readKeptBranches: async () => assert.fail('no kept branch to read'),
       resolveRewindCommits: async () => assert.fail('no commit to resolve'),
-      gaugerFixes: async (_state, _batchId, _open, fix) => {
+      gaugerFixes: async (_state, _batchId, open, fix) => {
+        opened.push(open.length);
         asked.push([...fix]);
         return [];
       },
@@ -78,5 +79,24 @@ describe('foedrum answer fix all: the numbers asked of the Gauger’s commits (A
     const { exitCode } = await run(['answer', '100', 'fix', '2', 'ignore', '1'], asked);
     assert.equal(exitCode, 0);
     assert.deepStrictEqual(asked, [[2]]);
+  });
+
+  it('asks about no open finding at a stop that does not offer the answer', async () => {
+    store.close();
+    store = openSqliteEventStore(':memory:');
+    store.withTransaction((tx) => {
+      for (const event of findingsStopEvents({ batchId: '100-1' })) {
+        tx.append(
+          event.type === 'batch.stuck'
+            ? { ...event, options: event.options.filter((option) => option !== 'answer') }
+            : event,
+        );
+      }
+    });
+    const asked: number[][] = [];
+    const opened: number[] = [];
+    await run(['answer', '100', 'fix', '1'], asked, opened);
+    assert.deepStrictEqual(opened, [0]);
+    assert.deepStrictEqual(asked, [[1]]);
   });
 });
