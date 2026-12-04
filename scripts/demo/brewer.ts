@@ -42,14 +42,17 @@ export const DEMO_GIT_CONFIG = {
   'core.hooksPath': devNull,
 };
 
-/** A Taster's out doc that approves with one minor finding, as the Nip fixture's Taster's does. */
+/**
+ * A Taster's out doc that approves with one minor finding the change did not introduce, which still
+ * sends the batch back, as the Nip fixture's Taster's does: one it introduced goes on (ADR 0545).
+ */
 const tasting = (lens: string, file: string, line: number, why: string): Scripted => ({
   files: {},
   message: '',
   summary: `One minor finding through ${lens}.`,
   tasting: {
     verdict: 'approve',
-    findings: [{ file, line, severity: 'minor', why, introduced: true }],
+    findings: [{ file, line, severity: 'minor', why, introduced: false }],
   },
 });
 
@@ -267,8 +270,8 @@ const MUTANTS: Scripted = {
  * The Nip fixture's Maltster (its survey and its map), Gauger, the Taster of the Gauger's test (ADR
  * 0463) and Cellarman, with a Taster for each lens step of the
  * demo's parallel group (ADR 0168), playing a tasting loop (ADR 0193). In round 1 the correctness lens
- * asks for changes with one finding, and the other three approve with a finding of their own, and
- * every finding sends the batch back (ADR 0354). The Cellarman's third attempt fixes correctness's
+ * asks for changes with one finding, and the other three approve with a finding of their own that
+ * the change did not introduce, and every finding sends the batch back (ADR 0354, ADR 0545). The Cellarman's third attempt fixes correctness's
  * finding and dismisses the other three with a reason, and the Finer runs after it once more. In
  * round 2 every lens approves with no finding. Brett mutates the change after them, once.
  */
@@ -311,13 +314,22 @@ export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
     planTasting('Each sub-order is still one mechanism, far under 1,000 lines.'),
   ],
   'naive-reader': [
-    planTasting('One entry leaves a small guess.', [
-      {
-        severity: 'minor',
-        why: 'readme: "one section" does not say where in the README it goes',
-        introduced: true,
+    // Asks for changes: an approval with only a minor finding it introduced goes on (ADR 0545).
+    {
+      files: {},
+      message: '',
+      summary: 'One entry leaves a guess that sends the plan back.',
+      tasting: {
+        verdict: 'changes',
+        findings: [
+          {
+            severity: 'major',
+            why: 'readme: "one section" does not say where in the README it goes',
+            introduced: true,
+          },
+        ],
       },
-    ]),
+    },
     planTasting('The readme entry now says where its section goes.'),
   ],
 };
