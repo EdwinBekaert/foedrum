@@ -10,6 +10,7 @@ import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-fil
 import { fold } from '../../src/engine/fold.ts';
 import {
   gaugerOf,
+  handOnOf,
   handOverOf,
   provenStepOf,
   TESTS_GUARD_REFUSAL,
@@ -125,6 +126,18 @@ describe('handOverOf (ADR 0528)', () => {
     const recipe = fakeRecipe({ steps: ['implement'] });
     const batch = batchOf([scheduledAttempt('implement', 1)]);
     assert.equal(handOverOf(recipe, batch, 'implement', refusal), undefined);
+  });
+});
+
+describe('handOnOf (ADR 0528)', () => {
+  it('names none for a step the batch has no attempt of', () => {
+    const batch = batchOf([...done('gauge', 1)]);
+    assert.equal(handOnOf(deepBrew, batch, 'no-such-step', 1), undefined);
+  });
+
+  it('names none for a round the step has no attempt of', () => {
+    const batch = batchOf([...done('gauge', 1)]);
+    assert.equal(handOnOf(deepBrew, batch, 'gauge', 7), undefined);
   });
 });
 
