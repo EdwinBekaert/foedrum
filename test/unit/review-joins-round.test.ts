@@ -29,6 +29,8 @@ import {
   askedReview,
   checksRoute,
   doneWith,
+  fileComment,
+  lineComment,
   reviewRoute,
   reviewsRead,
 } from '../helpers/answered-round.ts';
@@ -738,6 +740,30 @@ describe('a review recorded while a review round brews goes to the round (#1378,
         [
           [undefined, undefined],
           ['src/new.ts', 'fixed'],
+        ],
+      );
+    });
+
+    it("gives the body of the review a findings round took on the round's answer at no file, not the answer of the round that sent it back", () => {
+      const sentBack = doneWith([{ disposition: 'dismissed', why: 'Not a defect' }]);
+      const answered = doneWith([{ disposition: 'fixed' }]);
+      const events = [
+        ...findingsRound(sentBack),
+        ended(3, { kind: 'succeeded', output: answered as null }),
+      ];
+      const [judged] = reviewAnswers(batchOf(events));
+      assert.deepStrictEqual(
+        judged?.remarks.map(({ remark, disposition }) => [
+          remark.review,
+          remark.file,
+          disposition?.disposition,
+        ]),
+        [
+          [81, undefined, 'dismissed'],
+          [81, lineComment.path, undefined],
+          [81, fileComment.path, undefined],
+          [95, undefined, 'fixed'],
+          [95, 'src/new.ts', undefined],
         ],
       );
     });
