@@ -40,6 +40,11 @@ const RECORD_NAME = /^(\d{4})-.+\.md$/;
 /** Whether a file in docs/adr/ is a record, by its name (`0024-state-branch.md`). */
 export const isRecordName = (name: string): boolean => RECORD_NAME.test(name);
 
+/** One problem per record that takes a number an earlier one (by name) has: `a.md and b.md: two records numbered N`. */
+export const numberClashes = (_names: string[]): string[] => {
+  throw new Error('not implemented');
+};
+
 // A forward link followed by a possessive names only part of the record: `[0008](…)'s client`.
 const PART = /^['’]s\b/;
 const TITLE = /^# (\d{4})\. (.+)$/;
