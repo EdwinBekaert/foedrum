@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { untestedReport } from '../../scripts/test-changed/core.ts';
+import { untestedChangedLines, untestedReport } from '../../scripts/test-changed/core.ts';
 
 const ROOT = '/work/repo';
 const BASE = 'a'.repeat(40);
@@ -31,7 +31,7 @@ const failing = (code: string, message: string) => async () => {
 };
 
 describe('untestedReport prints the changed lines no test ran after a run (ADR 0541)', () => {
-  it('asks git for the change since the base with no context, no renames and no pathspec', async () => {
+  it('asks git for the change since the base with the options green pins and no pathspec', async () => {
     calls = [];
     await untestedReport({
       base: BASE,
@@ -39,7 +39,23 @@ describe('untestedReport prints the changed lines no test ran after a run (ADR 0
       git: gitSaying(0, DIFF),
       readLcov: reading(LCOV),
     });
-    assert.deepEqual(calls, [['diff', '--no-color', '--no-renames', '--unified=0', BASE, '--']]);
+    assert.deepEqual(calls, [
+      [
+        '-c',
+        'core.quotePath=false',
+        'diff',
+        '--no-color',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--text',
+        '--no-renames',
+        '--unified=0',
+        '--src-prefix=a/',
+        '--dst-prefix=b/',
+        BASE,
+        '--',
+      ],
+    ]);
   });
 
   it('prints the untested lines of the diff against the LCOV', async () => {
@@ -124,5 +140,22 @@ describe('untestedReport prints the changed lines no test ran after a run (ADR 0
       }),
       'The changed lines no test ran could not be read: spawn failed\n',
     );
+  });
+});
+
+describe('untestedChangedLines looks a file up in the case green does (ADR 0541)', () => {
+  // The LCOV names the file in the case a test imported it; git tracks it in another.
+  const lcov = `SF:${ROOT}/src/Checks/x.ts\nDA:2,0\nend_of_record\n`;
+  const diff = DIFF.replaceAll('src/a.ts', 'src/checks/x.ts');
+
+  it('finds a file the LCOV names in another case where the file system folds case', () => {
+    assert.equal(
+      untestedChangedLines({ lcov, diff, root: ROOT, foldCase: true }),
+      '1 changed line no test runs, all in src/checks/x.ts: line 2\n',
+    );
+  });
+
+  it('finds no file in another case where the file system keeps case', () => {
+    assert.equal(untestedChangedLines({ lcov, diff, root: ROOT, foldCase: false }), '');
   });
 });

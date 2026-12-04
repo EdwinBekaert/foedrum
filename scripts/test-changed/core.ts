@@ -3,9 +3,10 @@
 // finds the change, writes the reports and starts node (ADR 0021).
 
 import { parseArgs } from 'node:util';
-import { type UncoveredLine, uncoveredReason } from '../../src/checks/uncovered.ts';
+import { linesIn, type UncoveredLine, uncoveredReason } from '../../src/checks/uncovered.ts';
 import { parseLcov } from '../../src/formats/lcov.ts';
 import { parseDiff } from '../../src/formats/unified-diff.ts';
+import { foldsCase } from '../../src/platform/paths.ts';
 import type { Affected, Reach } from '../affected-tests/core.ts';
 import { assertFullCommitId, TEST_COMMAND, TEST_GLOB } from '../check.ts';
 
@@ -67,16 +68,20 @@ export const planTestChanged = async (
  * What the shell prints after the run: the lines the change added that the run's LCOV shows no test
  * ran, a branch not taken included, worded as green's uncovered-line check words them; nothing
  * when none. `diff` is `git diff --no-color --no-renames --unified=0` since `--base`, and `root` the
- * checkout the LCOV's paths are read against. It throws for an LCOV that is there and is not LCOV.
+ * checkout the LCOV's paths are read against. A file's name is looked up in either case where the
+ * platform's file system folds it, as green looks it up (`foldCase`, this platform's by default).
+ * It throws for an LCOV that is there and is not LCOV.
  */
 export const untestedChangedLines = ({
   lcov,
   diff,
   root,
+  foldCase = foldsCase(),
 }: {
   lcov: string;
   diff: string;
   root: string;
+  foldCase?: boolean;
 }): string => {
   const read = parseLcov(lcov, root);
   if (!read.readable) {
@@ -87,7 +92,7 @@ export const untestedChangedLines = ({
   }
   const untested: UncoveredLine[] = [];
   for (const { newPath: file = '', addedAt = [] } of parseDiff(diff)) {
-    const lines = read.report.get(file);
+    const lines = linesIn(read.report, file, foldCase);
     for (const line of addedAt) {
       // Only the lines the report lists as executable, as green judges them (ADR 0274).
       const covered = lines?.get(line);
@@ -118,7 +123,23 @@ export const untestedReport = async ({
   readLcov: () => Promise<string>;
 }): Promise<string> => {
   try {
-    const diff = await git(['diff', '--no-color', '--no-renames', '--unified=0', base, '--']);
+    // The options green's diff pins (readDiff, src/checks/step-commits.ts), so the clone's git
+    // configuration (a mnemonic prefix, an external diff, a `-diff` attribute) cannot change what is read.
+    const diff = await git([
+      '-c',
+      'core.quotePath=false',
+      'diff',
+      '--no-color',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--text',
+      '--no-renames',
+      '--unified=0',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
+      base,
+      '--',
+    ]);
     if (diff.code !== 0) throw new Error(`git diff failed: ${diff.stderr}`);
     const lcov = await readLcov().catch((error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return '';

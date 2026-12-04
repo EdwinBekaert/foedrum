@@ -33,7 +33,7 @@ export interface CoverageVerdict {
 }
 
 /** The lines of `path` in `report`, its name compared in either case where `foldCase`. */
-const linesIn = (
+export const linesIn = (
   report: CoverageReport,
   path: string,
   foldCase: boolean,
