@@ -96,6 +96,11 @@ export const realClaudeByChange = async (
   return opted.flat().sort();
 };
 
+/** The `src/` files of the checkout at cwd that no unit, property or chaos test imports, sorted. */
+export const untestedByTree = async (_options: ChangeOptions): Promise<string[]> => {
+  throw new Error('not implemented');
+};
+
 // The real git and file reads, for the checkout at cwd.
 const inCheckout = async (cwd: string): Promise<ChangeOptions> => {
   const { readFile } = await import('node:fs/promises');

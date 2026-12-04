@@ -53,6 +53,26 @@ export const isRealClaudeTest = (path: string, text: string): boolean =>
   /^test\/integration\/.+\.test\.ts$/.test(path) &&
   importsOf(path, text).includes('test/helpers/real-claude.ts');
 
+/** The options of `node scripts/affected-tests.ts`, each false when the command line leaves it out. */
+export interface AffectedArgs {
+  realClaude: boolean;
+  all: boolean;
+  untested: boolean;
+}
+
+/** The options of the command line, without node and the script; it throws on one it does not know. */
+export const affectedArgsOf = (_argv: readonly string[]): AffectedArgs => {
+  throw new Error('not implemented');
+};
+
+/**
+ * The `src/` files, sorted, for which green's direct reach (ADR 0540) finds no test file: `texts`
+ * holds every TypeScript file of the working tree by its path relative to the checkout with `/`.
+ */
+export const untestedFiles = (_texts: ReadonlyMap<string, string>): string[] => {
+  throw new Error('not implemented');
+};
+
 /**
  * The test files a change reaches: `changed` are the changed paths, relative to the checkout with
  * `/`; `texts` holds every TypeScript file of the working tree by such a path; `isTest` says which

@@ -3,7 +3,11 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { affectedByChange, realClaudeByChange } from '../../scripts/affected-tests.ts';
+import {
+  affectedByChange,
+  realClaudeByChange,
+  untestedByTree,
+} from '../../scripts/affected-tests.ts';
 import type { OkGit, OkGitResult } from '../../src/workspace/worktree-removal-git.ts';
 
 const cwd = join('/work', 'tree');
@@ -118,6 +122,57 @@ describe('affectedByChange', () => {
       files: ['test/unit/status.test.ts'],
     });
     assert.equal(calls.includes(MERGE_BASE), false);
+  });
+});
+
+// node scripts/affected-tests.ts --untested (#118): the src files no unit, property or chaos test
+// imports, from the whole tree and not from a change.
+describe('untestedByTree', () => {
+  it('lists the src files no test imports, asking git only for the TypeScript files', async () => {
+    // No answer for a merge base, a diff or the untracked files: reading a change fails here.
+    const { git, calls } = fakeGit({
+      // gone.ts is listed but not in the working tree, so it is left out.
+      [TYPESCRIPT]: ok(z(...Object.keys(files), 'src/cli/gone.ts')),
+    });
+    assert.deepEqual(await untestedByTree({ cwd, git, read }), ['src/cli/format.ts']);
+    assert.deepEqual(calls, [TYPESCRIPT]);
+  });
+
+  it('lists a src file only a test helper imports, which a test imports in its turn', async () => {
+    const helped: Record<string, string> = {
+      ...files,
+      'src/cli/loaded.ts': 'export const loaded = 1;\n',
+      'test/helpers/load.ts': "import '../../src/cli/loaded.ts';\n",
+      'test/unit/load.test.ts': "import '../helpers/load.ts';\n",
+    };
+    const readHelped = async (path: string): Promise<string | undefined> =>
+      Object.entries(helped).find(([name]) => join(cwd, name) === path)?.[1];
+    const { git } = fakeGit({ [TYPESCRIPT]: ok(z(...Object.keys(helped))) });
+    assert.deepEqual(await untestedByTree({ cwd, git, read: readHelped }), [
+      'src/cli/format.ts',
+      'src/cli/loaded.ts',
+    ]);
+  });
+
+  it('lists none when a test imports every src file', async () => {
+    const tested: Record<string, string> = {
+      ...files,
+      'test/unit/format.test.ts': "import '../../src/cli/format.ts';\n",
+    };
+    const readTested = async (path: string): Promise<string | undefined> =>
+      Object.entries(tested).find(([name]) => join(cwd, name) === path)?.[1];
+    const { git } = fakeGit({ [TYPESCRIPT]: ok(z(...Object.keys(tested))) });
+    assert.deepEqual(await untestedByTree({ cwd, git, read: readTested }), []);
+  });
+
+  it('fails, naming git and its first line, when git cannot list the files', async () => {
+    const { git } = fakeGit({
+      [TYPESCRIPT]: { ok: false, stdout: '', stderr: 'fatal: not a git repository\n' },
+    });
+    await assert.rejects(
+      untestedByTree({ cwd, git, read }),
+      /git ls-files failed: fatal: not a git repository/,
+    );
   });
 });
 
