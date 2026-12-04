@@ -1,10 +1,10 @@
 // The reviews of an open pull request that send its batch back (ADR 0382, ADR 0432): each intake
 // pass reads the reviews of the pull request a batch on tap follows, or brews a round for (ADR
-// 0534), and records those of someone
-// in the Brewery's `users`, its own login included, that were submitted with "Comment", or ask for
-// changes as the person's latest review that approves, asks for changes or was dismissed, and
-// have not sent the batch back yet, with their comments. A pending review, which holds the
-// person's line comments until they submit it, and a review by anyone else are never recorded.
+// 0534), and records those of someone in the Brewery's `users`, its own login included, that were
+// submitted with "Comment", or ask for changes as the person's latest review that approves, asks
+// for changes or was dismissed, and have not sent the batch back yet, with their comments. A
+// pending review, which holds the person's line comments until they submit it, and a review by
+// anyone else are never recorded.
 
 import { type AskedReview, MOST_REVIEWS, type ReviewComment } from '../schemas/events.ts';
 import type { CommandLog } from './command-log.ts';
