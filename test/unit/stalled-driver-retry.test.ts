@@ -5,6 +5,7 @@
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { takeOver } from '../../src/engine/batch-leases.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
@@ -95,4 +96,77 @@ describe('the attempt of a driver that stalled is retried by another driver (#13
       });
     });
   }
+
+  // Only a takeover to this driver that resumes this very step lets it resume where another
+  // driver's lease ran out (ADR 0127, ADR 0529): each condition rejects on its own here.
+  const minute = 60_000;
+  const handovers = [
+    {
+      name: 'a takeover to this driver that resumes no step',
+      owner: 'session',
+      leaseMs: 20 * minute,
+      resumes: undefined,
+    },
+    {
+      name: 'a takeover to this driver that resumes another step',
+      owner: 'session',
+      leaseMs: 20 * minute,
+      resumes: 'implement',
+    },
+    {
+      name: 'a takeover to another driver that resumes this step',
+      owner: 'resume-1',
+      leaseMs: minute,
+      resumes: 'plan',
+    },
+  ];
+  for (const { name, owner, leaseMs, resumes } of handovers) {
+    it(`starts the retry fresh after ${name}, the stalled driver's run may still go on`, async () => {
+      order();
+      const stalled = await open('cellar', { sessionId: () => first });
+      await stalled.drive();
+      const base = { batchId: 'b1', owner, by: 'ann', via: 'terminal', now: t0, leaseMs } as const;
+      const handover = takeOver(intake, resumes === undefined ? base : { ...base, resumes });
+      assert.equal(handover.kind, 'accepted');
+      const next = await open('session', { sessionId: () => second, clock: () => later });
+      await next.tick();
+      await next.drive();
+      const attempts = startedEvents();
+      assert.deepStrictEqual(
+        attempts.map(({ attempt }) => attempt),
+        [1, 2],
+      );
+      assert.equal(attempts[1]?.session?.id, second);
+      assert.equal(attempts[1]?.session?.resumes, undefined);
+      assert.equal(
+        attempts[1]?.session?.fallback,
+        'plan#1 was lost under a driver that may still run',
+      );
+    });
+  }
+
+  it('resumes the session of the stalled driver in the worktree after a takeover to this driver that resumes this step', async () => {
+    order();
+    const stalled = await open('cellar', { sessionId: () => first });
+    await stalled.drive();
+    const handover = takeOver(intake, {
+      batchId: 'b1',
+      owner: 'session',
+      by: 'ann',
+      via: 'terminal',
+      now: t0,
+      leaseMs: 20 * minute,
+      resumes: 'plan',
+    });
+    assert.equal(handover.kind, 'accepted');
+    const next = await open('session', { sessionId: () => second, clock: () => later });
+    await next.tick();
+    await next.drive();
+    const attempts = startedEvents();
+    assert.deepStrictEqual(
+      attempts.map(({ attempt }) => attempt),
+      [1, 2],
+    );
+    assert.equal(attempts[1]?.session?.resumes, first);
+  });
 });
