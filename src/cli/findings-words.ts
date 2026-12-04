@@ -1,18 +1,19 @@
 // The words `foedrum answer` takes for the open findings of a findings stop (ADR 0469): `fix` and
-// `ignore`, each at most once, each with the numbers `foedrum stuck` lists, separated by commas.
+// `ignore`, each at most once, each with the numbers `foedrum stuck` lists, separated by commas, or
+// one of them with `all` for every open finding and no other list (ADR 0533).
 
 import { FINDINGS_ANSWER } from '../engine/status-comment.ts';
 
-/** The numbers of the findings a person marks to fix and to ignore. */
+/** The numbers of the findings a person marks to fix and to ignore, or `all` of them in one list. */
 export interface FindingNumbers {
-  fix: number[];
-  ignore: number[];
+  fix: number[] | 'all';
+  ignore: number[] | 'all';
 }
 
 /**
- * The lists `words` give, in whatever order, or why they are not the form `fix 1,3 ignore 2`, with
- * the line to type for the batch `called`. Whether each number is an open finding, and each open
- * finding is in a list, is the engine's to check.
+ * The lists `words` give, in whatever order, or why they are not the form `fix 1,3 ignore 2` or
+ * `fix all`, with the line to type for the batch `called`. Whether each number is an open finding,
+ * and each open finding is in a list, is the engine's to check.
  */
 export const findingsWords = (
   words: readonly string[],
@@ -27,14 +28,19 @@ export const findingsWords = (
       (word !== 'fix' && word !== 'ignore') ||
       given.has(word) ||
       numbers === undefined ||
-      !/^\d+(?:,\d+)*$/.test(numbers)
+      !/^(?:all|\d+(?:,\d+)*)$/.test(numbers)
     ) {
       return {
         refused: `answer fix and ignore, each once, with finding numbers separated by commas: foedrum answer ${called} ${FINDINGS_ANSWER}`,
       };
     }
     given.add(word);
-    lists[word] = numbers.split(',').map(Number);
+    lists[word] = numbers === 'all' ? 'all' : numbers.split(',').map(Number);
+  }
+  if (given.size > 1 && (lists.fix === 'all' || lists.ignore === 'all')) {
+    return {
+      refused: `all already names every open finding, so no other list goes with it: foedrum answer ${called} fix all, or foedrum answer ${called} ignore all`,
+    };
   }
   return lists;
 };
