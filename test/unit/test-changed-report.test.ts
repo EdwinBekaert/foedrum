@@ -78,6 +78,28 @@ describe('untestedReport prints the changed lines no test ran after a run (ADR 0
     );
   });
 
+  it('says in one line that an LCOV cut off partway is not read, and prints nothing for an empty one', async () => {
+    const cut = `SF:${ROOT}/src/a.ts\nDA:1,1\nDA:2,\n`;
+    assert.equal(
+      await untestedReport({
+        base: BASE,
+        root: ROOT,
+        git: gitSaying(0, DIFF),
+        readLcov: reading(cut),
+      }),
+      'The changed lines no test ran could not be read: the LCOV is not read: its line 3 is not LCOV\n',
+    );
+    assert.equal(
+      await untestedReport({
+        base: BASE,
+        root: ROOT,
+        git: gitSaying(0, DIFF),
+        readLcov: reading(' \n'),
+      }),
+      '',
+    );
+  });
+
   it('says in one line that a failed git diff is not read, and does not throw', async () => {
     assert.equal(
       await untestedReport({

@@ -67,7 +67,7 @@ export const planTestChanged = async (
  * What the shell prints after the run: the lines the change added that the run's LCOV shows no test
  * ran, a branch not taken included, worded as green's uncovered-line check words them; nothing
  * when none. `diff` is `git diff --no-color --no-renames --unified=0` since `--base`, and `root` the
- * checkout the LCOV's paths are read against.
+ * checkout the LCOV's paths are read against. It throws for an LCOV that is there and is not LCOV.
  */
 export const untestedChangedLines = ({
   lcov,
@@ -79,7 +79,12 @@ export const untestedChangedLines = ({
   root: string;
 }): string => {
   const read = parseLcov(lcov, root);
-  if (!read.readable) return '';
+  if (!read.readable) {
+    // An empty LCOV is a run no test reached; any other text that is not LCOV (a run cut off
+    // partway) is not taken for a report with nothing in it (ADR 0541).
+    if (lcov.trim() === '') return '';
+    throw new Error(`the LCOV is not read: ${read.reason}`);
+  }
   const untested: UncoveredLine[] = [];
   for (const { newPath: file = '', addedAt = [] } of parseDiff(diff)) {
     const lines = read.report.get(file);
