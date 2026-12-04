@@ -191,7 +191,10 @@ describe('parseJunit', () => {
         "warning: 'slow' & 'old'",
       ),
       tests(
-        [failed('addsTwoNumbers()', 'org.opentest4j.AssertionFailedError'), passed('')],
+        [
+          { ...failed('addsTwoNumbers()', 'org.opentest4j.AssertionFailedError'), assertion: true },
+          passed(''),
+        ],
         'started',
       ),
       tests([passed('a')], ''),
