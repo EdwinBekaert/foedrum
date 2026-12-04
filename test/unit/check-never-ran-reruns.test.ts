@@ -10,6 +10,7 @@ import type { CommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { noRerunWhy } from '../../src/engine/pull-request-fix.ts';
 import {
   type Event,
   type HeadCheck,
@@ -228,5 +229,20 @@ describe('a rerun for checks that never ran the tests after a judged one (#1373,
     const reason = stuck?.type === 'batch.stuck' ? stuck.reason : undefined;
     const cause = reason?.kind === 'pull_request_failed' ? reason.cause?.kind : undefined;
     assert.equal(cause, 'no_runner');
+  });
+});
+
+describe('a judged rerun after a rerun for checks that never ran the tests (#1373, ADR 0530)', () => {
+  it('still follows a round’s not-this-changes, as the rerun before it was not the head’s judged one', () => {
+    const batch = fold([
+      ...openedOnTap(),
+      checksFinished('b1', firstHead, [cancelledTest, passedCheck]),
+      rerunEvent([cancelledTest.name]),
+      checksPending('b1', firstHead),
+      checksFinished('b1', firstHead),
+    ]).batches.get('b1');
+    assert.ok(batch);
+    const failedChecks = { pullRequest: fixPullRequest, head: firstHead, failed: [failedCheck] };
+    assert.equal(noRerunWhy(batch, failedChecks), undefined);
   });
 });
