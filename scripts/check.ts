@@ -1,4 +1,4 @@
-// `npm run check`: starts the typecheck, the linter, the tests and the two guards at once, prints
+// `npm run check`: starts the typecheck, the linter, the tests and the three guards at once, prints
 // each step's output in a fixed order with the failed steps last, and fails when any step fails. One after another they
 // took about twice as long, mostly npm start-ups on Windows (issue #70). The tests are the test
 // files the change reaches, without coverage; with --all, as in CI, every test file with
@@ -89,6 +89,7 @@ export const checkSteps = (
   ...testStep(npmCli, tests, lcov),
   { label: 'node scripts/check-test-layers.ts', args: ['scripts/check-test-layers.ts'] },
   { label: 'node scripts/check-deps.ts --offline', args: ['scripts/check-deps.ts', '--offline'] },
+  { label: 'node scripts/check-adr-numbers.ts', args: ['scripts/check-adr-numbers.ts'] },
 ];
 
 // The line that says which tests run, before the steps' output.
