@@ -136,10 +136,14 @@ const OPTIONS: Readonly<Record<string, readonly string[]>> = {
 /** A revision as the fake reads one: a commit id or a branch, and the first parent of either. */
 const REVISION = /^(?:[0-9a-f]{40}|refs\/heads\/[\w/-]+)\^?$/;
 
-/** Whether `path` is one a pathspec names. */
-const named = (path: string, specs: readonly string[]): boolean =>
+/**
+ * Whether `path` is one a pathspec names; under `--literal-pathspecs` every spec is a path, its
+ * magic too.
+ */
+const named = (path: string, specs: readonly string[], literal: boolean): boolean =>
   specs.length === 0 ||
   specs.some((spec) => {
+    if (literal) return path === spec;
     if (spec.startsWith(':(glob)')) return posix.matchesGlob(path, spec.slice(':(glob)'.length));
     return path === (spec.startsWith(':(literal)') ? spec.slice(':(literal)'.length) : spec);
   });
@@ -151,6 +155,8 @@ export const snapshotGit = (
   } = {},
 ): SnapshotGit => {
   const commits = new Map<string, SnapshotCommit>();
+  /** Whether the command being answered came with `--literal-pathspecs`. */
+  let literal = false;
   const branches = new Map<string, string>();
 
   const resolve = (rev: string): string | undefined => {
@@ -186,7 +192,7 @@ export const snapshotGit = (
     if (files === undefined) return fatal(`not a tree object: ${rev}`);
     const end = args.includes('-z') ? '\0' : '\n';
     const paths = Object.keys(files)
-      .filter((path) => named(path, specs))
+      .filter((path) => named(path, specs, literal))
       .sort();
     return done(
       paths
@@ -221,7 +227,7 @@ export const snapshotGit = (
     const files = filesAt(at) ?? {};
     return done(
       Object.keys(files)
-        .filter((path) => named(path, specs))
+        .filter((path) => named(path, specs, literal))
         .sort()
         .map((path) => `${path}\0`)
         .join(''),
@@ -239,7 +245,7 @@ export const snapshotGit = (
     if (before === undefined) return fatal(`bad revision '${from}'`);
     if (after === undefined) return fatal(`bad revision '${to}'`);
     const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])]
-      .filter((path) => before[path] !== after[path] && named(path, specs))
+      .filter((path) => before[path] !== after[path] && named(path, specs, literal))
       .filter((path) => !args.includes('--diff-filter=D') || after[path] === undefined)
       .sort();
     const end = args.includes('-z') ? '\0' : '\n';
@@ -304,8 +310,11 @@ export const snapshotGit = (
 
   const git: Git = async (cwd, all) => {
     const args = [...all];
-    while (args[0] === '-c' || args[0] === '--literal-pathspecs')
+    literal = false;
+    while (args[0] === '-c' || args[0] === '--literal-pathspecs') {
+      if (args[0] === '--literal-pathspecs') literal = true;
       args.splice(0, args[0] === '-c' ? 2 : 1);
+    }
     const [verb = '', ...rest] = args;
     const unknown = () => new Error(`the snapshot git does not know: git ${all.join(' ')}`);
     // Its options and revisions, before the `--` that ends them.
