@@ -9,6 +9,7 @@ import { describe, it } from 'node:test';
 import { findingsRouteOf, joinedRouteOf, routeOf } from '../../src/brewers/attempt-plan.ts';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
+import type { RecordedEvent } from '../../src/engine/decide.ts';
 import {
   actedOn,
   type Batch,
@@ -35,6 +36,7 @@ import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { claudeModels } from '../helpers/models.ts';
 import {
+  baseChecked,
   checksFinished,
   firstHead,
   fixPullRequest,
@@ -307,6 +309,57 @@ describe('a review recorded while a review round brews goes to the round (#1378,
         reviewsRead([late]),
         ...tasted(),
         ...running(2, { route: tasteRoute }),
+      ];
+      assert.equal(stepOf(batchOf(events)).joined, undefined);
+    });
+
+    it("keeps none for a findings round of a step the review round was not sent back to, and leaves them to that step's own", () => {
+      const gauge: Event[] = [
+        {
+          type: 'step.scheduled',
+          batchId: 'b1',
+          stepId: 'gauge',
+          attempt: 1,
+          deadlineAt,
+          route: tasteRoute,
+        },
+        { type: 'step.started', at, batchId: 'b1', stepId: 'gauge', attempt: 1 },
+        {
+          type: 'step.finished',
+          at,
+          batchId: 'b1',
+          stepId: 'gauge',
+          attempt: 1,
+          outcome: { kind: 'succeeded', output: null },
+          claude,
+        },
+      ];
+      const events = [
+        ...brewing,
+        reviewsRead([late]),
+        ended(2, { kind: 'succeeded', output: null }),
+        ...gauge,
+        ...running(3, { route: tasteRoute }),
+      ];
+      const batch = batchOf(events);
+      assert.equal(batch.steps.get('gauge')?.joined, undefined);
+      assert.deepStrictEqual(stepOf(batch).joined?.get(3)?.reviews, [95]);
+    });
+
+    it('keeps none for a findings round after a recipe choice ran the change again, whatever round came before', () => {
+      const events = [
+        ...brewing,
+        reviewsRead([late]),
+        ended(2, { kind: 'succeeded', output: null }),
+        {
+          type: 'batch.recipe_chosen',
+          batchId: 'b1',
+          recipe: 'ale',
+          reason: 'label',
+          source: 'label',
+        } as const,
+        ...tasted(),
+        ...running(3, { route: tasteRoute }),
       ];
       assert.equal(stepOf(batchOf(events)).joined, undefined);
     });
@@ -616,6 +669,38 @@ describe('a review recorded while a review round brews goes to the round (#1378,
         );
         assert.equal(decision.kind, 'refused');
         assert.match(decision.kind === 'refused' ? decision.reason : '', /no open pull request/);
+      } finally {
+        store.close();
+      }
+    });
+
+    it('admits only the reviews of the pull request a brewing batch opened, not its checks', () => {
+      const store = openSqliteEventStore(':memory:');
+      try {
+        store.withTransaction((tx) => {
+          for (const event of brewing) tx.append(event);
+        });
+        const log = createCommandLog({
+          store,
+          recipes: fakeRecipes({
+            ale: fakeRecipe({
+              steps: ['plan', OPEN],
+              actions: { [OPEN]: 'openPullRequest' },
+              routes: { [OPEN]: { pull_request: 'plan' } },
+              pullRequests: [],
+            }),
+          }),
+        });
+        assert.equal(log.state().batches.get('b1')?.lane.kind, 'brewing');
+        // The helpers build events of the kinds a record command takes, typed as any event.
+        const record = (event: Event) =>
+          log.issue({ kind: 'record', event: event as RecordedEvent }, new Date(at));
+        for (const checks of [baseChecked('b1', firstHead), checksFinished('b1', firstHead)]) {
+          const decision = record(checks);
+          assert.equal(decision.kind, 'refused', checks.type);
+          assert.match(decision.kind === 'refused' ? decision.reason : '', /no open pull request/);
+        }
+        assert.equal(record(reviewsRead([late])).kind, 'accepted');
       } finally {
         store.close();
       }

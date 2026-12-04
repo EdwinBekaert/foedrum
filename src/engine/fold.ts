@@ -208,8 +208,9 @@ export interface Step {
   attempts: ReadonlyMap<number, Attempt>;
   inputs: readonly Input[];
   /**
-   * The reviews the retry or answered attempt `n` of a review round took on, by `n`: recorded while
-   * the round brewed and not acted on yet (ADR 0534). Absent for an attempt that took none.
+   * The reviews the retry, the answered attempt or the findings round `n` of a review round took on,
+   * by `n`: recorded while the round brewed and not acted on yet (ADR 0534). Absent for an attempt
+   * that took none.
    */
   joined?: ReadonlyMap<number, { pullRequest: string; reviews: readonly number[] }>;
 }
@@ -324,7 +325,7 @@ export const joinedAfter = (batch: Batch, at: number): number[] => {
 
 /**
  * The ids of the reviews that have sent `batch` back from its pull request `url` (ADR 0382), or
- * that a retry or an answer of a review round took on (ADR 0534).
+ * that a retry, an answer or a findings round of a review round took on (ADR 0534).
  */
 export const actedOn = (batch: Batch, url: string): ReadonlySet<number> => {
   const ids = new Set<number>();
@@ -341,21 +342,26 @@ export const actedOn = (batch: Batch, url: string): ReadonlySet<number> => {
 };
 
 /**
- * The route of the review round `route` belongs to (ADR 0534): its own, when it was sent back for
- * reviews; for a findings route, the nearest round sent back from the pull request before it on the
- * path, when that was one (ADR 0508): the round's Taster sent its Cellarman back before the push.
+ * The route of the review round `route` of `stepId` belongs to (ADR 0534): its own, when it was sent
+ * back for reviews; for a findings route, the nearest round sent back from the pull request before it
+ * on the path of the latest run, when that was one sent back to the same step (ADR 0508): the round's
+ * Taster sent its Cellarman back before the push. A findings round of another step, the Gauger's, takes
+ * none on, and neither does one after a rewind or a recipe choice, which ran the change again.
  */
-const reviewRoundOf = (batch: Batch, route: ScheduleRoute | undefined) => {
-  const round = route?.why === 'findings' ? nearestPullRequestRound(batch) : route;
+const reviewRoundOf = (batch: Batch, stepId: string, route: ScheduleRoute | undefined) => {
+  const round = route?.why === 'findings' ? nearestPullRequestRound(batch, stepId) : route;
   return round?.why === 'pull_request' && round.cause === 'review' ? round : undefined;
 };
 
-/** The route of the latest round sent back from a pull request on the path of `batch`, if any. */
-const nearestPullRequestRound = (batch: Batch): ScheduleRoute | undefined => {
-  for (const { stepId, attempt } of [...(batch.path ?? [])].reverse()) {
-    const step = batch.steps.get(stepId);
-    const route = step === undefined ? undefined : roundRouteOf(step, attempt);
-    if (route?.why === 'pull_request') return route;
+/**
+ * The route of the latest round sent back from a pull request to `stepId` on the path of `batch` since
+ * its latest rewind or recipe choice, if the latest round sent back from a pull request was to it.
+ */
+const nearestPullRequestRound = (batch: Batch, stepId: string): ScheduleRoute | undefined => {
+  for (const each of (batch.path ?? []).slice(batch.runFrom ?? 0).reverse()) {
+    const step = batch.steps.get(each.stepId);
+    const route = step === undefined ? undefined : roundRouteOf(step, each.attempt);
+    if (route?.why === 'pull_request') return each.stepId === stepId ? route : undefined;
   }
   return undefined;
 };
@@ -377,7 +383,7 @@ const joinedBy = (
     : scheduled?.why === 'findings'
       ? scheduled
       : undefined;
-  const route = reviewRoundOf(batch, sent);
+  const route = reviewRoundOf(batch, step.id, sent);
   if (route === undefined) return undefined;
   const { pullRequest } = route;
   const acted = actedOn(batch, pullRequest);
@@ -1116,7 +1122,8 @@ function apply(state: State, event: Event): State {
         const chosen = choosing ?? (retry === true ? before?.chosen : undefined);
         // The round a person's fix answer sends back is this one (ADR 0469).
         const { fixing } = rest;
-        // A retry or an answer of a review round takes on the reviews recorded while it brewed (ADR 0534).
+        // A retry, an answer or a findings round of a review round takes on the reviews recorded while
+        // it brewed (ADR 0534).
         const joined = joinedBy(batch, step, retry === true || answered === true, route);
         return {
           ...rest,

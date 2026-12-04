@@ -24,7 +24,7 @@ The maintainer decided on 2026-12-03 that a review that arrives while a round ru
 
 ## Consequences
 - A review that arrives while a round's Cellarman runs is judged in that round when the Cellarman then retries, is answered, or is sent back by a Taster's findings; a review that arrives while it runs and finds the round's Tasters approving goes in the next round, as before. The round's Cellarman reads only what its attempt was scheduled with: a review recorded after the attempt was scheduled waits for the next one.
-- The path alone says which round a findings round follows: it takes the reviews on whenever the nearest round sent back from the pull request before it was a review round, whatever ran between them.
+- The path alone says which round a findings round follows: a findings round of the step the round was sent back to takes the reviews on when the nearest round sent back from the pull request before it, since the batch's latest rewind or recipe choice, was a review round, whatever ran between them. A findings round of another step, such as the Gauger's after the Cellarman's findings, takes none on, and the Cellarman's findings round after it does; after a rewind or a recipe choice the earlier round has pushed and replied, so its reviews are not joined to the run that began there.
 - A batch brewing for another cause, such as a rewind, reads the reviews of its open pull request too; they are recorded and send the batch back once it is On tap again.
 - The intake reads a brewing batch's reviews on each pass, as it does an On tap batch's, so a batch with a pull request open costs the same requests while it brews.
 - No review of before this decision is read again: a round already run keeps its events.
