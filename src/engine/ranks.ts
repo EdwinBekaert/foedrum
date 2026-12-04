@@ -28,7 +28,7 @@ export const hasSubOrdersLeft = (state: State, order: OrderRef): boolean => {
   return (
     kept !== undefined &&
     (state.orders.get(kept)?.subOrders ?? []).some(
-      (issue) => (state.subOrders.get(issue)?.batchIds.length ?? 0) === 0,
+      (issue) => state.subOrders.get(issue)?.batchIds.length === 0,
     )
   );
 };
