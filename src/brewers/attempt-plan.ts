@@ -1613,14 +1613,12 @@ export function joinedRouteOf(
   all = false,
 ): PlannedRoute | undefined {
   const step = batch.steps.get(ref.stepId);
-  const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
-  const pullRequest = step === undefined ? undefined : joinedPullRequestOf(step, ref.attempt);
-  const reviews =
-    step === undefined
-      ? []
-      : all
-        ? joinedUpTo(step, ref.attempt)
-        : (step.joined?.get(ref.attempt)?.reviews ?? []);
+  if (step === undefined) return undefined;
+  const route = roundRouteOf(step, ref.attempt);
+  const pullRequest = joinedPullRequestOf(step, ref.attempt);
+  const reviews = all
+    ? joinedUpTo(step, ref.attempt)
+    : (step.joined?.get(ref.attempt)?.reviews ?? []);
   if (route === undefined || pullRequest === undefined || reviews.length === 0) return undefined;
   const source = {
     kind: 'route',
