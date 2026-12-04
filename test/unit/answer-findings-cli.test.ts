@@ -2,17 +2,14 @@
 // through runCli with an in-memory event store: refused with the line to type, appending nothing.
 
 import assert from 'node:assert/strict';
-import { join, sep } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
+import { type CliResult, runCli } from '../../src/cli/run.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { linux } from '../helpers/doctor-facts.ts';
+import { storeCliContext } from '../helpers/cli-context.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
 
-const cwd = join(sep, 'work', 'brewery');
-const t0 = new Date('2026-10-15T12:00:00.000Z');
 const recipes = fakeRecipes({
   stout: fakeRecipe({
     steps: ['implement', 'taste', 'tidy'],
@@ -31,38 +28,7 @@ describe('foedrum answer: the words for the open findings (ADR 0469)', () => {
   });
   afterEach(() => store.close());
 
-  const run = (argv: string[]): Promise<CliResult> => {
-    const context: CliContext = {
-      cwd,
-      gatherDoctorFacts: async () => linux(),
-      // Closing is counted, not done, so the test can read the store afterwards.
-      openStore: () => ({ ...store, close: () => {} }),
-      openWritableStore: () => ({ ...store, close: () => {} }),
-      recipes: () => recipes,
-      brewers: () => ({ brewers: [], step: () => undefined }),
-      lenses: () => ({ lenses: [], step: () => undefined }),
-      user: () => 'ada',
-      surface: 'terminal',
-      now: () => t0,
-      zone: () => 'Europe/Brussels',
-      readKeptBranches: async () => assert.fail('no kept branch to read'),
-      resolveRewindCommits: async () => assert.fail('no commit to resolve'),
-      config: () => assert.fail('no foedrum.jsonc to read'),
-      claims: () => assert.fail('no claim host to reach'),
-      queue: () => assert.fail('no queue to read'),
-      serve: async () => ({ exitCode: 0, stdout: '', stderr: '' }),
-      brew: async () => assert.fail('no brew here'),
-      watch: async () => assert.fail('no watch here'),
-      resume: async () => assert.fail('no session to resume'),
-      applyEffects: async () => [],
-      driverRuns: () => true,
-      setupProblems: async () => [],
-      init: async () => assert.fail('no init here'),
-      version: () => assert.fail('no version here'),
-      env: {},
-    };
-    return runCli(argv, context);
-  };
+  const run = (argv: string[]): Promise<CliResult> => runCli(argv, storeCliContext(store, recipes));
 
   it('refuses numbers that are not a comma-separated list, with the line to type, appending nothing', async () => {
     const before = store.lastEventId();
