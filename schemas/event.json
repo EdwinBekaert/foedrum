@@ -2202,6 +2202,19 @@
                         "kind"
                       ],
                       "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "const": "no_runner"
+                        }
+                      },
+                      "required": [
+                        "kind"
+                      ],
+                      "additionalProperties": false
                     }
                   ]
                 }
@@ -4215,6 +4228,16 @@
         "head": {
           "type": "string",
           "pattern": "^[0-9a-f]{40}$"
+        },
+        "never": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
         }
       },
       "required": [

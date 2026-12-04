@@ -96,6 +96,9 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       if (reason.cause.kind === 'no_rerun') {
         return `${reason.pullRequest} failed its checks on ${reason.head} ${after}, and a failed check has no Actions run to run again`;
       }
+      if (reason.cause.kind === 'no_runner') {
+        return `${reason.pullRequest} never ran the tests of its checks on ${reason.head}, not even when they ran again ${after}`;
+      }
       if (reason.cause.kind === 'conflict') {
         const { branch, tip, files } = reason.cause;
         return `${reason.pullRequest} conflicts with ${branch} at ${tip} in ${files.join(', ')}, ${after}`;
