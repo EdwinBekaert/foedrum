@@ -234,7 +234,6 @@ export const dueStandingOf = (
 ): 'held' | 'releasing' | 'released' => {
   const ends = batch.pullRequestEnds ?? {};
   const { id: batchId, issue, lane } = batch;
-  const merged = splitMerged(state, batch);
   return claimStanding(
     // Only the keys count, and no key names the label.
     {
@@ -244,7 +243,7 @@ export const dueStandingOf = (
       lane,
       order: claimOrderOf(state, batchId),
       intakeLabel: '',
-      ...(merged === undefined ? {} : { splitMerged: merged }),
+      splitMerged: splitMerged(state, batch),
     },
     (url) => ends[url] ?? 'open',
     (key) => state.effects.has(effectKey.encode(key)),

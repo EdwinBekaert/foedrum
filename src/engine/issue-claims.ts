@@ -262,7 +262,7 @@ export interface ClaimedBatch {
    * Whether every sub-order of the breakdown its approved plan opened merged; absent for a batch
    * that was not split. Such a batch opens no pull request, so its claim waits for them (ADR 0542).
    */
-  splitMerged?: boolean;
+  splitMerged?: boolean | undefined;
 }
 
 /** What an effect of a claim does on the code host. */

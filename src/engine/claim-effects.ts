@@ -225,7 +225,6 @@ export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
       if (batch?.repo === undefined || cancelReleased(state, batchId)) return [];
       const ends = batch.pullRequestEnds ?? {};
       const order = claimOrderOf(state, batchId);
-      const merged = splitMerged(state, batch);
       const due = claimEffectsDue(
         {
           batchId,
@@ -234,7 +233,7 @@ export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
           lane: batch.lane,
           order,
           intakeLabel: intakeLabel(batch.repo),
-          ...(merged === undefined ? {} : { splitMerged: merged }),
+          splitMerged: splitMerged(state, batch),
         },
         claimant,
         (url) => ends[url] ?? 'open',
