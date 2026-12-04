@@ -3,6 +3,9 @@
 // finds the change, writes the reports and starts node (ADR 0021).
 
 import { parseArgs } from 'node:util';
+import { type UncoveredLine, uncoveredReason } from '../../src/checks/uncovered.ts';
+import { parseLcov } from '../../src/formats/lcov.ts';
+import { parseDiff } from '../../src/formats/unified-diff.ts';
 import type { Affected, Reach } from '../affected-tests/core.ts';
 import { assertFullCommitId, TEST_COMMAND, TEST_GLOB } from '../check.ts';
 
@@ -29,6 +32,14 @@ const OPTIONS = [
   `--test-reporter-destination=${LCOV_REPORT}`,
 ];
 
+/** The `--base` of the command line, a full commit id; it throws when it is missing or is not one. */
+export const baseOf = (argv: string[]): string => {
+  const { base } = parseArgs({ args: argv, options: { base: { type: 'string' } } }).values;
+  if (base === undefined) throw new Error('--base <commit> is needed');
+  assertFullCommitId(base);
+  return base;
+};
+
 /**
  * The plan for the change since `--base`, a full commit id, which `affected` reads; it throws,
  * before reading anything, when `--base` is missing or is not a full commit id.
@@ -37,9 +48,7 @@ export const planTestChanged = async (
   argv: string[],
   affected: (base: string, reach: Reach) => Promise<Affected>,
 ): Promise<TestChangedPlan> => {
-  const { base } = parseArgs({ args: argv, options: { base: { type: 'string' } } }).values;
-  if (base === undefined) throw new Error('--base <commit> is needed');
-  assertFullCommitId(base);
+  const base = baseOf(argv);
   // The test files closest to the change; the pull request's checks run every one (ADR 0540).
   const reached = await affected(base, 'direct');
   if (reached.kind === 'all') return { kind: 'run', args: [...OPTIONS, TEST_GLOB] };
@@ -60,10 +69,29 @@ export const planTestChanged = async (
  * when none. `diff` is `git diff --no-color --no-renames --unified=0` since `--base`, and `root` the
  * checkout the LCOV's paths are read against.
  */
-export const untestedChangedLines = (_input: {
+export const untestedChangedLines = ({
+  lcov,
+  diff,
+  root,
+}: {
   lcov: string;
   diff: string;
   root: string;
 }): string => {
-  throw new Error('not implemented');
+  const read = parseLcov(lcov, root);
+  if (!read.readable) return '';
+  const untested: UncoveredLine[] = [];
+  for (const { newPath: file = '', addedAt = [] } of parseDiff(diff)) {
+    const lines = read.report.get(file);
+    for (const line of addedAt) {
+      // Only the lines the report lists as executable, as green judges them (ADR 0274).
+      const covered = lines?.get(line);
+      if (covered === undefined) continue;
+      if (covered.hits === 0) untested.push({ file, line, branch: false });
+      else if (covered.branches !== undefined && covered.branches.taken < covered.branches.total) {
+        untested.push({ file, line, branch: true });
+      }
+    }
+  }
+  return untested.length === 0 ? '' : `${uncoveredReason(untested)}\n`;
 };

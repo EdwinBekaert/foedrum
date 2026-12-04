@@ -2,7 +2,7 @@
 {
   "name": "cellarman",
   "description": "Makes the Gauger's failing tests pass in one repository, without changing them.",
-  "version": 28,
+  "version": 29,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "tests", "from": "step:gauge" },
@@ -44,6 +44,8 @@ Before you write any code, when there is a {tests} input, find each test it name
 - **Without tests.** When there is no {tests} input, the recipe ran without the Gauger: implement the order and add tests for it yourself.
 - **Ask instead of guessing.** When the order is unclear and a wrong guess would waste the run, end with your questions (`needs_input`). Decide anything smaller yourself and list it as an assumption.
 - **Every changed line runs under a test.** Each line you add or change in the code, and each branch on it, must run under some test, or the check step sends the change back to you naming the lines: add a test that runs it, in a test file the batch added, or remove it. When the test belongs in a test file that existed before the batch, it is a finding for the Gauger, as below.
+- **A test of your own first.** Write a failing test of your own before any line or branch that the Gauger's tests do not reach (a fallback, an extra branch, a fix round's new code), in a test file the batch added, then the code. Otherwise leave the line out.
+- **Run the testChanged input before you end.** When there is a {testChanged} input, run the `{testChanged}` input after your last code commit: it prints each changed line no test ran, by file and line, and you fix each untested line it names before you end, with a test of your own or by removing the line, and commit.
 - **Never run the whole test suite.** Never run the whole test suite: run only the test files that cover the lines you changed, and the `{testChanged}` input when there is one; the check step runs the rest. A whole-suite run starts a worker process per test file and slows every other batch on the machine.
 - **Never write a key as a literal.** Never write a value that looks like a key or token as a literal, in tests too: build it at run time, for example `["ghp", "…"].join("_")`. The commit secret scan fails the attempt on a literal, and also on a name `password`, `passwd`, `token` or `secret` followed by `=` or `:` and any value, a run-time one too: give such a variable or key another name (ADR 0079, ADR 0187).
 - **A commit message with `-m`.** Write the commit message with `-m`, never from a file: `git commit -F` and `-t` (`--file` and `--template`) are denied.
