@@ -135,23 +135,26 @@ export const affectedInCheckout = async (
     reach,
   );
 
-// With --real-claude, the tests against the installed claude the change reaches, as CI runs them
-// on a pull request; with --all too, every one, as the nightly run does. With --untested, the src/
-// files no unit, property or chaos test imports (ADR 0547), whatever the change.
-if (import.meta.main) {
-  const args = affectedArgsOf(process.argv.slice(2));
-  if (args.realClaude) {
-    const files = await realClaudeByChange(await inCheckout(process.cwd()), args.all);
-    process.stdout.write(files.map((file) => `${file}\n`).join(''));
-  } else if (args.untested) {
-    const files = await untestedByTree(await inCheckout(process.cwd()));
-    process.stdout.write(files.map((file) => `${file}\n`).join(''));
-  } else {
-    const affected = await affectedInCheckout(process.cwd());
-    process.stdout.write(
-      affected.kind === 'all'
-        ? `every test file: ${affected.why}\n`
-        : affected.files.map((file) => `${file}\n`).join(''),
-    );
-  }
-}
+const linesOf = (files: readonly string[]): string => files.map((file) => `${file}\n`).join('');
+
+/**
+ * What the command line `argv` (without node and the script) makes the script print for the
+ * checkout at cwd, which `checkout` reads. With --real-claude, the tests against the installed
+ * claude the change reaches, as CI runs them on a pull request; with --all too, every one, as the
+ * nightly run does. With --untested, the src/ files no unit, property or chaos test imports (ADR
+ * 0547), whatever the change.
+ */
+export const printedFor = async (
+  argv: readonly string[],
+  cwd: string,
+  checkout: (cwd: string) => Promise<ChangeOptions> = inCheckout,
+): Promise<string> => {
+  const args = affectedArgsOf(argv);
+  const options = await checkout(cwd);
+  if (args.realClaude) return linesOf(await realClaudeByChange(options, args.all));
+  if (args.untested) return linesOf(await untestedByTree(options));
+  const affected = await affectedByChange(options);
+  return affected.kind === 'all' ? `every test file: ${affected.why}\n` : linesOf(affected.files);
+};
+
+if (import.meta.main) process.stdout.write(await printedFor(process.argv.slice(2), process.cwd()));
