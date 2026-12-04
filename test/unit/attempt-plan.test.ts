@@ -441,10 +441,17 @@ describe("attemptLimits: a Taster's verdict (ADR 0161)", () => {
     invalid('changes', []);
     invalid('changes', [minor]);
     invalid('changes', [before]);
-    // A valid approval with findings blocks a routed step all the same (ADR 0354).
+    // A valid approval with a finding that was there before the change blocks a routed step all
+    // the same (ADR 0354, ADR 0356).
     assert.equal(ended('approve', true, [minor, before]).kind, 'blocked');
     assert.equal(ended('approve', false, [minor, before]).kind, 'succeeded');
     assert.equal(ended('changes', true, [major, minor]).kind, 'blocked');
+  });
+
+  it('succeeds a blocking step whose findings the change introduced are all minor (#1414)', () => {
+    const minor = { ...finding, severity: 'minor' };
+    const ending = ended('approve', true, [minor, { ...minor, line: 40 }]);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });
 
   it('reads only approve and changes as a verdict', () => {

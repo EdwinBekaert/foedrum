@@ -147,7 +147,8 @@ export interface PlanFacts {
  * The limits the runner enforces for an attempt of `brewer` in a worktree that started at
  * `start`: a brewer that produces commits needs one after it for a `done` (ADR 0074). A Taster's
  * out doc is read with its findings and verdict, and on a `blocking` step, one with a findings route,
- * any finding blocks it by findings (ADR 0161, ADR 0354). Each finding that names a lens names one of the step's `lenses`,
+ * a `changes` verdict or a finding the change did not introduce blocks it by findings (ADR 0161,
+ * ADR 0354, ADR 0547). Each finding that names a lens names one of the step's `lenses`,
  * and on a step of several together each finding names one (ADR 0220). A recipe choice's question
  * offers only the step's `choices` (ADR 0232), and a plan's sub-orders run only with them, the
  * recipes of type `brew` (ADR 0365).
