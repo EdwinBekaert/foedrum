@@ -10,7 +10,13 @@ import type { CommandLog } from '../../src/engine/command-log.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { type Event, type HeadCheck, LOG_EMPTY, LOG_NOT_KEPT } from '../../src/schemas/events.ts';
+import {
+  type Event,
+  type HeadCheck,
+  LOG_EMPTY,
+  LOG_NOT_KEPT,
+  MOST_FAILED_CHECKS,
+} from '../../src/schemas/events.ts';
 import { answeredRound, checksRoute, doneWith } from '../helpers/answered-round.ts';
 import { judgedLog, judgedNow, recorded, tickOf } from '../helpers/judged-checks-log.ts';
 import {
@@ -113,6 +119,46 @@ describe('a cancelled job by its log (#1373, ADR 0530)', () => {
   it('reruns a job GitHub gave no runner, whatever its log holds', () => {
     const check: HeadCheck = { ...failedCheck, conclusion: 'startup_failure', log: excerpt };
     assert.equal(commandOn(check)?.kind, 'rerun_checks');
+  });
+});
+
+describe('a cancelled job past the logs the record reads (#1373, ADR 0530, ADR 0228)', () => {
+  const stores: EventStore[] = [];
+  afterEach(() => {
+    for (const store of stores.splice(0)) store.close();
+  });
+
+  /** A job of run `n`: cancelled when `n` is even, else given no runner; `log` as the record has it. */
+  const cancelledJob = (n: number, log: HeadCheck['log']): HeadCheck => ({
+    name: `ci / leg ${n}`,
+    kind: 'check_run',
+    conclusion: n % 2 === 0 ? 'cancelled' : 'startup_failure',
+    url: `https://github.com/acme/api/actions/runs/${n}/job/${n}`,
+    ...(log === undefined ? {} : { log }),
+  });
+  const commandOn = (checks: readonly HeadCheck[]): string | undefined => {
+    const opened = judgedLog([...openedOnTap(), checksFinished('b1', firstHead, checks)]);
+    stores.push(opened.store);
+    return tickOf(opened.log)[0]?.kind;
+  };
+  const legs = (count: number, log: HeadCheck['log']): HeadCheck[] =>
+    Array.from({ length: count }, (_, n) => cancelledJob(2 * (n + 1), log));
+
+  it('sends the batch back for a round when a cancelled job past the first failed jobs has no log, as it was not read', () => {
+    const first = legs(MOST_FAILED_CHECKS, { unread: LOG_NOT_KEPT });
+    const late = cancelledJob(2 * (MOST_FAILED_CHECKS + 1), undefined);
+    assert.equal(commandOn([...first, late]), 'fix_pull_request');
+  });
+
+  it('reruns when the first failed jobs, as many as the record reads, have no log', () => {
+    assert.equal(commandOn(legs(MOST_FAILED_CHECKS, undefined)), 'rerun_checks');
+  });
+
+  it('reruns a job GitHub gave no runner past the first failed jobs, which has no log to read', () => {
+    const first = legs(MOST_FAILED_CHECKS, { unread: LOG_NOT_KEPT });
+    const late = cancelledJob(2 * MOST_FAILED_CHECKS + 1, undefined);
+    assert.equal(late.conclusion, 'startup_failure');
+    assert.equal(commandOn([...first, late]), 'rerun_checks');
   });
 });
 

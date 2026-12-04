@@ -6,7 +6,12 @@
 // (ADR 0382). Pure: the supervisor reads it to issue the command, and decide reads it again to act
 // on it.
 
-import type { AskedReview, GravityReading, HeadCheck } from '../schemas/events.ts';
+import {
+  type AskedReview,
+  type GravityReading,
+  type HeadCheck,
+  MOST_FAILED_CHECKS,
+} from '../schemas/events.ts';
 import { dispositionsOf } from '../schemas/out-doc.ts';
 import type { FixCause } from './decide.ts';
 import {
@@ -156,7 +161,9 @@ export const judgedRerunOf = (batch: Batch, pullRequest: string, head: string): 
  * as before.
  */
 const neverRanNames = ({ failed }: FailedPullRequest): string[] | undefined =>
-  failed.every((check) => neverRan(check) && runsOf([check]).length === 1)
+  failed.every(
+    (check, index) => neverRan(check, index < MOST_FAILED_CHECKS) && runsOf([check]).length === 1,
+  )
     ? failed.map(({ name }) => name)
     : undefined;
 
