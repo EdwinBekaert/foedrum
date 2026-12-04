@@ -1,6 +1,7 @@
-// Which failed tests a report marks as failed on an assertion (ADR 0017): decided by the field the
+// Which failed tests a report marks as failed on an assertion (ADR 0535): decided by the field the
 // report carries, node's diagnostic `code` and a JUnit failure's `type`, never by words in the
-// failure's text, so the red proof can leave a failed assertion's text out of its load-error search.
+// failure's text, so the red proof can leave a failed assertion's text out of its load-error search
+// (the red test of ADR 0017 is one that fails on an assertion or a thrown error).
 //
 // Each case lists a test the report does mark beside the ones it must not, so a reader that marks
 // nothing fails every case. The lists name only the tests, never the fixtures' texts: a failure that
