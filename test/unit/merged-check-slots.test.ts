@@ -21,19 +21,11 @@ import {
 import type { Event } from '../../src/schemas/events.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { judgedLog, judgedNow } from '../helpers/judged-checks-log.ts';
-import { baseChecked, firstHead, openedOnTap } from '../helpers/open-pull-request.ts';
+import { baseChecked, firstHead, openedOnTap, slotRecord } from '../helpers/open-pull-request.ts';
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 3, 12, minute)).toISOString();
 const first = 'https://github.com/acme/api/pull/12';
 const second = 'https://github.com/acme/api/pull/13';
-
-/** The record that the check of the merged tree of `pullRequest` waits, or holds its slot. */
-const slotRecord = (
-  batchId: string,
-  phase: 'waits' | 'taken',
-  deadlineAt: string,
-  pullRequest = first,
-): Event => ({ type: 'pull_request.base_check_slot', batchId, pullRequest, phase, deadlineAt });
 
 describe('the check of a merged tree among the check slots (ADR 0539)', () => {
   const slots = (cap: number) => checkSlots(checkRecipes, cap) ?? assert.fail(`a cap of ${cap}`);

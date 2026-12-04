@@ -6,15 +6,12 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { breweryCheckSlots } from '../../src/cli/commands.ts';
 import { runServe } from '../../src/cli/serve.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
-import { formatStatus } from '../../src/cli/status.ts';
 import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
-import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { FAKE_COMMIT } from '../helpers/fake-worktrees.ts';
@@ -86,8 +83,6 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
     const heldWorktree = join(f.dir.path, 'acme.web', 'attempts', '14-1', 'green', '1');
     /** What happened, in order. */
     const timeline: string[] = [];
-    /** The board `foedrum status` prints at each wait after the base moved. */
-    const boards: string[] = [];
     let moved = false;
     let released = false;
     let waited = 0;
@@ -114,12 +109,6 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
         f.controller.signal.addEventListener('abort', () => resolve(stopped));
       });
     };
-    const limits = BreweryConfig.parse({
-      brewery: 'acme/brewery',
-      users: ['ada'],
-      repositories: {},
-      ...(cap === undefined ? {} : { checkConcurrency: cap }),
-    });
     const checked = () => log.state().batches.get('13-1')?.baseChecks ?? [];
     const code = await runServe(
       {
@@ -148,20 +137,7 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
           if (state.batches.get('13-1')?.lane.kind === 'on_tap' && !state.batches.has('14-1')) {
             order(log, 14, 'porter');
           }
-          if (moved) {
-            waited += 1;
-            boards.push(
-              formatStatus(
-                log.state(),
-                [],
-                new Map(),
-                [],
-                t0,
-                undefined,
-                breweryCheckSlots({ config: () => limits, recipes: () => f.setup.recipes }),
-              ),
-            );
-          }
+          if (moved) waited += 1;
           const seen = { waited, mergedRan: timeline.includes('merged check ran') };
           if (moved && !released && release(seen)) {
             released = true;
@@ -174,7 +150,7 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
         },
       }),
     );
-    return { code, timeline, boards, checked: checked() };
+    return { code, timeline, checked: checked() };
   };
 
   /** Waits after the base moved that let the pass hand the merged tree on and the run try to start. */
@@ -194,32 +170,7 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
     assert.equal(checked[0]?.unchecked, undefined);
   });
 
-  it('says on the batch line that the check of its merged tree waits for a check slot', async () => {
-    const { boards } = await heldGreen({
-      cap: 1,
-      release: ({ waited }) => waited >= SETTLED,
-      stop: ({ released, checked }) => released && checked,
-    });
-    assert.ok(
-      boards.some((board) =>
-        /13-1 .*merged-tree check waits for a check slot \(1 of 1 running\)/.test(board),
-      ),
-      boards.at(-1),
-    );
-  });
-
-  it('stops saying the check of its merged tree waits once it ran', async () => {
-    const { boards } = await heldGreen({
-      cap: 1,
-      release: ({ waited }) => waited >= SETTLED,
-      stop: ({ released, checked }) => released && checked,
-    });
-    const waits = (board: string) => /13-1 .*merged-tree check waits for a check slot/.test(board);
-    assert.ok(boards.some(waits), 'it said it waits while the green held the slot');
-    assert.ok(!waits(boards.at(-1) ?? ''), boards.at(-1));
-  });
-
-  it('records nothing for a check of a merged tree that still waits when serve stops', async () => {
+  it('records no result for a check of a merged tree that still waits when serve stops', async () => {
     const { code, timeline, checked } = await heldGreen({
       cap: 1,
       release: () => false,
@@ -240,19 +191,6 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
     assert.deepStrictEqual(timeline, ['green held', 'merged check ran', 'green released']);
     assert.equal(checked.length, 1);
     assert.equal(checked[0]?.tip, 'e'.repeat(40));
-  });
-
-  it('says nothing of a check slot on the batch line when the Brewery sets no cap: regression test', async () => {
-    const { boards } = await heldGreen({
-      cap: undefined,
-      release: ({ mergedRan }) => mergedRan,
-      stop: ({ released, checked }) => released && checked,
-    });
-    assert.ok(boards.length > 0);
-    assert.ok(
-      boards.every((board) => !board.includes('check slot')),
-      boards.join('\n'),
-    );
   });
 
   describe('with a Brett step', () => {
@@ -334,7 +272,8 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
     /**
      * Batch 13-1 opens its pull request; batch 14-1 is ordered then, and its Brett step runs until
      * serve stops. The base of the pull request moves when Brett has started, so the merged tree of
-     * 13-1 is due while Brett holds its slot. Returns what ran in the merged folder.
+     * 13-1 is due while Brett holds its slot. Returns what ran in the merged folder, and the phases
+     * of the slot records of 13-1 (ADR 0539).
      */
     const mergedAfterBrett = async (cap: number | undefined) => {
       const { setup, log, runner, brettStarts, onBrett } = withBrett({ 13: 'porter' }, cap);
@@ -377,16 +316,27 @@ describe('runServe: the cap on check steps (ADR 0526, ADR 0539)', () => {
       );
       assert.equal(code, 0);
       assert.deepStrictEqual(brettStarts, ['14-1']);
-      return ran.filter((line) => line.endsWith(mergedRoot));
+      const phases = f.store
+        .eventsAfter(0)
+        .flatMap(({ event }) =>
+          event.type === 'pull_request.base_check_slot' && event.batchId === '13-1'
+            ? [event.phase]
+            : [],
+        );
+      return { ran: ran.filter((line) => line.endsWith(mergedRoot)), phases };
     };
 
     it("holds the check of a merged tree while a Brett step holds the only slot, through serve's own wiring", async () => {
-      assert.deepStrictEqual(await mergedAfterBrett(1), []);
+      const { ran, phases } = await mergedAfterBrett(1);
+      // It waits, not absent: its wait is recorded, and no run ever took the slot.
+      assert.equal(phases.at(-1), 'waits', phases.join(', '));
+      assert.deepStrictEqual(ran, []);
     });
 
     it('runs the check of a merged tree while a Brett step runs when the Brewery sets no cap: regression test', async () => {
-      const ran = await mergedAfterBrett(undefined);
+      const { ran, phases } = await mergedAfterBrett(undefined);
       assert.ok(ran.length > 0, 'the check of the merged tree is due in this fixture');
+      assert.deepStrictEqual(phases, []);
     });
   });
 });
