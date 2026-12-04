@@ -28,14 +28,13 @@ describe('wireDriver', () => {
   ) => {
     const opened: Opened = { lock: f.lock };
     const reported: DriverNotice[] = [];
-    const said: string[] = [];
     const wired = await wireDriver(f.setup, f.shell(shell), opened, {
       takes: () => true,
-      say: (line) => said.push(line),
+      say: () => {},
       report: (notice) => reported.push(notice),
       ...options,
     });
-    return { wired, opened, reported, said };
+    return { wired, opened, reported };
   };
 
   it('opens the store, the state branch and the repository worktrees through the shell, and notes them in opened', async () => {
