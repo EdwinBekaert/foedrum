@@ -15,6 +15,7 @@ import {
 import { stuckLines } from '../../src/engine/stuck-text.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
+import { orderedWith, scheduled, step } from '../helpers/open-pull-request.ts';
 
 const tip = 'c'.repeat(40);
 const branch = 'foedrum/acme.brewery/12-1/acme.api';
@@ -47,20 +48,8 @@ const pushed = { branch, commit: tip, from };
 const refusedAs = (reason: string) => ({ ...pushed, rejected: reason });
 
 const opening = (attempt: number): Event[] => [
-  {
-    type: 'step.scheduled',
-    batchId: '12-1',
-    stepId: 'open-pull-request',
-    attempt,
-    deadlineAt: '2026-10-15T14:00:00.000Z',
-  },
-  {
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '12-1',
-    stepId: 'open-pull-request',
-    attempt,
-  },
+  scheduled('12-1', 'open-pull-request', attempt),
+  ...step('12-1', 'open-pull-request', attempt).slice(0, 1),
 ];
 
 /** The ledger of a batch whose attempts of open-pull-request ended blocked, and a person retried each. */
@@ -68,22 +57,7 @@ const retriedAfter = (
   stops: { rejected?: true; effect?: [string, unknown] }[],
   brewed: Event[] = [],
 ): Event[] => {
-  const events: Event[] = [
-    {
-      type: 'batch.ordered',
-      batchId: '12-1',
-      order: { issue: 12 },
-      routeBy: '2026-12-31T00:00:00.000Z',
-    },
-    {
-      type: 'batch.recipe_chosen',
-      batchId: '12-1',
-      recipe: 'ale',
-      reason: 'label',
-      source: 'label',
-    },
-    ...brewed,
-  ];
+  const events: Event[] = [...orderedWith('12-1', 'ale', 12), ...brewed];
   const take = (command: Parameters<typeof decide>[1]) => {
     const decision = decide(fold(events), command, context);
     assert.equal(decision.kind, 'accepted', JSON.stringify(decision));
@@ -140,88 +114,29 @@ describe('a retry of a push the remote refused (ADR 0541)', () => {
   });
 
   it("stops on a later round's first refusal, though an earlier round's push was retried", () => {
-    const at = '2026-10-15T12:00:00.000Z';
-    const deadlineAt = '2026-10-15T14:00:00.000Z';
     const worktree = (commit: string) => ({
       repo: 'acme/api',
       path: '/work/acme.api/12-1/implement',
       branch: 'foedrum/12-1/implement',
       commit,
     });
+    const done = (summary: string) => ({ status: 'done', summary, assumptions: [] });
     const implemented: Event[] = [
-      { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 1, deadlineAt },
-      {
-        type: 'step.started',
-        at,
-        batchId: '12-1',
-        stepId: 'implement',
-        attempt: 1,
-        worktree: worktree('b'.repeat(40)),
-      },
-      {
-        type: 'step.finished',
-        at,
-        batchId: '12-1',
-        stepId: 'implement',
-        attempt: 1,
-        outcome: {
-          kind: 'succeeded',
-          output: { status: 'done', summary: 'Added', assumptions: [] },
-        },
-      },
+      scheduled('12-1', 'implement', 1),
+      ...step('12-1', 'implement', 1, done('Added'), worktree('b'.repeat(40))),
     ];
     // Round 1: refused, retried, pushed. Round 2: its first push is refused.
     const secondRound: Event[] = [
       { type: 'effect.applied', key: keyOf('push.again.1'), result: pushed },
-      { type: 'step.started', at, batchId: '12-1', stepId: 'open-pull-request', attempt: 2 },
-      {
-        type: 'step.finished',
-        at,
-        batchId: '12-1',
-        stepId: 'open-pull-request',
-        attempt: 2,
-        outcome: { kind: 'succeeded', output: null },
-      },
-      {
-        type: 'step.scheduled',
-        batchId: '12-1',
-        stepId: 'implement',
-        attempt: 2,
-        deadlineAt,
-        route: {
-          from: 'open-pull-request',
-          why: 'pull_request',
-          pullRequest: 'https://github.com/acme/api/pull/9',
-          head: tip,
-        },
-      },
-      {
-        type: 'step.started',
-        at,
-        batchId: '12-1',
-        stepId: 'implement',
-        attempt: 2,
-        worktree: worktree('d'.repeat(40)),
-      },
-      {
-        type: 'step.finished',
-        at,
-        batchId: '12-1',
-        stepId: 'implement',
-        attempt: 2,
-        outcome: {
-          kind: 'succeeded',
-          output: { status: 'done', summary: 'Fixed', assumptions: [] },
-        },
-      },
-      {
-        type: 'step.scheduled',
-        batchId: '12-1',
-        stepId: 'open-pull-request',
-        attempt: 3,
-        deadlineAt,
-      },
-      { type: 'step.started', at, batchId: '12-1', stepId: 'open-pull-request', attempt: 3 },
+      ...step('12-1', 'open-pull-request', 2),
+      scheduled('12-1', 'implement', 2, {
+        from: 'open-pull-request',
+        why: 'pull_request',
+        pullRequest: 'https://github.com/acme/api/pull/9',
+        head: tip,
+      }),
+      ...step('12-1', 'implement', 2, done('Fixed'), worktree('d'.repeat(40))),
+      ...opening(3),
       { type: 'effect.applied', key: keyOf('push.2'), result: refusedAs('round two') },
     ];
     const state = fold([
