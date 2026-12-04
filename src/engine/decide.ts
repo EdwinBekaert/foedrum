@@ -114,13 +114,14 @@ export type HumanCommand =
   /**
    * `why`: the reason given with `allow` to a refused push (ADR 0420). `findings`: the open findings
    * of a findings stop to fix and to ignore, by their numbers, each in exactly one list, with no
-   * `answers` (ADR 0469); `note`: what the person wants from the fix round.
+   * `answers` (ADR 0469), or one list `all` for every open finding (ADR 0533); `note`: what the
+   * person wants from the fix round.
    */
   | ({
       kind: 'answer';
       answers: readonly Answer[];
       why?: string;
-      findings?: { fix: readonly number[]; ignore: readonly number[] };
+      findings?: { fix: readonly number[] | 'all'; ignore: readonly number[] | 'all' };
       note?: string;
     } & Issuer)
   | ({ kind: 'recipe'; recipe: string; reason: string } & Issuer)
@@ -1521,11 +1522,12 @@ function remind(draft: Draft, batchId: string): void {
  * lists `fix` and `ignore` by its number in the stop's list: the batch goes back along the step's
  * findings route when any is marked fix, whatever rounds the route used, and otherwise on to the
  * step after, as a skip goes. Every wrong number is named in one refusal, with the line to type.
+ * A list `all` stands for every open finding (ADR 0533), and is read before the check.
  */
 function answerFindings(
   draft: Draft,
   { batchId, by, via, note }: Extract<Command, { kind: 'answer' }>,
-  { fix, ignore }: { fix: readonly number[]; ignore: readonly number[] },
+  lists: NonNullable<Extract<Command, { kind: 'answer' }>['findings']>,
   reason: StuckReason,
 ): void {
   if (reason.kind !== 'blocked' || reason.roundsOut === undefined) {
@@ -1533,9 +1535,12 @@ function answerFindings(
   }
   const { stepId, roundsOut } = reason;
   const batch = draft.batch(batchId);
+  const open = roundsOut.open.map((_, at) => at + 1);
+  const fix = lists.fix === 'all' ? open : lists.fix;
+  const ignore = lists.ignore === 'all' ? open : lists.ignore;
   const given = [...fix, ...ignore];
   const problems: string[] = [];
-  const numbers = new Set([...given, ...roundsOut.open.map((_, at) => at + 1)]);
+  const numbers = new Set([...given, ...open]);
   for (const number of [...numbers].sort((a, b) => a - b)) {
     const times = given.filter((each) => each === number).length;
     if (number < 1 || number > roundsOut.open.length)
