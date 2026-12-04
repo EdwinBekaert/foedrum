@@ -160,6 +160,8 @@ export type Attempt =
       /** An interactive step's: when its session opened (ADR 0222), kept from its start. */
       interactiveSince?: string;
       outcome: StepOutcome;
+      /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
+      outDoc?: true;
       /** The tip of the branch it succeeded on, where its step's commits end (ADR 0478). */
       tip?: string;
       usage?: Usage;
@@ -940,6 +942,13 @@ function apply(state: State, event: Event): State {
       const { recipe: name, recipeType: type } = event;
       // Its type, when the choice recorded one (ADR 0365).
       const chose = { name, reason: event.reason, ...(type === undefined ? {} : { type }) };
+      // A later choice of a person, with no question of its own, keeps the step that chose the
+      // recipe before it, so the status comment still lists that step first (ADR 0542).
+      const own = event.source === 'human' ? event.askedBy : undefined;
+      const asking = (before: Batch['recipe']): { askedBy?: string } => {
+        const askedBy = own ?? (before?.source === 'human' ? before.askedBy : undefined);
+        return askedBy === undefined ? {} : { askedBy };
+      };
       // The skips belonged to the run of the recipe before (ADR 0064), and so did the marks of its
       // answered findings stops (ADR 0469). The findings a person ignored and the fix list stay, as
       // they do after a rewind: the commits of every run are on the head (ADR 0491).
@@ -966,7 +975,7 @@ function apply(state: State, event: Event): State {
                   source: event.source,
                   by: event.by,
                   via: event.via,
-                  ...(event.askedBy === undefined ? {} : { askedBy: event.askedBy }),
+                  ...asking(batch.recipe),
                   ...(event.suggested === undefined ? {} : { suggested: event.suggested }),
                 }
               : { ...chose, source: event.source },
@@ -1074,6 +1083,7 @@ function apply(state: State, event: Event): State {
           ...(event.receipt === undefined ? {} : { receipt: event.receipt }),
           ...(event.commentsHeard === undefined ? {} : { commentsHeard: event.commentsHeard }),
           ...(event.handover === undefined ? {} : { handover: event.handover }),
+          ...(event.outDoc === undefined ? {} : { outDoc: event.outDoc }),
           ...(event.paused === undefined ? {} : { paused: event.paused }),
           ...(event.stopped === undefined ? {} : { stopped: event.stopped }),
           ...(event.usageLimited === undefined ? {} : { usageLimited: event.usageLimited }),

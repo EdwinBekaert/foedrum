@@ -707,6 +707,89 @@ describe('planFlush', () => {
       });
     });
 
+    describe("a Taster's findings are readable as text in its out doc (#1391)", () => {
+      type Finding = Record<string, unknown>;
+      const major: Finding = {
+        file: 'src/a.ts',
+        line: 3,
+        severity: 'major',
+        why: 'no deadline',
+        introduced: true,
+      };
+      const tasting = (findings: Finding[], verdict = 'changes'): string =>
+        `---\n${JSON.stringify({ status: 'done', summary: 'Reviewed', assumptions: [], verdict, findings })}\n---\nNotes by lens.\n`;
+      const flushed = (text: string): string => {
+        const files = planFlush(new Map(), [stored(2, finished('b1', 'taste'))], 1, [
+          doc(text, 'taste'),
+        ]);
+        return files.at(-1)?.text ?? assert.fail('no out doc planned');
+      };
+      /** The lines of `text` that open a numbered item, by their number. */
+      const numbered = (text: string): Map<number, string> =>
+        new Map(
+          text.split('\n').flatMap((each) => {
+            const found = /^(\d+)\. (.*)$/.exec(each);
+            return found?.[1] === undefined ? [] : [[Number(found[1]), found[2] ?? ''] as const];
+          }),
+        );
+
+      it("numbers each finding from 1 in the out doc's order, with its severity, file:line and why", () => {
+        const first: Finding = { severity: 'minor', why: 'a long name', introduced: false };
+        const third: Finding = {
+          file: 'src/c.ts',
+          line: 40,
+          severity: 'blocker',
+          why: 'drops the lock',
+          introduced: true,
+        };
+        const text = tasting([first, major, third]);
+        const items = numbered(flushed(text));
+        assert.deepEqual([...items.keys()], [1, 2, 3]);
+        assert.match(items.get(1) ?? '', /minor.*a long name/);
+        assert.match(items.get(2) ?? '', /major.*src\/a\.ts:3.*no deadline/);
+        assert.match(items.get(3) ?? '', /blocker.*src\/c\.ts:40.*drops the lock/);
+        // The out doc as the Taster wrote it stays: its frontmatter line and its notes.
+        const out = flushed(text);
+        assert.ok(out.startsWith(text.slice(0, text.indexOf('\n---\n') + 5)), out);
+        assert.ok(out.includes('Notes by lens.'), out);
+      });
+
+      it('names a finding that has a file and no line by its file alone', () => {
+        const text = tasting([
+          { file: 'src/b.ts', severity: 'major', why: 'no test', introduced: true },
+        ]);
+        const item = numbered(flushed(text)).get(1) ?? '';
+        assert.match(item, /major.*src\/b\.ts.*no test/);
+        assert.doesNotMatch(item, /src\/b\.ts:/);
+      });
+
+      it('shows a why that spans lines on the one line of its item', () => {
+        const text = tasting([{ ...major, why: 'no deadline\nso a hang stays' }]);
+        assert.match(numbered(flushed(text)).get(1) ?? '', /no deadline so a hang stays/);
+      });
+
+      it('leaves out the secret a finding quotes, and numbers the finding after it as it was', () => {
+        const leaked = ['ghp', 'a1B2c3D4e5'.repeat(4)].join('_');
+        const text = tasting([
+          { ...major, why: `it logs ${leaked}` },
+          { severity: 'minor', why: 'a long name', introduced: false },
+        ]);
+        const out = flushed(text);
+        assert.ok(!out.includes(leaked), out);
+        assert.match(numbered(out).get(2) ?? '', /minor.*a long name/);
+      });
+
+      it('writes no list for a Taster that found nothing: regression test', () => {
+        const text = tasting([], 'approve');
+        assert.equal(flushed(text), text);
+      });
+
+      it("keeps a Taster out doc whose frontmatter is not a Taster's as it was written: regression test", () => {
+        const text = tasting([{ ...major, severity: 'grave' }]);
+        assert.equal(flushed(text), text);
+      });
+    });
+
     it('refuses an out doc whose ids are not path segments', () => {
       assert.throws(
         () =>
