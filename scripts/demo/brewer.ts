@@ -324,7 +324,11 @@ export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
 
 export const demoBrewers = (options: DemoBrewersOptions): BrewerRunner => {
   const { life, crash, started, brewed } = options;
-  const nip = scriptedNip({ ...options, config: DEMO_GIT_CONFIG, script: DEMO_SCRIPT });
+  // The restart resumes the killed Gauger's attempt in its worktree (ADR 0529), where the script's
+  // commit is already made: the scripted brewer commits it again, as an empty commit.
+  const git: Git = (cwd, args, gitOptions) =>
+    options.git(cwd, args[0] === 'commit' ? [...args, '--allow-empty'] : args, gitOptions);
+  const nip = scriptedNip({ ...options, git, config: DEMO_GIT_CONFIG, script: DEMO_SCRIPT });
   return {
     progress: nip.progress,
     start: (start) => {
