@@ -305,9 +305,11 @@ describe('runBrew', () => {
 
       it('names the labels, and keeps moving, while it reads them on the way to a refusal', async () => {
         claimed();
-        // The target issue is read more than once: `seen` keeps the last, the refusal's.
+        // The target issue is read more than once: `seen` keeps the last, the refusal's. The claim's
+        // open effect reads its labels too (ADR 0537), so the last read starts at 100 s: the run is longer.
         const { seen } = await brewTimed({
           request: target,
+          seconds: 150,
           gh: ({ method, path }) =>
             method === 'GET' && /^\/repos\/acme\/web\/issues\/7$/.test(path) ? 25 : undefined,
         });

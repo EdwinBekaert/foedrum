@@ -32,14 +32,16 @@ describe('runBrew', () => {
       );
       return result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
     };
-    const github = () =>
+    // The target issue carries the recipe labels `recipes` name, none by default: one is copied onto
+    // its Brewery issue when that opens (ADR 0537).
+    const github = (...recipes: string[]) =>
       fakeGitHubApi({
         login: 'ann',
         issues: {
           'acme/web': [
             {
               number: 7,
-              labels: ['foedrum', 'recipe:stout'],
+              labels: ['foedrum', ...recipes],
               author: 'ann',
               title: 'Add a dark theme',
               body: 'Add a dark theme.',
@@ -170,7 +172,7 @@ describe('runBrew', () => {
       log().issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } }, t0);
       const claimed = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
       assert.equal(await runBrew(targetSetup(), claimed, target), 5, f.lines.join('\n'));
-      // Its target issue carries recipe:stout: a run that read it to route would say so.
+      // A run that routed it by anything would say so.
       assert.ok(!f.lines.some((line) => line.includes('routed')), f.lines.join('\n'));
       assert.equal(log().state().batches.get('web-7')?.recipe, undefined);
       const [order] = host.issues['acme/brewery'] ?? [];
@@ -187,23 +189,38 @@ describe('runBrew', () => {
       return f.lines;
     };
 
-    it("a claimed order's line names a recipe label on its target issue, and does not read it", async () => {
-      const host = github();
+    it('copies the recipe label of a claimed issue onto the Brewery issue it opens, and brews by it, with no line that it is not read: exit 0 (ADR 0537)', async () => {
+      const host = github('recipe:stout');
+      const claimed = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
+      assert.equal(await runBrew(targetSetup(), claimed, target), 0, f.lines.join('\n'));
+      const [order] = host.issues['acme/brewery'] ?? [];
+      assert.deepStrictEqual(
+        (order?.labels ?? []).filter((label) => label.startsWith('recipe:')),
+        ['recipe:stout'],
+      );
+      const batch = log().state().batches.get('web-7');
+      assert.deepStrictEqual(
+        { lane: batch?.lane.kind, name: batch?.recipe?.name, source: batch?.recipe?.source },
+        { lane: 'on_tap', name: 'stout', source: 'label' },
+      );
+      assert.ok(!f.lines.some((line) => line.includes('does not read')), f.lines.join('\n'));
+      assert.ok(!f.lines.some((line) => line.includes('waits for')), f.lines.join('\n'));
+    });
+
+    it('copies none of two recipe labels of a claimed issue, says so, and waits for a label on its Brewery issue: exit 5 (ADR 0537)', async () => {
+      const host = github('recipe:stout', 'recipe:nip');
       const lines = await waiting(host);
       const [order] = host.issues['acme/brewery'] ?? [];
+      assert.deepStrictEqual(
+        (order?.labels ?? []).filter((label) => label.startsWith('recipe:')),
+        [],
+      );
       assert.equal(
         lines.at(-2),
-        `foedrum brew: web#7 carries recipe:stout, which Foedrum does not read; label #${order?.number}`,
+        `foedrum brew: web#7 carries recipe:stout and recipe:nip, and none is copied to its Brewery issue; label #${order?.number}`,
       );
       assert.match(lines.at(-1) ?? '', /waits for a recipe:<name> label on its Brewery issue #/);
       assert.equal(log().state().batches.get('web-7')?.recipe, undefined);
-    });
-
-    it('names every recipe label a target issue carries', async () => {
-      const host = github();
-      host.issue('acme/web', 7)?.labels.push('recipe:nip');
-      const lines = await waiting(host);
-      assert.match(lines.at(-2) ?? '', /^foedrum brew: web#7 carries recipe:stout and recipe:nip,/);
     });
 
     it('says nothing of a recipe label when the target issue carries none', async () => {
@@ -215,14 +232,14 @@ describe('runBrew', () => {
       });
       const lines = await waiting(host);
       assert.match(lines.at(-1) ?? '', /waits for a recipe:<name> label on its Brewery issue #/);
-      assert.ok(!lines.some((line) => line.includes('does not read')), lines.join('\n'));
+      assert.ok(!lines.some((line) => line.includes('carries recipe')), lines.join('\n'));
     });
 
-    it('leaves the line about a recipe label out when the target issue cannot be read then, and still refuses', async () => {
+    it('leaves the line about two recipe labels out when the target issue cannot be read then, and still refuses', async () => {
       const opened = () => (hosted?.issues['acme/brewery'] ?? []).length > 0;
       const hosted: FakeGitHubApi = fakeGitHubApi({
         login: 'ann',
-        issues: github().issues,
+        issues: github('recipe:stout', 'recipe:nip').issues,
         instead: (method, url) =>
           method === 'GET' && url.pathname.toLowerCase() === '/repos/acme/web/issues/7' && opened()
             ? { status: 500, body: { message: 'Server Error' } }
@@ -230,7 +247,7 @@ describe('runBrew', () => {
       });
       const lines = await waiting(hosted);
       assert.match(lines.at(-1) ?? '', /waits for a recipe:<name> label on its Brewery issue #/);
-      assert.ok(!lines.some((line) => line.includes('does not read')), lines.join('\n'));
+      assert.ok(!lines.some((line) => line.includes('none is copied')), lines.join('\n'));
     });
 
     it('fails, routing nothing, when the Brewery issue of a claimed order cannot be opened: exit 1', async () => {

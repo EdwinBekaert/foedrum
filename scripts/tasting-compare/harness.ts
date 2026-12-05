@@ -26,7 +26,7 @@ import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { runGit } from '../../src/workspace/git.ts';
+import { type Git, runGit } from '../../src/workspace/git.ts';
 import { ghOver } from '../../test/helpers/fake-gh.ts';
 import { type FakeApiComment, fakeGitHubApi } from '../../test/helpers/fake-github-api.ts';
 import { nipBreweryFiles, type Scripted, scriptedNip } from '../../test/helpers/nip-fixture.ts';
@@ -139,6 +139,14 @@ export interface Mode<Setup extends string, Run extends RunRecord<Setup> = RunRe
   comments?: (setup: Setup, author: string) => FakeApiComment[];
 }
 
+/** The git and the machine a run brews with: the real ones, or a test's fakes. */
+export interface HarnessTools {
+  /** Every git of a run: its scratch remotes, its brewers' commits and serve's own. */
+  git: Git;
+  /** serve's shell of the run's Brewery, before the harness's fake code host and runner. */
+  machine: typeof serveShell;
+}
+
 /** Where `compare` keeps a mode's records and files, how many runs of each setup it brews, and with what. */
 interface CompareSettings {
   folder: string;
@@ -149,6 +157,8 @@ interface CompareSettings {
   claude: string;
   /** Where the harness's lines and each run's live line go; standard output's when not given. */
   screen?: HarnessScreen;
+  /** The git and the machine of each run; the real ones when not given. */
+  tools?: HarnessTools;
 }
 
 /** Brews every run of `mode` that has no record yet, and prints its one table. */
@@ -160,6 +170,7 @@ export const compare = async <Setup extends string, Run extends RunRecord<Setup>
     dryRun,
     claude,
     screen = harnessScreen(process.stdout, process.env),
+    tools = { git: runGit, machine: serveShell },
   }: CompareSettings,
 ): Promise<void> => {
   const resultsFile = join(folder, 'results.jsonl');
@@ -171,7 +182,7 @@ export const compare = async <Setup extends string, Run extends RunRecord<Setup>
     const ownGit = gitEnvOf(scratch);
     Object.assign(process.env, ownGit);
     const git = async (cwd: string, args: string[]): Promise<string> => {
-      const result = await runGit(cwd, args, { config: DEMO_GIT_CONFIG, env: ownGit });
+      const result = await tools.git(cwd, args, { config: DEMO_GIT_CONFIG, env: ownGit });
       if (result.code !== 0) {
         throw new Error(`git ${args.join(' ')} failed in ${cwd}: ${result.stderr.trim()}`);
       }
@@ -246,9 +257,9 @@ export const compare = async <Setup extends string, Run extends RunRecord<Setup>
     api.comments.set(`${BREWERY.toLowerCase()}#1`, mode.comments?.(setup, USER) ?? []);
     const planned = new Map<string, string>();
     const listening = listenWhileServing(process);
-    const machine = serveShell(serve, {
+    const machine = tools.machine(serve, {
       root: brewery,
-      git: runGit,
+      git: tools.git,
       out: (line) => say(`  ${line}`),
       listen: listening.listen,
       command: 'brew',
@@ -270,7 +281,7 @@ export const compare = async <Setup extends string, Run extends RunRecord<Setup>
         const real = machine.runner(claudePath, shownPlan);
         const scripted = scriptedNip({
           plan: shownPlan,
-          git: runGit,
+          git: tools.git,
           config: DEMO_GIT_CONFIG,
           write,
           script,
