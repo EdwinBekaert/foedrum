@@ -1,5 +1,5 @@
 // `foedrum brew` of a claimed issue routes by the recipe label copied onto its Brewery issue when it
-// opened (ADR 0537): a copied label that names no recipe of the Brewery is refused, and a read of
+// opened (ADR 1381): a copied label that names no recipe of the Brewery is refused, and a read of
 // the new Brewery issue's labels that fails ends the run with its error. serve's shell with an
 // in-memory store, a fake GitHub and the scripted runner; no process starts (ADR 0021).
 
@@ -13,7 +13,7 @@ import { ghOver } from '../helpers/fake-gh.ts';
 import { type FakeGitHubApi, fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { config, local, serveInputs } from '../helpers/serve-brewery.ts';
 
-describe('runBrew of a claimed issue whose recipe label is copied (ADR 0537)', () => {
+describe('runBrew of a claimed issue whose recipe label is copied (ADR 1381)', () => {
   const f = brewFixture();
   const { log, shell } = f;
   const web = { alias: 'web', intake: { labels: ['foedrum'] } };

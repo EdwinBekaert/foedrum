@@ -85,7 +85,7 @@ Every recipe offered as a choice needs guidance: the load refuses one without it
 The Innkeeper is offered every recipe but those, each with its type, description and guidance; a plan's Brewmaster and its plan lenses are offered the `brew` ones only, and a sub-order may name only one of those.
 `foedrum status <order>` counts the tokens of a `mash` recipe's attempts as planning, by the type its `batch.recipe_chosen` event recorded, and every other attempt's as brewing ([ADR 0372](../../adr/0372-the-deep-planning-recipe-is-called-deep-mash.md)).
 A recipe has no time budget: the load refuses a `budget` field with a line that says it is gone, since each step's deadline, stall limit and attempts already bound a batch ([ADR 0194](../../adr/0194-a-recipe-has-no-time-budget.md)).
-A recipe does not choose the orders it runs: the load refuses a `match` field with a line that says an order is routed by its `recipe:<name>` label (a claimed issue's one label is copied onto its Brewery issue when that opens, [ADR 0537](../../adr/0537-a-claimed-issue-s-recipe-label-is-copied-onto-its-brewery-issue-when-it-opens.md)) or by `foedrum mash` ([routing](../intake/routing.md), [ADR 0253](../../adr/0253-a-recipe-s-match-is-refused-at-load.md)).
+A recipe does not choose the orders it runs: the load refuses a `match` field with a line that says an order is routed by its `recipe:<name>` label (a claimed issue's one label is copied onto its Brewery issue when that opens, [ADR 1381](../../adr/1381-a-claimed-issue-s-recipe-label-is-copied-onto-its-brewery-issue-when-it-opens.md)) or by `foedrum mash` ([routing](../intake/routing.md), [ADR 0253](../../adr/0253-a-recipe-s-match-is-refused-at-load.md)).
 
 **Step fields**
 

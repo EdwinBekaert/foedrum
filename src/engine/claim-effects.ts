@@ -188,7 +188,7 @@ export const claimEffectTarget = (
         },
         // Only the title is copied: the target issue's text stays where it is (ADR 0144). So is
         // its one `recipe:<name>` label, in the same call; with two, none is, and the body says why
-        // (ADR 0537).
+        // (ADR 1381).
         apply: async (key, signal) => {
           const title = await marks.title(repo, issue, signal);
           const carried = (await marks.labels(repo, issue, signal)).filter(

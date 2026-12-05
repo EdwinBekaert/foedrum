@@ -80,13 +80,14 @@ export const claimOfOrder = (state: State, issue: number): Batch | undefined => 
 };
 
 /**
- * Whether an Ordered claimed batch has no Brewery issue recorded yet: the issue it opens carries
- * the target issue's recipe label from its opening, so until the ledger records it the intake
- * cannot tell it from an order of the Brewery's own (ADR 0537).
+ * Whether a claimed batch that has not ended has no Brewery issue recorded yet: the issue it opens
+ * carries the target issue's recipe label from its opening, and the open effect stays due until the
+ * ledger records it, so until then the intake cannot tell it from an order of the Brewery's own,
+ * whatever lane the batch is in (ADR 1381).
  */
 export const claimOpening = (state: State): boolean => {
   for (const batch of state.batches.values()) {
-    if (batch.repo === undefined || batch.lane.kind !== 'ordered') continue;
+    if (batch.repo === undefined || dueStandingOf(state, batch, batch.repo) !== 'held') continue;
     if (claimOrderOf(state, batch.id).issue === undefined) return true;
   }
   return false;

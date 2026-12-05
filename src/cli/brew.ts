@@ -557,7 +557,7 @@ export const runBrew = async (
         return BREW_EXIT.failed;
       }
       // The one recipe label of the target issue was copied onto the fresh Brewery issue when it
-      // opened, and routes the batch (ADR 0537).
+      // opened, and routes the batch (ADR 1381).
       const labelsOf = githubOrderLabels(reads, setup.brewery);
       const copied = await lively('reading its labels', () =>
         labelsOf({ issue: opened }, signal).then(recipeLabels),
