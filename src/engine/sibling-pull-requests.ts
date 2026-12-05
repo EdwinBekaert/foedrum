@@ -2,6 +2,7 @@
 // section of each sub-order pull request's body, written with the body (ADR 0227) and kept up to
 // date as its siblings open and end, one revision at a time through the ledger (ADR 0033).
 
+import { forAPerson } from '../schemas/claude-folder.ts';
 import { type Dependency, pullRequestOf } from '../schemas/events.ts';
 import { type BatchEffectKey, SiblingResult } from '../schemas/store.ts';
 import type { DriverEffects } from './driver.ts';
@@ -52,10 +53,11 @@ export interface SubOrderPullRequest {
 export const subOrderPullRequests = (state: State, order: number): SubOrderPullRequest[] => {
   const split = state.orders.get(order);
   if (split === undefined) return [];
-  // The latest breakdown lists no sub-order it cancelled (`order.decomposed`).
+  // The latest breakdown lists no sub-order it cancelled (`order.decomposed`). A person's entry
+  // never gets a batch or a pull request, so it is no part of the order's merge or end (ADR 1266).
   const listed = split.subOrders.flatMap((issue) => {
     const subOrder = state.subOrders.get(issue);
-    return subOrder === undefined ? [] : [subOrder];
+    return subOrder === undefined || forAPerson(subOrder.touches) ? [] : [subOrder];
   });
   const kept = new Set(listed.map(({ issue }) => issue));
   const placed = new Set<number>();
