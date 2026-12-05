@@ -139,10 +139,10 @@ export const githubIssueMarks = (
       return undefined;
     },
     openIssue: async (repo, title, body, labels, signal) => {
-      if (labels.length > 0) throw new Error('not implemented');
       const what = `opening an issue in ${repo}`;
       const path = `/repos/${repoPath(repo)}/issues`;
-      const answer = await client.rest('POST', path, { title, body }, signal);
+      const request = labels.length === 0 ? { title, body } : { title, body, labels };
+      const answer = await client.rest('POST', path, request, signal);
       return checked(GitHubIssue, expect(answer, 201, what).body, what).number;
     },
   };

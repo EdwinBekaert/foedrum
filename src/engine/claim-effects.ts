@@ -9,6 +9,7 @@ import { cancelReleased, claimOrderOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
+import { recipeLabels } from './intake.ts';
 import {
   type Claimant,
   type ClaimEffect,
@@ -185,11 +186,21 @@ export const claimEffectTarget = (
           const number = await marks.findIssue(effect.brewery, effectMarker(key), signal);
           return number === undefined ? undefined : { result: issueNumber(number) };
         },
-        // Only the title is copied: the target issue's text stays where it is (ADR 0144).
+        // Only the title is copied: the target issue's text stays where it is (ADR 0144). So is
+        // its one `recipe:<name>` label, in the same call; with two, none is, and the body says why
+        // (ADR 0537).
         apply: async (key, signal) => {
           const title = await marks.title(repo, issue, signal);
-          const body = `${effect.body}\n\n${effectMarker(key)}`;
-          return issueNumber(await marks.openIssue(effect.brewery, title, body, [], signal));
+          const carried = (await marks.labels(repo, issue, signal)).filter(
+            (label) => recipeLabels([label]).length > 0,
+          );
+          const clash =
+            carried.length > 1
+              ? `\n\nThe issue carries ${carried.join(' and ')}, and none is copied here: label this issue with the one to brew it with.`
+              : '';
+          const body = `${effect.body}${clash}\n\n${effectMarker(key)}`;
+          const labels = carried.length === 1 ? carried : [];
+          return issueNumber(await marks.openIssue(effect.brewery, title, body, labels, signal));
         },
       };
     case 'issue_state':
