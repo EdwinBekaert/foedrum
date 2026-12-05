@@ -1379,12 +1379,12 @@ export function noCommitAnswersOf(
  * past its start, he had a round before the Gauger's, none of his attempts ran since, and no route
  * brought the round back, so a findings round answers its findings or commits. His first round is
  * not one, since the red proof showed its tests failing; a retry belongs to its round. `isGauger`
- * tells the Gauger's steps in the recipe the attempts ran under.
+ * tells whether an attempt of the path is the Gauger's, by the recipe that attempt ran under.
  */
 export function startsAfterCommittedRound(
   batch: Batch,
   ref: AttemptRef,
-  isGauger: (stepId: string) => boolean,
+  isGauger: (stepId: string, attempt: number) => boolean,
 ): boolean {
   const step = batch.steps.get(ref.stepId);
   if (step === undefined || roundRouteOf(step, ref.attempt) !== undefined) return false;
@@ -1393,10 +1393,11 @@ export function startsAfterCommittedRound(
   const at = run.findIndex(({ stepId, attempt }) => stepId === ref.stepId && attempt === first);
   if (at < 0) return false;
   const before = run.slice(0, at);
-  const gauged = before.findLastIndex(({ stepId }) => isGauger(stepId));
+  const gauged = before.findLastIndex(({ stepId, attempt }) => isGauger(stepId, attempt));
   const round = before[gauged];
-  const gauge = batch.steps.get(round?.stepId ?? '');
-  const made = gauge?.attempts.get(round?.attempt ?? 0);
+  if (round === undefined) return false;
+  const gauge = batch.steps.get(round.stepId);
+  const made = gauge?.attempts.get(round.attempt);
   if (gauge === undefined || made?.phase !== 'finished') return false;
   const committed =
     made.outcome.kind === 'succeeded' &&

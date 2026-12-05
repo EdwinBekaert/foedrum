@@ -1211,9 +1211,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         found.brewer.guards.includes('testsUnchanged')
           ? batch
           : undefined;
-      const recipe = attemptRecipeOf(state(), ref) ?? '';
-      const gauger = (stepId: string) =>
-        brewers.find(recipe, stepId)?.brewer.output.schema === GAUGE;
+      const gauger = (stepId: string, attempt: number) =>
+        brewerOf({ batchId: ref.batchId, stepId, attempt })?.brewer.output.schema === GAUGE;
       const failedCheck = cellarman && failedCheckRouteOf(cellarman, ref);
       return {
         ...attemptLimits(found.brewer, start, found.blocking, lenses, choices),

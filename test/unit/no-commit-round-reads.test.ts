@@ -183,6 +183,37 @@ describe('a Cellarman round right after a Gauger round that committed (#1415)', 
     assert.equal(startsAfterCommittedRound(batch, roundRef('implement', 9), gauger), false);
     assert.equal(startsAfterCommittedRound(batch, roundRef('nobody', 1), gauger), false);
   });
+
+  it('does not hold for a batch with no path, or when the Gauger’s step is not in the batch', () => {
+    const batch = fold([...committed]).batches.get('b1');
+    assert.ok(batch);
+    const gauger = (stepId: string) => stepId === 'gauge';
+    const { path: _path, ...unpathed } = batch;
+    assert.equal(startsAfterCommittedRound(unpathed, roundRef('implement', 2), gauger), false);
+    const steps = new Map([...batch.steps].filter(([stepId]) => stepId !== 'gauge'));
+    assert.equal(
+      startsAfterCommittedRound({ ...batch, steps }, roundRef('implement', 2), gauger),
+      false,
+    );
+  });
+
+  it('tells the Gauger’s steps by the attempt of the path, not by the step alone', () => {
+    const batch = fold([...committed]).batches.get('b1');
+    assert.ok(batch);
+    const asked: string[] = [];
+    const gauger = (stepId: string, attempt: number) => {
+      asked.push(`${stepId}-${attempt}`);
+      return stepId === 'gauge' && attempt === 2;
+    };
+    assert.equal(startsAfterCommittedRound(batch, roundRef('implement', 2), gauger), true);
+    assert.ok(asked.includes('gauge-2'));
+    assert.equal(
+      startsAfterCommittedRound(batch, roundRef('implement', 2), (stepId, attempt) =>
+        gauger(stepId, attempt + 1),
+      ),
+      false,
+    );
+  });
 });
 
 describe('a Cellarman round sent back for a failing check (#1415)', () => {
@@ -313,6 +344,24 @@ describe('a Cellarman round sent back for a failing check (#1415)', () => {
       startedAttempt('implement', 2, FIRST),
     ];
     assert.deepEqual(found(slow), { from: 'green', findings: [{}] });
+  });
+
+  it('gives one for a check that ran in no recorded worktree', () => {
+    const unplaced: Event = {
+      type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
+      ...roundRef('green', 1),
+    };
+    const events = [
+      ...head,
+      ...first,
+      scheduledAttempt('green', 1),
+      unplaced,
+      failedCheckAttempt('green', 1),
+      scheduledAttempt('implement', 2, GREEN),
+      startedAttempt('implement', 2, FIRST),
+    ];
+    assert.deepEqual(found(events), { from: 'green', findings: [{}] });
   });
 
   it('gives none for a step the batch has not, and for a round with no route', () => {
