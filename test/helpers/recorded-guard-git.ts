@@ -26,17 +26,6 @@ const recording = z.object({
   ),
 });
 
-/** The recording `name` in test/fixtures/git/tests-guard/: the commits it made and git's answers. */
-export const recordedGuardGit = (name: string) =>
-  recording.parse(
-    JSON.parse(
-      readFileSync(
-        join(import.meta.dirname, '..', 'fixtures', 'git', 'tests-guard', `${name}.json`),
-        'utf8',
-      ),
-    ),
-  );
-
 const clone = join('/work', 'acme.app', 'clone.git');
 
 /**
@@ -49,7 +38,14 @@ export const guardOnRecording = async (
   name: string,
   startedAt: 'gauged' | 'merged',
 ): Promise<{ ending: AttemptEnd['ending']; outsideClone: string[] }> => {
-  const { commits, calls } = recordedGuardGit(name);
+  const { commits, calls } = recording.parse(
+    JSON.parse(
+      readFileSync(
+        join(import.meta.dirname, '..', 'fixtures', 'git', 'tests-guard', `${name}.json`),
+        'utf8',
+      ),
+    ),
+  );
   const folders: string[] = [];
   const git: Git = async (cwd, args) => {
     folders.push(cwd);
