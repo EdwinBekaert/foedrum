@@ -120,6 +120,22 @@ export const namesTestFile = (path: string): boolean => {
   return TEST_NAME.test(name) && !DATA_NAME.test(name);
 };
 
+/** A helper's file name, or one a runner takes for the setup of a folder (`conftest.py`, `__init__.py`). */
+const SUPPORT_NAME = /^(?:helpers?|conftest|__init__)(?:\.[^.]+)?$/i;
+
+/** A folder of helpers, fixtures or mocks, which holds no test. */
+const SUPPORT_FOLDER = /(?:^|\/)(?:helpers|fixtures|__fixtures__|__mocks__)\//i;
+
+/**
+ * Whether `path`, a file of a module's test area, is a helper, a fixture, a mock or a data file by
+ * its name, folder or extension: the engine reads no content, so the files-only red proof names
+ * every other file of a test area, though its name marks no test (ADR 1345).
+ */
+export const isTestSupportFile = (path: string): boolean => {
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return DATA_NAME.test(name) || SUPPORT_NAME.test(name) || SUPPORT_FOLDER.test(path);
+};
+
 const LINE_SEPARATOR = String.fromCodePoint(0x2028);
 const PARAGRAPH_SEPARATOR = String.fromCodePoint(0x2029);
 
