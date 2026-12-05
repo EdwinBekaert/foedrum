@@ -342,6 +342,25 @@ describe('createCheckRunner', () => {
       assert.deepEqual(await ranBy(2, events, [mergedByFirst.merged]), since(mergedByFirst.merged));
     });
 
+    it("reads the change from the passing green's tree, not from the base the running green merged, when both are on the line", async () => {
+      const mergedByLater = { base: '1'.repeat(40), merged: '2'.repeat(40) };
+      const events: Event[] = [
+        ...gaugeDone,
+        ...green(1, checkedByFirst, passed),
+        ...green(2, checkedByLater),
+        {
+          type: 'effect.applied',
+          key: effectKey.encode(baseMergeKey(greenAt(2))),
+          result: mergedByLater,
+        },
+      ];
+      // Main's files count in the change: the merge the running green made sits after the tree.
+      assert.deepEqual(
+        await ranBy(2, events, [checkedByFirst, mergedByLater.merged]),
+        since(checkedByFirst),
+      );
+    });
+
     it('reads the change from the latest passing green, when several passed', async () => {
       const events = [
         ...gaugeDone,
