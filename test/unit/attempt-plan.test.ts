@@ -441,11 +441,28 @@ describe("attemptLimits: a Taster's verdict (ADR 0161)", () => {
     invalid('changes', []);
     invalid('changes', [minor]);
     invalid('changes', [before]);
-    // A valid approval with a finding that was there before the change blocks a routed step all
-    // the same (ADR 0354, ADR 0356).
-    assert.equal(ended('approve', true, [minor, before]).kind, 'blocked');
+    // A valid approval with a finding that was there before the change sends no round: the
+    // finding stays with the attempt (ADR 1434).
+    assert.deepEqual(ended('approve', true, [minor, before]), {
+      kind: 'succeeded',
+      output: {
+        status: 'done',
+        summary: 'Tasted',
+        assumptions: [],
+        verdict: 'approve',
+        findings: [minor, before],
+      },
+    });
     assert.equal(ended('approve', false, [minor, before]).kind, 'succeeded');
     assert.equal(ended('changes', true, [major, minor]).kind, 'blocked');
+  });
+
+  it('sends a changes round back with a finding that was there before the change, as with the rest (ADR 1434)', () => {
+    const major = { ...finding, severity: 'major' };
+    const before = { ...finding, severity: 'minor', introduced: false };
+    const ending = ended('changes', true, [major, before]);
+    assert.equal(ending.kind, 'blocked', JSON.stringify(ending));
+    assert.deepEqual(ending.kind === 'blocked' ? ending.findings : [], [major, before]);
   });
 
   it('succeeds a blocking step whose findings the change introduced are all minor (#1414)', () => {
