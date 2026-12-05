@@ -3,7 +3,7 @@
 // when it is a check step. Batch `b1`.
 
 import { join } from 'node:path';
-import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
+import type { Event, OpenFinding, ScheduleRoute } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 
 const AT = '2026-10-15T12:00:00.000Z';
@@ -146,8 +146,12 @@ export const refusedByGuardAttempt = (stepId: string, attempt: number): Event =>
   },
 });
 
-/** A Taster's attempt that ended blocked with findings. */
-export const foundFindingsAttempt = (stepId: string, attempt: number): Event => ({
+/** A Taster's attempt that ended blocked with findings, recorded as `step.finished` keeps them when given. */
+export const foundFindingsAttempt = (
+  stepId: string,
+  attempt: number,
+  findings?: readonly OpenFinding[],
+): Event => ({
   type: 'step.finished',
   at: AT,
   ...roundRef(stepId, attempt),
@@ -155,5 +159,43 @@ export const foundFindingsAttempt = (stepId: string, attempt: number): Event => 
     kind: 'failed',
     retryable: false,
     reason: 'blocked (findings): a poll has no deadline',
+  },
+  ...(findings === undefined ? {} : { findings: { kept: [...findings], more: 0 } }),
+});
+
+/** The batch Stuck at `stepId`, whose findings stop lists `open`, numbered from 1 (ADR 0469). */
+export const stuckOnFindings = (stepId: string, open: readonly OpenFinding[]): Event => ({
+  type: 'batch.stuck',
+  at: AT,
+  batchId: 'b1',
+  reason: {
+    kind: 'blocked',
+    stepId,
+    blockerKind: 'findings',
+    summary: 'the Taster asks for changes',
+    roundsOut: { rounds: 1, open: [...open], more: 0 },
+  },
+  options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+  remindAt: DEADLINE,
+});
+
+/**
+ * A person's answer to a findings stop that fixes the findings numbered `fix`, of which `gauger`
+ * are about a test file the batch's Gauger committed and go to its round first (ADR 0506).
+ */
+export const answeredFindings = (
+  fix: readonly number[],
+  ignore: readonly number[],
+  gauger?: readonly number[],
+): Event => ({
+  type: 'batch.resumed',
+  batchId: 'b1',
+  by: 'octocat',
+  via: 'comment',
+  action: 'answer',
+  findings: {
+    fix: [...fix],
+    ignore: [...ignore],
+    ...(gauger === undefined ? {} : { gauger: [...gauger] }),
   },
 });

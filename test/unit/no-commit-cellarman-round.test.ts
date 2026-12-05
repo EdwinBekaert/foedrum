@@ -6,15 +6,11 @@
 // runner's `settleAttempt`.
 
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { type AttemptFacts, settleAttempt } from '../../src/engine/brewer-runner.ts';
-import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
-import { fold } from '../../src/engine/fold.ts';
-import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import {
+  answeredFindings,
   failedBrewerAttempt,
   failedCheckAttempt,
   foundFindingsAttempt,
@@ -22,14 +18,12 @@ import {
   retriedAttempt,
   scheduledAttempt,
   startedAttempt,
+  stuckOnFindings,
   succeededAttempt,
   succeededWithOutput,
 } from '../helpers/commit-round-events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
-import { claudeModels } from '../helpers/models.ts';
-
-const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
-assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
+import { stepLimits } from '../helpers/step-limits.ts';
 
 const BASE = 'a'.repeat(40);
 const TESTS = 'b'.repeat(40);
@@ -145,24 +139,6 @@ const afterGauger = (source: Source, tip: string, route?: ScheduleRoute): Event[
   ];
 };
 
-/** The limits the plan gives attempt `attempt` of the Cellarman in the batch `events` fold to. */
-const limitsOf = (events: readonly Event[], attempt: number) =>
-  createAttemptPlans({
-    state: () => fold([...events]),
-    brewers: loaded.brewers,
-    models: claudeModels({ standard: 'claude-sonnet-5-5', strong: 'claude-sonnet-5-5' }),
-    repoTools: () => [],
-    clone: (repo) => repo,
-    sandbox: false,
-    workRoot: '/root',
-    env: { base: {}, forced: {} },
-    platform: 'linux',
-    orderText: async () => 'Add a --json flag.',
-    orderComments: async () => [],
-    files: { read: () => ({ kind: 'text', text: '' }), makeFolder: () => undefined },
-    random: () => Buffer.alloc(32),
-  }).limits({ batchId: 'b1', stepId: 'implement', attempt });
-
 const SUMMARY = 'Nothing to change';
 
 /** The Cellarman's `done` of attempt `attempt`, with `dispositions` when given and `commits` made. */
@@ -184,7 +160,7 @@ const settle = (
     deniedTools: [],
     turns: 3,
   };
-  return settleAttempt(seen, limitsOf(events, attempt));
+  return settleAttempt(seen, stepLimits(events, 'implement', attempt));
 };
 
 /** The divergence stop of a `done` with no commit, naming the commit the round started at. */
@@ -202,9 +178,58 @@ describe('a Cellarman round with no commit after a Gauger round that committed (
     });
   }
 
-  it('goes on when the code round was handed on from the Gauger along the Taster’s findings route', () => {
-    const handedOn = afterGauger('taste', GAUGER, { from: 'taste', why: 'findings' });
-    const ending = settle(handedOn, 2);
+  /**
+   * The Taster's two findings, one about a test the Gauger committed and one about the code; the
+   * person's answer that fixes both, the Gauger's round that committed GAUGER, and the code round
+   * handed on from it along the Taster's findings route, which holds only the code finding (ADR 0506).
+   */
+  const testFinding = {
+    file: 'test/add.test.ts',
+    line: 4,
+    severity: 'major',
+    why: 'the test never checks a negative sum',
+    introduced: true,
+  } as const;
+  const codeFinding = {
+    file: 'src/add.ts',
+    line: 7,
+    severity: 'major',
+    why: 'add ignores a negative number',
+    introduced: true,
+  } as const;
+  const handedOn: Event[] = [
+    ...head,
+    ...tested,
+    ...implemented,
+    scheduledAttempt('mutants', 1),
+    startedAttempt('mutants', 1, FIRST),
+    succeededAttempt('mutants', 1),
+    scheduledAttempt('taste', 1),
+    startedAttempt('taste', 1, FIRST),
+    foundFindingsAttempt('taste', 1, [testFinding, codeFinding]),
+    stuckOnFindings('taste', [testFinding, codeFinding]),
+    answeredFindings([1, 2], [], [1]),
+    scheduledAttempt('gauge', 2, { from: 'taste', why: 'findings' }),
+    startedAttempt('gauge', 2, FIRST),
+    succeededAttempt('gauge', 2, GAUGER),
+    scheduledAttempt('implement', 2, { from: 'taste', why: 'findings' }),
+    startedAttempt('implement', 2, GAUGER),
+  ];
+
+  it('regression test: stays the divergence stop in a code round handed on from the Gauger, when he answers none of the code findings it carries', () => {
+    assert.deepEqual(settle(handedOn, 2), diverged(GAUGER));
+  });
+
+  it('regression test: goes on in a code round handed on from the Gauger, when he dismisses the code finding it carries at its place', () => {
+    const dismissed = [
+      {
+        disposition: 'dismissed',
+        file: 'src/add.ts',
+        line: 7,
+        why: 'a negative sum is refused earlier',
+      },
+    ];
+    const ending = settle(handedOn, 2, dismissed);
     assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
   });
 
