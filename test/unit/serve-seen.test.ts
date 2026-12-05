@@ -27,6 +27,18 @@ describe('notRunningLine', () => {
     assert.equal(notRunningLine(NOW, NOW), undefined);
   });
 
+  it('says nothing when the last heartbeat is just inside two minutes old', () => {
+    assert.equal(notRunningLine(new Date(NOW.getTime() - 119_000), NOW), undefined);
+  });
+
+  it('says no serve runs when the last heartbeat is just past two minutes old', () => {
+    const seen = new Date(NOW.getTime() - 121_000);
+    assert.equal(
+      notRunningLine(seen, NOW),
+      'serve is not running (last seen 2026-12-05 09:57 UTC)',
+    );
+  });
+
   it('says no serve runs when the last heartbeat is an hour old', () => {
     const seen = new Date(NOW.getTime() - 60 * 60_000);
     assert.equal(
