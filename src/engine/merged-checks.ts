@@ -124,7 +124,7 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
   const queue = new Map<string, MergedCheckDue>();
   let running: { due: MergedCheckDue; ended: Promise<void>; stop: AbortController } | undefined;
 
-  const issue = (what: string, due: MergedCheckDue, event: RecordedEvent) => {
+  const issue = (what: string, due: Pick<MergedCheckDue, 'pullRequest'>, event: RecordedEvent) => {
     const decision = log.issue({ kind: 'record', event }, clock());
     if (decision.kind === 'refused') {
       failed(`recording ${what} of ${due.pullRequest}`, new Error(decision.reason));
@@ -177,13 +177,20 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
 
   /**
    * Frees the slot `due`'s run still holds once it ended with no record of its own: the intake
-   * pass's conflict or moved branch leaves the slot to the run (ADR 1448). A pull request that
-   * ended or left tap holds no slot in the count, and the log refuses a record of it.
+   * pass's conflict or moved branch leaves the slot to the run (ADR 1448), also when that sent its
+   * batch to the fix step (ADR 1468). A pull request that ended or whose batch was cancelled holds
+   * no slot in the count, and the log refuses a record of it.
    */
-  const release = (due: MergedCheckDue) => {
+  const release = (due: Pick<MergedCheckDue, 'batchId' | 'pullRequest'>) => {
     const batch = log.state().batches.get(due.batchId);
     const held = batch?.baseCheckSlot;
-    if (held?.pullRequest !== due.pullRequest || !isOpenOnTap(batch, due.pullRequest)) return;
+    if (
+      held?.pullRequest !== due.pullRequest ||
+      batch?.lane.kind === 'cancelled' ||
+      batch?.pullRequestEnds?.[due.pullRequest] !== undefined
+    ) {
+      return;
+    }
     issue('the check slot', due, {
       type: 'pull_request.base_check_slot',
       batchId: due.batchId,
@@ -191,6 +198,22 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
       phase: 'released',
       deadlineAt: held.deadlineAt,
     });
+  };
+
+  /**
+   * Frees each slot taken by a serve that is gone, once the intake pass found its pull request in
+   * conflict or its branch moved: no run of this serve holds it, and a moved branch is checked no
+   * more, so no new run would replace it (ADR 1468). A pull request still due keeps its slot until
+   * it lapses (ADR 1448). Only while no run is underway: a run of this serve holds its own slot.
+   */
+  const freeLeftByServe = () => {
+    for (const batch of log.state().batches.values()) {
+      const slot = batch.baseCheckSlot;
+      if (slot?.phase !== 'taken') continue;
+      const latest = batch.baseChecks?.findLast((each) => each.pullRequest === slot.pullRequest);
+      if (latest?.conflicts === undefined && latest?.branchMoved === undefined) continue;
+      release({ batchId: batch.id, pullRequest: slot.pullRequest });
+    }
   };
 
   const runOne = async (due: MergedCheckDue, signal: AbortSignal): Promise<void> => {
@@ -232,6 +255,7 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
         return;
       }
       if (signal.aborted) return;
+      freeLeftByServe();
       for (const [pullRequest, due] of queue) {
         if (!stillDue(log, due)) {
           queue.delete(pullRequest);
