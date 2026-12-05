@@ -46,6 +46,7 @@ import { inCurrentRun, sameRepo } from '../engine/task-tree.ts';
 import { familyOf, type ModelFamily } from '../engine/usage-window.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
+import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
 import type { ClaudeEffort, ModelsConfig } from '../schemas/models.ts';
 import {
@@ -1344,7 +1345,10 @@ export function findingsRouteOf(
     );
     return { from, findings: [...findings, ...joined] };
   }
-  const own = roundFindings(routing).map(place);
+  // A finding under `.claude/` is a person's: the round answers the others (ADR 1266).
+  const own = roundFindings(routing)
+    .filter((finding) => !findingInClaudeFolder(finding))
+    .map(place);
   const group = groupRoundOf(batch, from, routing.attempt, groupOf) ?? [];
   const unrecorded = (routing.findings?.more ?? 0) + group.reduce((sum, { more }) => sum + more, 0);
   if (unrecorded > 0) return undefined;

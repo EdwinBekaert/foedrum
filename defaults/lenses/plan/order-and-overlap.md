@@ -13,6 +13,7 @@ Draw the sub-orders as the dependencies say, then read each pair against it.
 - **The wrong kind.** A `code` dependency across repositories where the system map shows one takes the other from its releases, so a merge alone gives it nothing; or a `release` dependency on a repository that publishes none.
 - **The same files, side by side.** Two entries of one repository that no dependency puts in order and whose touches name the same file, or one holding the other: both would change it, and the second would meet a conflict. Name the path, and which should wait.
 - **An order that breaks the base.** An entry that merges first and leaves the base failing until a later one merges: a schema changed before the code that reads it.
+- **A brewer's entry under `.claude/`.** A change under `.claude/` is a person's: it is its own entry for a person, which no brewer builds. Report a brewed entry that touches `.claude/` beside other paths, and one that depends on an entry for a person, which waits forever since nothing marks it done.
 
 Two entries that touch one file are in order when one depends on the other; that is no finding.
 

@@ -2,6 +2,7 @@
 // issue, add it under its order and link it to what blocks it, each through the ledger and found
 // before it is applied (ADR 0033), and the `order.decomposed` that follows the last of them.
 
+import { forAPerson } from '../schemas/claude-folder.ts';
 import type { Event } from '../schemas/events.ts';
 import type { PlannedSubOrder } from '../schemas/plan.ts';
 import { effectMarker } from './claim-effects.ts';
@@ -68,6 +69,10 @@ const adrIdOf = (batch: Batch, place: number): string | undefined =>
     ? `${String(batch.issue).padStart(4, '0')}${String.fromCharCode(97 + place)}`
     : undefined;
 
+/** Whether the plan's entry touches only `.claude/`: it is a person's, never brewed (ADR 1266). */
+const isPersons = ({ touches }: PlannedSubOrder): boolean =>
+  forAPerson(touches.map(({ path }) => path));
+
 /** The sub-issue's text: what it builds, when it is done, why its recipe, its ADR id and its order. */
 const bodyOf = (
   batch: Batch,
@@ -79,6 +84,16 @@ const bodyOf = (
   const told = (text: string): string => plain(withoutSecrets(text, stepId, () => false));
   const { id, repo, size, doneWhen, recipe, why } = subOrder;
   const adrId = adrIdOf(batch, place);
+  // No brewer builds a person's entry: it names no recipe and no ADR id (ADR 1266).
+  if (isPersons(subOrder)) {
+    return [
+      `Entry ${code(id)} of #${order}, from the plan of batch ${code(batch.id)}, for a person (ADR 1266).`,
+      '',
+      `- Changes in ${plain(repo)}: ${told(size.mechanism)}, about ${size.lines} lines`,
+      `- Done when: ${told(doneWhen)}`,
+      `- Why a person: no brewer may change a file under ${code('.claude/')}, so no batch brews this entry`,
+    ].join('\n');
+  }
   return [
     `Sub-order ${code(id)} of #${order}, from the plan of batch ${code(batch.id)} (ADR 0285).`,
     '',
@@ -135,7 +150,10 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
     },
     apply: async (key, signal) => {
       const recipe = `recipe:${subOrder.recipe}`;
-      const labels = [SUB_ORDER, recipe, ...(subOrder.ready ? [] : [NEEDS_REFINEMENT])];
+      // A person's entry opens with no label, so the intake never reads it (ADR 1266).
+      const labels = isPersons(subOrder)
+        ? []
+        : [SUB_ORDER, recipe, ...(subOrder.ready ? [] : [NEEDS_REFINEMENT])];
       const title = withoutSecrets(subOrder.title, stepId, () => false);
       const body = `${bodyOf(batch, order, stepId, subOrder, place)}\n\n${effectMarker(key)}`;
       return OpenedIssue.parse(await subIssues.openIssue(title, body, labels, signal));

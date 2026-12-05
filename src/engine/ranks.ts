@@ -1,6 +1,7 @@
 // Ranks (ADR 0208): the order in which the intake orders and claims its queue, by arrival unless a
 // person moved an order with `foedrum rank`. Pure: the intake and `rank` both sort through it.
 
+import { forAPerson } from '../schemas/claude-folder.ts';
 import type { OrderRef, PlanOrigin } from '../schemas/events.ts';
 import { breweryNumberOf, orderSaid } from './claim-orders.ts';
 import { orderKey, type Rank, type State } from './fold.ts';
@@ -21,15 +22,19 @@ export interface QueuedOrder {
 
 type Ranks = ReadonlyMap<string, Rank>;
 
-/** Whether a sub-order of the latest breakdown of `order` has no batch yet (ADR 0211). */
+/**
+ * Whether a sub-order of the latest breakdown of `order` has no batch yet (ADR 0211). A person's
+ * entry never gets one, so it is none that is left (ADR 1266).
+ */
 export const hasSubOrdersLeft = (state: State, order: OrderRef): boolean => {
   // A claimed order's breakdown is kept under its Brewery issue's number (ADR 0545).
   const kept = breweryNumberOf(state, order);
   return (
     kept !== undefined &&
-    (state.orders.get(kept)?.subOrders ?? []).some(
-      (issue) => state.subOrders.get(issue)?.batchIds.length === 0,
-    )
+    (state.orders.get(kept)?.subOrders ?? []).some((issue) => {
+      const subOrder = state.subOrders.get(issue);
+      return subOrder?.batchIds.length === 0 && !forAPerson(subOrder.touches);
+    })
   );
 };
 

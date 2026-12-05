@@ -1,6 +1,7 @@
 // The plan out doc (ADR 0233): an order broken into sub-orders, one repository each, with what each
 // touches, how they depend on each other, and the recipe each should run with.
 
+import { forAPerson, inClaudeFolder } from './claude-folder.ts';
 import {
   Dependency,
   hasCycle,
@@ -74,6 +75,17 @@ export const PlannedSubOrder = z
         code: 'custom',
         message: 'A sub-order with a securityMark keeps test-first on: not testFirst false',
         path: ['testFirst'],
+      });
+    }
+    // A change under `.claude/` is the plan's own entry for a person: no brewed sub-order touches it
+    // (ADR 1266).
+    const paths = subOrder.touches.map(({ path }) => path);
+    if (!forAPerson(paths) && paths.some(inClaudeFolder)) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'A change under .claude/ is its own sub-order for a person, which no brewer builds: touch nothing else in it',
+        path: ['touches'],
       });
     }
     if (!subOrder.ready && subOrder.refinement === undefined) {

@@ -4,7 +4,8 @@
 // right, with what to read. `foedrum stuck` and the status comment write these lines each in their
 // own markup.
 
-import type { StuckOption, StuckReason } from '../schemas/events.ts';
+import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
+import type { RoundsOut, StuckOption, StuckReason } from '../schemas/events.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import type { Attempt, Batch } from './fold.ts';
 import { issueUrl } from './order-changes.ts';
@@ -16,6 +17,16 @@ import { plainReason } from './supervisor.ts';
  * each finding by its number in exactly one of the two lists (ADR 0469).
  */
 export const FINDINGS_ANSWER = 'fix <numbers> ignore <numbers>';
+
+/**
+ * What heads the open findings of a findings stop that lists only findings under `.claude/`
+ * (ADR 1266): no brewer may change a file there, so another round would not help.
+ */
+export const FOR_A_PERSON = 'Left for a person: no brewer can change a file under .claude/';
+
+/** Whether a findings stop lists only findings under `.claude/` (ADR 1266). */
+export const leftForPerson = ({ open, more }: RoundsOut): boolean =>
+  more === 0 && open.length > 0 && open.every(findingInClaudeFolder);
 
 type Moving = Exclude<StuckOption, 'answer'>;
 

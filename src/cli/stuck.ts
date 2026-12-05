@@ -14,7 +14,14 @@ import {
   roundsText,
   STEP_BACK,
 } from '../engine/status-comment.ts';
-import { cannotTellText, decidesWhat, oneLine, stuckLines } from '../engine/stuck-text.ts';
+import {
+  cannotTellText,
+  decidesWhat,
+  FOR_A_PERSON,
+  leftForPerson,
+  oneLine,
+  stuckLines,
+} from '../engine/stuck-text.ts';
 import type { StuckOption, StuckReason } from '../schemas/events.ts';
 import { columns } from './columns.ts';
 import { findingLines } from './finding-lines.ts';
@@ -43,6 +50,7 @@ const openLines = (
   const listed = findingLines(state, batch, stepId, roundsOut, answers).map(
     (line) => `    ${line}`,
   );
+  if (leftForPerson(roundsOut)) return [`  ${FOR_A_PERSON}:`, ...listed];
   const after = roundsText(roundsOut.rounds);
   return [
     ...(listed.length === 0

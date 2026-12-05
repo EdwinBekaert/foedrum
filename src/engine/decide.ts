@@ -2,6 +2,7 @@
 // It takes the folded state and one command, and returns the events to append or a refusal.
 // Pure: the caller passes the time, and the recipes through a small interface.
 
+import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import {
   type Answer,
   type ClaudeReport,
@@ -1013,6 +1014,18 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
           // (ADR 0168, ADR 0354).
           if (group !== undefined && recipe.routesTo(stepId, 'findings') !== undefined) {
             settle(draft, batchId, group);
+          } else if (
+            (ending.findings ?? []).length > 0 &&
+            (ending.findings ?? []).every(findingInClaudeFolder)
+          ) {
+            // Every finding is under `.claude/`, which no brewer may change: a person decides, with
+            // the route's rounds whatever they are (ADR 1266).
+            const rounds = recipe.rounds(batch, stepId, 'findings') ?? 0;
+            stick(draft, batchId, {
+              ...blocked,
+              summary: `no brewer can change a file under .claude/, and every finding of the round is under it: ${summary}`,
+              roundsOut: roundsOut(rounds, ending.findings ?? []),
+            });
           } else if (back === undefined) {
             const rounds = recipe.rounds(batch, stepId, 'findings');
             stick(

@@ -4,6 +4,7 @@
 
 import { createHash } from 'node:crypto';
 import type { IsCommit } from '../formats/secrets.ts';
+import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { MutantRecord } from '../schemas/events.ts';
 import {
   type Disposition,
@@ -1148,10 +1149,17 @@ export const pullRequestText = ({
   const placed = (stepId: string, what: string, found: Dismissed | PreExisting) =>
     `${stepId}: ${what} at ${flat(placeOf(found), stepId)}: ${flat(found.why, stepId)}`;
   // What a person ignored of the findings, and who, by the login (ADR 0469, ADR 0497): first, so
-  // the cut of a long list takes them last (ADR 0491).
+  // the cut of a long list takes them last (ADR 0491). A finding under `.claude/` no brewer could
+  // change is left for a person (ADR 1266).
   const ignoring = reports.flatMap(({ stepId, ignored = [] }) =>
     ignored.map((each) =>
-      finding(stepId, `ignored by ${flat(answerer(login), stepId)}`, each.finding),
+      finding(
+        stepId,
+        findingInClaudeFolder(each.finding)
+          ? 'left for a person'
+          : `ignored by ${flat(answerer(login), stepId)}`,
+        each.finding,
+      ),
     ),
   );
   const left = reports.flatMap(({ stepId, dismissed = [], toFile = [], tasting, past }) => [
