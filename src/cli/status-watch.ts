@@ -184,12 +184,10 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
         ? 'No live batches.'
         : `${batches.length} live ${batches.length === 1 ? 'batch' : 'batches'}`;
     // What the board says of the serve and the checkout comes before the header (ADR 0532).
-    const notRunning =
-      shell.serveSeen === undefined ? undefined : notRunningLine(shell.serveSeen(), now);
     const above = [
-      ...(notRunning === undefined ? [] : [notRunning]),
-      ...(behind === undefined ? [] : [behind]),
-    ];
+      shell.serveSeen === undefined ? undefined : notRunningLine(shell.serveSeen(), now),
+      behind,
+    ].filter((line) => line !== undefined);
     const height = terminal.rows();
     // The lines above, the header and the rows leave the last line of the terminal free; the
     // attempts' lines go before any row does, and a row that does not fit is told as a count.
