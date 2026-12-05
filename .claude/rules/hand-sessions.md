@@ -31,7 +31,7 @@ A Claude Code session started in this repository loads this file with `CLAUDE.md
 - Pass multi-line text to git and gh through a file written with the file tool (`-F`, `--body-file`), never through a shell heredoc: text containing the delimiter ends the heredoc early and the rest runs as commands.
 - To update a summary or reply, post a new comment with `gh pr comment <n> --body-file` (or `gh issue comment`) that says what it replaces. Never edit or delete a comment: `gh api` writes ask for approval by design (#48), and `--edit-last` edits the account's last comment, which may be someone else's review posted from the same account.
 - Update a pushed branch by merging origin/main; never rebase or force-push a branch that has been pushed.
-- Merge origin/main right before choosing a new ADR's number, and again before the push: sessions work in parallel and number ADRs too. When a merge of origin/main brings a record with your record's number (`npm run check` refuses two records with one number, [ADR 0546](../../docs/adr/0546-npm-run-check-refuses-two-adr-records-with-one-number.md)), renumber your own record to the next free number and update every reference to it.
+- A new ADR's id is the number of the issue the pull request closes: `docs/adr/<issue>-<slug>.md`, titled `# <issue>. <title>`; a second record in the same pull request takes `<issue>b`, then `c`. The id is fixed when the issue is filed, so it needs no reservation and no renumbering; `npm run check` still refuses two records with one id ([ADR 0546](../../docs/adr/0546-npm-run-check-refuses-two-adr-records-with-one-number.md), [ADR 1455](../../docs/adr/1455-a-new-adr-takes-the-number-of-the-issue-it-closes.md)).
 
 ## Local gate
 
