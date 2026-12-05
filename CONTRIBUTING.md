@@ -68,7 +68,7 @@ Pushed commits are never rewritten or force-pushed, and pull requests are merged
 **An ADR for a design decision.**
 A change to the design gets a new record in [`docs/adr/`](docs/adr/) in the same pull request, and the design page it changes under [`docs/design/`](docs/design/) is kept in step.
 Read the existing ADR before changing what it decided: a change of mind is a new ADR.
-Take the next free number; when `npm run check` names two records with one number after you merge `main`, renumber your own record to the next free number and update its references.
+Its id is the number of the issue the pull request closes: `docs/adr/<issue>-<slug>.md`, titled `# <issue>. <title>`; a second record in the same pull request takes a letter, `<issue>b`, then `c`. The id is fixed when the issue is filed, so it needs no reservation and no renumbering ([ADR 1455](docs/adr/1455-a-new-adr-takes-the-number-of-the-issue-it-closes.md)); `npm run check` still refuses two records with one id.
 
 Commit messages have an imperative subject line and, when it helps, a short body that says why.
 Branches, pull request descriptions, drafts and the review are in [`.claude/rules/hand-sessions.md`, Git and pull requests](.claude/rules/hand-sessions.md#git-and-pull-requests).
