@@ -1,4 +1,4 @@
-# 0552. A lister prints the src files no unit, property or chaos test imports
+# 0557. A lister prints the src files no unit, property or chaos test imports
 
 Date: 2026-12-04 · Status: Accepted · Amends [0540](0540-green-runs-the-tests-closest-to-the-change-and-the-pull-request-s-ci-stays-the-full-gate.md) (names the aim its last consequence points at and a command that lists what is left)
 

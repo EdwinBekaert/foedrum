@@ -1,7 +1,7 @@
 // `node scripts/affected-tests.ts`: lists the test files the change reaches (ADR 0241), the ones
 // `npm run check` runs. The change is the files that differ between the merge base of HEAD with
 // origin/main and the working tree, untracked files included. With --untested it lists instead the
-// src/ files no unit, property or chaos test imports (ADR 0552). affected-tests/core.ts decides;
+// src/ files no unit, property or chaos test imports (ADR 0557). affected-tests/core.ts decides;
 // this shell asks git and reads the files (ADR 0021).
 
 import { join } from 'node:path';
@@ -143,7 +143,7 @@ const linesOf = (files: readonly string[]): string => files.map((file) => `${fil
  * checkout at cwd, which `checkout` reads. With --real-claude, the tests against the installed
  * claude the change reaches, as CI runs them on a pull request; with --all too, every one, as the
  * nightly run does. With --untested, the src/ files no unit, property or chaos test imports (ADR
- * 0552), whatever the change.
+ * 0557), whatever the change.
  */
 export const printedFor = async (
   argv: readonly string[],
