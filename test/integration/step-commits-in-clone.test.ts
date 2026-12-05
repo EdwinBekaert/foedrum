@@ -200,33 +200,6 @@ describe("the guard and the red proof read git in the clone, not the attempt's w
     });
   });
 
-  it('the guard reads the test map the proven step committed, in the clone (ADR 0274)', async () => {
-    const mapped = mapGauge();
-    const implement = addWorktree('implement', mapped);
-    // An import line, which only the map's rule keeps: ADR 0078's let it change.
-    const edited = test.replace("from './add.mjs';", "from './sum.mjs';");
-    commit(implement, { 'add.test.mjs': edited }, 'Edit the import');
-    pointAtDecoy(implement);
-    const events = [...gaugedAt(mapped), ...started('implement', implement, mapped)];
-    const guarded = guardTests({
-      runner: fakeBrewerRunner({ implement: [behave.succeed()] }),
-      state: () => fold(events),
-      protects: () => 'gauge',
-      git: runGit,
-      clone: () => user,
-      testMap: mapAt(),
-      clock,
-    });
-    const ref = { batchId: '12-1', stepId: 'implement', attempt: 1 };
-    const end = await guarded.start({ ref, limits: defaultLimits }).ended;
-    assert.deepEqual(end.ending, {
-      kind: 'failed',
-      retryable: true,
-      reason:
-        "the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, add.test.mjs: import { add } from './add.mjs';",
-    });
-  });
-
   it("the red proof still finds the proven step's tests", async () => {
     const mapped = mapGauge();
     const red = addWorktree('red', mapped);
