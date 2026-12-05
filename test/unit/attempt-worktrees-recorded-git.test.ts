@@ -207,7 +207,7 @@ describe("the attempt worktree manager on git's recorded answers in a managed ba
       kept: [],
       failed: [],
     });
-    assert.deepEqual(records(recorded.path(`${clone}/worktrees`)), []);
+    assert.deepEqual(readdirSync(worktrees.root), []);
     assert.deepEqual(recorded.unanswered(), []);
     assert.deepEqual(recorded.unused(), []);
     assert.deepEqual(
@@ -235,5 +235,18 @@ describe("changedPaths on git's recorded diff (ADR 0381)", () => {
     });
     assert.deepEqual(recorded.unanswered(), []);
     assert.deepEqual(recorded.unused(), []);
+  });
+});
+
+describe('the recorded git itself', () => {
+  const nextFolder = suiteFolders('recorded-git');
+
+  it('fails a call the recording holds no answer for, and lists it, so a test sees a failure the code swallowed', async () => {
+    const recorded = gitOnRecording('changed-paths', nextFolder());
+
+    const answer = await recorded.git(recorded.path('/work/clone'), ['rev-parse', 'HEAD']);
+
+    assert.equal(answer.code, 128);
+    assert.deepEqual(recorded.unanswered(), [['/work/clone', 'rev-parse', 'HEAD']]);
   });
 });
