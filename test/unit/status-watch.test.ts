@@ -1121,3 +1121,44 @@ describe('foedrum status --watch: the issue line and the pull request line under
     assert.equal(boardNames(BreweryConfig.parse({ repositories: {} })), undefined);
   });
 });
+
+describe("foedrum status --watch: a running batch's few words (ADR 0558)", () => {
+  it('leaves the few words of a running batch empty and keeps its attempt line under its row', async () => {
+    const { frames } = await watched({ states: [stateOf(brewing(12, 'implement'))] });
+    assert.deepEqual(frames[0], [
+      '1 live batch',
+      columns([rowOf('#12', 'running', '')], '')[0],
+      '  implement #1 / 0s',
+    ]);
+  });
+
+  it('keeps the few words of a Stuck batch whose attempt ran, beside a running batch, the columns aligned', async () => {
+    const events = [
+      ...brewing(12, 'implement'),
+      ...brewing(14, 'review'),
+      blocked(14, 'denied Bash(curl)'),
+    ];
+    const { frames } = await watched({ states: [stateOf(events)] });
+    const [running, stuck] = columns(
+      [rowOf('#12', 'running', ''), rowOf('#14', 'waiting for you', 'look at a failure')],
+      '',
+    );
+    assert.deepEqual(frames[0], [
+      '2 live batches',
+      running,
+      '  implement #1 / 0s',
+      stuck,
+      '  blocked at review (findings): denied Bash(curl) (foedrum stuck)',
+    ]);
+  });
+
+  it('keeps the few words of a ready batch beside a running batch, the columns aligned', async () => {
+    const events = [...brewing(12, 'implement'), ordered(13), scheduled(13, 'implement')];
+    const { frames } = await watched({ states: [stateOf(events)] });
+    const [running, ready] = columns(
+      [rowOf('#12', 'running', ''), rowOf('#13', 'ready', 'no step has started yet')],
+      '',
+    );
+    assert.deepEqual(frames[0], ['2 live batches', running, '  implement #1 / 0s', ready]);
+  });
+});
