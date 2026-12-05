@@ -1,0 +1,82 @@
+{
+  "commits": {
+    "start": "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b",
+    "tip": "ee24d3226bacd7c535ec84937b3f9ee3b5094558"
+  },
+  "calls": [
+    {
+      "args": [
+        "rev-list",
+        "--merges",
+        "--parents",
+        "--end-of-options",
+        "ee24d3226bacd7c535ec84937b3f9ee3b5094558",
+        "^6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "log",
+        "--no-notes",
+        "--no-show-signature",
+        "--encoding=UTF-8",
+        "--format=%x00%H%n%B",
+        "--end-of-options",
+        "ee24d3226bacd7c535ec84937b3f9ee3b5094558",
+        "^6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "\u0000ee24d3226bacd7c535ec84937b3f9ee3b5094558\nPlan\n\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "log",
+        "--no-notes",
+        "--no-show-signature",
+        "--no-decorate",
+        "--no-mailmap",
+        "--no-color",
+        "--no-abbrev-commit",
+        "--encoding=none",
+        "--format=raw",
+        "--end-of-options",
+        "ee24d3226bacd7c535ec84937b3f9ee3b5094558",
+        "^6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "commit ee24d3226bacd7c535ec84937b3f9ee3b5094558\ntree 659c161614b5122364274814418b96b1dc6e4fcb\nparent 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\nauthor Test <t@example.com> 1796472000 +0000\ncommitter Test <t@example.com> 1796472000 +0000\nencoding <token>\n\n    Plan\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "log",
+        "--no-notes",
+        "--no-show-signature",
+        "--format=%x00%H",
+        "--patch",
+        "--no-merges",
+        "--unified=0",
+        "--inter-hunk-context=0",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-renames",
+        "--no-relative",
+        "--ignore-submodules=none",
+        "--submodule=short",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--end-of-options",
+        "ee24d3226bacd7c535ec84937b3f9ee3b5094558",
+        "^6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "\u0000ee24d3226bacd7c535ec84937b3f9ee3b5094558\n\ndiff --git a/plan.txt b/plan.txt\nnew file mode 100644\nindex 0000000..856cc8f\n--- /dev/null\n+++ b/plan.txt\n@@ -0,0 +1 @@\n+plan\n",
+      "stderr": ""
+    }
+  ]
+}

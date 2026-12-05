@@ -1,0 +1,64 @@
+{
+  "commits": {
+    "start": "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b",
+    "plan": "da036629cba6dc5733f37dda5682164d6bd652f2",
+    "left": "53d8ae4055a76036163b415788f06cbf1a4284aa",
+    "moved": "8ad02d839a4cd8102a6b3b8c2175fa9a3ed56800"
+  },
+  "calls": [
+    {
+      "args": [
+        "push",
+        "--no-verify",
+        "--no-follow-tags",
+        "--no-recurse-submodules",
+        "origin",
+        "da036629cba6dc5733f37dda5682164d6bd652f2:refs/heads/foedrum/acme.brewery/12-1/acme.app"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": "To /work/origin.git\n * [new branch]      da036629cba6dc5733f37dda5682164d6bd652f2 -> foedrum/acme.brewery/12-1/acme.app\n"
+    },
+    {
+      "args": [
+        "push",
+        "--no-verify",
+        "--no-follow-tags",
+        "--no-recurse-submodules",
+        "origin",
+        "da036629cba6dc5733f37dda5682164d6bd652f2:refs/heads/foedrum/acme.brewery/13-1/acme.app"
+      ],
+      "code": 1,
+      "stdout": "",
+      "stderr": "To /work/origin.git\n ! [rejected]        da036629cba6dc5733f37dda5682164d6bd652f2 -> foedrum/acme.brewery/13-1/acme.app (fetch first)\nerror: failed to push some refs to '/work/origin.git'\nhint: Updates were rejected because the remote contains work that you do not\nhint: have locally. This is usually caused by another repository pushing to\nhint: the same ref. If you want to integrate the remote changes, use\nhint: 'git pull' before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.\n"
+    },
+    {
+      "args": [
+        "push",
+        "--no-verify",
+        "--no-follow-tags",
+        "--no-recurse-submodules",
+        "--force-with-lease=refs/heads/foedrum/acme.brewery/13-1/acme.app:53d8ae4055a76036163b415788f06cbf1a4284aa",
+        "origin",
+        "da036629cba6dc5733f37dda5682164d6bd652f2:refs/heads/foedrum/acme.brewery/13-1/acme.app"
+      ],
+      "code": 1,
+      "stdout": "",
+      "stderr": "To /work/origin.git\n ! [rejected]        da036629cba6dc5733f37dda5682164d6bd652f2 -> foedrum/acme.brewery/13-1/acme.app (stale info)\nerror: failed to push some refs to '/work/origin.git'\n"
+    },
+    {
+      "args": [
+        "push",
+        "--no-verify",
+        "--no-follow-tags",
+        "--no-recurse-submodules",
+        "--force-with-lease=refs/heads/foedrum/acme.brewery/13-1/acme.app:8ad02d839a4cd8102a6b3b8c2175fa9a3ed56800",
+        "origin",
+        "da036629cba6dc5733f37dda5682164d6bd652f2:refs/heads/foedrum/acme.brewery/13-1/acme.app"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": "To /work/origin.git\n + 8ad02d8...da03662 da036629cba6dc5733f37dda5682164d6bd652f2 -> foedrum/acme.brewery/13-1/acme.app (forced update)\n"
+    }
+  ]
+}

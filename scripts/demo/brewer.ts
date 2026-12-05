@@ -43,8 +43,8 @@ export const DEMO_GIT_CONFIG = {
 };
 
 /**
- * A Taster's out doc that approves with one minor finding the change did not introduce, which still
- * sends the batch back, as the Nip fixture's Taster's does: one it introduced goes on (ADR 0547).
+ * A Taster's out doc that approves with one minor finding the change introduced: it goes back with
+ * the round of a sibling that asks for changes, and ends a round when it is alone (ADR 0547).
  */
 const tasting = (lens: string, file: string, line: number, why: string): Scripted => ({
   files: {},
@@ -52,7 +52,7 @@ const tasting = (lens: string, file: string, line: number, why: string): Scripte
   summary: `One minor finding through ${lens}.`,
   tasting: {
     verdict: 'approve',
-    findings: [{ file, line, severity: 'minor', why, introduced: false }],
+    findings: [{ file, line, severity: 'minor', why, introduced: true }],
   },
 });
 
@@ -118,6 +118,13 @@ const security = tasting(
   'greet.mjs',
   2,
   'the name goes into the greeting as it is: a caller that writes the greeting into HTML must escape it',
+);
+/** Security's round 2: the fix brings in a minor finding of its own, which ends the round (ADR 0547). */
+const securityLeft = tasting(
+  'diff/security',
+  'greet.mjs',
+  1,
+  'greet does not check that the name is a string: a number makes name.trim() throw',
 );
 const testDesign = tasting(
   'diff/test-design',
@@ -267,10 +274,12 @@ const MUTANTS: Scripted = {
  * The Nip fixture's Maltster (its survey and its map), Gauger, the Taster of the Gauger's test (ADR
  * 0463) and Cellarman, with a Taster for each lens step of the
  * demo's parallel group (ADR 0168), playing a tasting loop (ADR 0193). In round 1 the correctness lens
- * asks for changes with one finding, and the other three approve with a finding of their own that
- * the change did not introduce, and every finding sends the batch back (ADR 0354, ADR 0547). The Cellarman's third attempt fixes correctness's
- * finding and dismisses the other three with a reason, and the Finer runs after it once more. In
- * round 2 every lens approves with no finding. Brett mutates the change after them, once.
+ * asks for changes with one major finding, and the other three approve with a minor finding of their
+ * own that the change introduced: they go back with it (ADR 0354, ADR 0547). The Cellarman's third
+ * attempt fixes correctness's finding and dismisses the other three with a reason, and the Finer
+ * runs after it once more. In round 2 security approves with one minor finding the change introduced,
+ * which ends the round and is left open, and the other three approve with none. Brett mutates the
+ * change after them, once.
  */
 export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
   survey: NIP_SCRIPT.survey ?? [],
@@ -293,7 +302,7 @@ export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
       tasting: { verdict: 'approve', findings: [] },
     },
   ],
-  security: [security, approved('diff/security')],
+  security: [security, securityLeft],
   'test-design': [testDesign, approved('diff/test-design')],
   'design-conformance': [designConformance, approved('diff/design-conformance')],
   mutants: [MUTANTS],
