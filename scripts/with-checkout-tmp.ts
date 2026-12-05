@@ -6,6 +6,9 @@
 // reads TEMP and TMP on Windows and TMPDIR, TMP and TEMP elsewhere, so setting all three keeps
 // those files, and anything a test or the code under test puts in os.tmpdir(), in .foedrum/tmp/.
 
+import { mkdirSync, mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+
 export interface WithCheckoutTmpOptions {
   args: string[];
   env: NodeJS.ProcessEnv;
@@ -50,29 +53,48 @@ export const withCheckoutTmp = async ({
   return exitCode;
 };
 
+// The folders of the runs, in the checkout's .foedrum/tmp/tests/.
+export const CHECKOUT_TESTS_TMP = join(import.meta.dirname, '..', '.foedrum', 'tmp', 'tests');
+
+// A fresh tmpdir-* folder in `base`, made with what it needs.
+export const makeCheckoutTmpDir = (base = CHECKOUT_TESTS_TMP): string => {
+  mkdirSync(base, { recursive: true });
+  return mkdtempSync(join(base, 'tmpdir-'));
+};
+
+// What starts a program: node:child_process's spawn, injected, so tests pass a fake.
+export type Spawn = (
+  file: string,
+  args: string[],
+  options: { env: NodeJS.ProcessEnv; stdio: 'inherit' },
+) => {
+  on(event: 'error', listener: (error: Error) => void): unknown;
+  on(event: 'close', listener: (code: number | null) => void): unknown;
+};
+
+// The run of withCheckoutTmp through `spawn`: the program's output on this terminal, its exit
+// code when it closes, null when it was killed, and a rejection when it could not start.
+export const runInherited =
+  (spawn: Spawn): WithCheckoutTmpOptions['run'] =>
+  (file, args, env) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(file, args, { env, stdio: 'inherit' });
+      child.on('error', reject);
+      child.on('close', resolve);
+    });
+
 if (import.meta.main) {
   const { spawn } = await import('node:child_process');
-  const { mkdirSync, mkdtempSync } = await import('node:fs');
-  const { join } = await import('node:path');
   const { removeTree } = await import('../src/platform/remove.ts');
-  const base = join(import.meta.dirname, '..', '.foedrum', 'tmp', 'tests');
   // Ctrl+C reaches the program too; wait for it to stop, so the folder is still removed.
   process.on('SIGINT', () => {});
   process.exitCode = await withCheckoutTmp({
     args: process.argv.slice(2),
     env: process.env,
     execPath: process.execPath,
-    makeTempDir: () => {
-      mkdirSync(base, { recursive: true });
-      return mkdtempSync(join(base, 'tmpdir-'));
-    },
+    makeTempDir: makeCheckoutTmpDir,
     removeDir: removeTree,
-    run: (file, args, env) =>
-      new Promise((resolve, reject) => {
-        const child = spawn(file, args, { env, stdio: 'inherit' });
-        child.on('error', reject);
-        child.on('close', resolve);
-      }),
+    run: runInherited(spawn),
     write: (text) => process.stderr.write(text),
   });
 }
