@@ -6,17 +6,18 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { affectedTests, isTestFile } from '../../scripts/affected-tests/core.ts';
 import { printedFor } from '../../scripts/affected-tests.ts';
-import type { OkGit, OkGitResult } from '../../src/workspace/worktree-removal-git.ts';
+import {
+  checkoutOf,
+  INTEGRATION,
+  MERGE_BASE,
+  ok,
+  TYPESCRIPT,
+  UNTRACKED,
+  z,
+} from '../helpers/affected-tests-checkout.ts';
 
 const cwd = join('/work', 'tree');
-const ok = (stdout: string): OkGitResult => ({ ok: true, stdout, stderr: '' });
-const z = (...paths: string[]): string => paths.map((path) => `${path}\0`).join('');
-
-const MERGE_BASE = 'merge-base HEAD origin/main';
 const DIFF = `diff --name-only --no-renames -z ${'c'.repeat(40)}`;
-const UNTRACKED = 'ls-files -z --others --exclude-standard';
-const TYPESCRIPT = 'ls-files -z --cached --others --exclude-standard -- *.ts';
-const INTEGRATION = 'ls-files -z -- test/integration/*.test.ts';
 
 const files: Record<string, string> = {
   'src/cli/tested.ts': 'export const tested = 1;\n',
@@ -26,22 +27,7 @@ const files: Record<string, string> = {
   'test/integration/plain.test.ts': "import '../../src/cli/tested.ts';\n",
 };
 
-// The checkout the script reads, with git answering each command by its arguments; an unexpected
-// command fails the test.
-const checkout = (answers: Record<string, OkGitResult>) => async (where: string) => {
-  const git: OkGit = async (at, args) => {
-    assert.equal(at, where);
-    const answer = answers[args.join(' ')];
-    assert.ok(answer, `unexpected git ${args.join(' ')}`);
-    return answer;
-  };
-  return {
-    cwd: where,
-    git,
-    read: async (path: string) =>
-      Object.entries(files).find(([name]) => join(where, name) === path)?.[1],
-  };
-};
+const checkout = (answers: Parameters<typeof checkoutOf>[1]) => checkoutOf(files, answers);
 
 describe('printedFor', () => {
   it('prints the src files no test imports with --untested, one per line, asking for no change', async () => {
