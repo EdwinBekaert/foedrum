@@ -1192,7 +1192,7 @@ describe('the default Nip', () => {
       );
     });
 
-    it('sends a finding that was there before the change back too, and a round that raises it no more goes on', async () => {
+    it('goes on to the pull request, with no round, when a Taster approves with only a finding that was there before the change (#1434)', async () => {
       const events = await brewNipEvents(
         {
           ...before,
@@ -1207,28 +1207,21 @@ describe('the default Nip', () => {
         },
         tasted,
       );
-      const started = startedOf(events);
-      assert.equal(started.filter((step) => step === 'implement').length, 2);
-      assert.equal(started.at(-1), 'open-pull-request');
+      assert.deepEqual(startedOf(events).slice(6), [...BACK, ...ROUND, 'open-pull-request']);
       assert.notEqual(fold(events).batches.get('b1')?.lane.kind, 'stuck');
     });
 
-    it('shares three rounds in all among the Tasters, then is Stuck with the last round open', async () => {
+    it('shares three rounds in all among the Tasters that ask for changes, then is Stuck with the last round open: regression test', async () => {
       const events = await brewNipEvents(
         {
           ...before,
           implement: [done, done, done, done],
           fine: [done, done, done, done],
           green: [done, done, done, done],
-          correctness: [nit('round one', false), approves, approves, approves],
-          acceptance: [
-            nit('a gap', false),
-            nit('round two', false),
-            nit('round three', false),
-            nit('round four', false),
-          ],
-          security: [approves],
-          'design-conformance': [approves],
+          correctness: [asks('round one'), approves, approves, approves],
+          acceptance: [asks('a gap'), asks('round two'), asks('round three'), asks('round four')],
+          security: [approves, approves, approves, approves],
+          'design-conformance': [approves, approves, approves, approves],
           'open-pull-request': [done],
         },
         tasted,
@@ -1242,24 +1235,19 @@ describe('the default Nip', () => {
         kind: 'blocked',
         stepId: 'acceptance',
         blockerKind: 'findings',
-        summary: 'the Taster approves with findings: Done',
-        roundsOut: { rounds: 3, open: [finding('round four', false)], more: 0 },
+        summary: 'the Taster asks for changes: Done',
+        roundsOut: { rounds: 3, open: [defect('round four')], more: 0 },
       });
     });
 
-    it("names every Taster a skip left with findings open, an approving one's too (ADR 0345)", async () => {
+    it('names every Taster a skip left with findings open, and not one that approved with a finding from before the change (ADR 0345, #1434)', async () => {
       const events = await brewNipEvents(
         {
           ...before,
           implement: [done, done, done, done],
           fine: [done, done, done, done],
           green: [done, done, done, done],
-          correctness: [
-            nit('one', false),
-            nit('two', false),
-            nit('three', false),
-            nit('four', false),
-          ],
+          correctness: [asks('one'), asks('two'), asks('three'), asks('four')],
           acceptance: [
             nit('a gap', false),
             nit('a gap', false),
@@ -1288,14 +1276,11 @@ describe('the default Nip', () => {
       );
       assert.ok(batch !== undefined);
       const { body } = pullRequestText({ title: 'A title', reports: stepReports(batch) });
-      for (const step of ['correctness', 'acceptance']) {
-        assert.match(
-          body,
-          new RegExp(
-            `\`${step}\` is left open by a skip: its attempt 4 was blocked by its findings`,
-          ),
-        );
-      }
+      assert.match(
+        body,
+        /`correctness` is left open by a skip: its attempt 4 was blocked by its findings/,
+      );
+      assert.doesNotMatch(body, /`acceptance` is left open/);
       assert.doesNotMatch(body, /`security` is left open/);
     });
   });
