@@ -105,6 +105,19 @@ const approved: Ending = {
   output: { status: 'done', summary: 'Tasted', assumptions: [], verdict: 'approve', findings: [] },
 };
 
+/** A Taster's approval that kept `findings` and sent no round (#1434). */
+const approvedWith = (findings: TastingFinding[]): Ending => ({
+  kind: 'succeeded',
+  // The round trip leaves an out doc's JSON: the findings' optional keys are not `undefined` there.
+  output: {
+    status: 'done',
+    summary: 'Tasted',
+    assumptions: [],
+    verdict: 'approve',
+    findings: JSON.parse(JSON.stringify(findings)),
+  },
+});
+
 interface Opened {
   number: number;
   title: string;
@@ -533,6 +546,136 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       /\*\*Filed\*\*\n- #40: diff\/correctness, minor in src\/old\.ts:9, there before the change/,
     );
     assert.equal(shown(), true);
+  });
+
+  describe('a finding the Taster marked as there before the change on an approval that sent no round (#1434)', () => {
+    /** Batch 12-1 on tap after a Taster approved at once with `findings`. */
+    const approvedOnce = (findings: TastingFinding[]): void => {
+      ordered('lined');
+      run('implement', done());
+      run('taste', approvedWith(findings));
+      assert.equal(log.state().batches.get('12-1')?.lane.kind, 'on_tap');
+    };
+
+    it("opens its Brewery issue with the Taster's words once the pull request merged, and none before", async () => {
+      approvedOnce([old]);
+      const brewery = breweryInMemory();
+      const driver = await open(brewery.host);
+      await driver.tick();
+      assert.equal(brewery.issues.length, 0, 'none while the pull request is open');
+      ended('merged');
+      await driver.tick();
+      assert.equal(brewery.issues.length, 1);
+      const [issue] = brewery.issues;
+      assert.equal(issue?.title, 'Pre-existing: diff/correctness, minor in src/old.ts:9');
+      assert.deepStrictEqual(issue?.labels, [PRE_EXISTING]);
+      assert.ok(brewery.labels.includes(PRE_EXISTING), 'the label is made before the issue');
+      const body = issue?.body ?? '';
+      assert.match(body, /The retry loop sleeps without a jitter/);
+      assert.match(body, /acme\/web#31/);
+      assert.match(body, /#12\b/);
+      const key = effectKey.encode({ batchId: '12-1', effect: 'pre-existing.taste.1.1' });
+      assert.ok(body.includes(effectMarker(key)), 'the body carries its key');
+      assert.deepStrictEqual(
+        store.findEffect({ batchId: '12-1', effect: 'pre-existing.taste.1.1' }),
+        { result: { number: 40, id: 4000 } },
+      );
+      assert.deepStrictEqual(notices, []);
+    });
+
+    it('opens one issue for the pre-existing finding and none for a minor one the change introduced beside it', async () => {
+      const nit: TastingFinding = { ...made, severity: 'minor' };
+      approvedOnce([nit, old]);
+      const issues = await opened();
+      assert.equal(issues.length, 1);
+      assert.match(issues[0]?.title ?? '', /src\/old\.ts:9/);
+      assert.doesNotMatch(issues[0]?.body ?? '', /The flag is read twice/);
+      const key = { batchId: '12-1', effect: 'pre-existing.taste.1.2' };
+      assert.ok(store.findEffect(key), 'keyed by its place among the round findings');
+    });
+
+    it('opens none when the pull request closed without merging', async () => {
+      approvedOnce([old]);
+      ended('closed');
+      const brewery = breweryInMemory();
+      const driver = await open(brewery.host);
+      await driver.tick();
+      assert.equal(brewery.issues.length, 0);
+    });
+
+    it('opens it no second time on the next pass', async () => {
+      approvedOnce([old]);
+      ended('merged');
+      const brewery = breweryInMemory();
+      const driver = await open(brewery.host);
+      await driver.tick();
+      await driver.tick();
+      assert.equal(brewery.issues.length, 1);
+    });
+
+    it('is linked in the status comment as filed', async () => {
+      approvedOnce([old]);
+      ended('merged');
+      const brewery = breweryInMemory();
+      const { comments, latest } = commentsInMemory();
+      const driver = await open(brewery.host, comments);
+      await driver.tick();
+      assert.equal(brewery.issues.length, 1);
+      assert.match(
+        latest(),
+        /\*\*Filed\*\*\n- #40: diff\/correctness, minor in src\/old\.ts:9, there before the change/,
+      );
+    });
+
+    it("leaves a secret in the Taster's words out of the issue", async () => {
+      const leaked = ['ghp', 'a1B2'.repeat(9)].join('_');
+      approvedOnce([{ ...old, why: `The key ${leaked} was there` }]);
+      const [issue] = await opened();
+      assert.doesNotMatch(issue?.body ?? '', /ghp_/);
+      assert.match(issue?.body ?? '', /left out: a text of step taste that looks like a secret/);
+    });
+
+    it('opens no issue for a minor finding the change introduced: regression test', async () => {
+      approvedOnce([{ ...made, severity: 'minor' }]);
+      assert.equal((await opened()).length, 0);
+    });
+  });
+
+  describe('a round of a Taster that asked for changes with a finding there before the change (#1434)', () => {
+    it('opens one issue when the brewer left the finding as pre-existing, as before: regression test', async () => {
+      ordered('lined');
+      run('implement', done());
+      run('taste', blocked([made, old]));
+      run('implement', done([fixedIt, leftAsIt]));
+      run('taste', approved);
+      const issues = await opened();
+      assert.equal(issues.length, 1);
+      assert.match(issues[0]?.body ?? '', /The loop is on main as it was/);
+    });
+
+    it("opens none when the brewer's disposition is fixed, whatever the Taster's mark: regression test", async () => {
+      ordered('lined');
+      run('implement', done());
+      run('taste', blocked([old]));
+      run('implement', done([{ file: 'src/old.ts', line: 9, disposition: 'fixed' }]));
+      run('taste', approved);
+      assert.equal((await opened()).length, 0);
+    });
+
+    it("opens none when the brewer's disposition is dismissed, whatever the Taster's mark: regression test", async () => {
+      ordered('lined');
+      run('implement', done());
+      run('taste', blocked([old]));
+      const dismissed: Disposition = {
+        file: 'src/old.ts',
+        line: 9,
+        disposition: 'dismissed',
+        why: 'The loop is no defect',
+      };
+      run('implement', done([dismissed]));
+      run('taste', approved);
+      assert.equal((await opened()).length, 0);
+    });
   });
 
   it('keeps the status comment open until the issue it links is opened', async () => {

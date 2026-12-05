@@ -920,6 +920,62 @@ describe('pullRequestText', () => {
     assert.doesNotMatch(body, /verdict:|One blocker|Assumed a deadline|Only a run shows it/);
   });
 
+  it('lists a finding of an approving Taster that was there before the change as pre-existing, since it sent no round (#1434)', () => {
+    const reports = [
+      {
+        stepId: 'correctness',
+        summary: 'One old nit',
+        assumptions: [],
+        tasting: { verdict: 'approve' as const, findings: [before] },
+      },
+    ];
+    const { body } = pullRequestText({ title: 'T', closes, reports });
+    assert.deepEqual(linesFrom(body, '## What the review left', 5), [
+      '## What the review left',
+      '',
+      '```text',
+      'correctness: pre-existing: minor, there before the change: The module has no tests',
+      '```',
+    ]);
+  });
+
+  it('lists a minor finding the change introduced beside a pre-existing one as open, and the pre-existing one as pre-existing (#1434)', () => {
+    const nit = { ...before, introduced: true, why: 'The name is long' };
+    const reports = [
+      {
+        stepId: 'correctness',
+        summary: 'Two nits',
+        assumptions: [],
+        tasting: { verdict: 'approve' as const, findings: [nit, before] },
+      },
+    ];
+    const { body } = pullRequestText({ title: 'T', closes, reports });
+    assert.deepEqual(linesFrom(body, '```text', 4), [
+      '```text',
+      'correctness: open: minor: The name is long',
+      'correctness: pre-existing: minor, there before the change: The module has no tests',
+      '```',
+    ]);
+  });
+
+  it('lists a finding that was there before the change as open when its Taster asked for changes (#1434): regression test', () => {
+    const reports = [
+      {
+        stepId: 'correctness',
+        summary: 'One blocker',
+        assumptions: [],
+        tasting: { verdict: 'changes' as const, findings: [blocker, before] },
+      },
+    ];
+    const { body } = pullRequestText({ title: 'T', closes, reports });
+    assert.deepEqual(linesFrom(body, '```text', 4), [
+      '```text',
+      'correctness: open: blocker in src/wait.ts:13: The poll has no deadline',
+      'correctness: open: minor, there before the change: The module has no tests',
+      '```',
+    ]);
+  });
+
   it('says beside a finding that its line does not exist in the reviewed code (ADR 0421)', () => {
     const reports = [
       {
@@ -1131,7 +1187,7 @@ describe('pullRequestText', () => {
         '',
         '```text',
         'correctness: ignored by ann: blocker in src/wait.ts:13: The poll has no deadline',
-        'correctness: open: minor, there before the change: The module has no tests',
+        'correctness: pre-existing: minor, there before the change: The module has no tests',
         '```',
         '',
         'Closes acme/brewery#12',
