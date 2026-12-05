@@ -429,6 +429,26 @@ describe('planIssueEffects (ADR 0285)', () => {
     }
   });
 
+  it('names no ADR id in the sub-issue of a 27th sub-order, which has no letter left (ADR 1455)', async () => {
+    const many: PlanReport = {
+      subOrders: Array.from({ length: 27 }, (_, at) => subOrder(`s${at + 1}`)),
+    };
+    issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
+    issue({ kind: 'route', batchId: '7-1', recipe: 'pale', reason: 'label', source: 'label' });
+    const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
+    issue({
+      kind: 'record',
+      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+    });
+    issue({ kind: 'finish', ...ref, ending: planned(many) });
+    issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
+    await (await open()).applyEffects();
+    assert.deepStrictEqual(failed(), []);
+    // Sub-orders s1 to s27 are Brewery issues 8 to 34.
+    assert.ok(lines(33).includes(adrLine('0007z')), lines(33).join('\n'));
+    assert.ok(!lines(34).some((line) => line.startsWith('- ADR id')), lines(34).join('\n'));
+  });
+
   it('links a sub-order blocked by two others to both, each once: regression test', async () => {
     const twice: PlanReport = {
       subOrders: [
