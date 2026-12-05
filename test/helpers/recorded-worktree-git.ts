@@ -45,11 +45,12 @@ export const gitOnRecording = (name: string, folder: string) => {
   const { commits, layout, calls } = recording.parse(JSON.parse(text));
   const base = realpathSync(folder);
   // git names a folder with forward slashes on every platform.
-  const asGit = (recorded: string): string => recorded.replace(RECORDED, base.split(sep).join('/'));
+  const gitBase = base.split(sep).join('/');
+  const asGit = (recorded: string): string => recorded.replace(RECORDED, gitBase);
   /** The path in `folder` of a recorded `/work/…` path. */
   const path = (recorded: string): string =>
     join(base, ...recorded.slice('/work/'.length).split('/'));
-  const forms = [base, base.split(sep).join('/')].map(
+  const forms = [base, gitBase].map(
     (form) => new RegExp(escaped(form), process.platform === 'win32' ? 'gi' : 'g'),
   );
   const asRecorded = (given: string): string => {
