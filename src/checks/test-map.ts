@@ -130,6 +130,9 @@ const testGlobs = ({ tests }: TestMapModule): string[] =>
       ? tests.projects.map(({ path }) => `${path}/**`)
       : [];
 
+/** A glob segment that holds a wildcard. */
+const WILDCARD = /[*?[{]/;
+
 /**
  * The folders a module's test and code globs start with before their first wildcard, outermost
  * first: `py/tests/**` gives `py` and `py/tests`, where a runner may write its relative paths from.
@@ -138,7 +141,7 @@ export const moduleFolders = (module: TestMapModule): string[] => {
   const folders = new Set<string>();
   for (const glob of [...testGlobs(module), ...module.code]) {
     const segments = glob.split('/');
-    for (let at = 1; at < segments.length && !/[*?[{]/.test(segments[at - 1] ?? ''); at++) {
+    for (let at = 1; at < segments.length && !WILDCARD.test(segments[at - 1] ?? ''); at++) {
       folders.add(segments.slice(0, at).join('/'));
     }
   }
@@ -212,7 +215,7 @@ export const belowTestArea = (
     .flatMap(({ module }) => testGlobs(module))
     .find((each) => matches(path, each, foldCase));
   const folders = (glob ?? '').split('/');
-  while (/[*?[{]/.test(folders.at(-1) ?? '')) folders.pop();
+  while (WILDCARD.test(folders.at(-1) ?? '')) folders.pop();
   const root = folders.join('/');
   const segments = path.split('/');
   for (let at = 1; root !== '' && at < segments.length; at++) {
