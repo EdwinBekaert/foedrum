@@ -247,14 +247,28 @@ const porterMode = (orderFile: string, more: Partial<Mode<'porter'>> = {}): Mode
 /**
  * The fakes a run brews on: a git that answers every command, as the test check's look for a test
  * map and the scripted brewer's commit need, and serve's machine over fake worktrees, a test check
- * that passes, a fake push and an in-memory store.
+ * that passes, a fake push and an in-memory store. It records each git command with its folder,
+ * and the options serve's machine was made with.
  */
-const fakeTools = (): HarnessTools & { checks: string[] } => {
+const fakeTools = (): HarnessTools & {
+  checks: string[];
+  gits: [string, string][];
+  machines: Parameters<HarnessTools['machine']>[1][];
+} => {
   const checks: string[] = [];
+  const gits: [string, string][] = [];
+  const machines: Parameters<HarnessTools['machine']>[1][] = [];
   return {
     checks,
-    git: async () => ({ code: 0, stdout: '', stderr: '' }),
-    machine: (serve, { git, out }) => {
+    gits,
+    machines,
+    git: async (cwd, args) => {
+      gits.push([cwd, args.join(' ')]);
+      return { code: 0, stdout: '', stderr: '' };
+    },
+    machine: (serve, options) => {
+      machines.push(options);
+      const { git, out } = options;
       const store = openSqliteEventStore(':memory:');
       let ticks = 0;
       return {
@@ -348,6 +362,29 @@ describe('compare: the lines of the runs the harness brews', () => {
     );
     assert.equal(readFileSync(join(folder, 'table.md'), 'utf8'), 'table of 1 runs\n');
     assert.equal(tools.checks.length, 1, 'the run brewed through its test check');
+  });
+
+  it("brews a run in a scratch Brewery of its own, pushed to its remote, with serve's machine made for brew there", async () => {
+    process.env.CI = 'true';
+    const tools = fakeTools();
+    await compare(porterMode(orderFile), { ...settings, folder, tools });
+
+    const scratch = join(folder, 'porter-1');
+    const brewery = join(scratch, 'brewery');
+    assert.deepEqual(
+      tools.gits.filter(([cwd, args]) => cwd === brewery || args.includes('brewery')),
+      [
+        [scratch, 'init -q --bare --initial-branch=main brewery.git'],
+        [scratch, 'clone -q brewery.git brewery'],
+        [brewery, 'add --all'],
+        [brewery, 'commit -q -m Start the Brewery'],
+        [brewery, 'push -q origin main'],
+      ],
+    );
+    assert.deepEqual(
+      tools.machines.map(({ root, command, listen }) => [root, command, typeof listen]),
+      [[brewery, 'brew', 'function']],
+    );
   });
 
   it('keeps a live line on the terminal while a run brews, with the start and end lines over it', async () => {
