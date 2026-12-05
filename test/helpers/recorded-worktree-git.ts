@@ -1,0 +1,101 @@
+// What git answered the attempt worktree manager and changedPaths, recorded once from real
+// repositories (test/fixtures/git/attempt-worktrees/, whose README says how), for their tests on
+// git's own output without a process (ADR 0021, ADR 1456).
+
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, sep } from 'node:path';
+import { z } from 'zod';
+import type { Git } from '../../src/workspace/git.ts';
+
+const recording = z.object({
+  commits: z.record(z.string(), z.string()),
+  layout: z.record(z.string(), z.string()),
+  calls: z.array(
+    z.object({
+      cwd: z.string(),
+      args: z.array(z.string()),
+      stdin: z.string().optional(),
+      code: z.number().nullable(),
+      stdout: z.string(),
+      stderr: z.string(),
+      wrote: z.record(z.string(), z.string()).optional(),
+      removed: z.array(z.string()).optional(),
+    }),
+  ),
+});
+
+// The recording's folder, as the recordings write it.
+const RECORDED = /\/work(?![\w.-])/g;
+
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * A git that answers each call with what git answered the same call in the recording `name`, made
+ * in `folder` for the recording's folder: each recorded call once, by its folder, arguments and
+ * input. A call the recording holds no answer for fails as git fails on a bad revision. Before it
+ * answers, it writes and removes in `folder` the files of the worktrees and their records the
+ * recorded call wrote and removed, as git did; `layout` lays out those that were there before the
+ * first call.
+ */
+export const gitOnRecording = (name: string, folder: string) => {
+  const text = readFileSync(
+    join(import.meta.dirname, '..', 'fixtures', 'git', 'attempt-worktrees', `${name}.json`),
+    'utf8',
+  );
+  const { commits, layout, calls } = recording.parse(JSON.parse(text));
+  const base = realpathSync(folder);
+  // git names a folder with forward slashes on every platform.
+  const asGit = (recorded: string): string => recorded.replace(RECORDED, base.split(sep).join('/'));
+  /** The path in `folder` of a recorded `/work/…` path. */
+  const path = (recorded: string): string =>
+    join(base, ...recorded.slice('/work/'.length).split('/'));
+  const forms = [base, base.split(sep).join('/')].map(
+    (form) => new RegExp(escaped(form), process.platform === 'win32' ? 'gi' : 'g'),
+  );
+  const asRecorded = (given: string): string => {
+    let result = given;
+    for (const form of forms) result = result.replace(form, '/work');
+    return result.includes('/work') ? result.replaceAll('\\', '/') : result;
+  };
+  const write = (files: Record<string, string>): void => {
+    for (const [file, content] of Object.entries(files)) {
+      mkdirSync(dirname(path(file)), { recursive: true });
+      writeFileSync(path(file), asGit(content));
+    }
+  };
+  write(layout);
+  const used = new Set<number>();
+  const sent: string[][] = [];
+  const git: Git = async (cwd, args, options) => {
+    const call = [asRecorded(cwd), ...args.map(asRecorded)];
+    sent.push(call);
+    const at = calls.findIndex(
+      (each, i) =>
+        !used.has(i) &&
+        [each.cwd, ...each.args].join('\0') === call.join('\0') &&
+        each.stdin === options?.stdin,
+    );
+    const found = calls[at];
+    if (found === undefined) {
+      return {
+        code: 128,
+        stdout: '',
+        stderr: `fatal: no recorded answer to git ${args.join(' ')}\n`,
+      };
+    }
+    used.add(at);
+    write(found.wrote ?? {});
+    for (const gone of found.removed ?? []) rmSync(path(gone), { recursive: true, force: true });
+    return { code: found.code, stdout: asGit(found.stdout), stderr: asGit(found.stderr) };
+  };
+  return {
+    git,
+    commits,
+    path,
+    /** Each call so far, its folder first, with the recording's folder as `/work`. */
+    sent: (): string[][] => sent,
+    /** The recorded calls no call has been answered with yet. */
+    unused: (): string[][] =>
+      calls.filter((_, i) => !used.has(i)).map((each) => [each.cwd, ...each.args]),
+  };
+};
