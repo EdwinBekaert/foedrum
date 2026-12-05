@@ -218,7 +218,7 @@ export interface Step {
 /** How a blocked out doc's failure reason starts, by its blocker kind. */
 export const blockedBy = (kind: BlockerKind): string => `blocked (${kind}): `;
 
-/** How a routed Taster's blocked summary starts (ADR 0161, ADR 0354, ADR 0548). */
+/** How a routed Taster's blocked summary starts (ADR 0161, ADR 0354, ADR 1434). */
 export const ASKS_CHANGES = 'the Taster asks for changes';
 
 /** Whether `outcome` is a blocked out doc's on findings: a routed Taster's (ADR 0161, ADR 0354). */

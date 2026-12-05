@@ -314,7 +314,7 @@ export interface StepReport {
   assumptions: readonly string[];
   /** A Taster's verdict and findings (ADR 0161). */
   tasting?: TastingReport;
-  /** The places among `tasting.findings` that a brewer's disposition answered (ADR 0548). */
+  /** The places among `tasting.findings` that a brewer's disposition answered (ADR 1434). */
   answered?: readonly number[];
   /** The round of a Taster's approval its group did not run again after a round back (ADR 0357). */
   round?: number;
@@ -1167,7 +1167,7 @@ export const pullRequestText = ({
       ...toFile.map((found) => placed(stepId, 'pre-existing', found)),
       // A Taster's findings are listed, never acted on, unless its step is blocking (ADR 0161). One
       // an approving Taster marked as there before the change, which no disposition answered, sent
-      // no round and is filed once the pull request merges (ADR 0548).
+      // no round and is filed once the pull request merges (ADR 1434).
       ...(tasting?.findings ?? []).map((found, at) =>
         finding(
           stepId,

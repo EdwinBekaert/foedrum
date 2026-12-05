@@ -167,7 +167,7 @@ export const answeredAt = ({ ran, dispositions }: LensRound): number[] =>
 /**
  * For each finding of `round`, whether only the Taster's own mark leaves it as there before the
  * change: the round is an approval, so it sent no round, the finding has `introduced: false`, and
- * no disposition answered it, since a disposition wins over the mark (ADR 0548).
+ * no disposition answered it, since a disposition wins over the mark (ADR 1434).
  */
 export const leftByMark = (round: LensRound): boolean[] => {
   const { outcome } = round.ran;

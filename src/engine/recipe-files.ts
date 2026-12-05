@@ -1173,7 +1173,7 @@ function brewerLine(
     ]),
     ...(step.lenses === undefined ? { lens: first.name } : { together: names }),
     // A routed Taster's changes hold the batch up and go back; an approval with findings does not
-    // (ADR 0354, ADR 0548).
+    // (ADR 0354, ADR 1434).
     blocking: findings !== undefined,
     ...(group === undefined ? {} : { group }),
   };

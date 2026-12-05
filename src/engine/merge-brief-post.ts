@@ -394,7 +394,7 @@ const dispositionLines = (steps: Steps, told: Told): string[] => {
 /**
  * The findings of each Taster's step whose latest attempt succeeded: advisory, left open, except
  * one the approving Taster marked as there before the change, which is filed in the Brewery once the
- * pull request merges (ADR 0548).
+ * pull request merges (ADR 1434).
  */
 const openLines = (steps: Steps, told: Told): string[] =>
   steps.ids.flatMap((stepId) => {
