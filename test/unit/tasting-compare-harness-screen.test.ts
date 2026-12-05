@@ -329,6 +329,11 @@ describe('compare: the lines of the runs the harness brews', () => {
         typeof chunk === 'string' ? output.push(`${prefix}${chunk}`) > 0 : through(chunk),
       );
     }
+    // A run that could not run exits: here it throws, so the test that brewed it fails, not the
+    // test process.
+    mock.method(process, 'exit', (code: number) => {
+      throw new Error(`exit ${code}`);
+    });
   });
   afterEach(async () => {
     mock.restoreAll();
@@ -419,9 +424,6 @@ describe('compare: the lines of the runs the harness brews', () => {
   it('clears the live line before it says why a run could not run, and stops', async () => {
     const { stream, calls } = fakeStream();
     const screen = harnessScreen(stream, {});
-    mock.method(process, 'exit', (code: number) => {
-      throw new Error(`exit ${code}`);
-    });
     const broken = porterMode(orderFile, {
       target: async () => {
         throw new Error('no target');
