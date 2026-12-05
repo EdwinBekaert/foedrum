@@ -125,3 +125,130 @@ describe('namedTestFiles (ADR 0512)', () => {
     assert.equal(namedTestFiles(modules, ['web/test/helper.mjs'], false).size, 0);
   });
 });
+
+// A repository whose runner finds tests by folder: a name holds no mark (ADR 1345).
+const folderModule = (
+  name: string,
+  tests: EffectiveModule['module']['tests'],
+  kinds?: EffectiveModule['module']['kinds'],
+) =>
+  ({
+    module: {
+      name,
+      code: ['src/**'],
+      tests,
+      testReport: { format: 'tap', path: `${name}/out.tap` },
+      coverage: 'none',
+      ...(kinds === undefined ? {} : { kinds }),
+    },
+    added: false,
+  }) satisfies EffectiveModule;
+
+describe('namedTestFiles: a test area marks a test file by its folder (ADR 1345)', () => {
+  const py = [folderModule('py', { paths: ['tests/**'] })];
+  const js = [folderModule('js', { paths: ['__tests__/**'] })];
+  /** The modules whose test area holds `path`. */
+  const areaOf = (path: string) => (path.startsWith('tests') ? py : js);
+
+  it('names a file of a test area whose name marks no test: tests/add.py', () => {
+    assert.deepEqual([...namedTestFiles(py, ['tests/add.py'], false)], [['py', ['tests/add.py']]]);
+  });
+
+  it('names a file of a test area whose name marks no test: __tests__/add.js', () => {
+    assert.deepEqual(
+      [...namedTestFiles(js, ['__tests__/add.js'], false)],
+      [['js', ['__tests__/add.js']]],
+    );
+  });
+
+  it('names a file in a folder below the test area', () => {
+    assert.deepEqual(
+      [...namedTestFiles(js, ['__tests__/math/add.js'], false)],
+      [['js', ['__tests__/math/add.js']]],
+    );
+  });
+
+  it('names a file of a test project, which is every file in its folder', () => {
+    const project = [folderModule('svc', { projects: [{ path: 'tests/unit' }] })];
+    assert.deepEqual(
+      [...namedTestFiles(project, ['tests/unit/add.py'], false)],
+      [['svc', ['tests/unit/add.py']]],
+    );
+  });
+
+  it('names a file of the test area in either case where the file system does not tell case apart', () => {
+    assert.deepEqual([...namedTestFiles(py, ['Tests/Add.py'], true)], [['py', ['Tests/Add.py']]]);
+  });
+
+  it('groups the files of test areas by module, the folder-marked and the name-marked together, in the diff order', () => {
+    const named = namedTestFiles(
+      [...py, ...js],
+      ['__tests__/add.js', 'tests/test_add.py', 'tests/sub.py'],
+      false,
+    );
+    assert.deepEqual(
+      [...named],
+      [
+        ['js', ['__tests__/add.js']],
+        ['py', ['tests/test_add.py', 'tests/sub.py']],
+      ],
+    );
+  });
+
+  it('leaves out a helper of the test area: regression test', () => {
+    for (const path of [
+      'tests/helper.py',
+      'tests/helpers.py',
+      'tests/conftest.py',
+      'tests/__init__.py',
+      'tests/helpers/build.py',
+      '__tests__/helpers/build.js',
+    ]) {
+      assert.equal(namedTestFiles(areaOf(path), [path], false).size, 0, path);
+    }
+  });
+
+  it('leaves out a fixture or a mock of the test area: regression test', () => {
+    for (const path of [
+      'tests/fixtures/sample.py',
+      '__tests__/fixtures/sample.js',
+      '__tests__/__fixtures__/sample.js',
+      '__tests__/__mocks__/fs.js',
+    ]) {
+      assert.equal(namedTestFiles(areaOf(path), [path], false).size, 0, path);
+    }
+  });
+
+  it('leaves out a data file of the test area: regression test', () => {
+    for (const path of [
+      'tests/data.json',
+      'tests/expected.yaml',
+      'tests/notes.md',
+      '__tests__/__snapshots__/add.js.snap',
+    ]) {
+      assert.equal(namedTestFiles(areaOf(path), [path], false).size, 0, path);
+    }
+  });
+
+  it('leaves out a file of code, and a file of no module, whose name marks no test: regression test', () => {
+    assert.equal(namedTestFiles(py, ['src/add.py', 'other/add.py'], false).size, 0);
+  });
+
+  it('leaves out a test file of a kind, whose name marks no test: regression test', () => {
+    const kind = [
+      folderModule('web', { paths: ['web/test/**'] }, [
+        {
+          kind: 'integration',
+          paths: ['web/test/integration/**'],
+          coverage: { format: 'lcov', path: 'web/int.info' },
+        },
+      ]),
+    ];
+    assert.equal(namedTestFiles(kind, ['web/test/integration/add.mjs'], false).size, 0);
+  });
+
+  it('leaves out a file of an inline module, which has no test area: regression test', () => {
+    const inline = [folderModule('lib', { inline: true })];
+    assert.equal(namedTestFiles(inline, ['src/add.rs', 'tests/add.rs'], false).size, 0);
+  });
+});

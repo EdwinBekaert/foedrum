@@ -4,6 +4,7 @@
 
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Ending } from '../engine/decide.ts';
+import { fileName } from '../formats/manifest-reader.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { TestReport } from '../formats/test-report.ts';
 import { lastLine } from '../platform/errors.ts';
@@ -116,8 +117,28 @@ const DATA_NAME = /\.(?:jsonc?|ya?ml|toml|xml|csv|txt|md|snap|snapshot)$/i;
  * it as a failing test: the files-only red proof names only such files (ADR 0512).
  */
 export const namesTestFile = (path: string): boolean => {
-  const name = path.slice(path.lastIndexOf('/') + 1);
+  const name = fileName(path);
   return TEST_NAME.test(name) && !DATA_NAME.test(name);
+};
+
+/** A helper's file name, or one a runner takes for the setup of a folder (`conftest.py`, `__init__.py`). */
+const SUPPORT_NAME = /^(?:helpers?|conftest|__init__)(?:\.[^.]+)?$/i;
+
+/** A folder of helpers, fixtures or mocks, which holds no test. */
+const SUPPORT_FOLDER = /(?:^|\/)(?:helpers|fixtures|__fixtures__|__mocks__)\//i;
+
+/** The extension of a file of code a test runner loads: any other file of a test area is data. */
+const CODE_NAME =
+  /\.(?:[cm]?[jt]sx?|py|rb|go|java|kt|kts|scala|groovy|cs|fs|vb|php|rs|swift|c|cc|cpp|h|hpp|ex|exs|clj|dart|lua|pl|r|sh|ps1)$/i;
+
+/**
+ * Whether `path`, a file of a module's test area, is a helper, a fixture, a mock or a data file by
+ * its name, folder or extension: the engine reads no content, so the files-only red proof names
+ * only a file of code of a test area, though its name marks no test (ADR 1345).
+ */
+export const isTestSupportFile = (path: string): boolean => {
+  const name = fileName(path);
+  return !CODE_NAME.test(name) || SUPPORT_NAME.test(name) || SUPPORT_FOLDER.test(path);
 };
 
 const LINE_SEPARATOR = String.fromCodePoint(0x2028);
