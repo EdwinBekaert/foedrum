@@ -1,0 +1,23 @@
+{
+  "commits": {
+    "reviewed": "e95cdd5d21a5988b7be038b928545a779c6535f9",
+    "later": "99c1f74a94966888c7a024bee63e24886cde9fb8"
+  },
+  "layout": {},
+  "calls": [
+    {
+      "cwd": "/work/clone.git",
+      "args": [
+        "ls-tree",
+        "-z",
+        "e95cdd5d21a5988b7be038b928545a779c6535f9",
+        "--",
+        "SRC/a.ts",
+        "src/A.ts"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

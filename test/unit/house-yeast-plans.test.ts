@@ -1,6 +1,7 @@
 // House-yeast rules reach a batch's brewers (#434, ADR 0169): the attempt plans select a Brewery's
 // and a repository's rules by the files the batch changed and the step's lens, give each as an
-// untrusted input, and record the selection with the attempt. git and the files are fakes.
+// untrusted input, and record the selection with the attempt. git and the files are fakes, and git
+// answers one test with what it answered once, recorded in test/fixtures/git/commit-reads/ (ADR 1472).
 
 import assert from 'node:assert/strict';
 import { devNull } from 'node:os';
@@ -14,8 +15,10 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes, MAX_INPUT_BYTES } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitOptions } from '../../src/workspace/git.ts';
+import { suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
 
 // No files of the Brewery's own but the recipe: the default Taster and Cellarman.
 const loaded = loadRecipes({
@@ -508,5 +511,64 @@ describe('createAttemptPlans: house yeast of the brewers that write the change (
     const git = repository('A\ttest/unit/limit.test.ts\n', { 'near-miss': NEAR_MISS, plain });
     const { plan } = planOf(git, 'correctness', tasting, undefined, 1, brewers);
     assert.deepEqual((await plan).houseYeast, { selected: ['plain'], cut: [] });
+  });
+});
+
+describe("createAttemptPlans: a repository's house-yeast rules on git's recorded answers (ADR 1472)", () => {
+  const nextFolder = suiteFolders('house-yeast-plans');
+
+  it('gives the Taster the rule for the files the batch changed, a path with a double quote among them, and leaves out what is not a rule', async () => {
+    const recorded = gitOnRecording('commit-reads/house-yeast', nextFolder());
+    const { base: from = '', head: to = '' } = recorded.commits;
+    const events: Event[] = [
+      ...ordered,
+      scheduled('implement'),
+      startedAt('implement', from),
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '12-1',
+        stepId: 'implement',
+        attempt: 1,
+        outcome: {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Done', assumptions: [] },
+        },
+      },
+      scheduled('correctness'),
+      startedAt('correctness', to),
+    ];
+    const plans = createAttemptPlans({
+      state: () => fold(events),
+      brewers: loaded.valid ? loaded.brewers : assert.fail(),
+      models: claudeModels({ standard: 'claude-sonnet-5-5' }),
+      repoTools: () => [],
+      clone: () => recorded.path('/work/clone'),
+      sandbox: false,
+      workRoot: recorded.path('/work/root'),
+      env: { base: { PATH: '/usr/bin' }, forced: {} },
+      platform: 'linux',
+      orderText: async () => 'Say hi.',
+      orderComments: async () => [],
+      git: recorded.git,
+      houseYeast: { files: [], keptIn: () => 'repo' },
+      files: { read: () => ({ kind: 'text', text: 'out' }), makeFolder: () => {} },
+      random: () => Buffer.from('0123456789abcdef0123456789abcdef', 'hex'),
+    });
+    const ref = { batchId: '12-1', stepId: 'correctness', attempt: 1 };
+    const { prompt, houseYeast } = await plans.plan({ ref, limits: plans.limits(ref) });
+    // accents.md is saved in Windows-1252; link.md is a link, folder.md a folder, notes.txt no .md.
+    assert.deepEqual(houseYeast, {
+      selected: ['waits'],
+      cut: [],
+      invalid: ['.foedrum/house-yeast/accents.md'],
+    });
+    assert.ok(
+      prompt.includes(
+        `${ruleInput('waits', '.foedrum/house-yeast/waits.md')}Every wait has a deadline.`,
+      ),
+    );
+    assert.deepEqual(recorded.unanswered(), []);
+    assert.deepEqual(recorded.unused(), []);
   });
 });
