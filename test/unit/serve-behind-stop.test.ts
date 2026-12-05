@@ -42,11 +42,17 @@ describe('the stop signal and the fetch of serve at its start (ADR 1376)', () =>
       setup = result.kind === 'ready' ? result.setup : assert.fail();
     });
 
-    it("gives the stop signal to the git of the fetch and of the count in the Brewery's checkout", async () => {
+    it('gives the stop signal to the git of the fetch and of the count in the checkout of the code', async () => {
       const { git, options } = fakeGit((_cwd, args) =>
         args.includes('rev-list') ? ok('2\n') : undefined,
       );
-      const shell = serveShell(setup, { root: 'brewery', git, out: () => {}, listen: () => {} });
+      const shell = serveShell(setup, {
+        root: 'brewery',
+        git,
+        out: () => {},
+        listen: () => {},
+        checkout: () => CHECKOUT,
+      });
       const stop = new AbortController();
       assert.ok(shell.behind, 'the shell of serve can tell');
       assert.match((await shell.behind(stop.signal)) ?? '', /^this checkout is 2 commits behind/);

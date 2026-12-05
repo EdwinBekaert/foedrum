@@ -381,7 +381,13 @@ describe('serveShell', () => {
 
     it('says nothing from the shell of serve when the checkout is not behind', async () => {
       const { git } = counting('0\n');
-      const shell = serveShell(setup, { root: 'brewery', git, out: () => {}, listen: () => {} });
+      const shell = serveShell(setup, {
+        root: 'brewery',
+        git,
+        out: () => {},
+        listen: () => {},
+        checkout: () => CODE,
+      });
       assert.ok(shell.behind, 'the shell of serve can tell');
       assert.equal(await shell.behind(), undefined);
     });
@@ -392,7 +398,13 @@ describe('serveShell', () => {
           ? { code: 128, stdout: '', stderr: 'fatal: could not read from remote repository\n' }
           : undefined,
       );
-      const shell = serveShell(setup, { root: 'brewery', git, out: () => {}, listen: () => {} });
+      const shell = serveShell(setup, {
+        root: 'brewery',
+        git,
+        out: () => {},
+        listen: () => {},
+        checkout: () => CODE,
+      });
       assert.ok(shell.behind, 'the shell of serve can tell');
       const line = await shell.behind();
       assert.ok(line !== undefined, 'a failed fetch says so');
