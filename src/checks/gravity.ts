@@ -4,6 +4,7 @@
 
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Ending } from '../engine/decide.ts';
+import { fileName } from '../formats/manifest-reader.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { TestReport } from '../formats/test-report.ts';
 import { lastLine } from '../platform/errors.ts';
@@ -116,7 +117,7 @@ const DATA_NAME = /\.(?:jsonc?|ya?ml|toml|xml|csv|txt|md|snap|snapshot)$/i;
  * it as a failing test: the files-only red proof names only such files (ADR 0512).
  */
 export const namesTestFile = (path: string): boolean => {
-  const name = path.slice(path.lastIndexOf('/') + 1);
+  const name = fileName(path);
   return TEST_NAME.test(name) && !DATA_NAME.test(name);
 };
 
@@ -136,7 +137,7 @@ const CODE_NAME =
  * only a file of code of a test area, though its name marks no test (ADR 1345).
  */
 export const isTestSupportFile = (path: string): boolean => {
-  const name = path.slice(path.lastIndexOf('/') + 1);
+  const name = fileName(path);
   return !CODE_NAME.test(name) || SUPPORT_NAME.test(name) || SUPPORT_FOLDER.test(path);
 };
 
