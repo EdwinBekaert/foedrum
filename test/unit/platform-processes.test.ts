@@ -1616,6 +1616,20 @@ describe('startCommand (ADR 0413)', () => {
     assert.deepEqual(asked, []);
   });
 
+  it("takes the spawner's options as they are, with no Job Object and no below normal when they say nothing", () => {
+    const { asked, findNice } = finder();
+    const command = shellCommand('npm test', 'win32', { SystemRoot: 'C:\\Windows' });
+    assert.deepEqual(startCommand(command, { cwd: 'D:\\work\\tree' }, 'win32', findNice), {
+      ...command,
+      cwd: 'D:\\work\\tree',
+    });
+    assert.deepEqual(startCommand(line, { cwd: '/work/tree' }, 'linux', findNice), {
+      ...line,
+      cwd: '/work/tree',
+    });
+    assert.deepEqual(asked, []);
+  });
+
   it('starts it as it is on Windows without a Job Object, never through nice', () => {
     const { asked, findNice } = finder();
     const command = shellCommand('npm test', 'win32', { SystemRoot: 'C:\\Windows' });
