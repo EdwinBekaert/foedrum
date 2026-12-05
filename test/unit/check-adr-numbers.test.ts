@@ -35,4 +35,34 @@ describe('node scripts/check-adr-numbers.ts', () => {
       out: '',
     });
   });
+  describe('a record named by the issue its change closes (ADR 1455)', () => {
+    it('exits 0 for an issue-numbered record beside a four-digit one: regression test', () => {
+      assert.deepEqual(runWith(['0526-y.md', '1452-x.md']), { code: 0, out: '' });
+    });
+
+    it('exits 1 naming both files of two records with one issue number: regression test', () => {
+      assert.deepEqual(runWith(['1452-a.md', '1452-b.md']), {
+        code: 1,
+        out: 'docs/adr/1452-a.md and 1452-b.md: two records numbered 1452\n',
+      });
+    });
+
+    it('exits 0 for a lettered record beside the record of its issue number: regression test', () => {
+      assert.deepEqual(runWith(['1452-x.md', '1452b-y.md']), { code: 0, out: '' });
+    });
+
+    it('exits 1 naming both files of two records with one lettered id', () => {
+      assert.deepEqual(runWith(['1452-x.md', '1452b-a.md', '1452b-b.md']), {
+        code: 1,
+        out: 'docs/adr/1452b-a.md and 1452b-b.md: two records numbered 1452b\n',
+      });
+    });
+
+    it('exits 1 naming both files of two records with one five-digit issue number', () => {
+      assert.deepEqual(runWith(['1000-a.md', '10000-b.md', '10000-c.md']), {
+        code: 1,
+        out: 'docs/adr/10000-b.md and 10000-c.md: two records numbered 10000\n',
+      });
+    });
+  });
 });

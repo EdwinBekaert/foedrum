@@ -189,6 +189,10 @@ describe('planIssueEffects (ADR 0285)', () => {
   const posts = (path: string) =>
     api.requests.filter((request) => request === `POST /repos/alice/brewery/${path}`).length;
   const failed = () => notices.filter(({ kind }) => kind === 'effect_failed');
+  /** The line of a sub-issue's body that names the id its records take (ADR 1455). */
+  const adrLine = (id: string): string =>
+    `- ADR id \`${id}\`: a new record of this sub-order is \`docs/adr/${id}-<slug>.md\`, titled \`# ${id}. <title>\` (ADR 1455)`;
+  const lines = (number: number): string[] => (api.issue(brewery, number)?.body ?? '').split('\n');
   /** What a whole run leaves on GitHub: three issues under order 7, each with its labels and links. */
   const created = [
     {
@@ -410,6 +414,19 @@ describe('planIssueEffects (ADR 0285)', () => {
     const body = api.issue(brewery, 8)?.body ?? '';
     assert.ok(body.split('\n').includes(line), body);
     assert.ok(!(api.issue(brewery, 9)?.body ?? '').includes('Test-first'));
+  });
+
+  it("names in each sub-issue of a Brewery order the ADR id its records take: the order's number in four digits and a letter in plan order (ADR 1455)", async () => {
+    approved();
+    await (await open()).applyEffects();
+    assert.deepStrictEqual(failed(), []);
+    for (const [number, id] of [
+      [8, '0007a'],
+      [9, '0007b'],
+      [10, '0007c'],
+    ] as const) {
+      assert.ok(lines(number).includes(adrLine(id)), lines(number).join('\n'));
+    }
   });
 
   it('links a sub-order blocked by two others to both, each once: regression test', async () => {
@@ -662,6 +679,19 @@ describe('planIssueEffects (ADR 0285)', () => {
         issues().every((number) => number === 7),
         issues().join(', '),
       );
+    });
+
+    it("names in each sub-issue the ADR id its records take: the claimed issue's number and a letter in plan order (ADR 1455)", async () => {
+      claimedApproved('web-1385', 1385, 7);
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      for (const [number, id] of [
+        [8, '1385a'],
+        [9, '1385b'],
+        [10, '1385c'],
+      ] as const) {
+        assert.ok(lines(number).includes(adrLine(id)), lines(number).join('\n'));
+      }
     });
 
     it('keeps the sub-orders of a Brewery order and of a claimed issue of the same number apart', async () => {
