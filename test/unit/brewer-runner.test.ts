@@ -525,7 +525,7 @@ describe("settleAttempt: a Taster's riskLeft past its limit (#889, ADR 0337)", (
     });
   });
 
-  it('a routed Taster that approves with only a minor finding that was there before the change is blocked by it (#1414, ADR 0356): regression test', () => {
+  it('a routed Taster that approves with only a minor finding that was there before the change succeeds, with the finding kept and no round (#1434)', () => {
     const before = { ...finding, severity: 'minor', introduced: false };
     const approved = outDoc({
       status: 'done',
@@ -537,11 +537,47 @@ describe("settleAttempt: a Taster's riskLeft past its limit (#889, ADR 0337)", (
       outDoc: { file: 'taste.md', schema },
       blocking: true,
     });
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+    const report = ending.kind === 'succeeded' ? tastingOf(ending.output) : undefined;
+    assert.deepEqual(report?.findings, [before]);
+  });
+
+  it('a routed Taster that approves with a minor finding the change introduced and one that was there before succeeds, with both kept and no round (#1434)', () => {
+    const made = { ...finding, severity: 'minor', line: 20, why: 'the name is long' };
+    const before = { ...finding, severity: 'minor', introduced: false };
+    const approved = outDoc({
+      status: 'done',
+      summary: 'Two nits',
+      verdict: 'approve',
+      findings: [made, before],
+    });
+    const ending = settleAttempt(facts({ outDoc: approved }), {
+      outDoc: { file: 'taste.md', schema },
+      blocking: true,
+    });
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+    const report = ending.kind === 'succeeded' ? tastingOf(ending.output) : undefined;
+    assert.deepEqual(report?.findings, [made, before]);
+  });
+
+  it('a routed Taster that asks for changes with a finding that was there before the change is blocked, every finding sent back, the old one too (#1434): regression test', () => {
+    const major = finding;
+    const before = { ...finding, severity: 'minor', line: 20, introduced: false };
+    const asked = outDoc({
+      status: 'done',
+      summary: 'One defect and an old nit',
+      verdict: 'changes',
+      findings: [major, before],
+    });
+    const ending = settleAttempt(facts({ outDoc: asked }), {
+      outDoc: { file: 'taste.md', schema },
+      blocking: true,
+    });
     assert.deepEqual(ending, {
       kind: 'blocked',
       blockerKind: 'findings',
-      summary: 'the Taster approves with findings: One old nit',
-      findings: [before],
+      summary: 'the Taster asks for changes: One defect and an old nit',
+      findings: [major, before],
     });
   });
 

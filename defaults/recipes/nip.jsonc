@@ -8,8 +8,8 @@
 // (ADR 0463), Cellarman makes them pass, the Finer
 // simplifies the change (ADR 0166), the checks read the result, four Tasters review the change side
 // by side, through the correctness, acceptance, security and design conformance lenses (ADR 0168,
-// ADR 0197, ADR 0306, ADR 0343), a round of them with more than minor findings the change
-// introduced sends every finding back to Cellarman (ADR 0354, ADR 0547), after which correctness and the Tasters that found something run again (ADR 0357, ADR 0547), and
+// ADR 0197, ADR 0306, ADR 0343), a round of them in which one asks for changes
+// sends every finding back to Cellarman (ADR 0354, ADR 1434), after which correctness and the Tasters that found something run again (ADR 0357, ADR 0547), and
 // the pull request opens with what came of them (ADR 0161). Correctness,
 // acceptance and security run at larger effort, and design conformance at moderate, as the other Taster steps
 // (ADR 0352).
@@ -84,10 +84,13 @@
       // A failure goes back to Cellarman, whichever step broke it; the Finer then runs again.
       "id": "green",
       "check": ["build", "typecheck", "lint", "format", "test"],
+      // A change to a core engine file reaches most of the suite, which runs past 30 minutes while
+      // checks share the machine; a killed check starts again from zero (ADR 0511, #1475).
+      "deadline": "60m",
       "onFail": { "goto": "implement", "maxRounds": 2 }
     },
     // Every finding of every Taster goes back to Cellarman once all four ended, when one asked for
-    // changes or raised a finding the change did not introduce (ADR 0547), fixed or dismissed
+    // changes (ADR 1434), fixed or dismissed
     // there with a reason, through the Finer and green again, unless Cellarman commits nothing (every
     // finding dismissed), when the batch goes straight back to the Tasters (ADR 0514): three rounds in each run, then the
     // batch is Stuck with the findings still open (ADR 0192, ADR 0354, ADR 0369, ADR 0479). A round back runs correctness and

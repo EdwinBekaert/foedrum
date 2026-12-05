@@ -1367,6 +1367,48 @@ describe('the merge brief (ADR 0225)', () => {
       );
     });
 
+    it('says a finding an approving Taster marked as there before the change is pre-existing and filed once the pull request merges (#1434)', async () => {
+      order('lined');
+      run('implement');
+      run(
+        'taste',
+        tasting([
+          { severity: 'minor', why: 'No jitter', introduced: false, file: 'src/old.ts', line: 9 },
+        ]),
+        { commit: head },
+      );
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(
+        body,
+        /- `taste`: pre-existing: minor in src\/old\.ts:9, there before the change: No jitter, filed in the Brewery once this merges\n/,
+      );
+      assert.doesNotMatch(body, /- `taste`: open: /);
+    });
+
+    it('keeps a minor finding the change introduced open beside one an approving Taster marked as there before the change (#1434)', async () => {
+      order('lined');
+      run('implement');
+      run(
+        'taste',
+        tasting([
+          { severity: 'minor', why: 'Odd name', introduced: true, file: 'src/new.ts', line: 3 },
+          { severity: 'minor', why: 'No jitter', introduced: false, file: 'src/old.ts', line: 9 },
+        ]),
+        { commit: head },
+      );
+      open();
+      finished([passed('ci/build')]);
+      const body = await brief();
+      assert.match(body, /- `taste`: open: minor in src\/new\.ts:3: Odd name\n/);
+      assert.match(
+        body,
+        /- `taste`: pre-existing: minor in src\/old\.ts:9, there before the change: No jitter, filed in the Brewery once this merges\n/,
+      );
+      assert.doesNotMatch(body, /- `taste`: open: [^\n]*No jitter/);
+    });
+
     it('promises no filing for a pre-existing disposition at a place no finding has', async () => {
       order('lined');
       run('implement');
