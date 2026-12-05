@@ -277,6 +277,34 @@ describe('PlanOutDoc (ADR 0233)', () => {
   });
 });
 
+describe('a change under .claude/ in a plan (#1266)', () => {
+  const claude = { path: '.claude/rules/demo.md' };
+
+  it('refuses a sub-order that touches .claude/ and another path, so no brewed sub-order touches .claude/', () => {
+    const mixed = subOrder('page', { touches: [claude, { path: 'src/server.ts' }] });
+    assert.match(refused(done([subOrder('api'), mixed])) ?? '', /subOrders\[1\]\.touches/);
+  });
+
+  it('refuses a sub-order that touches a folder inside .claude/ beside another path', () => {
+    const mixed = subOrder('page', {
+      touches: [{ path: '.claude/agents' }, { path: 'README.md' }],
+    });
+    assert.match(refused(done([mixed])) ?? '', /subOrders\[0\]\.touches/);
+  });
+
+  it('takes a sub-order that touches only paths under .claude/ as the plan’s entry for a person: regression test', () => {
+    const page = subOrder('page', { touches: [claude, { path: '.claude/agents/taste.md' }] });
+    assert.equal(refused(done([subOrder('api'), page])), undefined);
+  });
+
+  it('takes a sub-order that touches a path that only starts like .claude/: regression test', () => {
+    const lookalike = subOrder('plugin', {
+      touches: [{ path: '.claude-plugin/plugin.json' }, { path: 'src/server.ts' }],
+    });
+    assert.equal(refused(done([lookalike])), undefined);
+  });
+});
+
 describe('planOf (ADR 0233)', () => {
   it("gives a done plan's sub-orders and alternatives, and nothing for another out doc", () => {
     const alternatives = { considered: [{ cut: 'one', whyNot: 'too big' }], whyThis: 'halves' };
