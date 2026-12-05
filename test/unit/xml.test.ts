@@ -124,7 +124,7 @@ describe('readXml', () => {
 
     it('refuses a closing tag with no end, or none at all', () => {
       refuses('<a></a', /an unclosed <\/a/);
-      refuses('<a></>', /a stray <\/undefined>/);
+      refuses('<a></>', /^a closing tag with no name: <\/>$/);
     });
 
     it('refuses an element that is never closed', () => {
