@@ -457,18 +457,37 @@ describe('the slot of a merged tree check whose pull request is no longer due (A
     assert.equal(waitsForSlot(state(), slots, green), false);
   });
 
-  const stops: [string, RecordedEvent, string[]][] = [
-    ['a conflict of its pull request', conflict, [newTip]],
+  // The record of a conflict or a moved branch leaves the slot counted until the run stopped.
+  const stopsHoldingTheSlot: [string, RecordedEvent][] = [
+    ['a conflict of its pull request', conflict],
     [
       'a moved branch of its pull request',
       baseChecked('m1', firstHead, newTip, { branchMoved: secondHead }) as RecordedEvent,
-      [newTip],
     ],
-    ['the merge of its pull request', ended('merged'), []],
-    ['the close of its pull request', ended('closed'), []],
   ];
-  for (const [name, event, tips] of stops) {
+  for (const [name, event] of stopsHoldingTheSlot) {
     it(`stops the run and frees its slot once it stopped, on ${name}`, async () => {
+      const { merged, calls, held, record, recordedTips } = underway();
+      record(event);
+      assert.equal(held(), 1);
+      merged.poll(live);
+      await settle();
+      assert.equal(calls[0]?.signal.aborted, true);
+      await merged.settled();
+      assert.equal(held(), 0);
+      // The run recorded nothing of its own.
+      assert.deepStrictEqual(recordedTips(), [newTip]);
+    });
+  }
+
+  // An ended pull request counts for nothing as soon as its end is recorded, so these two
+  // check the stop and what the run records, not the order in which the slot frees.
+  const stopsOfAnEnd: [string, RecordedEvent][] = [
+    ['the merge of its pull request', ended('merged')],
+    ['the close of its pull request', ended('closed')],
+  ];
+  for (const [name, event] of stopsOfAnEnd) {
+    it(`stops the run and records nothing of it, on ${name}`, async () => {
       const { merged, calls, held, record, recordedTips } = underway();
       record(event);
       merged.poll(live);
@@ -476,8 +495,7 @@ describe('the slot of a merged tree check whose pull request is no longer due (A
       assert.equal(calls[0]?.signal.aborted, true);
       await merged.settled();
       assert.equal(held(), 0);
-      // The run recorded nothing of its own.
-      assert.deepStrictEqual(recordedTips(), tips);
+      assert.deepStrictEqual(recordedTips(), []);
     });
   }
 
