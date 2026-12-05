@@ -18,6 +18,8 @@ import {
 } from '../../src/schemas/events.ts';
 import {
   failedBrewerAttempt,
+  guardRefusedAttempt,
+  guardRefusedOutcome,
   retriedAttempt,
   roundRef,
   scheduledAttempt,
@@ -69,22 +71,11 @@ const done = (stepId: string, attempt: number, tip: string, route?: ScheduleRout
   succeededAttempt(stepId, attempt, tip),
 ];
 
-const guardReason =
-  'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, test/add.test.mjs: assert.ok(true);';
-
-/** The end of the Cellarman's attempt the tests guard refused: a failed end its retry may answer. */
-const guardRefusal = (attempt: number): Event => ({
-  type: 'step.finished',
-  at: '2026-10-15T12:00:00.000Z',
-  ...roundRef('implement', attempt),
-  outcome: { kind: 'failed', retryable: true, reason: guardReason },
-});
-
 /** The attempt of the Cellarman the tests guard refused, scheduled under `route` when it has one. */
 const refused = (attempt: number, route?: ScheduleRoute): Event[] => [
   scheduledAttempt('implement', attempt, route),
   startedAttempt('implement', attempt, FIRST),
-  guardRefusal(attempt),
+  guardRefusedAttempt('implement', attempt),
 ];
 
 /** The batch up to the Cellarman's first attempt, which is running. */
@@ -208,7 +199,7 @@ describe('the Cellarman attempt the tests guard refused goes to the Gauger once 
   const finished = (attempt: number): Command => ({
     kind: 'finish',
     ...roundRef('implement', attempt),
-    ending: { kind: 'failed', retryable: true, reason: guardReason },
+    ending: guardRefusedOutcome,
   });
   const running = (attempt: number): Event[] => [
     scheduledAttempt('implement', attempt),
@@ -396,7 +387,7 @@ describe("the Gauger's success goes back along the route of the round it was han
       failedBrewerAttempt('implement', 2),
       retriedAttempt('implement', 3),
       startedAttempt('implement', 3, FIRST),
-      guardRefusal(3),
+      guardRefusedAttempt('implement', 3),
       ...gaugerRound(2),
     ];
     const { batch, scheduled } = afterGauger(retried, 2);
