@@ -149,6 +149,18 @@ describe('readBehind: the count from the last fetch, with no fetch of its own', 
     assert.equal(await readBehind(git, CHECKOUT), undefined);
   });
 
+  it('says nothing from a count git failed to finish, whatever number it printed before it failed', async () => {
+    const { git } = answering({
+      behind: { code: 1, stdout: '41\n', stderr: 'fatal: bad object\n' },
+    });
+    assert.equal(await readBehind(git, CHECKOUT), undefined);
+  });
+
+  it('says nothing from a count git was killed before it finished, whatever number it printed', async () => {
+    const { git } = answering({ behind: { code: null, stdout: '41\n', stderr: '' } });
+    assert.equal(await readBehind(git, CHECKOUT), undefined);
+  });
+
   it('says nothing, and does not throw, when git cannot start', async () => {
     const git: Git = async () => {
       throw new Error('spawn git ENOENT');
