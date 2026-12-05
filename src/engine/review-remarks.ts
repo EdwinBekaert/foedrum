@@ -5,7 +5,7 @@
 
 import type { AskedReview, ScheduleRoute } from '../schemas/events.ts';
 import { type Disposition, dispositionsOf } from '../schemas/out-doc.ts';
-import { type Batch, roundRouteOf } from './fold.ts';
+import { type Batch, joinedAfter, joinedUpTo, roundRouteOf } from './fold.ts';
 import { withDispositions } from './lens-rounds.ts';
 
 /** One remark of a review: its body, with no file, or a comment at its file and line. */
@@ -30,13 +30,17 @@ export const remarksOf = (reviews: readonly AskedReview[]): Remark[] =>
     })),
   ]);
 
-/** The reviews a pull request route names, as recorded, and the ids none records. */
+/**
+ * The reviews a pull request route names, then the `joined` ones its round's attempts took on (ADR
+ * 0534), as recorded, and the ids none records.
+ */
 export const reviewsOfRoute = (
   batch: Batch,
   route: Extract<ScheduleRoute, { why: 'pull_request' }>,
+  joined: readonly number[] = [],
 ): { reviews: AskedReview[]; unrecorded: number[] } => {
   const kept = batch.reviewsKept?.[route.pullRequest] ?? [];
-  const named = (route.reviews ?? []).map((id) => ({
+  const named = [...(route.reviews ?? []), ...joined].map((id) => ({
     id,
     found: kept.find((each) => each.id === id),
   }));
@@ -61,24 +65,43 @@ export interface ReviewAnswer {
  * the next round sent back from the pull request, the newest round first so the last answer to a
  * remark is the one found first: a Taster's finding contested a disposition, and the round that
  * answered it again changed it (ADR 0508). A disposition with no file is the change as a whole's,
- * never a remark's.
+ * never a remark's, except in a round that took reviews on (ADR 0534): its last no-file dispositions,
+ * as many as the bodies of those reviews, are their answers, in order, returned by the review's id.
  */
-const laterDispositions = (batch: Batch, after: NonNullable<Batch['path']>): Disposition[] => {
+const laterDispositions = (
+  batch: Batch,
+  after: NonNullable<Batch['path']>,
+  pullRequest: string,
+): { later: Disposition[]; bodies: Map<number, Disposition> } => {
   const later: Disposition[] = [];
+  const bodies = new Map<number, Disposition>();
+  const kept = batch.reviewsKept?.[pullRequest] ?? [];
   for (const { stepId, attempt } of after) {
     const step = batch.steps.get(stepId);
     const ran = step?.attempts.get(attempt);
     const route = step === undefined ? undefined : roundRouteOf(step, attempt);
     if (route?.why === 'pull_request') break;
     if (
+      step !== undefined &&
       route?.why === 'findings' &&
       ran?.phase === 'finished' &&
       ran.outcome.kind === 'succeeded'
     ) {
-      later.unshift(...dispositionsOf(ran.outcome.output).filter(({ file }) => file !== undefined));
+      const given = dispositionsOf(ran.outcome.output);
+      later.unshift(...given.filter(({ file }) => file !== undefined));
+      const taken = joinedUpTo(step, attempt).flatMap(
+        (id) => kept.find((each) => each.id === id) ?? [],
+      );
+      const asked = remarksOf(taken).filter(({ file }) => file === undefined);
+      // The round's findings list its own and its group's first, the bodies it took on last, so the
+      // last no-file answers are the bodies'.
+      const wholes = given.filter(({ file }) => file === undefined).slice(-asked.length);
+      for (const { finding, disposition } of withDispositions(asked, wholes)) {
+        if (disposition !== undefined) bodies.set(finding.review, disposition);
+      }
     }
   }
-  return later;
+  return { later, bodies };
 };
 
 /**
@@ -96,12 +119,16 @@ export const reviewAnswers = (batch: Batch): ReviewAnswer[] => {
     }
     const route = roundRouteOf(step, attempt);
     if (route?.why !== 'pull_request' || route.cause !== 'review') return [];
-    const { reviews } = reviewsOfRoute(batch, route);
+    // The reviews its retries and answers took on, and those the findings rounds after it did.
+    const joined = [...joinedUpTo(step, attempt), ...joinedAfter(batch, at)];
+    const { reviews } = reviewsOfRoute(batch, route, joined);
     const found = remarksOf(reviews);
     const first = withDispositions(found, dispositionsOf(ran.outcome.output));
-    const last = withDispositions(found, laterDispositions(batch, path.slice(at + 1)));
+    const { later, bodies } = laterDispositions(batch, path.slice(at + 1), route.pullRequest);
+    const last = withDispositions(found, later);
     const remarks = first.map(({ finding, disposition }, number) => {
-      const answered = last[number]?.disposition ?? disposition;
+      const body = finding.file === undefined ? bodies.get(finding.review) : undefined;
+      const answered = last[number]?.disposition ?? body ?? disposition;
       return { remark: finding, ...(answered === undefined ? {} : { disposition: answered }) };
     });
     return [{ stepId, attempt, at, pullRequest: route.pullRequest, reviews, remarks }];

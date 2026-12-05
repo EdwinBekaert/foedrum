@@ -1315,8 +1315,12 @@ describe('a step of several lenses together, brewed (#560, ADR 0220)', () => {
         ? { ...unnamed, line: at + 1, lens: 'diff/correctness' }
         : { ...unnamed, line: at + 1 },
     );
-    const { batch } = await brew(files, 'porter', ({ stepId }) =>
-      stepId === 'taste' ? tasted('approve', findings) : behave.succeed(),
+    const { batch } = await brew(
+      files,
+      'porter',
+      ({ stepId }) => (stepId === 'taste' ? tasted('approve', findings) : behave.succeed()),
+      undefined,
+      true,
     );
     const status = renderStatus(batch, valid(loadRecipes(files)).recipes.find('porter')?.steps);
     const lines = status.split('\n').filter((line) => line.startsWith('- `taste`: '));

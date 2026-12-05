@@ -14,7 +14,7 @@ import {
   sameHeadChecks,
 } from './fold.ts';
 import { sameReviews } from './pr-reviews.ts';
-import { digestOf } from './pull-request.ts';
+import { digestOf, openedPullRequest } from './pull-request.ts';
 import { sentBackFrom } from './pull-request-fix.ts';
 import { whyNoAnswer } from './stuck-text.ts';
 
@@ -440,7 +440,12 @@ function checkable(
   const batch = state.batches.get(event.batchId);
   if (batch === undefined) return undefined;
   const { lane } = batch;
-  if (lane.kind !== 'on_tap' || !lane.pullRequests.includes(event.pullRequest)) {
+  // The reviews of the pull request a round brews for are recorded too (ADR 0534).
+  const brewing =
+    event.type === 'pull_request.reviews_read' &&
+    lane.kind === 'brewing' &&
+    openedPullRequest(state, batch.id) === event.pullRequest;
+  if (!brewing && (lane.kind !== 'on_tap' || !lane.pullRequests.includes(event.pullRequest))) {
     return `batch ${event.batchId} has no open pull request ${event.pullRequest}`;
   }
   return batch.pullRequestEnds?.[event.pullRequest] === undefined
