@@ -18,6 +18,7 @@ import {
   same,
 } from './issue-claims.ts';
 import { splitMerged } from './order-end.ts';
+import { recipeLabels } from './recipe-labels.ts';
 
 /**
  * The code host side of an issue's marks, as the Brewery's own identity sees and makes them. Every
@@ -66,8 +67,14 @@ export interface IssueMarks {
    * opened, or undefined (ADR 0144).
    */
   findIssue(repo: string, marker: string, signal?: AbortSignal): Promise<number | undefined>;
-  /** Opens an issue in `repo`; its number. */
-  openIssue(repo: string, title: string, body: string, signal?: AbortSignal): Promise<number>;
+  /** Opens an issue in `repo` with `labels`, in the same call; its number. */
+  openIssue(
+    repo: string,
+    title: string,
+    body: string,
+    labels: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<number>;
 }
 
 const MARKER_OPENS = '<!-- foedrum:';
@@ -179,11 +186,21 @@ export const claimEffectTarget = (
           const number = await marks.findIssue(effect.brewery, effectMarker(key), signal);
           return number === undefined ? undefined : { result: issueNumber(number) };
         },
-        // Only the title is copied: the target issue's text stays where it is (ADR 0144).
+        // Only the title is copied: the target issue's text stays where it is (ADR 0144). So is
+        // its one `recipe:<name>` label, in the same call; with two, none is, and the body says why
+        // (ADR 1381).
         apply: async (key, signal) => {
           const title = await marks.title(repo, issue, signal);
-          const body = `${effect.body}\n\n${effectMarker(key)}`;
-          return issueNumber(await marks.openIssue(effect.brewery, title, body, signal));
+          const carried = (await marks.labels(repo, issue, signal)).filter(
+            (label) => recipeLabels([label]).length > 0,
+          );
+          const clash =
+            carried.length > 1
+              ? `\n\nThe issue carries ${carried.join(' and ')}, and none is copied here: label this issue with the one to brew it with.`
+              : '';
+          const body = `${effect.body}${clash}\n\n${effectMarker(key)}`;
+          const labels = carried.length === 1 ? carried : [];
+          return issueNumber(await marks.openIssue(effect.brewery, title, body, labels, signal));
         },
       };
     case 'issue_state':

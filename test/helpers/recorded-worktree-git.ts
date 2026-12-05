@@ -1,7 +1,8 @@
-// What git answered a shell over git's worktrees, recorded once from real repositories in a folder
-// under test/fixtures/git/ (attempt-worktrees/ for the attempt worktree manager and changedPaths,
-// cleanup/ for the cleanup scripts, each with a README that says how), for its tests on git's own
-// output without a process (ADR 0021, ADR 1456, ADR 1460).
+// What git answered a shell over git, recorded once from real repositories in a folder under
+// test/fixtures/git/ (attempt-worktrees/ for the attempt worktree manager and changedPaths,
+// cleanup/ for the cleanup scripts, state-branch/ for the state branch's shell, commit-reads/ for
+// the shells that read a commit in the clone, each with a README that says how), for its tests on
+// git's own output without a process (ADR 0021, ADR 1456, ADR 1460, ADR 1470, ADR 1472).
 
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';

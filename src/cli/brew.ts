@@ -36,16 +36,12 @@ import {
   type State,
   unendedPullRequests,
 } from '../engine/fold.ts';
-import {
-  DEFAULT_REASON,
-  type PullRequestEnded,
-  recipeLabels,
-  recordEndsOf,
-} from '../engine/intake.ts';
+import { DEFAULT_REASON, type PullRequestEnded, recordEndsOf } from '../engine/intake.ts';
 import { orderEffects } from '../engine/issue-claims.ts';
 import { slotWaitText, waitsForOpenSlot } from '../engine/limits.ts';
 import { planCommentOf } from '../engine/plan-comment.ts';
 import { MASH_IN } from '../engine/recipe-label.ts';
+import { recipeLabels } from '../engine/recipe-labels.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { statusCommentOf } from '../engine/status-comment.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
@@ -548,8 +544,8 @@ export const runBrew = async (
       }
     }
     if (waitsForOrder && batch.lane.kind === 'ordered') {
-      // One tick applies the claim's effects, the Brewery issue among them (ADR 0144); a fresh
-      // Brewery issue has no label yet, so the Brewery's default recipe brews it (ADR 0370).
+      // One tick applies the claim's effects, the Brewery issue among them (ADR 0144); one with no
+      // recipe label is brewed by the Brewery's default recipe (ADR 0370).
       await lively(undefined, () => tick(driver, report));
       // A batch that may wait for a person is not Stuck: it keeps no lease while it is unrouted
       // (ADR 0123); routed to the default below, the next tick leases it again (ADR 0370).
@@ -560,31 +556,41 @@ export const runBrew = async (
         say(`${named} waits for its Brewery issue, which is not open yet; brew ${named} again`);
         return BREW_EXIT.failed;
       }
-      // The fresh Brewery issue has no label: the Brewery's default recipe brews it (ADR 0370).
-      const why = defaultRefusal(setup);
-      // A recipe label on the target issue chooses nothing (ADR 0156), and a person who put one
-      // there would wait for it: the line says so, one conditional read on this line alone, and is
-      // left out when that read fails (ADR 0336). With the default routed below, a label on the
-      // Brewery issue would choose nothing either, so the line names foedrum recipe (ADR 0370).
-      const carried = await lively('reading its labels', () =>
-        githubOrderLabels(reads, setup.brewery)(order, signal).then(recipeLabels, () => []),
+      // The one recipe label of the target issue was copied onto the fresh Brewery issue when it
+      // opened, and routes the batch (ADR 1381).
+      const labelsOf = githubOrderLabels(reads, setup.brewery);
+      const copied = await lively('reading its labels', () =>
+        labelsOf({ issue: opened }, signal).then(recipeLabels),
       );
-      if (carried.length > 0) {
-        const all = carried.map((name) => `recipe:${name}`).join(' and ');
-        const choose =
-          why === undefined
-            ? `foedrum recipe ${opened} <recipe> "<reason>" chooses another recipe`
-            : `label #${opened}`;
-        say(`${named} carries ${all}, which Foedrum does not read; ${choose}`);
-      }
-      if (why !== undefined) {
-        // The bare number, which every shell passes as it is (cmd.exe keeps quotes).
-        return refuse(
-          `${named} waits for a recipe:<name> label on its Brewery issue #${opened}, and ${why}; label it and brew ${opened}, or choose one with foedrum recipe ${opened} <recipe> "<reason>"`,
+      if (copied.length === 1) {
+        recipe = copied[0];
+      } else {
+        // Otherwise the Brewery's default recipe brews it (ADR 0370).
+        const why = defaultRefusal(setup);
+        // Two recipe labels on the target issue copy none, and a person who put them there would
+        // wait for one: the line says so, one conditional read on this line alone, and is left
+        // out when that read fails (ADR 0336). With the default routed below, the line names
+        // foedrum recipe (ADR 0370).
+        const carried = await lively('reading its labels', () =>
+          labelsOf(order, signal).then(recipeLabels, () => []),
         );
+        if (carried.length > 0) {
+          const all = carried.map((name) => `recipe:${name}`).join(' and ');
+          const choose =
+            why === undefined
+              ? `foedrum recipe ${opened} <recipe> "<reason>" chooses another recipe`
+              : `label #${opened}`;
+          say(`${named} carries ${all}, and none is copied to its Brewery issue; ${choose}`);
+        }
+        if (why !== undefined) {
+          // The bare number, which every shell passes as it is (cmd.exe keeps quotes).
+          return refuse(
+            `${named} waits for a recipe:<name> label on its Brewery issue #${opened}, and ${why}; label it and brew ${opened}, or choose one with foedrum recipe ${opened} <recipe> "<reason>"`,
+          );
+        }
+        recipe = setup.defaultRecipe;
+        byDefault = true;
       }
-      recipe = setup.defaultRecipe;
-      byDefault = true;
     }
     // A re-mash restarts a batch that has a recipe on mash-in's first step, a Stuck one resumed,
     // as foedrum recipe does (ADR 0240, ADR 0374).

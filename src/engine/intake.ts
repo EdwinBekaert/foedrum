@@ -32,6 +32,7 @@ import {
   breweryIssueOf,
   breweryNumberOf,
   claimOfOrder,
+  claimOpening,
   dueStandingOf,
   orderRefOf,
 } from './claim-orders.ts';
@@ -61,6 +62,7 @@ import { sentBackFrom } from './pull-request-fix.ts';
 import { checkPairs } from './pull-request-pairs.ts';
 import { hasSubOrdersLeft, type QueuedOrder, rankQueue } from './ranks.ts';
 import { readySubOrders } from './ready-set.ts';
+import { recipeLabels } from './recipe-labels.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
 
 /**
@@ -201,13 +203,6 @@ export const freeCapacity = (state: State, capacity: number): number => {
   }
   return Math.max(0, capacity - busy);
 };
-
-/** The recipe names of an issue's `recipe:<name>` labels, the prefix in any case. */
-export const recipeLabels = (labels: readonly string[]): string[] =>
-  labels.flatMap((label) => {
-    const name = /^recipe:(.+)$/i.exec(label)?.[1];
-    return name === undefined ? [] : [name];
-  });
 
 /**
  * Whether the intake orders the Brewery's issue `issue` (ADR 0068): open, not a pull request, opened
@@ -358,8 +353,14 @@ export const intakeQueue = (
   placed?: OrderRef,
 ): QueuedIssue[] => {
   const { authors, claimant } = who;
+  // While a claim's Brewery issue is not recorded, no issue of the claimant's is told from it
+  // (ADR 1381).
+  const opening = claimOpening(state);
   const orders: QueuedIssue[] = listed.brewery
-    .filter((found) => isBreweryOrder(found, state, authors))
+    .filter(
+      (found) =>
+        !(opening && same(found.author, claimant.login)) && isBreweryOrder(found, state, authors),
+    )
     .map((found) => ({
       order: { issue: found.number },
       created: found.created,

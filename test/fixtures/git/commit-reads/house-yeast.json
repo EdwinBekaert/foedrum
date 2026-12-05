@@ -1,0 +1,76 @@
+{
+  "commits": {
+    "base": "bbca2bf677dd1946325a584530aa76ba39105335",
+    "head": "2b04478d97a5e4469cf749408f4e9aa3818a85f5"
+  },
+  "layout": {},
+  "calls": [
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "log",
+        "--no-show-signature",
+        "--first-parent",
+        "--format=%h %s",
+        "bbca2bf677dd1946325a584530aa76ba39105335..2b04478d97a5e4469cf749408f4e9aa3818a85f5"
+      ],
+      "code": 0,
+      "stdout": "2b04478 Say hi\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "bbca2bf677dd1946325a584530aa76ba39105335",
+        "2b04478d97a5e4469cf749408f4e9aa3818a85f5"
+      ],
+      "code": 0,
+      "stdout": "diff --git \"a/src/say \\\"hi\\\".ts\" \"b/src/say \\\"hi\\\".ts\"\nnew file mode 100644\nindex 0000000..60f6a96\n--- /dev/null\n+++ \"b/src/say \\\"hi\\\".ts\"\t\n@@ -0,0 +1 @@\n+export const hi = 1;\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--name-status",
+        "-z",
+        "--no-color",
+        "--no-ext-diff",
+        "bbca2bf677dd1946325a584530aa76ba39105335",
+        "2b04478d97a5e4469cf749408f4e9aa3818a85f5"
+      ],
+      "code": 0,
+      "stdout": "A\u0000src/say \"hi\".ts\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "ls-tree",
+        "-z",
+        "bbca2bf677dd1946325a584530aa76ba39105335",
+        "--",
+        ".foedrum/house-yeast/"
+      ],
+      "code": 0,
+      "stdout": "100644 blob bc3a7eb4647f42f3b7548c4bda6d771766f64edd\t.foedrum/house-yeast/accents.md\u0000040000 tree 12a7f0280c9078ab4369a6dfad40d0cc363bf9c3\t.foedrum/house-yeast/folder.md\u0000120000 blob 2c7a1ef277270e597d9c989a455d064961205772\t.foedrum/house-yeast/link.md\u0000100644 blob e088b5091e5c74b26bc09f700f7c0cb015947530\t.foedrum/house-yeast/notes.txt\u0000100644 blob e6335f05b6e9afcdfef77764a71406415eef70d0\t.foedrum/house-yeast/waits.md\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": ["cat-file", "--batch"],
+      "stdin": "bc3a7eb4647f42f3b7548c4bda6d771766f64edd\ne6335f05b6e9afcdfef77764a71406415eef70d0\n",
+      "code": 0,
+      "stdout": "bc3a7eb4647f42f3b7548c4bda6d771766f64edd blob 124\n---\n{\"id\":\"accents\",\"scope\":{},\"kind\":\"semantic\",\"source\":\"review of #7\",\"created\":\"2026-10-01\",\"status\":\"active\"}\n---\nCaf�\n\ne6335f05b6e9afcdfef77764a71406415eef70d0 blob 162\n---\n{\"id\":\"waits\",\"scope\":{\"globs\":[\"src/**\"]},\"kind\":\"semantic\",\"source\":\"review of #7\",\"created\":\"2026-10-01\",\"status\":\"active\"}\n---\nEvery wait has a deadline.\n\n",
+      "stderr": ""
+    }
+  ]
+}
