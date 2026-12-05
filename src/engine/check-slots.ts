@@ -74,9 +74,11 @@ export const mergedTreeRef = (batchId: string): AttemptRef => ({
 
 /**
  * The checks of open pull requests' merged trees whose record is in `phase`, each with its
- * deadline (ADR 0539). A pull request that ended, or left the batch's tap, holds no slot, nor does
- * a record past where it lapses when `slots` reads the time: serve that wrote it is gone by then.
- * It lapses at its deadline, or at its `lapsesAt` when a wait outlasted the record and wrote it again.
+ * deadline (ADR 0539). A pull request that ended, or whose batch was cancelled, holds no slot, nor
+ * does a record past where it lapses when `slots` reads the time: serve that wrote it is gone by
+ * then. It lapses at its deadline, or at its `lapsesAt` when a wait outlasted the record and wrote
+ * it again. A batch sent to its fix step keeps a `taken` slot until its run stopped, since a
+ * process holds it; its `waits` record counts no more, as no run will take that place (ADR 1468).
  */
 const mergedTreesIn = (
   state: State,
@@ -85,10 +87,11 @@ const mergedTreesIn = (
 ): (AttemptRef & { deadlineAt: string })[] =>
   [...state.batches.values()].flatMap((batch) => {
     const { lane, baseCheckSlot } = batch;
-    if (lane.kind !== 'on_tap' || baseCheckSlot?.phase !== phase) return [];
+    if (lane.kind === 'cancelled' || baseCheckSlot?.phase !== phase) return [];
     const { pullRequest, deadlineAt, lapsesAt = deadlineAt } = baseCheckSlot;
-    const open =
-      lane.pullRequests.includes(pullRequest) && batch.pullRequestEnds?.[pullRequest] === undefined;
+    const held =
+      lane.kind === 'on_tap' ? lane.pullRequests.includes(pullRequest) : phase === 'taken';
+    const open = held && batch.pullRequestEnds?.[pullRequest] === undefined;
     const lapsed = slots.now !== undefined && Date.parse(lapsesAt) <= slots.now().getTime();
     return open && !lapsed ? [{ ...mergedTreeRef(batch.id), deadlineAt }] : [];
   });

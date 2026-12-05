@@ -124,7 +124,7 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
   const queue = new Map<string, MergedCheckDue>();
   let running: { due: MergedCheckDue; ended: Promise<void>; stop: AbortController } | undefined;
 
-  const issue = (what: string, due: MergedCheckDue, event: RecordedEvent) => {
+  const issue = (what: string, due: Pick<MergedCheckDue, 'pullRequest'>, event: RecordedEvent) => {
     const decision = log.issue({ kind: 'record', event }, clock());
     if (decision.kind === 'refused') {
       failed(`recording ${what} of ${due.pullRequest}`, new Error(decision.reason));
@@ -177,13 +177,20 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
 
   /**
    * Frees the slot `due`'s run still holds once it ended with no record of its own: the intake
-   * pass's conflict or moved branch leaves the slot to the run (ADR 1448). A pull request that
-   * ended or left tap holds no slot in the count, and the log refuses a record of it.
+   * pass's conflict or moved branch leaves the slot to the run (ADR 1448), also when that sent its
+   * batch to the fix step (ADR 1468). A pull request that ended or whose batch was cancelled holds
+   * no slot in the count, and the log refuses a record of it.
    */
-  const release = (due: MergedCheckDue) => {
+  const release = (due: Pick<MergedCheckDue, 'batchId' | 'pullRequest'>) => {
     const batch = log.state().batches.get(due.batchId);
     const held = batch?.baseCheckSlot;
-    if (held?.pullRequest !== due.pullRequest || !isOpenOnTap(batch, due.pullRequest)) return;
+    if (
+      held?.pullRequest !== due.pullRequest ||
+      batch?.lane.kind === 'cancelled' ||
+      batch?.pullRequestEnds?.[due.pullRequest] !== undefined
+    ) {
+      return;
+    }
     issue('the check slot', due, {
       type: 'pull_request.base_check_slot',
       batchId: due.batchId,
@@ -191,6 +198,24 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
       phase: 'released',
       deadlineAt: held.deadlineAt,
     });
+  };
+
+  /**
+   * Frees each slot taken by a serve that is gone, whose batch left tap or whose pull request's
+   * latest check is a conflict or a moved branch: no run of this serve holds it, a batch off tap
+   * starts no run, and a moved branch is checked no more, so no new run would replace it (ADR 1468).
+   * A slot of a batch on tap with no such check keeps its place until it lapses (ADR 1448). The
+   * one run of this serve holds its own slot, the batch `except`.
+   */
+  const freeLeftByServe = (except?: string) => {
+    for (const batch of log.state().batches.values()) {
+      const slot = batch.baseCheckSlot;
+      if (slot?.phase !== 'taken' || batch.id === except) continue;
+      const latest = batch.baseChecks?.findLast((each) => each.pullRequest === slot.pullRequest);
+      const abandoned = latest?.conflicts !== undefined || latest?.branchMoved !== undefined;
+      if (batch.lane.kind === 'on_tap' && !abandoned) continue;
+      release({ batchId: batch.id, pullRequest: slot.pullRequest });
+    }
   };
 
   const runOne = async (due: MergedCheckDue, signal: AbortSignal): Promise<void> => {
@@ -225,13 +250,12 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
       queue.set(due.pullRequest, due);
     },
     poll: (signal) => {
-      if (running !== undefined) {
-        // The run's pull request is no longer due: a conflict, a moved branch, a merge or a close
-        // ends the run, and its slot frees once it stopped (ADR 1448).
-        if (!stillDue(log, running.due)) running.stop.abort();
-        return;
-      }
+      // The run's pull request is no longer due: a conflict, a moved branch, a merge or a close
+      // ends the run, and its slot frees once it stopped (ADR 1448).
+      if (running !== undefined && !stillDue(log, running.due)) running.stop.abort();
       if (signal.aborted) return;
+      freeLeftByServe(running?.due.batchId);
+      if (running !== undefined) return;
       for (const [pullRequest, due] of queue) {
         if (!stillDue(log, due)) {
           queue.delete(pullRequest);
