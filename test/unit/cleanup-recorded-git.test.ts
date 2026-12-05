@@ -4,7 +4,7 @@
 // ones git makes, not ones written by hand. No process starts.
 
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { before, describe, it } from 'node:test';
 import { removeScratch } from '../../scripts/remove-scratch.ts';
 import { cleanupFolder, cleanWorktrees, gitThrough } from '../../scripts/worktrees-clean.ts';
@@ -36,27 +36,27 @@ describe("the worktree cleanup on git's recorded answers in a main checkout and 
     const git = gitThrough(recorded.git);
     const open = worktree('9-open');
 
+    // The hook's working directory is not the folder it runs in: git is asked about the latter.
+    const elsewhere = recorded.path('/work/hub');
     const inWorktree = await cleanupFolder(
       ['--session-start'],
       { CLAUDE_PROJECT_DIR: open },
-      open,
+      elsewhere,
       git,
     );
     const inMain = await cleanupFolder(
       ['--session-start'],
       { CLAUDE_PROJECT_DIR: main },
-      main,
+      open,
       git,
     );
 
     assert.equal(inWorktree, undefined);
     assert.equal(inMain, main);
+    assert.deepEqual(recorded.unanswered(), []);
   });
 
   it('removes the merged worktrees whose remote branch is gone with their branches, prunes the stale records, and keeps the rest with the reason', async () => {
-    // The record git no longer lists, read-only as Windows leaves it, so git could not prune it.
-    chmodSync(recorded.path('/work/main/.git/worktrees/tree1/HEAD'), 0o444);
-
     const lines = await cleanWorktrees(main, gitThrough(recorded.git), (pid) => pid === 4242, {
       files: NODE_FILES,
       now: () => Date.parse('2026-12-05T12:00:00Z'),
@@ -79,6 +79,8 @@ describe("the worktree cleanup on git's recorded answers in a main checkout and 
       'could not clean .claude/worktrees/21-submodule: fatal: working trees containing submodules cannot be moved or removed',
       'removed worktree .claude/worktrees/7-merged',
       'deleted branch 7-merged',
+      // The record without a gitdir file, read-only as Windows leaves it: the fetch's prune emptied it
+      // and failed on the folder, as git said on stderr.
       'removed stale worktree record .git/worktrees/tree1: its gitdir file is missing',
     ]);
     for (const gone of [
