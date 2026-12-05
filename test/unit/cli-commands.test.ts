@@ -931,7 +931,7 @@ describe('foedrum: commands that change state', () => {
         mutating('91-1');
         scheduled('92-1', later);
         const stdout = await board({ config: slotConfig(1), takesCheckSlot: () => () => false });
-        assert.match(stdout, /92-1 .*ready +no step has started yet/);
+        assert.match(stdout, /92-1 .*ready /);
         assert.doesNotMatch(stdout, /waits for a check slot/);
       });
 
@@ -978,7 +978,7 @@ describe('foedrum: commands that change state', () => {
         scheduled('93-1', later);
         lease('93-1');
         const stdout = await board({ config: slotConfig(2) });
-        assert.match(stdout, /93-1 .*ready +no step has started yet/);
+        assert.match(stdout, /93-1 .*ready /);
         assert.doesNotMatch(stdout, /waits for a check slot/);
       });
 

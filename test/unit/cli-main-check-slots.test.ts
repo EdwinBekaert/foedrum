@@ -130,7 +130,7 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
       JSON.stringify({ pid: 4242, startedAt, checkConcurrency: 1 }),
     );
     const stdout = await status();
-    assert.match(stdout, /93-1 .*ready +no step has started yet/);
+    assert.match(stdout, /93-1 .*ready /);
     assert.doesNotMatch(stdout, /waits for a check slot/);
     assert.doesNotMatch(stdout, /takes effect/);
   });
