@@ -1,0 +1,24 @@
+# 0557. A Cellarman round with no commit goes on after a Gauger round that committed and after a failure he judged not in the code
+
+Date: 2026-12-05 · Status: Accepted · Amends [0514](0514-a-round-that-commits-nothing-skips-the-steps-that-already-checked-its-tree.md) (the rounds that commit nothing and go on: a round that dismisses every finding, and now two more) and [0074](0074-git-commit-grants-fixed-git-rules-and-done-needs-a-commit.md) (a `done` with no commit is a divergence, and it is not retried: two cases are no divergence, one of them tried once more by the check).
+
+## Context
+On 2026-12-04 three batches of the Brewery stopped with "blocked at implement (divergence): the out doc says done, but the brewer made no commit since <commit>", and a person rewound each to green. In the first two the round before the Cellarman's was the Gauger's: a renamed test (#1372), a regression test for a surviving mutant that passed on the code already (#1371). The Cellarman had nothing to change and said so. In the third (#1371 again) green failed on a slow test load; the Cellarman ran the test twice, it passed, and he changed nothing. ADR 0514 lets a round that dismisses every finding go on with no commit and ADR 0506 a code round handed on from the Gauger by a person's answer; these rounds answer no finding, so they stopped.
+
+## Decision
+- **His round right after a Gauger round that committed, with no commit, goes on.** The round succeeds as one with a commit does, so the Finer and green run on the Gauger's commit, a tree no check has passed on. It holds when all of these do: the Gauger's latest round before it succeeded on a tip past its own start, whatever sent that round (a surviving mutant, a Taster's findings, the tests guard's hand-over); he had a round before the Gauger's, since his first round has code to write, which the red proof showed by failing the Gauger's tests; none of his attempts ran after the Gauger's round, so a later round on the same commit still has to commit or answer; and no route brought the round back, so a code round handed on from the Gauger by findings answers each finding or commits, as ADR 0435 says. A retry belongs to the round it retries. Only attempts since the batch's latest recipe choice or rewind count.
+- **A round sent back by a failing check of the batch carries one finding about the change as a whole**, and `not-this-changes` answers it: his `done` with no commit then succeeds, and the check runs again after the Finer, as ADR 0514 skips only a check that passed. It is given for that check's **first failure on its tree**.
+- **How "once" is counted**: from the batch's events, by the check's own attempts. A failure of the check counts when its attempt finished failed and not retryable, with readings, on the commit its worktree started at. The finding is left out when an earlier attempt of the same check failed so on that same commit, a retry of the check included. A failure the engine retries, such as a check killed at its step deadline (ADR 0511), counts for none. A second failure of the same check on the same tree gives no finding, so a `done` with no commit stops the batch as a divergence, and so does one that answers nothing or marks the failure `fixed`; a failure on another tree, after a commit, is a first failure again.
+- **Only the Cellarman gets either**: the brewer whose out doc is the pull request's and who holds the `testsUnchanged` guard. The Gauger's own rounds, the Finer's and every other brewer keep the divergence of ADR 0074.
+- **A round where nobody committed and nothing failed outside the code is unchanged**: it is the divergence stop.
+
+## Consequences
+- A Gauger round whose test passes on the code no longer stops the batch for a rewind by hand; green runs on the Gauger's commit and decides.
+- A failure the Cellarman judges not in the code, a slow load or a timeout, costs one more run of the check. If the check fails again on the same tree, the Cellarman's next round must commit a fix, or the batch reaches a person as before.
+- The default Cellarman's prompt says how to answer a failing check of the batch with `not-this-changes`, and that a second failure on the same tree needs a fix.
+- An existing Brewery has nothing to change by hand: the rule is the engine's, read from the batch's events and the recipe's steps.
+
+## Alternatives considered
+- **Let every Cellarman `done` with no commit go on.** A Cellarman that did nothing the round asked would pass to green and the Finer, so a real failure would loop until its attempts ran out, and ADR 0074's reason stands for it.
+- **Count a failed check by its attempt number, or its retries, per batch.** A check killed at its deadline would use up the one judged round, and the slow load the order names would stop the batch.
+- **Retry the Cellarman's attempt with no commit.** A brewer that found nothing to change finds it again (ADR 0074).
