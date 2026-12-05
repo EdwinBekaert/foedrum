@@ -35,7 +35,7 @@ describe('behindLine', () => {
     );
   });
 
-  it('says nothing when the checkout is not behind', () => {
+  it('says nothing for a checkout that is 0 commits behind', () => {
     assert.equal(behindLine(0), undefined);
   });
 });
@@ -56,7 +56,7 @@ describe('readBehind: the count from the last fetch, with no fetch of its own', 
     assert.ok(count?.join(' ').includes('origin/main'), String(count));
   });
 
-  it('says nothing when the checkout is not behind', async () => {
+  it('reads nothing to say from a count of 0', async () => {
     const { git } = answering({ behind: ok('0\n') });
     assert.equal(await readBehind(git, CHECKOUT), undefined);
   });
@@ -104,7 +104,7 @@ describe("fetchBehind: serve's fetch at its start", () => {
     );
   });
 
-  it('says nothing when the checkout is not behind', async () => {
+  it('says nothing after a fetch that leaves a count of 0', async () => {
     const { git } = answering({ behind: ok('0\n') });
     assert.equal(await fetchBehind(git, CHECKOUT), undefined);
   });

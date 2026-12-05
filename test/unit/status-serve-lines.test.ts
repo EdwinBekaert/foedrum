@@ -85,7 +85,7 @@ describe('foedrum status and the serve that drives the Brewery (#1376)', () => {
   describe('a serve drives the Brewery', () => {
     beforeEach(withBatch);
 
-    it('says nothing of it while a serve was seen a few seconds ago: regression test', async () => {
+    it('says nothing of it for a serve seen five seconds ago in the status text: regression test', async () => {
       const { lines, stdout } = await status(new Date(NOW.getTime() - 5_000));
       assert.equal(lines[0], '1 batch');
       assert.equal(stdout.includes('serve is not running'), false, stdout);
@@ -118,7 +118,7 @@ describe('foedrum status and the serve that drives the Brewery (#1376)', () => {
       assert.ok(lines.includes('1 batch'), lines.join('\n'));
     });
 
-    it('says nothing of the checkout when it is not behind: regression test', async () => {
+    it('says nothing when behind gives no line: regression test', async () => {
       const { lines } = await status(live, async () => undefined);
       assert.equal(lines[0], '1 batch');
     });
