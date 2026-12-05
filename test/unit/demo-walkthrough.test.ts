@@ -113,6 +113,13 @@ describe('the walkthrough steps', () => {
     assert.match(lookFor, /Findings Brett's survivor/);
   });
 
+  it('say that round 2 ends on a minor finding the change introduced, which foedrum lenses shows left open (#1424)', () => {
+    const lookFor = (id: string) => STEPS.find((step) => step.id === id)?.lookFor ?? '';
+    assert.match(lookFor('checks'), /minor/);
+    assert.match(lookFor('lenses'), /\bopen\b/);
+    assert.match(lookFor('lenses'), /dismissed/);
+  });
+
   it('say that the diagnosis is the demo own, not doctor on this machine', () => {
     assert.match(STEPS[0]?.lookFor ?? '', /demo's own/);
     assert.match(STEPS[0]?.lookFor ?? '', /not foedrum doctor/);

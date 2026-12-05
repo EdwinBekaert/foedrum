@@ -1,0 +1,24 @@
+{
+  "commits": {
+    "start": "af09d86a633980cc483154c944858dbe2336caeb",
+    "attempt": "0132411183eec98abe23434728400070fc7141d9"
+  },
+  "layout": {},
+  "calls": [
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "diff",
+        "--name-only",
+        "-z",
+        "--no-renames",
+        "--diff-filter=d",
+        "af09d86a633980cc483154c944858dbe2336caeb",
+        "refs/heads/foedrum/21-1/implement/1"
+      ],
+      "code": 0,
+      "stdout": "src/a new file.ts\u0000src/changed.ts\u0000src/new name.ts\u0000",
+      "stderr": ""
+    }
+  ]
+}

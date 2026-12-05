@@ -172,11 +172,22 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
         ...(paused === undefined ? [] : [`  ${paused}`]),
         ...attempts,
       ];
-      return { row: [number, ...cells, age], attempts: lines };
+      const [stateCell, short, total] = cells;
+      // A running attempt's line says what the row's few words would, so with it the cell stays
+      // empty (ADR 0558); a board too tall for the lines keeps them.
+      return {
+        row: [number, stateCell, short, total, age],
+        bare: [number, stateCell, attempts.length === 0 ? short : '', total, age],
+        attempts: lines,
+      };
     });
     seenAt = seen;
     const rows = columns(
       groups.map(({ row }) => row),
+      '',
+    );
+    const bareRows = columns(
+      groups.map(({ bare }) => bare),
       '',
     );
     const header =
@@ -193,7 +204,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
     // attempts' lines go before any row does, and a row that does not fit is told as a count.
     const room =
       height === undefined ? Number.POSITIVE_INFINITY : Math.max(1, height - 1) - 1 - above.length;
-    const withAttempts = groups.flatMap(({ attempts }, i) => [rows[i] ?? '', ...attempts]);
+    const withAttempts = groups.flatMap(({ attempts }, i) => [bareRows[i] ?? '', ...attempts]);
     let body = withAttempts;
     if (withAttempts.length > room) {
       body = rows;

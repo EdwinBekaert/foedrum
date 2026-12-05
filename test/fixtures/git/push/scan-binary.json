@@ -1,0 +1,82 @@
+{
+  "commits": {
+    "start": "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b",
+    "tip": "c7c69f6885febcf68de1d0b78a3b2d5f0be677fd"
+  },
+  "calls": [
+    {
+      "args": [
+        "rev-list",
+        "--merges",
+        "--parents",
+        "--end-of-options",
+        "c7c69f6885febcf68de1d0b78a3b2d5f0be677fd",
+        "^6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "log",
+        "--no-notes",
+        "--no-show-signature",
+        "--encoding=UTF-8",
+        "--format=%x00%H%n%B",
+        "--end-of-options",
+        "c7c69f6885febcf68de1d0b78a3b2d5f0be677fd",
+        "^6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "\u0000c7c69f6885febcf68de1d0b78a3b2d5f0be677fd\nAdd a source and an image\n\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "log",
+        "--no-notes",
+        "--no-show-signature",
+        "--no-decorate",
+        "--no-mailmap",
+        "--no-color",
+        "--no-abbrev-commit",
+        "--encoding=none",
+        "--format=raw",
+        "--end-of-options",
+        "c7c69f6885febcf68de1d0b78a3b2d5f0be677fd",
+        "^6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "commit c7c69f6885febcf68de1d0b78a3b2d5f0be677fd\ntree 09ce6025d0c685724c1091a73ee086b559b90850\nparent 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\nauthor Test <t@example.com> 1796472000 +0000\ncommitter Test <t@example.com> 1796472000 +0000\n\n    Add a source and an image\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "log",
+        "--no-notes",
+        "--no-show-signature",
+        "--format=%x00%H",
+        "--patch",
+        "--no-merges",
+        "--unified=0",
+        "--inter-hunk-context=0",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-color",
+        "--no-renames",
+        "--no-relative",
+        "--ignore-submodules=none",
+        "--submodule=short",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "--end-of-options",
+        "c7c69f6885febcf68de1d0b78a3b2d5f0be677fd",
+        "^6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "\u0000c7c69f6885febcf68de1d0b78a3b2d5f0be677fd\n\ndiff --git a/src/a.ts b/src/a.ts\nnew file mode 100644\nindex 0000000..814f4a4\n--- /dev/null\n+++ b/src/a.ts\n@@ -0,0 +1,2 @@\n+one\n+two\ndiff --git a/src/logo.png b/src/logo.png\nnew file mode 100644\nindex 0000000..5086790\nBinary files /dev/null and b/src/logo.png differ\n",
+      "stderr": ""
+    }
+  ]
+}
