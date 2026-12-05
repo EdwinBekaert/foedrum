@@ -309,7 +309,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     );
     assert.deepEqual(frames[0], ['2 live batches', running, '  implement #1 / 0s', queued]);
     assert.match(frames[0]?.[1] ?? '', /^#12 {2}running {2,}1m 23s$/);
-    assert.match(frames[0]?.[3] ?? '', /^#3 {3}queued {2}to be routed by .+ UTC {4}-$/);
+    assert.match(frames[0]?.[3] ?? '', /^#3 {3}queued {3}to be routed by .+ UTC {4}-$/);
   });
 
   it('shows a dash for a batch no attempt of which has started, however long ago it was ordered (ADR 0456)', async () => {
