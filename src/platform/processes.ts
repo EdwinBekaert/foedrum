@@ -700,7 +700,11 @@ export const nicedCommand = (
  */
 export const startCommand = (
   command: SpawnCommand,
-  { cwd, jobObject, belowNormal }: { cwd: string; jobObject: boolean; belowNormal: boolean },
+  {
+    cwd,
+    jobObject = false,
+    belowNormal = false,
+  }: { cwd: string; jobObject?: boolean | undefined; belowNormal?: boolean | undefined },
   platform: NodeJS.Platform,
   findNice: (env: NodeJS.ProcessEnv) => string | undefined,
 ): JobObjectSpawn => {
@@ -713,16 +717,12 @@ export const startCommand = (
 /** The real spawner. Unit tests use a fake one instead (ADR 0021). */
 export const processSpawner: Spawner = {
   spawn: (file, args, asked) => {
-    const { cwd, env, jobObject = false, belowNormal = false } = asked;
-    const { stdin = false, shell = false, pipes = 0 } = asked;
+    const { env, stdin = false, shell = false, pipes = 0 } = asked;
     const command = shell
       ? shellCommand(file, process.platform, env)
       : spawnCommand(file, args, process.platform, env);
-    const start = startCommand(
-      command,
-      { cwd, jobObject, belowNormal },
-      process.platform,
-      (found) => resolveExecutable('nice', { env: found }),
+    const start = startCommand(command, asked, process.platform, (found) =>
+      resolveExecutable('nice', { env: found }),
     );
     const options = {
       cwd: start.cwd,
