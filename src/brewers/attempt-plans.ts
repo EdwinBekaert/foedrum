@@ -50,7 +50,14 @@ import type { RepositorySetup } from '../schemas/brewery-config.ts';
 import type { Event, HeardComments, WorktreeRef } from '../schemas/events.ts';
 import type { HouseYeastSelection } from '../schemas/house-yeast.ts';
 import type { ModelsConfig } from '../schemas/models.ts';
-import { FINING, MUTANTS, OutDocFrontmatter, PULL_REQUEST, TASTING } from '../schemas/out-doc.ts';
+import {
+  FINING,
+  GAUGE,
+  MUTANTS,
+  OutDocFrontmatter,
+  PULL_REQUEST,
+  TASTING,
+} from '../schemas/out-doc.ts';
 import { PLAN } from '../schemas/plan.ts';
 import { type Command, parseRule } from '../schemas/primitives.ts';
 import { attemptBranch, ownRemote, stateWorktreePath } from '../workspace/attempt-worktrees.ts';
@@ -65,6 +72,7 @@ import {
   earlierFindingsInput,
   earlierRoundsOf,
   earlierRoundsOfSteps,
+  failedCheckRouteOf,
   findingsRouteOf,
   groupOfStep,
   type InputRead,
@@ -94,6 +102,7 @@ import {
   routeOf,
   scanRetryOf,
   settingsFileOf,
+  startsAfterCommittedRound,
   startsAgainOf,
 } from './attempt-plan.ts';
 import type { ClaudeAttemptPlan, OutDocRead } from './claude-runner.ts';
@@ -1194,11 +1203,28 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         findingsRouteOf(batch, ref, (stepId, attempt) =>
           groupOfStep(brewerOf({ batchId: ref.batchId, stepId, attempt })),
         );
+      // The Cellarman's, the brewer whose out doc is the pull request's and who holds the tests
+      // guard, round with no commit may go on after a Gauger round that committed and after the
+      // first failure of a check on its tree (ADR 1415).
+      const cellarman =
+        found.brewer.output.schema === PULL_REQUEST &&
+        found.brewer.guards.includes('testsUnchanged')
+          ? batch
+          : undefined;
+      const gauger = (stepId: string, attempt: number) =>
+        brewerOf({ batchId: ref.batchId, stepId, attempt })?.brewer.output.schema === GAUGE;
+      const failedCheck = cellarman && failedCheckRouteOf(cellarman, ref);
       return {
         ...attemptLimits(found.brewer, start, found.blocking, lenses, choices),
         ...(batch === undefined || findingsRoute === undefined
           ? {}
           : { findingsRoute, answers: noCommitAnswersOf(batch, ref) }),
+        ...(failedCheck
+          ? { findingsRoute: failedCheck, answers: ['not-this-changes' as const] }
+          : {}),
+        ...(cellarman && startsAfterCommittedRound(cellarman, ref, gauger)
+          ? { afterCommittedRound: true as const }
+          : {}),
       };
     },
     outDoc: outDocOf,
