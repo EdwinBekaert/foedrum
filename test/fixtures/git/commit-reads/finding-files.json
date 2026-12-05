@@ -1,0 +1,39 @@
+{
+  "commits": {
+    "reviewed": "e95cdd5d21a5988b7be038b928545a779c6535f9",
+    "later": "99c1f74a94966888c7a024bee63e24886cde9fb8"
+  },
+  "layout": {},
+  "calls": [
+    {
+      "cwd": "/work/clone.git",
+      "args": [
+        "ls-tree",
+        "-z",
+        "e95cdd5d21a5988b7be038b928545a779c6535f9",
+        "--",
+        "src/a.ts",
+        "[x].md",
+        "src",
+        "x.md"
+      ],
+      "code": 0,
+      "stdout": "100644 blob 9d632e568985a1d75a6b516a82306f08b5ec072f\t[x].md\u0000100644 blob 814f4a422927b82f5f8a43f8fab6d3839e3983f2\tsrc/a.ts\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone.git",
+      "args": ["cat-file", "blob", "814f4a422927b82f5f8a43f8fab6d3839e3983f2"],
+      "code": 0,
+      "stdout": "one\ntwo\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone.git",
+      "args": ["cat-file", "blob", "9d632e568985a1d75a6b516a82306f08b5ec072f"],
+      "code": 0,
+      "stdout": "# x\n",
+      "stderr": ""
+    }
+  ]
+}

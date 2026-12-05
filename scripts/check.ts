@@ -90,6 +90,10 @@ export const checkSteps = (
   { label: 'node scripts/check-test-layers.ts', args: ['scripts/check-test-layers.ts'] },
   { label: 'node scripts/check-deps.ts --offline', args: ['scripts/check-deps.ts', '--offline'] },
   { label: 'node scripts/check-adr-numbers.ts', args: ['scripts/check-adr-numbers.ts'] },
+  {
+    label: 'node scripts/check-house-yeast-rules.ts',
+    args: ['scripts/check-house-yeast-rules.ts'],
+  },
 ];
 
 // The line that says which tests run, before the steps' output.

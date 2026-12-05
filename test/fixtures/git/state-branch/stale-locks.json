@@ -1,0 +1,212 @@
+{
+  "commits": {
+    "pushed": "d9252532c7d6484874dc05f06bb8640695ecbdd6"
+  },
+  "layout": {},
+  "calls": [
+    {
+      "cwd": "/work/a/brewery",
+      "args": ["ls-remote", "--exit-code", "origin", "refs/heads/foedrum/state"],
+      "code": 2,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/brewery",
+      "args": ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      "code": 0,
+      "stdout": "/work/a/brewery/.git\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/brewery",
+      "args": ["rev-parse", "--verify", "-q", "refs/heads/foedrum/state"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/brewery",
+      "args": ["worktree", "add", "--orphan", "-b", "foedrum/state", "/work/a/root/state"],
+      "code": 0,
+      "stdout": "",
+      "stderr": "Preparing worktree (new branch 'foedrum/state')\n",
+      "wrote": {
+        "/work/a/root/state/.git": "gitdir: /work/a/brewery/.git/worktrees/state\n"
+      }
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["rev-parse", "--absolute-git-dir"],
+      "code": 0,
+      "stdout": "/work/a/brewery/.git/worktrees/state\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["config", "--type=bool", "--get", "commit.gpgsign"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["write-tree"],
+      "code": 0,
+      "stdout": "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": [
+        "commit-tree",
+        "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "-m",
+        "Foedrum signing check"
+      ],
+      "code": 0,
+      "stdout": "49e990ab29958a11192a027a64e9ecbe6da7f91b\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": [
+        "update-ref",
+        "refs/foedrum/signing-check",
+        "49e990ab29958a11192a027a64e9ecbe6da7f91b"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": [
+        "update-ref",
+        "-d",
+        "refs/foedrum/signing-check",
+        "49e990ab29958a11192a027a64e9ecbe6da7f91b"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["rev-parse", "--verify", "-q", "HEAD"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["add", "-A", "--", ".", ":(exclude,glob)**/*.foedrum-tmp"],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["diff", "--cached", "--quiet"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["rev-parse", "--verify", "-q", "HEAD"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["commit", "--no-verify", "-q", "-m", "Record event 1"],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["rev-parse", "--verify", "-q", "HEAD"],
+      "code": 0,
+      "stdout": "023dc46b2f45a398d1a02a2db15f9920ab158016\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": [
+        "push",
+        "--porcelain",
+        "--no-verify",
+        "origin",
+        "023dc46b2f45a398d1a02a2db15f9920ab158016:refs/heads/foedrum/state"
+      ],
+      "code": 0,
+      "stdout": "To /work/origin.git\n*\t023dc46b2f45a398d1a02a2db15f9920ab158016:refs/heads/foedrum/state\t[new branch]\nDone\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/brewery",
+      "args": ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      "code": 0,
+      "stdout": "/work/a/brewery/.git\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["rev-parse", "--absolute-git-dir"],
+      "code": 0,
+      "stdout": "/work/a/brewery/.git/worktrees/state\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["add", "-A", "--", ".", ":(exclude,glob)**/*.foedrum-tmp"],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["diff", "--cached", "--quiet"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["rev-parse", "--verify", "-q", "HEAD"],
+      "code": 0,
+      "stdout": "023dc46b2f45a398d1a02a2db15f9920ab158016\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["commit", "--no-verify", "-q", "-m", "Record event 2"],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": ["rev-parse", "--verify", "-q", "HEAD"],
+      "code": 0,
+      "stdout": "d9252532c7d6484874dc05f06bb8640695ecbdd6\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/a/root/state",
+      "args": [
+        "push",
+        "--porcelain",
+        "--no-verify",
+        "origin",
+        "d9252532c7d6484874dc05f06bb8640695ecbdd6:refs/heads/foedrum/state"
+      ],
+      "code": 0,
+      "stdout": "To /work/origin.git\n \td9252532c7d6484874dc05f06bb8640695ecbdd6:refs/heads/foedrum/state\t023dc46..d925253\nDone\n",
+      "stderr": ""
+    }
+  ]
+}

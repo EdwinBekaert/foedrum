@@ -1,30 +1,41 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { rename } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import { fold } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
-import { StateBranchStopError } from '../../src/engine/state-branch.ts';
+import { isStepBoundary, StateBranchStopError } from '../../src/engine/state-branch.ts';
 import * as stateBranchGit from '../../src/engine/state-branch-git.ts';
 import { openStateBranch } from '../../src/engine/state-branch-git.ts';
 import { takeFileLock } from '../../src/platform/file-lock.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { suiteFolders } from '../helpers/attempt-worktrees.ts';
+import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
-const ordered = (batchId: string): Event => ({
+const ordered = (batchId: string, issue = 6): Event => ({
   type: 'batch.ordered',
   batchId,
-  order: { issue: 6 },
+  order: { issue },
   routeBy: '2026-12-31T00:00:00.000Z',
 });
-const scheduled = (batchId: string): Event => ({
+const scheduled = (batchId: string, deadlineAt = '2026-10-15T12:00:00Z'): Event => ({
   type: 'step.scheduled',
   batchId,
   stepId: 'plan',
   attempt: 1,
-  deadlineAt: '2026-10-15T12:00:00Z',
+  deadlineAt,
 });
 const released: Event = {
   type: 'release.observed',
@@ -1619,5 +1630,264 @@ describe('openStateBranch with a fake git', () => {
       assert.equal(read('batches/b1/plan-2.md'), text);
       assert.deepEqual(store.keptOutDocs(), []);
     });
+  });
+});
+
+// Two machines over one origin, each a replay of what git answered it once (test/fixtures/git/
+// state-branch/, ADR 1470): what one machine's flushes commit, the other's start checks out and
+// reads, through git's own output, not files written by hand. No process starts.
+describe("the state branch on git's recorded answers, two machines over one origin", () => {
+  const nextFolder = suiteFolders('recorded-state-branch');
+  const stores: EventStore[] = [];
+  afterEach(() => {
+    for (const store of stores.splice(0)) store.close();
+  });
+
+  const at = (minute: number): string => new Date(Date.UTC(2026, 9, 15, 12, minute)).toISOString();
+
+  /** Machine `name`, its clone, work root and database where the recording had them. */
+  const machine = (recorded: ReturnType<typeof gitOnRecording>, name: string) => {
+    const clone = recorded.path(`/work/${name}/brewery`);
+    const worktree = recorded.path(`/work/${name}/root/state`);
+    const database = recorded.path(`/work/${name}/foedrum.db`);
+    mkdirSync(dirname(database), { recursive: true });
+    const open = (out?: (line: string) => void) => {
+      const store = openSqliteEventStore(database);
+      stores.push(store);
+      const state = openStateBranch({
+        store,
+        git: recorded.git,
+        clone,
+        worktree,
+        ...(out === undefined ? {} : { out }),
+      });
+      return { store, state };
+    };
+    const close = (store: EventStore): void => {
+      store.close();
+      stores.splice(stores.indexOf(store), 1);
+    };
+    return { worktree, database, open, close };
+  };
+
+  /** Appends `event` and flushes when it ends a step, as the engine does. */
+  const record = async (
+    m: { store: EventStore; state: { flush(): Promise<{ kind: string }> } },
+    event: Event,
+  ): Promise<void> => {
+    const before = fold(m.store.eventsAfter(0).map((stored) => stored.event));
+    m.store.withTransaction((tx) => tx.append(event));
+    if (isStepBoundary(event, before, fold([event], before))) {
+      const result = await m.state.flush();
+      assert.equal(result.kind, 'pushed', JSON.stringify(result));
+    }
+  };
+  /** The commit the recording names `role`, a full id, so a message check never reads an empty one. */
+  const recordedCommit = (replay: ReturnType<typeof gitOnRecording>, role: string): string => {
+    const commit = replay.commits[role];
+    assert.ok(commit !== undefined && /^[0-9a-f]{40}$/.test(commit), `recorded commit ${role}`);
+    return commit;
+  };
+  const answeredAll = (...replays: ReturnType<typeof gitOnRecording>[]): void => {
+    for (const replay of replays) {
+      assert.deepEqual(replay.unanswered(), []);
+      assert.deepEqual(replay.unused(), []);
+    }
+  };
+
+  it('rebuilds a deleted database identically from what git checks out, also on another machine', async () => {
+    const folder = nextFolder();
+    const recordedA = gitOnRecording('state-branch/rebuild-a', folder);
+    const recordedB = gitOnRecording('state-branch/rebuild-b', folder);
+    const a = machine(recordedA, 'a');
+    let m = a.open();
+    assert.deepEqual(await m.state.start(), { decision: 'ready' });
+
+    await record(m, ordered('b1'));
+    await record(m, ordered('b2', 7));
+    await record(m, scheduled('b1', at(30)));
+    await record(m, {
+      type: 'step.started',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: 'b1',
+      stepId: 'plan',
+      attempt: 1,
+    });
+    // Kept before its step.finished, as keepOutDocs does (ADR 0103).
+    const outDoc = '{ "status": "done" }\n# Plan\n';
+    m.store.withTransaction((tx) =>
+      tx.keepOutDoc({ batchId: 'b1', stepId: 'plan', attempt: 1, text: outDoc }),
+    );
+    await record(m, {
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: 'b1',
+      stepId: 'plan',
+      attempt: 1,
+      outcome: { kind: 'succeeded', output: { plan: 'plan-1.md' } },
+    });
+    await record(m, released);
+    await record(m, {
+      type: 'step.scheduled',
+      batchId: 'b2',
+      stepId: 'brew',
+      attempt: 1,
+      deadlineAt: at(45),
+    });
+    m.store.withTransaction((tx) =>
+      tx.recordEffect({ batchId: 'b2', stepId: 'brew', attempt: 1, effect: 'comment' }, { id: 9 }),
+    );
+    await record(m, {
+      type: 'batch.waiting',
+      batchId: 'b2',
+      on: { kind: 'sibling', batchId: 'b1' },
+      remindAt: at(50),
+    });
+
+    const now = new Date(at(59));
+    const snapshot = (store: EventStore) => ({
+      events: store.eventsAfter(0),
+      state: fold(store.eventsAfter(0).map((stored) => stored.event)),
+      due: store.batchesPastDeadline(now),
+      effect: store.findEffect({ batchId: 'b2', stepId: 'brew', attempt: 1, effect: 'comment' }),
+      pushed: store.pushedThrough(),
+    });
+    const expected = snapshot(m.store);
+    assert.deepEqual(expected.pushed, { eventId: 9, commit: recordedA.commits.pushed });
+
+    a.close(m.store);
+    for (const suffix of ['', '-wal', '-shm']) rmSync(`${a.database}${suffix}`, { force: true });
+    m = a.open();
+    assert.deepEqual(await m.state.start(), { decision: 'restore' });
+    assert.deepEqual(snapshot(m.store), expected);
+
+    const b = machine(recordedB, 'b');
+    const mb = b.open();
+    assert.deepEqual(await mb.state.start(), { decision: 'restore' });
+    assert.deepEqual(snapshot(mb.store), expected);
+    // What a's flushes wrote is what git checked out for b: the out doc and every log.
+    const branchFiles = [
+      '.gitattributes',
+      'events.jsonl',
+      'batches/b1/events.jsonl',
+      'batches/b1/plan-1.md',
+      'batches/b2/events.jsonl',
+    ];
+    const read = (worktree: string, path: string): string =>
+      readFileSync(join(worktree, ...path.split('/')), 'utf8');
+    assert.equal(read(a.worktree, 'batches/b1/plan-1.md'), outDoc);
+    for (const path of branchFiles) {
+      assert.equal(read(b.worktree, path), read(a.worktree, path), path);
+    }
+
+    // The user's checkout is only read, and given the state worktree: no checkout, reset or commit.
+    const inClones = [...recordedA.sent(), ...recordedB.sent()]
+      .filter(([cwd]) => cwd === '/work/a/brewery' || cwd === '/work/b/brewery')
+      .map(([, command]) => command);
+    assert.deepEqual([...new Set(inClones)].sort(), [
+      'fetch',
+      'ls-remote',
+      'ls-tree',
+      'rev-parse',
+      'worktree',
+    ]);
+    answeredAll(recordedA, recordedB);
+  });
+
+  it('stops an engine when another engine pushed in between, and rebuilds once its database is moved aside', async () => {
+    const folder = nextFolder();
+    const recordedA = gitOnRecording('state-branch/another-engine-a', folder);
+    const recordedB = gitOnRecording('state-branch/another-engine-b', folder);
+    const pushedByB = recordedCommit(recordedB, 'pushed');
+    const localHead = recordedCommit(recordedA, 'local');
+    const a = machine(recordedA, 'a');
+    const ma = a.open();
+    await ma.state.start();
+    await record(ma, ordered('b1'));
+
+    const mb = machine(recordedB, 'b').open();
+    assert.deepEqual(await mb.state.start(), { decision: 'restore' });
+    await record(mb, ordered('b2', 7));
+    assert.equal(mb.store.pushedThrough()?.commit, pushedByB);
+
+    ma.store.withTransaction((tx) => tx.append(ordered('b3', 8)));
+    await assert.rejects(
+      ma.state.flush(),
+      (error) =>
+        error instanceof StateBranchStopError &&
+        error.message.includes(`is at ${pushedByB}`) &&
+        error.message.includes(`head ${localHead}`),
+    );
+    assert.equal(ma.store.pushedThrough()?.eventId, 1);
+
+    // A restart refuses too, naming both heads.
+    a.close(ma.store);
+    const restarted = a.open();
+    await assert.rejects(
+      restarted.state.start(),
+      (error) =>
+        error instanceof StateBranchStopError &&
+        error.message.includes(localHead) &&
+        error.message.includes(pushedByB),
+    );
+
+    // As the stop message says: move the database aside, and the next start rebuilds it.
+    a.close(restarted.store);
+    for (const suffix of ['', '-wal', '-shm']) {
+      if (existsSync(`${a.database}${suffix}`)) {
+        renameSync(`${a.database}${suffix}`, `${a.database}.aside${suffix}`);
+      }
+    }
+    const recovered = a.open();
+    assert.deepEqual(await recovered.state.start(), { decision: 'restore' });
+    assert.deepEqual(recovered.store.eventsAfter(0), mb.store.eventsAfter(0));
+    assert.deepEqual(recovered.store.pushedThrough(), { eventId: 2, commit: pushedByB });
+    answeredAll(recordedA, recordedB);
+  });
+
+  // #306, ADR 0111 and ADR 0115: the locks a git commit killed while it moved the branch leaves,
+  // in the folders git names, go at the next flush, which pushes.
+  it('removes a stale ref lock and HEAD.lock where git keeps them, and pushes', async () => {
+    const recorded = gitOnRecording('state-branch/stale-locks', nextFolder());
+    const a = machine(recorded, 'a');
+    const m = a.open();
+    await m.state.start();
+    await record(m, ordered('b1'));
+    a.close(m.store);
+    // The folders git named: the clone's common git folder, and the worktree's own in it.
+    const refLock = recorded.path('/work/a/brewery/.git/refs/heads/foedrum/state.lock');
+    const headLock = recorded.path('/work/a/brewery/.git/worktrees/state/HEAD.lock');
+    for (const lock of [refLock, headLock]) {
+      mkdirSync(dirname(lock), { recursive: true });
+      writeFileSync(lock, '');
+    }
+
+    const said: string[] = [];
+    const restarted = a.open((line) => said.push(line));
+    restarted.store.withTransaction((tx) => tx.append(ordered('b2', 7)));
+    const result = await restarted.state.flush();
+
+    assert.deepEqual(result, { kind: 'pushed', through: 2, commit: recorded.commits.pushed });
+    assert.equal(existsSync(refLock), false);
+    assert.equal(existsSync(headLock), false);
+    assert.deepEqual(said, [
+      `removed a stale refs/heads/foedrum/state.lock from the clone's common git folder: ${refLock}`,
+      `removed a stale HEAD.lock from the state worktree: ${headLock}`,
+    ]);
+    answeredAll(recorded);
+  });
+
+  it("reports a push that the remote's pre-receive hook refuses with git's reason, keeps the marker, and does not stop", async () => {
+    const recorded = gitOnRecording('state-branch/remote-hook', nextFolder());
+    const m = machine(recorded, 'a').open();
+    await m.state.start();
+    await record(m, ordered('b1'));
+
+    m.store.withTransaction((tx) => tx.append(ordered('b2', 7)));
+    const result = await m.state.flush();
+
+    assert.deepEqual(result, { kind: 'failed', reason: 'remote: state pushes are closed' });
+    assert.deepEqual(m.store.pushedThrough(), { eventId: 1, commit: recorded.commits.pushed });
+    answeredAll(recorded);
   });
 });

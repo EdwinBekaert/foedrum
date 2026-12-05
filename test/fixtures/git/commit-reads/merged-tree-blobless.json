@@ -1,0 +1,117 @@
+{
+  "commits": {
+    "head": "540bfa0a1917a82bbb7d57ed5bc98e6280f5364f",
+    "clean": "efcd33cb4ed8fb379a5b7e24de058e8ec1b7de7c"
+  },
+  "layout": {},
+  "calls": [
+    {
+      "cwd": "/work/blobless.git",
+      "args": ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-object-format"],
+      "code": 0,
+      "stdout": "/work/blobless.git\nsha1\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "init",
+        "--bare",
+        "--quiet",
+        "--template=",
+        "--object-format=sha1"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "wrote": {
+        "/work/root/one.git/HEAD": "ref: refs/heads/master\n"
+      }
+    },
+    {
+      "cwd": "/work/blobless.git",
+      "args": ["config", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"],
+      "code": 0,
+      "stdout": "remote.origin.promisor true\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": ["--git-dir=/work/root/one.git", "config", "core.repositoryformatversion", "1"],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": ["--git-dir=/work/root/one.git", "config", "extensions.partialClone", "foedrum"],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "merge-tree",
+        "--write-tree",
+        "--name-only",
+        "--no-messages",
+        "-z",
+        "--end-of-options",
+        "540bfa0a1917a82bbb7d57ed5bc98e6280f5364f",
+        "efcd33cb4ed8fb379a5b7e24de058e8ec1b7de7c"
+      ],
+      "code": 0,
+      "stdout": "0126102c8ac7f802df30f5eaf653dd7621897b1c\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "commit-tree",
+        "0126102c8ac7f802df30f5eaf653dd7621897b1c",
+        "-p",
+        "540bfa0a1917a82bbb7d57ed5bc98e6280f5364f",
+        "-p",
+        "efcd33cb4ed8fb379a5b7e24de058e8ec1b7de7c",
+        "-m",
+        "The merged tree the checks read (ADR 0203)"
+      ],
+      "code": 0,
+      "stdout": "487d08005eb48ea8b86ad431c0be2d3d2a45d90a\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/blobless.git",
+      "args": ["for-each-ref", "--format=%(objectname) %(refname)", "refs/tags", "refs/remotes"],
+      "code": 0,
+      "stdout": "0c6b7f26a22811bfaa41aa5d570bb8bfd3dc8514 refs/tags/v1.0.0\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "worktree",
+        "add",
+        "--quiet",
+        "--detach",
+        "--end-of-options",
+        "/work/root/one.tree",
+        "487d08005eb48ea8b86ad431c0be2d3d2a45d90a"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "wrote": {
+        "/work/root/one.tree/.git": "gitdir: /work/root/one.git/worktrees/one.tree\n",
+        "/work/root/one.tree/.gitattributes": "* merge=always\n",
+        "/work/root/one.tree/app.txt": "the batch\n",
+        "/work/root/one.tree/other.txt": "main\n"
+      }
+    }
+  ]
+}

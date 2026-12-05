@@ -1,0 +1,314 @@
+{
+  "commits": {
+    "main": "301cde51176fa52f88245d70550a2473aec185ea",
+    "7-merged": "c302285a042a21545068f5d7ea85cb7f982cd50e",
+    "8-develop": "bb6a457500be2f367c04e5fdef57617721ae3634",
+    "9-open": "753b0774cc2f7d8e26e54337ca81902c736ff41e",
+    "10-dirty": "fe40e849e00089636d8c867eff77632419ac3289",
+    "12-parent": "35ce90ed878862a5ee708a1d8217804eebacf8a0",
+    "13-live": "fbf350811b129db3e1a76ec1476f5dcdba22d72d",
+    "15-reviewed": "813976eed8d1b4c2ff992d9a4f7cfc3996bf8fd0",
+    "18-forged": "49407232895205e94e6c6ca9ef407e65af99f1f7",
+    "21-submodule": "1206eabff5060f5e47b2ba8232fa44798fd0d129",
+    "origin/main": "301cde51176fa52f88245d70550a2473aec185ea"
+  },
+  "layout": {
+    "/work/main/.claude/worktrees/10-dirty/.git": "gitdir: /work/main/.git/worktrees/10-dirty\n",
+    "/work/main/.claude/worktrees/12-parent/.git": "gitdir: ../../../.git/worktrees/12-parent\n",
+    "/work/main/.claude/worktrees/13-live/.git": "gitdir: /work/main/.git/worktrees/13-live\n",
+    "/work/main/.claude/worktrees/15-reviewed/.git": "gitdir: /work/main/.git/worktrees/15-reviewed\n",
+    "/work/main/.claude/worktrees/18-forged/.git": "gitdir: ./forged\n",
+    "/work/main/.claude/worktrees/21-submodule/.git": "gitdir: /work/main/.git/worktrees/21-submodule\n",
+    "/work/main/.claude/worktrees/7-merged/.git": "gitdir: /work/main/.git/worktrees/7-merged\n",
+    "/work/main/.claude/worktrees/8-develop/.git": "gitdir: /work/main/.git/worktrees/8-develop\n",
+    "/work/main/.claude/worktrees/9-open/.git": "gitdir: /work/main/.git/worktrees/9-open\n",
+    "/work/main/.git/worktrees/10-dirty/gitdir": "/work/main/.claude/worktrees/10-dirty/.git\n",
+    "/work/main/.git/worktrees/10-dirty/HEAD": "ref: refs/heads/10-dirty\n",
+    "/work/main/.git/worktrees/12-parent/gitdir": "../../../.claude/worktrees/12-parent/.git\n",
+    "/work/main/.git/worktrees/12-parent/HEAD": "ref: refs/heads/12-parent\n",
+    "/work/main/.git/worktrees/13-live/gitdir": "/work/main/.claude/worktrees/13-live/.git\n",
+    "/work/main/.git/worktrees/13-live/locked": "claude session 13-live (pid 4242)\n",
+    "/work/main/.git/worktrees/13-live/HEAD": "ref: refs/heads/13-live\n",
+    "/work/main/.git/worktrees/15-reviewed/gitdir": "/work/main/.claude/worktrees/15-reviewed/.git\n",
+    "/work/main/.git/worktrees/15-reviewed/HEAD": "ref: refs/heads/15-reviewed\n",
+    "/work/main/.git/worktrees/18-forged/gitdir": "/work/main/.claude/worktrees/18-forged/.git\n",
+    "/work/main/.git/worktrees/18-forged/HEAD": "ref: refs/heads/18-forged\n",
+    "/work/main/.git/worktrees/21-submodule/gitdir": "/work/main/.claude/worktrees/21-submodule/.git\n",
+    "/work/main/.git/worktrees/21-submodule/HEAD": "ref: refs/heads/21-submodule\n",
+    "/work/main/.git/worktrees/7-merged/gitdir": "/work/main/.claude/worktrees/7-merged/.git\n",
+    "/work/main/.git/worktrees/7-merged/HEAD": "ref: refs/heads/7-merged\n",
+    "/work/main/.git/worktrees/8-develop/gitdir": "/work/main/.claude/worktrees/8-develop/.git\n",
+    "/work/main/.git/worktrees/8-develop/HEAD": "ref: refs/heads/8-develop\n",
+    "/work/main/.git/worktrees/9-open/gitdir": "/work/main/.claude/worktrees/9-open/.git\n",
+    "/work/main/.git/worktrees/9-open/HEAD": "ref: refs/heads/9-open\n",
+    "/work/main/.git/worktrees/tree/gitdir": "../../../.claude/worktrees/12-parent/.foedrum/tmp/12/scratch/tree/.git\n",
+    "/work/main/.git/worktrees/tree/HEAD": "301cde51176fa52f88245d70550a2473aec185ea\n",
+    "/work/main/.git/worktrees/tree1/HEAD": "301cde51176fa52f88245d70550a2473aec185ea\n"
+  },
+  "calls": [
+    {
+      "cwd": "/work/main/.claude/worktrees/9-open",
+      "args": ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+      "code": 0,
+      "stdout": "/work/main/.git/worktrees/9-open\n/work/main/.git\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+      "code": 0,
+      "stdout": "/work/main/.git\n/work/main/.git\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      "code": 0,
+      "stdout": "/work/main/.git\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": ["fetch", "--prune", "--quiet", "origin"],
+      "code": 0,
+      "stdout": "",
+      "stderr": "error: failed to delete '.git/worktrees/tree1': Permission denied\n",
+      "removed": ["/work/main/.git/worktrees/tree1/HEAD"]
+    },
+    {
+      "cwd": "/work/main",
+      "args": ["worktree", "list", "--porcelain", "-z"],
+      "code": 0,
+      "stdout": "worktree /work/main\u0000HEAD 301cde51176fa52f88245d70550a2473aec185ea\u0000branch refs/heads/main\u0000\u0000worktree /work/main/.claude/worktrees/10-dirty\u0000HEAD fe40e849e00089636d8c867eff77632419ac3289\u0000branch refs/heads/10-dirty\u0000\u0000worktree /work/main/.claude/worktrees/12-parent\u0000HEAD 35ce90ed878862a5ee708a1d8217804eebacf8a0\u0000branch refs/heads/12-parent\u0000\u0000worktree /work/main/.claude/worktrees/12-parent/.foedrum/tmp/12/scratch/tree\u0000HEAD 301cde51176fa52f88245d70550a2473aec185ea\u0000detached\u0000prunable gitdir file points to non-existent location\u0000\u0000worktree /work/main/.claude/worktrees/13-live\u0000HEAD fbf350811b129db3e1a76ec1476f5dcdba22d72d\u0000branch refs/heads/13-live\u0000locked claude session 13-live (pid 4242)\u0000\u0000worktree /work/main/.claude/worktrees/15-reviewed\u0000HEAD 813976eed8d1b4c2ff992d9a4f7cfc3996bf8fd0\u0000branch refs/heads/15-reviewed\u0000\u0000worktree /work/main/.claude/worktrees/18-forged\u0000HEAD 49407232895205e94e6c6ca9ef407e65af99f1f7\u0000branch refs/heads/18-forged\u0000\u0000worktree /work/main/.claude/worktrees/21-submodule\u0000HEAD 1206eabff5060f5e47b2ba8232fa44798fd0d129\u0000branch refs/heads/21-submodule\u0000\u0000worktree /work/main/.claude/worktrees/7-merged\u0000HEAD c302285a042a21545068f5d7ea85cb7f982cd50e\u0000branch refs/heads/7-merged\u0000\u0000worktree /work/main/.claude/worktrees/8-develop\u0000HEAD bb6a457500be2f367c04e5fdef57617721ae3634\u0000branch refs/heads/8-develop\u0000\u0000worktree /work/main/.claude/worktrees/9-open\u0000HEAD 753b0774cc2f7d8e26e54337ca81902c736ff41e\u0000branch refs/heads/9-open\u0000\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "--git-dir=/work/main/.git/worktrees/10-dirty",
+        "--work-tree=/work/main/.claude/worktrees/10-dirty",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "?? notes.txt\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "--git-dir=/work/main/.git/worktrees/12-parent",
+        "--work-tree=/work/main/.claude/worktrees/12-parent",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "--git-dir=/work/main/.git/worktrees/13-live",
+        "--work-tree=/work/main/.claude/worktrees/13-live",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "--git-dir=/work/main/.git/worktrees/15-reviewed",
+        "--work-tree=/work/main/.claude/worktrees/15-reviewed",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "--git-dir=/work/main/.git/worktrees/18-forged",
+        "--work-tree=/work/main/.claude/worktrees/18-forged",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "?? forged/\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "--git-dir=/work/main/.git/worktrees/21-submodule",
+        "--work-tree=/work/main/.claude/worktrees/21-submodule",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "--git-dir=/work/main/.git/worktrees/7-merged",
+        "--work-tree=/work/main/.claude/worktrees/7-merged",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "--git-dir=/work/main/.git/worktrees/8-develop",
+        "--work-tree=/work/main/.claude/worktrees/8-develop",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "--git-dir=/work/main/.git/worktrees/9-open",
+        "--work-tree=/work/main/.claude/worktrees/9-open",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "for-each-ref",
+        "--format=%(refname:lstrip=2)%00%(objectname)%00%(upstream:lstrip=2)%00%(upstream:track)",
+        "refs/heads"
+      ],
+      "code": 0,
+      "stdout": "10-dirty\u0000fe40e849e00089636d8c867eff77632419ac3289\u0000origin/10-dirty\u0000[gone]\n12-parent\u000035ce90ed878862a5ee708a1d8217804eebacf8a0\u0000origin/main\u0000[ahead 1, behind 16]\n13-live\u0000fbf350811b129db3e1a76ec1476f5dcdba22d72d\u0000origin/13-live\u0000[gone]\n15-reviewed\u0000813976eed8d1b4c2ff992d9a4f7cfc3996bf8fd0\u0000origin/15-reviewed\u0000[gone]\n18-forged\u000049407232895205e94e6c6ca9ef407e65af99f1f7\u0000origin/18-forged\u0000[gone]\n21-submodule\u00001206eabff5060f5e47b2ba8232fa44798fd0d129\u0000origin/21-submodule\u0000[gone]\n7-merged\u0000c302285a042a21545068f5d7ea85cb7f982cd50e\u0000origin/7-merged\u0000[gone]\n8-develop\u0000bb6a457500be2f367c04e5fdef57617721ae3634\u0000origin/8-develop\u0000\n9-open\u0000753b0774cc2f7d8e26e54337ca81902c736ff41e\u0000origin/9-open\u0000\nmain\u0000301cde51176fa52f88245d70550a2473aec185ea\u0000origin/main\u0000[behind 16]\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "for-each-ref",
+        "--format=%(refname:lstrip=2)",
+        "--merged=origin/main",
+        "refs/heads"
+      ],
+      "code": 0,
+      "stdout": "10-dirty\n13-live\n15-reviewed\n18-forged\n21-submodule\n7-merged\n8-develop\nmain\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": ["worktree", "remove", "/work/main/.claude/worktrees/15-reviewed"],
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "removed": [
+        "/work/main/.claude/worktrees/15-reviewed",
+        "/work/main/.git/worktrees/15-reviewed"
+      ]
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "merge-base",
+        "--is-ancestor",
+        "813976eed8d1b4c2ff992d9a4f7cfc3996bf8fd0",
+        "origin/main"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "update-ref",
+        "-d",
+        "refs/heads/15-reviewed",
+        "813976eed8d1b4c2ff992d9a4f7cfc3996bf8fd0"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": ["config", "--remove-section", "branch.15-reviewed"],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": ["worktree", "remove", "/work/main/.claude/worktrees/21-submodule"],
+      "code": 128,
+      "stdout": "",
+      "stderr": "fatal: working trees containing submodules cannot be moved or removed\n"
+    },
+    {
+      "cwd": "/work/main",
+      "args": ["worktree", "remove", "/work/main/.claude/worktrees/7-merged"],
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "removed": ["/work/main/.claude/worktrees/7-merged", "/work/main/.git/worktrees/7-merged"]
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "merge-base",
+        "--is-ancestor",
+        "c302285a042a21545068f5d7ea85cb7f982cd50e",
+        "origin/main"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": [
+        "update-ref",
+        "-d",
+        "refs/heads/7-merged",
+        "c302285a042a21545068f5d7ea85cb7f982cd50e"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": ["config", "--remove-section", "branch.7-merged"],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

@@ -1,6 +1,8 @@
-// What git answered the attempt worktree manager and changedPaths, recorded once from real
-// repositories (test/fixtures/git/attempt-worktrees/, whose README says how), for their tests on
-// git's own output without a process (ADR 0021, ADR 1456).
+// What git answered a shell over git, recorded once from real repositories in a folder under
+// test/fixtures/git/ (attempt-worktrees/ for the attempt worktree manager and changedPaths,
+// cleanup/ for the cleanup scripts, state-branch/ for the state branch's shell, commit-reads/ for
+// the shells that read a commit in the clone, each with a README that says how), for its tests on
+// git's own output without a process (ADR 0021, ADR 1456, ADR 1460, ADR 1470, ADR 1472).
 
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
@@ -30,7 +32,8 @@ const RECORDED = /\/work(?![\w.-])/g;
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * A git that answers each call with what git answered the same call in the recording `name`, made
+ * A git that answers each call with what git answered the same call in the recording `name`, a
+ * path under test/fixtures/git/ without its `.json` (`attempt-worktrees/lifecycle`), made
  * in `folder` for the recording's folder: each recorded call once, by its folder, arguments and
  * input. A call the recording holds no answer for fails as git fails on a bad revision. Before it
  * answers, it writes and removes in `folder` the files of the worktrees and their records the
@@ -39,7 +42,7 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\
  */
 export const gitOnRecording = (name: string, folder: string) => {
   const text = readFileSync(
-    join(import.meta.dirname, '..', 'fixtures', 'git', 'attempt-worktrees', `${name}.json`),
+    join(import.meta.dirname, '..', 'fixtures', 'git', `${name}.json`),
     'utf8',
   );
   const { commits, layout, calls } = recording.parse(JSON.parse(text));
