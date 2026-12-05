@@ -2,6 +2,8 @@
 
 Each record captures one decision: context, decision, consequences and the alternatives considered. Records are immutable once accepted; a change of mind is a new record that supersedes or amends the old one, and says so in its own status line.
 
+A new record's id is the number of the issue its change closes: `docs/adr/<issue>-<slug>.md`, titled `# <issue>. <title>` and cited as `ADR <issue>`. A second record of the same change takes a letter, `<issue>b`, then `c`. A Brewery sub-order's records take the id its sub-issue names, its order's issue number and a letter in the plan's order (`1385a`). Records 0001 to 0558 keep the numbers they took in turn ([ADR 1455](1455-a-new-adr-takes-the-number-of-the-issue-it-closes.md)).
+
 The table below is rebuilt when a milestone closes (`node scripts/adr-index.ts`), from the records themselves: their titles, their status lines and the records that name them in an `Amends`, `Supersedes`, `Generalises` or `Extends` link. A pull request adds its record as a new file and changes nothing else here, so the table and an older record's "Amended by" or "Superseded by" part can lag behind the folder until then. The folder lists every record in number order; to find what amends a record, search for its number: `git grep -l "Amends.*[0024]" docs/adr/`.
 
 | # | Decision | Status |
