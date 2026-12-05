@@ -32,6 +32,7 @@ import {
   breweryIssueOf,
   breweryNumberOf,
   claimOfOrder,
+  claimOpening,
   dueStandingOf,
   orderRefOf,
 } from './claim-orders.ts';
@@ -358,8 +359,10 @@ export const intakeQueue = (
   placed?: OrderRef,
 ): QueuedIssue[] => {
   const { authors, claimant } = who;
+  // While a claim's Brewery issue is not recorded, no listed issue is told from it (ADR 0537).
+  const opening = claimOpening(state);
   const orders: QueuedIssue[] = listed.brewery
-    .filter((found) => isBreweryOrder(found, state, authors))
+    .filter((found) => !opening && isBreweryOrder(found, state, authors))
     .map((found) => ({
       order: { issue: found.number },
       created: found.created,

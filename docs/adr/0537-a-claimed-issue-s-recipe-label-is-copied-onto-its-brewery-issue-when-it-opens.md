@@ -1,6 +1,6 @@
 # 0537. A claimed issue's recipe label is copied onto its Brewery issue when it opens
 
-Date: 2026-12-05 · Status: Accepted · Amends [0156](0156-a-claimed-order-is-routed-by-its-brewery-issue-s-recipe-label.md) (the target issue's `recipe:<name>` label is ignored, and is never copied to the Brewery issue)
+Date: 2026-12-05 · Status: Accepted · Amends [0156](0156-a-claimed-order-is-routed-by-its-brewery-issue-s-recipe-label.md) (the target issue's `recipe:<name>` label is ignored, and is never copied to the Brewery issue), [0336](0336-small-rough-edges-of-the-self-brew-trial.md) (`foedrum brew` no longer says that it does not read a target issue's recipe label) and [0370](0370-foedrum-brew-runs-the-brewery-s-default-recipe-on-an-issue-with-no-recipe-label.md) (the Brewery issue a brew opens routes by the label copied onto it, and to the default only with none)
 
 ## Context
 A claimed order is routed by the `recipe:<name>` label of its Brewery issue only ([ADR 0156](0156-a-claimed-order-is-routed-by-its-brewery-issue-s-recipe-label.md)).
@@ -9,6 +9,7 @@ ADR 0156 rejected copying the label because the public label would still choose 
 
 ## Decision
 - When the driver opens the Brewery issue of a claim (the `order.issue` effect, [ADR 0144](0144-a-claimed-target-issue-gets-a-brewery-issue-that-is-its-order.md)), it reads the labels the target issue carries then, and if exactly one is a `recipe:<name>` label (`recipeLabels`, the prefix in any case), it opens the issue with that label, in the same call (`IssueMarks.openIssue` takes the labels, as `SubIssues.openIssue` does). A crash cannot leave an opened Brewery issue without its label, and the routing reads it as it reads any Brewery issue's label, with no change.
+- The issue carries a recipe label from its opening, before the ledger records it as the claim's, which is all that tells it from an order of the Brewery's own (`isBreweryOrder`; the Brewery's login can be in `users`). So the intake orders no Brewery issue while an Ordered claimed batch has no Brewery issue recorded (`claimOpening`, `src/engine/claim-orders.ts`), as an approved plan's sub-issue carries `foedrum:sub-order` from its opening ([ADR 0285](0285-an-approved-plan-becomes-brewery-sub-issues-through-the-ledger.md)). A pass that holds orders the issue at the next poll.
 - Two or more `recipe:` labels on the target issue: none is copied, and the Brewery issue's body says which labels clash and that it needs one. The batch is routed as with no label, so the Innkeeper asks, or `foedrum brew` says `carries recipe:a and recipe:b, and none is copied to its Brewery issue` and waits for a label on the Brewery issue.
 - No other label of the target issue is copied.
 - The label is read when the Brewery issue opens. A `recipe:` label added to the target issue afterwards is not read, and a claim ordered again reuses the earlier Brewery issue and copies nothing: the Brewery issue's labels stay the place to change a recipe, with `foedrum recipe` or a label there.
