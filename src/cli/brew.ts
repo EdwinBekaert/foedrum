@@ -562,8 +562,9 @@ export const runBrew = async (
       }
       // The one recipe label of the target issue was copied onto the fresh Brewery issue when it
       // opened, and routes the batch (ADR 0537).
+      const labelsOf = githubOrderLabels(reads, setup.brewery);
       const copied = await lively('reading its labels', () =>
-        githubOrderLabels(reads, setup.brewery)({ issue: opened }, signal).then(recipeLabels),
+        labelsOf({ issue: opened }, signal).then(recipeLabels),
       );
       if (copied.length === 1) {
         recipe = copied[0];
@@ -575,7 +576,7 @@ export const runBrew = async (
         // out when that read fails (ADR 0336). With the default routed below, the line names
         // foedrum recipe (ADR 0370).
         const carried = await lively('reading its labels', () =>
-          githubOrderLabels(reads, setup.brewery)(order, signal).then(recipeLabels, () => []),
+          labelsOf(order, signal).then(recipeLabels, () => []),
         );
         if (carried.length > 0) {
           const all = carried.map((name) => `recipe:${name}`).join(' and ');
