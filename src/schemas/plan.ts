@@ -98,6 +98,10 @@ export const PlannedSubOrder = z
   });
 export type PlannedSubOrder = z.infer<typeof PlannedSubOrder>;
 
+/** Whether the plan's entry touches only `.claude/`: it is a person's, never brewed (ADR 1266). */
+export const isPersons = ({ touches }: Pick<PlannedSubOrder, 'touches'>): boolean =>
+  forAPerson(touches.map(({ path }) => path));
+
 /** Other cuts considered, each with why not, and why this one. */
 export const PlanAlternatives = z.strictObject({
   considered: z
@@ -141,11 +145,7 @@ export const PlanOutDoc = outDocFrontmatter({
   }
   // A person's entry never gets a batch or a pull request, so a brewed sub-order that waits for one
   // would wait forever (ADR 1266).
-  const persons = new Set(
-    subOrders
-      .filter(({ touches }) => forAPerson(touches.map(({ path }) => path)))
-      .map(({ id }) => id),
-  );
+  const persons = new Set(subOrders.filter(isPersons).map(({ id }) => id));
   const named = new Set<string>();
   for (const { subOrder, blockedBy, at, each } of waits) {
     // A NUL is in no id, so no two pairs share a key.

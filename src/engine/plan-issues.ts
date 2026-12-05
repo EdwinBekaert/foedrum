@@ -2,9 +2,8 @@
 // issue, add it under its order and link it to what blocks it, each through the ledger and found
 // before it is applied (ADR 0033), and the `order.decomposed` that follows the last of them.
 
-import { forAPerson } from '../schemas/claude-folder.ts';
 import type { Event } from '../schemas/events.ts';
-import type { PlannedSubOrder } from '../schemas/plan.ts';
+import { isPersons, type PlannedSubOrder } from '../schemas/plan.ts';
 import { effectMarker } from './claim-effects.ts';
 import { breweryIssueOf } from './claim-orders.ts';
 import type { RecordedEvent } from './decide.ts';
@@ -68,10 +67,6 @@ const adrIdOf = (batch: Batch, place: number): string | undefined =>
   place < 26
     ? `${String(batch.issue).padStart(4, '0')}${String.fromCharCode(97 + place)}`
     : undefined;
-
-/** Whether the plan's entry touches only `.claude/`: it is a person's, never brewed (ADR 1266). */
-const isPersons = ({ touches }: PlannedSubOrder): boolean =>
-  forAPerson(touches.map(({ path }) => path));
 
 /** The sub-issue's text: what it builds, when it is done, why its recipe, its ADR id and its order. */
 export const bodyOf = (

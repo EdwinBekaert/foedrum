@@ -4,7 +4,7 @@
 // right, with what to read. `foedrum stuck` and the status comment write these lines each in their
 // own markup.
 
-import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
+import { allInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { RoundsOut, StuckOption, StuckReason } from '../schemas/events.ts';
 import { pullRequestOf } from '../schemas/events.ts';
 import type { Attempt, Batch } from './fold.ts';
@@ -26,7 +26,7 @@ export const FOR_A_PERSON = 'Left for a person: no brewer can change a file unde
 
 /** Whether a findings stop lists only findings under `.claude/` (ADR 1266). */
 export const leftForPerson = ({ open, more }: RoundsOut): boolean =>
-  more === 0 && open.length > 0 && open.every(findingInClaudeFolder);
+  more === 0 && allInClaudeFolder(open);
 
 type Moving = Exclude<StuckOption, 'answer'>;
 

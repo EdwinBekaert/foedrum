@@ -2,7 +2,7 @@
 // It takes the folded state and one command, and returns the events to append or a refusal.
 // Pure: the caller passes the time, and the recipes through a small interface.
 
-import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
+import { allInClaudeFolder } from '../schemas/claude-folder.ts';
 import {
   type Answer,
   type ClaudeReport,
@@ -1015,7 +1015,7 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
           // (ADR 0168, ADR 0354).
           if (group !== undefined && recipe.routesTo(stepId, 'findings') !== undefined) {
             settle(draft, batchId, group);
-          } else if (found.length > 0 && found.every(findingInClaudeFolder)) {
+          } else if (allInClaudeFolder(found)) {
             // Every finding is under `.claude/`, which no brewer may change: a person decides, with
             // the route's rounds whatever they are (ADR 1266).
             const rounds = recipe.rounds(batch, stepId, 'findings') ?? 0;
@@ -2166,7 +2166,7 @@ function settle(draft: Draft, batchId: string, group: string): void {
   // Every finding of the round is under `.claude/`, which no brewer may change: a person decides,
   // with the route's rounds whatever they are, as a lone step's findings do (ADR 1266). A finding the
   // event did not record has no path to read, so a round that left one out goes back.
-  if (unrecorded === 0 && open.length > 0 && open.every(findingInClaudeFolder)) {
+  if (unrecorded === 0 && allInClaudeFolder(open)) {
     stick(draft, batchId, stuck(everyUnderClaude(summary)));
     return;
   }

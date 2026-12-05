@@ -18,6 +18,10 @@ export const inClaudeFolder = (path: string): boolean => {
 export const findingInClaudeFolder = ({ file }: { file?: string | undefined }): boolean =>
   file !== undefined && inClaudeFolder(file);
 
+/** Whether there are findings and every one is about a file under `.claude/`. */
+export const allInClaudeFolder = (findings: readonly { file?: string | undefined }[]): boolean =>
+  findings.length > 0 && findings.every(findingInClaudeFolder);
+
 /** Whether a sub-order that touches `paths` is a person's: it touches something, all under `.claude/`. */
 export const forAPerson = (paths: readonly string[] | undefined): boolean =>
   paths !== undefined && paths.length > 0 && paths.every(inClaudeFolder);
