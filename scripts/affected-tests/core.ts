@@ -2,7 +2,7 @@
 // whose relative imports lead to a changed file, through the whole chain for npm run check, or
 // only the files closest to the change for green (ADR 0540); read as text with no dependency and
 // no type checker. The shell (scripts/affected-tests.ts) finds the change with git and reads them.
-// It also lists the src/ files that reach finds no test file for (ADR 0557).
+// It also lists the src/ files that reach finds no test file for (ADR 1385a).
 
 import { posix } from 'node:path';
 import { parseArgs } from 'node:util';
