@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
+import { jobObjectCommand } from '../../src/platform/job-object.ts';
 import {
   belowNormalCommand,
   type ChildHandle,
@@ -17,6 +18,7 @@ import {
   type Spawner,
   shellCommand,
   spawnCommand,
+  startCommand,
   stopOnSignals,
   streamProcessWith,
   type Timers,
@@ -1554,6 +1556,75 @@ describe('belowNormalCommand (ADR 0413)', () => {
       '/usr/bin/git',
       'status',
     ]);
+  });
+});
+
+describe('startCommand (ADR 0413)', () => {
+  const env = { PATH: '/usr/bin' };
+  const line = shellCommand('npm test', 'linux', env);
+  // Records each lookup of nice, and finds it at /usr/bin/nice.
+  const finder = () => {
+    const asked: NodeJS.ProcessEnv[] = [];
+    return {
+      asked,
+      findNice: (found: NodeJS.ProcessEnv) => {
+        asked.push(found);
+        return '/usr/bin/nice';
+      },
+    };
+  };
+
+  it('starts a command line below normal through nice and its shell outside Windows, with or without a Job Object', () => {
+    for (const jobObject of [true, false]) {
+      const { asked, findNice } = finder();
+      const options = { cwd: '/work/tree', jobObject, belowNormal: true };
+      assert.deepEqual(startCommand(line, options, 'linux', findNice), {
+        file: '/usr/bin/nice',
+        args: ['-n', '10', '/bin/sh', '-c', 'npm test'],
+        shell: false,
+        env,
+        cwd: '/work/tree',
+      });
+      assert.deepEqual(asked, [env]);
+    }
+  });
+
+  it('starts it as it is outside Windows without below normal, looking nothing up', () => {
+    const { asked, findNice } = finder();
+    const options = { cwd: '/work/tree', jobObject: true, belowNormal: false };
+    assert.deepEqual(startCommand(line, options, 'darwin', findNice), {
+      ...line,
+      cwd: '/work/tree',
+    });
+    assert.deepEqual(asked, []);
+  });
+
+  it("starts it through the Job Object's helper on Windows, which creates it below normal when asked", () => {
+    const { asked, findNice } = finder();
+    const command = shellCommand('npm test', 'win32', { SystemRoot: 'C:\\Windows' });
+    for (const belowNormal of [true, false]) {
+      assert.deepEqual(
+        startCommand(
+          command,
+          { cwd: 'D:\\work\\tree', jobObject: true, belowNormal },
+          'win32',
+          findNice,
+        ),
+        jobObjectCommand(command, 'D:\\work\\tree', { belowNormal }),
+      );
+    }
+    assert.deepEqual(asked, []);
+  });
+
+  it('starts it as it is on Windows without a Job Object, never through nice', () => {
+    const { asked, findNice } = finder();
+    const command = shellCommand('npm test', 'win32', { SystemRoot: 'C:\\Windows' });
+    const options = { cwd: 'D:\\work\\tree', jobObject: false, belowNormal: true };
+    assert.deepEqual(startCommand(command, options, 'win32', findNice), {
+      ...command,
+      cwd: 'D:\\work\\tree',
+    });
+    assert.deepEqual(asked, []);
   });
 });
 
