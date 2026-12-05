@@ -25,6 +25,23 @@ const ESCAPES: Readonly<Record<string, number>> = {
   '\\': 92,
 };
 
+/**
+ * The files of `batch` with only the added lines `round` also added, matched by path and by line at
+ * the tip: both diffs end at the same commit, and a line `batch` lacks is never in the result.
+ */
+export function commonChange(batch: readonly DiffFile[], round: readonly DiffFile[]): DiffFile[] {
+  return batch.map((file) => {
+    const also = new Set(round.find(({ newPath }) => newPath === file.newPath)?.addedAt);
+    const at = file.addedAt ?? [];
+    const kept = at.map((line) => also.has(line));
+    return {
+      ...file,
+      added: file.added.filter((_, index) => kept[index]),
+      addedAt: at.filter((_, index) => kept[index]),
+    };
+  });
+}
+
 /** A path as git writes it in a header: C-quoted when it has special characters. */
 function unquote(path: string): string {
   if (!path.startsWith('"') || !path.endsWith('"')) return path;
