@@ -35,17 +35,26 @@ const FORWARD: Record<string, Kind> = {
   Extends: 'extended',
 };
 
-const RECORD_NAME = /^(\d{4})-.+\.md$/;
+// A record's id: four digits or more, then a letter for a second record of one issue (`0024`,
+// `1452`, `1452b`, ADR 1455).
+const ID = String.raw`\d{4,}[a-z]?`;
+const RECORD_NAME = new RegExp(String.raw`^(${ID})-.+\.md$`);
+
+/** A record's id by its file name (`0024-state-branch.md`, `1452b-x.md`), or undefined for another file. */
+const idOf = (name: string): string | undefined => RECORD_NAME.exec(name)?.[1];
 
 /** Whether a file in docs/adr/ is a record, by its name (`0024-state-branch.md`). */
 export const isRecordName = (name: string): boolean => RECORD_NAME.test(name);
+
+// Ids and names in number order: `1452` before `1452b`, and `10000` after both (ADR 1455).
+const byNumber = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true });
 
 /** One problem per record that takes a number an earlier one (by name) has: `a.md and b.md: two records numbered N`. */
 export const numberClashes = (names: string[]): string[] => {
   const fileOf = new Map<string, string>();
   const clashes: string[] = [];
-  for (const name of names.filter(isRecordName).sort((a, b) => a.localeCompare(b))) {
-    const number = name.slice(0, 4);
+  for (const name of names.filter(isRecordName).sort(byNumber)) {
+    const number = idOf(name) ?? '';
     const other = fileOf.get(number);
     if (other !== undefined) clashes.push(`${other} and ${name}: two records numbered ${number}`);
     else fileOf.set(number, name);
@@ -55,13 +64,16 @@ export const numberClashes = (names: string[]): string[] => {
 
 // A forward link followed by a possessive names only part of the record: `[0008](…)'s client`.
 const PART = /^['’]s\b/;
-const TITLE = /^# (\d{4})\. (.+)$/;
+const TITLE = new RegExp(String.raw`^# (${ID})\. (.+)$`);
 const STATUS = /^(Date: .*? · Status: )(.*)$/;
 const STATUS_LINE = 2; // the third line: title, blank, status
 const SEGMENTS = ' · ';
-const LINK = /\[(\d{4})\]\([^)\s]*\)/y;
-const BACK_PHRASE = /\b(superseded|amended|generalised|extended) by (?=\[\d{4}\]\()/gi;
-const SEPARATOR = /(?:\s*,\s*(?:and\s+)?|\s+and\s+)(?=\[\d{4}\]\()/y;
+const LINK = new RegExp(String.raw`\[(${ID})\]\([^)\s]*\)`, 'y');
+const BACK_PHRASE = new RegExp(
+  String.raw`\b(superseded|amended|generalised|extended) by (?=\[${ID}\]\()`,
+  'gi',
+);
+const SEPARATOR = new RegExp(String.raw`(?:\s*,\s*(?:and\s+)?|\s+and\s+)(?=\[${ID}\]\()`, 'y');
 const TABLE_HEADER = '| # | Decision | Status |';
 const TABLE_RULE = '|---|---|---|';
 const TEMPLATE = '## Template';
@@ -180,7 +192,7 @@ interface Parsed {
 }
 
 const parse = (file: AdrFile, problems: string[]): Parsed | undefined => {
-  const number = RECORD_NAME.exec(file.name)?.[1] ?? '';
+  const number = idOf(file.name) ?? '';
   const lines = file.text.split('\n');
   const [first = ''] = lines;
   const title = TITLE.exec(first.replace(/^﻿/, '').replace(/\r$/, ''));
@@ -225,8 +237,6 @@ const parse = (file: AdrFile, problems: string[]): Parsed | undefined => {
 
 const listed = (items: string[]): string =>
   items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
-
-const byNumber = (a: string, b: string): number => a.localeCompare(b);
 
 const capitalised = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
@@ -365,7 +375,7 @@ const row = (record: Parsed, expected: Map<Kind, Set<string>>, partlyBy: Set<str
   return `| [${record.number}](${record.name}) | ${cell(title)} | ${cell(status)} |`;
 };
 
-const ROW_NUMBER = /^\| \[(\d{4})\]/;
+const ROW_NUMBER = new RegExp(String.raw`^\| \[(${ID})\]`);
 
 const rebuildTable = (
   readme: string,
@@ -410,12 +420,12 @@ const rebuildTable = (
 export const rebuild = (readme: string, records: AdrFile[]): Rebuild => {
   const problems: string[] = [];
   const files = records
-    .filter((file) => RECORD_NAME.test(file.name))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .filter((file) => isRecordName(file.name))
+    .sort((a, b) => byNumber(a.name, b.name));
   const parsed = files.flatMap((file) => parse(file, problems) ?? []);
   problems.push(...numberClashes(files.map((file) => file.name)));
   // With a clash the problems end the rebuild below, so which file a number maps to does not matter.
-  const fileOf = new Map(files.map((file): [string, string] => [file.name.slice(0, 4), file.name]));
+  const fileOf = new Map(files.map((file): [string, string] => [idOf(file.name) ?? '', file.name]));
   for (const record of parsed) {
     for (const number of new Set(record.links)) {
       if (!fileOf.has(number)) {

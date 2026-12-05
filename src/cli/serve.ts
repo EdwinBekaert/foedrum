@@ -401,6 +401,10 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             clock,
             failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),
             run: mergedCheckRun({ setup, log, tree: shell.mergedTree, checkTree, clock }),
+            // Under the Brewery's cap on check steps, a run waits for a check slot (ADR 0539).
+            ...(driver.checkSlots === undefined
+              ? {}
+              : { slots: driver.checkSlots, starts: driver.starts }),
           });
     const bases = baseChecks(setup, shell, pushes, merged);
     // GitHub's rate limit holds requests until then: no pass starts before it (ADR 0052).

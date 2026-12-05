@@ -3,6 +3,7 @@
 // when it is a check step. Batch `b1`.
 
 import { join } from 'node:path';
+import { TESTS_GUARD_REFUSAL } from '../../src/engine/guard-refusal.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 
 const AT = '2026-10-15T12:00:00.000Z';
@@ -80,6 +81,21 @@ export const failedBrewerAttempt = (stepId: string, attempt: number): Event => (
   at: AT,
   ...roundRef(stepId, attempt),
   outcome: { kind: 'failed', retryable: true, reason: 'ran out of turns' },
+});
+
+/** The end of an attempt the tests guard refused: a failed end its retry may answer (ADR 0528). */
+export const guardRefusedOutcome = {
+  kind: 'failed',
+  retryable: true,
+  reason: `${TESTS_GUARD_REFUSAL}the attempt changed or removed a line of the tests of step gauge, test/add.test.mjs: assert.ok(true);`,
+} as const;
+
+/** The attempt of `stepId` that ended as the tests guard refused it. */
+export const guardRefusedAttempt = (stepId: string, attempt: number): Event => ({
+  type: 'step.finished',
+  at: AT,
+  ...roundRef(stepId, attempt),
+  outcome: guardRefusedOutcome,
 });
 
 const passingReading = {

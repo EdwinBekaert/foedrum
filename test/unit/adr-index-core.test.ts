@@ -452,3 +452,76 @@ describe('numberClashes', () => {
     ]);
   });
 });
+
+describe('rebuilding the ADR index with records named by their issue (ADR 1455)', () => {
+  const titled = (name: string, id: string, title: string, status: string): AdrFile => ({
+    name,
+    text: `# ${id}. ${title}\n\nDate: 2026-12-05 · Status: ${status}\n\n## Context\nWhy.\n`,
+  });
+  const files = (): AdrFile[] => [
+    titled('0526-y.md', '0526', 'Old', 'Accepted'),
+    titled('1452-x.md', '1452', 'New', 'Accepted · Amends [0526](0526-y.md)'),
+    titled('1452b-z.md', '1452b', 'Second', 'Accepted · Amends [1452](1452-x.md)'),
+  ];
+  const rows = [
+    '| [0526](0526-y.md) | Old | Accepted, amended by 1452 |',
+    '| [1452](1452-x.md) | New (amends 0526) | Accepted, amended by 1452b |',
+    '| [1452b](1452b-z.md) | Second (amends 1452) | Accepted |',
+  ];
+
+  it('reads an issue-numbered and a lettered record by name, title and link, and lists both in its rows', () => {
+    const result = built(readmeWith([]), files());
+    assert.equal(result.readme, readmeWith(rows));
+    assert.deepEqual(
+      result.records.map((file) => [file.name, statusLine(file)]),
+      [
+        ['0526-y.md', 'Date: 2026-12-05 · Status: Accepted · Amended by [1452](1452-x.md)'],
+        [
+          '1452-x.md',
+          'Date: 2026-12-05 · Status: Accepted · Amends [0526](0526-y.md) · Amended by [1452b](1452b-z.md)',
+        ],
+      ],
+    );
+    assert.deepEqual(result.changes, [
+      'README.md: row 0526 added',
+      'README.md: row 1452 added',
+      'README.md: row 1452b added',
+      '0526-y.md:3: amended by 1452 added',
+      '1452-x.md:3: amended by 1452b added',
+    ]);
+  });
+
+  it('changes nothing when the rows and back links of issue-numbered records are all there', () => {
+    const linked = [
+      titled('0526-y.md', '0526', 'Old', 'Accepted · Amended by [1452](1452-x.md)'),
+      titled(
+        '1452-x.md',
+        '1452',
+        'New',
+        'Accepted · Amends [0526](0526-y.md) · Amended by [1452b](1452b-z.md)',
+      ),
+      titled('1452b-z.md', '1452b', 'Second', 'Accepted · Amends [1452](1452-x.md)'),
+    ];
+    const readme = readmeWith(rows);
+    assert.deepEqual(built(readme, linked), { ok: true, readme, records: [], changes: [] });
+  });
+
+  it('refuses a lettered record whose title names another id', () => {
+    const result = rebuild(readmeWith([]), [titled('1452b-z.md', '1452', 'Second', 'Accepted')]);
+    assert.deepEqual(result, {
+      ok: false,
+      problems: ['1452b-z.md:1: the first line is not `# 1452b. <title>`'],
+    });
+  });
+
+  it('refuses two records with one lettered id', () => {
+    const result = rebuild(readmeWith([]), [
+      titled('1452b-a.md', '1452b', 'A', 'Accepted'),
+      titled('1452b-b.md', '1452b', 'B', 'Accepted'),
+    ]);
+    assert.deepEqual(result, {
+      ok: false,
+      problems: ['1452b-a.md and 1452b-b.md: two records numbered 1452b'],
+    });
+  });
+});

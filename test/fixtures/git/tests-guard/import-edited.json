@@ -1,0 +1,107 @@
+{
+  "commits": {
+    "start": "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b",
+    "red": "23a5a0379ab24405ee6a80418af3bcfa5886e081",
+    "gauged": "98f4c1041d3577b4a542047ce50d6e79543e03af",
+    "edited": "0a0a2bd861d4416c9c6c1d17f46993a55a5285ae"
+  },
+  "calls": [
+    {
+      "args": [
+        "ls-tree",
+        "-z",
+        "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b",
+        "--",
+        ".foedrum/test-map.jsonc"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "ls-tree",
+        "-z",
+        "98f4c1041d3577b4a542047ce50d6e79543e03af",
+        "--",
+        ".foedrum/test-map.jsonc"
+      ],
+      "code": 0,
+      "stdout": "100644 blob bfbc19e73abcda0e7f87782ed75fd986aa83e599\t.foedrum/test-map.jsonc\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "bfbc19e73abcda0e7f87782ed75fd986aa83e599"],
+      "code": 0,
+      "stdout": "{\"derivedFrom\":{\"globs\":[\"package.json\"],\"paths\":[]},\"modules\":[{\"name\":\"app\",\"code\":[\"add.mjs\"],\"tests\":{\"paths\":[\"add.test.mjs\"]},\"testReport\":{\"format\":\"tap\",\"path\":\"report.tap\"},\"coverage\":\"none\"}]}",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--text",
+        "--no-renames",
+        "--unified=0",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b",
+        "98f4c1041d3577b4a542047ce50d6e79543e03af",
+        "--"
+      ],
+      "code": 0,
+      "stdout": "diff --git a/.foedrum/test-map.jsonc b/.foedrum/test-map.jsonc\nnew file mode 100644\nindex 0000000..bfbc19e\n--- /dev/null\n+++ b/.foedrum/test-map.jsonc\n@@ -0,0 +1 @@\n+{\"derivedFrom\":{\"globs\":[\"package.json\"],\"paths\":[]},\"modules\":[{\"name\":\"app\",\"code\":[\"add.mjs\"],\"tests\":{\"paths\":[\"add.test.mjs\"]},\"testReport\":{\"format\":\"tap\",\"path\":\"report.tap\"},\"coverage\":\"none\"}]}\n\\ No newline at end of file\ndiff --git a/add.mjs b/add.mjs\nnew file mode 100644\nindex 0000000..54d722d\n--- /dev/null\n+++ b/add.mjs\n@@ -0,0 +1,3 @@\n+export function add() {\n+  throw new Error('not implemented');\n+}\ndiff --git a/add.test.mjs b/add.test.mjs\nnew file mode 100644\nindex 0000000..0a34bc3\n--- /dev/null\n+++ b/add.test.mjs\n@@ -0,0 +1,6 @@\n+import { test } from 'node:test';\n+import assert from 'node:assert/strict';\n+import { add } from './add.mjs';\n+test('adds two numbers', () => {\n+  assert.equal(add(1, 2), 3);\n+});\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "refs/heads/foedrum/12-1/implement/1",
+        "--",
+        "add.test.mjs"
+      ],
+      "code": 0,
+      "stdout": "100644 blob 892d97ff187d52e7801d259c5ba7b7f71b6916c2\tadd.test.mjs\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "892d97ff187d52e7801d259c5ba7b7f71b6916c2"],
+      "code": 0,
+      "stdout": "import { test } from 'node:test';\nimport assert from 'node:assert/strict';\nimport { add } from './sum.mjs';\ntest('adds two numbers', () => {\n  assert.equal(add(1, 2), 3);\n});\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b",
+        "--",
+        "add.test.mjs"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "rev-list",
+        "--first-parent",
+        "--parents",
+        "98f4c1041d3577b4a542047ce50d6e79543e03af..refs/heads/foedrum/12-1/implement/1",
+        "--"
+      ],
+      "code": 0,
+      "stdout": "0a0a2bd861d4416c9c6c1d17f46993a55a5285ae 98f4c1041d3577b4a542047ce50d6e79543e03af\n",
+      "stderr": ""
+    }
+  ]
+}

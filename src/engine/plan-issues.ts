@@ -58,10 +58,27 @@ const applying = (state: State, batchId: string) => {
   return approved === undefined ? undefined : { batch, order, ...approved };
 };
 
-/** The sub-issue's text: what it builds, when it is done, why its recipe, and its order. */
-const bodyOf = (batch: Batch, order: number, stepId: string, subOrder: PlannedSubOrder): string => {
+/**
+ * The id a sub-order's new ADR takes (ADR 1455): the issue its batch brews, the claimed target
+ * issue or the Brewery order, in four digits at least, and a letter by its place in the plan; none
+ * past the 26th, which has no letter left.
+ */
+const adrIdOf = (batch: Batch, place: number): string | undefined =>
+  place < 26
+    ? `${String(batch.issue).padStart(4, '0')}${String.fromCharCode(97 + place)}`
+    : undefined;
+
+/** The sub-issue's text: what it builds, when it is done, why its recipe, its ADR id and its order. */
+const bodyOf = (
+  batch: Batch,
+  order: number,
+  stepId: string,
+  subOrder: PlannedSubOrder,
+  place: number,
+): string => {
   const told = (text: string): string => plain(withoutSecrets(text, stepId, () => false));
   const { id, repo, size, doneWhen, recipe, why } = subOrder;
+  const adrId = adrIdOf(batch, place);
   return [
     `Sub-order ${code(id)} of #${order}, from the plan of batch ${code(batch.id)} (ADR 0285).`,
     '',
@@ -72,6 +89,11 @@ const bodyOf = (batch: Batch, order: number, stepId: string, subOrder: PlannedSu
       ? [`- Test-first off, ${SKIPS_TEST_FIRST}: ${told(subOrder.testFirstOff ?? '')}`]
       : []),
     ...(subOrder.ready ? [] : [`- Not ready: ${told(subOrder.refinement ?? '')}`]),
+    ...(adrId === undefined
+      ? []
+      : [
+          `- ADR id ${code(adrId)}: a new record of this sub-order is ${code(`docs/adr/${adrId}-<slug>.md`)}, titled ${code(`# ${adrId}. <title>`)} (ADR 1455)`,
+        ]),
   ].join('\n');
 };
 
@@ -105,6 +127,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
     order: number,
     stepId: string,
     subOrder: PlannedSubOrder,
+    place: number,
   ): EffectTarget => ({
     find: async (key, signal) => {
       const found = await subIssues.findIssue(effectMarker(key), signal);
@@ -114,7 +137,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
       const recipe = `recipe:${subOrder.recipe}`;
       const labels = [SUB_ORDER, recipe, ...(subOrder.ready ? [] : [NEEDS_REFINEMENT])];
       const title = withoutSecrets(subOrder.title, stepId, () => false);
-      const body = `${bodyOf(batch, order, stepId, subOrder)}\n\n${effectMarker(key)}`;
+      const body = `${bodyOf(batch, order, stepId, subOrder, place)}\n\n${effectMarker(key)}`;
       return OpenedIssue.parse(await subIssues.openIssue(title, body, labels, signal));
     },
   });
@@ -147,10 +170,10 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
       plan.subOrders.map(({ id }) => [id, openedIssue(state, issueKey(batchId, id))]),
     );
     const due: { key: ReturnType<typeof issueKey>; target: () => EffectTarget }[] = [];
-    for (const subOrder of plan.subOrders) {
+    for (const [place, subOrder] of plan.subOrders.entries()) {
       due.push({
         key: issueKey(batchId, subOrder.id),
-        target: () => issueTarget(batch, order, stepId, subOrder),
+        target: () => issueTarget(batch, order, stepId, subOrder, place),
       });
     }
     for (const { id } of plan.subOrders) {

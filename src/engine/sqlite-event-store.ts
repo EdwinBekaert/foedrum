@@ -351,6 +351,7 @@ export const openSqliteEventStore = (
       case 'batch.recovered':
       case 'pull_request.ended':
       case 'pull_request.base_checked':
+      case 'pull_request.base_check_slot':
       case 'pull_request.pair_checked':
       case 'pull_request.checks_pending':
       case 'pull_request.checks_finished':
