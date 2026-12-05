@@ -9,11 +9,18 @@ import {
   untestedByTree,
 } from '../../scripts/affected-tests.ts';
 import type { OkGit, OkGitResult } from '../../src/workspace/worktree-removal-git.ts';
+import {
+  checkoutOf,
+  INTEGRATION,
+  MERGE_BASE,
+  ok,
+  TYPESCRIPT,
+  UNTRACKED,
+  z,
+} from '../helpers/affected-tests-checkout.ts';
 
 const cwd = join('/work', 'tree');
 const base = 'b'.repeat(40);
-const ok = (stdout: string): OkGitResult => ({ ok: true, stdout, stderr: '' });
-const z = (...paths: string[]): string => paths.map((path) => `${path}\0`).join('');
 
 // git answering each command by its arguments; an unexpected command fails the test.
 const fakeGit = (answers: Record<string, OkGitResult>) => {
@@ -29,10 +36,7 @@ const fakeGit = (answers: Record<string, OkGitResult>) => {
   return { git, calls };
 };
 
-const MERGE_BASE = 'merge-base HEAD origin/main';
 const DIFF = `diff --name-only --no-renames -z ${base}`;
-const UNTRACKED = 'ls-files -z --others --exclude-standard';
-const TYPESCRIPT = 'ls-files -z --cached --others --exclude-standard -- *.ts';
 
 const files: Record<string, string> = {
   'src/cli/format.ts': 'export const format = 1;\n',
@@ -130,11 +134,17 @@ describe('affectedByChange', () => {
 describe('untestedByTree', () => {
   it('lists the src files no test imports, asking git only for the TypeScript files', async () => {
     // No answer for a merge base, a diff or the untracked files: reading a change fails here.
-    const { git, calls } = fakeGit({
-      // gone.ts is listed but not in the working tree, so it is left out.
+    // gone.ts is listed but not in the working tree, so it is left out.
+    const open = checkoutOf(files, {
       [TYPESCRIPT]: ok(z(...Object.keys(files), 'src/cli/gone.ts')),
     });
-    assert.deepEqual(await untestedByTree({ cwd, git, read }), ['src/cli/format.ts']);
+    const checkout = await open(cwd);
+    const calls: string[] = [];
+    const git: OkGit = async (at, args) => {
+      calls.push(args.join(' '));
+      return checkout.git(at, args);
+    };
+    assert.deepEqual(await untestedByTree({ ...checkout, git }), ['src/cli/format.ts']);
     assert.deepEqual(calls, [TYPESCRIPT]);
   });
 
@@ -145,10 +155,8 @@ describe('untestedByTree', () => {
       'test/helpers/load.ts': "import '../../src/cli/loaded.ts';\n",
       'test/unit/load.test.ts': "import '../helpers/load.ts';\n",
     };
-    const readHelped = async (path: string): Promise<string | undefined> =>
-      Object.entries(helped).find(([name]) => join(cwd, name) === path)?.[1];
-    const { git } = fakeGit({ [TYPESCRIPT]: ok(z(...Object.keys(helped))) });
-    assert.deepEqual(await untestedByTree({ cwd, git, read: readHelped }), [
+    const open = checkoutOf(helped, { [TYPESCRIPT]: ok(z(...Object.keys(helped))) });
+    assert.deepEqual(await untestedByTree(await open(cwd)), [
       'src/cli/format.ts',
       'src/cli/loaded.ts',
     ]);
@@ -159,18 +167,16 @@ describe('untestedByTree', () => {
       ...files,
       'test/unit/format.test.ts': "import '../../src/cli/format.ts';\n",
     };
-    const readTested = async (path: string): Promise<string | undefined> =>
-      Object.entries(tested).find(([name]) => join(cwd, name) === path)?.[1];
-    const { git } = fakeGit({ [TYPESCRIPT]: ok(z(...Object.keys(tested))) });
-    assert.deepEqual(await untestedByTree({ cwd, git, read: readTested }), []);
+    const open = checkoutOf(tested, { [TYPESCRIPT]: ok(z(...Object.keys(tested))) });
+    assert.deepEqual(await untestedByTree(await open(cwd)), []);
   });
 
   it('fails, naming git and its first line, when git cannot list the files', async () => {
-    const { git } = fakeGit({
+    const open = checkoutOf(files, {
       [TYPESCRIPT]: { ok: false, stdout: '', stderr: 'fatal: not a git repository\n' },
     });
     await assert.rejects(
-      untestedByTree({ cwd, git, read }),
+      async () => untestedByTree(await open(cwd)),
       /git ls-files failed: fatal: not a git repository/,
     );
   });
@@ -178,7 +184,6 @@ describe('untestedByTree', () => {
 
 // The tests against the installed claude (ADR 0057) CI runs: the ones the change reaches, or all.
 describe('realClaudeByChange', () => {
-  const INTEGRATION = 'ls-files -z -- test/integration/*.test.ts';
   const helper = "import { realClaude } from '../helpers/real-claude.ts';\n";
   const opted: Record<string, string> = {
     ...files,
