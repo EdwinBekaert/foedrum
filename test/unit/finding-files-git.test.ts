@@ -1,10 +1,13 @@
 // The files a Taster's findings cite, read at the commit it reviewed (ADR 0421), with a fake git: the
-// calls it makes and what it reads from them. Real git is in test/integration/finding-files.test.ts.
+// calls it makes and what it reads from them; and on git's answers recorded once in
+// test/fixtures/git/commit-reads/ (ADR 1472).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readFilesAt } from '../../src/workspace/finding-files-git.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { suiteFolders } from '../helpers/attempt-worktrees.ts';
+import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
 
 const commit = 'c'.repeat(40);
 const blob = (n: number): string => String(n).repeat(40);
@@ -146,5 +149,47 @@ describe('readFilesAt (ADR 0421)', () => {
     const read = await readFilesAt(git)('/work/api.git', '--output=x', ['src/a.ts']);
     assert.equal(read.kind, 'unread');
     assert.deepEqual(calls, []);
+  });
+});
+
+describe("readFilesAt on git's recorded answers (ADR 1472)", () => {
+  const nextFolder = suiteFolders('finding-files-git');
+
+  it('reads each file as it was at the reviewed commit, by its literal name, and no text for a folder or a missing path', async () => {
+    const recorded = gitOnRecording('commit-reads/finding-files', nextFolder());
+    const read = await readFilesAt(recorded.git)(
+      recorded.path('/work/clone.git'),
+      recorded.commits.reviewed ?? '',
+      ['src/a.ts', '[x].md', 'src', 'x.md'],
+    );
+    assert.deepEqual(read, {
+      kind: 'read',
+      files: new Map([
+        ['src/a.ts', 'one\ntwo\n'],
+        ['[x].md', '# x\n'],
+        ['src', undefined],
+        ['x.md', undefined],
+      ]),
+    });
+    assert.deepEqual(recorded.unanswered(), []);
+    assert.deepEqual(recorded.unused(), []);
+  });
+
+  it('gives no text for a path in another letter case, since the tree is case-sensitive', async () => {
+    const recorded = gitOnRecording('commit-reads/finding-files-case', nextFolder());
+    const read = await readFilesAt(recorded.git)(
+      recorded.path('/work/clone.git'),
+      recorded.commits.reviewed ?? '',
+      ['SRC/a.ts', 'src/A.ts'],
+    );
+    assert.deepEqual(read, {
+      kind: 'read',
+      files: new Map([
+        ['SRC/a.ts', undefined],
+        ['src/A.ts', undefined],
+      ]),
+    });
+    assert.deepEqual(recorded.unanswered(), []);
+    assert.deepEqual(recorded.unused(), []);
   });
 });
