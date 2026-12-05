@@ -20,15 +20,18 @@ import { boardRow } from './status.ts';
 export interface WatchShell {
   /** The terminal the board is drawn on; none where `status --watch` is refused (ADR 0188). */
   terminal: BoardTerminal | undefined;
-  /** The Brewery's store, read and folded afresh: no lease, no git, no kept branches. */
+  /** The Brewery's store, read and folded afresh: no git, no kept branches. */
   state: () => State;
   /** Aborts on Ctrl+C or a stop. */
   signal: AbortSignal;
   clock: () => Date;
   /** Waits `ms`, or less once `signal` aborts. */
   wait: (ms: number, signal: AbortSignal) => Promise<void>;
-  /** The Brewery's cap on check steps, read once, whose waiting checks the rows name (ADR 0526). */
-  slots?: () => CheckSlots | undefined;
+  /**
+   * The Brewery's cap on check steps, whose waiting checks the rows name, read at each board for the
+   * state it draws, as `foedrum status` reads it (ADR 0526, ADR 1399).
+   */
+  slots?: (state: State) => CheckSlots | undefined;
   /** How the lines under a row name a repository, read once from foedrum.jsonc (ADR 0553). */
   names?: () => BoardNames | undefined;
 }
@@ -122,7 +125,6 @@ const refusal = 'foedrum status --watch needs a terminal; foedrum status prints 
 export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
   const { terminal, state, signal, clock, wait } = shell;
   if (terminal === undefined) return { exitCode: 1, stdout: '', stderr: `${refusal}\n` };
-  const slots = shell.slots?.();
   const names = shell.names?.();
   // When this board first saw each running attempt run, as `brew` counts `seenAt`.
   let seenAt = new Map<string, number>();
@@ -130,6 +132,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
   const board = (folded: State): string[] => {
     const now = clock();
     const at = now.getTime();
+    const slots = shell.slots?.(folded);
     const batches = [...folded.batches.values()].filter(({ lane }) => laneStatus(lane) === 'live');
     const seen = new Map<string, number>();
     // A batch's row: its Brewery issue's number, its state, what it does or waits for in a few

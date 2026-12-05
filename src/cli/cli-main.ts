@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { breweryMapPath, testMaps } from '../checks/test-map.ts';
 import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
 import { driverCheckConcurrency, driverRuns } from '../engine/driver-lock.ts';
-import { emptyState, fold } from '../engine/fold.ts';
+import { emptyState, fold, type State } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -66,6 +66,16 @@ export const cliFromCheckout = async (
     config: readText('foedrum.jsonc'),
     local: readText('.foedrum', 'local.jsonc'),
   });
+  const now = () => new Date();
+  const readConfig = () => readBreweryConfig(readText('foedrum.jsonc'), cwd);
+  // The Brett steps the driver counts toward the cap on check steps (ADR 0526, ADR 1399): status
+  // and the watch board count the check slots with the same readers.
+  const takesCheckSlot = (state: State) => mutatesIn(() => state, loadBrewery(cwd).brewers);
+  // The cap the running serve read, from the holder file it wrote at its start (ADR 1399).
+  const servedCheckConcurrency = (): number | undefined => {
+    const workRoot = workRootOfFiles(configFiles(), homedir());
+    return workRoot === undefined ? undefined : driverCheckConcurrency(workRoot, CELLAR_OWNER);
+  };
   // Never creates or changes a store (ADR 0030): a read in the wrong folder says so instead of
   // making an empty one, and an older Cellar's store is not migrated under it.
   const openStore = (path: string) =>
@@ -83,7 +93,7 @@ export const cliFromCheckout = async (
       lenses: () => lensSource(loadBrewery(cwd)),
       user: options?.user ?? (() => userName(() => userInfo().username, process.env)),
       surface: 'terminal',
-      now: () => new Date(),
+      now,
       zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
       // Foedrum's own package.json, two folders up from src/cli/ and from the emitted dist/cli/
       // alike (ADR 0377), never the Brewery's in the working directory.
@@ -129,14 +139,9 @@ export const cliFromCheckout = async (
           platform: process.platform,
         });
       },
-      config: () => readBreweryConfig(readText('foedrum.jsonc'), cwd),
-      // The Brett steps the driver counts toward the cap on check steps (ADR 0526, ADR 1399).
-      takesCheckSlot: (state) => mutatesIn(() => state, loadBrewery(cwd).brewers),
-      // The cap the running serve read, from the holder file it wrote at its start (ADR 1399).
-      servedCheckConcurrency: () => {
-        const workRoot = workRootOfFiles(configFiles(), homedir());
-        return workRoot === undefined ? undefined : driverCheckConcurrency(workRoot, CELLAR_OWNER);
-      },
+      config: readConfig,
+      takesCheckSlot,
+      servedCheckConcurrency,
       archived: () => {
         const worktree = stateWorktreeOf(configFiles(), homedir());
         return worktree === undefined ? new Set() : archivedIds(worktree);
@@ -173,6 +178,8 @@ export const cliFromCheckout = async (
         const { boardNames, watchStatus } = await import('./status-watch.ts');
         const { listenWhileServing } = await import('./serve-shell.ts');
         const listening = listenWhileServing(process);
+        // The batches a driver holds with a live lease, read with the state of each board.
+        let leased: ReadonlySet<string> = new Set();
         try {
           return await watchStatus({
             terminal: boardTerminal(board.stream, board.env),
@@ -181,20 +188,28 @@ export const cliFromCheckout = async (
               const store = openStore(storePath(cwd));
               if (store === undefined) return emptyState;
               try {
+                leased = new Set(store.batchLeases(now()).map(({ batchId }) => batchId));
                 return fold(store.eventsAfter(0).map(({ event }) => event));
               } finally {
                 store.close();
               }
             },
             signal: stopOnSignals(listening.listen),
-            clock: () => new Date(),
+            clock: now,
             wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),
-            // The cap on check steps whose waiting checks the rows name (ADR 0526).
-            slots: () =>
-              breweryCheckSlots({
-                config: () => readBreweryConfig(readText('foedrum.jsonc'), cwd),
-                recipes: () => breweryRecipes(cwd),
-              }),
+            // The cap on check steps whose waiting checks the rows name, counted as `foedrum status`
+            // counts it (ADR 0526, ADR 1399).
+            slots: (state) =>
+              breweryCheckSlots(
+                {
+                  config: readConfig,
+                  recipes: () => breweryRecipes(cwd),
+                  now,
+                  takesCheckSlot,
+                  servedCheckConcurrency,
+                },
+                { state, leased },
+              ),
             // The Brewery's owner and the aliases the lines under a row name repositories by (ADR
             // 0553); a foedrum.jsonc that does not read names every repository in full.
             names: () => {

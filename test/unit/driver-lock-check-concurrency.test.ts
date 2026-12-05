@@ -81,6 +81,39 @@ describe('the cap on check steps in a driver holder file (ADR 1399)', () => {
     assert.equal(driverCheckConcurrency(workRoot, 'cellar'), undefined);
   });
 
+  describe('when the serve lets go', () => {
+    // A restart changes the lock's hands: the new serve takes the lock and writes its holder file
+    // before the old one removes its own.
+    const restartedBy = (holder: object): string => {
+      writeFileSync(holderFile(), `${JSON.stringify(holder)}\n`);
+      return readFileSync(holderFile(), 'utf8');
+    };
+    const sameStart = '2026-10-16T12:00:00.000Z';
+
+    it('removes its own holder file', () => {
+      lock({ ...cellar, checkConcurrency: 2 }).release();
+      assert.throws(() => readFileSync(holderFile(), 'utf8'), { code: 'ENOENT' });
+    });
+
+    it('keeps the holder file of a serve of another process, started at the same time', () => {
+      const old = lock({ ...cellar, checkConcurrency: 2 });
+      const written = restartedBy({ pid: 5151, startedAt: sameStart, checkConcurrency: 4 });
+      old.release();
+      assert.equal(readFileSync(holderFile(), 'utf8'), written);
+    });
+
+    it('keeps the holder file of a serve of the same process, started later', () => {
+      const old = lock({ ...cellar, checkConcurrency: 2 });
+      const written = restartedBy({
+        pid: 4242,
+        startedAt: '2026-10-16T12:05:00.000Z',
+        checkConcurrency: 4,
+      });
+      old.release();
+      assert.equal(readFileSync(holderFile(), 'utf8'), written);
+    });
+  });
+
   it('reads none when no driver ever ran in the work root', () => {
     assert.equal(driverCheckConcurrency(workRoot, 'cellar'), undefined);
   });

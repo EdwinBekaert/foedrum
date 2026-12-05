@@ -200,27 +200,29 @@ const openOrdersLimit = ({ config }: CliContext): number | undefined => {
  * sets none or they cannot be read, which the limits' line above the board already says. Given
  * `reads`, the folded state and the batches a driver holds with a live lease, the slots count as
  * the driver does (ADR 1399): Brett's runs take a slot, a waiting check queues only behind the
- * checks of leased batches, and the cap is the one the running serve read, when it recorded one.
+ * checks of leased batches, a merged tree's record lapses by the clock, and the cap is the one the
+ * running serve read, when it recorded one. Status and the watch board both read them here.
  */
 export const breweryCheckSlots = (
   {
     config,
     recipes,
+    now,
     takesCheckSlot,
     servedCheckConcurrency,
-  }: Pick<CliContext, 'config' | 'recipes' | 'takesCheckSlot' | 'servedCheckConcurrency'>,
-  reads?: { state: State; leased: ReadonlySet<string> },
+  }: Pick<CliContext, 'config' | 'recipes' | 'now' | 'takesCheckSlot' | 'servedCheckConcurrency'>,
+  reads: { state: State; leased: ReadonlySet<string> },
 ): CheckSlots | undefined => {
   // Outside the try: a holder file that cannot be read is reported, not counted under another cap.
-  const served = reads === undefined ? undefined : servedCheckConcurrency?.();
+  const served = servedCheckConcurrency?.();
   try {
     const { checkConcurrency, openOrders = DEFAULT_OPEN_ORDERS } = config();
-    if (reads === undefined) return checkSlots(recipes(), checkConcurrency, openOrders);
     const slots = checkSlots(
       recipes(),
       served ?? checkConcurrency,
       openOrders,
       takesCheckSlot?.(reads.state),
+      now,
     );
     if (slots === undefined) return undefined;
     return {

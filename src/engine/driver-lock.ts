@@ -220,13 +220,21 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
       if (!held) return;
       held = false;
       // The lock first: a holder file a scanner keeps busy must not keep the lock taken. A process
-      // that takes the lock in between may lose its holder file here; that only leaves its name
-      // out of a refusal's message.
+      // that takes the lock in between has written its own holder file by now or will overwrite
+      // ours: the file goes only while it is still this driver's (ADR 1399), so a restarted serve
+      // keeps the cap it recorded.
       lock.release();
       try {
-        rmSync(holderPath, { force: true });
+        const current = readJsonc(readFileSync(holderPath, 'utf8'), DriverHolder);
+        if (
+          current.valid &&
+          current.value.pid === holder.pid &&
+          current.value.startedAt === holder.startedAt
+        ) {
+          rmSync(holderPath, { force: true });
+        }
       } catch {
-        // The next holder overwrites it.
+        // Missing or unreadable: the next holder overwrites it.
       }
     },
   };

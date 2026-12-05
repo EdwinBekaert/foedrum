@@ -15,6 +15,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
+import { ttyStream } from '../helpers/tty-stream.ts';
 
 const startsNothing: ExecProcess = async (file) => {
   const output = `${file}: not started in a unit test`;
@@ -54,7 +55,7 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     removeTree(brewery.path);
   });
 
-  const brewing = (cap: number | undefined, events: Event[]): void => {
+  const brewing = (cap: number | undefined, events: Event[], leased: string[] = []): void => {
     writeFileSync(
       join(brewery.path, 'foedrum.jsonc'),
       config({ checkConcurrency: cap, openOrders: 20 }),
@@ -62,6 +63,9 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     const writer = openSqliteEventStore(join(brewery.path, '.foedrum', 'index.db'));
     writer.withTransaction((tx) => {
       for (const event of events) tx.append(event);
+      for (const batchId of leased) {
+        tx.putBatchLease({ batchId, owner: 'cellar', expiresAt: new Date('2099-01-01T00:00:00Z') });
+      }
     });
     writer.close();
   };
@@ -142,6 +146,67 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     const { exitCode, stderr } = await run();
     assert.equal(exitCode, 1);
     assert.match(stderr, /EISDIR/);
+  });
+
+  describe('the watch board counts the slots as foedrum status does', () => {
+    // The batches 90 runs a check of, and 91 and 92 wait with one: the free slot of a cap of 2 goes
+    // to 91 when a driver holds its batch, and to 92 when none does.
+    const queued = (leased: string[]): void =>
+      brewing(
+        2,
+        [
+          ...deepBrew(90, 'green', true),
+          ...deepBrew(91, 'green', false),
+          ...deepBrew(92, 'green', false),
+        ],
+        leased,
+      );
+
+    // The first board of `status --watch`, ended by a stop signal once a row of batch 92 is drawn.
+    const watched = async (): Promise<string> => {
+      const { stream, writes } = ttyStream((text) => {
+        if (text.includes('#92')) process.emit('SIGBREAK', 'SIGBREAK');
+      }, 200);
+      const result = await cliFromCheckout(['status', '--watch'], brewery.path, {
+        exec: cannedGhLogin(startsNothing),
+        resolve: madeUpPath,
+        denylist: noDenylist,
+        board: { stream, env: { TERM: 'xterm' } },
+      });
+      assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
+      return writes.join('');
+    };
+
+    it("counts a started Brett step toward the cap, which foedrum.jsonc's recipes name", async () => {
+      brewing(1, [...deepBrew(91, 'mutants', true), ...deepBrew(92, 'green', false)]);
+      assert.match(await watched(), /#92 .*green #1 waits for a check slot \(1 of 1 running\)/);
+    });
+
+    it('holds a check back only behind the checks of batches a driver holds a lease of', async () => {
+      queued(['91-1']);
+      assert.match(await watched(), /#92 [^\n]*green #1 waits for a check slot \(1 of 2 running\)/);
+    });
+
+    it('holds no check back behind the checks of batches no driver holds', async () => {
+      queued([]);
+      assert.doesNotMatch(await watched(), /#92 [^\n]*waits for a check slot/);
+    });
+
+    it('counts under the cap the running serve recorded and names the cap foedrum.jsonc sets now', async () => {
+      brewing(4, [
+        ...deepBrew(90, 'green', true),
+        ...deepBrew(91, 'green', true),
+        ...deepBrew(92, 'green', false),
+      ]);
+      held.push(
+        lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar', checkConcurrency: 2 }),
+      );
+      // The board puts what follows the row's semicolon on a line under it.
+      assert.match(
+        await watched(),
+        /#92 [^\n]*green #1 waits for a check slot \(2 of 2 running[^\n]*\n {2}checkConcurrency 4 takes effect at the next serve start\)/,
+      );
+    });
   });
 
   it('counts under the cap foedrum.jsonc sets when no work root reads', async () => {
