@@ -438,8 +438,9 @@ describe('runServe', () => {
           'acme/web': [
             {
               number: 7,
-              // Never read for routing: a claimed order is routed by its Brewery issue (ADR 0156).
-              labels: ['foedrum', 'recipe:other'],
+              // Copied onto its Brewery issue when the driver opens it, which routes the claimed
+              // order by it (ADR 0156, ADR 0537).
+              labels: ['foedrum', 'recipe:stout'],
               author: 'ann',
               title: 'Dark theme',
               body: 'Add a dark theme.',
@@ -456,25 +457,17 @@ describe('runServe', () => {
       const order = () => github.issue('acme/brewery', 13);
       const takenOff =
         /^DELETE \/repos\/acme\/brewery\/issues\/13\/labels\/foedrum%3Aawaiting-merge$/i;
-      const labelling = labellingOpened(github, 'recipe:stout');
-      const done = () => {
-        // The driver's lane label may already be on the issue (#413).
-        const opened = order();
-        if (opened !== undefined && !opened.labels.includes('recipe:stout')) {
-          opened.labels.push('recipe:stout');
-        }
-        return (
-          lane('12-1') === 'on_tap' &&
-          lane('web-7') === 'on_tap' &&
-          github.created.length === 1 &&
-          github.refs.size === 0 &&
-          github.comments.get('acme/web#7')?.length === 2 &&
-          order()?.state === 'closed' &&
-          // Its pull request merged: nothing waits on the person, so the label came off.
-          github.requests.some((request) => takenOff.test(request))
-        );
-      };
-      assert.equal(await runServe(f.setup, shell({ fetch: labelling, ...ticking(done) })), 0);
+      // Its Brewery issue is never labelled by hand: it carries the label of the target issue.
+      const done = () =>
+        lane('12-1') === 'on_tap' &&
+        lane('web-7') === 'on_tap' &&
+        github.created.length === 1 &&
+        github.refs.size === 0 &&
+        github.comments.get('acme/web#7')?.length === 2 &&
+        order()?.state === 'closed' &&
+        // Its pull request merged: nothing waits on the person, so the label came off.
+        github.requests.some((request) => takenOff.test(request));
+      assert.equal(await runServe(f.setup, shell({ fetch: github.fetch, ...ticking(done) })), 0);
       assert.ok(done(), f.lines.join('\n'));
       for (const batchId of ['12-1', 'web-7']) {
         assert.deepStrictEqual(state().batches.get(batchId)?.recipe, {
@@ -487,7 +480,7 @@ describe('runServe', () => {
       const claimed = github.issue('acme/web', 7);
       assert.deepStrictEqual(claimed?.assignees, ['ann']);
       // foedrum:claimed was added with the claim and removed with its release.
-      assert.deepStrictEqual(claimed?.labels, ['foedrum', 'recipe:other']);
+      assert.deepStrictEqual(claimed?.labels, ['foedrum', 'recipe:stout']);
       assert.ok(github.requests.includes('GET /user'));
       for (const line of [
         `ordered ${brewerySpelled}#12 as batch 12-1`,

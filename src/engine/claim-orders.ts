@@ -80,6 +80,20 @@ export const claimOfOrder = (state: State, issue: number): Batch | undefined => 
 };
 
 /**
+ * Whether a claimed batch that has not ended has no Brewery issue recorded yet: the issue it opens
+ * carries the target issue's recipe label from its opening, and the open effect stays due until the
+ * ledger records it, so until then the intake cannot tell it from an order of the Brewery's own,
+ * whatever lane the batch is in (ADR 1381).
+ */
+export const claimOpening = (state: State): boolean => {
+  for (const batch of state.batches.values()) {
+    if (batch.repo === undefined || dueStandingOf(state, batch, batch.repo) !== 'held') continue;
+    if (claimOrderOf(state, batch.id).issue === undefined) return true;
+  }
+  return false;
+};
+
+/**
  * The order the Brewery issue `issue` stands for: the claimed target issue whose order it is, or its
  * own number. A pause, a rank and the open-order limit know an order by it, the breakdown by its
  * Brewery issue's number (ADR 0545).

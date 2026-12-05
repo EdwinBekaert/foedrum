@@ -167,7 +167,7 @@ describe('runBrew on an issue with no recipe label (ADR 0370)', () => {
     assert.deepStrictEqual(f.started, ['innkeep#1']);
   });
 
-  it("a claimed issue's recipe label, which brew does not read, is named with the command that chooses a recipe when the default runs", async () => {
+  it("a claimed issue's recipe label is copied onto its Brewery issue, and brew routes the batch by it, not to the default (ADR 0537)", async () => {
     f.api = fakeGitHubApi({
       login: 'ann',
       issues: {
@@ -179,15 +179,19 @@ describe('runBrew on an issue with no recipe label (ADR 0370)', () => {
     const claimed = ready({ config: config({}, web) });
     const asks = shell(behave.needInput([which(1)]));
     const fresh = { ...request, target: { alias: 'web', issue: 7 } };
-    assert.equal(await runBrew(claimed, asks, fresh), 4, f.lines.join('\n'));
-    // The label would choose nothing now: the batch is routed to the default below it.
+    await runBrew(claimed, asks, fresh);
+    assert.deepStrictEqual(recipeLabels('acme/brewery', 1), ['recipe:stout']);
+    assert.deepStrictEqual(log().state().batches.get('web-7')?.recipe, {
+      name: 'stout',
+      type: 'brew',
+      reason: 'the label recipe:stout',
+      source: 'label',
+    });
     assert.ok(
-      f.lines.includes(
-        'foedrum brew: web#7 carries recipe:stout, which Foedrum does not read; foedrum recipe 1 <recipe> "<reason>" chooses another recipe',
-      ),
+      f.lines.some((line) => /routed .* to the recipe stout$/.test(line)),
       f.lines.join('\n'),
     );
-    assert.ok(!f.lines.some((line) => line.includes('label #1')), f.lines.join('\n'));
+    assert.ok(!f.lines.some((line) => line.includes('does not read')), f.lines.join('\n'));
   });
 
   it('an issue with two recipe labels, or a label naming a recipe the Brewery lacks, is still refused: regression test', async () => {

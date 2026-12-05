@@ -42,7 +42,8 @@ describe('every line names the number (ADR 0329, ADR 0334)', () => {
         'acme/web': [
           {
             number: 7,
-            labels: ['foedrum', 'recipe:stout'],
+            // No recipe label: one on the target issue is copied onto its Brewery issue (ADR 0537).
+            labels: ['foedrum'],
             author: 'ann',
             title: 'Add a dark theme',
             body: 'Add a dark theme.',

@@ -14,7 +14,7 @@ export interface FakeIssue {
   title?: string;
   /** Absent: open. `gone`: a person deleted it, and GitHub answers 410 for it. */
   state?: 'open' | 'closed' | 'gone';
-  /** Set on an issue `openIssue` opened, with the login that opened it. */
+  /** Set on an issue `openIssue` opened (its labels are `labels`), with the login that opened it. */
   body?: string;
   author?: string;
 }
@@ -95,7 +95,13 @@ export const fakeGitHub = (options: FakeGitHubOptions = {}): FakeGitHub => {
       };
     });
   /** Opens an issue in `repo` as `login`, numbered after every issue the fake has there. */
-  const openIssue = (repo: string, title: string, body: string, login: string): number => {
+  const openIssue = (
+    repo: string,
+    title: string,
+    body: string,
+    labels: readonly string[],
+    login: string,
+  ): number => {
     const prefix = `${repo}#`;
     const numbers = [...issues.keys()]
       .filter((key) => key.startsWith(prefix))
@@ -103,7 +109,7 @@ export const fakeGitHub = (options: FakeGitHubOptions = {}): FakeGitHub => {
     const number = Math.max(0, ...numbers) + 1;
     issues.set(refKey(repo, number), {
       assignees: [],
-      labels: [],
+      labels: [...labels],
       comments: [],
       title,
       body,
@@ -212,9 +218,9 @@ export const fakeGitHub = (options: FakeGitHubOptions = {}): FakeGitHub => {
       count('findIssue');
       return findIssue(repo, marker, login);
     },
-    openIssue: async (repo, title, body) => {
+    openIssue: async (repo, title, body, labels) => {
       count('openIssue');
-      return openIssue(repo, title, body, login);
+      return openIssue(repo, title, body, labels, login);
     },
   });
 
