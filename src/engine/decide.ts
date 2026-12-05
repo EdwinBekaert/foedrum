@@ -1010,30 +1010,26 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
           // The next round, until the route's rounds are used up (brewers-and-recipes §2).
           const back = recipe.loopBack(batch, stepId, 'findings');
           const group = recipe.group(stepId);
+          const found = ending.findings ?? [];
           // A routed child's findings wait for its group, which goes back or is Stuck as one
           // (ADR 0168, ADR 0354).
           if (group !== undefined && recipe.routesTo(stepId, 'findings') !== undefined) {
             settle(draft, batchId, group);
-          } else if (
-            (ending.findings ?? []).length > 0 &&
-            (ending.findings ?? []).every(findingInClaudeFolder)
-          ) {
+          } else if (found.length > 0 && found.every(findingInClaudeFolder)) {
             // Every finding is under `.claude/`, which no brewer may change: a person decides, with
             // the route's rounds whatever they are (ADR 1266).
             const rounds = recipe.rounds(batch, stepId, 'findings') ?? 0;
             stick(draft, batchId, {
               ...blocked,
               summary: `no brewer can change a file under .claude/, and every finding of the round is under it: ${summary}`,
-              roundsOut: roundsOut(rounds, ending.findings ?? []),
+              roundsOut: roundsOut(rounds, found),
             });
           } else if (back === undefined) {
             const rounds = recipe.rounds(batch, stepId, 'findings');
             stick(
               draft,
               batchId,
-              rounds === undefined
-                ? blocked
-                : { ...blocked, roundsOut: roundsOut(rounds, ending.findings ?? []) },
+              rounds === undefined ? blocked : { ...blocked, roundsOut: roundsOut(rounds, found) },
             );
           } else {
             // A lone step's findings that name tests the guard keeps go to the Gauger, whose round
