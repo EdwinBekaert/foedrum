@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import {
+  chmodSync,
   existsSync,
   lutimesSync,
   mkdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
@@ -259,6 +261,35 @@ describe('openAttemptWorktrees with a fake git', () => {
         failed: [],
       });
       assert.equal(existsSync(join(root, '12-1')), false);
+    });
+
+    it("makes a worktree's read-only files and its record's writable before git removes it: regression test", async () => {
+      const record = worktreeOnDisk(path, 'implement1');
+      const files = [join(path, 'readme.txt'), join(record, 'index')];
+      for (const file of files) {
+        writeFileSync(file, 'x');
+        chmodSync(file, 0o444);
+      }
+      const writable: boolean[] = [];
+      const { git } = fakeGit((_cwd, args) => {
+        if (args[0] === 'rev-parse') return ok(`${join(clone, '.git')}\n`);
+        if (args[0] === 'worktree' && args[1] === 'list') return ok(porcelain([{ path, branch }]));
+        if (args[0] === 'for-each-ref') return ok(`${branch}\0${TIP}\n`);
+        if (args[0] === 'worktree' && args[1] === 'remove') {
+          writable.push(...files.map((file) => (statSync(file).mode & 0o200) !== 0));
+          rmSync(path, { recursive: true });
+          rmSync(record, { recursive: true });
+        }
+        return undefined;
+      });
+
+      const report = await open(git).clean(ended);
+
+      assert.deepEqual(writable, [true, true]);
+      assert.ok(
+        report.done.includes('removed worktree 12-1/implement/1'),
+        report.failed.join('\n'),
+      );
     });
 
     it('prunes a stale record in the attempts root, and leaves one outside the work root alone', async () => {
