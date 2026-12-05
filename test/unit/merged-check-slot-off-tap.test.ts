@@ -60,6 +60,59 @@ describe('the slot of a merged tree check whose batch left tap (ADR 1468)', () =
   });
 });
 
+describe('the slot a killed serve left on a batch that left tap meanwhile (ADR 1468)', () => {
+  const stores: EventStore[] = [];
+  afterEach(() => {
+    for (const store of stores.splice(0)) store.close();
+  });
+
+  const slots = checkSlots(checkRecipes, 1) ?? assert.fail('a cap of 1');
+  const green = { batchId: 'c2', stepId: 'green', attempt: 1 };
+
+  /** A serve that just started over a log whose batch `m1` holds a `taken` slot and is on tap. */
+  const restarted = () => {
+    const opened = judgedLog([
+      ...stepBatch('c2', { deadlineAt: '2026-10-15T13:00:00.000Z' }),
+      ...openedOnTap('m1'),
+      slotRecord('m1', 'taken', '2026-10-15T12:55:00.000Z'),
+      checksFinished('m1', firstHead),
+    ]);
+    stores.push(opened.store);
+    const merged = createMergedChecks({
+      log: opened.log,
+      clock: () => judgedNow,
+      run: () => assert.fail('a run started'),
+      failed: (what, error) => assert.fail(`${what}: ${String(error)}`),
+      slots,
+    });
+    return { merged, log: opened.log };
+  };
+
+  it('frees the slot when the failing checks sent its batch to the fix step before the restart', async () => {
+    const { merged, log } = restarted();
+    const fixes = tickOf(log).filter(({ kind }) => kind === 'fix_pull_request');
+    assert.equal(fixes.length, 1);
+    assert.equal(log.issue(fixes[0] as never, judgedNow).kind, 'accepted');
+    assert.notEqual(log.state().batches.get('m1')?.lane.kind, 'on_tap');
+    assert.equal(runningChecks(log.state(), slots), 1);
+
+    merged.poll(new AbortController().signal);
+    await merged.settled();
+
+    assert.equal(runningChecks(log.state(), slots), 0);
+    assert.equal(waitsForSlot(log.state(), slots, green), false);
+  });
+
+  it('keeps the slot of a batch still on tap whose latest check is a failure, until it lapses', async () => {
+    const { merged, log } = restarted();
+
+    merged.poll(new AbortController().signal);
+    await merged.settled();
+
+    assert.equal(runningChecks(log.state(), slots), 1);
+  });
+});
+
 describe('a restarted serve with a run of its own (ADR 1468)', () => {
   const stores: EventStore[] = [];
   afterEach(() => {
