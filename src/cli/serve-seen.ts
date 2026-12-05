@@ -1,4 +1,4 @@
-// Whether a serve drives the Brewery, read from the heartbeat it records in the store (ADR 0532): the
+// Whether a serve drives the Brewery, read from the heartbeat it records in the store (ADR 1376): the
 // line `foedrum status` and the watch board start with when none does, never read from the process
 // list.
 

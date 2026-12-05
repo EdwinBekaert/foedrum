@@ -235,7 +235,7 @@ const restart = await live('finish');
 const [found, after] = splitOutput(restart.output, (line) => line.startsWith(LOST_LINE), 'with');
 // With the status after the lost attempt, which shows its retry: its lines but the first are
 // indented or blank. A line of serve's own can come before it, since the status reads the checkout's
-// git first (ADR 0532); that line stays with the rest.
+// git first (ADR 1376); that line stays with the rest.
 const statusAt = after.indexOf(STATUS_LINE);
 const statusEnd =
   statusAt < 0 ? -1 : after.findIndex((line, i) => i > statusAt && /^\S/.test(line));

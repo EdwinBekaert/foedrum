@@ -119,7 +119,7 @@ const migrations = [
     BEGIN SELECT RAISE(ABORT, 'effects are append-only'); END;
   `,
   `
-  -- When a serve last recorded that it was alive (ADR 0532): one row, mutable like the leases, no event.
+  -- When a serve last recorded that it was alive (ADR 1376): one row, mutable like the leases, no event.
   CREATE TABLE serve_seen (
     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
     seen_at INTEGER NOT NULL

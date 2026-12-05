@@ -1,7 +1,11 @@
-// How far the Brewery's checkout is behind origin's main (ADR 0532): serve fetches origin's main into
-// the checkout's remote ref at its start and says it; `foedrum status` reads the same ref afterwards,
-// with no fetch of its own. git comes in, so its use is tested with a fake (ADR 0021).
+// How far the checkout Foedrum's code runs from is behind origin's main (ADR 1376): serve fetches
+// origin's main into the checkout's remote ref at its start and says it; `foedrum status` reads the
+// same ref afterwards, with no fetch of its own. git comes in, so its use is tested with a fake
+// (ADR 0021).
 
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
 import { inClone } from './clone-git.ts';
 import { type Git, gitFailure } from './git.ts';
@@ -20,8 +24,9 @@ export const behindLine = (commits: number): string | undefined =>
  * and the emitted `dist/cli/` (ADR 0377), when it holds a `.git`; none for an installed package.
  * `moduleUrl` is the URL of the module whose place is read, this one by default.
  */
-export const codeCheckout = (_moduleUrl?: string): string | undefined => {
-  throw new Error('not implemented');
+export const codeCheckout = (moduleUrl: string = import.meta.url): string | undefined => {
+  const root = fileURLToPath(new URL('../../', moduleUrl));
+  return existsSync(join(root, '.git')) ? root : undefined;
 };
 
 /**
@@ -33,7 +38,7 @@ export const readBehind = async (
   checkout: string | undefined,
   signal?: AbortSignal,
 ): Promise<string | undefined> => {
-  if (checkout === undefined) throw new Error('not implemented');
+  if (checkout === undefined) return undefined;
   try {
     const counted = await inClone(git)(
       checkout,
@@ -57,7 +62,7 @@ export const fetchBehind = async (
   checkout: string | undefined,
   signal?: AbortSignal,
 ): Promise<string | undefined> => {
-  if (checkout === undefined) throw new Error('not implemented');
+  if (checkout === undefined) return undefined;
   let why: string | undefined;
   try {
     const fetched = await inClone(git)(

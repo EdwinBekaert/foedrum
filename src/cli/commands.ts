@@ -805,7 +805,7 @@ export const commands: readonly RegisteredCommand[] = [
             unpushed.size === 0 ? new Map() : await context.readKeptBranches(state, unpushed);
           const kept = keptBranchLines(unpushed, readings);
           const interactive = interactiveOwners(store, context);
-          // The lines about serve and its checkout start the text (ADR 0532).
+          // The lines about serve and its checkout start the text (ADR 1376).
           const above = [
             notRunningLine(store.serveSeen(), context.now()),
             await behindOrNothing(context.behind),

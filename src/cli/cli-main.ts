@@ -21,7 +21,7 @@ import { userName } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
 import { stopOnSignals } from '../platform/processes.ts';
 import { z } from '../schemas/zod.ts';
-import { readBehind } from '../workspace/checkout-behind.ts';
+import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
 import { runGit, runGitWith } from '../workspace/git.ts';
 import { brewerSource } from './brewer-report.ts';
 import { breweryCheckSlots } from './commands.ts';
@@ -82,8 +82,9 @@ export const cliFromCheckout = async (
       store.close();
     }
   };
-  // The checkout against origin/main as serve's last fetch left it: `status` fetches nothing (ADR 0532).
-  const behind = () => readBehind(runGitWith(options?.exec), cwd);
+  // The checkout Foedrum's code runs from against origin/main as serve's last fetch left it, not the
+  // Brewery's folder: `status` fetches nothing (ADR 1376).
+  const behind = () => readBehind(runGitWith(options?.exec), (options?.checkout ?? codeCheckout)());
   try {
     return await runCli(argv, {
       cwd,
@@ -190,7 +191,7 @@ export const cliFromCheckout = async (
                 (store) => fold(store.eventsAfter(0).map(({ event }) => event)),
                 emptyState,
               ),
-            // The heartbeat a serve left in it, read as the state is; none yet is no serve (ADR 0532).
+            // The heartbeat a serve left in it, read as the state is; none yet is no serve (ADR 1376).
             serveSeen: () => readStore((store) => store.serveSeen(), undefined),
             behind,
             signal: stopOnSignals(listening.listen),

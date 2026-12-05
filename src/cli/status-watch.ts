@@ -34,12 +34,12 @@ export interface WatchShell {
   names?: () => BoardNames | undefined;
   /**
    * When a serve last recorded that it was alive, read afresh at each board as `state` is; the board
-   * starts with a line when no serve drives the Brewery (ADR 0532). Absent, the board says nothing of it.
+   * starts with a line when no serve drives the Brewery (ADR 1376). Absent, the board says nothing of it.
    */
   serveSeen?: () => Date | undefined;
   /**
-   * The line that says how far the Brewery's checkout is behind origin's main, from the last fetch
-   * serve made (ADR 0532); read once, before the first board. Absent, the board says nothing of it.
+   * The line that says how far the checkout of Foedrum's code is behind origin's main, from the last fetch
+   * serve made (ADR 1376); read once, before the first board. Absent, the board says nothing of it.
    */
   behind?: () => Promise<string | undefined>;
 }
@@ -135,7 +135,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
   if (terminal === undefined) return { exitCode: 1, stdout: '', stderr: `${refusal}\n` };
   const slots = shell.slots?.();
   const names = shell.names?.();
-  // Read once: serve's fetch is the last one made, and a board redrawn each second runs no git (ADR 0532).
+  // Read once: serve's fetch is the last one made, and a board redrawn each second runs no git (ADR 1376).
   const behind = await behindOrNothing(shell.behind);
   // When this board first saw each running attempt run, as `brew` counts `seenAt`.
   let seenAt = new Map<string, number>();
@@ -194,7 +194,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
       batches.length === 0
         ? 'No live batches.'
         : `${batches.length} live ${batches.length === 1 ? 'batch' : 'batches'}`;
-    // What the board says of the serve and the checkout comes before the header (ADR 0532).
+    // What the board says of the serve and the checkout comes before the header (ADR 1376).
     const above = [
       shell.serveSeen === undefined ? undefined : notRunningLine(shell.serveSeen(), now),
       behind,
