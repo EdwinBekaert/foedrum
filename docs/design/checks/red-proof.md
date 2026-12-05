@@ -18,7 +18,7 @@ A red proof that still finds no map, at the base nor at its tip, is Stuck the sa
 **Regression tests.**
 A test that pins behaviour the order keeps passes before the change, as it should; the Gauger names it in its out doc's `regressionTests` (the schema `gauge`).
 The red proof does not judge the names: a passing test is just a passing test.
-The pull request lists them, and the test-design lens checks that each one pins behaviour the order keeps: a Taster that reviews a diff gets the list in its change input ([tasting](../recipes/tasting.md)).
+The status comment lists them, and the test-design lens checks that each one pins behaviour the order keeps: a Taster that reviews a diff gets the list in its change input ([tasting](../recipes/tasting.md)).
 
 **A test the Gauger names that the run does not report** ([ADR 0342](../../adr/0342-a-test-the-gauger-names-that-the-run-does-not-report-is-said-to-be-not-proven.md)).
 A red proof, and a check step whose test check exited 0, compare the names of the Gauger's latest success with every test of the reports it read (`src/checks/named-tests.ts`: every module's, or with a files-only run only the modules whose test files it named, [ADR 0512](../../adr/0512-the-red-proof-runs-only-the-test-files-the-step-changed-when-the-repository-names-testfiles.md)), when each report it read was there and no kind's run ran ([ADR 0430](../../adr/0430-green-runs-the-changed-test-files-of-the-test-kinds-the-test-check-does-not-run.md)); it judges nothing.
