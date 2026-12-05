@@ -138,7 +138,8 @@ export const githubIssueMarks = (
       }
       return undefined;
     },
-    openIssue: async (repo, title, body, signal) => {
+    openIssue: async (repo, title, body, labels, signal) => {
+      if (labels.length > 0) throw new Error('not implemented');
       const what = `opening an issue in ${repo}`;
       const path = `/repos/${repoPath(repo)}/issues`;
       const answer = await client.rest('POST', path, { title, body }, signal);

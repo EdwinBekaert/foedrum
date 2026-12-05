@@ -1221,6 +1221,95 @@ describe('createIntake', () => {
       ]);
     });
 
+    describe("a claimed issue's recipe label, copied onto its Brewery issue when it opens (ADR 0537)", () => {
+      const defaulting = { defaultRecipe: { name: 'nip' } };
+      /**
+       * Claims web-7 in one pass, opens its Brewery issue as the driver does (the claim effects over
+       * the fake code host, ADR 0144), and lists the Brewery as the next pass reads it.
+       */
+      const claimedAndOpened = async (labels: string[]): Promise<TargetIssue[]> => {
+        const target = issue(7, { labels: ['foedrum', ...labels] });
+        github.issue(web, 7).labels.push(...target.labels);
+        const first = fakeTracker({ [brewery]: [], [web]: [target], [api]: [] });
+        await breweryIntake(first.tracker).poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        const effects = claimEffects({
+          claimant: alice,
+          marks: github.marks(alice.login),
+          claims: github.host,
+          intakeLabel: () => 'foedrum',
+        });
+        effects.due(log.state(), 'web-7');
+        const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
+        await effects.target.apply(key);
+        const [made, ...more] = github.opened(brewery);
+        assert.equal(more.length, 0);
+        assert.ok(made !== undefined, 'the driver opened the Brewery issue');
+        opened('web-7', made.number);
+        return [issue(made.number, { labels: [...github.issue(brewery, made.number).labels] })];
+      };
+      const listing = (found: TargetIssue[], target: TargetIssue = issue(7)) =>
+        fakeTracker({ [brewery]: found, [web]: [target], [api]: [] }).tracker;
+      const unrouted = () => notices.filter((notice) => notice.kind === 'unrouted');
+
+      it('routes a claimed batch to the recipe its target issue carried at the claim, without the Innkeeper', async () => {
+        const found = await claimedAndOpened(['recipe:nip']);
+        await breweryIntake(listing(found)).poll();
+        assert.deepStrictEqual(lanes(), ['web-7 brewing']);
+        assert.deepStrictEqual(recipeOf('web-7'), {
+          name: 'nip',
+          reason: 'the label recipe:nip',
+          source: 'label',
+          type: 'brew',
+        });
+        assert.deepStrictEqual(unrouted(), []);
+      });
+
+      it('routes it to the copied recipe, not to the default recipe', async () => {
+        const found = await claimedAndOpened(['recipe:half']);
+        await breweryIntake(listing(found), defaulting).poll();
+        assert.equal(recipeOf('web-7')?.name, 'half');
+        assert.equal(recipeOf('web-7')?.source, 'label');
+      });
+
+      it('leaves a claimed batch Ordered, for the Innkeeper to ask, when its target issue carried two recipe labels: regression test', async () => {
+        const found = await claimedAndOpened(['recipe:half', 'recipe:nip']);
+        await breweryIntake(listing(found)).poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        assert.equal(recipeOf('web-7'), undefined);
+        assert.deepStrictEqual(
+          notices.filter((notice) => notice.kind === 'routed'),
+          [],
+        );
+      });
+
+      it("routes a claimed batch whose target issue carried no recipe label to the Brewery's default recipe: regression test", async () => {
+        const found = await claimedAndOpened([]);
+        await breweryIntake(listing(found), defaulting).poll();
+        assert.deepStrictEqual(recipeOf('web-7'), {
+          name: 'nip',
+          type: 'brew',
+          reason: "the Brewery's default recipe, for an issue with no recipe label",
+          source: 'router',
+        });
+      });
+
+      it('leaves a claimed batch whose target issue carried no recipe label Ordered without a default recipe: regression test', async () => {
+        const found = await claimedAndOpened([]);
+        await breweryIntake(listing(found)).poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        assert.equal(recipeOf('web-7'), undefined);
+      });
+
+      it('reads no recipe label put on the target issue after the claim: regression test', async () => {
+        const found = await claimedAndOpened([]);
+        const later = issue(7, { labels: ['foedrum', 'recipe:nip'] });
+        await breweryIntake(listing(found, later)).poll();
+        assert.deepStrictEqual(lanes(), ['web-7 ordered']);
+        assert.equal(recipeOf('web-7'), undefined);
+      });
+    });
+
     it('routes a claimed issue ordered again after a cancel by its own Brewery issue, never the one the cancel closed (ADR 0466)', async () => {
       accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
       opened('web-7', 12);

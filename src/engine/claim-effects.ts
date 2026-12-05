@@ -66,8 +66,14 @@ export interface IssueMarks {
    * opened, or undefined (ADR 0144).
    */
   findIssue(repo: string, marker: string, signal?: AbortSignal): Promise<number | undefined>;
-  /** Opens an issue in `repo`; its number. */
-  openIssue(repo: string, title: string, body: string, signal?: AbortSignal): Promise<number>;
+  /** Opens an issue in `repo` with `labels`, in the same call; its number. */
+  openIssue(
+    repo: string,
+    title: string,
+    body: string,
+    labels: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<number>;
 }
 
 const MARKER_OPENS = '<!-- foedrum:';
@@ -183,7 +189,7 @@ export const claimEffectTarget = (
         apply: async (key, signal) => {
           const title = await marks.title(repo, issue, signal);
           const body = `${effect.body}\n\n${effectMarker(key)}`;
-          return issueNumber(await marks.openIssue(effect.brewery, title, body, signal));
+          return issueNumber(await marks.openIssue(effect.brewery, title, body, [], signal));
         },
       };
     case 'issue_state':
