@@ -1,0 +1,159 @@
+{
+  "commits": {
+    "start": "0c6b7f26a22811bfaa41aa5d570bb8bfd3dc8514",
+    "head": "540bfa0a1917a82bbb7d57ed5bc98e6280f5364f",
+    "clean": "efcd33cb4ed8fb379a5b7e24de058e8ec1b7de7c",
+    "conflict": "606be03e7058a13f21b0553c74e8c59ebcc7986f",
+    "refreshed": "40443ad138b83b8fdc0ee86ec20351d304179ea4"
+  },
+  "layout": {},
+  "calls": [
+    {
+      "cwd": "/work/clone",
+      "args": ["rev-parse", "--verify", "refs/heads/foedrum/12-1/implement/1^{commit}"],
+      "code": 0,
+      "stdout": "540bfa0a1917a82bbb7d57ed5bc98e6280f5364f\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-object-format"],
+      "code": 0,
+      "stdout": "/work/clone/.git\nsha1\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "init",
+        "--bare",
+        "--quiet",
+        "--template=",
+        "--object-format=sha1"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "wrote": {
+        "/work/root/one.git/HEAD": "ref: refs/heads/master\n"
+      }
+    },
+    {
+      "cwd": "/work/clone",
+      "args": ["for-each-ref", "--format=%(objectname) %(refname)", "refs/tags", "refs/remotes"],
+      "code": 0,
+      "stdout": "0c6b7f26a22811bfaa41aa5d570bb8bfd3dc8514 refs/tags/v1.0.0\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": ["config", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "worktree",
+        "add",
+        "--quiet",
+        "--detach",
+        "--end-of-options",
+        "/work/root/one.tree",
+        "540bfa0a1917a82bbb7d57ed5bc98e6280f5364f"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "wrote": {
+        "/work/root/one.tree/.git": "gitdir: /work/root/one.git/worktrees/one.tree\n",
+        "/work/root/one.tree/.gitattributes": "* merge=always\n",
+        "/work/root/one.tree/app.txt": "the batch\n",
+        "/work/root/one.tree/other.txt": "one\n"
+      }
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "read-tree",
+        "540bfa0a1917a82bbb7d57ed5bc98e6280f5364f"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": ["--git-dir=/work/root/one.git", "ls-files", "-s", "--", "app.txt"],
+      "code": 0,
+      "stdout": "100644 f5ae60f110db1c113c8f5e11cce00c0e3e04a278 0\tapp.txt\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root/one.tree",
+      "args": [
+        "--git-dir=/work/root/one.git/worktrees/one.tree",
+        "--work-tree=/work/root/one.tree",
+        "hash-object",
+        "-w",
+        "--path=app.txt",
+        "--",
+        "app.txt"
+      ],
+      "code": 0,
+      "stdout": "98879316928587fc84b4c3203a79039b3117a166\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        "100644,98879316928587fc84b4c3203a79039b3117a166,app.txt"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": ["--git-dir=/work/root/one.git", "write-tree"],
+      "code": 0,
+      "stdout": "3201e5d2b2865333f4019c41a1b9e1887ca81f5b\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/root",
+      "args": [
+        "--git-dir=/work/root/one.git",
+        "commit-tree",
+        "3201e5d2b2865333f4019c41a1b9e1887ca81f5b",
+        "-p",
+        "540bfa0a1917a82bbb7d57ed5bc98e6280f5364f",
+        "-m",
+        "Refresh app.txt"
+      ],
+      "code": 0,
+      "stdout": "40443ad138b83b8fdc0ee86ec20351d304179ea4\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/clone",
+      "args": [
+        "update-ref",
+        "refs/heads/foedrum/12-1/implement/1",
+        "40443ad138b83b8fdc0ee86ec20351d304179ea4",
+        "540bfa0a1917a82bbb7d57ed5bc98e6280f5364f"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

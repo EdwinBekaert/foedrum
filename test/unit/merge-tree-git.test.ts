@@ -1,9 +1,17 @@
 // The merge-tree of an open pull request's head and its base's tip (ADR 0198), the shell, with a
 // fake git that records every call (ADR 0021): it runs in a git directory of Foedrum's own with
-// the clone's objects, and reads git's exit code and NUL-separated output.
+// the clone's objects, and reads git's exit code and NUL-separated output; and on git's answers
+// recorded once in test/fixtures/git/commit-reads/ (ADR 1472).
 
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { devNull } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -15,6 +23,7 @@ import {
   openMergeTree,
 } from '../../src/workspace/merge-tree-git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
+import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
 
 const HEAD = 'a'.repeat(40);
 const TIP = 'c'.repeat(40);
@@ -532,5 +541,118 @@ describe('openBranchCommit (ADR 0412)', () => {
       /"--output=x" is no attempt branch/,
     );
     assert.deepStrictEqual(calls, []);
+  });
+});
+
+describe("the merge-tree's shells on git's recorded answers (ADR 1472)", () => {
+  /** A recorded git in a folder of its own, with the clone and the work root it names. */
+  const replay = (name: string) => {
+    const recorded = gitOnRecording(`commit-reads/${name}`, nextFolder());
+    const root = recorded.path('/work/root');
+    const options = {
+      git: recorded.git,
+      clone: recorded.path('/work/clone'),
+      own: { url, root, id: () => 'one' },
+    };
+    return { ...recorded, root, options };
+  };
+  const done = (recorded: ReturnType<typeof replay>) => {
+    assert.deepEqual(recorded.unanswered(), []);
+    assert.deepEqual(recorded.unused(), []);
+  };
+
+  it("merges cleanly with a tip that changed other files, and names the conflicting file whatever merge driver the clone's configuration names", async () => {
+    const recorded = replay('merge-tree');
+    const { head, clean, conflict } = recorded.commits;
+    const merge = openMergeTree(recorded.options);
+    assert.deepStrictEqual(await merge(head ?? '', clean ?? ''), { kind: 'clean' });
+    assert.deepStrictEqual(await merge(head ?? '', conflict ?? ''), {
+      kind: 'conflicts',
+      files: ['app.txt'],
+    });
+    // In the clone it only read: the merge ran in a git directory of Foedrum's own.
+    assert.deepEqual(
+      recorded
+        .sent()
+        .filter(([cwd]) => cwd === '/work/clone')
+        .map(([, command]) => command),
+      ['rev-parse', 'config', 'rev-parse', 'config'],
+    );
+    done(recorded);
+  });
+
+  it("checks out the merged files with the clone's tags, then removes the tree and its git directory", async () => {
+    const recorded = replay('merged-tree');
+    const { start, head, clean } = recorded.commits;
+    const read = await openMergedTree(recorded.options)(head ?? '', clean ?? '', async (tree) => [
+      readFileSync(join(tree, 'app.txt'), 'utf8'),
+      readFileSync(join(tree, 'other.txt'), 'utf8'),
+      readFileSync(join(recorded.root, 'one.git', 'packed-refs'), 'utf8'),
+    ]);
+    assert.deepStrictEqual(read, ['the batch\n', 'main\n', `${start} refs/tags/v1.0.0\n`]);
+    assert.deepEqual(readdirSync(recorded.root), []);
+    done(recorded);
+  });
+
+  it('in a blobless clone, sets its git directory up as a partial clone and checks out the merged files', async () => {
+    const recorded = gitOnRecording('commit-reads/merged-tree-blobless', nextFolder());
+    const root = recorded.path('/work/root');
+    const { head, clean } = recorded.commits;
+    const read = await openMergedTree({
+      git: recorded.git,
+      clone: recorded.path('/work/blobless.git'),
+      own: { url, root, id: () => 'one' },
+    })(head ?? '', clean ?? '', async (tree) => [
+      readFileSync(join(tree, 'app.txt'), 'utf8'),
+      readFileSync(join(tree, 'other.txt'), 'utf8'),
+    ]);
+    assert.deepStrictEqual(read, ['the batch\n', 'main\n']);
+    assert.deepEqual(readdirSync(root), []);
+    assert.deepEqual(recorded.unanswered(), []);
+    assert.deepEqual(recorded.unused(), []);
+  });
+
+  it("checks a commit out with a mutant's edit over its file, and removes the tree and its git directory, also when the run fails (ADR 0313)", async () => {
+    const recorded = replay('commit-tree');
+    const head = recorded.commits.head ?? '';
+    const commitTree = openCommitTree(recorded.options);
+    const read = await commitTree(
+      head,
+      async (tree) => [
+        readFileSync(join(tree, 'app.txt'), 'utf8'),
+        readFileSync(join(tree, 'other.txt'), 'utf8'),
+      ],
+      { edit: { file: 'app.txt', rewrite: (text) => text.replace('the batch', 'the mutant') } },
+    );
+    assert.deepStrictEqual(read, ['the mutant\n', 'one\n']);
+    assert.deepEqual(readdirSync(recorded.root), []);
+    await assert.rejects(
+      commitTree(head, async () => {
+        throw new Error('the run failed');
+      }),
+      { message: 'the run failed' },
+    );
+    assert.deepEqual(readdirSync(recorded.root), []);
+    done(recorded);
+  });
+
+  it("commits a refreshed file on an attempt's branch and moves the branch from its tip (ADR 0412)", async () => {
+    const recorded = replay('branch-commit');
+    const { head, refreshed } = recorded.commits;
+    const commit = openBranchCommit(recorded.options);
+    const made = await commit('foedrum/12-1/implement/1', 'Refresh app.txt', async (tree) => {
+      writeFileSync(join(tree, 'app.txt'), 'refreshed\n');
+      return { value: 'ran', files: ['app.txt'] };
+    });
+    assert.deepStrictEqual(made, { value: 'ran', commit: refreshed });
+    assert.deepEqual(recorded.sent().at(-1), [
+      '/work/clone',
+      'update-ref',
+      'refs/heads/foedrum/12-1/implement/1',
+      refreshed,
+      head,
+    ]);
+    assert.deepEqual(readdirSync(recorded.root), []);
+    done(recorded);
   });
 });
