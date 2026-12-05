@@ -20,6 +20,7 @@ paths:
   - "**/scripts/adr-index.ts"
   - "**/scripts/adr-index/**"
   - "**/test/**/remove-scratch*.test.ts"
+  - "**/test/**/cleanup-recorded-git.test.ts"
   - "**/test/**/mutant*.test.ts"
   - "**/test/**/citations*.test.ts"
   - "**/test/**/issue-draft*.test.ts"

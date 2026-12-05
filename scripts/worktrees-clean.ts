@@ -8,7 +8,6 @@
 
 import { readdir, rmdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { parseArgs } from 'node:util';
 import { errorCode } from '../src/platform/errors.ts';
 import { pathInside, samePath } from '../src/platform/paths.ts';
 import { isPidAlive, stopOnSignals } from '../src/platform/processes.ts';
@@ -29,6 +28,7 @@ import {
   type Facts,
   type FolderFact,
   plan,
+  readCommandLine,
   shouldRun,
 } from './worktrees-clean/core.ts';
 
@@ -226,20 +226,29 @@ export const cleanWorktrees = async (
   return done;
 };
 
+// The folder the cleanup runs in, from its command line; undefined when it does not run there.
+export const cleanupFolder = async (
+  argv: string[],
+  env: Record<string, string | undefined>,
+  cwd: string,
+  git: Git,
+): Promise<string | undefined> => {
+  const { sessionStart, folder } = readCommandLine(argv, env, cwd);
+  const args = ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'];
+  const dirs = await git(folder, args);
+  const [gitDir, commonDir] = lines(dirs.stdout);
+  const known = dirs.ok && gitDir !== undefined && commonDir !== undefined;
+  return shouldRun(sessionStart, known ? { gitDir, commonDir } : undefined) ? folder : undefined;
+};
+
 if (import.meta.main) {
   try {
-    const { values } = parseArgs({ options: { 'session-start': { type: 'boolean' } } });
-    const sessionStart = values['session-start'] === true;
-    const cwd = (sessionStart && process.env.CLAUDE_PROJECT_DIR) || process.cwd();
     // Outside Windows git leads a process group of its own, which a Ctrl+C does not reach.
     const signal = stopOnSignals();
     const git: Git = (dir, gitArgs, options) => runGit(dir, gitArgs, { ...options, signal });
-    const args = ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'];
-    const dirs = await git(cwd, args);
-    const [gitDir, commonDir] = lines(dirs.stdout);
-    const known = dirs.ok && gitDir !== undefined && commonDir !== undefined;
-    if (shouldRun(sessionStart, known ? { gitDir, commonDir } : undefined)) {
-      for (const line of await cleanWorktrees(cwd, git)) console.log(`worktrees:clean: ${line}`);
+    const folder = await cleanupFolder(process.argv.slice(2), process.env, process.cwd(), git);
+    if (folder !== undefined) {
+      for (const line of await cleanWorktrees(folder, git)) console.log(`worktrees:clean: ${line}`);
     }
   } catch (error) {
     console.error(`worktrees:clean failed: ${String(error)}`);

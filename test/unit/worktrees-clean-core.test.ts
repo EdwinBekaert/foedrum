@@ -5,6 +5,7 @@ import {
   type Facts,
   plan,
   type RecordFact,
+  readCommandLine,
   shouldRun,
   type WorktreeFact,
 } from '../../scripts/worktrees-clean/core.ts';
@@ -256,6 +257,29 @@ describe('plan: leftover folders under .claude/worktrees/', () => {
       'kept worktree .claude/worktrees/7-a: no branch',
       'kept folder .claude/worktrees/9-files: not a worktree, it holds files',
     ]);
+  });
+});
+
+describe('readCommandLine', () => {
+  const env = { CLAUDE_PROJECT_DIR: '/project' };
+
+  it('runs at session start in CLAUDE_PROJECT_DIR, and in the working directory without it', () => {
+    assert.deepEqual(readCommandLine(['--session-start'], env, '/cwd'), {
+      sessionStart: true,
+      folder: '/project',
+    });
+    assert.deepEqual(readCommandLine(['--session-start'], {}, '/cwd'), {
+      sessionStart: true,
+      folder: '/cwd',
+    });
+  });
+
+  it('runs by hand in the working directory, whatever CLAUDE_PROJECT_DIR says', () => {
+    assert.deepEqual(readCommandLine([], env, '/cwd'), { sessionStart: false, folder: '/cwd' });
+  });
+
+  it('refuses an option it does not know', () => {
+    assert.throws(() => readCommandLine(['--all'], env, '/cwd'), /Unknown option '--all'/);
   });
 });
 

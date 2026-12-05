@@ -50,7 +50,7 @@ describe("the attempt worktree manager on git's recorded answers in the user's c
   let recorded: ReturnType<typeof gitOnRecording>;
   let worktrees: ReturnType<typeof open>;
   before(() => {
-    recorded = gitOnRecording('lifecycle', nextFolder());
+    recorded = gitOnRecording('attempt-worktrees/lifecycle', nextFolder());
     worktrees = open(recorded.git, recorded.path);
   });
 
@@ -155,7 +155,7 @@ describe("the attempt worktree manager's repair on git's recorded answers after 
   const nextFolder = suiteFolders('recorded-repair');
 
   it('finishes a removal that stopped part-way, removes the worktree of a batch it does not know but keeps its branch, and keeps a live one', async () => {
-    const recorded = gitOnRecording('repair', nextFolder());
+    const recorded = gitOnRecording('attempt-worktrees/repair', nextFolder());
     const worktrees = open(recorded.git, recorded.path);
     const halfRemoved = await worktrees.create(attempt('12-1'), 'origin/main');
     // 14-1 never got recorded (the engine died before its batch.ordered was pushed).
@@ -190,7 +190,7 @@ describe("the attempt worktree manager on git's recorded answers in a managed ba
   const nextFolder = suiteFolders('recorded-managed');
 
   it('makes and cleans the worktree of an attempt in a clone git lists as bare', async () => {
-    const recorded = gitOnRecording('managed', nextFolder());
+    const recorded = gitOnRecording('attempt-worktrees/managed', nextFolder());
     const clone = '/work/foedrum/acme.app/clone.git';
     const worktrees = open(recorded.git, recorded.path, clone);
 
@@ -221,7 +221,7 @@ describe("changedPaths on git's recorded diff (ADR 0381)", () => {
   const nextFolder = suiteFolders('recorded-changed-paths');
 
   it('lists the paths the commits after the start added, changed or renamed to, never a deleted one', async () => {
-    const recorded = gitOnRecording('changed-paths', nextFolder());
+    const recorded = gitOnRecording('attempt-worktrees/changed-paths', nextFolder());
 
     const listed = await changedPaths(recorded.git)(
       recorded.path('/work/clone'),
@@ -242,7 +242,7 @@ describe('the recorded git itself', () => {
   const nextFolder = suiteFolders('recorded-git');
 
   it('fails a call the recording holds no answer for, and lists it, so a test sees a failure the code swallowed', async () => {
-    const recorded = gitOnRecording('changed-paths', nextFolder());
+    const recorded = gitOnRecording('attempt-worktrees/changed-paths', nextFolder());
 
     const answer = await recorded.git(recorded.path('/work/clone'), ['rev-parse', 'HEAD']);
 
