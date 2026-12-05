@@ -1,0 +1,133 @@
+{
+  "commits": {
+    "main": "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+  },
+  "layout": {
+    "/work/mine/.git": "gitdir: /work/user/.git/worktrees/mine\n",
+    "/work/user/.git/worktrees/mine/gitdir": "/work/mine/.git\n"
+  },
+  "calls": [
+    {
+      "cwd": "/work/foedrum/acme.app/clone.git",
+      "args": [
+        "fetch",
+        "--quiet",
+        "--prune",
+        "--no-auto-maintenance",
+        "--no-recurse-submodules",
+        "origin"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/foedrum/acme.app/clone.git",
+      "args": ["rev-parse", "--verify", "--quiet", "--end-of-options", "origin/main^{commit}"],
+      "code": 0,
+      "stdout": "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/foedrum/acme.app/clone.git",
+      "args": ["worktree", "list", "--porcelain", "-z"],
+      "code": 0,
+      "stdout": "worktree /work/foedrum/acme.app/clone.git\u0000bare\u0000\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/foedrum/acme.app/clone.git",
+      "args": ["rev-parse", "--verify", "--quiet", "refs/heads/foedrum/12-1/implement/1"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/foedrum/acme.app/clone.git",
+      "args": [
+        "worktree",
+        "add",
+        "-b",
+        "foedrum/12-1/implement/1",
+        "--",
+        "/work/foedrum/acme.app/attempts/12-1/implement/1",
+        "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "HEAD is now at 6515f57 Initial commit\n",
+      "stderr": "Preparing worktree (new branch 'foedrum/12-1/implement/1')\n",
+      "wrote": {
+        "/work/foedrum/acme.app/attempts/12-1/implement/1/.git": "gitdir: /work/foedrum/acme.app/clone.git/worktrees/1\n",
+        "/work/foedrum/acme.app/clone.git/worktrees/1/gitdir": "/work/foedrum/acme.app/attempts/12-1/implement/1/.git\n"
+      }
+    },
+    {
+      "cwd": "/work/foedrum/acme.app/clone.git",
+      "args": ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      "code": 0,
+      "stdout": "/work/foedrum/acme.app/clone.git\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/foedrum/acme.app/clone.git",
+      "args": ["worktree", "list", "--porcelain", "-z"],
+      "code": 0,
+      "stdout": "worktree /work/foedrum/acme.app/clone.git\u0000bare\u0000\u0000worktree /work/foedrum/acme.app/attempts/12-1/implement/1\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/foedrum/12-1/implement/1\u0000\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/foedrum/acme.app/clone.git",
+      "args": [
+        "--git-dir=/work/foedrum/acme.app/clone.git/worktrees/1",
+        "--work-tree=/work/foedrum/acme.app/attempts/12-1/implement/1",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/foedrum/acme.app/clone.git",
+      "args": [
+        "for-each-ref",
+        "--format=%(refname:lstrip=2)%00%(objectname)",
+        "refs/heads/foedrum/"
+      ],
+      "code": 0,
+      "stdout": "foedrum/12-1/implement/1\u00006515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/foedrum/acme.app/clone.git",
+      "args": ["worktree", "remove", "/work/foedrum/acme.app/attempts/12-1/implement/1"],
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "removed": [
+        "/work/foedrum/acme.app/attempts/12-1/implement/1",
+        "/work/foedrum/acme.app/clone.git/worktrees"
+      ]
+    },
+    {
+      "cwd": "/work/foedrum/acme.app/clone.git",
+      "args": [
+        "update-ref",
+        "-d",
+        "refs/heads/foedrum/12-1/implement/1",
+        "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/foedrum/acme.app/clone.git",
+      "args": ["config", "--remove-section", "branch.foedrum/12-1/implement/1"],
+      "code": 128,
+      "stdout": "",
+      "stderr": "fatal: no such section: branch.foedrum/12-1/implement/1\n"
+    }
+  ]
+}

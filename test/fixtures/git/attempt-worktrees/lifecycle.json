@@ -1,0 +1,351 @@
+{
+  "commits": {
+    "main": "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b",
+    "brewed": "3149d6d1d49b663c29689831c150b60ceb3709fb"
+  },
+  "layout": {
+    "/work/mine/.git": "gitdir: /work/user/.git/worktrees/mine\n",
+    "/work/user/.git/worktrees/mine/gitdir": "/work/mine/.git\n"
+  },
+  "calls": [
+    {
+      "cwd": "/work/user",
+      "args": [
+        "fetch",
+        "--quiet",
+        "--prune",
+        "--no-auto-maintenance",
+        "--no-recurse-submodules",
+        "origin"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["rev-parse", "--verify", "--quiet", "--end-of-options", "origin/main^{commit}"],
+      "code": 0,
+      "stdout": "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["worktree", "list", "--porcelain", "-z"],
+      "code": 0,
+      "stdout": "worktree /work/user\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/topic\u0000\u0000worktree /work/mine\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/mine\u0000\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["rev-parse", "--verify", "--quiet", "refs/heads/foedrum/12-1/implement/1"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "worktree",
+        "add",
+        "-b",
+        "foedrum/12-1/implement/1",
+        "--",
+        "/work/foedrum/acme.app/attempts/12-1/implement/1",
+        "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "HEAD is now at 6515f57 Initial commit\n",
+      "stderr": "Preparing worktree (new branch 'foedrum/12-1/implement/1')\n",
+      "wrote": {
+        "/work/foedrum/acme.app/attempts/12-1/implement/1/.git": "gitdir: /work/user/.git/worktrees/1\n",
+        "/work/user/.git/worktrees/1/gitdir": "/work/foedrum/acme.app/attempts/12-1/implement/1/.git\n"
+      }
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "fetch",
+        "--quiet",
+        "--prune",
+        "--no-auto-maintenance",
+        "--no-recurse-submodules",
+        "origin"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "--end-of-options",
+        "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b^{commit}"
+      ],
+      "code": 0,
+      "stdout": "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["worktree", "list", "--porcelain", "-z"],
+      "code": 0,
+      "stdout": "worktree /work/user\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/topic\u0000\u0000worktree /work/foedrum/acme.app/attempts/12-1/implement/1\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/foedrum/12-1/implement/1\u0000\u0000worktree /work/mine\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/mine\u0000\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["rev-parse", "--verify", "--quiet", "refs/heads/foedrum/12-1/review/1"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "worktree",
+        "add",
+        "-b",
+        "foedrum/12-1/review/1",
+        "--",
+        "/work/foedrum/acme.app/attempts/12-1/review/1",
+        "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "HEAD is now at 6515f57 Initial commit\n",
+      "stderr": "Preparing worktree (new branch 'foedrum/12-1/review/1')\n",
+      "wrote": {
+        "/work/foedrum/acme.app/attempts/12-1/review/1/.git": "gitdir: /work/user/.git/worktrees/11\n",
+        "/work/user/.git/worktrees/11/gitdir": "/work/foedrum/acme.app/attempts/12-1/review/1/.git\n"
+      }
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "--end-of-options",
+        "refs/heads/foedrum/12-1/implement/1^{commit}"
+      ],
+      "code": 0,
+      "stdout": "3149d6d1d49b663c29689831c150b60ceb3709fb\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "fetch",
+        "--quiet",
+        "--prune",
+        "--no-auto-maintenance",
+        "--no-recurse-submodules",
+        "origin"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["rev-parse", "--verify", "--quiet", "--end-of-options", "origin/main^{commit}"],
+      "code": 0,
+      "stdout": "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["worktree", "list", "--porcelain", "-z"],
+      "code": 0,
+      "stdout": "worktree /work/user\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/topic\u0000\u0000worktree /work/foedrum/acme.app/attempts/12-1/implement/1\u0000HEAD 3149d6d1d49b663c29689831c150b60ceb3709fb\u0000branch refs/heads/foedrum/12-1/implement/1\u0000\u0000worktree /work/foedrum/acme.app/attempts/12-1/review/1\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/foedrum/12-1/review/1\u0000\u0000worktree /work/mine\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/mine\u0000\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "worktree",
+        "add",
+        "--detach",
+        "--",
+        "/work/foedrum/brewery-orders/12-1/plan/1/app",
+        "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "HEAD is now at 6515f57 Initial commit\n",
+      "stderr": "Preparing worktree (detached HEAD 6515f57)\n",
+      "wrote": {
+        "/work/foedrum/brewery-orders/12-1/plan/1/app/.git": "gitdir: /work/user/.git/worktrees/app\n",
+        "/work/user/.git/worktrees/app/gitdir": "/work/foedrum/brewery-orders/12-1/plan/1/app/.git\n"
+      }
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        "--end-of-options",
+        "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b^{commit}"
+      ],
+      "code": 0,
+      "stdout": "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["worktree", "list", "--porcelain", "-z"],
+      "code": 0,
+      "stdout": "worktree /work/user\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/topic\u0000\u0000worktree /work/foedrum/acme.app/attempts/12-1/implement/1\u0000HEAD 3149d6d1d49b663c29689831c150b60ceb3709fb\u0000branch refs/heads/foedrum/12-1/implement/1\u0000\u0000worktree /work/foedrum/acme.app/attempts/12-1/review/1\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/foedrum/12-1/review/1\u0000\u0000worktree /work/foedrum/brewery-orders/12-1/plan/1/app\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000detached\u0000\u0000worktree /work/mine\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/mine\u0000\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      "code": 0,
+      "stdout": "/work/user/.git\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "--git-dir=/work/user/.git/worktrees/app",
+        "--work-tree=/work/foedrum/brewery-orders/12-1/plan/1/app",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      "code": 0,
+      "stdout": "/work/user/.git\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["worktree", "list", "--porcelain", "-z"],
+      "code": 0,
+      "stdout": "worktree /work/user\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/topic\u0000\u0000worktree /work/foedrum/acme.app/attempts/12-1/implement/1\u0000HEAD 3149d6d1d49b663c29689831c150b60ceb3709fb\u0000branch refs/heads/foedrum/12-1/implement/1\u0000\u0000worktree /work/foedrum/acme.app/attempts/12-1/review/1\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/foedrum/12-1/review/1\u0000\u0000worktree /work/foedrum/brewery-orders/12-1/plan/1/app\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000detached\u0000\u0000worktree /work/mine\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/mine\u0000\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "--git-dir=/work/user/.git/worktrees/1",
+        "--work-tree=/work/foedrum/acme.app/attempts/12-1/implement/1",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "--git-dir=/work/user/.git/worktrees/11",
+        "--work-tree=/work/foedrum/acme.app/attempts/12-1/review/1",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "for-each-ref",
+        "--format=%(refname:lstrip=2)%00%(objectname)",
+        "refs/heads/foedrum/"
+      ],
+      "code": 0,
+      "stdout": "foedrum/12-1/implement/1\u00003149d6d1d49b663c29689831c150b60ceb3709fb\nfoedrum/12-1/review/1\u00006515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["worktree", "remove", "/work/foedrum/acme.app/attempts/12-1/implement/1"],
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "removed": ["/work/foedrum/acme.app/attempts/12-1/implement/1", "/work/user/.git/worktrees/1"]
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "update-ref",
+        "-d",
+        "refs/heads/foedrum/12-1/implement/1",
+        "3149d6d1d49b663c29689831c150b60ceb3709fb"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["config", "--remove-section", "branch.foedrum/12-1/implement/1"],
+      "code": 128,
+      "stdout": "",
+      "stderr": "fatal: no such section: branch.foedrum/12-1/implement/1\n"
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["worktree", "remove", "/work/foedrum/acme.app/attempts/12-1/review/1"],
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "removed": ["/work/foedrum/acme.app/attempts/12-1/review/1", "/work/user/.git/worktrees/11"]
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "update-ref",
+        "-d",
+        "refs/heads/foedrum/12-1/review/1",
+        "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["config", "--remove-section", "branch.foedrum/12-1/review/1"],
+      "code": 128,
+      "stdout": "",
+      "stderr": "fatal: no such section: branch.foedrum/12-1/review/1\n"
+    },
+    {
+      "cwd": "/work/user",
+      "args": [
+        "--git-dir=/work/user/.git/worktrees/app",
+        "--work-tree=/work/foedrum/brewery-orders/12-1/plan/1/app",
+        "status",
+        "--porcelain",
+        "--ignore-submodules=all"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/user",
+      "args": ["worktree", "remove", "/work/foedrum/brewery-orders/12-1/plan/1/app"],
+      "code": 0,
+      "stdout": "",
+      "stderr": "",
+      "removed": ["/work/foedrum/brewery-orders/12-1/plan/1/app", "/work/user/.git/worktrees/app"]
+    }
+  ]
+}
