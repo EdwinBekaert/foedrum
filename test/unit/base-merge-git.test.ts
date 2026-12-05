@@ -150,7 +150,7 @@ describe("openWorktreeMerge on git's own output, recorded once (ADR 0164, ADR 02
   const STATUS = ['status', '--porcelain=v2', '-z', '--untracked-files=no', '--ignore-submodules'];
   const GREP = ['--literal-pathspecs', 'grep', '-l', '-z', '-I', '-e', '^<<<<<<< ', '--'];
   /** git's answer to the merge that conflicts: exit code 1; its text is never read. */
-  const CONFLICTED: GitResult = { code: 1, stdout: '', stderr: '' };
+  const CONFLICTED = failed('');
   const files = [
     { path: 'logo.png', status: 'both modified', unmarked: true },
     { path: 'old.txt', status: 'deleted by them', unmarked: true },
@@ -196,7 +196,7 @@ describe("openWorktreeMerge on git's own output, recorded once (ADR 0164, ADR 02
       if (same(args, MERGE_HEAD)) return ok(recorded('merge-head.txt'));
       if (same(args, STATUS)) return ok(recorded('half-status.z'));
       // git grep found no file: nothing written, exit code 1.
-      if (args[1] === 'grep') return { code: 1, stdout: '', stderr: '' };
+      if (args[1] === 'grep') return failed('');
       return undefined;
     }, tip);
     const target = baseMergeTarget(tree.merge, { path: tree.path, start }, 'implement', true);
