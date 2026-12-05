@@ -1,5 +1,5 @@
 // Which findings of a round only a Taster's own mark leaves as there before the change, and which
-// a disposition answered (ADR 0548); the pull request lists the first as pre-existing and the
+// a disposition answered (ADR 1434); the pull request lists the first as pre-existing and the
 // second as open. Pure: the events are folded.
 
 import assert from 'node:assert/strict';
@@ -99,7 +99,7 @@ const acceptanceRound = (batch: ReturnType<typeof group>) => {
 
 const answeredOld = [{ step: 'acceptance', file: 'src/old.ts', line: 9, disposition: 'fixed' }];
 
-describe('leftByMark (#1434, ADR 0548)', () => {
+describe('leftByMark (#1434, ADR 1434)', () => {
   it('marks the finding an approval says was there before the change, and not one it introduced', () => {
     const round = acceptanceRound(group([made, old], []));
     assert.deepEqual(leftByMark(round), [false, true]);
@@ -119,7 +119,7 @@ describe('leftByMark (#1434, ADR 0548)', () => {
   });
 });
 
-describe('the pull request lists what an approval left (#1434, ADR 0548)', () => {
+describe('the pull request lists what an approval left (#1434, ADR 1434)', () => {
   const closes = { repo: 'acme/brewery', issue: 12 };
   const leftOf = (batch: NonNullable<ReturnType<typeof group>>) =>
     pullRequestText({ title: 'T', closes, reports: stepReports(batch) }).body;

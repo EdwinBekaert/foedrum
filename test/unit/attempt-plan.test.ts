@@ -442,7 +442,7 @@ describe("attemptLimits: a Taster's verdict (ADR 0161)", () => {
     invalid('changes', [minor]);
     invalid('changes', [before]);
     // A valid approval with a finding that was there before the change sends no round: the
-    // finding stays with the attempt (ADR 0548).
+    // finding stays with the attempt (ADR 1434).
     assert.deepEqual(ended('approve', true, [minor, before]), {
       kind: 'succeeded',
       output: {
@@ -457,7 +457,7 @@ describe("attemptLimits: a Taster's verdict (ADR 0161)", () => {
     assert.equal(ended('changes', true, [major, minor]).kind, 'blocked');
   });
 
-  it('sends a changes round back with a finding that was there before the change, as with the rest (ADR 0548)', () => {
+  it('sends a changes round back with a finding that was there before the change, as with the rest (ADR 1434)', () => {
     const major = { ...finding, severity: 'major' };
     const before = { ...finding, severity: 'minor', introduced: false };
     const ending = ended('changes', true, [major, before]);
