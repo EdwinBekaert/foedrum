@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
-import { inClone } from './clone-git.ts';
+import { aborts, inClone } from './clone-git.ts';
 import { type Git, gitFailure } from './git.ts';
 
 /**
@@ -43,7 +43,7 @@ export const readBehind = async (
     const counted = await inClone(git)(
       checkout,
       ['rev-list', '--count', 'HEAD..origin/main'],
-      signal === undefined ? {} : { signal },
+      aborts(signal),
     );
     const count = counted.stdout.trim();
     return counted.code === 0 && /^\d+$/.test(count) ? behindLine(Number(count)) : undefined;
@@ -65,11 +65,7 @@ export const fetchBehind = async (
   if (checkout === undefined) return undefined;
   let why: string | undefined;
   try {
-    const fetched = await inClone(git)(
-      checkout,
-      ['fetch', 'origin', 'main'],
-      signal === undefined ? {} : { signal },
-    );
+    const fetched = await inClone(git)(checkout, ['fetch', 'origin', 'main'], aborts(signal));
     if (fetched.code !== 0) why = gitFailure(fetched);
   } catch (error) {
     why = firstLineOf(messageOf(error));
