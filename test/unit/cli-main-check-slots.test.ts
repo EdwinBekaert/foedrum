@@ -106,4 +106,13 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     assert.doesNotMatch(stdout, /waits for a check slot/);
     assert.doesNotMatch(stdout, /takes effect/);
   });
+
+  it('counts under the cap foedrum.jsonc sets when no work root reads', async () => {
+    // A local.jsonc that does not read names no work root, so no holder file is looked for.
+    writeFileSync(join(brewery.path, '.foedrum', 'local.jsonc'), '{ not json');
+    brewing(1, [...deepBrew(91, 'green', true), ...deepBrew(92, 'green', false)]);
+    const stdout = await status();
+    assert.match(stdout, /92-1 .*green #1 waits for a check slot \(1 of 1 running\)/);
+    assert.doesNotMatch(stdout, /takes effect/);
+  });
 });
