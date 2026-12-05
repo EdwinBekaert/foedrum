@@ -161,7 +161,9 @@ describe('npm run demo', () => {
       /\$ foedrum status\n.*waiting for you +merge a pull request: https:\/\/github\.com\/demo\/web\/pull\/\d+/s,
     );
     // foedrum lenses, through the real loader: correctness's finding the round it blocked
-    // recorded, fixed; a lens of Nip's the demo's recipe never runs, with no rounds (ADR 0221).
+    // recorded, fixed; the other three's round 1 findings went back with it, dismissed, and
+    // security's round 2 minor finding ended the round, left open; a lens of Nip's the demo's
+    // recipe never runs, with no rounds (ADR 0221, ADR 0547).
     const report = part('lenses');
     assert.match(
       report,
@@ -177,7 +179,11 @@ describe('npm run demo', () => {
     );
     assert.match(
       report,
-      /diff\/security .*\n +2 rounds, 1 finding: 1 minor\n +ended: 1 dismissed\n/,
+      /diff\/test-design .*\n +2 rounds, 1 finding: 1 minor\n +ended: 1 dismissed\n/,
+    );
+    assert.match(
+      report,
+      /diff\/security .*\n +2 rounds, 2 findings: 2 minor\n +ended: 1 dismissed, 1 open\n/,
     );
     // foedrum brew orders the second issue, routes it by its label, and drives it to on tap.
     const brew = part('brew');
@@ -260,15 +266,17 @@ describe('npm run demo', () => {
       'implement#2 succeeded',
       'fine#2 succeeded',
       'green#2 succeeded',
-      // Round 1: every lens's finding goes back, and the batch goes back to implement once (ADR 0354).
+      // Round 1: correctness's major finding sends the batch back to implement once, the other
+      // three's minor findings with it; they approved, so their attempts succeeded (ADR 0354,
+      // ADR 0547).
       'correctness#1 failed',
-      'design-conformance#1 failed',
-      'security#1 failed',
-      'test-design#1 failed',
+      'design-conformance#1 succeeded',
+      'security#1 succeeded',
+      'test-design#1 succeeded',
       'implement#3 succeeded',
       'fine#3 succeeded',
       'green#3 succeeded',
-      // Round 2 approves.
+      // Round 2 approves, security with a minor finding that ends the round.
       ...['correctness', 'design-conformance', 'security', 'test-design'].map(
         (lens) => `${lens}#2 succeeded`,
       ),
@@ -319,17 +327,32 @@ describe('npm run demo', () => {
       /running +correctness #2 started, security #2 started, test-design #2 started, design-conformance #2 started/,
     );
     // The status comment's path has both rounds, the four lenses side by side in each and a line
-    // where the batch went back to implement (#662), and each failed attempt with why (#656); every
-    // lens approved round 2 with no finding, so none shows under its step (ADR 0354).
+    // where the batch went back to implement (#662), and each failed attempt with why (#656); only
+    // correctness blocked in round 1, the other three approved with a minor finding that went back
+    // with it, and round 2 ended with every lens approving (ADR 0354, ADR 0547).
     const comment = host.comments(BREWERY, ORDER.number)[0]?.body ?? '';
     assert.match(comment, /Recipe \*\*nip-parallel\*\*/);
     assert.match(
       comment,
-      /`gauge #1` ❌ the attempt was lost → .*`green #1` ❌ the check "test" failed, 1 test failing\n→ .*`green #2` ✅ → `correctness #1` ❌ blocked \(findings\) → `security #1` ❌ blocked \(findings\) → `test-design #1` ❌ blocked \(findings\) → `design-conformance #1` ❌ blocked \(findings\)\n→ `implement #3` ✅ → `fine #3` ✅ → `green #3` ✅ → `correctness #2` ✅ → `security #2` ✅ → `test-design #2` ✅ → `design-conformance #2` ✅ → `mutants #1` ✅ → `open-pull-request #1` ✅/,
+      /`gauge #1` ❌ the attempt was lost → .*`green #1` ❌ the check "test" failed, 1 test failing\n→ .*`green #2` ✅ → `correctness #1` ❌ blocked \(findings\) → `security #1` ✅[^→]*→ `test-design #1` ✅[^→]*→ `design-conformance #1` ✅[^→]*→ `implement #3` ✅ → `fine #3` ✅ → `green #3` ✅ → `correctness #2` ✅ → `security #2` ✅[^→]*→ `test-design #2` ✅[^→]*→ `design-conformance #2` ✅[^→]*→ `mutants #1` ✅ → `open-pull-request #1` ✅/,
     );
-    for (const lens of ['security', 'test-design', 'design-conformance']) {
-      assert.doesNotMatch(comment, new RegExp(`^- \`${lens}\`: minor in `, 'm'));
-    }
+    // The round that ended on a minor finding the change introduced lists it in the pull request's
+    // leftovers, once: it went on with no round (ADR 0547), and the round-1 minors the Cellarman
+    // dismissed are not listed as open.
+    const [leftover] = (DEMO_SCRIPT.security?.[1]?.tasting?.findings ?? []) as {
+      file?: string;
+      line?: number;
+      why?: string;
+    }[];
+    const left = pulls[0]?.body ?? '';
+    const place = `${leftover?.file}:${leftover?.line}`.replace(/\./g, '\\.');
+    assert.match(left, new RegExp(`^security: open: minor in ${place}: `, 'm'), left);
+    assert.deepStrictEqual(
+      left.match(/^(?:correctness|security|test-design|design-conformance): open: /gm),
+      ['security: open: '],
+      left,
+    );
+    assert.doesNotMatch(left, /there before the change/);
     // Brett's mutants ran in scratch trees: the one no test reaches survived, listed with its edit
     // under Findings, and the other was killed (ADR 0319).
     assert.match(
