@@ -1,0 +1,201 @@
+{
+  "commits": {
+    "start": "c24acb3ed3452428f453482ad5e085efafc16867",
+    "gauged": "79132d0fa81ec65e9a318b41967c9f7f29b92a96",
+    "main": "911d8e99141123b92698d7e4a1fe96e58167d781",
+    "merged": "3e641785087a78c215ebe72d7dcf7ef23f9b9ce7",
+    "dropped": "a22b974cb248b0494138c25fde96be1b7ce7cf18"
+  },
+  "calls": [
+    {
+      "args": [
+        "ls-tree",
+        "-z",
+        "c24acb3ed3452428f453482ad5e085efafc16867",
+        "--",
+        ".foedrum/test-map.jsonc"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "ls-tree",
+        "-z",
+        "79132d0fa81ec65e9a318b41967c9f7f29b92a96",
+        "--",
+        ".foedrum/test-map.jsonc"
+      ],
+      "code": 0,
+      "stdout": "100644 blob 88c12b7dc5b9fd2c4b42e74d0058c715b5bfef00\t.foedrum/test-map.jsonc\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "88c12b7dc5b9fd2c4b42e74d0058c715b5bfef00"],
+      "code": 0,
+      "stdout": "{\"derivedFrom\":{\"globs\":[\"package.json\"],\"paths\":[]},\"modules\":[{\"name\":\"app\",\"code\":[\"src/**\"],\"tests\":{\"paths\":[\"api.test.mjs\"]},\"testReport\":{\"format\":\"tap\",\"path\":\"report.tap\"},\"coverage\":\"none\"}]}",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--text",
+        "--no-renames",
+        "--unified=0",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "c24acb3ed3452428f453482ad5e085efafc16867",
+        "79132d0fa81ec65e9a318b41967c9f7f29b92a96",
+        "--"
+      ],
+      "code": 0,
+      "stdout": "diff --git a/.foedrum/test-map.jsonc b/.foedrum/test-map.jsonc\nnew file mode 100644\nindex 0000000..88c12b7\n--- /dev/null\n+++ b/.foedrum/test-map.jsonc\n@@ -0,0 +1 @@\n+{\"derivedFrom\":{\"globs\":[\"package.json\"],\"paths\":[]},\"modules\":[{\"name\":\"app\",\"code\":[\"src/**\"],\"tests\":{\"paths\":[\"api.test.mjs\"]},\"testReport\":{\"format\":\"tap\",\"path\":\"report.tap\"},\"coverage\":\"none\"}]}\n\\ No newline at end of file\ndiff --git a/api.test.mjs b/api.test.mjs\nindex 9038771..101303a 100644\n--- a/api.test.mjs\n+++ b/api.test.mjs\n@@ -3 +2,0 @@ test('answers', () => {\n-  assert.ok(res.body.ok);\n@@ -7,0 +7,3 @@ test('answers', () => {\n+test('moved', () => {\n+  assert.ok(res.body.ok);\n+});\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "refs/heads/foedrum/12-1/implement/1",
+        "--",
+        "api.test.mjs"
+      ],
+      "code": 0,
+      "stdout": "100644 blob 8d0dbdab17f77c3b112e25a71cd4e955b239b3cc\tapi.test.mjs\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "8d0dbdab17f77c3b112e25a71cd4e955b239b3cc"],
+      "code": 0,
+      "stdout": "test('answers', () => {\n  const a = 1;\n  const b = 2;\n  const c = 3;\n  assert.equal(res.status, 200);\n});\ntest('moved', () => {\n});\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "c24acb3ed3452428f453482ad5e085efafc16867",
+        "--",
+        "api.test.mjs"
+      ],
+      "code": 0,
+      "stdout": "100644 blob 9038771268141c5cd8fa7c2a1cbaba202b1f435d\tapi.test.mjs\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "9038771268141c5cd8fa7c2a1cbaba202b1f435d"],
+      "code": 0,
+      "stdout": "test('answers', () => {\n  const a = 1;\n  assert.ok(res.body.ok);\n  const b = 2;\n  const c = 3;\n  assert.equal(res.status, 200);\n});\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "rev-list",
+        "--first-parent",
+        "--parents",
+        "79132d0fa81ec65e9a318b41967c9f7f29b92a96..refs/heads/foedrum/12-1/implement/1",
+        "--"
+      ],
+      "code": 0,
+      "stdout": "a22b974cb248b0494138c25fde96be1b7ce7cf18 3e641785087a78c215ebe72d7dcf7ef23f9b9ce7\n3e641785087a78c215ebe72d7dcf7ef23f9b9ce7 79132d0fa81ec65e9a318b41967c9f7f29b92a96 911d8e99141123b92698d7e4a1fe96e58167d781\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "rev-list",
+        "--first-parent",
+        "--parents",
+        "c24acb3ed3452428f453482ad5e085efafc16867..79132d0fa81ec65e9a318b41967c9f7f29b92a96",
+        "--"
+      ],
+      "code": 0,
+      "stdout": "79132d0fa81ec65e9a318b41967c9f7f29b92a96 4efb6bf76dafdb8658a552cfb316bb83fc6df808\n4efb6bf76dafdb8658a552cfb316bb83fc6df808 c24acb3ed3452428f453482ad5e085efafc16867\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "merge-base",
+        "--is-ancestor",
+        "4efb6bf76dafdb8658a552cfb316bb83fc6df808",
+        "911d8e99141123b92698d7e4a1fe96e58167d781"
+      ],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "merge-base",
+        "79132d0fa81ec65e9a318b41967c9f7f29b92a96",
+        "911d8e99141123b92698d7e4a1fe96e58167d781"
+      ],
+      "code": 0,
+      "stdout": "c24acb3ed3452428f453482ad5e085efafc16867\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "911d8e99141123b92698d7e4a1fe96e58167d781",
+        "--",
+        "api.test.mjs"
+      ],
+      "code": 0,
+      "stdout": "100644 blob e95f145de1bb545d20cff2523b701394e602fd32\tapi.test.mjs\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "e95f145de1bb545d20cff2523b701394e602fd32"],
+      "code": 0,
+      "stdout": "test('answers', () => {\n  const a = 1;\n  const b = 2;\n  const c = 3;\n  assert.equal(res.status, 200);\n});\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "79132d0fa81ec65e9a318b41967c9f7f29b92a96",
+        "--",
+        "api.test.mjs"
+      ],
+      "code": 0,
+      "stdout": "100644 blob 101303aebd239a4014f67b73b20e1a3287ed37fb\tapi.test.mjs\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "101303aebd239a4014f67b73b20e1a3287ed37fb"],
+      "code": 0,
+      "stdout": "test('answers', () => {\n  const a = 1;\n  const b = 2;\n  const c = 3;\n  assert.equal(res.status, 200);\n});\ntest('moved', () => {\n  assert.ok(res.body.ok);\n});\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "3e641785087a78c215ebe72d7dcf7ef23f9b9ce7",
+        "--",
+        "api.test.mjs"
+      ],
+      "code": 0,
+      "stdout": "100644 blob 101303aebd239a4014f67b73b20e1a3287ed37fb\tapi.test.mjs\u0000",
+      "stderr": ""
+    }
+  ]
+}
