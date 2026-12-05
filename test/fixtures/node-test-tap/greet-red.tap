@@ -1,0 +1,45 @@
+TAP version 13
+# Subtest: greets a visitor by name
+ok 1 - greets a visitor by name
+  ---
+  duration_ms: 2.4437
+  type: 'test'
+  ...
+# Subtest: greets a stranger when no name is given
+not ok 2 - greets a stranger when no name is given
+  ---
+  duration_ms: 3.3713
+  type: 'test'
+  location: '/work/app/greet.test.mjs:9:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'Hello, !'
+    - 'Hello, stranger!'
+              ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'Hello, stranger!'
+  actual: 'Hello, !'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///work/app/greet.test.mjs:10:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1397:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:969:18)
+    Test.postRun (node:internal/test_runner/test:1537:19)
+    Test.run (node:internal/test_runner/test:1462:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 277.1361

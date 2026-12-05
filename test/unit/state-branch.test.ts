@@ -176,6 +176,16 @@ describe('logPathOf', () => {
       },
       'batches/b1/events.jsonl',
     ],
+    'pull_request.base_check_slot': [
+      {
+        type: 'pull_request.base_check_slot',
+        batchId: 'b1',
+        pullRequest: 'https://github.com/acme/api/pull/7',
+        phase: 'taken',
+        deadlineAt: '2026-10-26T09:55:00.000Z',
+      },
+      'batches/b1/events.jsonl',
+    ],
     'pull_request.pair_checked': [
       {
         type: 'pull_request.pair_checked',

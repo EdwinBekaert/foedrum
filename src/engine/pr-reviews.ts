@@ -1,15 +1,16 @@
 // The reviews of an open pull request that send its batch back (ADR 0382, ADR 0432): each intake
-// pass reads the reviews of the pull request a batch on tap follows, and records those of someone
-// in the Brewery's `users`, its own login included, that were submitted with "Comment", or ask for
-// changes as the person's latest review that approves, asks for changes or was dismissed, and
-// have not sent the batch back yet, with their comments. A pending review, which holds the
-// person's line comments until they submit it, and a review by anyone else are never recorded.
+// pass reads the reviews of the pull request a batch on tap follows, or brews a round for (ADR
+// 0534), and records those of someone in the Brewery's `users`, its own login included, that were
+// submitted with "Comment", or ask for changes as the person's latest review that approves, asks
+// for changes or was dismissed, and have not sent the batch back yet, with their comments. A
+// pending review, which holds the person's line comments until they submit it, and a review by
+// anyone else are never recorded.
 
 import { type AskedReview, MOST_REVIEWS, type ReviewComment } from '../schemas/events.ts';
 import type { CommandLog } from './command-log.ts';
-import type { Batch } from './fold.ts';
+import { actedOn, type Batch } from './fold.ts';
 import { same } from './issue-claims.ts';
-import { openOf } from './pull-request.ts';
+import { brewingOf, openOf } from './pull-request.ts';
 
 /**
  * A review of a pull request as the code host has it now: its id, its author's login (none for a
@@ -75,18 +76,6 @@ export const askingReviews = (
   ].sort((a, b) => a.id - b.id);
 };
 
-/** The ids of the reviews that have sent `batch` back from its pull request `url` (ADR 0382). */
-export const actedOn = (batch: Batch, url: string): ReadonlySet<number> => {
-  const ids = new Set<number>();
-  for (const step of batch.steps.values()) {
-    for (const { route } of step.attempts.values()) {
-      if (route?.why !== 'pull_request' || route.pullRequest !== url) continue;
-      for (const id of route.reviews ?? []) ids.add(id);
-    }
-  }
-  return ids;
-};
-
 /**
  * The recorded reviews of the open pull request `url` of `batch` that ask for changes and have
  * not sent it back, and how many more the record left out.
@@ -119,9 +108,9 @@ export const sameReviews = (
 };
 
 /**
- * One pass: reads the reviews of the open pull request of every batch on tap that follows one,
- * and records those that ask for changes when they changed, with the comments of each review it
- * did not record before.
+ * One pass: reads the reviews of the open pull request of every batch on tap that follows one, or
+ * brewing a round for one (ADR 0534), and records those that ask for changes when they changed,
+ * with the comments of each review it did not record before.
  */
 export const recordReviews = async (
   options: ReviewReadOptions,
@@ -133,7 +122,8 @@ export const recordReviews = async (
     // Each batch as the log has it now: other writers append beside the pass (ADR 0044).
     const state = log.state();
     const batch = state.batches.get(batchId);
-    const open = batch === undefined ? undefined : openOf(state, batch);
+    const open =
+      batch === undefined ? undefined : (openOf(state, batch) ?? brewingOf(state, batch));
     if (batch === undefined || open === undefined) continue;
     let read: readonly ReadReview[];
     try {

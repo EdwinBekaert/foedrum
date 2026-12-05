@@ -90,6 +90,13 @@ export const subOrderPullRequests = (state: State, order: number): SubOrderPullR
 const audience = (visibility: Visibility, as: 'public' | 'private'): number =>
   ({ private: 0, internal: 1, public: 2 })[visibility === 'unknown' ? as : visibility];
 
+/**
+ * Whether a pull request in `at` may name `repo`: everyone who reads it can read `repo` too, a
+ * repository that could not be read counting as private, `at` as public (ADR 0300).
+ */
+export const mayName = (visibility: VisibilityOf, at: string, repo: string): boolean =>
+  audience(visibility(repo), 'private') >= audience(visibility(at), 'public');
+
 const HEADING = '## Pull requests of this order';
 /** The line that ends the section, so a revision finds where it stops. */
 const END = '<!-- foedrum:siblings -->';
@@ -136,14 +143,11 @@ export const siblingSection = (
   const dependencies: readonly Dependency[] = state.orders.get(own.order)?.dependencies ?? [];
   // The batch names itself the same before and after its pull request opens, so the open's section
   // is the one the next pass computes.
-  // A sibling is named where everyone who reads this pull request can read it too: a repository
-  // that could not be read counts as private, this one's as public (ADR 0300).
-  const readers = audience(visibility(own.repo), 'public');
+  // A sibling is named where everyone who reads this pull request can read it too (ADR 0300).
   const hidden = new Set(
     entries
       .filter(
-        ({ subOrder, repo }) =>
-          subOrder !== own.issue && audience(visibility(repo), 'private') < readers,
+        ({ subOrder, repo }) => subOrder !== own.issue && !mayName(visibility, own.repo, repo),
       )
       .map(({ subOrder }) => subOrder),
   );

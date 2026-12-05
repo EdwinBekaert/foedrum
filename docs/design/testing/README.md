@@ -9,7 +9,7 @@ Stability is proven, not claimed.
 | [Fake brewer runner](fake-runner.md) | Scripted brewer behaviours |
 | [Property tests](property.md) | Invariants I1–I6 on generated scenarios |
 | [Chaos tests](chaos.md) | The real driver, killed at random points |
-| [End-to-end tests](end-to-end.md) | Nip through serve, end to end; browser tests not yet |
+| [End-to-end tests](end-to-end.md) | The demo, the one end-to-end proof; browser tests not yet |
 
 No test of any layer holds the wall clock to a limit, since load from other sessions stretches it (only a lower bound may read it, [ADR 0075](../../adr/0075-only-a-lower-bound-reads-the-wall-clock-and-doctor-runs-against-stub-tools.md)).
 Instead ([ADR 0070](../../adr/0070-tests-never-hold-the-wall-clock-to-a-limit.md)):
@@ -33,7 +33,7 @@ flowchart LR
 
 - **While writing** (`scripts/check.ts`, `scripts/affected-tests.ts`, `scripts/test-changed.ts`):
   - a red or green step runs the test files it changes with `node --test`, in Foedrum's own Brewery with `node scripts/test-changed.ts --base <commit>`, which runs the test files closest to the change since the commit (the batch's own, those whose own imports name a changed file, through helpers from a changed helper, and the whole chain of a changed code file no test imports itself) and writes a TAP report and LCOV to `.foedrum/tmp`, while the pull request's CI runs every test ([ADR 0540](../../adr/0540-green-runs-the-tests-closest-to-the-change-and-the-pull-request-s-ci-stays-the-full-gate.md));
-  - `npm run check` runs the typecheck, the lint, the guards and the unit, property and chaos test files the change reaches, without coverage.
+  - `npm run check` runs the typecheck, the lint, the guards (one of them refuses two records in `docs/adr/` with one number; green runs the repository's configured checks, not `npm run check`, so it does not run that guard, [ADR 0546](../../adr/0546-npm-run-check-refuses-two-adr-records-with-one-number.md)) and the unit, property and chaos test files the change reaches, without coverage.
 - **The push gate** (`.claude/settings.json`, `scripts/precheck.ts`): before a `git push` in a Claude Code session, `npm run check -- --no-tests`, every step but the tests ([ADR 0249](../../adr/0249-the-push-gate-runs-no-tests.md)).
 - **A pull request** (`.github/workflows/ci.yml`, `package.yml`, `release.yml`):
   - on Linux and Windows ([ADR 0510](../../adr/0510-a-pull-request-asks-for-no-macos-job.md)): `npm run check -- --all` (every unit, property and chaos file, with coverage and its thresholds), `npm run test:integration` and `npm audit signatures`;

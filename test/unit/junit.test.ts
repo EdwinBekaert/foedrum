@@ -3,6 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import { parseJunit } from '../../src/formats/junit.ts';
 import type { ReportedTest, TestReport } from '../../src/formats/test-report.ts';
 
@@ -173,7 +174,7 @@ describe('parseJunit', () => {
       report: { tests: list, other },
     });
     const refused = (reason: string) => ({ readable: false, reason });
-    assert.deepEqual(fixtures.map(parseJunit), [
+    const expected = [
       tests(
         [
           failed(
@@ -191,7 +192,10 @@ describe('parseJunit', () => {
         "warning: 'slow' & 'old'",
       ),
       tests(
-        [failed('addsTwoNumbers()', 'org.opentest4j.AssertionFailedError'), passed('')],
+        [
+          { ...failed('addsTwoNumbers()', 'org.opentest4j.AssertionFailedError'), assertion: true },
+          passed(''),
+        ],
         'started',
       ),
       tests([passed('a')], ''),
@@ -203,6 +207,15 @@ describe('parseJunit', () => {
       refused('it is not XML: a stray </testsuite>'),
       refused('it has no testcase'),
       refused('it is not XML: the entity &bogus;'),
-    ]);
+    ];
+    // Compared one fixture at a time with a message of its own: a diff of these readings would print
+    // the load words some fixtures hold, and a failure that printed them reads as a load error to the
+    // red proof.
+    fixtures.forEach((_, index) => {
+      assert.ok(
+        isDeepStrictEqual(parseJunit(fixtures[index] ?? ''), expected[index]),
+        `fixture ${index} is read differently`,
+      );
+    });
   });
 });

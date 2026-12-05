@@ -69,6 +69,7 @@ import {
   groupOfStep,
   type InputRead,
   inputsOf,
+  joinedRouteOf,
   keptMergeInput,
   keptOutDocOf,
   type LaterRound,
@@ -954,6 +955,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       (of) => startMergeOf(state(), of),
       // The other children of a group's round back (ADR 0349).
       (id, attempt) => groupOfStep(stepBrewer(id, attempt)),
+      // A brewer the tests guard binds reads the findings on the Gauger's tests as answered (ADR 0528).
+      found.brewer.guards.includes('testsUnchanged'),
     );
     if (route !== undefined) {
       const { outDoc } = route;
@@ -963,6 +966,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
           : laterRead(files.read(outDoc.path, MAX_INPUT_BYTES, outDoc.root));
       inputs.push(routeInput(route, read));
     }
+    // A findings round of a review round takes on the reviews recorded while it brewed, with the
+    // Taster's findings its route input holds (ADR 0534); a review round's own route input names them.
+    const joined = route?.source.why === 'findings' ? joinedRouteOf(batch, ref, true) : undefined;
+    if (joined !== undefined) inputs.push(routeInput(joined));
     // What a person wants from the step they rewound the batch to (ADR 0470).
     const rewound = rewindNoteOf(batch, ref);
     if (rewound !== undefined) inputs.push(rewound);
@@ -1049,10 +1056,19 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             heard: commentsHeardBy(step, session.id),
           })
         : [];
+      // A review the round took on in this attempt (ADR 0534), which its session did not read.
+      const joined = joinedRouteOf(batch, ref);
       const { inputs, houseYeast, laterRound, earlierFindings, writesAgain } =
         resumes === undefined
           ? await inputsFor(batch, ref, found, worktree, checkouts)
-          : { inputs: [latest, kept, ...since].filter((input) => input !== undefined) };
+          : {
+              inputs: [
+                latest,
+                kept,
+                joined === undefined ? undefined : routeInput(joined),
+                ...since,
+              ].filter((input) => input !== undefined),
+            };
       const commentsHeard = heardIn(inputs);
       const settingsFile = settingsFileOf(workRoot, ref);
       files.makeFolder(dirname(settingsFile));

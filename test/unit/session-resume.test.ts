@@ -7,6 +7,7 @@ import { afterOverrun, ranIn, resumeOf } from '../../src/engine/session-resume.t
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { guardRefusedOutcome } from '../helpers/commit-round-events.ts';
 import {
   batchOf,
   claude,
@@ -329,6 +330,34 @@ describe('resumeOf', () => {
     assert.deepStrictEqual(resumeOf(batchOf([...fresh(1, done), scheduled(2)]), plan(2)), {
       kind: 'fresh',
       why: 'plan#1 succeeded, and its branch holds the task tree',
+    });
+  });
+
+  // A refused attempt's commits are dropped, and the Gauger's round after it adds a commit the
+  // refused session's worktree starts before: the retry starts on the task tree instead (#1420).
+  describe('after an attempt the tests guard refused (#1420)', () => {
+    it('starts fresh, naming the attempt and the guard, instead of resuming its session', () => {
+      const resumption = resumeOf(
+        batchOf([...fresh(1, guardRefusedOutcome), scheduled(2)]),
+        plan(2),
+      );
+      assert.ok(resumption?.kind === 'fresh', JSON.stringify(resumption));
+      assert.match(resumption.why, /plan#1/);
+      assert.match(resumption.why, /guard/);
+    });
+
+    it('still resumes the session after a failure that only quotes the guard mid-reason: regression test', () => {
+      const quoted: StepOutcome = {
+        kind: 'failed',
+        retryable: true,
+        reason: `crashed while reading ${guardRefusedOutcome.reason}`,
+      };
+      assert.deepStrictEqual(resumeOf(batchOf([...fresh(1, quoted), scheduled(2)]), plan(2)), {
+        kind: 'resume',
+        session: id(1),
+        from: plan(1),
+        worktree: worktree(1),
+      });
     });
   });
 

@@ -10,7 +10,12 @@ import { type CommandLog, createCommandLog } from '../../src/engine/command-log.
 import type { RankOrder } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { createIntake, type IntakeOptions, type TargetTracker } from '../../src/engine/intake.ts';
+import {
+  createIntake,
+  type IntakeOptions,
+  intakeQueue,
+  type TargetTracker,
+} from '../../src/engine/intake.ts';
 import type { Claimant, LabelAdded, TargetIssue } from '../../src/engine/issue-claims.ts';
 import { placeAt, type QueuedOrder, rankQueue } from '../../src/engine/ranks.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -723,6 +728,84 @@ describe('foedrum rank (ADR 0208)', () => {
       assert.equal(result.exitCode, 1);
       assert.match(result.stderr, /^foedrum rank: #30 is not in the intake's queue/);
       assert.equal(lastId(), before);
+    });
+  });
+
+  describe('a claimed order with sub-orders (ADR 0144, ADR 0211)', () => {
+    const accept = (command: Parameters<CommandLog['issue']>[0]): void =>
+      assert.equal(log.issue(command, t0).kind, 'accepted', JSON.stringify(command));
+    // acme/web#9 is claimed, its order the Brewery issue #30, which arrived last, split into #31 and
+    // #32, #32 blocked by #31.
+    const withOrder = (): Record<string, TargetIssue[]> => {
+      const listed = listings();
+      listed[brewery] = [
+        ...(listed[brewery] ?? []),
+        labelled(30, at(6)),
+        issue(31, at(7), { labels: ['foedrum:sub-order', 'recipe:half'] }),
+        issue(32, at(8), { labels: ['foedrum:sub-order', 'recipe:half'] }),
+      ];
+      return listed;
+    };
+    const queue: Partial<CliContext> = {
+      queue: () => ({ tracker: fakeTracker(withOrder()), login: async () => 'alice' }),
+    };
+    beforeEach(() => {
+      accept({ kind: 'order', batchId: 'web-9', order: { issue: 9, repo: web } });
+      accept({
+        kind: 'record',
+        event: { type: 'effect.applied', key: '["web-9","order.issue"]', result: 30 },
+      });
+      accept({ kind: 'route', batchId: 'web-9', recipe: 'half', reason: 'label', source: 'label' });
+      accept({
+        kind: 'record',
+        event: {
+          type: 'order.decomposed',
+          batchId: 'web-9',
+          subOrders: [
+            { issue: 31, repo: web },
+            { issue: 32, repo: web },
+          ],
+          dependencies: [{ subOrder: 32, blockedBy: 31, kind: 'code' }],
+        },
+      });
+    });
+
+    it("queues the ready sub-order at the Brewery issue's arrival, among the orders", () => {
+      const queued = intakeQueue(
+        log.state(),
+        { brewery: withOrder()[brewery] ?? [], repositories: [] },
+        { authors: ['alice'], claimant: alice },
+      );
+      // Order #12 arrived at 3 and #13 at 5, the claimed order's Brewery issue #30 at 6.
+      assert.deepStrictEqual(
+        queued.map(({ order, subOrder }) => subOrder?.issue ?? order.issue),
+        [12, 13, 31],
+      );
+    });
+
+    it("queues the ready sub-order where a rank put the claimed order, which the rank of its Brewery issue's number names", async () => {
+      assert.deepStrictEqual(
+        await run(['rank', '#30', 'first'], queue),
+        ok('#30 marked to finish first: place 1 of 6 in the queue\n'),
+      );
+      assert.deepStrictEqual(last(), ranked({ issue: 9, repo: web }, first));
+      const queued = intakeQueue(
+        log.state(),
+        { brewery: withOrder()[brewery] ?? [], repositories: [] },
+        { authors: ['alice'], claimant: alice },
+      );
+      assert.deepStrictEqual(
+        queued.map(({ order, subOrder }) => subOrder?.issue ?? order.issue),
+        [31, 12, 13],
+      );
+    });
+
+    it('accepts a rank of the order while a sub-order of it is left, as for a Brewery order', async () => {
+      assert.deepStrictEqual(
+        await run(['rank', '#30', '1'], queue),
+        ok('#30 ranked 1: place 1 of 6 in the queue\n'),
+      );
+      assert.deepStrictEqual(last(), ranked({ issue: 9, repo: web }, position(1, at(1))));
     });
   });
 

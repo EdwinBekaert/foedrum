@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { sentBackByCellarman, sentBackRound, stepTests } from '../../src/checks/step-commits.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
+import { firstHead, fixPullRequest } from '../helpers/open-pull-request.ts';
 import { attemptOf, batchOf, rewoundTo } from '../helpers/rewind-events.ts';
 
 const base = 'a'.repeat(40);
@@ -91,12 +92,40 @@ describe('sentBackRound (ADR 0474)', () => {
     assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
   });
 
-  it("is undefined for a round a step that is not the Cellarman's sent back", () => {
+  for (const from of ['mutants', 'taste-tests', 'taste']) {
+    it(`names the round a findings route of step ${from}, which is not the Cellarman's, sent back`, () => {
+      const batch = batchOf([
+        ...attemptStartedAt('gauge', 1, base, { output: named }),
+        ...attemptStartedAt('gauge', 2, roundStart, { route: { from, why: 'findings' } }),
+      ]);
+      assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
+        from: roundStart,
+        redTests: ['adds two numbers'],
+        first: { from: base, to: tipOf(1) },
+      });
+    });
+  }
+
+  for (const from of ['red', 'mutants']) {
+    it(`is undefined for a round the failed route of step ${from}, which is not the Cellarman's, sent back: regression test`, () => {
+      const batch = batchOf([
+        ...attemptStartedAt('gauge', 1, base, { output: named }),
+        ...attemptStartedAt('gauge', 2, roundStart, { route: { from, why: 'failed' } }),
+      ]);
+      assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+    });
+  }
+
+  it("names the round the Cellarman's failed route, the guard's hand-over, sent back (ADR 0528)", () => {
     const batch = batchOf([
       ...attemptStartedAt('gauge', 1, base, { output: named }),
-      ...attemptStartedAt('gauge', 2, roundStart, { route: { from: 'mutants', why: 'findings' } }),
+      ...attemptStartedAt('gauge', 2, roundStart, { route: { from: 'implement', why: 'failed' } }),
     ]);
-    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+    assert.deepEqual(sentBackRound(batch, 'gauge', cellarman), {
+      from: roundStart,
+      redTests: ['adds two numbers'],
+      first: { from: base, to: tipOf(1) },
+    });
   });
 
   it('is undefined for a step the batch has no attempt of', () => {
@@ -157,5 +186,30 @@ describe('sentBackByCellarman for a step the batch has none of (ADR 0474)', () =
     const batch = batchOf(attemptStartedAt('gauge', 1, base, { route: findings }));
     assert.equal(sentBackByCellarman(batch, 'gauge', 1, cellarman), true);
     assert.equal(sentBackByCellarman(batch, 'red', 1, cellarman), false);
+  });
+
+  it("is false for a round the red proof's failed route sent back: regression test", () => {
+    const batch = batchOf(
+      attemptStartedAt('gauge', 1, base, { route: { from: 'red', why: 'failed' } }),
+    );
+    assert.equal(sentBackByCellarman(batch, 'gauge', 1, cellarman), false);
+  });
+
+  it("is true for a round the Cellarman's failed route, the guard's hand-over, sent back (ADR 0528)", () => {
+    const batch = batchOf(
+      attemptStartedAt('gauge', 1, base, { route: { from: 'implement', why: 'failed' } }),
+    );
+    assert.equal(sentBackByCellarman(batch, 'gauge', 1, cellarman), true);
+  });
+
+  it("is false for a round the Cellarman's pull request route sent back: regression test", () => {
+    const route = {
+      from: 'implement',
+      why: 'pull_request',
+      pullRequest: fixPullRequest,
+      head: firstHead,
+    } as const;
+    const batch = batchOf(attemptStartedAt('gauge', 1, base, { route }));
+    assert.equal(sentBackByCellarman(batch, 'gauge', 1, cellarman), false);
   });
 });

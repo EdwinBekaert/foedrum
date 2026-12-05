@@ -224,6 +224,30 @@ export const openOf = (
   if (lane.kind !== 'on_tap' || url === undefined || !lane.pullRequests.includes(url)) {
     return undefined;
   }
+  return pushedTo(state, batch, url);
+};
+
+/**
+ * The pull request of `batch` that its ledger opened while the batch brews, as `openOf` gives it
+ * on tap, for the intake to read its reviews (ADR 0534); `undefined` for a batch that does not
+ * brew or has opened none.
+ */
+export const brewingOf = (
+  state: State,
+  batch: Batch,
+): { url: string; head: string; branch: string } | undefined => {
+  const url = openedPullRequest(state, batch.id);
+  return batch.lane.kind !== 'brewing' || url === undefined
+    ? undefined
+    : pushedTo(state, batch, url);
+};
+
+/** The pull request `url` of `batch` with its latest push, unless it ended or its push is no head. */
+const pushedTo = (
+  state: State,
+  batch: Batch,
+  url: string,
+): { url: string; head: string; branch: string } | undefined => {
   if (batch.pullRequestEnds?.[url] !== undefined) return undefined;
   if (someoneElsePushed(state, batch, url)) return undefined;
   const pushed = latestPush(state, batch.id);
@@ -608,6 +632,11 @@ export interface PullRequestTextInput {
    * which a target repository's pull request never names (ADR 0296).
    */
   closes?: { repo: string; issue: number };
+  /**
+   * The claimed target issue a sub-order's pull request is part of: named, never closed, and never
+   * through its Brewery issue (ADR 0545).
+   */
+  partOf?: { repo: string; issue: number };
   /** Model output: untrusted. */
   reports: readonly StepReport[];
   /** Whether a 40-character hexadecimal word is a commit, not a key; none is when absent. */
@@ -1056,6 +1085,7 @@ const draftLine = (reports: readonly StepReport[]): string => {
 export const pullRequestText = ({
   title,
   closes,
+  partOf,
   reports,
   isCommit = () => false,
   recipe,
@@ -1077,6 +1107,7 @@ export const pullRequestText = ({
     '## How this was brewed',
     // One line (ADR 0451): the rest of how it was brewed stays on the Brewery issue's status comment.
     `Brewed by Foedrum${order === undefined ? '' : ` from ${order}`}${recipe === undefined ? '' : ` with the recipe ${recipe}`}${brewed === undefined ? '' : `: ${brewedText(brewed)}`}.`,
+    ...(partOf === undefined ? [] : [`Part of ${partOf.repo}#${partOf.issue}.`]),
     ...(testFirstOff === undefined ? [] : [testFirstOffLine(testFirstOff, isCommit)]),
     // Without how it works, a person reads the change first, whatever the Tasters say.
     ...(written?.sections?.howItWorks === undefined ? [NO_HOW] : []),

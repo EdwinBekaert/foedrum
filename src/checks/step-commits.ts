@@ -53,10 +53,13 @@ export function stepCommits(
 }
 
 /**
- * Whether attempt `attempt` of step `stepId` is in a round the findings route of a Cellarman sent
- * back (ADR 0474): its own route, or for a retry or an answer that of the attempt it follows, comes
- * from a step `byCellarman` says is the Cellarman's, on findings; it is asked with the recipe that
- * round was scheduled under, which the batch may have left since (`attemptRecipeOf`).
+ * Whether attempt `attempt` of step `stepId` is in a round a findings route of any step sent back
+ * (ADR 0474, ADR 0528), or the failed route of a step `byCellarman` says is the Cellarman's, the
+ * tests guard's hand-over (ADR 0528): its own route, or for a retry or an answer that of the attempt
+ * it follows. The failed route of any other step, the red proof's or a mutant step's, is not one;
+ * `byCellarman` is asked with the recipe that round was scheduled under, which the batch may have
+ * left since (`attemptRecipeOf`). The name is ADR 0474's, from when only the Cellarman's findings
+ * route counted; the tests that import it keep it.
  */
 export function sentBackByCellarman(
   batch: Batch,
@@ -66,17 +69,18 @@ export function sentBackByCellarman(
 ): boolean {
   const step = batch.steps.get(stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, attempt);
-  if (step === undefined || route?.why !== 'findings') return false;
+  if (step === undefined || route === undefined) return false;
+  if (route.why === 'findings') return true;
   const recipe = step.attempts.get(roundStartOf(step, attempt))?.recipe ?? batch.recipe?.name ?? '';
-  return byCellarman(route.from, recipe);
+  return route.why === 'failed' && byCellarman(route.from, recipe);
 }
 
 /**
- * The round of step `stepId` its latest success ends, when the Cellarman's findings route sent it
- * back (ADR 0474): the commit its worktree started at, the red tests its first success named, and
- * that first round's own commits, from where its worktree started to the tip it recorded (ADR 0478);
- * undefined for any other round, for a round that is its own first round (after a rewind), or when
- * a round's worktree or the first round's tip is not known.
+ * The round of step `stepId` its latest success ends, when a findings route or the Cellarman's
+ * hand-over sent it back (ADR 0474, ADR 0528): the commit its worktree started at, the red tests
+ * its first success named, and that first round's own commits, from where its worktree started to
+ * the tip it recorded (ADR 0478); undefined for any other round, for a round that is its own first
+ * round (after a rewind), or when a round's worktree or the first round's tip is not known.
  */
 export function sentBackRound(
   batch: Batch,

@@ -1,12 +1,11 @@
-// A test-first recipe end to end through openDriver (ADR 0017, ADR 0274), with real git, real
-// worktrees, a committed test map and a real test run (`node --test`, TAP to the report the map
-// names), and the fake brewer runner in
-// place of claude: the Gauger's first commit does not compile and its red proof sends it back,
-// Cellarman's first attempt weakens an assertion and the guard stops it, and the bottle's branch
-// ends with the red commit followed by the green one.
+// A test-first recipe end to end through openDriver (ADR 0017, ADR 0274), on fake worktrees and a
+// git over commits held in memory, with a committed test map, the fake brewer runner in place of
+// claude and the test run's TAP recorded once from a real `node --test` run
+// (test/fixtures/node-test-tap/); no process starts (ADR 0021). The Gauger's first commit does not
+// load and its red proof sends it back, Cellarman's first attempt weakens an assertion and the guard
+// stops it, and the bottle's branch ends with the red commits followed by the green one.
 
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -20,29 +19,19 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { stepRunner } from '../../src/engine/step-runner.ts';
-import { execProcess } from '../../src/platform/processes.ts';
+import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
-import { openAttemptWorktrees } from '../../src/workspace/attempt-worktrees-git.ts';
-import { runGit } from '../../src/workspace/git.ts';
+import { attemptBranch } from '../../src/workspace/attempt-worktrees.ts';
+import type { AttemptWorktrees } from '../../src/workspace/attempt-worktrees-git.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
+import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { waitUntil } from '../helpers/load.ts';
+import { recordedTap, tapRanIn } from '../helpers/node-test-tap.ts';
+import { snapshotGit } from '../helpers/snapshot-git.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
-
-const git = (cwd: string, args: string[]): string =>
-  execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=t@example.com', ...args], {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-
-const commit = (path: string, files: Record<string, string>, message: string): void => {
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(path, name), text);
-  git(path, ['add', ...Object.keys(files)]);
-  git(path, ['commit', '-q', '-m', message]);
-};
 
 // What the brewers commit.
 const test = [
@@ -54,6 +43,13 @@ const test = [
   '});',
   '',
 ].join('\n');
+const otherCase = [
+  "test('adds two other numbers', () => {",
+  '  assert.equal(add(2, 5), 7);',
+  '});',
+  '',
+].join('\n');
+const noExport = 'export const other = 1;\n';
 const stub = "export function add() {\n  throw new Error('not implemented');\n}\n";
 const implementation = 'export function add(a, b) {\n  return a + b;\n}\n';
 
@@ -71,6 +67,19 @@ const testMap = JSON.stringify({
   ],
 });
 
+const testLine = 'node --test --test-reporter=tap --test-reporter-destination=report.tap';
+
+/**
+ * What `node --test` wrote to report.tap, recorded once from a real run of these files, and its
+ * exit code; by the test file and the code the run's tree holds.
+ */
+const runs = [
+  { tests: test, code: noExport, tap: recordedTap('load-error'), exitCode: 1 },
+  { tests: test, code: stub, tap: recordedTap('stub-one'), exitCode: 1 },
+  { tests: `${test}${otherCase}`, code: stub, tap: recordedTap('stub-two'), exitCode: 1 },
+  { tests: `${test}${otherCase}`, code: implementation, tap: recordedTap('green'), exitCode: 0 },
+];
+
 const writer = (name: string, fields: Record<string, unknown> = {}) => ({
   path: `brewers/${name}.md`,
   text: brewerText(name, {
@@ -82,24 +91,12 @@ const writer = (name: string, fields: Record<string, unknown> = {}) => ({
   }),
 });
 
-describe('a test-first recipe with real git and a real test run', () => {
+describe('a test-first recipe through openDriver, on fake worktrees and an in-memory git', () => {
   let dir: TempDir;
-  let user: string;
   let store: EventStore;
 
   beforeEach(() => {
-    dir = makeTempDir('test-first');
-    const seed = join(dir.path, 'seed');
-    git(dir.path, ['init', '-q', '-b', 'main', seed]);
-    writeFileSync(join(seed, 'readme.txt'), 'hello\n');
-    mkdirSync(join(seed, '.foedrum'));
-    writeFileSync(join(seed, '.foedrum', 'test-map.jsonc'), testMap);
-    git(seed, ['add', 'readme.txt', '.foedrum/test-map.jsonc']);
-    git(seed, ['commit', '-q', '-m', 'Initial commit']);
-    const origin = join(dir.path, 'origin.git');
-    user = join(dir.path, 'user');
-    git(dir.path, ['clone', '-q', '--bare', '--no-hardlinks', seed, origin]);
-    git(dir.path, ['clone', '-q', origin, user]);
+    dir = makeTempDir('test-first-driver');
     store = openSqliteEventStore(':memory:');
   });
   afterEach(async () => {
@@ -109,41 +106,80 @@ describe('a test-first recipe with real git and a real test run', () => {
 
   it('proves the tests red, guards them, and ends with a red commit followed by a green commit', async () => {
     const clock = () => new Date('2026-10-18T12:00:00.000Z');
+    const clone = join(dir.path, 'clone');
     let driver: Driver | undefined;
     const state = () => {
       assert.ok(driver !== undefined);
       return driver.state();
     };
-    const worktreeOf = (ref: { batchId: string; stepId: string; attempt: number }) => {
-      const started = state()
-        .batches.get(ref.batchId)
-        ?.steps.get(ref.stepId)
-        ?.attempts.get(ref.attempt);
-      assert.ok(started?.phase === 'started' && started.worktree !== undefined);
-      return started.worktree.path;
+    // The branch of each attempt worktree, by its folder.
+    const branchOf = new Map<string, string>();
+    const repo = snapshotGit({
+      worktreeAt: (cwd) => repo.resolve(`refs/heads/${branchOf.get(cwd) ?? ''}`),
+    });
+    const initial = repo.commit(
+      undefined,
+      { 'readme.txt': 'hello\n', '.foedrum/test-map.jsonc': testMap },
+      'Initial commit',
+    );
+    // Each attempt branch starts where its worktree does, and moves with its brewer's commits.
+    const tips: Record<string, string> = {};
+    const fake = fakeWorktrees({ root: join(dir.path, 'attempts'), commit: initial, tips });
+    const manager: AttemptWorktrees = {
+      ...fake,
+      create: async (ref, base) => {
+        const made = await fake.create(ref, base);
+        // A check's branch too, which the next step's worktree starts at, as git makes one.
+        const commit = repo.resolve(base) ?? made.commit;
+        repo.setBranch(made.branch, commit);
+        tips[made.branch] = commit;
+        branchOf.set(made.path, made.branch);
+        return { ...made, commit };
+      },
+    };
+    const commit = (
+      ref: { batchId: string; stepId: string; attempt: number },
+      files: Record<string, string>,
+      subject: string,
+    ) => {
+      const branch = attemptBranch(ref);
+      const sha = repo.commit(repo.resolve(`refs/heads/${branch}`), files, subject);
+      repo.setBranch(branch, sha);
+      tips[branch] = sha;
     };
     const brewer = fakeBrewerRunner(({ ref }) => {
-      const path = worktreeOf(ref);
       if (ref.stepId === 'gauge' && ref.attempt === 1) {
         // The test imports a function the stub file does not export: a load error.
-        commit(
-          path,
-          { 'add.test.mjs': test, 'add.mjs': 'export const other = 1;\n' },
-          'Red: test adds two numbers',
-        );
+        commit(ref, { 'add.test.mjs': test, 'add.mjs': noExport }, 'Red: test adds two numbers');
+      } else if (ref.stepId === 'gauge' && ref.attempt === 3) {
+        // The guard refused the weakened test, so the Gauger's round it was handed to adds a case
+        // of its own (ADR 0528): the stub fails it, so the round is proven red.
+        commit(ref, { 'add.test.mjs': `${test}${otherCase}` }, 'Red: test adds two other numbers');
       } else if (ref.stepId === 'gauge') {
-        commit(path, { 'add.mjs': stub }, 'Red: a stub that throws');
+        commit(ref, { 'add.mjs': stub }, 'Red: a stub that throws');
       } else if (ref.attempt === 1) {
         commit(
-          path,
+          ref,
           { 'add.test.mjs': test.replace('assert.equal(add(1, 2), 3);', 'assert.ok(true);') },
           'Weaken the test',
         );
       } else {
-        commit(path, { 'add.mjs': implementation }, 'Green: add two numbers');
+        commit(ref, { 'add.mjs': implementation }, 'Green: add two numbers');
       }
       return behave.succeed();
     });
+    // The test run: what node --test wrote for the files at the worktree's branch.
+    const exec: ExecProcess = async (file, args, { cwd }) => {
+      assert.deepEqual([file, args], [testLine, []]);
+      const files = repo.get(repo.resolve(`refs/heads/${branchOf.get(cwd) ?? ''}`) ?? '')?.files;
+      const run = runs.find(
+        ({ tests, code }) => files?.['add.test.mjs'] === tests && files['add.mjs'] === code,
+      );
+      assert.ok(run !== undefined, `no recorded run for the files at ${cwd}`);
+      mkdirSync(cwd, { recursive: true });
+      writeFileSync(join(cwd, 'report.tap'), tapRanIn(run.tap, cwd));
+      return { exitCode: run.exitCode, stdout: '', stderr: '', output: '' };
+    };
     const loaded = loadRecipes({
       recipes: [
         {
@@ -178,8 +214,8 @@ describe('a test-first recipe with real git and a real test run', () => {
     });
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
     const mapAt = testMaps({
-      git: runGit,
-      clone: () => user,
+      git: repo.git,
+      clone: () => clone,
       keptIn: () => 'repo',
       brewery: () => undefined,
     });
@@ -191,13 +227,13 @@ describe('a test-first recipe with real git and a real test run', () => {
         typecheck: null,
         lint: null,
         format: null,
-        test: 'node --test --test-reporter=tap --test-reporter-destination=report.tap',
+        test: testLine,
       }),
       testReport: () => undefined,
       testMap: { at: mapAt },
-      exec: execProcess,
-      git: runGit,
-      clone: () => user,
+      exec,
+      git: repo.git,
+      clone: () => clone,
       env: { base: brewerBaseEnv(process.env, process.platform), forced: {} },
       clock,
     });
@@ -209,11 +245,10 @@ describe('a test-first recipe with real git and a real test run', () => {
         const guards = loaded.brewers.find(recipe, stepId)?.brewer.guards ?? [];
         return guards.includes('testsUnchanged') ? loaded.checks.redProof(recipe)?.of : undefined;
       },
-      git: runGit,
-      clone: () => user,
+      git: repo.git,
+      clone: () => clone,
       testMap: mapAt,
     });
-    const workRoot = join(dir.path, 'work');
     driver = await openDriver({
       store,
       runner: stepRunner({
@@ -227,26 +262,14 @@ describe('a test-first recipe with real git and a real test run', () => {
       takes: () => true,
       stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
       limits: () => defaultLimits,
-      worktrees: [
-        {
-          repo: 'acme/app',
-          base: 'origin/main',
-          manager: openAttemptWorktrees({
-            git: runGit,
-            workRoot,
-            repo: 'acme/app',
-            clone: user,
-            own: { url: join(dir.path, 'origin.git'), root: join(workRoot, 'git-dirs') },
-          }),
-        },
-      ],
+      worktrees: [{ repo: 'acme/app', base: 'origin/main', manager }],
     });
     try {
       const intake = createCommandLog({ store, recipes: loaded.recipes });
       intake.issue({ kind: 'order', batchId: '12-1', order: { issue: 12 } }, clock());
       const route = { kind: 'route', batchId: '12-1', recipe: 'nip', reason: 'label' } as const;
       intake.issue({ ...route, source: 'label' }, clock());
-      // Checks are real processes: drive() returns while they run, and finishes them once ended.
+      // drive() returns while a check runs, and finishes it once ended.
       await waitUntil('the batch to stop brewing', async () => {
         if (state().batches.get('12-1')?.lane.kind !== 'brewing') return true;
         await driver?.drive();
@@ -257,6 +280,7 @@ describe('a test-first recipe with real git and a real test run', () => {
       assert.equal(
         lane?.kind === 'stuck' && lane.reason.kind === 'blocked' && lane.reason.stepId,
         'open-pull-request',
+        JSON.stringify(lane),
       );
     } finally {
       driver.close();
@@ -281,6 +305,8 @@ describe('a test-first recipe with real git and a real test run', () => {
         'gauge#2',
         'red#2',
         'implement#1',
+        'gauge#3',
+        'red#3',
         'implement#2',
         'green#1',
         'open-pull-request#1',
@@ -295,13 +321,18 @@ describe('a test-first recipe with real git and a real test run', () => {
       ends[4]?.[1],
       'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, add.test.mjs: assert.equal(add(1, 2), 3);',
     );
+    // The refusal went to the Gauger once, and its round was proven red (ADR 0528).
+    assert.equal(ends[5]?.[1], 'succeeded');
     assert.equal(ends[6]?.[1], 'succeeded');
+    assert.equal(ends[7]?.[1], 'succeeded');
+    assert.equal(ends[8]?.[1], 'succeeded');
 
     // Each brewer attempt that succeeded recorded the tip of its branch when it finished, the commit
     // its step's commits end at once the cleanup has removed the branch (ADR 0478).
     for (const [stepId, attempt] of [
       ['gauge', 1],
       ['gauge', 2],
+      ['gauge', 3],
       ['implement', 2],
     ] as const) {
       const recorded = events.flatMap((event) =>
@@ -310,7 +341,7 @@ describe('a test-first recipe with real git and a real test run', () => {
           : [],
       );
       const branch = `refs/heads/foedrum/12-1/${stepId}/${attempt}`;
-      assert.deepEqual(recorded, [git(user, ['rev-parse', branch]).trim()], `${stepId}#${attempt}`);
+      assert.deepEqual(recorded, [repo.resolve(branch)], `${stepId}#${attempt}`);
     }
 
     // The green check ran on the bottle's branch: the red commits, then the green one.
@@ -320,16 +351,12 @@ describe('a test-first recipe with real git and a real test run', () => {
         : [],
     );
     assert.equal(greenStart.length, 1);
-    assert.deepEqual(
-      git(user, ['log', '--format=%s', greenStart[0] ?? ''])
-        .trim()
-        .split('\n'),
-      [
-        'Green: add two numbers',
-        'Red: a stub that throws',
-        'Red: test adds two numbers',
-        'Initial commit',
-      ],
-    );
+    assert.deepEqual(repo.subjects(greenStart[0] ?? ''), [
+      'Green: add two numbers',
+      'Red: test adds two other numbers',
+      'Red: a stub that throws',
+      'Red: test adds two numbers',
+      'Initial commit',
+    ]);
   });
 });

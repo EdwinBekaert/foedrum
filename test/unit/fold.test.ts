@@ -979,6 +979,115 @@ describe('fold', () => {
     assert.deepStrictEqual(state.subOrders, new Map());
   });
 
+  describe("the breakdown of a claimed order, under its Brewery issue's number", () => {
+    // Batch app-100 brews acme/app#100, whose order is the Brewery issue 200; b1 brews the Brewery
+    // issue 100, the number of the target issue.
+    const opened: Event = {
+      type: 'effect.applied',
+      key: effectKey.encode({ batchId: 'app-100', effect: 'order.issue' }),
+      result: 200,
+    };
+    const claimedSplit: Extract<Event, { type: 'order.decomposed' }> = {
+      type: 'order.decomposed',
+      batchId: 'app-100',
+      subOrders: [
+        { issue: 201, repo: 'acme/app', entry: 'api' },
+        { issue: 202, repo: 'acme/web', entry: 'ui' },
+      ],
+      dependencies: [{ subOrder: 202, blockedBy: 201, kind: 'code' }],
+      plan: { stepId: 'plan', attempt: 1 },
+    };
+    const breweryOrderSplit: Event = {
+      type: 'order.decomposed',
+      batchId: 'b1',
+      subOrders: [{ issue: 101, repo: 'acme/api' }],
+      dependencies: [],
+    };
+
+    it('keys the order and its sub-orders by the Brewery issue the batch opened', () => {
+      const state = fold([targetOrdered, opened, claimedSplit]);
+      assert.deepStrictEqual(state.orders.get(200)?.subOrders, [201, 202]);
+      assert.deepStrictEqual(state.orders.get(200)?.dependencies, claimedSplit.dependencies);
+      assert.equal(state.subOrders.get(201)?.order, 200);
+      assert.equal(state.subOrders.get(202)?.order, 200);
+      assert.equal(state.subOrders.get(202)?.repo, 'acme/web');
+      assert.deepStrictEqual(state.subOrders.get(201)?.plan, {
+        batchId: 'app-100',
+        stepId: 'plan',
+        attempt: 1,
+        entry: 'api',
+      });
+      assert.equal(batch(state, 'app-100').decomposed, true);
+    });
+
+    it('leaves the target issue out of orders: no key of its number', () => {
+      const state = fold([targetOrdered, opened, claimedSplit]);
+      assert.equal(state.orders.get(100), undefined);
+      assert.equal(state.subOrders.get(100), undefined);
+    });
+
+    it('keeps a Brewery order and a target issue of the same number apart', () => {
+      const state = fold([ordered, breweryOrderSplit, targetOrdered, opened, claimedSplit]);
+      assert.deepStrictEqual(state.orders.get(100)?.batchIds, ['b1']);
+      assert.deepStrictEqual(state.orders.get(100)?.subOrders, [101]);
+      assert.deepStrictEqual(state.orders.get(200)?.subOrders, [201, 202]);
+      assert.equal(state.subOrders.get(101)?.order, 100);
+      assert.equal(state.subOrders.get(201)?.order, 200);
+    });
+
+    it("replaces the claimed order's latest breakdown with a later one, and cancels what it leaves out (ADR 0014)", () => {
+      const again: Event = {
+        type: 'order.decomposed',
+        batchId: 'app-100',
+        subOrders: [{ issue: 201, repo: 'acme/app', entry: 'api' }],
+        dependencies: [],
+      };
+      const state = fold([targetOrdered, opened, claimedSplit, again]);
+      assert.deepStrictEqual(state.orders.get(200)?.subOrders, [201]);
+      assert.equal(state.subOrders.get(201)?.cancelled, false);
+      assert.equal(state.subOrders.get(202)?.cancelled, true);
+    });
+
+    it('refuses a sub-order that already belongs to another order, claimed or not', () => {
+      const other: Event = {
+        type: 'order.decomposed',
+        batchId: 'b1',
+        subOrders: [{ issue: 201, repo: 'acme/api' }],
+        dependencies: [],
+      };
+      assert.throws(() => fold([targetOrdered, opened, claimedSplit, ordered, other]), {
+        name: 'InvalidLogError',
+        message: /sub-order 201 already belongs to order 200/,
+      });
+    });
+
+    it('refuses to decompose a sub-order of a claimed order, as one level of breakdown is all there is (ADR 0013)', () => {
+      const sub: Event = {
+        type: 'batch.ordered',
+        batchId: 'app-201',
+        order: { issue: 201 },
+        routeBy: '2026-12-31T00:00:00.000Z',
+        parentBatchId: 'app-100',
+      };
+      assert.throws(
+        () =>
+          fold([
+            targetOrdered,
+            opened,
+            claimedSplit,
+            sub,
+            {
+              type: 'order.decomposed',
+              batchId: 'app-201',
+              subOrders: [{ issue: 300, repo: 'acme/app' }],
+              dependencies: [],
+            },
+          ]),
+        { name: 'InvalidLogError', message: /batch app-201 brews sub-order 201/ },
+      );
+    });
+  });
+
   it('records the end of each pull request of a batch', () => {
     const other = 'https://github.com/acme/api/pull/8';
     const state = fold([

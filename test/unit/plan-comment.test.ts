@@ -118,11 +118,11 @@ describe('renderPlan (ADR 0233)', () => {
         '',
         '**Sub-orders**',
         '',
-        '| Sub-order | Size | Recipe | Depends on | Ready |',
-        '| --- | --- | --- | --- | --- |',
-        '| `api`: Build api | about 300 lines | `tdd` | none | yes |',
-        '| `ui`: Build ui | about 300 lines | `docs` | `api` (code) | yes |',
-        '| `cli`: Build cli | about 300 lines | `tdd` | `api` (release) | no |',
+        '| Sub-order | Builds in | Size | Recipe | Depends on | Ready |',
+        '| --- | --- | --- | --- | --- | --- |',
+        '| `api`: Build api | acme/api | about 300 lines | `tdd` | none | yes |',
+        '| `ui`: Build ui | acme/web | about 300 lines | `docs` | `api` (code) | yes |',
+        '| `cli`: Build cli | acme/api | about 300 lines | `tdd` | `api` (release) | no |',
         '',
         '**Order**',
         '',
@@ -197,15 +197,56 @@ describe('renderPlan (ADR 0233)', () => {
     assert.equal(text.split(outDoc).length, 2, 'linked once');
   });
 
-  it('shows the sub-orders in a table of five columns: sub-order, size, recipe, depends on, ready (#658)', () => {
+  it('shows the sub-orders in a table of six columns: sub-order, builds in, size, recipe, depends on, ready (#658, #1411)', () => {
     const lines = renderPlan('7-1', 'plan', three).split('\n');
-    const header = lines.indexOf('| Sub-order | Size | Recipe | Depends on | Ready |');
+    const header = lines.indexOf('| Sub-order | Builds in | Size | Recipe | Depends on | Ready |');
     assert.ok(header > 0, lines.join('\n'));
-    assert.equal(lines[header + 1], '| --- | --- | --- | --- | --- |');
+    assert.equal(lines[header + 1], '| --- | --- | --- | --- | --- | --- |');
     assert.equal(
       lines[header + 4],
-      '| `cli`: Build cli | about 300 lines | `tdd` | `api` (release) | no |',
+      '| `cli`: Build cli | acme/api | about 300 lines | `tdd` | `api` (release) | no |',
     );
+  });
+
+  it('names the repository each sub-order builds in, in the row of that sub-order, for a plan in two repositories (#1411)', () => {
+    const rows = renderPlan('7-1', 'plan', three)
+      .split('\n')
+      .filter((line) => line.startsWith('| `'));
+    assert.deepEqual(
+      rows.map((line) => line.split(' | ').slice(0, 2)),
+      [
+        ['| `api`: Build api', 'acme/api'],
+        ['| `ui`: Build ui', 'acme/web'],
+        ['| `cli`: Build cli', 'acme/api'],
+      ],
+    );
+  });
+
+  it('keeps the column when every sub-order builds in the same repository (#1411)', () => {
+    const text = renderPlan('7-1', 'plan', { subOrders: [subOrder('api'), subOrder('cli')] });
+    assert.match(text, /\n\| Sub-order \| Builds in \| Size \| Recipe \| Depends on \| Ready \|\n/);
+    assert.match(text, /\n\| `api`: Build api \| acme\/api \| about 300 lines \|/);
+    assert.match(text, /\n\| `cli`: Build cli \| acme\/api \| about 300 lines \|/);
+  });
+
+  const odd = { subOrders: [subOrder('api', { repo: 'acme/a|b`c' as PlannedSubOrder['repo'] })] };
+
+  it('shows a repository name with a bar or a backtick as itself in the table (#1411)', () => {
+    const text = renderPlan('7-1', 'plan', odd);
+    assert.match(text, /\n\| `api`: Build api \| acme\/a\\\|b\\`c \| about 300 lines \|/);
+  });
+
+  it('keeps the row of a repository name with a bar to its six cells (#1411)', () => {
+    const row = renderPlan('7-1', 'plan', odd)
+      .split('\n')
+      .find((line) => line.startsWith('| `api`'));
+    // Seven bars that end a cell; the one in the name is escaped.
+    assert.equal(row?.split(/(?<!\\)\|/).length, 8, row);
+  });
+
+  it('shows a repository name with a bar or a backtick as itself in its section bullet: regression test (#1411)', () => {
+    const text = renderPlan('7-1', 'plan', odd);
+    assert.match(text, /\n- Builds in acme\/a\\\|b\\`c: one endpoint, about 300 lines\n/);
   });
 
   it('shows a section of each sub-order, its touched paths folded in a details (#658)', () => {
@@ -221,7 +262,10 @@ describe('renderPlan (ADR 0233)', () => {
   it('shows no flowchart with one sub-order (#658)', () => {
     const text = renderPlan('7-1', 'plan', { subOrders: [subOrder('api')] });
     assert.doesNotMatch(text, /mermaid|\*\*Order\*\*/);
-    assert.match(text, /\n\| `api`: Build api \| about 300 lines \| `tdd` \| none \| yes \|\n/);
+    assert.match(
+      text,
+      /\n\| `api`: Build api \| acme\/api \| about 300 lines \| `tdd` \| none \| yes \|\n/,
+    );
     assert.match(text, /\n- Builds in acme\/api: one endpoint, about 300 lines\n/);
   });
 
@@ -602,9 +646,10 @@ describe('renderPlan (ADR 0233)', () => {
   });
 
   // Each digest was read on main before #862 changed how renderPlan takes its parts, so no plan
-  // comment becomes due again (ADR 0361). The three digests of a text that names who approved or
-  // who changed the plan, with no login given, are read again after ADR 0509: the text says "a
-  // person" where it named the recorded user name.
+  // comment became due again then (ADR 0361). The three digests of a text that names who approved
+  // or who changed the plan, with no login given, were read again after ADR 0509: the text says "a
+  // person" where it named the recorded user name. Every digest was read again after #1411 added
+  // the table's `Builds in` column: each plan comment is rendered again at its next revision.
   describe("its text's digest, as before (#862)", () => {
     const approval = {
       stepId: 'plan',
@@ -624,24 +669,24 @@ describe('renderPlan (ADR 0233)', () => {
     const hex = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
 
     it('of a plan with nothing more: regression test (#862)', () => {
-      assert.equal(digest(renderPlan('7-1', 'plan', three)), 'c36085c3e91c7435');
+      assert.equal(digest(renderPlan('7-1', 'plan', three)), '3bd5e6c678127af3');
     });
 
     it('of a plan with its link: regression test (#862)', () => {
-      assert.equal(digest(renderPlan('7-1', 'plan', three, { fullPlan })), '661beece86848f74');
+      assert.equal(digest(renderPlan('7-1', 'plan', three, { fullPlan })), '3164f448673bb908');
     });
 
     it('of a plan waiting for its review: regression test (#862)', () => {
       assert.equal(
         digest(renderPlan('7-1', 'plan', three, { waitsForReview: { options: [] } })),
-        'b881244498a9e7cf',
+        '6713c797516c5075',
       );
     });
 
     it('of a plan waiting for its review with its link: regression test (#862)', () => {
       assert.equal(
         digest(renderPlan('7-1', 'plan', three, { fullPlan, waitsForReview: { options: [] } })),
-        'fec4d68b3c229d97',
+        '3f9e49659a752d73',
       );
     });
 
@@ -650,12 +695,12 @@ describe('renderPlan (ADR 0233)', () => {
         waitsForReview: { options: ['recipe'] },
         called: '7',
       });
-      assert.equal(digest(text), '2dd8ef8175f6d995');
+      assert.equal(digest(text), '26f609bb8fb6ee25');
     });
 
     it('of an approved plan: regression test (#862)', () => {
       const text = renderPlan('7-1', 'plan', three, { fullPlan, approval });
-      assert.equal(digest(text), 'fdc900207b3e8646');
+      assert.equal(digest(text), 'a3f5d58588f744e6');
     });
 
     it('of an approved plan with its sub-issues opened: regression test (#862)', () => {
@@ -664,13 +709,13 @@ describe('renderPlan (ADR 0233)', () => {
         { id: 'ui', number: 9 },
       ];
       const text = renderPlan('7-1', 'plan', three, { fullPlan, approval, opened });
-      assert.equal(digest(text), 'a559982bc7039420');
+      assert.equal(digest(text), '8329fb03c250ca51');
     });
 
     it('of a plan changed in a session: regression test (#862)', () => {
       const changed = { by: 'ann', via: 'terminal', at: '2026-10-28T09:00:00.000Z' } as const;
       const text = renderPlan('7-1', 'lauter', three, { waitsForReview: { options: [] }, changed });
-      assert.equal(digest(text), '326514fc96943de3');
+      assert.equal(digest(text), 'da39542f21298b48');
     });
 
     it('of a plan whose lenses left no note: regression test (#862)', () => {
@@ -679,7 +724,7 @@ describe('renderPlan (ADR 0233)', () => {
         waitsForReview: { options: [] },
         review: [],
       });
-      assert.equal(digest(text), '944ce3b533012d49');
+      assert.equal(digest(text), 'c6b53a350fe3ec32');
     });
 
     it('of a plan whose lenses left a note: regression test (#862)', () => {
@@ -688,24 +733,24 @@ describe('renderPlan (ADR 0233)', () => {
         waitsForReview: { options: [] },
         review: [note],
       });
-      assert.equal(digest(text), 'ec754f921495d073');
+      assert.equal(digest(text), 'b9d65c7964d7f399');
     });
 
     it('of a plan with a text that looks like a secret: regression test (#862)', () => {
       const leaky = { subOrders: [subOrder(hex), subOrder('ui', { title: `use ${token}` })] };
-      assert.equal(digest(renderPlan('7-1', 'plan', leaky)), '801886ae5a1bf9ef');
+      assert.equal(digest(renderPlan('7-1', 'plan', leaky)), 'e21d164a56dc434f');
     });
 
     it('of a plan with a commit the batch knows: regression test (#862)', () => {
       const known = { subOrders: [subOrder(hex), subOrder('ui')] };
       const text = renderPlan('7-1', 'plan', known, { isCommit: (text) => text === hex });
-      assert.equal(digest(text), 'd891e50d40fd3e64');
+      assert.equal(digest(text), 'f7152740e908dabd');
     });
 
     it('of a plan cut to length while it waits for its review: regression test (#862)', () => {
       assert.equal(
         digest(renderPlan('7-1', 'plan', longest(), { fullPlan, waitsForReview: { options: [] } })),
-        '8b344a43adf4bd09',
+        'be6d24e8316682ff',
       );
     });
   });
@@ -977,7 +1022,7 @@ describe('planEffects (ADR 0233)', () => {
     issue({ kind: 'route', batchId: '7-1', recipe: 'pale', reason: 'label', source: 'label' });
     step('plan', planned(three));
     await driver.applyEffects();
-    assert.deepEqual(revision(1), { result: { comment: 1, digest: '2dd8ef8175f6d995' } });
+    assert.deepEqual(revision(1), { result: { comment: 1, digest: '26f609bb8fb6ee25' } });
   });
 
   it('a plan rendered with no other option ends with the plan’s own Next line, as before: regression test (#855)', () => {

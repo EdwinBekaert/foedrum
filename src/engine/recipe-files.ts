@@ -658,11 +658,16 @@ function unproven(recipe: RecipeFile, commits: (step: Step) => boolean): string[
     );
 }
 
-/** A route as its rounds are counted: where it goes back to, why, and whether per pass. */
+/**
+ * A route as its rounds are counted: where it goes back to, why, and whether per pass; and the
+ * proven step, when a round of the route may go there instead, which counts as a round of the route
+ * too (ADR 0528).
+ */
 export interface CountedRoute {
   why: RouteWhy;
   goto: string;
   perPass: boolean;
+  alsoGoto?: string | undefined;
 }
 
 // Where on the batch's path attempt `attempt` of `stepId` started; an attempt that has not
@@ -710,9 +715,23 @@ const passStart = (batch: Batch, line: readonly string[], id: string): number =>
  * pass, since a later step's route last brought the batch back through its step, so every pass has
  * its own rounds (ADR 0461). A round is its routed attempt and the retries and answers of it,
  * counted once and placed at the first of them that started (ADR 0480). The loaded recipe and the
- * tests' fake recipe both count with it.
+ * tests' fake recipe both count with it. A round the route sent to its `alsoGoto` counts as well
+ * (ADR 0528).
  */
 export const routeRounds = (
+  batch: Batch,
+  line: readonly string[],
+  id: string,
+  route: CountedRoute,
+  from: readonly string[],
+): number =>
+  [route.goto, ...(route.alsoGoto === undefined ? [] : [route.alsoGoto])].reduce(
+    (rounds, goto) => rounds + roundsTo(batch, line, id, { ...route, goto }, from),
+    0,
+  );
+
+/** The rounds of `route` that went to its `goto` step, as `routeRounds` counts them. */
+const roundsTo = (
   batch: Batch,
   line: readonly string[],
   id: string,
@@ -799,7 +818,10 @@ function lineRecipe(
     const { route, group } = at(id);
     if (route === undefined || route.why !== why) return undefined;
     const from = why === 'findings' && group !== undefined ? (children.get(group) ?? []) : [id];
-    return routeRounds(batch, line, id, route, from);
+    // A findings route may send a round to the proven step instead, for the findings that name its
+    // tests (ADR 0528).
+    const alsoGoto = why === 'findings' && proves !== route.goto ? proves : undefined;
+    return routeRounds(batch, line, id, { ...route, alsoGoto }, from);
   };
   return {
     type,
@@ -1150,7 +1172,8 @@ function brewerLine(
       ...stepLensFiles.map((lens): [string, Lens] => [lens.name, lens]),
     ]),
     ...(step.lenses === undefined ? { lens: first.name } : { together: names }),
-    // Every finding of a routed Taster holds the batch up and goes back (ADR 0354).
+    // A routed Taster's changes or pre-existing finding holds the batch up and goes back (ADR 0354,
+    // ADR 0547).
     blocking: findings !== undefined,
     ...(group === undefined ? {} : { group }),
   };

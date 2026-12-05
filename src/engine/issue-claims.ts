@@ -258,6 +258,11 @@ export interface ClaimedBatch {
    * keys count where the label does not matter, as in `claimStanding`.
    */
   intakeLabel: string;
+  /**
+   * Whether every sub-order of the breakdown its approved plan opened merged; absent for a batch
+   * that was not split. Such a batch opens no pull request, so its claim waits for them (ADR 0545).
+   */
+  splitMerged?: boolean | undefined;
 }
 
 /** What an effect of a claim does on the code host. */
@@ -281,7 +286,7 @@ type Release = 'cancelled' | 'merged' | 'closed' | 'no_pull_request';
 
 // Why the claim ends now, or undefined while the batch is live or a pull request of it is open.
 const releaseOf = (
-  lane: Lane,
+  { lane, splitMerged }: ClaimedBatch,
   pullRequest: (url: string) => PullRequestState,
 ): Release | undefined => {
   switch (lane.kind) {
@@ -294,6 +299,9 @@ const releaseOf = (
       return 'cancelled';
     case 'on_tap': {
       const states = lane.pullRequests.map(pullRequest);
+      // A split batch has none of its own: its sub-orders' pull requests are its work (ADR 0545).
+      if (states.length === 0 && splitMerged !== undefined)
+        return splitMerged ? 'merged' : undefined;
       // `every` holds for no pull requests at all, which merged nothing.
       if (states.length === 0) return 'no_pull_request';
       if (states.includes('open')) return undefined;
@@ -314,7 +322,7 @@ export const claimStanding = (
   pullRequest: (url: string) => PullRequestState,
   applied: (key: BatchEffectKey) => boolean,
 ): 'held' | 'releasing' | 'released' => {
-  if (releaseOf(batch.lane, pullRequest) === undefined) return 'held';
+  if (releaseOf(batch, pullRequest) === undefined) return 'held';
   // Only the keys count, and no key names the claimant: its Brewery and login are in the text.
   const release = claimEffectsDue(batch, { brewery: batch.repo, login: '' }, pullRequest);
   return release.every(({ key }) => applied(key)) ? 'released' : 'releasing';
@@ -352,7 +360,7 @@ export const claimEffectsDue = (
     effect: does,
   });
   const { earlier, issue: order } = batch.order ?? {};
-  const release = releaseOf(batch.lane, pullRequest);
+  const release = releaseOf(batch, pullRequest);
   if (release === undefined) {
     // The Brewery issue comes after the marks, which keep other Breweries off the issue. A batch
     // ordered again keeps the one an earlier batch opened, reopened however it was closed (found
@@ -376,7 +384,7 @@ export const claimEffectsDue = (
           repo,
           issue,
           brewery,
-          body: `The order of ${target}, which this Brewery claimed. Its batches brew here, and their pull requests close ${target}.`,
+          body: `The order of ${target}, which this Brewery claimed. Its batches brew here, and their pull requests close ${target}, unless a plan splits the order into sub-orders, whose pull requests close nothing there.`,
         }),
       );
     }

@@ -42,6 +42,7 @@ import type { StepOutcome } from '../schemas/step-outcome.ts';
 import type { EffectKey } from '../schemas/store.ts';
 import type { SystemMapEntry } from '../schemas/system-map.ts';
 import type { AttemptRef } from './attempt-key.ts';
+import { claimOrderOf, orderRefOf } from './claim-orders.ts';
 import { effectKey } from './effect-key.ts';
 import { ranIn } from './session-resume.ts';
 import { scopeOf } from './usage-window.ts';
@@ -206,6 +207,12 @@ export interface Step {
   /** By attempt number. */
   attempts: ReadonlyMap<number, Attempt>;
   inputs: readonly Input[];
+  /**
+   * The reviews the retry, the answered attempt or the findings round `n` of a review round took on,
+   * by `n`: recorded while the round brewed and not acted on yet (ADR 0534). Absent for an attempt
+   * that took none.
+   */
+  joined?: ReadonlyMap<number, { pullRequest: string; reviews: readonly number[] }>;
 }
 
 /** How a blocked out doc's failure reason starts, by its blocker kind. */
@@ -276,6 +283,116 @@ export const roundStartOf = (step: Step, n: number): number => {
     attempt = step.attempts.get(start);
   }
   return start;
+};
+
+/** What the attempts of the round that began at `start` took on, up to attempt `last`. */
+const joinedOf = (step: Step, start: number, last: number) =>
+  [...(step.joined ?? [])]
+    .filter(([n]) => n <= last && roundStartOf(step, n) === start)
+    .map(([, joined]) => joined);
+
+/** The reviews the attempts of the round that began at `start` took on, up to attempt `last`. */
+const joinedIn = (step: Step, start: number, last: number): number[] =>
+  joinedOf(step, start, last).flatMap(({ reviews }) => reviews);
+
+/** The reviews the round attempt `n` of `step` is in took on, up to attempt `n` (ADR 0534). */
+export const joinedUpTo = (step: Step, n: number): number[] =>
+  joinedIn(step, roundStartOf(step, n), n);
+
+/** The reviews every attempt of the round that began at attempt `start` of `step` took on (ADR 0534). */
+export const joinedOfRound = (step: Step, start: number): number[] =>
+  joinedIn(step, start, Number.POSITIVE_INFINITY);
+
+/** The pull request of the reviews the round attempt `n` of `step` is in took on, up to `n` (ADR 0534). */
+export const joinedPullRequestOf = (step: Step, n: number): string | undefined =>
+  joinedOf(step, roundStartOf(step, n), n)[0]?.pullRequest;
+
+/**
+ * The reviews the findings rounds took on that came after the attempt at place `at` on the path of
+ * `batch`, up to the next round sent back from the pull request: those of a review round that a
+ * Taster's findings sent back before its push (ADR 0534, ADR 0508). The attempts of the round
+ * at `at` itself, its retries and answers, are not another round.
+ */
+export const joinedAfter = (batch: Batch, at: number): number[] => {
+  const ids: number[] = [];
+  for (const { stepId, attempt } of (batch.path ?? []).slice(at + 1)) {
+    const step = batch.steps.get(stepId);
+    if (step === undefined) continue;
+    const route = roundRouteOf(step, attempt);
+    if (route?.why === 'pull_request' && roundStartOf(step, attempt) === attempt) break;
+    if (route?.why === 'findings') ids.push(...(step.joined?.get(attempt)?.reviews ?? []));
+  }
+  return ids;
+};
+
+/**
+ * The ids of the reviews that have sent `batch` back from its pull request `url` (ADR 0382), or
+ * that a retry, an answer or a findings round of a review round took on (ADR 0534).
+ */
+export const actedOn = (batch: Batch, url: string): ReadonlySet<number> => {
+  const ids = new Set<number>();
+  for (const step of batch.steps.values()) {
+    for (const { route } of step.attempts.values()) {
+      if (route?.why !== 'pull_request' || route.pullRequest !== url) continue;
+      for (const id of route.reviews ?? []) ids.add(id);
+    }
+    for (const { pullRequest, reviews } of step.joined?.values() ?? []) {
+      if (pullRequest === url) for (const id of reviews) ids.add(id);
+    }
+  }
+  return ids;
+};
+
+/**
+ * The route of the review round `route` of `stepId` belongs to (ADR 0534): its own, when it was sent
+ * back for reviews; for a findings route, the nearest round sent back from the pull request before it
+ * on the path of the latest run, when that was one sent back to the same step (ADR 0508): the round's
+ * Taster sent its Cellarman back before the push. A findings round of another step, the Gauger's, takes
+ * none on, and neither does one after a rewind or a recipe choice, which ran the change again.
+ */
+const reviewRoundOf = (batch: Batch, stepId: string, route: ScheduleRoute | undefined) => {
+  const round = route?.why === 'findings' ? nearestPullRequestRound(batch, stepId) : route;
+  return round?.why === 'pull_request' && round.cause === 'review' ? round : undefined;
+};
+
+/**
+ * The route of the latest round sent back from a pull request to `stepId` on the path of `batch` since
+ * its latest rewind or recipe choice, if the latest round sent back from a pull request was to it.
+ */
+const nearestPullRequestRound = (batch: Batch, stepId: string): ScheduleRoute | undefined => {
+  for (const each of (batch.path ?? []).slice(batch.runFrom ?? 0).reverse()) {
+    const step = batch.steps.get(each.stepId);
+    const route = step === undefined ? undefined : roundRouteOf(step, each.attempt);
+    if (route?.why === 'pull_request') return each.stepId === stepId ? route : undefined;
+  }
+  return undefined;
+};
+
+/**
+ * The reviews a retry, or an answered attempt, or a findings round, scheduled on `step` takes on
+ * (ADR 0534): when the round it belongs to was sent back for reviews, the latest record's reviews no
+ * round has acted on, which the intake recorded while the round brewed.
+ */
+const joinedBy = (
+  batch: Batch,
+  step: Step,
+  continues: boolean,
+  scheduled: ScheduleRoute | undefined,
+): { pullRequest: string; reviews: number[] } | undefined => {
+  // A fresh attempt takes none on, but a findings round: a review round's own route names its reviews.
+  const sent = continues
+    ? roundRouteOf(step, Math.max(0, ...step.attempts.keys()))
+    : scheduled?.why === 'findings'
+      ? scheduled
+      : undefined;
+  const route = reviewRoundOf(batch, step.id, sent);
+  if (route === undefined) return undefined;
+  const { pullRequest } = route;
+  const acted = actedOn(batch, pullRequest);
+  const reviews = (batch.pullRequestReviews?.[pullRequest]?.reviews ?? [])
+    .map(({ id }) => id)
+    .filter((id) => !acted.has(id));
+  return reviews.length === 0 ? undefined : { pullRequest, reviews };
 };
 
 /**
@@ -499,6 +616,16 @@ export interface Batch {
    * (ADR 0198); absent while none was.
    */
   baseChecks?: readonly BaseCheck[];
+  /**
+   * The check of an open pull request's merged tree that waits for a check slot or holds one
+   * (ADR 0539); absent while none does.
+   */
+  baseCheckSlot?: {
+    pullRequest: string;
+    phase: 'waits' | 'taken';
+    deadlineAt: string;
+    lapsesAt?: string;
+  };
   /**
    * The latest record of the checks on each open pull request's head, by URL (ADR 0213); absent
    * while none was. A record names its head: it says nothing of another.
@@ -772,13 +899,17 @@ export const emptyState: State = {
 export const orderKey = ({ issue, repo }: OrderRef): string =>
   `${repo?.toLowerCase() ?? ''}#${issue}`;
 
-/** The order a batch of `issue` in `repo` brews for: its own issue, or for a sub-order's batch its order's. */
+/**
+ * The order a batch of `issue` in `repo` brews for: its own issue, or for a sub-order's batch its
+ * order's, a claimed target issue when the order is that one's Brewery issue (ADR 0545).
+ */
 export const orderOfBatch = (
   state: State,
   { issue, repo }: { issue: number; repo?: string | undefined },
 ): OrderRef => {
   if (repo !== undefined) return { issue, repo };
-  return { issue: state.subOrders.get(issue)?.order ?? issue };
+  const order = state.subOrders.get(issue)?.order;
+  return order === undefined ? { issue } : orderRefOf(state, order);
 };
 
 /**
@@ -871,8 +1002,8 @@ export class InvalidLogError extends Error {
  * Throws an InvalidLogError when an event refers to a batch, step or attempt the log never
  * created (an applied effect, to the batch or attempt its key names), repeats one or takes an attempt out
  * of order, opens a bottle or applies an effect twice, records the end of a pull request twice,
- * decomposes a sub-order or a target-repository issue, makes an order or a target issue a
- * sub-order, or moves a sub-order to another order.
+ * decomposes a sub-order or a target-repository issue whose Brewery issue the ledger has not
+ * recorded, makes an order or a target issue a sub-order, or moves a sub-order to another order.
  */
 export function fold(events: readonly Event[], state: State = emptyState): State {
   return events.reduce((current, event, index) => {
@@ -917,7 +1048,8 @@ function apply(state: State, event: Event): State {
       const fresh = unwaiting(state, orderKey(orderOfBatch(state, { issue: order.issue, repo })));
       // A claimed target issue, whose order is a Brewery issue the driver opens (ADR 0144), stays
       // out of `orders` and `subOrders`: they hold the Brewery's own issues by number, which its
-      // number would collide with (ADR 0050).
+      // number would collide with (ADR 0050). Its breakdown enters them under its Brewery issue's
+      // number, once `order.decomposed` records it (ADR 0545).
       if (repo !== undefined) return { ...fresh, batches };
       const subOrder = state.subOrders.get(order.issue);
       if (subOrder !== undefined) {
@@ -987,7 +1119,11 @@ function apply(state: State, event: Event): State {
     case 'step.scheduled': {
       const { batchId, stepId, attempt, deadlineAt, route, retry, answered, rewound } = event;
       return updateBatch(state, batchId, (batch) => {
-        const step = batch.steps.get(stepId) ?? { id: stepId, attempts: new Map(), inputs: [] };
+        const step: Step = batch.steps.get(stepId) ?? {
+          id: stepId,
+          attempts: new Map(),
+          inputs: [],
+        };
         if (step.attempts.has(attempt)) throw attemptError(event, 'was already scheduled');
         const recipe = batch.recipe?.name;
         const recipeType = batch.recipe?.type;
@@ -998,6 +1134,9 @@ function apply(state: State, event: Event): State {
         const chosen = choosing ?? (retry === true ? before?.chosen : undefined);
         // The round a person's fix answer sends back is this one (ADR 0469).
         const { fixing } = rest;
+        // A retry, an answer or a findings round of a review round takes on the reviews recorded while
+        // it brewed (ADR 0534).
+        const joined = joinedBy(batch, step, retry === true || answered === true, route);
         return {
           ...rest,
           ...(fixing === undefined
@@ -1015,6 +1154,9 @@ function apply(state: State, event: Event): State {
           lane: { kind: 'brewing' },
           steps: put(batch.steps, stepId, {
             ...step,
+            ...(joined === undefined
+              ? {}
+              : { joined: put(step.joined ?? new Map(), attempt, joined) }),
             attempts: put(step.attempts, attempt, {
               phase: 'scheduled',
               attempt,
@@ -1202,11 +1344,13 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'order.decomposed': {
-      const { id, issue, repo } = batchOf(state, event.batchId);
-      // Sub-orders are Brewery issues, split from a Brewery order (ADR 0043).
-      if (repo !== undefined) {
+      const { id, issue: brewed, repo } = batchOf(state, event.batchId);
+      // Sub-orders are Brewery issues, split from a Brewery order (ADR 0043); a claimed target issue's
+      // breakdown is kept under its order's Brewery issue, never its own number (ADR 0545).
+      const issue = repo === undefined ? brewed : claimOrderOf(state, id).issue;
+      if (issue === undefined) {
         throw reject(
-          `batch ${id} brews issue ${issue} of ${repo}; only a Brewery order can be decomposed`,
+          `batch ${id} brews issue ${brewed} of ${repo}; only a Brewery order can be decomposed`,
         );
       }
       // One level of breakdown (architecture §3.2, ADR 0013).
@@ -1246,10 +1390,13 @@ function apply(state: State, event: Event): State {
         ...batch,
         decomposed: true as const,
       }));
+      const order = orderOf(state, issue);
       return {
         ...decomposed,
         orders: put(state.orders, issue, {
-          ...orderOf(state, issue),
+          ...order,
+          // A claimed batch joins its order's batches here, the latest the one its sub-orders start under.
+          batchIds: order.batchIds.includes(id) ? order.batchIds : [...order.batchIds, id],
           subOrders: event.subOrders.map((subOrder) => subOrder.issue),
           dependencies: event.dependencies,
         }),
@@ -1316,7 +1463,12 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'batch.on_tap':
-      return setLane(state, event.batchId, { kind: 'on_tap', pullRequests: event.pullRequests });
+      // A slot record of an earlier stay on tap is not this one's (ADR 0539).
+      return updateBatch(
+        setLane(state, event.batchId, { kind: 'on_tap', pullRequests: event.pullRequests }),
+        event.batchId,
+        ({ baseCheckSlot: _, ...batch }) => batch,
+      );
     case 'batch.failing': {
       const { batchId, pass, summary, since } = event;
       // The mark and its recovery reach an ended batch's comment too (ADR 0335, ADR 0345).
@@ -1369,9 +1521,26 @@ function apply(state: State, event: Event): State {
         ...(failed === undefined ? {} : { failed }),
         ...(unchecked === undefined ? {} : { unchecked }),
       };
+      // The check of the merged tree ended: its slot is free (ADR 0539).
+      return updateBatch(state, batchId, ({ baseCheckSlot, ...batch }) => ({
+        ...batch,
+        // The slot of another pull request of the batch stays.
+        ...(baseCheckSlot === undefined || baseCheckSlot.pullRequest === pullRequest
+          ? {}
+          : { baseCheckSlot }),
+        baseChecks: [...(batch.baseChecks ?? []), check],
+      }));
+    }
+    case 'pull_request.base_check_slot': {
+      const { batchId, pullRequest, phase, deadlineAt, lapsesAt } = event;
       return updateBatch(state, batchId, (batch) => ({
         ...batch,
-        baseChecks: [...(batch.baseChecks ?? []), check],
+        baseCheckSlot: {
+          pullRequest,
+          phase,
+          deadlineAt,
+          ...(lapsesAt === undefined ? {} : { lapsesAt }),
+        },
       }));
     }
     case 'pull_request.pair_checked': {
