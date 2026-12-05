@@ -1,0 +1,153 @@
+{
+  "commits": {},
+  "layout": {},
+  "calls": [
+    {
+      "cwd": "/work/b/brewery",
+      "args": ["ls-remote", "--exit-code", "origin", "refs/heads/foedrum/state"],
+      "code": 0,
+      "stdout": "38076fbd9ee2a6200f77a9297e8a197028d0a437\trefs/heads/foedrum/state\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/brewery",
+      "args": [
+        "fetch",
+        "--no-tags",
+        "origin",
+        "+refs/heads/foedrum/state:refs/remotes/origin/foedrum/state"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/brewery",
+      "args": ["ls-tree", "-r", "-z", "38076fbd9ee2a6200f77a9297e8a197028d0a437"],
+      "code": 0,
+      "stdout": "100644 blob fa1385d99a319b43c06f5309d1aae9fdd3adea46\t.gitattributes\u0000100644 blob 5281bec560cc67c2b1915779841603f820a8ddb0\tbatches/b1/events.jsonl\u0000100644 blob f1927bd47fc7d06433b26f9f537b62ff822e99bb\tbatches/b1/plan-1.md\u0000100644 blob 3e1f0adf5e7da4190ca455da43a3911147655fe4\tbatches/b2/events.jsonl\u0000100644 blob 6163e374f71d1a38634a803d290ad6c686976ac3\tevents.jsonl\u0000",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/brewery",
+      "args": ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      "code": 0,
+      "stdout": "/work/b/brewery/.git\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/brewery",
+      "args": ["rev-parse", "--verify", "-q", "refs/heads/foedrum/state"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/brewery",
+      "args": [
+        "worktree",
+        "add",
+        "--no-track",
+        "-b",
+        "foedrum/state",
+        "/work/b/root/state",
+        "38076fbd9ee2a6200f77a9297e8a197028d0a437"
+      ],
+      "code": 0,
+      "stdout": "HEAD is now at 38076fb Record events 8–9\n",
+      "stderr": "Preparing worktree (new branch 'foedrum/state')\n",
+      "wrote": {
+        "/work/b/root/state/.git": "gitdir: /work/b/brewery/.git/worktrees/state\n",
+        "/work/b/root/state/.gitattributes": "* -text\n",
+        "/work/b/root/state/batches/b1/events.jsonl": "{\"id\":1,\"event\":{\"type\":\"batch.ordered\",\"batchId\":\"b1\",\"order\":{\"issue\":6},\"routeBy\":\"2026-12-31T00:00:00.000Z\"}}\n{\"id\":3,\"event\":{\"type\":\"step.scheduled\",\"batchId\":\"b1\",\"stepId\":\"plan\",\"attempt\":1,\"deadlineAt\":\"2026-10-15T12:30:00.000Z\"}}\n{\"id\":4,\"event\":{\"type\":\"step.started\",\"batchId\":\"b1\",\"stepId\":\"plan\",\"attempt\":1,\"at\":\"2026-10-15T12:00:00.000Z\"}}\n{\"id\":5,\"event\":{\"type\":\"step.finished\",\"batchId\":\"b1\",\"stepId\":\"plan\",\"attempt\":1,\"at\":\"2026-10-15T12:00:00.000Z\",\"outcome\":{\"kind\":\"succeeded\",\"output\":{\"plan\":\"plan-1.md\"}}}}\n",
+        "/work/b/root/state/batches/b1/plan-1.md": "{ \"status\": \"done\" }\n# Plan\n",
+        "/work/b/root/state/batches/b2/events.jsonl": "{\"id\":2,\"event\":{\"type\":\"batch.ordered\",\"batchId\":\"b2\",\"order\":{\"issue\":7},\"routeBy\":\"2026-12-31T00:00:00.000Z\"}}\n{\"id\":7,\"event\":{\"type\":\"step.scheduled\",\"batchId\":\"b2\",\"stepId\":\"brew\",\"attempt\":1,\"deadlineAt\":\"2026-10-15T12:45:00.000Z\"}}\n{\"id\":8,\"event\":{\"type\":\"effect.applied\",\"key\":\"[\\\"b2\\\",\\\"brew\\\",1,\\\"comment\\\"]\",\"result\":{\"id\":9}}}\n{\"id\":9,\"event\":{\"type\":\"batch.waiting\",\"batchId\":\"b2\",\"on\":{\"kind\":\"sibling\",\"batchId\":\"b1\"},\"remindAt\":\"2026-10-15T12:50:00.000Z\"}}\n",
+        "/work/b/root/state/events.jsonl": "{\"id\":6,\"event\":{\"type\":\"release.observed\",\"repo\":\"acme/lib-core\",\"package\":\"lib-core\",\"version\":\"2.4.0\"}}\n"
+      }
+    },
+    {
+      "cwd": "/work/b/root/state",
+      "args": ["rev-parse", "--absolute-git-dir"],
+      "code": 0,
+      "stdout": "/work/b/brewery/.git/worktrees/state\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/root/state",
+      "args": ["config", "--type=bool", "--get", "commit.gpgsign"],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/root/state",
+      "args": ["write-tree"],
+      "code": 0,
+      "stdout": "b684d39f000ebb0f13c552fc9b953a90ff4dee22\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/root/state",
+      "args": [
+        "commit-tree",
+        "b684d39f000ebb0f13c552fc9b953a90ff4dee22",
+        "-m",
+        "Foedrum signing check"
+      ],
+      "code": 0,
+      "stdout": "2f72fdefb4650b2a85b3eb93a8ba8f10fb3f1847\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/root/state",
+      "args": [
+        "update-ref",
+        "refs/foedrum/signing-check",
+        "2f72fdefb4650b2a85b3eb93a8ba8f10fb3f1847"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/root/state",
+      "args": [
+        "update-ref",
+        "-d",
+        "refs/foedrum/signing-check",
+        "2f72fdefb4650b2a85b3eb93a8ba8f10fb3f1847"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/root/state",
+      "args": ["rev-parse", "--verify", "-q", "HEAD"],
+      "code": 0,
+      "stdout": "38076fbd9ee2a6200f77a9297e8a197028d0a437\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/root/state",
+      "args": ["status", "--porcelain", "-z", "--untracked-files=all"],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/root/state",
+      "args": ["reset", "-q", "--hard", "38076fbd9ee2a6200f77a9297e8a197028d0a437"],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/b/root/state",
+      "args": ["rev-parse", "--verify", "-q", "HEAD"],
+      "code": 0,
+      "stdout": "38076fbd9ee2a6200f77a9297e8a197028d0a437\n",
+      "stderr": ""
+    }
+  ]
+}
