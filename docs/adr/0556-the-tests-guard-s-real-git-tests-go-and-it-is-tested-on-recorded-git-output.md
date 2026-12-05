@@ -1,12 +1,12 @@
 # 0556. The tests guard's real-git tests go, and it is tested on recorded git output
 
-Date: 2026-12-05 · Status: Accepted · Amends [0554](0554-base-merge-test-ts-goes-and-the-merge-is-tested-on-the-fakes-and-recorded-git-output.md) (the base merge is no longer the one shell tested only on git's answers recorded once)
+Date: 2026-12-05 · Status: Accepted · Amends [0554](0554-base-merge-test-ts-goes-and-the-merge-is-tested-on-the-fakes-and-recorded-git-output.md) (the base merge is no longer the one shell tested only on git's answers recorded once) and [0478](0478-a-step-s-commits-end-at-the-tip-its-attempt-recorded-when-it-finished.md) (the read of the Gauger's range after the cleanup removed its branches is held by a unit test on a fake git, not an integration test)
 
 ## Context
 Four integration files tested what the testsUnchanged guard and the red proof read of a step's commits with real git, 11 tests in all:
 `test/integration/step-commits-in-clone.test.ts` showed that both read in the clone, never by discovery in an attempt's worktree whose `.git` file points at a decoy repository (#210, [ADR 0078](0078-the-red-proof-reads-the-test-report-and-testsunchanged-compares-lines.md)), and that the guard reads the test map the proven step committed ([ADR 0274](0274-the-red-proof-reads-line-coverage-of-the-change-and-a-test-map-not-test-names.md));
 `tests-guard-base-merges-in-git.test.ts`, `tests-guard-own-merge-in-git.test.ts` and `tests-guard-shared-removal-in-git.test.ts` showed the guard on git's own diff and commit graph after a merge of the base, a merge the brewer made itself, and a removal the Gauger and main both made ([ADR 0501](0501-a-line-main-changed-through-a-base-merge-is-not-the-attempt-s-to-keep.md)).
-No decision record names one of the four files.
+No decision record names one of the four files; ADR 0478 names one of their tests in words: "The integration test removes the branches by the cleanup and reads the range after it."
 #1419 aims at no test starting an external tool, a shell over a tool tested on the commands it builds and on the tool's answers recorded once, as ADR 0554 did for the base merge.
 
 ## Decision
