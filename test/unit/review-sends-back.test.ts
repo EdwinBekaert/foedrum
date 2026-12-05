@@ -29,8 +29,11 @@ import {
   fixPullRequest,
   OPEN,
   openedOnTap,
+  orderedWith,
   pushed,
+  scheduled,
   secondHead,
+  step,
 } from '../helpers/open-pull-request.ts';
 
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -753,21 +756,6 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
       assert.deepStrictEqual(tick(log), []);
     });
 
-    it('a review submitted while a round runs is not recorded until the batch is on tap again (#1177)', async () => {
-      const seeded: Event = {
-        type: 'pull_request.reviews_read',
-        batchId: 'b1',
-        pullRequest: fixPullRequest,
-        reviews: [{ id: 81, by: 'ada', body: '', comments: [] }],
-      };
-      const log = logOf([...openedOnTap(), seeded, ...round(2, sentBack([81])).slice(0, 2)]);
-      assert.equal(batch(log).lane.kind, 'brewing');
-      const { reader, calls } = fakeReader([commented(81, 'ada'), commented(95, 'dave')]);
-      assert.deepStrictEqual(await pass(log, reader), []);
-      assert.deepStrictEqual(calls, []);
-      assert.deepStrictEqual(recorded(log), [seeded]);
-    });
-
     it("a deleted account's request for changes is never recorded", async () => {
       const log = logOf(openedOnTap());
       const deleted: ReadReview = { id: 82, state: 'CHANGES_REQUESTED', body: 'Gone.' };
@@ -803,6 +791,430 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
         recorded(log).map((event) => event.type === 'pull_request.reviews_read' && event.batchId),
         ['b2'],
       );
+    });
+  });
+
+  describe('a review submitted while a round runs goes in that round (#1378, amends ADR 0432)', () => {
+    const at = '2026-10-15T12:00:00.000Z';
+    const answered: Event = {
+      type: 'pull_request.reviews_read',
+      batchId: 'b1',
+      pullRequest: fixPullRequest,
+      reviews: [{ id: 81, by: 'ada', body: '', comments: [] }],
+    };
+    const comments = [{ path: 'src/cli.ts', line: 3, body: 'Name it.' }];
+    // GitHub lists review 81, which the round answers, and review 95, submitted while it runs.
+    const submitted = () => [commented(81, 'ada'), commented(95, 'dave', 'Rename it.')];
+    /** Review 81 sent the batch back as round 2: its Cellarman runs, so the batch is brewing. */
+    const brewing = () => [...openedOnTap(), answered, ...round(2, sentBack([81])).slice(0, 2)];
+    /** The events after the push of round 2 at `secondHead`: its action ends, and the batch is on tap. */
+    const ending = (): Event[] => round(2, sentBack([81])).slice(5);
+    const append = (events: readonly Event[]) =>
+      store?.withTransaction((tx) => {
+        for (const event of events) tx.append(event);
+      });
+    const retry: Event[] = [
+      {
+        type: 'step.finished',
+        at,
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 2,
+        outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
+      },
+      {
+        type: 'step.scheduled',
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 3,
+        deadlineAt,
+        retry: true,
+      },
+    ];
+    /** The rest of round 2 after its Cellarman's retry: attempt 3 succeeds, the action pushes. */
+    const finishing: Event[] = [
+      { type: 'step.started', at, batchId: 'b1', stepId: 'plan', attempt: 3 },
+      {
+        type: 'step.finished',
+        at,
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 3,
+        outcome: { kind: 'succeeded', output: null },
+      },
+      { type: 'step.scheduled', batchId: 'b1', stepId: OPEN, attempt: 2, deadlineAt },
+      { type: 'step.started', at, batchId: 'b1', stepId: OPEN, attempt: 2 },
+      pushed('b1', secondHead, 2),
+      ...ending().slice(1),
+    ];
+
+    it('the intake reads and records a review submitted while the round brews, with its comments', async () => {
+      const log = logOf(brewing());
+      assert.equal(batch(log).lane.kind, 'brewing');
+      const { reader, calls } = fakeReader(submitted(), { 95: { comments } });
+      assert.deepStrictEqual(await pass(log, reader), []);
+      assert.deepStrictEqual(calls, [`reviews ${fixPullRequest}`, `comments ${fixPullRequest} 95`]);
+      assert.deepStrictEqual(recorded(log), [
+        answered,
+        {
+          type: 'pull_request.reviews_read',
+          batchId: 'b1',
+          pullRequest: fixPullRequest,
+          reviews: [{ id: 95, by: 'dave', commit: firstHead, body: 'Rename it.', comments }],
+        },
+      ]);
+      // The round runs on: no second round starts for the review beside it.
+      assert.equal(batch(log).lane.kind, 'brewing');
+      assert.deepStrictEqual(tick(log), []);
+    });
+
+    it('a review read while the round brews is recorded once, and its comments are read once', async () => {
+      const log = logOf(brewing());
+      await pass(log, fakeReader(submitted(), { 95: { comments } }).reader);
+      const again = fakeReader(submitted(), { 95: { comments } });
+      assert.deepStrictEqual(await pass(log, again.reader), []);
+      assert.deepStrictEqual(again.calls, [`reviews ${fixPullRequest}`]);
+      assert.deepStrictEqual(
+        recorded(log).map(
+          (event) =>
+            event.type === 'pull_request.reviews_read' && event.reviews.map(({ id }) => id),
+        ),
+        [[81], [95]],
+      );
+    });
+
+    it("the round's retry reads the review as route input, beside the review that sent the round back", async () => {
+      const log = logOf(brewing());
+      await pass(log, fakeReader(submitted(), { 95: { comments } }).reader);
+      append(retry);
+      const route = routeOf(
+        batch(log),
+        { batchId: 'b1', stepId: 'plan', attempt: 3 },
+        () => undefined,
+      );
+      assert.ok(route);
+      const lines = route.text.split('\n');
+      assert.ok(lines.includes('- Review 81 by ada:'), route.text);
+      assert.ok(lines.includes(`- Review 95 by dave on ${firstHead}:`), route.text);
+      assert.ok(lines.includes('    Rename it.'), route.text);
+      assert.ok(lines.includes('- dave on src/cli.ts line 3:'), route.text);
+      assert.ok(lines.includes('    Name it.'), route.text);
+      // Each review once: the one that sent the round back is not joined a second time.
+      assert.equal(lines.filter((line) => line.startsWith('- Review 81 ')).length, 1, route.text);
+      assert.equal(lines.filter((line) => line.startsWith('- Review 95 ')).length, 1, route.text);
+    });
+
+    it("a review recorded before the round started and not named by its route is not joined to the round's attempts", async () => {
+      // Review 96 was recorded on tap beside 81, but the round was sent back for 81 alone.
+      const beside: Event = {
+        type: 'pull_request.reviews_read',
+        batchId: 'b1',
+        pullRequest: fixPullRequest,
+        reviews: [
+          { id: 81, by: 'ada', body: '', comments: [] },
+          { id: 96, by: 'dave', body: 'Earlier remark.', comments: [] },
+        ],
+      };
+      const log = logOf([...openedOnTap(), beside, ...round(2, sentBack([81])).slice(0, 2)]);
+      // GitHub no longer lists 96; review 95 is submitted while the round brews.
+      await pass(log, fakeReader(submitted(), { 95: { comments } }).reader);
+      append(retry);
+      const linesOf = (attempt: number) =>
+        routeOf(batch(log), { batchId: 'b1', stepId: 'plan', attempt }, () => undefined)
+          ?.text.split('\n')
+          .filter((line) => line.startsWith('- Review ')) ?? [];
+      // The round's first attempt reads what its route names, and nothing joined.
+      assert.deepStrictEqual(linesOf(2), ['- Review 81 by ada:']);
+      // Its retry joins 95, which arrived during the round, and not 96, which came before it.
+      assert.deepStrictEqual(linesOf(3), [
+        '- Review 81 by ada:',
+        `- Review 95 by dave on ${firstHead}:`,
+      ]);
+    });
+
+    it('a review read while a failing-check round brews stays out of that round: its retry reads the checks alone, and the next round takes the review', async () => {
+      const checkRound = {
+        from: OPEN,
+        why: 'pull_request' as const,
+        pullRequest: fixPullRequest,
+        head: firstHead,
+      };
+      const events = round(2, checkRound);
+      const log = logOf([...openedOnTap(), checksFinished('b1', firstHead), ...events.slice(0, 2)]);
+      await pass(log, fakeReader([asks(81, 'ada', 'Name it.')]).reader);
+      assert.equal(recorded(log).length, 1);
+      append(retry);
+      const route = routeOf(
+        batch(log),
+        { batchId: 'b1', stepId: 'plan', attempt: 3 },
+        () => undefined,
+      );
+      assert.ok(route);
+      const lines = route.text.split('\n');
+      assert.equal(lines[0], `Pull request ${fixPullRequest} failed its checks on ${firstHead}:`);
+      assert.deepStrictEqual(
+        lines.filter((line) => line.includes('Review 81') || line.includes('Name it.')),
+        [],
+        route.text,
+      );
+      // The round ends without it: the review, not joined, is acted on once, in the next round.
+      append(finishing);
+      assert.equal(batch(log).lane.kind, 'on_tap');
+      await pass(log, fakeReader([asks(81, 'ada', 'Name it.')]).reader);
+      assert.deepStrictEqual(tick(log), [
+        {
+          kind: 'fix_pull_request',
+          batchId: 'b1',
+          pullRequest: fixPullRequest,
+          head: secondHead,
+          cause: { kind: 'review', reviews: [81] },
+        },
+      ]);
+    });
+
+    describe('the record of a review while the round brews (admission)', () => {
+      const read = (
+        pullRequest: string,
+      ): Extract<Event, { type: 'pull_request.reviews_read' }> => ({
+        type: 'pull_request.reviews_read',
+        batchId: 'b1',
+        pullRequest,
+        reviews: [{ id: 95, by: 'dave', body: 'Rename it.', comments: [] }],
+      });
+
+      it("admits the record of the pull request the batch's ledger opened", () => {
+        const log = logOf(brewing());
+        assert.equal(
+          log.issue({ kind: 'record', event: read(fixPullRequest) }, now).kind,
+          'accepted',
+        );
+        assert.equal(batch(log).lane.kind, 'brewing');
+      });
+
+      it('after its fold, a record admitted while the round brews is the latest of that pull request', () => {
+        const log = logOf(brewing());
+        log.issue({ kind: 'record', event: read(fixPullRequest) }, now);
+        assert.deepStrictEqual(
+          batch(log).pullRequestReviews?.[fixPullRequest]?.reviews.map(({ id }) => id),
+          [95],
+        );
+      });
+    });
+
+    it('the review the round judged is acted on once: the batch on tap again goes back for nothing', async () => {
+      const log = logOf(brewing());
+      await pass(log, fakeReader(submitted(), { 95: { comments } }).reader);
+      append([...retry, ...finishing]);
+      assert.equal(batch(log).lane.kind, 'on_tap');
+      // GitHub still lists both reviews: each was acted on by its id, 81 and 95 by the one round.
+      assert.deepStrictEqual(
+        await pass(log, fakeReader(submitted(), { 95: { comments } }).reader),
+        [],
+      );
+      assert.deepStrictEqual(tick(log), []);
+    });
+
+    it('a review read after the round pushed goes in the next round, once, with the head it replaced', async () => {
+      const log = logOf(brewing());
+      append(round(2, sentBack([81])).slice(2, 6));
+      assert.equal(batch(log).lane.kind, 'brewing');
+      const { reader } = fakeReader(submitted(), { 95: { comments } });
+      assert.deepStrictEqual(await pass(log, reader), []);
+      const [, read] = recorded(log);
+      assert.deepStrictEqual(
+        read?.type === 'pull_request.reviews_read' && read.reviews.map(({ id }) => id),
+        [95],
+      );
+      // The round has no attempt left to judge it: it ends, and the next round takes the review.
+      append(ending().slice(1));
+      await pass(log, fakeReader(submitted(), { 95: { comments } }).reader);
+      const [command] = tick(log);
+      assert.deepStrictEqual(command, {
+        kind: 'fix_pull_request',
+        batchId: 'b1',
+        pullRequest: fixPullRequest,
+        head: secondHead,
+        cause: { kind: 'review', reviews: [95] },
+      });
+      assert.ok(command);
+      assert.equal(log.issue(command, now).kind, 'accepted');
+      assert.deepStrictEqual(
+        batch(log).steps.get('plan')?.attempts.get(3)?.route,
+        sentBack([95], secondHead),
+      );
+      await pass(log, fakeReader(submitted(), { 95: { comments } }).reader);
+      assert.deepStrictEqual(tick(log), []);
+    });
+
+    it('a review read while a failing-check round brews is recorded, and the checks of the next head still go back first', async () => {
+      const checkRound = {
+        from: OPEN,
+        why: 'pull_request' as const,
+        pullRequest: fixPullRequest,
+        head: firstHead,
+      };
+      const events = round(2, checkRound);
+      const log = logOf([...openedOnTap(), checksFinished('b1', firstHead), ...events.slice(0, 2)]);
+      assert.equal(batch(log).lane.kind, 'brewing');
+      assert.deepStrictEqual(await pass(log, fakeReader([asks(81, 'ada', 'Name it.')]).reader), []);
+      const [read] = recorded(log);
+      assert.deepStrictEqual(
+        read?.type === 'pull_request.reviews_read' && read.reviews.map(({ id }) => id),
+        [81],
+      );
+      append([...events.slice(2), checksFinished('b1', secondHead)]);
+      await pass(log, fakeReader([asks(81, 'ada', 'Name it.')]).reader);
+      const [command] = tick(log);
+      assert.equal(command?.kind === 'fix_pull_request' && command.cause.kind, 'checks');
+    });
+
+    describe('regression tests', () => {
+      it('a review submitted after the round ended is read on tap and sends the batch back as before', async () => {
+        const log = logOf([...openedOnTap(), answered, ...round(2, sentBack([81]))]);
+        assert.equal(batch(log).lane.kind, 'on_tap');
+        await pass(
+          log,
+          fakeReader([commented(81, 'ada'), asks(93, 'dave', 'Again.', secondHead)]).reader,
+        );
+        assert.deepStrictEqual(tick(log), [
+          {
+            kind: 'fix_pull_request',
+            batchId: 'b1',
+            pullRequest: fixPullRequest,
+            head: secondHead,
+            cause: { kind: 'review', reviews: [93] },
+          },
+        ]);
+      });
+
+      /** The batch as `lane` leaves it, its pull request open and its push recorded, `submitted` on GitHub. */
+      const readsNothing = async (lane: Event, kind: string) => {
+        const log = logOf([...openedOnTap(), lane]);
+        assert.equal(batch(log).lane.kind, kind);
+        const { reader, calls } = fakeReader(submitted());
+        assert.deepStrictEqual(await pass(log, reader), []);
+        assert.deepStrictEqual(calls, []);
+        assert.deepStrictEqual(recorded(log), []);
+      };
+
+      it('a batch Stuck with its pull request open reads no review', async () => {
+        await readsNothing(
+          {
+            type: 'batch.stuck',
+            at,
+            batchId: 'b1',
+            reason: {
+              kind: 'needs_input',
+              stepId: 'plan',
+              questions: [
+                {
+                  q: 'Keep the v1 endpoint?',
+                  options: ['keep', 'remove'],
+                  recommended: 'keep',
+                  whyBlocking: 'Removing it breaks the mobile app',
+                },
+              ],
+            },
+            options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
+            remindAt: '2026-10-17T10:00:00.000Z',
+          },
+          'stuck',
+        );
+      });
+
+      it('a batch conditioning for its merge, its pull request open, reads no review', async () => {
+        await readsNothing(
+          {
+            type: 'batch.waiting',
+            batchId: 'b1',
+            on: { kind: 'merge', pullRequest: fixPullRequest },
+            remindAt: '2026-10-17T10:00:00.000Z',
+          },
+          'conditioning',
+        );
+      });
+
+      it('a cancelled batch with its pull request open reads no review', async () => {
+        await readsNothing(
+          { type: 'batch.cancelled', at, batchId: 'b1', by: 'octocat', via: 'plugin' },
+          'cancelled',
+        );
+      });
+
+      it('a batch brewing its first round, with no pull request opened yet, reads no review', async () => {
+        const log = logOf([
+          ...orderedWith('b1', 'ale'),
+          scheduled('b1', 'plan', 1),
+          ...step('b1', 'plan', 1).slice(0, 1),
+        ]);
+        assert.equal(batch(log).lane.kind, 'brewing');
+        const { reader, calls } = fakeReader(submitted());
+        assert.deepStrictEqual(await pass(log, reader), []);
+        assert.deepStrictEqual(calls, []);
+        assert.deepStrictEqual(recorded(log), []);
+      });
+
+      it('a batch ordered again for routing, its pull request open, reads no review', async () => {
+        await readsNothing(
+          {
+            type: 'batch.resumed',
+            batchId: 'b1',
+            by: 'octocat',
+            via: 'plugin',
+            action: 'retry',
+            routeBy: '2026-12-31T00:00:00.000Z',
+          },
+          'ordered',
+        );
+      });
+
+      it('a round whose pull request has ended reads no review', async () => {
+        const log = logOf([
+          ...brewing(),
+          {
+            type: 'pull_request.ended',
+            batchId: 'b1',
+            pullRequest: fixPullRequest,
+            state: 'closed',
+          },
+        ]);
+        assert.equal(batch(log).lane.kind, 'brewing');
+        const { reader, calls } = fakeReader(submitted());
+        assert.deepStrictEqual(await pass(log, reader), []);
+        assert.deepStrictEqual(calls, []);
+        assert.deepStrictEqual(recorded(log), [answered]);
+      });
+
+      it('the record of a pull request the batch did not open is refused while the round brews', () => {
+        const log = logOf(brewing());
+        const decision = log.issue(
+          {
+            kind: 'record',
+            event: {
+              type: 'pull_request.reviews_read',
+              batchId: 'b1',
+              pullRequest: 'https://github.com/acme/api/pull/99',
+              reviews: [{ id: 95, by: 'dave', body: 'Rename it.', comments: [] }],
+            },
+          },
+          now,
+        );
+        assert.equal(decision.kind, 'refused');
+        assert.match(decision.kind === 'refused' ? decision.reason : '', /no open pull request/);
+      });
+
+      it('a round whose branch someone else pushed to reads no review', async () => {
+        const log = logOf([
+          ...openedOnTap(),
+          baseChecked('b1', firstHead, undefined, { branchMoved: secondHead }),
+          ...round(2, sentBack([81])).slice(0, 2),
+        ]);
+        assert.equal(batch(log).lane.kind, 'brewing');
+        const { reader, calls } = fakeReader(submitted());
+        assert.deepStrictEqual(await pass(log, reader), []);
+        assert.deepStrictEqual(calls, []);
+        assert.deepStrictEqual(recorded(log), []);
+      });
     });
   });
 });
