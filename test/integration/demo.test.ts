@@ -179,7 +179,8 @@ describe('npm run demo', () => {
     );
     assert.match(
       report,
-      /diff\/test-design .*\n +2 rounds, 1 finding: 1 minor\n +ended: 1 dismissed\n/,
+      // Its first round is the Taster's of the Gauger's test (ADR 0463).
+      /diff\/test-design .*\n +3 rounds, 1 finding: 1 minor\n +ended: 1 dismissed\n/,
     );
     assert.match(
       report,
