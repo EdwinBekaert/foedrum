@@ -1,0 +1,62 @@
+// The slots `breweryCheckSlots` builds for the status board and the watch board (ADR 0526, ADR
+// 1399): what each reader of them gets from foedrum.jsonc, the recipes and what the driver holds.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { breweryCheckSlots } from '../../src/cli/commands.ts';
+import { emptyState } from '../../src/engine/fold.ts';
+import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
+import { checkRecipes } from '../helpers/check-batches.ts';
+
+const config = (fields: object) => () =>
+  BreweryConfig.parse({ brewery: 'acme/brewery', users: ['ada'], repositories: {}, ...fields });
+const reads = { state: emptyState, leased: new Set(['21-1']) };
+const ref = (batchId: string) => ({ batchId, stepId: 'green', attempt: 1 });
+
+describe('breweryCheckSlots (ADR 1399)', () => {
+  it('gives the watch board the cap and its recipes, with no filter on the checks that start', () => {
+    const slots = breweryCheckSlots({
+      config: config({ checkConcurrency: 2 }),
+      recipes: () => checkRecipes,
+    });
+    assert.equal(slots?.cap, 2);
+    assert.equal(slots?.starts, undefined);
+    assert.equal(slots?.nextCap, undefined);
+  });
+
+  it('gives no slots while neither foedrum.jsonc nor the running serve names a cap', () => {
+    const slots = breweryCheckSlots(
+      { config: config({}), recipes: () => checkRecipes, servedCheckConcurrency: () => undefined },
+      reads,
+    );
+    assert.equal(slots, undefined);
+  });
+
+  it('filters the checks that start by the batches a driver holds a lease of', () => {
+    const slots = breweryCheckSlots(
+      { config: config({ checkConcurrency: 2 }), recipes: () => checkRecipes },
+      reads,
+    );
+    assert.equal(slots?.starts?.(ref('21-1')), true);
+    assert.equal(slots?.starts?.(ref('22-1')), false);
+  });
+
+  it('counts under the cap serve runs with when foedrum.jsonc sets none now, and names no other cap', () => {
+    const slots = breweryCheckSlots(
+      { config: config({}), recipes: () => checkRecipes, servedCheckConcurrency: () => 3 },
+      reads,
+    );
+    assert.equal(slots?.cap, 3);
+    assert.equal(slots?.nextCap, undefined);
+  });
+
+  it('gives no slots when foedrum.jsonc cannot be read', () => {
+    const broken = () => {
+      throw new Error('foedrum.jsonc is missing');
+    };
+    assert.equal(
+      breweryCheckSlots({ config: broken, recipes: () => checkRecipes }, reads),
+      undefined,
+    );
+  });
+});

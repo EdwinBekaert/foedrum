@@ -197,15 +197,38 @@ const openOrdersLimit = ({ config }: CliContext): number | undefined => {
 
 /**
  * The Brewery's cap on check steps, from foedrum.jsonc and its recipes (ADR 0526); none when it
- * sets none or they cannot be read, which the limits' line above the board already says.
+ * sets none or they cannot be read, which the limits' line above the board already says. Given
+ * `reads`, the folded state and the batches a driver holds with a live lease, the slots count as
+ * the driver does (ADR 1399): Brett's runs take a slot, a waiting check queues only behind the
+ * checks of leased batches, and the cap is the one the running serve read, when it recorded one.
  */
-export const breweryCheckSlots = ({
-  config,
-  recipes,
-}: Pick<CliContext, 'config' | 'recipes'>): CheckSlots | undefined => {
+export const breweryCheckSlots = (
+  {
+    config,
+    recipes,
+    takesCheckSlot,
+    servedCheckConcurrency,
+  }: Pick<CliContext, 'config' | 'recipes' | 'takesCheckSlot' | 'servedCheckConcurrency'>,
+  reads?: { state: State; leased: ReadonlySet<string> },
+): CheckSlots | undefined => {
   try {
     const { checkConcurrency, openOrders = DEFAULT_OPEN_ORDERS } = config();
-    return checkSlots(recipes(), checkConcurrency, openOrders);
+    if (reads === undefined) return checkSlots(recipes(), checkConcurrency, openOrders);
+    const served = servedCheckConcurrency?.();
+    const slots = checkSlots(
+      recipes(),
+      served ?? checkConcurrency,
+      openOrders,
+      takesCheckSlot?.(reads.state),
+    );
+    if (slots === undefined) return undefined;
+    return {
+      ...slots,
+      starts: (ref) => reads.leased.has(ref.batchId),
+      ...(served !== undefined && checkConcurrency !== undefined && served !== checkConcurrency
+        ? { nextCap: checkConcurrency }
+        : {}),
+    };
   } catch {
     return undefined;
   }
@@ -812,7 +835,10 @@ export const commands: readonly RegisteredCommand[] = [
               limitsHeld(state, context),
               context.now(),
               openOrdersLimit(context),
-              breweryCheckSlots(context),
+              breweryCheckSlots(context, {
+                state,
+                leased: new Set(store.batchLeases(context.now()).map(({ batchId }) => batchId)),
+              }),
             ),
           );
         },

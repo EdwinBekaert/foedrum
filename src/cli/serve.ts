@@ -12,7 +12,7 @@ import type { AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
 import { createCommandLog } from '../engine/command-log.ts';
 import type { EngineCommand } from '../engine/decide.ts';
 import type { DriverNotice } from '../engine/driver.ts';
-import type { DriverLock } from '../engine/driver-lock.ts';
+import type { DriverLock, DriverLockOptions } from '../engine/driver-lock.ts';
 import { effectKey } from '../engine/effect-key.ts';
 import type { EventStore } from '../engine/event-store.ts';
 import { type Batch, foldedBatch, type State } from '../engine/fold.ts';
@@ -66,7 +66,7 @@ export interface ServeShell {
   clock: () => Date;
   /** Waits `ms`, or less once `signal` aborts. */
   wait: (ms: number, signal: AbortSignal) => Promise<void>;
-  lock: (workRoot: string, options: { brewery: string; owner: string }) => DriverLock;
+  lock: (workRoot: string, options: DriverLockOptions) => DriverLock;
   /** Opens the event store at `path`, making it when missing. */
   openStore: (path: string) => EventStore;
   /** The state branch; one without the archive's moves runs no rack action (ADR 0383). */
@@ -316,7 +316,12 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   // The lock first: a second Cellar is refused before it touches the store or the state branch.
   let lock: DriverLock;
   try {
-    lock = shell.lock(setup.workRoot, { brewery: setup.brewery, owner: CELLAR_OWNER });
+    // The cap it runs with goes in the holder file, for `foedrum status` (ADR 1399).
+    lock = shell.lock(setup.workRoot, {
+      brewery: setup.brewery,
+      owner: CELLAR_OWNER,
+      ...(setup.checkConcurrency === undefined ? {} : { checkConcurrency: setup.checkConcurrency }),
+    });
   } catch (error) {
     say(messageOf(error));
     return 1;

@@ -32,6 +32,19 @@ export interface AttemptBrewers {
   guarded(ref: AttemptRef, guard: BrewerFrontmatter['guards'][number]): boolean;
 }
 
+/**
+ * Whether the attempt's brewer proposes mutants, which the engine runs (ADR 0313): the attempts
+ * besides a check step's that take a check slot (ADR 0526), which the driver and `foedrum status`
+ * both count by (ADR 1399).
+ */
+export const mutatesIn =
+  (state: () => State, brewers: StepBrewers) =>
+  (ref: AttemptRef): boolean => {
+    const recipe = attemptRecipeOf(state(), ref);
+    const found = recipe === undefined ? undefined : brewers.find(recipe, ref.stepId);
+    return found?.brewer.output.schema === MUTANTS;
+  };
+
 export const attemptBrewers = ({
   state,
   brewers,
@@ -54,7 +67,7 @@ export const attemptBrewers = ({
       return found?.interactive === undefined && found?.brewer.retryMode === 'resume';
     },
     surveys: (ref) => brewerOf(ref)?.brewer.output.schema === SURVEY,
-    mutates: (ref) => brewerOf(ref)?.brewer.output.schema === MUTANTS,
+    mutates: mutatesIn(state, brewers),
     guarded: (ref, guard) => brewerOf(ref)?.brewer.guards.includes(guard) ?? false,
   };
 };

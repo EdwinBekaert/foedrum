@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { breweryMapPath, testMaps } from '../checks/test-map.ts';
 import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
-import { driverRuns } from '../engine/driver-lock.ts';
+import { driverCheckConcurrency, driverRuns } from '../engine/driver-lock.ts';
 import { emptyState, fold } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
@@ -19,8 +19,10 @@ import { githubTargetTracker } from '../github/tracker.ts';
 import { userName } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
 import { stopOnSignals } from '../platform/processes.ts';
+import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { z } from '../schemas/zod.ts';
 import { runGit, runGitWith } from '../workspace/git.ts';
+import { mutatesIn } from './attempt-brewers.ts';
 import { brewerSource } from './brewer-report.ts';
 import { breweryCheckSlots } from './commands.ts';
 import type { DoctorShell } from './doctor-facts.ts';
@@ -128,6 +130,13 @@ export const cliFromCheckout = async (
         });
       },
       config: () => readBreweryConfig(readText('foedrum.jsonc'), cwd),
+      // The Brett steps the driver counts toward the cap on check steps (ADR 0526, ADR 1399).
+      takesCheckSlot: (state) => mutatesIn(() => state, loadBrewery(cwd).brewers),
+      // The cap the running serve read, from the holder file it wrote at its start (ADR 1399).
+      servedCheckConcurrency: () => {
+        const workRoot = workRootOfFiles(configFiles(), homedir());
+        return workRoot === undefined ? undefined : driverCheckConcurrency(workRoot, CELLAR_OWNER);
+      },
       archived: () => {
         const worktree = stateWorktreeOf(configFiles(), homedir());
         return worktree === undefined ? new Set() : archivedIds(worktree);
