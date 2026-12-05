@@ -1,12 +1,21 @@
 // The checks of an open pull request's merged tree (ADR 0203): the intake pass hands a clean
 // merge-tree of a moved base on, and this run reads the batch's checks on the merged tree, one run
-// at a time in the Cellar, beside the ticks and the pass. Nothing is recorded until a run ends, so
-// a kill loses no run: the next pass finds the tip moved and hands it on again.
+// at a time in the Cellar, beside the ticks and the pass. Under the Brewery's cap on check steps a
+// run waits for a check slot first (ADR 0539). No check is recorded until a run ends, so a kill
+// loses no run: the next pass finds the tip moved and hands it on again.
 
 import { messageOf } from '../platform/errors.ts';
 import { type GravityReading, MAX_UNCHECKED_LENGTH } from '../schemas/events.ts';
 import type { CheckRef } from '../schemas/recipe.ts';
+import {
+  type CheckSlots,
+  mergedTreeRef,
+  queuedForSlot,
+  type Starts,
+  waitsForSlot,
+} from './check-slots.ts';
 import type { CommandLog } from './command-log.ts';
+import type { RecordedEvent } from './decide.ts';
 import type { Batch } from './fold.ts';
 import type { StepChecks } from './recipe-files.ts';
 import type { Recipes } from './recipes.ts';
@@ -68,6 +77,13 @@ export interface MergedChecksOptions {
   run: (due: MergedCheckDue, signal: AbortSignal) => Promise<MergedCheckEnd>;
   /** What it could not do: a run that threw, a refused record. */
   failed: (what: string, error: unknown) => void;
+  /**
+   * The Brewery's cap on check steps, none without one: a run then waits for a check slot among
+   * the checks of the Brewery (ADR 0539).
+   */
+  slots?: CheckSlots;
+  /** Whether a driver would start a scheduled check: the checks it would not hold no slot back (ADR 0539). */
+  starts?: Starts;
 }
 
 export interface MergedChecks {
@@ -100,15 +116,22 @@ const reasonOf = (why: string): string => {
 };
 
 export const createMergedChecks = (options: MergedChecksOptions): MergedChecks => {
-  const { log, clock, run, failed } = options;
+  const { log, clock, run, failed, slots, starts } = options;
   // The due runs by pull request, in the order they came; each at its newest tip.
   const queue = new Map<string, MergedCheckDue>();
   let running: { due: MergedCheckDue; ended: Promise<void> } | undefined;
 
+  const issue = (what: string, due: MergedCheckDue, event: RecordedEvent) => {
+    const decision = log.issue({ kind: 'record', event }, clock());
+    if (decision.kind === 'refused') {
+      failed(`recording ${what} of ${due.pullRequest}`, new Error(decision.reason));
+    }
+  };
+
   const record = (due: MergedCheckDue, found: { failed?: GravityReading; unchecked?: string }) => {
     // Another writer checked the pull request while it ran.
     if (!stillDue(log, due)) return;
-    const event = {
+    issue('the checks', due, {
       type: 'pull_request.base_checked',
       batchId: due.batchId,
       pullRequest: due.pullRequest,
@@ -116,11 +139,37 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
       tip: due.tip,
       head: due.head,
       ...found,
-    } as const;
-    const decision = log.issue({ kind: 'record', event }, clock());
-    if (decision.kind === 'refused') {
-      failed(`recording the checks of ${due.pullRequest}`, new Error(decision.reason));
+    });
+  };
+
+  /**
+   * Whether the run of `due` takes a check slot now (ADR 0539): it records that it waits, once while
+   * it does, then that it holds a slot when the checks queued before it leave one free. Its place
+   * in the queue is its deadline, the longest a run may take from when it began to wait: a wait that
+   * outlasts its record writes it again with that deadline and a later lapse, so it keeps its place.
+   */
+  const takesSlot = (due: MergedCheckDue, capped: CheckSlots): boolean => {
+    const ref = mergedTreeRef(due.batchId);
+    const slot = (phase: 'waits' | 'taken', place?: string) => {
+      const lapsesAt = new Date(clock().getTime() + MOST_RUN_MS).toISOString();
+      issue('the check slot', due, {
+        type: 'pull_request.base_check_slot',
+        batchId: due.batchId,
+        pullRequest: due.pullRequest,
+        phase,
+        deadlineAt: place ?? lapsesAt,
+        ...(place === undefined ? {} : { lapsesAt }),
+      });
+    };
+    // A run that held a slot when serve stopped waits again like any other.
+    if (!queuedForSlot(log.state(), capped, ref, starts)) {
+      const earlier = log.state().batches.get(due.batchId)?.baseCheckSlot;
+      const waited = earlier?.phase === 'waits' && earlier.pullRequest === due.pullRequest;
+      slot('waits', waited ? earlier.deadlineAt : undefined);
     }
+    if (waitsForSlot(log.state(), capped, ref, starts)) return false;
+    slot('taken');
+    return true;
   };
 
   const runOne = async (due: MergedCheckDue, signal: AbortSignal): Promise<void> => {
@@ -157,8 +206,13 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
     poll: (signal) => {
       if (running !== undefined || signal.aborted) return;
       for (const [pullRequest, due] of queue) {
+        if (!stillDue(log, due)) {
+          queue.delete(pullRequest);
+          continue;
+        }
+        // A run that waits for a slot stays queued; the next one may take a free slot before it.
+        if (slots !== undefined && !takesSlot(due, slots)) continue;
         queue.delete(pullRequest);
-        if (!stillDue(log, due)) continue;
         const ended = runOne(due, signal)
           .catch((error: unknown) => failed(`checking the merged tree of ${pullRequest}`, error))
           .finally(() => {

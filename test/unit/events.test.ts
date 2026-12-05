@@ -223,6 +223,13 @@ const valid: Record<Event['type'], Event> = {
     tip: 'c'.repeat(40),
     conflicts: ['src/app.ts'],
   },
+  'pull_request.base_check_slot': {
+    type: 'pull_request.base_check_slot',
+    batchId: 'app-7',
+    pullRequest,
+    phase: 'waits',
+    deadlineAt: '2026-10-26T09:55:00.000Z',
+  },
   'pull_request.pair_checked': {
     type: 'pull_request.pair_checked',
     batchId: 'app-7',

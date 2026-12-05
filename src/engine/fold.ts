@@ -617,6 +617,16 @@ export interface Batch {
    */
   baseChecks?: readonly BaseCheck[];
   /**
+   * The check of an open pull request's merged tree that waits for a check slot or holds one
+   * (ADR 0539); absent while none does.
+   */
+  baseCheckSlot?: {
+    pullRequest: string;
+    phase: 'waits' | 'taken';
+    deadlineAt: string;
+    lapsesAt?: string;
+  };
+  /**
    * The latest record of the checks on each open pull request's head, by URL (ADR 0213); absent
    * while none was. A record names its head: it says nothing of another.
    */
@@ -1453,7 +1463,12 @@ function apply(state: State, event: Event): State {
       }));
     }
     case 'batch.on_tap':
-      return setLane(state, event.batchId, { kind: 'on_tap', pullRequests: event.pullRequests });
+      // A slot record of an earlier stay on tap is not this one's (ADR 0539).
+      return updateBatch(
+        setLane(state, event.batchId, { kind: 'on_tap', pullRequests: event.pullRequests }),
+        event.batchId,
+        ({ baseCheckSlot: _, ...batch }) => batch,
+      );
     case 'batch.failing': {
       const { batchId, pass, summary, since } = event;
       // The mark and its recovery reach an ended batch's comment too (ADR 0335, ADR 0345).
@@ -1506,9 +1521,26 @@ function apply(state: State, event: Event): State {
         ...(failed === undefined ? {} : { failed }),
         ...(unchecked === undefined ? {} : { unchecked }),
       };
+      // The check of the merged tree ended: its slot is free (ADR 0539).
+      return updateBatch(state, batchId, ({ baseCheckSlot, ...batch }) => ({
+        ...batch,
+        // The slot of another pull request of the batch stays.
+        ...(baseCheckSlot === undefined || baseCheckSlot.pullRequest === pullRequest
+          ? {}
+          : { baseCheckSlot }),
+        baseChecks: [...(batch.baseChecks ?? []), check],
+      }));
+    }
+    case 'pull_request.base_check_slot': {
+      const { batchId, pullRequest, phase, deadlineAt, lapsesAt } = event;
       return updateBatch(state, batchId, (batch) => ({
         ...batch,
-        baseChecks: [...(batch.baseChecks ?? []), check],
+        baseCheckSlot: {
+          pullRequest,
+          phase,
+          deadlineAt,
+          ...(lapsesAt === undefined ? {} : { lapsesAt }),
+        },
       }));
     }
     case 'pull_request.pair_checked': {
