@@ -1,5 +1,5 @@
 // What cliFromCheckout wires into `foedrum status --watch` for the checkout behind origin/main (ADR
-// 0532): the count git gives in the checkout of Foedrum's code, read once, with no fetch. A fake runner
+// 1376): the count git gives in the checkout of Foedrum's code, read once, with no fetch. A fake runner
 // answers git and starts nothing (ADR 0021, ADR 0362).
 
 import assert from 'node:assert/strict';
@@ -24,7 +24,7 @@ const madeUpPath = (name: string): string => (name === 'gh' ? MADE_UP_GH : `/mad
 // Where Foedrum's code runs from: not the Brewery's folder, whose origin is the Brewery's repository.
 const CODE_CHECKOUT = '/code/foedrum';
 
-describe('cliFromCheckout: the board of foedrum status --watch and the checkout behind origin/main (ADR 0532)', () => {
+describe('cliFromCheckout: the board of foedrum status --watch and the checkout behind origin/main (ADR 1376)', () => {
   let brewery: TempDir;
   beforeEach(() => {
     brewery = makeTempDir('status-watch-wiring');
