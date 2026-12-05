@@ -99,6 +99,33 @@ describe('openWorktreeMerge, through baseMergeTarget (ADR 0164)', () => {
     }
   });
 
+  it('merges a base that moved as a commit of its own, and records the HEAD the merge made', async () => {
+    let merged = false;
+    const tree = worktreeIn((_cwd, args) => {
+      if (args[0] === 'merge') {
+        merged = true;
+        return ok('');
+      }
+      if (same(args, HEAD)) return ok(`${merged ? MERGED : START}\n`);
+      return undefined;
+    });
+    const target = baseMergeTarget(tree.merge, { path: tree.path, start: START }, 'green');
+    assert.deepEqual(await target.apply(KEY), { base: TIP, merged: MERGED });
+    assert.deepEqual(tree.inWorktree(), [
+      [
+        'merge',
+        '--no-ff',
+        '--no-edit',
+        '--no-verify',
+        '-m',
+        'Merge main before green',
+        '--end-of-options',
+        TIP,
+      ],
+      HEAD,
+    ]);
+  });
+
   it("throws with git's reason when the merge fails with nothing in conflict, and aborts nothing", async () => {
     const tree = worktreeIn((_cwd, args) => {
       if (args[0] === 'merge') return OVERWRITE;
