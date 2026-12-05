@@ -145,20 +145,28 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
   /**
    * Whether the run of `due` takes a check slot now (ADR 0539): it records that it waits, once while
    * it does, then that it holds a slot when the checks queued before it leave one free. Its place
-   * in the queue is its deadline, the longest a run may take from now.
+   * in the queue is its deadline, the longest a run may take from when it began to wait: a wait that
+   * outlasts its record writes it again with that deadline and a later lapse, so it keeps its place.
    */
   const takesSlot = (due: MergedCheckDue, capped: CheckSlots): boolean => {
     const ref = mergedTreeRef(due.batchId);
-    const slot = (phase: 'waits' | 'taken') =>
+    const slot = (phase: 'waits' | 'taken', place?: string) => {
+      const lapsesAt = new Date(clock().getTime() + MOST_RUN_MS).toISOString();
       issue('the check slot', due, {
         type: 'pull_request.base_check_slot',
         batchId: due.batchId,
         pullRequest: due.pullRequest,
         phase,
-        deadlineAt: new Date(clock().getTime() + MOST_RUN_MS).toISOString(),
+        deadlineAt: place ?? lapsesAt,
+        ...(place === undefined ? {} : { lapsesAt }),
       });
+    };
     // A run that held a slot when serve stopped waits again like any other.
-    if (!queuedForSlot(log.state(), capped, ref, starts)) slot('waits');
+    if (!queuedForSlot(log.state(), capped, ref, starts)) {
+      const earlier = log.state().batches.get(due.batchId)?.baseCheckSlot;
+      const waited = earlier?.phase === 'waits' && earlier.pullRequest === due.pullRequest;
+      slot('waits', waited ? earlier.deadlineAt : undefined);
+    }
     if (waitsForSlot(log.state(), capped, ref, starts)) return false;
     slot('taken');
     return true;

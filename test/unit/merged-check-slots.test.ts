@@ -103,6 +103,46 @@ describe('the check of a merged tree among the check slots (ADR 0539)', () => {
     const same = fold([...held, baseChecked('m1', firstHead, undefined, {}, first)]);
     assert.equal(same.batches.get('m1')?.baseCheckSlot, undefined);
   });
+
+  it('lapses a record at its deadline, or at its later lapse when it was written again', () => {
+    const readAt = (minute: number) =>
+      checkSlots(checkRecipes, 1, undefined, undefined, () => new Date(at(minute))) ??
+      assert.fail('a cap of 1');
+    const at30 = readAt(30);
+    const at50 = readAt(50);
+    const running = stepBatch('c1', { deadlineAt: at(120), startedAt: at(0) });
+    const writtenAgain: Event = {
+      type: 'pull_request.base_check_slot',
+      batchId: 'm1',
+      pullRequest: first,
+      phase: 'waits',
+      deadlineAt: at(20),
+      lapsesAt: at(50),
+    };
+    const plain = fold([...running, ...openedOnTap('m1'), slotRecord('m1', 'waits', at(20))]);
+    const again = fold([...running, ...openedOnTap('m1'), writtenAgain]);
+    assert.deepStrictEqual(again.batches.get('m1')?.baseCheckSlot, {
+      pullRequest: first,
+      phase: 'waits',
+      deadlineAt: at(20),
+      lapsesAt: at(50),
+    });
+    // At minute 30 only the record that lapses later still waits; at 50 neither does.
+    assert.equal(waitsForSlot(plain, at30, mergedTreeRef('m1')), false);
+    assert.equal(waitsForSlot(again, at30, mergedTreeRef('m1')), true);
+    assert.equal(waitsForSlot(again, at50, mergedTreeRef('m1')), false);
+  });
+
+  it('drops a record of an earlier stay on tap when the batch is put on tap again', () => {
+    const state = fold([
+      ...stepBatch('c1', { deadlineAt: at(120), startedAt: at(0) }),
+      ...openedOnTap('m1'),
+      slotRecord('m1', 'waits', at(40)),
+      { type: 'batch.on_tap', batchId: 'm1', pullRequests: [first] },
+    ]);
+    assert.equal(state.batches.get('m1')?.baseCheckSlot, undefined);
+    assert.equal(waitsForSlot(state, slots(1), mergedTreeRef('m1')), false);
+  });
 });
 
 describe('createMergedChecks under the cap on check steps (ADR 0539)', () => {
@@ -180,6 +220,45 @@ describe('createMergedChecks under the cap on check steps (ADR 0539)', () => {
     merged.poll(live);
     assert.deepStrictEqual(started, ['m1']);
     assert.deepStrictEqual(phases(), ['taken', 'waits', 'taken']);
+  });
+
+  it('keeps its place in the queue when its wait outlasts its record', () => {
+    const from = (minute: number) => new Date(judgedNow.getTime() + minute * 60_000).toISOString();
+    // The record lapsed five minutes ago; a green scheduled since is due before the run's new lapse.
+    const opened = judgedLog([
+      ...stepBatch('c1', { deadlineAt: from(300), startedAt: from(-100) }),
+      ...stepBatch('c2', { deadlineAt: from(30) }),
+      ...openedOnTap('m1'),
+      slotRecord('m1', 'waits', from(-5)),
+    ]);
+    stores.push(opened.store);
+    const started: string[] = [];
+    const merged = createMergedChecks({
+      log: opened.log,
+      clock: () => judgedNow,
+      run: (each) => {
+        started.push(each.batchId);
+        return new Promise<MergedCheckEnd>(() => {});
+      },
+      failed: (what, error) => assert.fail(`${what}: ${String(error)}`),
+      slots:
+        checkSlots(checkRecipes, 2, undefined, undefined, () => judgedNow) ?? assert.fail('a cap'),
+    });
+    merged.due(due('m1', first));
+    merged.poll(live);
+    assert.deepStrictEqual(started, ['m1']);
+    const written = opened.store
+      .eventsAfter(0)
+      .flatMap(({ event }) => (event.type === 'pull_request.base_check_slot' ? [event] : []));
+    // The record that lapsed, the record written again, and the slot taken.
+    assert.deepStrictEqual(
+      written.map((event) => [event.phase, event.deadlineAt, event.lapsesAt]),
+      [
+        ['waits', from(-5), undefined],
+        ['waits', from(-5), from(55)],
+        ['taken', from(55), undefined],
+      ],
+    );
   });
 
   it('starts the run that may take the slot when the one queued before it may not', () => {
