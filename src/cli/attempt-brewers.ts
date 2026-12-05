@@ -32,6 +32,12 @@ export interface AttemptBrewers {
   guarded(ref: AttemptRef, guard: BrewerFrontmatter['guards'][number]): boolean;
 }
 
+// In its batch's recipe for an attempt that recorded none (ADR 0309).
+const brewerIn = (state: () => State, brewers: StepBrewers) => (ref: AttemptRef) => {
+  const recipe = attemptRecipeOf(state(), ref);
+  return recipe === undefined ? undefined : brewers.find(recipe, ref.stepId);
+};
+
 /**
  * Whether the attempt's brewer proposes mutants, which the engine runs (ADR 0313): the attempts
  * besides a check step's that take a check slot (ADR 0526), which the driver and `foedrum status`
@@ -39,22 +45,15 @@ export interface AttemptBrewers {
  */
 export const mutatesIn =
   (state: () => State, brewers: StepBrewers) =>
-  (ref: AttemptRef): boolean => {
-    const recipe = attemptRecipeOf(state(), ref);
-    const found = recipe === undefined ? undefined : brewers.find(recipe, ref.stepId);
-    return found?.brewer.output.schema === MUTANTS;
-  };
+  (ref: AttemptRef): boolean =>
+    brewerIn(state, brewers)(ref)?.brewer.output.schema === MUTANTS;
 
 export const attemptBrewers = ({
   state,
   brewers,
   models,
 }: AttemptBrewersOptions): AttemptBrewers => {
-  // In its batch's recipe for an attempt that recorded none (ADR 0309).
-  const brewerOf = (ref: AttemptRef) => {
-    const recipe = attemptRecipeOf(state(), ref);
-    return recipe === undefined ? undefined : brewers.find(recipe, ref.stepId);
-  };
+  const brewerOf = brewerIn(state, brewers);
   return {
     reads: (ref) => brewerOf(ref)?.brewer.access === 'read',
     family: (ref) => {
