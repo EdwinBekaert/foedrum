@@ -33,7 +33,7 @@ describe("openBranchPush on git's recorded pushes (ADR 0507)", () => {
 
   it('pushes over the tip the lease names, and answers nothing', async () => {
     assert.equal(await push.replace(plan, left, commits.moved ?? ''), undefined);
-    assert.deepEqual(outsideClone, []);
+    assert.deepEqual(outsideClone(), []);
   });
 });
 
@@ -71,7 +71,7 @@ describe("openBranchPush on git's recorded diffs of a change (ADR 0201, ADR 0384
       { path: 'src/c.ts', lines: 2 },
       { path: 'src/logo.png' },
     ]);
-    assert.deepEqual(outsideClone, []);
+    assert.deepEqual(outsideClone(), []);
   });
 });
 
@@ -81,7 +81,7 @@ describe("openBranchPush: the secret scan on git's recorded history (ADR 0079, A
     const { push, commits, outsideClone } = pushOnRecording(`scan-${name}`);
     const tip = commits.tip ?? '';
     const findings = await push.secretScan(commits.start ?? '', tip);
-    assert.deepEqual(outsideClone, []);
+    assert.deepEqual(outsideClone(), []);
     return { findings, tip };
   };
 

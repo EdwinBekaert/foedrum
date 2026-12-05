@@ -29,13 +29,13 @@ const clone = join('/work', 'user');
 
 /**
  * The push of the user's clone on a git that answers each call with what git answered it in the
- * recording `name`, the recording's commits by role, and the folders a call ran in other than the
- * clone. A call the recording holds no answer for, by its arguments and its input, fails as git
- * fails on a bad revision.
+ * recording `name`, the recording's commits by role, and the folders the calls so far ran in other
+ * than the clone. A call the recording holds no answer for, by its arguments and its input, fails as
+ * git fails on a bad revision.
  */
 export const pushOnRecording = (
   name: string,
-): { push: BranchPush; commits: Record<string, string>; outsideClone: string[] } => {
+): { push: BranchPush; commits: Record<string, string>; outsideClone: () => string[] } => {
   const text = readFileSync(
     join(import.meta.dirname, '..', 'fixtures', 'git', 'push', `${name}.json`),
     'utf8',
@@ -59,6 +59,6 @@ export const pushOnRecording = (
   return {
     push: openBranchPush({ git, clone }),
     commits,
-    outsideClone: folders.filter((folder) => folder !== clone),
+    outsideClone: () => folders.filter((folder) => folder !== clone),
   };
 };
