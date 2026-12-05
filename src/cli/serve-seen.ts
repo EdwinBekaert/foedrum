@@ -2,6 +2,8 @@
 // line `foedrum status` and the watch board start with when none does, never read from the process
 // list.
 
+import { utcMinute } from '../engine/wall-clock.ts';
+
 /**
  * How long a heartbeat counts as a serve that runs: serve renews it at each tick, 5 s apart (ADR
  * 0250), so a tick that takes long, as a slow git does, still reads as a serve that runs.
@@ -26,5 +28,5 @@ export const behindOrNothing = async (
 export const notRunningLine = (seen: Date | undefined, now: Date): string | undefined => {
   if (seen === undefined) return 'serve is not running';
   if (now.getTime() - seen.getTime() <= SEEN_FRESH_MS) return undefined;
-  return `serve is not running (last seen ${seen.toISOString().slice(0, 16).replace('T', ' ')} UTC)`;
+  return `serve is not running (last seen ${utcMinute(seen.toISOString())})`;
 };
