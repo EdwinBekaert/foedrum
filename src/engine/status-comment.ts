@@ -757,7 +757,7 @@ const laneText = (
     case 'ordered':
       return [`📥 ${head}: waiting for a recipe`];
     case 'brewing':
-      return [state.kind === 'ready' ? `🍺 ${head}: ${readyWords}` : `🍺 ${head}`];
+      return [state.kind === 'ready' ? `🍺 ${head}: ${readyWords(batch)}` : `🍺 ${head}`];
     case 'conditioning':
       return [`⏳ ${head}: waiting for ${waitText(lane.on)}`];
     case 'stuck': {

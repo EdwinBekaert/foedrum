@@ -74,7 +74,9 @@ export function readXml(text: string): Element {
     } else if (text.startsWith('</', at)) {
       const name = NAME.exec(text.slice(at + 2))?.[0];
       const closed = stack.pop();
-      if (name === undefined || closed?.name !== name) throw new NotXml(`a stray </${name}>`);
+      if (name === undefined)
+        throw new NotXml(`a closing tag with no name: ${text.slice(at, at + 3)}`);
+      if (closed?.name !== name) throw new NotXml(`a stray </${name}>`);
       at += 2 + name.length;
       const rest = /^\s*>/.exec(text.slice(at));
       if (rest === null) throw new NotXml(`an unclosed </${name}`);
