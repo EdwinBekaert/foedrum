@@ -4,6 +4,7 @@
 
 import type { Command } from '../schemas/primitives.ts';
 import {
+  isTestSupportFile,
   listable,
   namesTestFile,
   type PlannedCheck,
@@ -11,12 +12,19 @@ import {
   testFilesLine,
   unlistable,
 } from './gravity.ts';
-import { areaOf, type EffectiveModule, type KindFiles, kindFiles } from './test-map.ts';
+import {
+  areaOf,
+  belowTestArea,
+  type EffectiveModule,
+  type KindFiles,
+  kindFiles,
+} from './test-map.ts';
 
 /**
  * The files among `paths` the red proof's files-only run names, by the module whose test area holds
- * each: a file whose name marks a test (a fixture or a helper would be reported as a failing test)
- * that is no kind's, as a kind keeps its own run (ADR 0430, ADR 0512).
+ * each: a file whose name marks a test, or any file of the test area that is no helper, fixture,
+ * mock or data file (a runner given one would report it as a failing test), that is no kind's, as a
+ * kind keeps its own run (ADR 0430, ADR 0512, ADR 1345).
  */
 export const namedTestFiles = (
   modules: readonly EffectiveModule[],
@@ -26,7 +34,8 @@ export const namedTestFiles = (
   const byModule = new Map<string, string[]>();
   for (const path of paths) {
     const area = areaOf(modules, path, foldCase);
-    if (area?.area !== 'tests' || !namesTestFile(path)) continue;
+    if (area?.area !== 'tests') continue;
+    if (!namesTestFile(path) && isTestSupportFile(belowTestArea(modules, path, foldCase))) continue;
     if (kindFiles(modules, [path], foldCase).some(({ files }) => files.length > 0)) continue;
     byModule.set(area.module, [...(byModule.get(area.module) ?? []), path]);
   }
