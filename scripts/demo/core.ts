@@ -128,6 +128,8 @@ export const recipeText = (): string =>
         {
           id: 'green',
           check: ['build', 'typecheck', 'lint', 'format', 'test'],
+          // As Nip's green (#1475).
+          deadline: '60m',
           onFail: { goto: 'implement', maxRounds: 2 },
         },
         {

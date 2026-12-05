@@ -194,10 +194,95 @@ describe('claimEffects', () => {
       assert.deepStrictEqual(notices, []);
     });
 
+    describe("the recipe label of the claimed issue, copied onto the Brewery issue it opens (ADR 0537, amending ADR 0156's routing by the Brewery issue's label)", () => {
+      /** The labels of the Brewery issue `number`. */
+      const labelsOf = (number: number | undefined): string[] =>
+        github.issue(brewery, number ?? 0).labels;
+      /** What the Brewery issue `number` says: its body, and every comment on it. */
+      const saidOn = (number: number | undefined): string =>
+        [opened().find((made) => made.number === number)?.body ?? '']
+          .concat(github.issue(brewery, number ?? 0).comments.map(({ body }) => body))
+          .join('\n');
+
+      it('opens it with the one recipe label the claimed issue carries', async () => {
+        marks().labels.push('recipe:nip');
+        order();
+        const driver = await open();
+        await driver.tick();
+        assert.equal(opened().length, 1);
+        assert.deepStrictEqual(labelsOf(opened()[0]?.number), ['recipe:nip']);
+        assert.ok(marks().labels.includes('recipe:nip'), 'the claimed issue keeps its label');
+        assert.deepStrictEqual(notices, []);
+      });
+
+      it('copies the recipe label and no other label of the claimed issue', async () => {
+        marks().labels.push('foedrum', 'bug', 'recipe:nip');
+        order();
+        const driver = await open();
+        await driver.tick();
+        assert.deepStrictEqual(labelsOf(opened()[0]?.number), ['recipe:nip']);
+      });
+
+      it('copies no label when the claimed issue carries two recipe labels, and the Brewery issue says why', async () => {
+        marks().labels.push('foedrum', 'recipe:nip', 'recipe:half');
+        order();
+        const driver = await open();
+        await driver.tick();
+        assert.equal(opened().length, 1);
+        const number = opened()[0]?.number;
+        assert.deepStrictEqual(labelsOf(number), []);
+        // The text that says why names the labels that clash.
+        assert.match(saidOn(number), /recipe:nip/);
+        assert.match(saidOn(number), /recipe:half/);
+        assert.deepStrictEqual(notices, []);
+      });
+
+      it('opens the Brewery issue though the claimed issue carries two recipe labels, and only once: regression test', async () => {
+        marks().labels.push('recipe:nip', 'recipe:half');
+        order();
+        const driver = await open();
+        await driver.tick();
+        await driver.tick();
+        assert.equal(opened().length, 1);
+        assert.deepStrictEqual(ledger('order.issue'), { result: opened()[0]?.number });
+      });
+
+      it('copies no label that only looks like a recipe label: regression test', async () => {
+        marks().labels.push('my-recipe:nip', 'recipe:');
+        order();
+        const driver = await open();
+        await driver.tick();
+        assert.equal(opened().length, 1);
+        assert.deepStrictEqual(labelsOf(opened()[0]?.number), []);
+      });
+
+      it('opens it with no label when the claimed issue carries no recipe label: regression test', async () => {
+        marks().labels.push('foedrum', 'bug');
+        order();
+        const driver = await open();
+        await driver.tick();
+        assert.equal(opened().length, 1);
+        assert.deepStrictEqual(labelsOf(opened()[0]?.number), []);
+        assert.match(saidOn(opened()[0]?.number), /acme\/web#7/);
+        assert.doesNotMatch(saidOn(opened()[0]?.number), /recipe:/);
+      });
+
+      it('reads no recipe label added to the claimed issue after the Brewery issue opened: regression test', async () => {
+        order();
+        const driver = await open();
+        await driver.tick();
+        marks().labels.push('recipe:nip');
+        await driver.tick();
+        await driver.tick();
+        assert.equal(opened().length, 1);
+        assert.deepStrictEqual(labelsOf(opened()[0]?.number), []);
+      });
+    });
+
     it('finds the one a run before opened and was killed before it recorded', async () => {
       order();
       const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-      const made = await github.marks('alice').openIssue(brewery, 'Issue 7', effectMarker(key));
+      const made = await github.marks('alice').openIssue(brewery, 'Issue 7', effectMarker(key), []);
       const driver = await open();
       await driver.tick();
       assert.equal(opened().length, 1);
@@ -208,7 +293,7 @@ describe('claimEffects', () => {
     it('opens its own when the code host finds no issue of its own identity with the key', async () => {
       order();
       const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-      await github.marks('mallory').openIssue(brewery, 'Issue 7', effectMarker(key));
+      await github.marks('mallory').openIssue(brewery, 'Issue 7', effectMarker(key), []);
       const driver = await open();
       await driver.tick();
       assert.equal(opened().length, 2);
@@ -610,8 +695,8 @@ describe('claimEffects', () => {
       findIssue: (r, m, signal) => (
         signals.push({ call: 'findIssue', signal }), base.findIssue(r, m)
       ),
-      openIssue: (r, t, b, signal) => (
-        signals.push({ call: 'openIssue', signal }), base.openIssue(r, t, b)
+      openIssue: (r, t, b, labels, signal) => (
+        signals.push({ call: 'openIssue', signal }), base.openIssue(r, t, b, labels)
       ),
     };
     const host = github.host;

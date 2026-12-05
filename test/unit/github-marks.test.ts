@@ -282,7 +282,7 @@ describe('githubIssueMarks', () => {
       const { marks, requests } = marksWith([
         { status: 201, body: made(200, 'alice', `Body\n\n${order}`) },
       ]);
-      assert.equal(await marks.openIssue(brewery, 'Add a dark theme', 'Body'), 200);
+      assert.equal(await marks.openIssue(brewery, 'Add a dark theme', 'Body', []), 200);
       assert.deepStrictEqual(asked(requests), [
         {
           method: 'POST',
@@ -290,6 +290,19 @@ describe('githubIssueMarks', () => {
           body: { title: 'Add a dark theme', body: 'Body' },
         },
       ]);
+    });
+
+    it('opens an issue with its labels in the same request', async () => {
+      const { marks, requests } = marksWith([
+        { status: 201, body: made(200, 'alice', `Body\n\n${order}`) },
+      ]);
+      assert.equal(await marks.openIssue(brewery, 'Add a dark theme', 'Body', ['recipe:nip']), 200);
+      assert.equal(requests.length, 1);
+      assert.deepStrictEqual(requests[0]?.body, {
+        title: 'Add a dark theme',
+        body: 'Body',
+        labels: ['recipe:nip'],
+      });
     });
 
     it('closes and reopens an issue', async () => {
@@ -327,7 +340,7 @@ describe('githubIssueMarks', () => {
     it('fails on an answer it did not expect, naming the repository', async () => {
       for (const call of [
         (marks: IssueMarks) => marks.findIssue(brewery, order),
-        (marks: IssueMarks) => marks.openIssue(brewery, 'Title', 'Body'),
+        (marks: IssueMarks) => marks.openIssue(brewery, 'Title', 'Body', []),
       ]) {
         const { marks } = marksWith([{ status: 410, body: { message: 'Issues are disabled' } }]);
         await assert.rejects(call(marks), /410 .*acme\/brewery.*Issues are disabled/);
@@ -362,7 +375,7 @@ describe('githubIssueMarks', () => {
       ['issueState', (marks, signal) => marks.issueState(repo, 7, signal)],
       ['setIssueState', (marks, signal) => marks.setIssueState(repo, 7, 'open', signal)],
       ['findIssue', (marks, signal) => marks.findIssue(repo, marker, signal)],
-      ['openIssue', (marks, signal) => marks.openIssue(repo, 'Title', 'Body', signal)],
+      ['openIssue', (marks, signal) => marks.openIssue(repo, 'Title', 'Body', [], signal)],
     ];
     for (const [name, call] of calls) {
       const { marks, requests } = marksWith(['hang']);

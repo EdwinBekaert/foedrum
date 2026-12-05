@@ -15,10 +15,10 @@ import {
   type State,
   type SubOrder,
 } from './fold.ts';
-import { recipeLabels } from './intake.ts';
 import type { TargetIssue } from './issue-claims.ts';
 import { hasSubOrdersLeft, type QueuedOrder } from './ranks.ts';
 import { readySubOrders } from './ready-set.ts';
+import { recipeLabels } from './recipe-labels.ts';
 import type { Recipes } from './recipes.ts';
 import { sameRepo } from './task-tree.ts';
 
