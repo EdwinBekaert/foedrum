@@ -1,0 +1,233 @@
+{
+  "commits": {
+    "start": "1b1ee83fb83ff72ef00301d2522b2a270aa09629",
+    "gauged": "8ec279d07a91c9795cc311eada1d57eae1a3bff5",
+    "main": "d3d787887dcd2d9a8609866456a1a1c0c2722d7e",
+    "merged": "7efa83877a3df9b0335d8717474495ef04d82f4d"
+  },
+  "calls": [
+    {
+      "args": [
+        "ls-tree",
+        "-z",
+        "1b1ee83fb83ff72ef00301d2522b2a270aa09629",
+        "--",
+        ".foedrum/test-map.jsonc"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "ls-tree",
+        "-z",
+        "8ec279d07a91c9795cc311eada1d57eae1a3bff5",
+        "--",
+        ".foedrum/test-map.jsonc"
+      ],
+      "code": 0,
+      "stdout": "100644 blob 88c12b7dc5b9fd2c4b42e74d0058c715b5bfef00\t.foedrum/test-map.jsonc\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "88c12b7dc5b9fd2c4b42e74d0058c715b5bfef00"],
+      "code": 0,
+      "stdout": "{\"derivedFrom\":{\"globs\":[\"package.json\"],\"paths\":[]},\"modules\":[{\"name\":\"app\",\"code\":[\"src/**\"],\"tests\":{\"paths\":[\"api.test.mjs\"]},\"testReport\":{\"format\":\"tap\",\"path\":\"report.tap\"},\"coverage\":\"none\"}]}",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--text",
+        "--no-renames",
+        "--unified=0",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "1b1ee83fb83ff72ef00301d2522b2a270aa09629",
+        "8ec279d07a91c9795cc311eada1d57eae1a3bff5",
+        "--"
+      ],
+      "code": 0,
+      "stdout": "diff --git a/.foedrum/test-map.jsonc b/.foedrum/test-map.jsonc\nnew file mode 100644\nindex 0000000..88c12b7\n--- /dev/null\n+++ b/.foedrum/test-map.jsonc\n@@ -0,0 +1 @@\n+{\"derivedFrom\":{\"globs\":[\"package.json\"],\"paths\":[]},\"modules\":[{\"name\":\"app\",\"code\":[\"src/**\"],\"tests\":{\"paths\":[\"api.test.mjs\"]},\"testReport\":{\"format\":\"tap\",\"path\":\"report.tap\"},\"coverage\":\"none\"}]}\n\\ No newline at end of file\ndiff --git a/api.test.mjs b/api.test.mjs\nindex f875837..1991306 100644\n--- a/api.test.mjs\n+++ b/api.test.mjs\n@@ -4,0 +5,4 @@ test('answers', () => {\n+test('creates', () => {\n+  assert.equal(res.status, 200);\n+  assert.ok(res.body.ok);\n+});\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "refs/heads/foedrum/12-1/implement/1",
+        "--",
+        "api.test.mjs"
+      ],
+      "code": 0,
+      "stdout": "100644 blob aa7efe01696b604fc19667b2c692c45d3eced51a\tapi.test.mjs\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "aa7efe01696b604fc19667b2c692c45d3eced51a"],
+      "code": 0,
+      "stdout": "test('answers', async () => {\n  assert.equal(res.status, 201);\n  assert.ok(res.body.ok);\n});\ntest('creates', () => {\n  assert.equal(res.status, 200);\n  assert.ok(res.body.ok);\n});\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "1b1ee83fb83ff72ef00301d2522b2a270aa09629",
+        "--",
+        "api.test.mjs"
+      ],
+      "code": 0,
+      "stdout": "100644 blob f8758376da69389b8c1e93dc4e4628157203a986\tapi.test.mjs\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "f8758376da69389b8c1e93dc4e4628157203a986"],
+      "code": 0,
+      "stdout": "test('answers', () => {\n  assert.equal(res.status, 200);\n  assert.ok(res.body.ok);\n});\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "rev-list",
+        "--first-parent",
+        "--parents",
+        "8ec279d07a91c9795cc311eada1d57eae1a3bff5..refs/heads/foedrum/12-1/implement/1",
+        "--"
+      ],
+      "code": 0,
+      "stdout": "7efa83877a3df9b0335d8717474495ef04d82f4d 8ec279d07a91c9795cc311eada1d57eae1a3bff5 d3d787887dcd2d9a8609866456a1a1c0c2722d7e\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "rev-list",
+        "--first-parent",
+        "--parents",
+        "1b1ee83fb83ff72ef00301d2522b2a270aa09629..8ec279d07a91c9795cc311eada1d57eae1a3bff5",
+        "--"
+      ],
+      "code": 0,
+      "stdout": "8ec279d07a91c9795cc311eada1d57eae1a3bff5 78b111f8fec31516f2ecf21315d7a3bfeb1e3e99\n78b111f8fec31516f2ecf21315d7a3bfeb1e3e99 1b1ee83fb83ff72ef00301d2522b2a270aa09629\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "merge-base",
+        "--is-ancestor",
+        "78b111f8fec31516f2ecf21315d7a3bfeb1e3e99",
+        "d3d787887dcd2d9a8609866456a1a1c0c2722d7e"
+      ],
+      "code": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "merge-base",
+        "8ec279d07a91c9795cc311eada1d57eae1a3bff5",
+        "d3d787887dcd2d9a8609866456a1a1c0c2722d7e"
+      ],
+      "code": 0,
+      "stdout": "1b1ee83fb83ff72ef00301d2522b2a270aa09629\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "d3d787887dcd2d9a8609866456a1a1c0c2722d7e",
+        "--",
+        "api.test.mjs"
+      ],
+      "code": 0,
+      "stdout": "100644 blob 6eb2e1ed2efe0b1b727815cc881165c592f9e09b\tapi.test.mjs\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "6eb2e1ed2efe0b1b727815cc881165c592f9e09b"],
+      "code": 0,
+      "stdout": "test('answers', async () => {\n  assert.equal(res.status, 201);\n  assert.ok(res.body.ok);\n});\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "8ec279d07a91c9795cc311eada1d57eae1a3bff5",
+        "--",
+        "api.test.mjs"
+      ],
+      "code": 0,
+      "stdout": "100644 blob 19913069ee6cd20ce9ad6609a8a22ba46648938e\tapi.test.mjs\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "19913069ee6cd20ce9ad6609a8a22ba46648938e"],
+      "code": 0,
+      "stdout": "test('answers', () => {\n  assert.equal(res.status, 200);\n  assert.ok(res.body.ok);\n});\ntest('creates', () => {\n  assert.equal(res.status, 200);\n  assert.ok(res.body.ok);\n});\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "--literal-pathspecs",
+        "ls-tree",
+        "-z",
+        "--full-tree",
+        "7efa83877a3df9b0335d8717474495ef04d82f4d",
+        "--",
+        "api.test.mjs"
+      ],
+      "code": 0,
+      "stdout": "100644 blob aa7efe01696b604fc19667b2c692c45d3eced51a\tapi.test.mjs\u0000",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "rev-list",
+        "--first-parent",
+        "--parents",
+        "7efa83877a3df9b0335d8717474495ef04d82f4d..refs/heads/foedrum/12-1/implement/1",
+        "--"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--text",
+        "--no-renames",
+        "--unified=0",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        "7efa83877a3df9b0335d8717474495ef04d82f4d",
+        "refs/heads/foedrum/12-1/implement/1",
+        "--"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

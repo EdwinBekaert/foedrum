@@ -1,0 +1,113 @@
+{
+  "commits": {
+    "start": "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b",
+    "sensitive": "dcfb83200cf44f8d40a4b54e6721085d2a4a3096",
+    "web": "c90aabf418c2a083dbf0dd962263ca0a6dca845e",
+    "sources": "f7d565f6dd227998227fc7309d1568f0dcbe80c5",
+    "image": "1b2a66d0791f0f327de5eb2e625319e50248fcdc"
+  },
+  "calls": [
+    {
+      "args": [
+        "diff",
+        "--name-only",
+        "-z",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-relative",
+        "--ignore-submodules=none",
+        "--end-of-options",
+        "6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b",
+        "dcfb83200cf44f8d40a4b54e6721085d2a4a3096"
+      ],
+      "code": 0,
+      "stdout": ".github/workflows/ci.yml\u0000auth/ré adme.txt\u0000plan.txt\u0000readme.txt\u0000",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "diff",
+        "--name-only",
+        "-z",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-relative",
+        "--ignore-submodules=none",
+        "--end-of-options",
+        "dcfb83200cf44f8d40a4b54e6721085d2a4a3096",
+        "c90aabf418c2a083dbf0dd962263ca0a6dca845e"
+      ],
+      "code": 0,
+      "stdout": "db/migrations/1.sql\u0000web/package.json\u0000",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "ls-tree",
+        "-z",
+        "--long",
+        "--full-tree",
+        "c90aabf418c2a083dbf0dd962263ca0a6dca845e",
+        "--",
+        "web/package.json"
+      ],
+      "code": 0,
+      "stdout": "100644 blob ececdab4fe690b78af4b846a7355b7155a6e02a0      34\tweb/package.json\u0000",
+      "stderr": ""
+    },
+    {
+      "args": ["cat-file", "blob", "ececdab4fe690b78af4b846a7355b7155a6e02a0"],
+      "code": 0,
+      "stdout": "{\"dependencies\":{\"zod\":\"3.24.0\"}}\n",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "ls-tree",
+        "-z",
+        "--long",
+        "--full-tree",
+        "dcfb83200cf44f8d40a4b54e6721085d2a4a3096",
+        "--",
+        "web/package.json"
+      ],
+      "code": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "diff",
+        "--numstat",
+        "-z",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-relative",
+        "--ignore-submodules=none",
+        "--end-of-options",
+        "c90aabf418c2a083dbf0dd962263ca0a6dca845e",
+        "f7d565f6dd227998227fc7309d1568f0dcbe80c5"
+      ],
+      "code": 0,
+      "stdout": "2\t0\tpackage-lock.json\u00003\t0\tsrc/a.ts\u00001\t0\tsrc/b.ts\u0000",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "diff",
+        "--numstat",
+        "-z",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-relative",
+        "--ignore-submodules=none",
+        "--end-of-options",
+        "f7d565f6dd227998227fc7309d1568f0dcbe80c5",
+        "1b2a66d0791f0f327de5eb2e625319e50248fcdc"
+      ],
+      "code": 0,
+      "stdout": "2\t0\tsrc/c.ts\u0000-\t-\tsrc/logo.png\u0000",
+      "stderr": ""
+    }
+  ]
+}

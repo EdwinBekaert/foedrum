@@ -7,7 +7,13 @@ import { describe, it } from 'node:test';
 import { columns } from '../../src/cli/columns.ts';
 import type { BoardTerminal } from '../../src/cli/live-terminal.ts';
 import { type CliContext, type CliResult, runCli } from '../../src/cli/run.ts';
-import { issueLine, type WatchShell, watchStatus } from '../../src/cli/status-watch.ts';
+import {
+  type BoardNames,
+  boardNames,
+  issueLine,
+  type WatchShell,
+  watchStatus,
+} from '../../src/cli/status-watch.ts';
 import { type CheckSlots, checkSlots } from '../../src/engine/check-slots.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
@@ -150,6 +156,8 @@ interface Watching {
   onWait?: (n: number, board: ReturnType<typeof fakeBoard>) => void;
   /** The Brewery's cap on check steps, as the shell reads it. */
   slots?: CheckSlots | undefined;
+  /** What the board names a repository by, as the shell reads it from foedrum.jsonc. */
+  names?: BoardNames;
 }
 
 /** Runs the watch on a fake terminal, clock and store until the `waits`-th wait stops it. */
@@ -180,6 +188,7 @@ const watched = async (watching: Watching = {}) => {
       if (waited.length >= waits) controller.abort();
     },
     ...(watching.slots === undefined ? {} : { slots: () => watching.slots }),
+    ...(watching.names === undefined ? {} : { names: () => watching.names }),
   };
   // A watch that throws is a result the tests compare too, so it fails as an assertion.
   const result = await watchStatus(shell).catch((error: unknown) => ({ thrown: String(error) }));
@@ -455,7 +464,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     );
   });
 
-  it('shows one indented line under a Brewing batch for each running attempt, in the order its row names them', async () => {
+  it('shows one indented line under a Brewing batch for each running attempt, in the order the status row names them', async () => {
     const events: Event[] = [
       ordered(12),
       scheduled(12, 'implement'),
@@ -466,10 +475,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     const [brewingRow, orderedRow] = columns(
-      [
-        rowOf('#12', 'running', 'implement #1 started, review #1 started'),
-        rowOf('#13', 'queued', ROUTED),
-      ],
+      [rowOf('#12', 'running', ''), rowOf('#13', 'queued', ROUTED)],
       '',
     );
     assert.deepEqual(frames[0], [
@@ -815,6 +821,8 @@ describe('foedrum status --watch: the command layer', () => {
 
 describe('foedrum status --watch: the issue a batch builds and its pull requests (ADR 0520)', () => {
   const APP_PR = 'https://github.com/acme/app/pull/40';
+  /** A Brewery of acme's, whose foedrum.jsonc gives acme/app the alias `app`. */
+  const names: BoardNames = { brewery: 'acme/brewery', aliases: new Map([['acme/app', 'app']]) };
 
   /** A batch that claimed acme/app#7 as `app-7`, its order Brewery issue #45, brewing `stepId`. */
   const claimed = (more: Event[] = []): Event[] => [
@@ -838,15 +846,16 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
   ];
 
   it('names the issue a claimed batch builds on the line under its row, by its alias', async () => {
-    const { frames } = await watched({ states: [stateOf(claimed())] });
-    assert.equal(frames[0]?.[2], '  app#7');
+    const { frames } = await watched({ states: [stateOf(claimed())], names });
+    assert.equal(frames[0]?.[2], '  app #7');
   });
 
   it("adds its pull request once it has one, by its number in the issue's own repository", async () => {
     const { frames } = await watched({
       states: [stateOf(claimed([applied('app-7', 'pull_request', APP_PR)]))],
+      names,
     });
-    assert.equal(frames[0]?.[2], '  app#7  PR #40');
+    assert.deepEqual(frames[0]?.slice(2, 4), ['  app #7', '  PR #40']);
   });
 
   it('names a pull request in another repository by that repository', () => {
@@ -854,14 +863,15 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
       claimed([applied('app-7', 'pull_request', 'https://github.com/acme/lib/pull/3')]),
     );
     const batch = state.batches.get('app-7') ?? assert.fail('no batch');
-    assert.equal(issueLine(state, batch), '  app#7  PR acme/lib#3');
+    assert.deepEqual(issueLine(state, batch, names), ['  app #7', '  PR lib #3']);
   });
 
   it("puts the line before the running attempt's line", async () => {
     const { frames } = await watched({
       states: [stateOf(claimed([...run('green'), applied('app-7', 'pull_request', APP_PR)]))],
+      names,
     });
-    assert.deepEqual(frames[0]?.slice(2), ['  app#7  PR #40', '  green #1 / 0s']);
+    assert.deepEqual(frames[0]?.slice(2), ['  app #7', '  PR #40', '  green #1 / 0s']);
   });
 
   it('puts the line before a Stuck reason', async () => {
@@ -878,8 +888,8 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
       options: ['retry', 'cancel'],
       remindAt: REMIND,
     };
-    const { frames } = await watched({ states: [stateOf(claimed([stuck]))] });
-    assert.equal(frames[0]?.[2], '  app#7');
+    const { frames } = await watched({ states: [stateOf(claimed([stuck]))], names });
+    assert.equal(frames[0]?.[2], '  app #7');
     assert.match(frames[0]?.[3] ?? '', /^ {2}blocked at review/);
   });
 
@@ -903,7 +913,7 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
       by: 'ann',
       via: 'terminal',
     };
-    const { frames } = await watched({ states: [stateOf(claimed([stuck, pause]))] });
+    const { frames } = await watched({ states: [stateOf(claimed([stuck, pause]))], names });
     assert.match(frames[0]?.[3] ?? '', /^ {2}blocked at review/);
     assert.doesNotMatch(frames[0]?.[3] ?? '', /paused/);
     assert.equal(frames[0]?.[4], '  paused by ann');
@@ -917,7 +927,7 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
   it("shows a Brewery issue batch's pull request alone, by its repository", () => {
     const state = stateOf([ordered(12), applied('12-1', 'pull_request', APP_PR)]);
     const batch = state.batches.get('12-1') ?? assert.fail('no batch');
-    assert.equal(issueLine(state, batch), '  PR acme/app#40');
+    assert.deepEqual(issueLine(state, batch, names), ['  PR app #40']);
   });
 
   it('names each pull request of a split order on tap, in the order they opened', () => {
@@ -930,6 +940,222 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
       },
     ]);
     const batch = state.batches.get('app-7') ?? assert.fail('no batch');
-    assert.equal(issueLine(state, batch), '  app#7  PR #40  PR #41');
+    assert.deepEqual(issueLine(state, batch, names), ['  app #7', '  PR #40  PR #41']);
+  });
+});
+
+describe('foedrum status --watch: the issue line and the pull request line under a row (ADR 0553)', () => {
+  /** A Brewery of acme's, whose foedrum.jsonc gives acme/app the alias `app`. */
+  const names: BoardNames = { brewery: 'acme/brewery', aliases: new Map([['acme/app', 'app']]) };
+  const applied = (batchId: string, effect: string, result: unknown): Event => ({
+    type: 'effect.applied',
+    key: effectKey.encode({ batchId, effect }),
+    result,
+  });
+  const claimedOf = (repo: string, batchId: string, issue: number, order: number): Event[] => [
+    { type: 'batch.ordered', batchId, order: { issue, repo }, routeBy: ROUTE_BY },
+    applied(batchId, 'order.issue', order),
+  ];
+  /** The breakdown of the order batch `parent` brews into the sub-order `issue` of acme/app. */
+  const split = (parent: string, issue: number): Event => ({
+    type: 'order.decomposed',
+    batchId: parent,
+    subOrders: [{ issue, repo: 'acme/app' }],
+    dependencies: [],
+  });
+  const subOrdered = (issue: number, parent: string): Event => ({
+    type: 'batch.ordered',
+    batchId: `${issue}-1`,
+    order: { issue },
+    parentBatchId: parent,
+    routeBy: ROUTE_BY,
+  });
+  // Brewery issue #105 is the order of acme/app#1385, claimed as app-1385, split into sub-order #118.
+  const claimedSubOrder = (more: Event[] = []): State =>
+    stateOf([
+      ...claimedOf('acme/app', 'app-1385', 1385, 105),
+      split('app-1385', 118),
+      subOrdered(118, 'app-1385'),
+      ...more,
+    ]);
+  const batchOf = (state: State, id: string) =>
+    state.batches.get(id) ?? assert.fail(`no batch ${id}`);
+  const pr = (repo: string, n: number): string => `https://github.com/${repo}/pull/${n}`;
+
+  it("names a sub-order's parent order and the issue that order claims", () => {
+    const state = claimedSubOrder();
+    assert.deepEqual(issueLine(state, batchOf(state, '118-1'), names), [
+      '  sub-order of #105 | app #1385',
+    ]);
+  });
+
+  it('names only the parent order of a sub-order of an order that claims no issue', () => {
+    const state = stateOf([
+      { type: 'batch.ordered', batchId: '105-1', order: { issue: 105 }, routeBy: ROUTE_BY },
+      split('105-1', 118),
+      subOrdered(118, '105-1'),
+    ]);
+    assert.deepEqual(issueLine(state, batchOf(state, '118-1'), names), ['  sub-order of #105']);
+  });
+
+  it('names a claimed batch by its alias, a space and its number', () => {
+    const state = stateOf(claimedOf('acme/app', 'app-7', 7, 45));
+    assert.deepEqual(issueLine(state, batchOf(state, 'app-7'), names), ['  app #7']);
+  });
+
+  it("puts a sub-order's pull request in a target repository on a line of its own, by its alias", () => {
+    const state = claimedSubOrder([applied('118-1', 'pull_request', pr('acme/app', 1438))]);
+    assert.deepEqual(issueLine(state, batchOf(state, '118-1'), names), [
+      '  sub-order of #105 | app #1385',
+      '  PR app #1438',
+    ]);
+  });
+
+  it("names a pull request in the batch's own repository by its number alone", () => {
+    const state = stateOf([
+      ...claimedOf('acme/app', 'app-7', 7, 45),
+      applied('app-7', 'pull_request', pr('acme/app', 40)),
+    ]);
+    assert.deepEqual(issueLine(state, batchOf(state, 'app-7'), names), ['  app #7', '  PR #40']);
+  });
+
+  it('puts two pull requests on one line, in the order they opened', () => {
+    const state = stateOf([
+      ...claimedOf('acme/app', 'app-7', 7, 45),
+      {
+        type: 'batch.on_tap',
+        batchId: 'app-7',
+        pullRequests: [pr('acme/app', 41), pr('acme/lib', 3)],
+      },
+    ]);
+    assert.deepEqual(issueLine(state, batchOf(state, 'app-7'), names), [
+      '  app #7',
+      '  PR #41  PR lib #3',
+    ]);
+  });
+
+  it("names a repository of the Brewery's owner with no alias by its name", () => {
+    const state = stateOf([
+      { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: ROUTE_BY },
+      applied('12-1', 'pull_request', pr('acme/lib', 3)),
+    ]);
+    assert.deepEqual(issueLine(state, batchOf(state, '12-1'), names), ['  PR lib #3']);
+  });
+
+  it('names an issue and a pull request of another owner in full', () => {
+    const state = stateOf([
+      ...claimedOf('other/app', 'oapp-7', 7, 45),
+      applied('oapp-7', 'pull_request', pr('other/lib', 9)),
+    ]);
+    assert.deepEqual(issueLine(state, batchOf(state, 'oapp-7'), names), [
+      '  other/app #7',
+      '  PR other/lib #9',
+    ]);
+  });
+
+  it("names every repository in full when foedrum.jsonc gives no Brewery's owner", () => {
+    const state = claimedSubOrder([applied('118-1', 'pull_request', pr('acme/app', 1438))]);
+    assert.deepEqual(issueLine(state, batchOf(state, '118-1')), [
+      '  sub-order of #105 | acme/app #1385',
+      '  PR acme/app #1438',
+    ]);
+  });
+
+  it('gives no line for a Brewery order with no pull request', () => {
+    const state = stateOf([ordered(12)]);
+    assert.deepEqual(issueLine(state, batchOf(state, '12-1'), names), []);
+  });
+
+  it("draws the issue line, then the pull request line, before a sub-order's attempt", async () => {
+    const state = claimedSubOrder([
+      applied('118-1', 'pull_request', pr('acme/app', 1438)),
+      {
+        type: 'step.scheduled',
+        batchId: '118-1',
+        stepId: 'green',
+        attempt: 1,
+        deadlineAt: DEADLINE,
+      },
+      { type: 'step.started', batchId: '118-1', stepId: 'green', attempt: 1, at: iso(T0) },
+    ]);
+    const { frames } = await watched({ states: [state], names });
+    const board = frames[0] ?? [];
+    const row = board.findIndex((line) => line.startsWith('#118 '));
+    assert.deepEqual(board.slice(row + 1, row + 4), [
+      '  sub-order of #105 | app #1385',
+      '  PR app #1438',
+      '  green #1 / 0s',
+    ]);
+  });
+
+  it('drops both lines with the rest under the rows when the board is too tall, and keeps the rows', async () => {
+    const state = claimedSubOrder([applied('118-1', 'pull_request', pr('acme/app', 1438))]);
+    // Under the header, two rows, the claimed order's line and the sub-order's two: five lines,
+    // where the height of 6 leaves four, as many as one line under each row would take.
+    const { frames } = await watched({ states: [state], names, rows: 6 });
+    const board = frames[0] ?? [];
+    assert.equal(board.length, 3);
+    assert.ok(board[2]?.startsWith('#118 '), board.join('\n'));
+    assert.deepEqual(
+      board.filter((line) => line.startsWith('  ')),
+      [],
+    );
+  });
+
+  it('reads the Brewery and the aliases of its repositories from foedrum.jsonc', () => {
+    const checks = { build: null, typecheck: null, lint: null, format: null, test: null };
+    const config = BreweryConfig.parse({
+      brewery: 'acme/brewery',
+      repositories: { 'Acme/App': { checks, alias: 'app' }, 'acme/lib': { checks } },
+    });
+    assert.deepEqual(boardNames(config), {
+      brewery: 'acme/brewery',
+      aliases: new Map([['acme/app', 'app']]),
+    });
+  });
+
+  it('gives no names when foedrum.jsonc names no Brewery', () => {
+    assert.equal(boardNames(BreweryConfig.parse({ repositories: {} })), undefined);
+  });
+});
+
+describe("foedrum status --watch: a running batch's few words (ADR 0558)", () => {
+  it('leaves the few words of a running batch empty and keeps its attempt line under its row', async () => {
+    const { frames } = await watched({ states: [stateOf(brewing(12, 'implement'))] });
+    assert.deepEqual(frames[0], [
+      '1 live batch',
+      columns([rowOf('#12', 'running', '')], '')[0],
+      '  implement #1 / 0s',
+    ]);
+  });
+
+  it('keeps the few words of a Stuck batch whose attempt ran, beside a running batch, the columns aligned', async () => {
+    const events = [
+      ...brewing(12, 'implement'),
+      ...brewing(14, 'review'),
+      blocked(14, 'denied Bash(curl)'),
+    ];
+    const { frames } = await watched({ states: [stateOf(events)] });
+    const [running, stuck] = columns(
+      [rowOf('#12', 'running', ''), rowOf('#14', 'waiting for you', 'look at a failure')],
+      '',
+    );
+    assert.deepEqual(frames[0], [
+      '2 live batches',
+      running,
+      '  implement #1 / 0s',
+      stuck,
+      '  blocked at review (findings): denied Bash(curl) (foedrum stuck)',
+    ]);
+  });
+
+  it('keeps the few words of a ready batch beside a running batch, the columns aligned', async () => {
+    const events = [...brewing(12, 'implement'), ordered(13), scheduled(13, 'implement')];
+    const { frames } = await watched({ states: [stateOf(events)] });
+    const [running, ready] = columns(
+      [rowOf('#12', 'running', ''), rowOf('#13', 'ready', 'no step has started yet')],
+      '',
+    );
+    assert.deepEqual(frames[0], ['2 live batches', running, '  implement #1 / 0s', ready]);
   });
 });

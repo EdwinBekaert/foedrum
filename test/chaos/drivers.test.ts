@@ -17,7 +17,7 @@ import {
 } from '../helpers/chaos.ts';
 import { nothingLeftWaiting, restsWithEffectsOnce, theLogHolds } from '../helpers/chaos-checks.ts';
 import { type ChaosSchedule, holdsAcrossKills, trialChaos } from '../helpers/chaos-shrink.ts';
-import { generateScenario, recording, type Scenario } from '../helpers/event-sequences.ts';
+import { generateScenario, human, recording, type Scenario } from '../helpers/event-sequences.ts';
 
 const drivers = ['cellar', 'session'] as const;
 
@@ -202,6 +202,107 @@ describe('two drivers on one store', () => {
 
   it('hold with worktrees too, where retries resume, never two attempts in one worktree', () =>
     holdsAcrossKills(inWorktrees, withWorktrees));
+
+  // Seed 893091913, shrunk (#1429): cellar's run of implement#3 hangs, cellar stalls and loses
+  // the lease, so implement#3 is lost under cellar while its run goes on, and cellar's retry of it
+  // resumed the session in the worktree of implement#3, beside that run.
+  it('start the retry of a lost attempt fresh while the run of that attempt may still go on', async () => {
+    const ref = (stepId: string, attempt: number) => ({ batchId: '1-1', stepId, attempt });
+    const schedule: ChaosSchedule = {
+      moves: [
+        {
+          site: 1,
+          move: {
+            kind: 'command',
+            command: { kind: 'order', batchId: '1-1', order: { issue: 1 } },
+          },
+        },
+        {
+          site: 21,
+          move: {
+            kind: 'command',
+            command: {
+              kind: 'recipe',
+              batchId: '1-1',
+              ...human,
+              recipe: 'flight',
+              reason: 'another recipe fits better',
+            },
+          },
+        },
+        { site: 22, move: { kind: 'tick', advanceMs: 125 * 60_000 } },
+        {
+          site: 23,
+          move: {
+            kind: 'command',
+            command: {
+              kind: 'recipe',
+              batchId: '1-1',
+              ...human,
+              recipe: 'growler',
+              reason: 'another recipe fits better',
+            },
+          },
+        },
+        { site: 24, move: { kind: 'tick', advanceMs: 6 * 60_000 } },
+        {
+          site: 25,
+          move: { kind: 'command', command: { kind: 'retry', batchId: '1-1', ...human } },
+        },
+        {
+          site: 26,
+          move: { kind: 'command', command: { kind: 'cancel', batchId: '4-1', ...human } },
+        },
+      ],
+      settleFrom: 26,
+      plays: [
+        {
+          attempt: ref('implement', 1),
+          play: { kind: 'hang', turnsWithoutProgress: 44, idleMs: 5 * 60_000 },
+        },
+        { attempt: ref('tests', 1), play: { kind: 'succeed' } },
+        { attempt: ref('implement', 2), play: { kind: 'succeed' } },
+        { attempt: ref('review', 1), play: { kind: 'blocked', blockerKind: 'findings' } },
+        {
+          attempt: ref('implement', 3),
+          play: { kind: 'hang', turnsWithoutProgress: 20, idleMs: 3 * 60_000 },
+        },
+        { attempt: ref('implement', 4), play: { kind: 'succeed' } },
+        { attempt: ref('review', 2), play: { kind: 'succeed' } },
+      ],
+      faults: [
+        { move: 23, driver: 'cellar', kind: 'kill while making a worktree', n: 7, value: 1 },
+        { move: 24, driver: 'cellar', kind: 'stall', n: 0, value: 2 },
+        {
+          move: 24,
+          driver: 'session',
+          kind: 'take over',
+          n: 5,
+          value: { batchId: '1-1', to: 'cellar' },
+        },
+      ],
+    };
+    // The run must reach the retry, or it holds for want of the case it is about, and the retry
+    // must start fresh: a resume in implement#3's worktree breaks no check once that run ended.
+    const retried = (run: ChaosRun) =>
+      run.engine
+        .events()
+        .find(
+          (event) =>
+            event.type === 'step.started' && event.stepId === 'implement' && event.attempt === 4,
+        );
+    const reaching: ChaosChecks = {
+      afterMove: (run, move, survived) => inWorktrees.afterMove?.(run, move, survived),
+      atEnd: (run) => {
+        inWorktrees.atEnd?.(run);
+        const started = retried(run);
+        assert.ok(started?.type === 'step.started', 'implement#4 started');
+        assert.equal(started.session?.resumes, undefined, 'implement#4 resumed no session');
+      },
+    };
+    const failure = await trialChaos({ schedule }, reaching, withWorktrees);
+    if (failure !== undefined) throw failure.error;
+  });
 
   // Fixed seeds, as for the cases of #107: the runs must resume at all, or the check above proves
   // nothing (review of #371).

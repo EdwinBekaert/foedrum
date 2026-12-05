@@ -1,12 +1,17 @@
 // Where an attempt the tests guard refused goes (ADR 0528, amending ADR 0358): to the step whose
 // tests it kept, once in each pass, instead of trying again until the batch is Stuck.
 
+import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { type Batch, inFixRound, latestAttempt, roundRouteOf } from './fold.ts';
 import { routeRounds } from './recipe-files.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 
 /** How the reason of an attempt the testsUnchanged guard refused starts. */
 export const TESTS_GUARD_REFUSAL = 'the guard testsUnchanged: ';
+
+/** Whether an attempt ended as the testsUnchanged guard refused it. */
+export const refusedByGuard = (outcome: StepOutcome): boolean =>
+  outcome.kind === 'failed' && outcome.reason.startsWith(TESTS_GUARD_REFUSAL);
 
 /** The step the recipe's first red proof proves, the Gauger's; undefined when it has none. */
 export const provenStepOf = (recipe: Recipe): string | undefined =>
@@ -49,6 +54,23 @@ export function handOnOf(
   const back = recipe.routesTo(route.from, 'findings');
   const waiting = ofGauger.length > 0 && kept.length + more > ofGauger.length;
   return back === undefined || !waiting ? undefined : { from: route.from, back };
+}
+
+/**
+ * The step the Gauger's success goes back to once attempt `attempt` of `stepId` succeeds: the step
+ * whose attempt the tests guard refused and whose hand-over sent this round, when the refused round
+ * had a route, so it goes on along that route (ADR 0552). None for a round that was not a
+ * hand-over, and for a refused first attempt, which goes on in recipe order.
+ */
+export function handedBackOf(batch: Batch, stepId: string, attempt: number): string | undefined {
+  const step = batch.steps.get(stepId);
+  const sent = step === undefined ? undefined : roundRouteOf(step, attempt);
+  if (sent?.why !== 'failed') return undefined;
+  const refused = batch.steps.get(sent.from);
+  const latest = refused === undefined ? undefined : latestAttempt(refused);
+  if (refused === undefined || latest?.phase !== 'finished') return undefined;
+  const guarded = refusedByGuard(latest.outcome);
+  return guarded && roundRouteOf(refused, latest.attempt) !== undefined ? sent.from : undefined;
 }
 
 /**

@@ -224,6 +224,30 @@ export const openOf = (
   if (lane.kind !== 'on_tap' || url === undefined || !lane.pullRequests.includes(url)) {
     return undefined;
   }
+  return pushedTo(state, batch, url);
+};
+
+/**
+ * The pull request of `batch` that its ledger opened while the batch brews, as `openOf` gives it
+ * on tap, for the intake to read its reviews (ADR 0534); `undefined` for a batch that does not
+ * brew or has opened none.
+ */
+export const brewingOf = (
+  state: State,
+  batch: Batch,
+): { url: string; head: string; branch: string } | undefined => {
+  const url = openedPullRequest(state, batch.id);
+  return batch.lane.kind !== 'brewing' || url === undefined
+    ? undefined
+    : pushedTo(state, batch, url);
+};
+
+/** The pull request `url` of `batch` with its latest push, unless it ended or its push is no head. */
+const pushedTo = (
+  state: State,
+  batch: Batch,
+  url: string,
+): { url: string; head: string; branch: string } | undefined => {
   if (batch.pullRequestEnds?.[url] !== undefined) return undefined;
   if (someoneElsePushed(state, batch, url)) return undefined;
   const pushed = latestPush(state, batch.id);

@@ -161,7 +161,7 @@ export const cliFromCheckout = async (
       // Loaded only for status --watch: the board and the signals that stop it.
       watch: async () => {
         const board = options?.board ?? { stream: process.stdout, env: process.env };
-        const { watchStatus } = await import('./status-watch.ts');
+        const { boardNames, watchStatus } = await import('./status-watch.ts');
         const { listenWhileServing } = await import('./serve-shell.ts');
         const listening = listenWhileServing(process);
         try {
@@ -186,6 +186,15 @@ export const cliFromCheckout = async (
                 config: () => readBreweryConfig(readText('foedrum.jsonc'), cwd),
                 recipes: () => breweryRecipes(cwd),
               }),
+            // The Brewery's owner and the aliases the lines under a row name repositories by (ADR
+            // 0553); a foedrum.jsonc that does not read names every repository in full.
+            names: () => {
+              try {
+                return boardNames(readBreweryConfig(readText('foedrum.jsonc'), cwd));
+              } catch {
+                return undefined;
+              }
+            },
           });
         } finally {
           listening.stop();

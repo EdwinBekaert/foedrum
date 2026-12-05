@@ -18,7 +18,7 @@ A red proof that still finds no map, at the base nor at its tip, is Stuck the sa
 **Regression tests.**
 A test that pins behaviour the order keeps passes before the change, as it should; the Gauger names it in its out doc's `regressionTests` (the schema `gauge`).
 The red proof does not judge the names: a passing test is just a passing test.
-The pull request lists them, and the test-design lens checks that each one pins behaviour the order keeps: a Taster that reviews a diff gets the list in its change input ([tasting](../recipes/tasting.md)).
+The status comment lists them, and the test-design lens checks that each one pins behaviour the order keeps: a Taster that reviews a diff gets the list in its change input ([tasting](../recipes/tasting.md)).
 
 **A test the Gauger names that the run does not report** ([ADR 0342](../../adr/0342-a-test-the-gauger-names-that-the-run-does-not-report-is-said-to-be-not-proven.md)).
 A red proof, and a check step whose test check exited 0, compare the names of the Gauger's latest success with every test of the reports it read (`src/checks/named-tests.ts`: every module's, or with a files-only run only the modules whose test files it named, [ADR 0512](../../adr/0512-the-red-proof-runs-only-the-test-files-the-step-changed-when-the-repository-names-testfiles.md)), when each report it read was there and no kind's run ran ([ADR 0430](../../adr/0430-green-runs-the-changed-test-files-of-the-test-kinds-the-test-check-does-not-run.md)); it judges nothing.
@@ -57,7 +57,7 @@ A file the step added is read from the proven step's whole change: an edit of a 
 The verdict names the first round's red tests (the `tests` of the first success of the batch's current run) as what shows the behaviour missing, and the check step's success carries them as `output.shownBy`.
 A round that removed a line the first round added to the same file (compared trimmed, lines with no letter or digit left out) may have weakened a red test, and a round that is the only success of the current run (after a rewind) is its own first round: both are proven red.
 Any other round is proven red as before: the first, one that adds a test, changes code or a file neither the base holds nor the step added, and one the red proof's or a mutant step's failed route sent back.
-The exceptions are the Gauger's round of a person's answer that fixes a finding about the Gauger's tests and a code finding too ([ADR 0506](../../adr/0506-a-fix-on-a-finding-about-a-test-the-gauger-committed-goes-to-the-gauger-first.md)), and the Gauger's round of a lone Taster whose findings were not all the Gauger's (below): when it succeeds, the code round follows at once along the findings route, and no red proof runs between.
+The exceptions are the Gauger's round of a person's answer that fixes a finding about the Gauger's tests and a code finding too ([ADR 0506](../../adr/0506-a-fix-on-a-finding-about-a-test-the-gauger-committed-goes-to-the-gauger-first.md)), the Gauger's round of a lone Taster whose findings were not all the Gauger's, and the Gauger's round of a guard hand-over whose refused round had a route (below): when it succeeds, the code round follows at once, along the findings route or the refused round's own, and no red proof runs between.
 
 **Findings and refusals that go to the Gauger** ([ADR 0528](../../adr/0528-a-gauger-round-that-only-updates-tests-is-proven-by-passing-whoever-sent-it-and-the-tests-guard-hands-over-to-the-gauger.md)).
 A lone Taster whose findings route goes to another step than the proven one has its end marked: each finding whose file and line the guard keeps (a line of a test file the base holds, or a line the red step added, moved up by the lines a later step removed before it and down past those it added before it) is the Gauger's.
@@ -67,6 +67,7 @@ When some findings are not the Gauger's, its success sends the batch on to the c
 The pair counts as two rounds of the Taster's route; a round a person's answer sent, or one whose Taster's route already goes to the Gauger, hands nothing on.
 A Taster in a parallel group keeps to its group's route, which settles the findings of its children together.
 An attempt the guard refused (`the guard testsUnchanged: …`) goes once in each pass to the proven step along a failed route from the refused step, with the refused attempt's out doc in the Gauger's route input; a second refusal in the same pass ends the batch as before, the step's attempts running out.
+When the Gauger's round of that hand-over succeeds, the batch goes back at once, with no red proof between, to the refused step as a retry of the refused round, so it carries that round's route and its route input and counts as one round with it, in its own session ([ADR 0552](../../adr/0552-the-gauger-s-success-after-a-guard-hand-over-goes-back-along-the-refused-round-s-route.md)); a refused attempt that had no route goes on in recipe order.
 
 ## With a test map
 
