@@ -1,0 +1,28 @@
+{
+  "commits": {
+    "commit": "a1b1d22a3356f5db18acb3359e272d044188e051"
+  },
+  "layout": {},
+  "calls": [
+    {
+      "cwd": "/work/clone.git",
+      "args": [
+        "ls-tree",
+        "-t",
+        "--name-only",
+        "-z",
+        "a1b1d22a3356f5db18acb3359e272d044188e051",
+        "--",
+        "src/deep/a.ts",
+        "src",
+        "src/deep",
+        "[x].md",
+        "x.md",
+        "src/gone.ts"
+      ],
+      "code": 0,
+      "stdout": "[x].md\u0000src\u0000src/deep\u0000src/deep/a.ts\u0000",
+      "stderr": ""
+    }
+  ]
+}

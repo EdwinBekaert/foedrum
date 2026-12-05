@@ -1,10 +1,12 @@
 // The paths of a plan read at a commit (ADR 0233) with a fake git: the calls it makes and what it
-// reads from them. Real git is in test/integration/plan-paths.test.ts.
+// reads from them; and on git's answers recorded once in test/fixtures/git/commit-reads/ (ADR 1472).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Git } from '../../src/workspace/git.ts';
 import { readPathsAt } from '../../src/workspace/plan-paths-git.ts';
+import { suiteFolders } from '../helpers/attempt-worktrees.ts';
+import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
 
 const commit = 'c'.repeat(40);
 
@@ -76,5 +78,26 @@ describe('readPathsAt (ADR 0233, regression tests)', () => {
       kind: 'unread',
       reason: 'git ls-tree failed: fatal: not a tree object',
     });
+  });
+});
+
+describe("readPathsAt on git's recorded answers (ADR 1472)", () => {
+  const nextFolder = suiteFolders('plan-paths-git');
+
+  it('finds files and folders at the commit, by their literal names, in a blob-less clone whose origin is gone', async () => {
+    const recorded = gitOnRecording('commit-reads/plan-paths', nextFolder());
+    const read = await readPathsAt(recorded.git)(
+      recorded.path('/work/clone.git'),
+      recorded.commits.commit ?? '',
+      ['src/deep/a.ts', 'src', 'src/deep', '[x].md', 'x.md', 'src/gone.ts'],
+    );
+    assert.deepEqual(read.kind === 'read' ? [...read.present].sort() : read, [
+      '[x].md',
+      'src',
+      'src/deep',
+      'src/deep/a.ts',
+    ]);
+    assert.deepEqual(recorded.unanswered(), []);
+    assert.deepEqual(recorded.unused(), []);
   });
 });
