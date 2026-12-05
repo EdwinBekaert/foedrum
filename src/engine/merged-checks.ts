@@ -201,15 +201,15 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
   };
 
   /**
-   * Frees each slot taken by a serve that is gone, once the intake pass found its pull request in
-   * conflict or its branch moved: no run of this serve holds it, and a moved branch is checked no
-   * more, so no new run would replace it (ADR 1468). A pull request still due keeps its slot until
-   * it lapses (ADR 1448). Only while no run is underway: a run of this serve holds its own slot.
+   * Frees each slot taken by a serve that is gone, whose pull request's latest check is a conflict
+   * or a moved branch: no run of this serve holds it, and a moved branch is checked no more, so no
+   * new run would replace it (ADR 1468). A slot with no such check keeps its place until it lapses
+   * (ADR 1448). The one run of this serve holds its own slot, the batch `except`.
    */
-  const freeLeftByServe = () => {
+  const freeLeftByServe = (except?: string) => {
     for (const batch of log.state().batches.values()) {
       const slot = batch.baseCheckSlot;
-      if (slot?.phase !== 'taken') continue;
+      if (slot?.phase !== 'taken' || batch.id === except) continue;
       const latest = batch.baseChecks?.findLast((each) => each.pullRequest === slot.pullRequest);
       if (latest?.conflicts === undefined && latest?.branchMoved === undefined) continue;
       release({ batchId: batch.id, pullRequest: slot.pullRequest });
@@ -248,14 +248,12 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
       queue.set(due.pullRequest, due);
     },
     poll: (signal) => {
-      if (running !== undefined) {
-        // The run's pull request is no longer due: a conflict, a moved branch, a merge or a close
-        // ends the run, and its slot frees once it stopped (ADR 1448).
-        if (!stillDue(log, running.due)) running.stop.abort();
-        return;
-      }
+      // The run's pull request is no longer due: a conflict, a moved branch, a merge or a close
+      // ends the run, and its slot frees once it stopped (ADR 1448).
+      if (running !== undefined && !stillDue(log, running.due)) running.stop.abort();
       if (signal.aborted) return;
-      freeLeftByServe();
+      freeLeftByServe(running?.due.batchId);
+      if (running !== undefined) return;
       for (const [pullRequest, due] of queue) {
         if (!stillDue(log, due)) {
           queue.delete(pullRequest);
