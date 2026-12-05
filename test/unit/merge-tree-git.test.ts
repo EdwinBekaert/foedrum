@@ -15,6 +15,7 @@ import {
 import { devNull } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
 import {
   openBranchCommit,
@@ -545,14 +546,14 @@ describe('openBranchCommit (ADR 0412)', () => {
 });
 
 describe("the merge-tree's shells on git's recorded answers (ADR 1472)", () => {
-  /** A recorded git in a folder of its own, with the clone and the work root it names. */
+  /** A recorded git in a folder of its own, with the clone, URL and work root it was recorded with. */
   const replay = (name: string) => {
     const recorded = gitOnRecording(`commit-reads/${name}`, nextFolder());
     const root = recorded.path('/work/root');
     const options = {
       git: recorded.git,
       clone: recorded.path('/work/clone'),
-      own: { url, root, id: () => 'one' },
+      own: { url: recorded.path('/work/nowhere.git'), root, id: () => 'one' },
     };
     return { ...recorded, root, options };
   };
@@ -601,7 +602,7 @@ describe("the merge-tree's shells on git's recorded answers (ADR 1472)", () => {
     const read = await openMergedTree({
       git: recorded.git,
       clone: recorded.path('/work/blobless.git'),
-      own: { url, root, id: () => 'one' },
+      own: { url: pathToFileURL(recorded.path('/work/clone')).href, root, id: () => 'one' },
     })(head ?? '', clean ?? '', async (tree) => [
       readFileSync(join(tree, 'app.txt'), 'utf8'),
       readFileSync(join(tree, 'other.txt'), 'utf8'),
