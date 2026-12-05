@@ -84,6 +84,9 @@
       // A failure goes back to Cellarman, whichever step broke it; the Finer then runs again.
       "id": "green",
       "check": ["build", "typecheck", "lint", "format", "test"],
+      // A change to a core engine file reaches most of the suite, which runs past 30 minutes while
+      // checks share the machine; a killed check starts again from zero (ADR 0511, #1475).
+      "deadline": "60m",
       "onFail": { "goto": "implement", "maxRounds": 2 }
     },
     // Every finding of every Taster goes back to Cellarman once all four ended, when one asked for
