@@ -19,6 +19,7 @@
 //   settings out (`--no-color`, `--no-ext-diff`, `--no-textconv`, `--text`, `--no-renames`,
 //   `--src-prefix=a/`, `--dst-prefix=b/`);
 // - `rev-list [--first-parent] [--parents] A..B`, newest first;
+// - `log [--no-show-signature] [--first-parent] --format=%h %s A..B`, as rev-list lists them;
 // - `merge-base A B` and `merge-base --is-ancestor A B`, along first parents: a history without
 //   merges, which is all `commit` makes.
 // A pathspec is a path, or `:(literal)<path>` or `:(glob)<glob>`, matched as git matches it, with `/`.
@@ -130,6 +131,7 @@ const OPTIONS: Readonly<Record<string, readonly string[]>> = {
     '-z',
   ],
   'rev-list': ['--first-parent', '--parents'],
+  log: ['--no-show-signature', '--first-parent', '--format=%h %s'],
   'merge-base': ['--is-ancestor'],
 };
 
@@ -322,17 +324,18 @@ export const snapshotGit = (
     const before = stop < 0 ? rest : rest.slice(0, stop);
     const known = OPTIONS[verb] ?? [];
     if (before.some((arg) => arg.startsWith('-') && !known.includes(arg))) throw unknown();
+    const ranged = verb === 'rev-list' || verb === 'log';
     const revisions = before
       .filter((arg) => !arg.startsWith('-'))
       .filter((arg) => verb !== 'cat-file' || arg !== 'blob')
       .flatMap((arg) => {
-        if (verb === 'rev-list') return arg.split('..');
+        if (ranged) return arg.split('..');
         if (verb === 'cat-file') return arg.includes(':') ? [arg.split(':')[0] ?? ''] : [];
         return verb === 'ls-files' ? [] : [arg];
       });
     if (revisions.some((rev) => !REVISION.test(rev))) throw unknown();
     if (verb === 'cat-file' && before[0] !== 'blob' && before[0] !== '-t') throw unknown();
-    if (verb === 'rev-list' && !before.some((arg) => /^[^-].*\.\.[^.]/.test(arg))) throw unknown();
+    if (ranged && !before.some((arg) => /^[^-].*\.\.[^.]/.test(arg))) throw unknown();
     switch (verb) {
       case 'ls-tree':
         return lsTree(rest);
@@ -344,6 +347,16 @@ export const snapshotGit = (
         return diff(rest);
       case 'rev-list':
         return revList(rest);
+      case 'log': {
+        // Without its format, git prints each commit over several lines, which the fake does not.
+        if (!before.includes('--format=%h %s')) throw unknown();
+        const listed = revList(rest);
+        if (listed.code !== 0) return listed;
+        const lines = listed.stdout.split('\n').filter((sha) => sha !== '');
+        return done(
+          lines.map((sha) => `${sha.slice(0, 7)} ${commits.get(sha)?.subject ?? ''}\n`).join(''),
+        );
+      }
       case 'merge-base':
         return mergeBase(rest);
       default:
