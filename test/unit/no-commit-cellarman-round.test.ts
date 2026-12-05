@@ -1,4 +1,4 @@
-// A Cellarman's `done` with no commit, settled with the limits the plan gives his round (ADR 0547,
+// A Cellarman's `done` with no commit, settled with the limits the plan gives his round (ADR 0557,
 // which amends ADR 0514): it goes on after a Gauger round that committed, since the Gauger's new or changed
 // test passes on the code already, and after a failing check he judged not in the code, once; a
 // round where nobody committed and nothing failed outside the code stays the divergence stop. The
