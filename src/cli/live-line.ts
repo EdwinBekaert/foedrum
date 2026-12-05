@@ -82,14 +82,14 @@ const ascii = (line: string): string =>
 export const fit = (line: string, columns: number | undefined): string =>
   ascii(line).slice(0, Math.max(0, (columns ?? UNKNOWN_COLUMNS) - 1));
 
-/** What the live line says of one batch: its time, and its attempts, each in its parts. */
+/** What the live line says of one batch: its number and brewed time, and its attempts, each in its parts. */
 interface BatchParts {
   time: string;
   attempts: readonly (readonly string[])[];
 }
 
 /**
- * The live line: a column for the mark, then each batch's time with its words (ADR 0326) and its
+ * The live line: a column for the mark, then each batch's number and brewed time (ADR 0456) and its
  * attempts, fitted to the terminal. Side by side, attempts give up their last parts together
  * before any of them is cut off (ADR 0346), those of every batch of the line (ADR 0427).
  */
@@ -126,8 +126,10 @@ const room = (terminal: LiveTerminal): number | undefined => {
 
 /** What the live line shows of one batch it reads. */
 export interface LiveBatch {
-  /** What the batch's time counts from and says (ADR 0179, ADR 0326). */
-  since: { words: string; from: number };
+  /** The batch's Brewery number as the line says it, `#34` (ADR 0456). */
+  number: string;
+  /** The milliseconds its attempts have brewed at `at`, which stand still between attempts (ADR 0456). */
+  brewedMs: (at: number) => number;
   /** The attempts of the batch that run now. */
   running: Running[];
   /** What the driver reports of one of them. */
@@ -205,7 +207,7 @@ export const createLiveLine = ({
       held.flatMap((batch) => batch.running.map(({ ref }) => attemptKey.encode(ref))),
     );
     for (const key of seenAt.keys()) if (!running.has(key)) seenAt.delete(key);
-    const shown = held.map(({ since, running, progressOf }) => {
+    const shown = held.map(({ number, brewedMs, running, progressOf }) => {
       noticed(running, at);
       // What it does now, else the attempts that run now, else that nothing runs between two steps.
       const attempts =
@@ -216,7 +218,7 @@ export const createLiveLine = ({
             : running.map((attempt) =>
                 attemptParts(attempt.label, at - firstSeen(attempt, at), progressOf(attempt.ref)),
               );
-      return { time: `${since.words} ${elapsed(Math.max(0, at - since.from))} ago`, attempts };
+      return { time: `${number} brewed ${elapsed(brewedMs(at))}`, attempts };
     });
     // With no batch to drive, it says that it waits for one (ADR 0427).
     const leading = lead();

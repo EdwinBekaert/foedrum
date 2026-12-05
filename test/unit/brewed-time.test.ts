@@ -1,0 +1,102 @@
+// The time a batch has brewed (ADR 0456): the time its attempts cover, to now while one runs, and
+// standing still while none does.
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { brewedMs } from '../../src/engine/brewed-time.ts';
+import type { Attempt, Batch, Lane, Step } from '../../src/engine/fold.ts';
+
+const T0 = Date.parse('2026-12-01T10:00:00.000Z');
+const iso = (seconds: number): string => new Date(T0 + seconds * 1000).toISOString();
+const at = (seconds: number): number => T0 + seconds * 1000;
+const deadlineAt = iso(100_000);
+
+const scheduled = (attempt: number): Attempt => ({ phase: 'scheduled', attempt, deadlineAt });
+const started = (attempt: number, from: number, more: { abandoned?: true } = {}): Attempt => ({
+  phase: 'started',
+  attempt,
+  deadlineAt,
+  startedAt: iso(from),
+  ...more,
+});
+const finished = (attempt: number, from: number, to: number): Attempt => ({
+  phase: 'finished',
+  attempt,
+  deadlineAt,
+  startedAt: iso(from),
+  finishedAt: iso(to),
+  outcome: { kind: 'succeeded', output: {} },
+});
+
+const stepOf = (id: string, ...attempts: Attempt[]): [string, Step] => [
+  id,
+  { id, inputs: [], attempts: new Map(attempts.map((each) => [each.attempt, each])) },
+];
+const batchOf = (lane: Lane, steps: [string, Step][], stoppedAt?: string): Batch => ({
+  id: '12-1',
+  issue: 12,
+  recipe: { name: 'nip', reason: 'label', source: 'label' },
+  lane,
+  steps: new Map(steps),
+  rewinds: [],
+  ...(stoppedAt === undefined ? {} : { stoppedAt }),
+});
+const brewing: Lane = { kind: 'brewing' };
+
+describe('brewedMs (ADR 0456)', () => {
+  it('is none while no attempt has started, an attempt only scheduled included', () => {
+    assert.equal(brewedMs(batchOf(brewing, []), at(50)), undefined);
+    assert.equal(brewedMs(batchOf(brewing, [stepOf('plan', scheduled(1))]), at(50)), undefined);
+  });
+
+  it('counts a running attempt to the instant given', () => {
+    const batch = batchOf(brewing, [stepOf('plan', started(1, 10))]);
+    assert.equal(brewedMs(batch, at(70)), 60_000);
+    assert.equal(brewedMs(batch, at(130)), 120_000);
+  });
+
+  it('counts a finished attempt from its start to its end, whatever the instant', () => {
+    const batch = batchOf(brewing, [stepOf('plan', finished(1, 10, 40))]);
+    assert.equal(brewedMs(batch, at(500)), 30_000);
+  });
+
+  it('adds up attempts that follow each other, and leaves out the time between them', () => {
+    const batch = batchOf(brewing, [
+      stepOf('plan', finished(1, 0, 60)),
+      stepOf('implement', finished(1, 3_600, 3_660), started(2, 7_200)),
+    ]);
+    assert.equal(brewedMs(batch, at(7_230)), 60_000 + 60_000 + 30_000);
+  });
+
+  it('counts the time two attempts share once, whichever comes first in the steps', () => {
+    // Listed out of order: the later start first. 0-60 and 30-90 cover 90 s, with 10-20 inside both.
+    const batch = batchOf(brewing, [
+      stepOf('security', finished(1, 30, 90)),
+      stepOf('correctness', finished(1, 0, 60)),
+      stepOf('style', finished(1, 10, 20)),
+    ]);
+    assert.equal(brewedMs(batch, at(500)), 90_000);
+  });
+
+  it('ends an attempt a Stuck batch abandoned at the batch’s last stop, though it brews again', () => {
+    const batch = batchOf(
+      brewing,
+      [stepOf('implement', started(1, 0, { abandoned: true }), started(2, 600))],
+      iso(100),
+    );
+    // The first ran 100 s to the stop; the second has run 30 s since.
+    assert.equal(brewedMs(batch, at(630)), 100_000 + 30_000);
+  });
+
+  it('stands still in a lane that is not brewing, at the batch’s stop', () => {
+    const lane: Lane = { kind: 'cancelled', by: 'ann', via: 'terminal' };
+    const batch = batchOf(lane, [stepOf('implement', started(1, 0))], iso(40));
+    assert.equal(brewedMs(batch, at(40)), 40_000);
+    assert.equal(brewedMs(batch, at(4_000)), 40_000);
+  });
+
+  it('counts nothing for an unfinished attempt of a batch that records no stop', () => {
+    const lane: Lane = { kind: 'cancelled', by: 'ann', via: 'terminal' };
+    assert.equal(brewedMs(batchOf(lane, [stepOf('implement', started(1, 0))]), at(4_000)), 0);
+  });
+});

@@ -12,6 +12,7 @@
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { defaultLeaseMs as leaseMs, releaseBatch, takeOver } from '../engine/batch-leases.ts';
+import { brewedMs } from '../engine/brewed-time.ts';
 import { closeStillDue } from '../engine/brewery-closes.ts';
 import {
   breweryIssueOf,
@@ -229,14 +230,18 @@ export const runBrew = async (
   const { out, signal, clock, wait, intervalMs = INTERVAL_MS, terminal } = shell;
   const { target, owner, by, via } = request;
   // The live line (ADR 0174), drawn only with a terminal, from this command's first second (ADR 0346):
-  // what the batch's time counts from and says (this run's start until the batch says when it was
-  // ordered, ADR 0179, ADR 0326), the attempts that run, and what the driver reports of one.
-  let batchClock = { words: 'brew started', from: clock().getTime() };
-  /** The batch's time counts from when `batch` was ordered, once it says when. */
-  const countFromOrder = (batch: Batch): void => {
-    if (batch.orderedAt !== undefined) {
-      batchClock = { words: 'ordered', from: Date.parse(batch.orderedAt) };
-    }
+  // what leads the batch (the number it was asked to brew until the batch says its own, and the time
+  // its attempts brewed, ADR 0456), the attempts that run, and what the driver reports of one.
+  let lead = {
+    number: `${target.alias ?? ''}#${target.issue}`,
+    brewedMs: (_at: number): number => 0,
+  };
+  /** The live line leads `batch` by its number and the time its attempts brewed in `state`. */
+  const leadBy = (state: () => State, batch: Batch): void => {
+    lead = {
+      number: saidAs(state(), batch),
+      brewedMs: (at) => brewedMs(foldedBatch(state(), batch.id), at) ?? 0,
+    };
   };
   let brewingNow: () => Running[] = () => [];
   let progressOf: (ref: AttemptRef) => AttemptProgress | undefined = () => undefined;
@@ -245,7 +250,7 @@ export const runBrew = async (
     signal,
     clock,
     wait,
-    batches: () => [{ since: batchClock, running: brewingNow(), progressOf }],
+    batches: () => [{ ...lead, running: brewingNow(), progressOf }],
   });
   // Notices and questions may carry text a model wrote: never a control character on the
   // terminal, and never a line break, which would forge a line the session acts on (ADR 0123).
@@ -528,7 +533,7 @@ export const runBrew = async (
     if (batch === undefined) throw new Error(`${named} has no batch after its order`);
     batchId = batch.id;
     brewingNow = () => runningAttempts(foldedBatch(driver.state(), batch.id));
-    countFromOrder(batch);
+    leadBy(() => driver.state(), batch);
     if (ending !== undefined) {
       const ends = {
         tracker: githubTargetTracker(reads),
@@ -807,7 +812,7 @@ export const runBrew = async (
       }
       const line = `${said} ${lane}${detail === '' ? '' : `: ${detail}`}`;
       const at = clock().getTime();
-      countFromOrder(now);
+      leadBy(() => driver.state(), now);
       drawing.noticed(running, at);
       if (line !== shown) {
         shown = line;

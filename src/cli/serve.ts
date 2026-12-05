@@ -8,7 +8,9 @@
 import type { ClaudeAttemptPlan } from '../brewers/claude-runner.ts';
 import type { BaseCheckRepository } from '../engine/base-check.ts';
 import type { WorktreeMerge } from '../engine/base-merge.ts';
+import { brewedMs } from '../engine/brewed-time.ts';
 import type { AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
+import { saidAs } from '../engine/claim-orders.ts';
 import { createCommandLog } from '../engine/command-log.ts';
 import type { EngineCommand } from '../engine/decide.ts';
 import type { DriverNotice } from '../engine/driver.ts';
@@ -41,7 +43,13 @@ import { createLiveLine, type LiveBatch, runningAttempts } from './live-line.ts'
 import { mergedCheckRun } from './merged-check-run.ts';
 import { printable } from './run.ts';
 import { defaultRefusal, type ServeRepository, type ServeSetup } from './serve-config.ts';
-import { cleanedLine, cutOffLine, lastingLines, readFailureLine } from './serve-lines.ts';
+import {
+  cleanedLine,
+  cutOffLine,
+  heldIssues,
+  lastingLines,
+  readFailureLine,
+} from './serve-lines.ts';
 
 /** The terminal `foedrum brew` and `foedrum serve` keep a live line on (ADR 0174, ADR 0427). */
 export interface LiveTerminal {
@@ -371,18 +379,19 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       },
     );
     stateOf = () => driver.state();
-    // The batches it drives are those it holds that brew; each counts from its order, or from
-    // serve's start for one that records none (ADR 0179, ADR 0427).
+    // The batches it drives are those it holds that brew; each is led by its Brewery number and the
+    // time its attempts brewed (ADR 0427, ADR 0456).
     driving = () =>
       driver.held().flatMap((id) => {
         const batch = foldedBatch(driver.state(), id);
         if (batch.lane.kind !== 'brewing') return [];
-        const since =
-          batch.orderedAt === undefined
-            ? { words: 'serve started', from: startedAt }
-            : { words: 'ordered', from: Date.parse(batch.orderedAt) };
         return [
-          { since, running: runningAttempts(batch), progressOf: (ref) => driver.progress(ref) },
+          {
+            number: saidAs(driver.state(), batch),
+            brewedMs: (at) => brewedMs(batch, at) ?? 0,
+            running: runningAttempts(batch),
+            progressOf: (ref) => driver.progress(ref),
+          },
         ];
       });
     // A second writer on the store, as a terminal command is (ADR 0044).
@@ -414,6 +423,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         pausedUntil = Math.max(pausedUntil, error.until.getTime());
       }
     };
+    const holding = heldIssues();
     // Why the default recipe cannot brew a claimed order with no recipe label, which then waits (ADR 0449).
     const refusal = defaultRefusal(setup);
     const intake = createIntake({
@@ -431,6 +441,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       clock,
       report: (notice) => {
         if (notice.kind === 'failed') pausedBy(notice.error);
+        // The issues a pass holds are said together at its end, one line for each reason (ADR 0456).
+        if (notice.kind === 'held') return holding.hold(notice);
+        if (notice.kind === 'ordered') holding.release(notice);
         say(
           notice.kind === 'failed'
             ? readFailureLine(notice, terminal !== undefined)
@@ -481,6 +494,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
           say(formatIntakeNotice({ kind: 'failed', what: 'a pass', error })),
         )
         .finally(() => {
+          for (const line of holding.lines()) say(line);
           polling = undefined;
         });
     };

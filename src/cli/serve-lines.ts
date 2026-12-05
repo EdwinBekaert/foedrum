@@ -99,6 +99,47 @@ export const lastingLines = (
   });
 
 /**
+ * The issues the intake holds, said on one line for each reason (ADR 0456, ADR 0068): `hold` takes
+ * an issue into its reason's set, `release` takes one out, and `lines` gives the line of each
+ * reason whose set or words changed since it last said them.
+ */
+export const heldIssues = () => {
+  const holds = new Map<string, string[]>();
+  const said = new Map<string, string>();
+  const release = (name: string): void => {
+    for (const [reason, names] of holds) {
+      const left = names.filter((each) => each !== name);
+      if (left.length > 0) {
+        holds.set(reason, left);
+      } else {
+        holds.delete(reason);
+        said.delete(reason);
+      }
+    }
+  };
+  return {
+    hold: ({ repo, issue, reason }: Extract<IntakeNotice, { kind: 'held' }>): void => {
+      const name = `${repo}#${issue}`;
+      release(name);
+      holds.set(reason, [...(holds.get(reason) ?? []), name]);
+    },
+    release: ({
+      repo,
+      issue,
+    }: Pick<Extract<IntakeNotice, { kind: 'ordered' }>, 'repo' | 'issue'>) =>
+      release(`${repo}#${issue}`),
+    lines: (): string[] =>
+      [...holds].flatMap(([reason, names]) => {
+        const waits = names.length === 1 ? 'issue waits' : 'issues wait';
+        const line = `${names.length} ${waits}: ${reason} (${names.join(', ')})`;
+        if (said.get(reason) === line) return [];
+        said.set(reason, line);
+        return [line];
+      }),
+  };
+};
+
+/**
  * The line that says which attempts the next ticks start again: the running ones whose lease the
  * driver's start expired, so the last serve cut them off (ADR 0529). Undefined when there are none.
  */

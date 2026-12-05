@@ -43,8 +43,17 @@ export const stateWords: Record<BatchState['kind'], string> = {
   done: 'done',
 };
 
-/** What every surface says after a Ready batch's state (ADR 0429). */
-export const readyWords = 'no step has started yet';
+/**
+ * What every surface says after a Ready batch's state: the attempts that wait, whether for a
+ * brewing place, for serve or for their start (ADR 0429, ADR 0456).
+ */
+export const readyWords = (batch: Batch): string => {
+  const waiting = [...batch.steps.values()].flatMap((step) => {
+    const attempt = runningAttempt(step);
+    return attempt === undefined ? [] : [`${step.id} #${attempt.attempt}`];
+  });
+  return `${waiting.join(', ')} ${waiting.length === 1 ? 'is' : 'are'} scheduled, not started yet`;
+};
 
 /** `batch`'s state, with `rows`, its order's sub-orders in merge order once it is split. */
 export const batchState = (batch: Batch, rows: readonly SubOrderRow[] = []): BatchState => {

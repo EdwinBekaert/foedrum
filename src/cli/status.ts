@@ -294,7 +294,7 @@ export const describeState = (
         slots === undefined
           ? []
           : underWay(batch, { state, slots }).filter((line) => line.includes(CHECK_SLOT));
-      return only(words, waiting.length === 0 ? readyWords : waiting.join(', '));
+      return only(words, waiting.length === 0 ? readyWords(batch) : waiting.join(', '));
     }
     case 'running':
     case 'queued': {
