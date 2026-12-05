@@ -1090,13 +1090,15 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     // its run to end (ADR 0127). Another lease that ran out is of a driver that may stall, its run
     // going on in the worktree, a hung one of this driver too (ADR 0529). The lease must be this
     // driver's: a start of it that expired an earlier lease of the same key says nothing of the
-    // lease another driver took the attempt under since.
+    // lease another driver took the attempt under since, nor of the lease this process took when it
+    // started the attempt itself after that: a run of it that has not ended may still go on.
     const takenToResume = batch.takeover?.to === owner && batch.takeover.resumes === ref.stepId;
     const expiredHere =
       stopped?.phase === 'finished' &&
       stopped.outcome.kind === 'failed' &&
       lostLeaseOwner(stopped.outcome.reason) === owner &&
-      started.expired.includes(keyOf(stopped));
+      started.expired.includes(keyOf(stopped)) &&
+      !runs.has(keyOf(stopped));
     if (afterDriverStop(batch, ref) && !takenToResume && !expiredHere) {
       return {
         kind: 'fresh',
