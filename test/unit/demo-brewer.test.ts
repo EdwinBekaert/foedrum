@@ -56,7 +56,13 @@ const tasted = async (runner: BrewerRunner, stepId: string, attempt: number) => 
   const doc = end.ending.kind === 'succeeded' ? end.ending.output : undefined;
   return doc as {
     verdict?: string;
-    findings?: { file?: string; line?: number; why?: string }[];
+    findings?: {
+      file?: string;
+      line?: number;
+      why?: string;
+      severity?: string;
+      introduced?: boolean;
+    }[];
   };
 };
 
@@ -278,7 +284,65 @@ describe('the demo brewers', () => {
     ]);
   });
 
-  it("play the tasting loop (ADR 0193, ADR 0354): the Cellarman's third attempt fixes correctness's finding, dismisses the others with a reason, and every lens's second round approves with none", async () => {
+  it("keep correctness's round 1 as it is: it asks for changes with one major finding the change introduced", async () => {
+    const { runner } = brewers('finish');
+    const doc = await tasted(runner, 'correctness', 1);
+    assert.equal(doc.verdict, 'changes');
+    assert.equal(doc.findings?.length, 1);
+    assert.equal(doc.findings?.[0]?.severity, 'major');
+    assert.equal(doc.findings?.[0]?.introduced, true);
+  });
+
+  it("mark no finding of any scripted Taster as there before the change: each is on the order's new code (#1424)", () => {
+    const marked: string[] = [];
+    let seen = 0;
+    for (const [stepId, turns] of Object.entries(DEMO_SCRIPT)) {
+      for (const [index, turn] of turns.entries()) {
+        for (const found of turn.tasting?.findings ?? []) {
+          seen += 1;
+          if (found.introduced !== true) {
+            marked.push(`${stepId}#${index + 1}: ${JSON.stringify(found)}`);
+          }
+        }
+      }
+    }
+    assert.ok(seen > 0);
+    assert.deepStrictEqual(marked, []);
+  });
+
+  it("play round 1's three approving Tasters with a minor finding the change introduced each, which goes back with correctness's round (#1424)", async () => {
+    const { runner } = brewers('finish');
+    for (const stepId of ['security', 'test-design', 'design-conformance']) {
+      const doc = await tasted(runner, stepId, 1);
+      assert.equal(doc.verdict, 'approve', stepId);
+      assert.deepStrictEqual(
+        doc.findings?.map(({ severity, introduced }) => ({ severity, introduced })),
+        [{ severity: 'minor', introduced: true }],
+        stepId,
+      );
+    }
+  });
+
+  it("end round 2 on only minor findings: security approves with one minor finding the change introduced, at a place round 1's was not, and the other three approve with none (#1424)", async () => {
+    const { runner } = brewers('finish');
+    const [first] = (await tasted(runner, 'security', 1)).findings ?? [];
+    const second = await tasted(runner, 'security', 2);
+    assert.equal(second.verdict, 'approve');
+    assert.equal(second.findings?.length, 1, JSON.stringify(second.findings));
+    const [left] = second.findings ?? [];
+    assert.equal(left?.severity, 'minor');
+    assert.equal(left?.introduced, true);
+    assert.notDeepEqual([left?.file, left?.line], [first?.file, first?.line]);
+    for (const stepId of ['correctness', 'test-design', 'design-conformance']) {
+      // The scripted runner plays a step's turns in the order it starts them: play round 1 first.
+      await tasted(runner, stepId, 1);
+      const again = await tasted(runner, stepId, 2);
+      assert.equal(again.verdict, 'approve', stepId);
+      assert.deepStrictEqual(again.findings, [], stepId);
+    }
+  });
+
+  it("play the tasting loop (ADR 0193, ADR 0354): the Cellarman's third attempt fixes correctness's finding, dismisses the others with a reason, and every lens's second round approves, security's with one minor finding left open", async () => {
     const messages: string[] = [];
     const { runner } = brewers('finish', {
       git: async (_at, args) => {
@@ -305,8 +369,9 @@ describe('the demo brewers', () => {
     const round2 = await tasted(runner, 'correctness', 2);
     assert.equal(round2.verdict, 'approve');
     assert.deepStrictEqual(round2.findings, []);
-    // Every other lens's round 1 finding sent the batch back too, and is dismissed with a reason
-    // at its place (ADR 0191); in the second round each approves with no finding (ADR 0354).
+    // Every other lens's round 1 finding goes back with correctness's round, and is dismissed with
+    // a reason at its place (ADR 0191); in the second round each approves, and only security's
+    // minor finding is left open (ADR 0547).
     for (const stepId of ['security', 'test-design', 'design-conformance']) {
       const [found] = (await tasted(runner, stepId, 1)).findings ?? [];
       const disposed = dispositions.find((each) => each.step === stepId);
@@ -315,7 +380,7 @@ describe('the demo brewers', () => {
       assert.equal(disposed?.line, found?.line, stepId);
       const again = await tasted(runner, stepId, 2);
       assert.equal(again.verdict, 'approve', stepId);
-      assert.deepStrictEqual(again.findings, [], stepId);
+      assert.equal(again.findings?.length, stepId === 'security' ? 1 : 0, stepId);
     }
     // The Finer runs after each of the Cellarman's three attempts.
     for (const attempt of [1, 2, 3]) {
