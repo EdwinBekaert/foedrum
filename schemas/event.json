@@ -3966,7 +3966,8 @@
           "type": "string",
           "enum": [
             "waits",
-            "taken"
+            "taken",
+            "released"
           ]
         },
         "deadlineAt": {

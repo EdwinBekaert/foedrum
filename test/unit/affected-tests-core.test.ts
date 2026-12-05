@@ -2,7 +2,13 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { affectedTests, isRealClaudeTest, isTestFile } from '../../scripts/affected-tests/core.ts';
+import {
+  affectedArgsOf,
+  affectedTests,
+  isRealClaudeTest,
+  isTestFile,
+  untestedFiles,
+} from '../../scripts/affected-tests/core.ts';
 
 // A small tree: a CLI file imported by a command module, which one test imports; a schema
 // module another test imports; a test that imports nothing of the tree.
@@ -437,5 +443,111 @@ describe('affectedTests for green, the files closest to the change (#1383)', () 
       ),
       some('test/property/fold.test.ts', 'test/unit/status.test.ts'),
     );
+  });
+});
+
+describe('untestedFiles, the src files green finds no test for (#118)', () => {
+  it('lists a src file that only a module imports, which no test imports itself', () => {
+    // format.ts is imported by status.ts alone; status.test.ts imports status.ts, not format.ts.
+    assert.deepEqual(untestedFiles(tree()), ['src/cli/format.ts']);
+  });
+
+  it('lists a src file that only a test helper imports, and lists the files sorted', () => {
+    const texts = tree({
+      'src/cli/loaded.ts': 'export const loaded = 1;\n',
+      'src/a-first.ts': 'export const first = 1;\n',
+      'test/helpers/load.ts': "import { loaded } from '../../src/cli/loaded.ts';\n",
+      'test/unit/load.test.ts': "import '../helpers/load.ts';\n",
+    });
+    assert.deepEqual(untestedFiles(texts), [
+      'src/a-first.ts',
+      'src/cli/format.ts',
+      'src/cli/loaded.ts',
+    ]);
+  });
+
+  it('lists a src file that only an integration test imports', () => {
+    const texts = tree({
+      'src/cli/demo.ts': 'export const demo = 1;\n',
+      'test/integration/demo.test.ts': "import '../../src/cli/demo.ts';\n",
+    });
+    assert.deepEqual(untestedFiles(texts), ['src/cli/demo.ts', 'src/cli/format.ts']);
+  });
+
+  it('lists a src file that nothing imports', () => {
+    const texts = tree({ 'src/cli/lonely.ts': 'export const lonely = 1;\n' });
+    assert.deepEqual(untestedFiles(texts), ['src/cli/format.ts', 'src/cli/lonely.ts']);
+  });
+
+  it('leaves out a src file that a unit, a property or a chaos test imports itself', () => {
+    const texts = tree({
+      'src/engine/fold.ts': 'export const fold = 1;\n',
+      'src/engine/shrink.ts': 'export const shrink = 1;\n',
+      'test/property/engine-fold.test.ts': "import '../../src/engine/fold.ts';\n",
+      'test/chaos/engine-shrink.test.ts': "import '../../src/engine/shrink.ts';\n",
+    });
+    assert.deepEqual(untestedFiles(texts), ['src/cli/format.ts']);
+  });
+
+  it('lists only files under src/, never a script or a helper that no test imports', () => {
+    const texts = tree({
+      'scripts/tool.ts': 'export const tool = 1;\n',
+      'test/helpers/idle.ts': 'export const idle = 1;\n',
+    });
+    assert.deepEqual(untestedFiles(texts), ['src/cli/format.ts']);
+  });
+
+  it("reads an import as green does: a specifier in a test's string counts, as a fixture's does", () => {
+    const texts = tree({
+      'src/cli/main.ts': 'export const main = 1;\n',
+      'test/unit/main.test.ts': "const fixture = `import '../../src/cli/main.ts'`;\n",
+    });
+    assert.deepEqual(untestedFiles(texts), ['src/cli/format.ts']);
+  });
+
+  it('lists none when a test imports every src file', () => {
+    const texts = tree({
+      'test/unit/format.test.ts': "import '../../src/cli/format.ts';\n",
+    });
+    assert.deepEqual(untestedFiles(texts), []);
+  });
+
+  it('leaves green reaching the whole chain of a file it lists: regression test', () => {
+    // format.ts is listed, and green still falls back to the tests of its chain (ADR 0540).
+    assert.deepEqual(
+      affectedTests(['src/cli/format.ts'], tree(), isTestFile, 'direct'),
+      some('test/unit/status.test.ts'),
+    );
+  });
+});
+
+describe('affectedArgsOf, the options of node scripts/affected-tests.ts (#118)', () => {
+  it('has every option false when the command line has none', () => {
+    assert.deepEqual(affectedArgsOf([]), { realClaude: false, all: false, untested: false });
+  });
+
+  it('reads --untested', () => {
+    assert.deepEqual(affectedArgsOf(['--untested']), {
+      realClaude: false,
+      all: false,
+      untested: true,
+    });
+  });
+
+  it('reads --real-claude, with --all or without it', () => {
+    assert.deepEqual(affectedArgsOf(['--real-claude']), {
+      realClaude: true,
+      all: false,
+      untested: false,
+    });
+    assert.deepEqual(affectedArgsOf(['--real-claude', '--all']), {
+      realClaude: true,
+      all: true,
+      untested: false,
+    });
+  });
+
+  it('refuses an option it does not know, naming it', () => {
+    assert.throws(() => affectedArgsOf(['--untestd']), /--untestd/);
   });
 });

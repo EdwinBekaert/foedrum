@@ -1185,11 +1185,13 @@ export const Event = z.discriminatedUnion('type', [
   // The check of an open pull request's merged tree waits for a check slot, or holds one (ADR 0539).
   // `deadlineAt` is its place in the queue; the record lapses there too, unless `lapsesAt` is later:
   // a wait that outlasts a record writes it again with its first `deadlineAt` and a later `lapsesAt`.
+  // A run that stopped, or ended with no record of its own, records `released` to free its slot
+  // (ADR 1448).
   z.strictObject({
     type: z.literal('pull_request.base_check_slot'),
     batchId: BatchId,
     pullRequest: PullRequestUrl,
-    phase: z.enum(['waits', 'taken']),
+    phase: z.enum(['waits', 'taken', 'released']),
     deadlineAt: Timestamp,
     lapsesAt: Timestamp.optional(),
   }),

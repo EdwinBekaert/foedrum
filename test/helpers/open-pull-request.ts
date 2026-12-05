@@ -52,13 +52,17 @@ export const baseChecked = (
     ...found,
   }) as Event;
 
-/** The record that the check of the merged tree of `pullRequest` waits for a check slot, or holds one (ADR 0539). */
+/**
+ * The record that the check of the merged tree of `pullRequest` waits for a check slot, or holds
+ * one (ADR 0539), or that its run ended and released the slot it held (the amendment of ADR 0539).
+ */
 export const slotRecord = (
   batchId: string,
-  phase: 'waits' | 'taken',
+  phase: 'waits' | 'taken' | 'released',
   deadlineAt: string,
   pullRequest = fixPullRequest,
-): Event => ({ type: 'pull_request.base_check_slot', batchId, pullRequest, phase, deadlineAt });
+): Event =>
+  ({ type: 'pull_request.base_check_slot', batchId, pullRequest, phase, deadlineAt }) as Event;
 
 /** The push key of `round`: `push` for the first, `push.<n>` after (ADR 0219). */
 export const pushKeyText = (batchId: string, round = 1): string =>

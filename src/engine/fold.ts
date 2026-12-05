@@ -617,7 +617,7 @@ export interface Batch {
   baseChecks?: readonly BaseCheck[];
   /**
    * The check of an open pull request's merged tree that waits for a check slot or holds one
-   * (ADR 0539); absent while none does.
+   * (ADR 0539); absent while none does. A run that stopped releases the slot it held (ADR 1448).
    */
   baseCheckSlot?: {
     pullRequest: string;
@@ -1520,26 +1520,31 @@ function apply(state: State, event: Event): State {
         ...(failed === undefined ? {} : { failed }),
         ...(unchecked === undefined ? {} : { unchecked }),
       };
-      // The check of the merged tree ended: its slot is free (ADR 0539).
+      // A conflict or a moved branch is the intake's record: the run that holds the slot still
+      // runs, and frees it with a record of its own (ADR 1448). Any other record ends the check
+      // of the merged tree and frees its slot (ADR 0539).
+      const intake = conflicts !== undefined || branchMoved !== undefined;
       return updateBatch(state, batchId, ({ baseCheckSlot, ...batch }) => ({
         ...batch,
-        // The slot of another pull request of the batch stays.
-        ...(baseCheckSlot === undefined || baseCheckSlot.pullRequest === pullRequest
-          ? {}
-          : { baseCheckSlot }),
+        ...slotAfter(baseCheckSlot, pullRequest, intake && baseCheckSlot?.phase === 'taken'),
         baseChecks: [...(batch.baseChecks ?? []), check],
       }));
     }
     case 'pull_request.base_check_slot': {
       const { batchId, pullRequest, phase, deadlineAt, lapsesAt } = event;
-      return updateBatch(state, batchId, (batch) => ({
+      return updateBatch(state, batchId, ({ baseCheckSlot, ...batch }) => ({
         ...batch,
-        baseCheckSlot: {
-          pullRequest,
-          phase,
-          deadlineAt,
-          ...(lapsesAt === undefined ? {} : { lapsesAt }),
-        },
+        // The run released the slot it held (ADR 1448); the slot of another pull request stays.
+        ...(phase === 'released'
+          ? slotAfter(baseCheckSlot, pullRequest, false)
+          : {
+              baseCheckSlot: {
+                pullRequest,
+                phase,
+                deadlineAt,
+                ...(lapsesAt === undefined ? {} : { lapsesAt }),
+              },
+            }),
       }));
     }
     case 'pull_request.pair_checked': {
@@ -1934,6 +1939,20 @@ function skipping(batch: Batch, stepId: string, skipped: boolean): Batch {
 
 function updateBatch(state: State, batchId: string, update: (batch: Batch) => Batch): State {
   return { ...state, batches: put(state.batches, batchId, update(batchOf(state, batchId))) };
+}
+
+/**
+ * The slot of a batch's merged-tree check after a record of `pullRequest`: the slot of another
+ * pull request stays, and its own does when `keeps` (ADR 0539, ADR 1448).
+ */
+function slotAfter(
+  slot: Batch['baseCheckSlot'],
+  pullRequest: string,
+  keeps: boolean,
+): Pick<Batch, 'baseCheckSlot'> {
+  return slot !== undefined && (slot.pullRequest !== pullRequest || keeps)
+    ? { baseCheckSlot: slot }
+    : {};
 }
 
 /**

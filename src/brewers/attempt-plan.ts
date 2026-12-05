@@ -21,7 +21,9 @@ import {
   inRewindRound,
   joinedPullRequestOf,
   joinedUpTo,
+  latestAttempt,
   roundRouteOf,
+  roundStartOf,
   type State,
   type Step,
 } from '../engine/fold.ts';
@@ -1368,6 +1370,70 @@ export function noCommitAnswersOf(
   const { pullRequest, head } = route;
   const failed = failedOn(batch, pullRequest, head);
   return noRerunWhy(batch, { pullRequest, head, failed }) === undefined ? ['not-this-changes'] : [];
+}
+
+/**
+ * Whether the round attempt `ref` is in is the Cellarman's round right after a Gauger round that
+ * committed (ADR 1415, amending ADR 0514): the Gauger's latest round before it succeeded on a tip
+ * past its start, he had a round before the Gauger's, none of his attempts ran since, and no route
+ * brought the round back, so a findings round answers its findings or commits. His first round is
+ * not one, since the red proof showed its tests failing; a retry belongs to its round. `isGauger`
+ * tells whether an attempt of the path is the Gauger's, by the recipe that attempt ran under.
+ */
+export function startsAfterCommittedRound(
+  batch: Batch,
+  ref: AttemptRef,
+  isGauger: (stepId: string, attempt: number) => boolean,
+): boolean {
+  const step = batch.steps.get(ref.stepId);
+  if (step === undefined || roundRouteOf(step, ref.attempt) !== undefined) return false;
+  const first = roundStartOf(step, ref.attempt);
+  const run = (batch.path ?? []).slice(batch.runFrom ?? 0);
+  const at = run.findIndex(({ stepId, attempt }) => stepId === ref.stepId && attempt === first);
+  if (at < 0) return false;
+  const before = run.slice(0, at);
+  const gauged = before.findLastIndex(({ stepId, attempt }) => isGauger(stepId, attempt));
+  const round = before[gauged];
+  if (round === undefined) return false;
+  const gauge = batch.steps.get(round.stepId);
+  const made = gauge?.attempts.get(round.attempt);
+  if (gauge === undefined || made?.phase !== 'finished') return false;
+  const committed =
+    made.outcome.kind === 'succeeded' &&
+    made.tip !== undefined &&
+    made.tip !== ranIn(gauge, made)?.worktree.commit;
+  const his = ({ stepId }: { stepId: string }) => stepId === ref.stepId;
+  return committed && before.slice(0, gauged).some(his) && !before.slice(gauged + 1).some(his);
+}
+
+/**
+ * The one finding about the change as a whole that a round sent back for a failing check of the
+ * batch carries, for the Cellarman to answer with `not-this-changes` when he judges the failure not
+ * in the code (ADR 1415, amending ADR 0514): given for the check's first failure on its tree only, so
+ * a second failure of the same check on the same commit leaves none and stops his `done` with no
+ * commit. A failure the engine retries, such as a check killed at its deadline, is no failure of the
+ * tree, and a check with no readings is no failing check.
+ */
+export function failedCheckRouteOf(batch: Batch, ref: AttemptRef): AttemptLimits['findingsRoute'] {
+  const step = batch.steps.get(ref.stepId);
+  const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
+  if (route?.why !== 'failed') return undefined;
+  const check = batch.steps.get(route.from);
+  const latest = check === undefined ? undefined : latestAttempt(check);
+  if (check === undefined || latest?.phase !== 'finished') return undefined;
+  const failedTree = (attempt: Attempt) =>
+    attempt.phase === 'finished' &&
+    attempt.outcome.kind === 'failed' &&
+    !attempt.outcome.retryable &&
+    attempt.readings !== undefined
+      ? (ranIn(check, attempt)?.worktree.commit ?? null)
+      : undefined;
+  const tree = failedTree(latest);
+  if (tree === undefined) return undefined;
+  const again = [...check.attempts.values()].some(
+    (attempt) => attempt.attempt < latest.attempt && failedTree(attempt) === tree,
+  );
+  return again ? undefined : { from: route.from, findings: [{}] };
 }
 
 /**

@@ -66,6 +66,12 @@ export interface AttemptLimits {
    */
   answers?: readonly Disposition['disposition'][];
   /**
+   * For the Cellarman, in his round right after a Gauger round that committed, not his first and no
+   * findings route's: a `done` with no commit succeeds, since the Gauger's test passes on the code
+   * already and no check has run on the Gauger's tree yet (ADR 1415).
+   */
+  afterCommittedRound?: true;
+  /**
    * For a plan: a `done` out doc's body must hold its summary and assumptions, so the out doc the
    * comments link reads on GitHub (ADR 0275).
    */
@@ -289,7 +295,9 @@ function dismissesEvery(
  * (ADR 0074): without one its work never reached the task tree, so a human sees why, unless a
  * Finer says there was nothing to simplify (ADR 0166), or a findings route brought it back and it
  * dismissed every finding (ADR 0435). Such a dismissing round, which succeeds here with no commit,
- * goes straight back to the Tasters whose findings it answered, not on to the Finer (ADR 0514).
+ * goes straight back to the Tasters whose findings it answered, not on to the Finer (ADR 0514). A
+ * round right after a Gauger round that committed succeeds with none too, and the failure of a
+ * check he judged not in the code is answered like a finding (ADR 1415).
  */
 function doneWithCommits(
   seen: CommitsSeen = { kind: 'uncounted', reason: 'the runner did not count them' },
@@ -297,6 +305,7 @@ function doneWithCommits(
   output: OutDocFrontmatter,
   route: AttemptLimits['findingsRoute'],
   answers: AttemptLimits['answers'],
+  afterCommittedRound: boolean,
 ): Ending {
   const start = since.slice(0, 7);
   const unchanged = 'unchanged' in output && output.unchanged !== undefined;
@@ -308,7 +317,12 @@ function doneWithCommits(
           `the out doc says nothing was simplified, but the brewer made ${seen.count} commit${seen.count === 1 ? '' : 's'} since ${start}`,
         );
       }
-      if (unchanged || seen.count > 0 || dismissesEvery(output, route, answers)) {
+      if (
+        unchanged ||
+        seen.count > 0 ||
+        afterCommittedRound ||
+        dismissesEvery(output, route, answers)
+      ) {
         return { kind: 'succeeded', output };
       }
       // Not retried: a brewer that found nothing to change would find it again.
@@ -452,6 +466,7 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
         frontmatter,
         limits.findingsRoute,
         limits.answers,
+        limits.afterCommittedRound === true,
       );
     case 'needs_input':
       return { kind: 'needs_input', questions: frontmatter.questions };

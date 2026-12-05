@@ -11,7 +11,12 @@ import {
 import { devNull } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { cleanWorktrees, type Git, gitThrough } from '../../scripts/worktrees-clean.ts';
+import {
+  cleanupFolder,
+  cleanWorktrees,
+  type Git,
+  gitThrough,
+} from '../../scripts/worktrees-clean.ts';
 import type {
   GitOptions,
   Git as WorkspaceGit,
@@ -532,6 +537,26 @@ describe('cleanWorktrees with a fake git', () => {
       ),
       lines.join('\n'),
     );
+  });
+});
+
+// The folder the script runs the cleanup in; git's own answers are in cleanup-recorded-git.test.ts.
+describe('cleanupFolder with a fake git', () => {
+  const answering =
+    (answer: { ok: boolean; stdout: string }): Git =>
+    async () => ({ ...answer, stderr: answer.ok ? '' : 'fatal: not a git repository\n' });
+
+  it('runs by hand in a worktree, where git names a git dir unlike the common dir', async () => {
+    const git = answering({ ok: true, stdout: '/repo/.git/worktrees/7-a\n/repo/.git\n' });
+    const worktree = '/repo/.claude/worktrees/7-a';
+
+    assert.equal(await cleanupFolder([], {}, worktree, git), worktree);
+  });
+
+  it('runs nowhere at session start when git cannot name its dirs', async () => {
+    const git = answering({ ok: false, stdout: '' });
+
+    assert.equal(await cleanupFolder(['--session-start'], {}, '/elsewhere', git), undefined);
   });
 });
 

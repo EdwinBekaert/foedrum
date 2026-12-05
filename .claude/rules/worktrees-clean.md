@@ -3,6 +3,7 @@ paths:
   - "**/scripts/worktrees-clean.ts"
   - "**/scripts/worktrees-clean/**"
   - "**/test/**/worktrees-clean*.test.ts"
+  - "**/test/**/cleanup-recorded-git.test.ts"
   - "**/.claude/settings.json"
 ---
 
