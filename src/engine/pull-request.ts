@@ -33,7 +33,7 @@ import { repoFolder } from '../workspace/attempt-worktrees.ts';
 import { latestSections } from './earlier-sections.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import { type Attempt, type Batch, latestAttempt, type State, type Step } from './fold.ts';
-import { keptRound } from './lens-rounds.ts';
+import { answeredAt, keptRound, lensRounds } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { type Brewed, brewedText } from './receipt.ts';
 import {
@@ -314,6 +314,8 @@ export interface StepReport {
   assumptions: readonly string[];
   /** A Taster's verdict and findings (ADR 0161). */
   tasting?: TastingReport;
+  /** The places among `tasting.findings` that a brewer's disposition answered (ADR 0548). */
+  answered?: readonly number[];
   /** The round of a Taster's approval its group did not run again after a round back (ADR 0357). */
   round?: number;
   /** The pull request's sections a `pullRequest` brewer wrote in its latest attempt that wrote any (ADR 0167, ADR 0353). */
@@ -489,6 +491,9 @@ export const stepReports = (batch: Batch): StepReport[] => {
     const leftOpen = blockedByFindings(one?.attempt);
     const tasting = leftOpen ? undefined : tastingOf(output);
     const round = tasting === undefined ? undefined : keptRound(batch, step.id);
+    const answered = lensRounds(batch, step.id)
+      .filter((one) => one.attempt === latest.attempt)
+      .flatMap(answeredAt);
     // A round that wrote no sections leaves those of the latest one that wrote some (ADR 0353).
     const sections = latestSections(batch, step.id)?.sections;
     const fining = finingOf(output);
@@ -501,6 +506,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
         summary: leftOpen ? notPassed(one?.attempt) : summary,
         assumptions,
         ...(tasting === undefined ? {} : { tasting }),
+        ...(answered.length === 0 ? {} : { answered }),
         ...(round === undefined ? {} : { round }),
         ...(sections === undefined ? {} : { sections }),
         ...(fining === undefined ? {} : { fining }),
@@ -1154,18 +1160,30 @@ export const pullRequestText = ({
       finding(stepId, `ignored by ${flat(answerer(login), stepId)}`, each.finding),
     ),
   );
-  const left = reports.flatMap(({ stepId, dismissed = [], toFile = [], tasting, past }) => [
-    // What its brewer dismissed as no defect, or left as there before the change (ADR 0191, ADR 0451).
-    ...dismissed.map((found) => placed(stepId, 'dismissed', found)),
-    ...toFile.map((found) => placed(stepId, 'pre-existing', found)),
-    // A Taster's findings are listed, never acted on, unless its step is blocking (ADR 0161).
-    ...(tasting?.findings ?? []).map((found) => finding(stepId, 'open', found)),
-    // What a skip left open, by the words the merge brief lists it in (ADR 0345).
-    ...(past?.findings ?? []).map((found) => finding(stepId, 'left open by a skip', found)),
-    ...(past === undefined || past.more === 0
-      ? []
-      : [`${stepId}: left open by a skip: and ${past.more} more`]),
-  ]);
+  const left = reports.flatMap(
+    ({ stepId, dismissed = [], toFile = [], tasting, answered = [], past }) => [
+      // What its brewer dismissed as no defect, or left as there before the change (ADR 0191, ADR 0451).
+      ...dismissed.map((found) => placed(stepId, 'dismissed', found)),
+      ...toFile.map((found) => placed(stepId, 'pre-existing', found)),
+      // A Taster's findings are listed, never acted on, unless its step is blocking (ADR 0161). One
+      // an approving Taster marked as there before the change, which no disposition answered, sent
+      // no round and is filed once the pull request merges (ADR 0548).
+      ...(tasting?.findings ?? []).map((found, at) =>
+        finding(
+          stepId,
+          tasting?.verdict === 'approve' && !found.introduced && !answered.includes(at)
+            ? 'pre-existing'
+            : 'open',
+          found,
+        ),
+      ),
+      // What a skip left open, by the words the merge brief lists it in (ADR 0345).
+      ...(past?.findings ?? []).map((found) => finding(stepId, 'left open by a skip', found)),
+      ...(past === undefined || past.more === 0
+        ? []
+        : [`${stepId}: left open by a skip: and ${past.more} more`]),
+    ],
+  );
   const lines = [...ignoring, ...left];
   let quoted = shortRuns(lines.join('\n'));
   if (cut || quoted.length > room) quoted = `${quoted.slice(0, room)}\n${CUT}`;

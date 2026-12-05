@@ -154,3 +154,26 @@ export const withDispositions = <
     return disposition === undefined ? { finding } : { finding, disposition };
   });
 };
+
+/**
+ * The places among the findings of `round` that a disposition answered, as the merge brief pairs a
+ * disposition with its finding (ADR 0191).
+ */
+export const answeredAt = ({ ran, dispositions }: LensRound): number[] =>
+  withDispositions(roundFindings(ran), dispositions).flatMap(({ disposition }, at) =>
+    disposition === undefined ? [] : [at],
+  );
+
+/**
+ * For each finding of `round`, whether only the Taster's own mark leaves it as there before the
+ * change: the round is an approval, so it sent no round, the finding has `introduced: false`, and
+ * no disposition answered it, since a disposition wins over the mark (ADR 0548).
+ */
+export const leftByMark = (round: LensRound): boolean[] => {
+  const { outcome } = round.ran;
+  const approved = outcome.kind === 'succeeded' && tastingOf(outcome.output)?.verdict === 'approve';
+  const answered = answeredAt(round);
+  return roundFindings(round.ran).map(
+    (finding, at) => approved && !finding.introduced && !answered.includes(at),
+  );
+};

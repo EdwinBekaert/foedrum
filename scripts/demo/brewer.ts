@@ -43,8 +43,9 @@ export const DEMO_GIT_CONFIG = {
 };
 
 /**
- * A Taster's out doc that approves with one minor finding the change did not introduce, which still
- * sends the batch back, as the Nip fixture's Taster's does: one it introduced goes on (ADR 0547).
+ * A Taster's out doc that approves with one minor finding the change did not introduce, which sends
+ * no round of its own, as the Nip fixture's Taster's does; the Cellarman answers it when the
+ * group goes back for another lens (ADR 0548).
  */
 const tasting = (lens: string, file: string, line: number, why: string): Scripted => ({
   files: {},
@@ -268,8 +269,9 @@ const MUTANTS: Scripted = {
  * 0463) and Cellarman, with a Taster for each lens step of the
  * demo's parallel group (ADR 0168), playing a tasting loop (ADR 0193). In round 1 the correctness lens
  * asks for changes with one finding, and the other three approve with a finding of their own that
- * the change did not introduce, and every finding sends the batch back (ADR 0354, ADR 0547). The Cellarman's third attempt fixes correctness's
- * finding and dismisses the other three with a reason, and the Finer runs after it once more. In
+ * the change did not introduce: only correctness sends the batch back, with every finding (ADR 0354,
+ * ADR 0548). The Cellarman's third attempt fixes correctness's finding and dismisses the other
+ * three with a reason, and the Finer runs after it once more. In
  * round 2 every lens approves with no finding. Brett mutates the change after them, once.
  */
 export const DEMO_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {

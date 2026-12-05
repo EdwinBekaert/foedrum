@@ -1,7 +1,8 @@
 // A pre-existing finding as a Brewery issue once its batch's pull requests merged (ADR 0356): one
 // issue per finding a Taster raised and the step its findings route went back to left as there
-// before the change (ADR 0191), each through the ledger and found by its key before it is applied
-// (ADR 0033), with the label that marks it and no recipe.
+// before the change (ADR 0191), or a Taster's approval marked so (ADR 0548), each through the
+// ledger and found by its key before it is applied (ADR 0033), with the label that marks it and no
+// recipe.
 
 import { pullRequestOf } from '../schemas/events.ts';
 import { type Disposition, lensFirst, placeOf, type TastingFinding } from '../schemas/out-doc.ts';
@@ -12,7 +13,7 @@ import { breweryIssueOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
-import { lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
+import { leftByMark, lensRounds, roundFindings, withDispositions } from './lens-rounds.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { OpenedIssue, openedIssue } from './plan-applied.ts';
 import { knownCommits } from './pull-request.ts';
@@ -50,7 +51,8 @@ interface PreExisting {
   stepId: string;
   attempt: number;
   finding: TastingFinding;
-  disposition: Extract<Disposition, { disposition: 'pre-existing' }>;
+  /** The disposition that left it as pre-existing; none when only the Taster's mark did (ADR 0548). */
+  left: Extract<Disposition, { disposition: 'pre-existing' }> | undefined;
   /** The step that left it as pre-existing. */
   by: string;
 }
@@ -77,29 +79,26 @@ const endShownIn = (state: State, batchId: string): boolean =>
 
 /**
  * The findings of `batch` the step a findings route went back to left as pre-existing, each paired
- * with its disposition as the merge brief pairs them (ADR 0191), keyed by its step, its round and
- * its place among the round's findings: none until every pull request of it merged.
+ * with its disposition as the merge brief pairs them (ADR 0191), and those a Taster's approval
+ * marked as there before the change, which sent no round and which no disposition answered
+ * (ADR 0548), keyed by its step, its round and its place among the round's findings: none until
+ * every pull request of it merged.
  */
 const preExistingOf = (batch: Batch): PreExisting[] => {
   if (!merged(batch)) return [];
   return [...batch.steps.keys()].flatMap((stepId) =>
-    lensRounds(batch, stepId).flatMap(({ attempt, ran, dispositions, by = stepId }) =>
-      withDispositions(roundFindings(ran), dispositions).flatMap(
-        ({ finding, disposition }, at): PreExisting[] =>
-          disposition?.disposition === 'pre-existing'
-            ? [
-                {
-                  key: { batchId: batch.id, effect: `pre-existing.${stepId}.${attempt}.${at + 1}` },
-                  stepId,
-                  attempt,
-                  finding,
-                  disposition,
-                  by,
-                },
-              ]
-            : [],
-      ),
-    ),
+    lensRounds(batch, stepId).flatMap((round) => {
+      const { attempt, ran, dispositions, by = stepId } = round;
+      const marked = leftByMark(round);
+      return withDispositions(roundFindings(ran), dispositions).flatMap(
+        ({ finding, disposition }, at): PreExisting[] => {
+          const left = disposition?.disposition === 'pre-existing' ? disposition : undefined;
+          if (left === undefined && !marked[at]) return [];
+          const key = { batchId: batch.id, effect: `pre-existing.${stepId}.${attempt}.${at + 1}` };
+          return [{ key, stepId, attempt, finding, left, by }];
+        },
+      );
+    }),
   );
 };
 
@@ -121,7 +120,7 @@ const issueOf = (state: State, batch: Batch, found: PreExisting) => {
   const isCommit = knownCommits(state, batch.id);
   const told = (text: string, stepId: string, most: number): string =>
     plainWithin(withoutSecrets(text, stepId, isCommit), most);
-  const { stepId, attempt, finding, disposition, by } = found;
+  const { stepId, attempt, finding, left, by } = found;
   const place = withoutSecrets(placeOf(finding), stepId, isCommit).replace(/\s+/g, ' ');
   // Cut between characters, never inside one.
   const title = [...`Pre-existing: ${lensFirst(finding)}${finding.severity} in ${place}`]
@@ -139,7 +138,9 @@ const issueOf = (state: State, batch: Batch, found: PreExisting) => {
     '',
     `- Found by ${code(stepId)} in its attempt ${attempt}: ${told(`${lensFirst(finding)}${finding.severity}`, stepId, longest)} in ${where}`,
     `- The Taster: ${told(finding.why, stepId, longestWhy)}`,
-    `- Left as pre-existing: ${told(disposition.why, by, longestWhy)}`,
+    left === undefined
+      ? '- Marked by the Taster as there before the change, so it sent no round (ADR 0548).'
+      : `- Left as pre-existing: ${told(left.why, by, longestWhy)}`,
     '',
     'It has no recipe label, so the intake does not order it.',
   ].join('\n');

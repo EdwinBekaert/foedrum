@@ -27,7 +27,7 @@ import {
   type State,
   type Step,
 } from './fold.ts';
-import { lensRounds, roundFindings } from './lens-rounds.ts';
+import { leftByMark, lensRounds, roundFindings } from './lens-rounds.ts';
 import { lookLine } from './look-before-merging.ts';
 import {
   briefKey,
@@ -101,11 +101,11 @@ type Told = (text: string, stepId: string) => string;
 const succeededOutput = (
   batch: Batch,
   stepId: string,
-): { output: unknown; mutants: readonly MutantRecord[] } | undefined => {
+): { attempt: number; output: unknown; mutants: readonly MutantRecord[] } | undefined => {
   const step = batch.steps.get(stepId);
   const latest = step && latestAttempt(step);
   return latest?.phase === 'finished' && latest.outcome.kind === 'succeeded'
-    ? { output: latest.outcome.output, mutants: latest.mutants ?? [] }
+    ? { attempt: latest.attempt, output: latest.outcome.output, mutants: latest.mutants ?? [] }
     : undefined;
 };
 
@@ -391,16 +391,29 @@ const dispositionLines = (steps: Steps, told: Told): string[] => {
   return more > 0 ? [...lines.slice(0, mostDispositions), `- and ${more} more`] : lines;
 };
 
-/** The findings of each Taster's step whose latest attempt succeeded: advisory, left open. */
+/**
+ * The findings of each Taster's step whose latest attempt succeeded: advisory, left open, except
+ * one the approving Taster marked as there before the change, which is filed in the Brewery once the
+ * pull request merges (ADR 0548).
+ */
 const openLines = (steps: Steps, told: Told): string[] =>
-  steps.ids.flatMap((stepId) =>
-    capped(
-      stepId,
-      tastingOf(succeededOutput(steps.batch, stepId)?.output)?.findings ?? [],
-      mostFindings,
-      (finding) => `open: ${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`,
-    ),
-  );
+  steps.ids.flatMap((stepId) => {
+    const succeeded = succeededOutput(steps.batch, stepId);
+    const round = lensRounds(steps.batch, stepId).find(
+      ({ attempt }) => attempt === succeeded?.attempt,
+    );
+    const marked = round === undefined ? [] : leftByMark(round);
+    const findings = (tastingOf(succeeded?.output)?.findings ?? []).map((finding, at) => ({
+      finding,
+      filed: marked[at] === true,
+    }));
+    return capped(stepId, findings, mostFindings, ({ finding, filed }) => {
+      const text = `${told(findingText(finding), stepId)}: ${told(finding.why, stepId)}`;
+      return filed
+        ? `pre-existing: ${text}, filed in the Brewery once this merges`
+        : `open: ${text}`;
+    });
+  });
 
 /**
  * Each blocking step, a Taster's or Brett's, blocked by its findings that a person's skip went past, and each
