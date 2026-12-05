@@ -1765,7 +1765,20 @@ describe("the state branch on git's recorded answers, two machines over one orig
     const mb = b.open();
     assert.deepEqual(await mb.state.start(), { decision: 'restore' });
     assert.deepEqual(snapshot(mb.store), expected);
-    assert.equal(readFileSync(join(b.worktree, 'batches', 'b1', 'plan-1.md'), 'utf8'), outDoc);
+    // What a's flushes wrote is what git checked out for b: the out doc and every log.
+    const branchFiles = [
+      '.gitattributes',
+      'events.jsonl',
+      'batches/b1/events.jsonl',
+      'batches/b1/plan-1.md',
+      'batches/b2/events.jsonl',
+    ];
+    const read = (worktree: string, path: string): string =>
+      readFileSync(join(worktree, ...path.split('/')), 'utf8');
+    assert.equal(read(a.worktree, 'batches/b1/plan-1.md'), outDoc);
+    for (const path of branchFiles) {
+      assert.equal(read(b.worktree, path), read(a.worktree, path), path);
+    }
 
     // The user's checkout is only read, and given the state worktree: no checkout, reset or commit.
     const inClones = [...recordedA.sent(), ...recordedB.sent()]
