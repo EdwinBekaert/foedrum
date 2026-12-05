@@ -7,6 +7,7 @@ import type { Batch, State } from '../engine/fold.ts';
 import { openedPullRequest } from '../engine/pull-request.ts';
 import { laneStatus } from '../engine/worktree-claims.ts';
 import { messageOf } from '../platform/errors.ts';
+import type { BreweryConfig } from '../schemas/brewery-config.ts';
 import { columns } from './columns.ts';
 import { elapsed, fit, runningAttempts } from './live-line.ts';
 import type { BoardTerminal } from './live-terminal.ts';
@@ -26,7 +27,22 @@ export interface WatchShell {
   wait: (ms: number, signal: AbortSignal) => Promise<void>;
   /** The Brewery's cap on check steps, read once, whose waiting checks the rows name (ADR 0526). */
   slots?: () => CheckSlots | undefined;
+  /** How the lines under a row name a repository, read once from foedrum.jsonc (ADR 0553). */
+  names?: () => BoardNames | undefined;
 }
+
+/** What the board names a repository by (ADR 0553), from foedrum.jsonc. */
+export interface BoardNames {
+  /** The Brewery's `owner/name`. */
+  brewery: string;
+  /** Each target repository's alias, by its `owner/name` in lower case. */
+  aliases: ReadonlyMap<string, string>;
+}
+
+/** The names `config` gives the board: none when it names no Brewery. */
+export const boardNames = (_config: BreweryConfig): BoardNames | undefined => {
+  throw new Error('not implemented');
+};
 
 /** A pull request's repository and number, from its URL. */
 const PULL_REQUEST_URL = /^https:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/(\d+)$/;
@@ -37,7 +53,7 @@ const PULL_REQUEST_URL = /^https:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/(\d+)$/;
  * with no Brewery issue or one whose order is a Brewery issue; a pull request in the issue's own
  * repository is `PR #<n>`, one in another names its repository. Undefined with nothing to name.
  */
-export const issueLine = (state: State, batch: Batch): string | undefined => {
+export const issueLine = (state: State, batch: Batch, _names?: BoardNames): string | undefined => {
   const issue =
     batch.repo !== undefined && breweryIssueOf(state, batch) !== undefined
       ? claimedName(batch)
