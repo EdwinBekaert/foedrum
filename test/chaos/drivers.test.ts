@@ -282,11 +282,12 @@ describe('two drivers on one store', () => {
         },
       ],
     };
-    // The run must reach the retry, or it holds for want of the case it is about.
+    // The run must reach the retry, or it holds for want of the case it is about, and the retry
+    // must start fresh: a resume in implement#3's worktree breaks no check once that run ended.
     const retried = (run: ChaosRun) =>
       run.engine
         .events()
-        .some(
+        .find(
           (event) =>
             event.type === 'step.started' && event.stepId === 'implement' && event.attempt === 4,
         );
@@ -294,7 +295,9 @@ describe('two drivers on one store', () => {
       afterMove: (run, move, survived) => inWorktrees.afterMove?.(run, move, survived),
       atEnd: (run) => {
         inWorktrees.atEnd?.(run);
-        assert.ok(retried(run), 'implement#4 started');
+        const started = retried(run);
+        assert.ok(started?.type === 'step.started', 'implement#4 started');
+        assert.equal(started.session?.resumes, undefined, 'implement#4 resumed no session');
       },
     };
     const failure = await trialChaos({ schedule }, reaching, withWorktrees);
