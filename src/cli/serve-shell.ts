@@ -56,6 +56,11 @@ export interface ServeShellOptions {
    * (ADR 0195); absent, nothing holds it. The helper starts through `exec`, default `execProcess`.
    */
   keepAwake?: { mechanism: AwakeMechanism; pid: number; exec?: ExecProcess };
+  /**
+   * The checkout whose lag behind origin's main serve says, none when there is none; default the
+   * checkout Foedrum's own code runs from (`codeCheckout`), never the Brewery's folder.
+   */
+  checkout?: () => string | undefined;
 }
 
 /** Where a process listens for signals: `process` itself. */

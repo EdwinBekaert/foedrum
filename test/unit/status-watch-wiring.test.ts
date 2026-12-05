@@ -1,5 +1,5 @@
 // What cliFromCheckout wires into `foedrum status --watch` for the checkout behind origin/main (ADR
-// 0532): the count git gives in the Brewery's checkout, read once, with no fetch. A fake runner
+// 0532): the count git gives in the checkout of Foedrum's code, read once, with no fetch. A fake runner
 // answers git and starts nothing (ADR 0021, ADR 0362).
 
 import assert from 'node:assert/strict';
@@ -21,6 +21,8 @@ const answer = (stdout: string): ExecResult => ({
   output: stdout,
 });
 const madeUpPath = (name: string): string => (name === 'gh' ? MADE_UP_GH : `/made-up/bin/${name}`);
+// Where Foedrum's code runs from: not the Brewery's folder, whose origin is the Brewery's repository.
+const CODE_CHECKOUT = '/code/foedrum';
 
 describe('cliFromCheckout: the board of foedrum status --watch and the checkout behind origin/main (ADR 0532)', () => {
   let brewery: TempDir;
@@ -34,7 +36,7 @@ describe('cliFromCheckout: the board of foedrum status --watch and the checkout 
   });
   afterEach(() => removeTree(brewery.path));
 
-  it('starts with the line of the count git gives in the checkout, and fetches nothing', async () => {
+  it("starts with the line of the count git gives in the checkout of the code, not the Brewery's, and fetches nothing", async () => {
     const calls: { args: readonly string[]; cwd: string | undefined }[] = [];
     const exec: ExecProcess = async (_file, args, options) => {
       calls.push({ args, cwd: options?.cwd });
@@ -63,6 +65,7 @@ describe('cliFromCheckout: the board of foedrum status --watch and the checkout 
       resolve: madeUpPath,
       denylist: noDenylist,
       board: { stream, env: { TERM: 'xterm' } },
+      checkout: () => CODE_CHECKOUT,
     });
     assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
     assert.equal(
@@ -71,7 +74,12 @@ describe('cliFromCheckout: the board of foedrum status --watch and the checkout 
     );
     const counted = calls.filter(({ args }) => args.includes('rev-list'));
     assert.equal(counted.length, 1, JSON.stringify(calls));
-    assert.equal(counted[0]?.cwd, brewery.path);
+    assert.equal(counted[0]?.cwd, CODE_CHECKOUT);
+    assert.equal(
+      calls.some(({ cwd }) => cwd === brewery.path),
+      false,
+      JSON.stringify(calls),
+    );
     assert.equal(
       calls.some(({ args }) => args.includes('fetch')),
       false,

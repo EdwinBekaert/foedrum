@@ -58,7 +58,7 @@ describe('runServe and the checkout behind origin/main (#1376)', () => {
     assert.ok(f.types().includes('batch.on_tap'), f.types().join());
   });
 
-  it('says nothing of the checkout in its lines when it is not behind: regression test', async () => {
+  it('says nothing of the checkout in its lines when it is not behind', async () => {
     const { code } = await servedWith(async () => undefined);
     assert.equal(code, 0, f.lines.join('\n'));
     assert.match(f.lines[0] ?? '', /^foedrum serve: brewing for Acme\/Brewery in /);

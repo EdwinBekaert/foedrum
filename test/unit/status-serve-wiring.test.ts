@@ -1,11 +1,11 @@
 // What cliFromCheckout wires into `foedrum status` for #1376: the heartbeat a serve left in the
-// Brewery's own store, and the count of commits the checkout is behind origin/main, read from the
-// last fetch with git through the process runner a test gives. Real files and no process: git
+// Brewery's own store, and the count of commits the checkout of Foedrum's code is behind
+// origin/main, read from the last fetch with git through the process runner a test gives. Real files and no process: git
 // answers from a fake runner that records each call (ADR 0021, ADR 0362).
 
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -21,8 +21,10 @@ const answer = (stdout: string, exitCode = 0, stderr = ''): ExecResult => ({
   output: `${stdout}${stderr}`,
 });
 const madeUpPath = (name: string): string => (name === 'gh' ? MADE_UP_GH : `/made-up/bin/${name}`);
+// Where Foedrum's code runs from: not the Brewery's folder, whose origin is the Brewery's repository.
+const CODE_CHECKOUT = '/code/foedrum';
 
-describe('cliFromCheckout: foedrum status and the serve and the checkout of its Brewery (#1376)', () => {
+describe("cliFromCheckout: foedrum status, the serve of its Brewery and the checkout of Foedrum's code (#1376)", () => {
   let brewery: TempDir;
   let calls: { file: string; args: readonly string[]; cwd: string | undefined }[];
   beforeEach(() => {
@@ -50,11 +52,12 @@ describe('cliFromCheckout: foedrum status and the serve and the checkout of its 
       return args.includes('rev-list') ? count : answer('');
     };
 
-  const status = (exec: ExecProcess) =>
+  const status = (exec: ExecProcess, checkout?: () => string | undefined) =>
     cliFromCheckout(['status'], brewery.path, {
       exec: cannedGhLogin(exec),
       resolve: madeUpPath,
       denylist: noDenylist,
+      ...(checkout === undefined ? {} : { checkout }),
     });
 
   it("says no serve runs, from the heartbeat in the Brewery's store, with when it was last seen", async () => {
@@ -65,9 +68,12 @@ describe('cliFromCheckout: foedrum status and the serve and the checkout of its 
     assert.equal(stdout.split('\n')[0], 'serve is not running (last seen 2026-12-03 15:28 UTC)');
   });
 
-  it('says how far the checkout is behind from git in the checkout, and fetches nothing', async () => {
+  it('says how far the checkout of the code is behind from git there, not in the Brewery, and fetches nothing', async () => {
     storeSeenAt(undefined);
-    const { exitCode, stdout, stderr } = await status(gitAnswering(answer('3\n')));
+    const { exitCode, stdout, stderr } = await status(
+      gitAnswering(answer('3\n')),
+      () => CODE_CHECKOUT,
+    );
     assert.equal(stderr, '');
     assert.equal(exitCode, 0);
     assert.ok(
@@ -81,9 +87,38 @@ describe('cliFromCheckout: foedrum status and the serve and the checkout of its 
     const counted = calls.filter(({ args }) => args.includes('rev-list'));
     assert.equal(counted.length, 1, JSON.stringify(calls));
     assert.equal(counted[0]?.file, 'git');
-    assert.equal(counted[0]?.cwd, brewery.path);
+    assert.equal(counted[0]?.cwd, CODE_CHECKOUT);
     assert.deepEqual(
       calls.filter(({ args }) => args.includes('fetch')),
+      [],
+    );
+    assert.equal(
+      calls.some(({ cwd }) => cwd === brewery.path),
+      false,
+      JSON.stringify(calls),
+    );
+  });
+
+  it('counts in the checkout this code lies in when it is given no other, never in the Brewery', async () => {
+    storeSeenAt(undefined);
+    await status(gitAnswering(answer('3\n')));
+    // From the test's own place: a copy of the tree with no .git is no checkout, and runs no git.
+    const own = resolve(import.meta.dirname, '..', '..');
+    assert.deepEqual(
+      calls.filter(({ args }) => args.includes('rev-list')).map(({ cwd }) => resolve(cwd ?? '')),
+      existsSync(join(own, '.git')) ? [own] : [],
+    );
+  });
+
+  it('says nothing of the checkout, and runs no git, where the code has none', async () => {
+    storeSeenAt(undefined);
+    const { exitCode, stdout, stderr } = await status(gitAnswering(answer('3\n')), () => undefined);
+    assert.equal(stderr, '');
+    assert.equal(exitCode, 0);
+    assert.ok(stdout.split('\n').includes('No batches.'), stdout);
+    assert.equal(stdout.includes('behind'), false, stdout);
+    assert.deepEqual(
+      calls.filter(({ file }) => file === 'git'),
       [],
     );
   });

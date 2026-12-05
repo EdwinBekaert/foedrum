@@ -16,14 +16,24 @@ export const behindLine = (commits: number): string | undefined =>
     : undefined;
 
 /**
+ * The checkout Foedrum's own code runs from: the folder two up from this module, as from `src/cli/`
+ * and the emitted `dist/cli/` (ADR 0377), when it holds a `.git`; none for an installed package.
+ * `moduleUrl` is the URL of the module whose place is read, this one by default.
+ */
+export const codeCheckout = (_moduleUrl?: string): string | undefined => {
+  throw new Error('not implemented');
+};
+
+/**
  * The line for how far `checkout` is behind origin/main as its remote ref stands, from the last
  * fetch: it fetches nothing. None when it is not behind, or when the ref cannot be read.
  */
 export const readBehind = async (
   git: Git,
-  checkout: string,
+  checkout: string | undefined,
   signal?: AbortSignal,
 ): Promise<string | undefined> => {
+  if (checkout === undefined) throw new Error('not implemented');
   try {
     const counted = await inClone(git)(
       checkout,
@@ -44,9 +54,10 @@ export const readBehind = async (
  */
 export const fetchBehind = async (
   git: Git,
-  checkout: string,
+  checkout: string | undefined,
   signal?: AbortSignal,
 ): Promise<string | undefined> => {
+  if (checkout === undefined) throw new Error('not implemented');
   let why: string | undefined;
   try {
     const fetched = await inClone(git)(

@@ -1,14 +1,24 @@
-// How far the Brewery's checkout is behind origin's main, and the one line that says it (#1376):
-// the fetch serve makes at its start, and the read `foedrum status` makes of what that fetch left.
-// A fake git answers fetch and rev-list; no process starts (ADR 0021).
+// How far the checkout Foedrum's own code runs from is behind origin's main, and the one line that
+// says it (#1376): which folder that is, the fetch serve makes at its start, and the read
+// `foedrum status` makes of what that fetch left. A fake git answers fetch and rev-list; no
+// process starts (ADR 0021).
 
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { behindLine, fetchBehind, readBehind } from '../../src/workspace/checkout-behind.ts';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import {
+  behindLine,
+  codeCheckout,
+  fetchBehind,
+  readBehind,
+} from '../../src/workspace/checkout-behind.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { failed, fakeGit, ok } from '../helpers/attempt-worktrees.ts';
+import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
-const CHECKOUT = '/work/brewery';
+const CHECKOUT = '/work/foedrum';
 const BEHIND_41 =
   'this checkout is 41 commits behind origin/main: pull and restart serve to run them';
 
@@ -37,6 +47,77 @@ describe('behindLine', () => {
 
   it('says nothing for a checkout that is 0 commits behind', () => {
     assert.equal(behindLine(0), undefined);
+  });
+});
+
+describe('codeCheckout: the checkout the running code comes from', () => {
+  let folder: TempDir;
+  beforeEach(() => {
+    folder = makeTempDir('code-checkout');
+  });
+  afterEach(() => folder.remove());
+
+  /** The URL of the module as it lies in `root`: `src/workspace/` as run, `dist/workspace/` as built. */
+  const moduleIn = (root: string, built = false): string =>
+    pathToFileURL(
+      built
+        ? join(root, 'dist', 'workspace', 'checkout-behind.js')
+        : join(root, 'src', 'workspace', 'checkout-behind.ts'),
+    ).href;
+
+  const found = (root: string, built = false): string => {
+    const checkout = codeCheckout(moduleIn(root, built));
+    assert.ok(checkout !== undefined, 'a folder with a .git is a checkout');
+    return resolve(checkout);
+  };
+
+  it('is the folder two up from the module, when that folder holds a .git folder', () => {
+    const root = join(folder.path, 'foedrum');
+    mkdirSync(join(root, '.git'), { recursive: true });
+    assert.equal(found(root), resolve(root));
+  });
+
+  it('is the same folder for the emitted dist/ as for src/', () => {
+    const root = join(folder.path, 'foedrum');
+    mkdirSync(join(root, '.git'), { recursive: true });
+    assert.equal(found(root, true), resolve(root));
+  });
+
+  it("is the folder of a worktree, whose .git is a file that names its repository's git directory", () => {
+    const root = join(folder.path, 'worktree');
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(root, '.git'), 'gitdir: /work/foedrum/.git/worktrees/worktree\n');
+    assert.equal(found(root), resolve(root));
+  });
+
+  it('is the folder whose name holds a space, as the URL of its module spells it', () => {
+    const root = join(folder.path, 'my foedrum');
+    mkdirSync(join(root, '.git'), { recursive: true });
+    assert.equal(found(root), resolve(root));
+  });
+
+  it('is none for a folder with no .git', () => {
+    const root = join(folder.path, 'unpacked');
+    mkdirSync(root, { recursive: true });
+    assert.equal(codeCheckout(moduleIn(root)), undefined);
+  });
+
+  it("is none for a package installed in another repository's node_modules, that repository's .git above it", () => {
+    const other = join(folder.path, 'other');
+    mkdirSync(join(other, '.git'), { recursive: true });
+    const installed = join(other, 'node_modules', 'foedrum');
+    mkdirSync(installed, { recursive: true });
+    assert.equal(codeCheckout(moduleIn(installed, true)), undefined);
+  });
+
+  it('is the checkout this very module lies in, when no module is given', () => {
+    // From the test's own place, not through the code: a copy of the tree with no .git is no checkout.
+    const own = resolve(import.meta.dirname, '..', '..');
+    const checkout = codeCheckout();
+    assert.equal(
+      checkout === undefined ? undefined : resolve(checkout),
+      existsSync(join(own, '.git')) ? own : undefined,
+    );
   });
 });
 
@@ -73,6 +154,12 @@ describe('readBehind: the count from the last fetch, with no fetch of its own', 
       throw new Error('spawn git ENOENT');
     };
     assert.equal(await readBehind(git, CHECKOUT), undefined);
+  });
+
+  it('says nothing, and runs no git, where there is no checkout', async () => {
+    const { git, calls } = answering({ behind: ok('41\n') });
+    assert.equal(await readBehind(git, undefined), undefined);
+    assert.deepEqual(calls, []);
   });
 });
 
@@ -141,5 +228,11 @@ describe("fetchBehind: serve's fetch at its start", () => {
     assert.equal(line.includes('\n'), false, line);
     assert.match(line, /fetch/i);
     assert.ok(line.includes('spawn git ENOENT'), line);
+  });
+
+  it('says nothing, and runs no git, where there is no checkout: not a failed fetch', async () => {
+    const { git, calls } = answering({ behind: ok('41\n') });
+    assert.equal(await fetchBehind(git, undefined), undefined);
+    assert.deepEqual(calls, []);
   });
 });
