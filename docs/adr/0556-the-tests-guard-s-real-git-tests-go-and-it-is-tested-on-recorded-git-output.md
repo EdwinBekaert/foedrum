@@ -1,6 +1,6 @@
 # 0556. The tests guard's real-git tests go, and it is tested on recorded git output
 
-Date: 2026-12-05 · Status: Accepted · Amends [0554](0554-base-merge-test-ts-goes-and-the-merge-is-tested-on-the-fakes-and-recorded-git-output.md) (the base merge is no longer the one shell tested only on git's answers recorded once) and [0478](0478-a-step-s-commits-end-at-the-tip-its-attempt-recorded-when-it-finished.md) (the read of the Gauger's range after the cleanup removed its branches is held by a unit test on a fake git, not an integration test)
+Date: 2026-12-05 · Status: Accepted · Amends [0554](0554-base-merge-test-ts-goes-and-the-merge-is-tested-on-the-fakes-and-recorded-git-output.md) (the base merge is no longer the one shell tested only on git's answers recorded once), [0021](0021-unit-tests-spawn-no-processes.md) (no integration test catches the guard's recordings going stale: they are recorded again by hand) and [0478](0478-a-step-s-commits-end-at-the-tip-its-attempt-recorded-when-it-finished.md) (the read of the Gauger's range after the cleanup removed its branches is held by a unit test on a fake git, not an integration test)
 
 ## Context
 Four integration files tested what the testsUnchanged guard and the red proof read of a step's commits with real git, 11 tests in all:
