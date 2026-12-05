@@ -158,6 +158,41 @@ describe('the check of a merged tree among the check slots (ADR 0539)', () => {
     assert.equal(waitsForSlot(checked, slots(2), green), false);
   });
 
+  // A run that stopped writes no check, so the slot it held is freed by a record of its own.
+  it('frees the slot of its pull request when its run released it, and keeps the slot of another pull request', () => {
+    const held: Event[] = [
+      ...openedOnTap('m1'),
+      { type: 'batch.on_tap', batchId: 'm1', pullRequests: [first, second] },
+      slotRecord('m1', 'taken', at(50)),
+    ];
+    const other = fold([...held, slotRecord('m1', 'released', at(10), second)]);
+    assert.deepStrictEqual(other.batches.get('m1')?.baseCheckSlot, {
+      pullRequest: first,
+      phase: 'taken',
+      deadlineAt: at(50),
+    });
+    const same = fold([...held, slotRecord('m1', 'released', at(10), first)]);
+    assert.equal(same.batches.get('m1')?.baseCheckSlot, undefined);
+    assert.equal(runningChecks(same, slots(1)), 0);
+  });
+
+  it('keeps no trace of a record written again once its run released the slot, and records no check', () => {
+    const state = fold([
+      ...openedOnTap('m1'),
+      {
+        type: 'pull_request.base_check_slot',
+        batchId: 'm1',
+        pullRequest: first,
+        phase: 'waits',
+        deadlineAt: at(20),
+        lapsesAt: at(50),
+      },
+      slotRecord('m1', 'released', at(10)),
+    ]);
+    assert.equal(state.batches.get('m1')?.baseCheckSlot, undefined);
+    assert.equal(state.batches.get('m1')?.baseChecks, undefined);
+  });
+
   it('lapses a record at its deadline, or at its later lapse when it was written again', () => {
     const readAt = (minute: number) =>
       checkSlots(checkRecipes, 1, undefined, undefined, () => new Date(at(minute))) ??
