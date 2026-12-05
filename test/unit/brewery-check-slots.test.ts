@@ -41,13 +41,26 @@ describe('breweryCheckSlots (ADR 1399)', () => {
     assert.equal(slots?.starts?.(ref('22-1')), false);
   });
 
-  it('counts under the cap serve runs with when foedrum.jsonc sets none now, and names no other cap', () => {
+  it('counts under the cap serve runs with when foedrum.jsonc sets none now, and says none takes effect', () => {
     const slots = breweryCheckSlots(
       { config: config({}), recipes: () => checkRecipes, servedCheckConcurrency: () => 3 },
       reads,
     );
     assert.equal(slots?.cap, 3);
-    assert.equal(slots?.nextCap, undefined);
+    assert.equal(slots?.nextCap, 'none');
+  });
+
+  it('names the cap foedrum.jsonc sets when serve runs with another', () => {
+    const slots = breweryCheckSlots(
+      {
+        config: config({ checkConcurrency: 4 }),
+        recipes: () => checkRecipes,
+        servedCheckConcurrency: () => 3,
+      },
+      reads,
+    );
+    assert.equal(slots?.cap, 3);
+    assert.equal(slots?.nextCap, 4);
   });
 
   it('gives no slots when foedrum.jsonc cannot be read', () => {

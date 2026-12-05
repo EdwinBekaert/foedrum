@@ -211,10 +211,11 @@ export const breweryCheckSlots = (
   }: Pick<CliContext, 'config' | 'recipes' | 'takesCheckSlot' | 'servedCheckConcurrency'>,
   reads?: { state: State; leased: ReadonlySet<string> },
 ): CheckSlots | undefined => {
+  // Outside the try: a holder file that cannot be read is reported, not counted under another cap.
+  const served = reads === undefined ? undefined : servedCheckConcurrency?.();
   try {
     const { checkConcurrency, openOrders = DEFAULT_OPEN_ORDERS } = config();
     if (reads === undefined) return checkSlots(recipes(), checkConcurrency, openOrders);
-    const served = servedCheckConcurrency?.();
     const slots = checkSlots(
       recipes(),
       served ?? checkConcurrency,
@@ -225,8 +226,8 @@ export const breweryCheckSlots = (
     return {
       ...slots,
       starts: (ref) => reads.leased.has(ref.batchId),
-      ...(served !== undefined && checkConcurrency !== undefined && served !== checkConcurrency
-        ? { nextCap: checkConcurrency }
+      ...(served !== undefined && served !== checkConcurrency
+        ? { nextCap: checkConcurrency ?? 'none' }
         : {}),
     };
   } catch {

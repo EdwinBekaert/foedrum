@@ -3,7 +3,7 @@
 // driver-lock.test.ts.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
@@ -90,5 +90,18 @@ describe('the cap on check steps in a driver holder file (ADR 1399)', () => {
     mkdirSync(join(workRoot, 'drivers'), { recursive: true });
     writeFileSync(holderFile(), '{"pid":4242,"checkConcurrency":"four"}');
     assert.equal(driverCheckConcurrency(workRoot, 'cellar'), undefined);
+  });
+
+  it('reads none when the running driver has no holder file', () => {
+    lock({ ...cellar, checkConcurrency: 4 });
+    rmSync(holderFile());
+    assert.equal(driverCheckConcurrency(workRoot, 'cellar'), undefined);
+  });
+
+  it('throws when the holder file of a running driver cannot be read for another reason than being missing', () => {
+    lock({ ...cellar, checkConcurrency: 4 });
+    rmSync(holderFile());
+    mkdirSync(holderFile());
+    assert.throws(() => driverCheckConcurrency(workRoot, 'cellar'), { code: 'EISDIR' });
   });
 });

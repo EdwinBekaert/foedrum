@@ -11,7 +11,7 @@ export type BreweryMarker = z.infer<typeof BreweryMarker>;
 /**
  * `<workRoot>/drivers/<owner>.holder.json`: who took a driver's lock, for a refusal's message, and
  * the `checkConcurrency` the driver read when it started, none when it set none, which
- * `foedrum status` names when foedrum.jsonc has changed since (ADR 0526).
+ * `foedrum status` names when foedrum.jsonc has changed since (ADR 1399).
  */
 export const DriverHolder = z.strictObject({
   pid: z.int().positive(),

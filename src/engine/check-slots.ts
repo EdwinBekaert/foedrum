@@ -23,10 +23,10 @@ export interface CheckSlots {
    */
   starts?: Starts;
   /**
-   * The cap foedrum.jsonc names now when the serve that runs counts under another (`cap`): it
-   * takes effect at the next serve start (ADR 1399).
+   * The cap foedrum.jsonc names now when the serve that runs counts under another (`cap`), or
+   * `none` when it names no cap now: it takes effect at the next serve start (ADR 1399).
    */
-  nextCap?: number;
+  nextCap?: number | 'none';
 }
 
 /**

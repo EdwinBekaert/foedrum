@@ -190,7 +190,7 @@ const slotWait = ({ state, slots }: SlotsIn): string => {
   const next =
     slots.nextCap === undefined
       ? ''
-      : `; checkConcurrency ${slots.nextCap} takes effect at the next serve start`;
+      : `; ${slots.nextCap === 'none' ? 'no checkConcurrency' : `checkConcurrency ${slots.nextCap}`} takes effect at the next serve start`;
   return `${CHECK_SLOT} (${runningChecks(state, slots)} of ${slots.cap} running${next})`;
 };
 

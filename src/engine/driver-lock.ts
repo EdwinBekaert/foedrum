@@ -47,7 +47,7 @@ export interface DriverLockOptions {
    * Windows may free the lock of a process that died a little late.
    */
   waitMs?: number;
-  /** The cap on check steps the driver runs with, recorded for `foedrum status` (ADR 0526); none when it has none. */
+  /** The cap on check steps the driver runs with, recorded for `foedrum status` (ADR 1399); none when it has none. */
   checkConcurrency?: number;
 }
 
@@ -113,8 +113,7 @@ const claimWorkRoot = (workRoot: string, brewery: string, pid: number): void => 
   }
 };
 
-// For a refusal's message and the cap status names (ADR 0526): a holder file that is missing or
-// broken names no one.
+// For a refusal's message: a holder file that cannot be read names no one.
 const holderOf = (path: string): DriverHolder | undefined => {
   try {
     const read = readJsonc(readFileSync(path, 'utf8'), DriverHolder);
@@ -149,13 +148,22 @@ export const driverRuns = (workRoot: string, owner?: string): boolean => {
 };
 
 /**
- * The `checkConcurrency` that driver `owner` runs with, recorded when it took its lock (ADR 0526);
- * none when it does not run, set none, or its holder file cannot be read.
+ * The `checkConcurrency` that driver `owner` runs with, recorded when it took its lock (ADR 1399);
+ * none when it does not run, set none, or its holder file is missing or broken. A file that cannot
+ * be read for another reason throws: it is no file of no cap.
  */
-export const driverCheckConcurrency = (workRoot: string, owner: string): number | undefined =>
-  driverRuns(workRoot, owner)
-    ? holderOf(join(workRoot, 'drivers', `${owner}.holder.json`))?.checkConcurrency
-    : undefined;
+export const driverCheckConcurrency = (workRoot: string, owner: string): number | undefined => {
+  if (!driverRuns(workRoot, owner)) return undefined;
+  let text: string;
+  try {
+    text = readFileSync(join(workRoot, 'drivers', `${owner}.holder.json`), 'utf8');
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return undefined;
+    throw error;
+  }
+  const read = readJsonc(text, DriverHolder);
+  return read.valid ? read.value.checkConcurrency : undefined;
+};
 
 /**
  * Takes the lock of driver `owner` of `brewery` on the work root, creating the work root when
@@ -188,7 +196,7 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
   const lock = takeFileLock(path, waitMs);
   if (lock === undefined) throw new DriverRunningError(owner, path, holderOf(holderPath));
   // Written under the lock, for the message a refused driver shows and the cap `foedrum status`
-  // names (ADR 0526); no driver decides by it. When it cannot be written, the lock goes too: no
+  // names (ADR 1399); no driver decides by it. When it cannot be written, the lock goes too: no
   // handle would be left to release it.
   const holder: DriverHolder = {
     pid,

@@ -3,7 +3,7 @@
 // and the default recipes; no process starts (ADR 0086).
 
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { cliFromCheckout } from '../../src/cli/cli-main.ts';
@@ -54,7 +54,7 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     removeTree(brewery.path);
   });
 
-  const brewing = (cap: number, events: Event[]): void => {
+  const brewing = (cap: number | undefined, events: Event[]): void => {
     writeFileSync(
       join(brewery.path, 'foedrum.jsonc'),
       config({ checkConcurrency: cap, openOrders: 20 }),
@@ -65,12 +65,14 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     });
     writer.close();
   };
-  const status = async (): Promise<string> => {
-    const { exitCode, stdout, stderr } = await cliFromCheckout(['status'], brewery.path, {
+  const run = () =>
+    cliFromCheckout(['status'], brewery.path, {
       exec: cannedGhLogin(startsNothing),
       resolve: madeUpPath,
       denylist: noDenylist,
     });
+  const status = async (): Promise<string> => {
+    const { exitCode, stdout, stderr } = await run();
     assert.equal(stderr, '');
     assert.equal(exitCode, 0);
     return stdout;
@@ -96,15 +98,50 @@ describe('foedrum status reads the check slots as the driver counts them (ADR 13
     );
   });
 
-  it('counts under the cap foedrum.jsonc sets while no serve runs', async () => {
+  it('says no cap takes effect at the next serve start when foedrum.jsonc names none now', async () => {
+    brewing(undefined, [
+      ...deepBrew(91, 'green', true),
+      ...deepBrew(92, 'green', true),
+      ...deepBrew(93, 'green', false),
+    ]);
+    held.push(
+      lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar', checkConcurrency: 2 }),
+    );
+    assert.match(
+      await status(),
+      /93-1 .*green #1 waits for a check slot \(2 of 2 running; no checkConcurrency takes effect at the next serve start\)/,
+    );
+  });
+
+  it('counts under the cap foedrum.jsonc sets while no serve runs, whatever cap a dead serve left', async () => {
     brewing(4, [
       ...deepBrew(91, 'green', true),
       ...deepBrew(92, 'green', true),
       ...deepBrew(93, 'green', false),
     ]);
+    // The holder file of a serve that died, with no lock held: it names a cap of 1.
+    mkdirSync(join(workRoot, 'drivers'), { recursive: true });
+    writeFileSync(
+      join(workRoot, 'drivers', 'cellar.holder.json'),
+      JSON.stringify({ pid: 4242, startedAt, checkConcurrency: 1 }),
+    );
     const stdout = await status();
+    assert.match(stdout, /93-1 .*ready +no step has started yet/);
     assert.doesNotMatch(stdout, /waits for a check slot/);
     assert.doesNotMatch(stdout, /takes effect/);
+  });
+
+  it('fails with the read error when the holder file of the running serve cannot be read', async () => {
+    brewing(4, deepBrew(93, 'green', false));
+    held.push(
+      lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar', checkConcurrency: 2 }),
+    );
+    const holder = join(workRoot, 'drivers', 'cellar.holder.json');
+    rmSync(holder);
+    mkdirSync(holder);
+    const { exitCode, stderr } = await run();
+    assert.equal(exitCode, 1);
+    assert.match(stderr, /EISDIR/);
   });
 
   it('counts under the cap foedrum.jsonc sets when no work root reads', async () => {
