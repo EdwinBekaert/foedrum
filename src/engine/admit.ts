@@ -447,7 +447,16 @@ function checkable(
     event.type === 'pull_request.reviews_read' &&
     lane.kind === 'brewing' &&
     openedPullRequest(state, batch.id) === event.pullRequest;
-  if (!brewing && (lane.kind !== 'on_tap' || !lane.pullRequests.includes(event.pullRequest))) {
+  // A run that stopped after its batch left tap releases the slot it still held (ADR 1468).
+  const releasing =
+    event.type === 'pull_request.base_check_slot' &&
+    event.phase === 'released' &&
+    lane.kind !== 'cancelled';
+  if (
+    !brewing &&
+    !releasing &&
+    (lane.kind !== 'on_tap' || !lane.pullRequests.includes(event.pullRequest))
+  ) {
     return `batch ${event.batchId} has no open pull request ${event.pullRequest}`;
   }
   return batch.pullRequestEnds?.[event.pullRequest] === undefined

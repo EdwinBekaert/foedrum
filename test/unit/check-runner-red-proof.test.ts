@@ -1460,6 +1460,43 @@ describe('createCheckRunner: the red proof runs the test files the step changed 
     assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
   });
 
+  describe('a repository whose tests are marked by their folder only (ADR 1345)', () => {
+    const jest: TestMapModule = {
+      name: 'js',
+      code: ['src/**'],
+      tests: { paths: ['__tests__/**'] },
+      testReport: { format: 'tap', path: 'out/*.tap' },
+      coverage: 'none',
+    };
+    const jestMap: MapRead = { kind: 'map', map: { derivedFrom, modules: [jest] } };
+    const jestTap = join(redTree, 'out', 'a.tap');
+    const onJest = (...files: string[]) => ({
+      found: { 'out/*.tap': [jestTap] },
+      files: { [jestTap]: { kind: 'text', text: stubFails } } as Record<string, OutDocRead>,
+      checks: named,
+      diff: changing(...files),
+      maps: { [gaugeStart]: jestMap, [tip]: jestMap },
+      report: null,
+      test: { exitCode: 1, stdout: '' },
+    });
+
+    it('runs a changed test file whose name marks no test, and proves red on its failing test', async () => {
+      const { order, run } = setup(onJest('__tests__/add.js'));
+      const end = await run();
+      assert.deepEqual(execs(order), [`exec npm test -- __tests__/add.js in ${redTree}`]);
+      assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    });
+
+    it('leaves a changed helper of the same test area out of the run, beside the test file: regression test', async () => {
+      const { order, run } = setup(
+        onJest('__tests__/add.test.js', '__tests__/helpers/build.js', '__tests__/__mocks__/fs.js'),
+      );
+      const end = await run();
+      assert.deepEqual(execs(order), [`exec npm test -- __tests__/add.test.js in ${redTree}`]);
+      assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    });
+  });
+
   it('refuses a changed test file a command line cannot carry as one word, running no test', async () => {
     const { order, run } = setup({
       ...onMap(),
