@@ -7,6 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { breweryMapPath, testMaps } from '../checks/test-map.ts';
 import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
 import { driverRuns } from '../engine/driver-lock.ts';
+import type { EventStore } from '../engine/event-store.ts';
 import { emptyState, fold } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
@@ -20,6 +21,7 @@ import { userName } from '../platform/env.ts';
 import { messageOf } from '../platform/errors.ts';
 import { stopOnSignals } from '../platform/processes.ts';
 import { z } from '../schemas/zod.ts';
+import { readBehind } from '../workspace/checkout-behind.ts';
 import { runGit, runGitWith } from '../workspace/git.ts';
 import { brewerSource } from './brewer-report.ts';
 import { breweryCheckSlots } from './commands.ts';
@@ -68,6 +70,18 @@ export const cliFromCheckout = async (
   // making an empty one, and an older Cellar's store is not migrated under it.
   const openStore = (path: string) =>
     existsSync(path) ? openSqliteEventStore(path, { readOnly: true }) : undefined;
+  // What `read` takes from the Brewery's store, opened for it alone; `none` where there is no store.
+  const readStore = <T>(read: (store: EventStore) => T, none: T): T => {
+    const store = openStore(storePath(cwd));
+    if (store === undefined) return none;
+    try {
+      return read(store);
+    } finally {
+      store.close();
+    }
+  };
+  // The checkout against origin/main as serve's last fetch left it: `status` fetches nothing (ADR 0532).
+  const behind = () => readBehind(runGitWith(options?.exec), cwd);
   try {
     return await runCli(argv, {
       cwd,
@@ -153,6 +167,7 @@ export const cliFromCheckout = async (
           login: (signal) => githubLogin(client, signal),
         };
       },
+      behind,
       // Loaded only for serve: it brings the runner, git and the state branch.
       serve: async () => (await import('./serve-main.ts')).serveFromCheckout(cwd, options),
       // Loaded only for brew, as for serve.
@@ -168,15 +183,14 @@ export const cliFromCheckout = async (
           return await watchStatus({
             terminal: boardTerminal(board.stream, board.env),
             // The store as status reads it, afresh at each board; none yet is no batch.
-            state: () => {
-              const store = openStore(storePath(cwd));
-              if (store === undefined) return emptyState;
-              try {
-                return fold(store.eventsAfter(0).map(({ event }) => event));
-              } finally {
-                store.close();
-              }
-            },
+            state: () =>
+              readStore(
+                (store) => fold(store.eventsAfter(0).map(({ event }) => event)),
+                emptyState,
+              ),
+            // The heartbeat a serve left in it, read as the state is; none yet is no serve (ADR 0532).
+            serveSeen: () => readStore((store) => store.serveSeen(), undefined),
+            behind,
             signal: stopOnSignals(listening.listen),
             clock: () => new Date(),
             wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),

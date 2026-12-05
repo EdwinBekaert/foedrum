@@ -31,6 +31,7 @@ import {
 } from '../workspace/attempt-worktrees-git.ts';
 import { openWorktreeMerge } from '../workspace/base-merge-git.ts';
 import { openBranchPush } from '../workspace/branch-push-git.ts';
+import { fetchBehind } from '../workspace/checkout-behind.ts';
 import type { Git } from '../workspace/git.ts';
 import { openCommitTree, openMergedTree, openMergeTree } from '../workspace/merge-tree-git.ts';
 import type { ServeShell } from './serve.ts';
@@ -106,6 +107,8 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     clock: () => new Date(),
     wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),
     lock: lockDriver,
+    // In the Brewery's checkout, which serve runs (ADR 0532).
+    behind: (stop) => fetchBehind(git, root, stop),
     openStore: (path) => {
       mkdirSync(dirname(path), { recursive: true });
       return openSqliteEventStore(path);

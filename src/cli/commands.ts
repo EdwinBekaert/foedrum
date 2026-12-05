@@ -102,6 +102,7 @@ import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import type { CliContext, CliResult } from './run.ts';
 import { NAME_THE_BREWERY, storePath } from './serve-config.ts';
+import { behindOrNothing, notRunningLine } from './serve-seen.ts';
 import { describeLane, formatOrderStatus, formatStatus, orderBatches } from './status.ts';
 import { formatStuck } from './stuck.ts';
 
@@ -804,17 +805,21 @@ export const commands: readonly RegisteredCommand[] = [
             unpushed.size === 0 ? new Map() : await context.readKeptBranches(state, unpushed);
           const kept = keptBranchLines(unpushed, readings);
           const interactive = interactiveOwners(store, context);
-          return done(
-            formatStatus(
-              state,
-              kept,
-              interactive,
-              limitsHeld(state, context),
-              context.now(),
-              openOrdersLimit(context),
-              breweryCheckSlots(context),
-            ),
+          // The lines about serve and its checkout start the text (ADR 0532).
+          const above = [
+            notRunningLine(store.serveSeen(), context.now()),
+            await behindOrNothing(context.behind),
+          ].filter((line) => line !== undefined);
+          const text = formatStatus(
+            state,
+            kept,
+            interactive,
+            limitsHeld(state, context),
+            context.now(),
+            openOrdersLimit(context),
+            breweryCheckSlots(context),
           );
+          return done(above.length === 0 ? text : `${above.join('\n')}\n\n${text}`);
         },
         // A fresh Brewery: serve and brew make the store when they first start.
         done('No batches yet.\n'),

@@ -2,28 +2,64 @@
 // the checkout's remote ref at its start and says it; `foedrum status` reads the same ref afterwards,
 // with no fetch of its own. git comes in, so its use is tested with a fake (ADR 0021).
 
-import type { Git } from './git.ts';
+import { firstLineOf, messageOf } from '../platform/errors.ts';
+import { inClone } from './clone-git.ts';
+import { type Git, gitFailure } from './git.ts';
 
 /**
  * The line that says the checkout is `commits` behind origin/main and what to do; none when it is
  * not behind.
  */
-export const behindLine = (_commits: number): string | undefined => {
-  throw new Error('not implemented');
-};
+export const behindLine = (commits: number): string | undefined =>
+  commits > 0
+    ? `this checkout is ${commits} ${commits === 1 ? 'commit' : 'commits'} behind origin/main: pull and restart serve to run ${commits === 1 ? 'it' : 'them'}`
+    : undefined;
 
 /**
  * The line for how far `checkout` is behind origin/main as its remote ref stands, from the last
  * fetch: it fetches nothing. None when it is not behind, or when the ref cannot be read.
  */
-export const readBehind = async (_git: Git, _checkout: string): Promise<string | undefined> => {
-  throw new Error('not implemented');
+export const readBehind = async (
+  git: Git,
+  checkout: string,
+  signal?: AbortSignal,
+): Promise<string | undefined> => {
+  try {
+    const counted = await inClone(git)(
+      checkout,
+      ['rev-list', '--count', 'HEAD..origin/main'],
+      signal === undefined ? {} : { signal },
+    );
+    const count = counted.stdout.trim();
+    return counted.code === 0 && /^\d+$/.test(count) ? behindLine(Number(count)) : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 /**
  * Fetches origin's main into `checkout`'s remote ref, then the line `readBehind` gives; a fetch that
- * fails, or a git that cannot start, is one line that says so. It never rejects.
+ * fails, or a git that cannot start, is one line that says so, and none when `signal` stopped it.
+ * It never rejects.
  */
-export const fetchBehind = async (_git: Git, _checkout: string): Promise<string | undefined> => {
-  throw new Error('not implemented');
+export const fetchBehind = async (
+  git: Git,
+  checkout: string,
+  signal?: AbortSignal,
+): Promise<string | undefined> => {
+  let why: string | undefined;
+  try {
+    const fetched = await inClone(git)(
+      checkout,
+      ['fetch', 'origin', 'main'],
+      signal === undefined ? {} : { signal },
+    );
+    if (fetched.code !== 0) why = gitFailure(fetched);
+  } catch (error) {
+    why = firstLineOf(messageOf(error));
+  }
+  if (signal?.aborted) return undefined;
+  return why === undefined
+    ? readBehind(git, checkout, signal)
+    : `could not fetch origin's main: ${why}`;
 };

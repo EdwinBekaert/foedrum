@@ -1,11 +1,30 @@
-// Whether a serve drives the Brewery, read from the heartbeat it records in the store (#1376): the
+// Whether a serve drives the Brewery, read from the heartbeat it records in the store (ADR 0532): the
 // line `foedrum status` and the watch board start with when none does, never read from the process
 // list.
+
+/**
+ * How long a heartbeat counts as a serve that runs: serve renews it at each tick, 5 s apart (ADR
+ * 0250), so a tick that takes long, as a slow git does, still reads as a serve that runs.
+ */
+const SEEN_FRESH_MS = 120_000;
+
+/** What `behind` says, or nothing when it cannot tell: the board and the text are of the batches. */
+export const behindOrNothing = async (
+  behind: (() => Promise<string | undefined>) | undefined,
+): Promise<string | undefined> => {
+  try {
+    return await behind?.();
+  } catch {
+    return undefined;
+  }
+};
 
 /**
  * The line that says no serve runs, with the time one was last seen to the minute in UTC, or without
  * it when none ever was; none when `seen` is recent enough that a serve runs.
  */
-export const notRunningLine = (_seen: Date | undefined, _now: Date): string | undefined => {
-  throw new Error('not implemented');
+export const notRunningLine = (seen: Date | undefined, now: Date): string | undefined => {
+  if (seen === undefined) return 'serve is not running';
+  if (now.getTime() - seen.getTime() <= SEEN_FRESH_MS) return undefined;
+  return `serve is not running (last seen ${seen.toISOString().slice(0, 16).replace('T', ' ')} UTC)`;
 };
