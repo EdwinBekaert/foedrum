@@ -6,10 +6,9 @@
 // stops it, and the bottle's branch ends with the red commits followed by the green one.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { pathToFileURL } from 'node:url';
 import { createCheckRunner } from '../../src/checks/check-runner.ts';
 import { testMaps } from '../../src/checks/test-map.ts';
 import { guardTests } from '../../src/checks/tests-guard.ts';
@@ -30,6 +29,7 @@ import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { waitUntil } from '../helpers/load.ts';
+import { recordedTap, tapRanIn } from '../helpers/node-test-tap.ts';
 import { snapshotGit } from '../helpers/snapshot-git.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -71,23 +71,13 @@ const testLine = 'node --test --test-reporter=tap --test-reporter-destination=re
 
 /**
  * What `node --test` wrote to report.tap, recorded once from a real run of these files, and its
- * exit code; by the test file and the code the run's tree holds. The recording's folder reads
- * `/work/app/` there.
+ * exit code; by the test file and the code the run's tree holds.
  */
-const recorded = (name: string) =>
-  readFileSync(join(import.meta.dirname, '..', 'fixtures', 'node-test-tap', `${name}.tap`), 'utf8');
-
-/** A recorded report as the run in `folder` writes it: node names its files by URL and by path. */
-const ranIn = (tap: string, folder: string): string =>
-  tap
-    .replaceAll('file:///work/app/', `${pathToFileURL(folder).href}/`)
-    // A location is a quoted YAML string, whose backslashes node doubles.
-    .replaceAll("'/work/app/", `'${join(folder, sep).replaceAll('\\', '\\\\')}`);
 const runs = [
-  { tests: test, code: noExport, tap: recorded('load-error'), exitCode: 1 },
-  { tests: test, code: stub, tap: recorded('stub-one'), exitCode: 1 },
-  { tests: `${test}${otherCase}`, code: stub, tap: recorded('stub-two'), exitCode: 1 },
-  { tests: `${test}${otherCase}`, code: implementation, tap: recorded('green'), exitCode: 0 },
+  { tests: test, code: noExport, tap: recordedTap('load-error'), exitCode: 1 },
+  { tests: test, code: stub, tap: recordedTap('stub-one'), exitCode: 1 },
+  { tests: `${test}${otherCase}`, code: stub, tap: recordedTap('stub-two'), exitCode: 1 },
+  { tests: `${test}${otherCase}`, code: implementation, tap: recordedTap('green'), exitCode: 0 },
 ];
 
 const writer = (name: string, fields: Record<string, unknown> = {}) => ({
@@ -187,7 +177,7 @@ describe('a test-first recipe through openDriver, on fake worktrees and an in-me
       );
       assert.ok(run !== undefined, `no recorded run for the files at ${cwd}`);
       mkdirSync(cwd, { recursive: true });
-      writeFileSync(join(cwd, 'report.tap'), ranIn(run.tap, cwd));
+      writeFileSync(join(cwd, 'report.tap'), tapRanIn(run.tap, cwd));
       return { exitCode: run.exitCode, stdout: '', stderr: '', output: '' };
     };
     const loaded = loadRecipes({

@@ -6,8 +6,9 @@
 // second one passes, the Finer finds nothing to simplify, and the Taster reports one advisory
 // finding. Each attempt commits in its own worktree and leaves its out doc there, as a brewer
 // would, so the red proof, the testsUnchanged guard, the checks and the route input (ADR 0128)
-// all read what a real run gives them. No model is asked. The E2E test, foedrum brew's integration
-// test and `npm run demo` (ADR 0139) use it.
+// all read what a real run gives them. No model is asked. `npm run demo` (ADR 0139), the tasting
+// comparison's harness, and Nip's run through runServe on the fakes (test/unit/nip-serve-run.test.ts,
+// ADR 0551), whose brewers commit into an in-memory git, use it.
 
 import { join } from 'node:path';
 import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';

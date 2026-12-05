@@ -16,6 +16,11 @@ export interface ReportedTest {
   detail: string;
   /** Where the report places it, when it does: never read from the source (ADR 0274). */
   location?: TestLocation;
+  /**
+   * Set, and only on a failed test, when the report's own field says it failed on an assertion:
+   * node's diagnostic `code: 'ERR_ASSERTION'`, a JUnit `<failure>` typed as an assertion error.
+   */
+  assertion?: true;
 }
 
 /** A test's place as its report writes it: the file of its declaration, and its line where given. */

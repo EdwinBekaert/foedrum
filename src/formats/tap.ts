@@ -16,6 +16,8 @@ const BAIL_OUT = /^ *Bail out!(?: +(.*))?$/;
 const PLAN_OF_NONE = /^1\.\.0 *$/;
 // The comment node (and TAP 14) writes before each test, naming it: no text outside the tests.
 const SUBTEST = /^ *# Subtest: /;
+// The diagnostic key node writes for a failed assertion: `code: 'ERR_ASSERTION'` (ADR 0535).
+const ASSERTION_CODE = /^code: *(['"]?)ERR_ASSERTION\1$/;
 // A directive follows the first `#` that is not escaped.
 const DIRECTIVE = /^(skip|todo)\b/i;
 
@@ -84,6 +86,9 @@ export function parseTap(text: string): ReadReport {
         if (indent === block.indent && trimmed.startsWith('location:') && !test.location) {
           const location = locationOf(trimmed.slice('location:'.length).trim());
           if (location !== undefined) test.location = location;
+        }
+        if (indent === block.indent && test.result === 'failed' && ASSERTION_CODE.test(trimmed)) {
+          test.assertion = true;
         }
         continue;
       }
