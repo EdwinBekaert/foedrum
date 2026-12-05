@@ -5,18 +5,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { isTestSupportFile } from '../../src/checks/gravity.ts';
 import { namedTestFiles } from '../../src/checks/test-kinds.ts';
-import { belowTestArea, type EffectiveModule } from '../../src/checks/test-map.ts';
-
-const areaModule = (name: string, paths: string[]): EffectiveModule => ({
-  module: {
-    name,
-    code: ['src/**'],
-    tests: { paths },
-    testReport: { format: 'tap', path: `${name}/out.tap` },
-    coverage: 'none',
-  },
-  added: false,
-});
+import { belowTestArea } from '../../src/checks/test-map.ts';
+import { areaModule } from '../helpers/test-map-module.ts';
 
 describe('namedTestFiles: a support folder above the test area is no folder of it (ADR 1345)', () => {
   it('names a file of a test area below a folder called helpers', () => {
@@ -42,6 +32,12 @@ describe('namedTestFiles: a support folder above the test area is no folder of i
     assert.equal(namedTestFiles(modules, ['src/helpers/__tests__/fixtures/add.js'], false).size, 0);
   });
 
+  it('finds the root of a test area in another case where case is folded', () => {
+    const modules = [areaModule('pkg', ['packages/fixtures/tests/**'])];
+    const path = 'Packages/Fixtures/tests/add.py';
+    assert.deepEqual([...namedTestFiles(modules, [path], true)], [['pkg', [path]]]);
+  });
+
   it('leaves out a fixture of a test area in upper case where case is folded', () => {
     const modules = [areaModule('web', ['tests/**'])];
     assert.equal(namedTestFiles(modules, ['Tests/Fixtures/add.py'], true).size, 0);
@@ -62,6 +58,25 @@ describe('isTestSupportFile: near misses of the name and folder it reads (ADR 13
       'tests/testfixtures/add.py',
       'tests/myhelper.py',
     ]) {
+      assert.equal(isTestSupportFile(path), false, path);
+    }
+  });
+
+  it('leaves out a file whose extension is no code, a data file of any kind, in any case', () => {
+    for (const path of [
+      'tests/data/expected.html',
+      'tests/data/dump.SQL',
+      'tests/data/logo.png',
+      'tests/pytest.ini',
+      'tests/data/.gitkeep',
+      'tests/data/blob',
+    ]) {
+      assert.equal(isTestSupportFile(path), true, path);
+    }
+  });
+
+  it('keeps a file of code, in any case, as no support file', () => {
+    for (const path of ['tests/add.py', '__tests__/add.mjs', 'tests/Add.TS', 'spec/add.rb']) {
       assert.equal(isTestSupportFile(path), false, path);
     }
   });
