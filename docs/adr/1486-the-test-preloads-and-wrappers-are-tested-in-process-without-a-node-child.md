@@ -20,9 +20,9 @@ Five integration files started a real `node` child to check what Foedrum's test 
 - The five files and the fixtures only they ran (`test/fixtures/process-starts/`, `test/fixtures/compile-cache/`) are deleted.
 
 ## Consequences
-- Fourteen tests that started node go; no test of the preloads, the wrapper or the spawner's priority starts a process now.
+- Fourteen tests that started node go; no test of the priority lowering, the compile cache, the refusal of process starts, the wrapper or the spawner's priority starts a process now. `test/integration/test-budget-reporter.test.ts` still runs npm test's preload under the real runner, for the CPU time report ([0036](0036-test-budget-in-cpu-time.md)), which this change leaves alone.
 - What only a real child showed is no longer run by any test, each node's or the operating system's behaviour under a call the unit tests check Foedrum makes: that a child inherits its parent's priority, and that `nice` and `BELOW_NORMAL_PRIORITY_CLASS` lower it; that `syncBuiltinESMExports` makes named, namespace and dynamic imports of `node:child_process` see the replaced functions (ADR 0038 verified it on Node 24.20); that V8 reports the same coverage after a run that filled the compile cache, which is why a process that collects coverage keeps it off (ADR 0521); and that `os.tmpdir()` reads `TEMP`, `TMP` and `TMPDIR`.
-- The two preload files and the wrapper's `import.meta.main` block are the last lines, which pass node's own functions and run in every `npm test`, `npm run check` and `npm run test:integration`.
+- The two preload files, the wrapper's `import.meta.main` block and the real spawner's call to `startCommand` are the last lines, which pass node's own functions or the options as they came, and run in every `npm test`, `npm run check` and `npm run test:integration`.
 
 ## Existing Brewery
 Nothing by hand: no Brewery file, setting or behaviour changes.
