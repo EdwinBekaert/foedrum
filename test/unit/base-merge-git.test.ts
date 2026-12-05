@@ -2,10 +2,11 @@
 // records every call (ADR 0021): git runs in the worktree through its record under the clone,
 // never by discovery (ADR 0029), a merge found after a kill is read from HEAD and its parents, one
 // left in progress is aborted (ADR 0033), and a failed merge with nothing in conflict throws
-// git's reason.
+// git's reason. The conflicts, a conflict kept in progress (ADR 0244) and its conclusion are read
+// from git's own output, recorded once in test/fixtures/git/base-merge/.
 
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { type BaseMerge, baseMergeTarget } from '../../src/engine/base-merge.ts';
@@ -32,7 +33,7 @@ const OVERWRITE: GitResult = {
  * git that names the clone's common directory and answers the calls in the worktree by `answer`,
  * given the arguments after `--git-dir` and `--work-tree`.
  */
-const worktreeIn = (answer: Answer) => {
+const worktreeIn = (answer: Answer, tip = TIP) => {
   const folder = nextFolder();
   const clone = join(folder, 'clone');
   const common = join(clone, '.git');
@@ -47,7 +48,7 @@ const worktreeIn = (answer: Answer) => {
   });
   const merge: BaseMerge = {
     base: 'main',
-    push: { baseTip: async () => TIP, isAncestor: async () => false },
+    push: { baseTip: async () => tip, isAncestor: async () => false },
     worktree: openWorktreeMerge({ git: fake.git, clone }),
   };
   /** The calls in the worktree, without the record's two options, which each one leads with. */
@@ -134,5 +135,85 @@ describe('openWorktreeMerge, through baseMergeTarget (ADR 0164)', () => {
       message: `${tree.clone} has no record of the worktree ${elsewhere}`,
     });
     assert.deepEqual(tree.inWorktree(), []);
+  });
+});
+
+/** What git wrote, recorded once by hand: test/fixtures/git/base-merge/README.md says how. */
+const recorded = (name: string): string =>
+  readFileSync(join(import.meta.dirname, '..', 'fixtures', 'git', 'base-merge', name), 'utf8');
+
+describe("openWorktreeMerge on git's own output, recorded once (ADR 0164, ADR 0244)", () => {
+  // The recording's commits: the attempt's start, the base's tip, and the merge once concluded.
+  const start = '744be99033b5c9c2d0d1384d91ba69dcffd963fb';
+  const tip = '4670b203b2ddb9d45a762f37c4f490a89f300836';
+  const concluded = 'f21b847ceeb83f2b9b4cede942bf606b5d1d0168';
+  const STATUS = ['status', '--porcelain=v2', '-z', '--untracked-files=no', '--ignore-submodules'];
+  const GREP = ['--literal-pathspecs', 'grep', '-l', '-z', '-I', '-e', '^<<<<<<< ', '--'];
+  /** git's answer to the merge that conflicts: exit code 1; its text is never read. */
+  const CONFLICTED: GitResult = { code: 1, stdout: '', stderr: '' };
+  const files = [
+    { path: 'logo.png', status: 'both modified', unmarked: true },
+    { path: 'old.txt', status: 'deleted by them', unmarked: true },
+    { path: 'readme.txt', status: 'both modified' },
+  ];
+
+  it('names the files git lists as unmerged, and aborts the merge', async () => {
+    const tree = worktreeIn((_cwd, args) => {
+      if (args[0] === 'merge' && args[1] === '--no-ff') return CONFLICTED;
+      if (same(args, MERGE_HEAD)) return ok(recorded('merge-head.txt'));
+      if (args[0] === 'diff') return ok(recorded('conflicts.z'));
+      return undefined;
+    }, tip);
+    const target = baseMergeTarget(tree.merge, { path: tree.path, start }, 'green');
+    assert.deepEqual(await target.apply(KEY), {
+      base: tip,
+      conflicts: ['logo.png', 'old.txt', 'readme.txt'],
+    });
+    assert.deepEqual(tree.inWorktree().slice(1), [
+      ['diff', '--no-ext-diff', '--name-only', '--diff-filter=U', '-z'],
+      MERGE_HEAD,
+      ['merge', '--abort'],
+    ]);
+  });
+
+  it('keeps a conflict in progress with each file as git status names it, and marks the ones git grep finds no marker in', async () => {
+    const tree = worktreeIn((_cwd, args) => {
+      if (same(args, HEAD)) return ok(`${start}\n`);
+      if (args[0] === 'merge') return CONFLICTED;
+      if (same(args, MERGE_HEAD)) return ok(recorded('merge-head.txt'));
+      if (same(args, STATUS)) return ok(recorded('kept-status.z'));
+      if (args[1] === 'grep') return ok(recorded('kept-grep.z'));
+      return undefined;
+    }, tip);
+    const target = baseMergeTarget(tree.merge, { path: tree.path, start }, 'implement', true);
+    assert.deepEqual(await target.apply(KEY), { base: tip, kept: { files, more: 0 } });
+    assert.deepEqual(tree.inWorktree().at(-1), [...GREP, 'logo.png', 'old.txt', 'readme.txt']);
+    assert.ok(!tree.inWorktree().some((args) => same(args, ['merge', '--abort'])));
+  });
+
+  it('finds a kept merge half resolved with the files still unmerged, when git grep finds no marker in any', async () => {
+    const tree = worktreeIn((_cwd, args) => {
+      if (same(args, MERGE_HEAD)) return ok(recorded('merge-head.txt'));
+      if (same(args, STATUS)) return ok(recorded('half-status.z'));
+      // git grep found no file: nothing written, exit code 1.
+      if (args[1] === 'grep') return { code: 1, stdout: '', stderr: '' };
+      return undefined;
+    }, tip);
+    const target = baseMergeTarget(tree.merge, { path: tree.path, start }, 'implement', true);
+    assert.deepEqual(await target.find(KEY), {
+      result: { base: tip, kept: { files: files.slice(0, 2), more: 0 } },
+    });
+    assert.deepEqual(tree.inWorktree().at(-1), [...GREP, 'logo.png', 'old.txt']);
+  });
+
+  it('finds the kept merge a brewer committed, from its parents as git lists them', async () => {
+    const tree = worktreeIn((_cwd, args) => {
+      if (same(args, MERGE_HEAD)) return failed('');
+      if (same(args, HEAD)) return ok(`${concluded}\n`);
+      if (args[0] === 'rev-list') return ok(recorded('concluded-rev-list.txt'));
+      return undefined;
+    }, tip);
+    const target = baseMergeTarget(tree.merge, { path: tree.path, start }, 'implement', true);
+    assert.deepEqual(await target.find(KEY), { result: { base: tip, merged: concluded } });
   });
 });
