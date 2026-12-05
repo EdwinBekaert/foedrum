@@ -181,7 +181,17 @@ export type PlanOutDoc = z.infer<typeof PlanOutDoc>;
  */
 export const planOutDocOf = (recipes: readonly string[]): z.ZodType<PlanOutDoc> =>
   PlanOutDoc.superRefine((doc, ctx) => {
-    (doc.subOrders ?? []).forEach(({ recipe }, at) => {
+    const { subOrders = [] } = doc;
+    // A person's entry is no row of its order, so a plan of those alone would never end (ADR 1266).
+    if (doc.status === 'done' && subOrders.every(isPersons)) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'A done plan has a brewed sub-order: every entry touches only .claude/, which no brewer builds, so the order would never end',
+        path: ['subOrders'],
+      });
+    }
+    subOrders.forEach(({ recipe }, at) => {
       if (recipes.includes(recipe)) return;
       ctx.addIssue({
         code: 'custom',

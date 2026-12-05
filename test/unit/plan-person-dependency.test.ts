@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { readOutDoc } from '../../src/schemas/out-doc.ts';
-import { PlanOutDoc } from '../../src/schemas/plan.ts';
+import { PlanOutDoc, planOutDocOf } from '../../src/schemas/plan.ts';
 
 const subOrder = (id: string, more: Record<string, unknown> = {}): Record<string, unknown> => ({
   id,
@@ -55,5 +55,49 @@ describe('a dependency on a person’s entry (ADR 1266)', () => {
 
   it('is accepted for a person’s entry that waits for a brewed one: regression test', () => {
     assert.equal(refused([subOrder('api'), page('page', waitsFor('api'))]), undefined);
+  });
+});
+
+describe('a plan of person’s entries only (ADR 1266)', () => {
+  /** Why the brewer's plan is invalid, as the plan step reads it, or undefined when it reads. */
+  const refusedAtTheStep = (subOrders: unknown[], status = 'done'): string | undefined => {
+    const questions = [
+      { q: 'Which?', options: ['a', 'b'], recommended: 'a', whyBlocking: 'It decides the cut' },
+    ];
+    const frontmatter = {
+      status,
+      summary: 'A plan',
+      assumptions: [],
+      subOrders,
+      ...(status === 'needs_input' ? { questions } : {}),
+    };
+    const read = readOutDoc(
+      `---\n${JSON.stringify(frontmatter)}\n---\n# Plan\n`,
+      planOutDocOf(['tdd']),
+    );
+    return read.valid ? undefined : read.reason;
+  };
+
+  it('is refused at the sub-orders: no brewed entry, so the order would never end', () => {
+    const reason = refusedAtTheStep([page('page'), page('agents')]);
+    assert.match(reason ?? '', /at subOrders$/);
+    assert.match(reason ?? '', /A done plan has a brewed sub-order/);
+  });
+
+  it('is refused for a single entry too', () => {
+    assert.match(refusedAtTheStep([page('page')]) ?? '', /A done plan has a brewed sub-order/);
+  });
+
+  it('is accepted with one brewed sub-order beside: regression test', () => {
+    assert.equal(refusedAtTheStep([page('page'), subOrder('api')]), undefined);
+  });
+
+  it('is accepted for a path that only starts like .claude/: regression test', () => {
+    const near = subOrder('plugin', { touches: [{ path: '.claude-plugin/plugin.json' }] });
+    assert.equal(refusedAtTheStep([near]), undefined);
+  });
+
+  it('is accepted when the plan waits for an answer, with no entry brewed yet', () => {
+    assert.equal(refusedAtTheStep([page('page')], 'needs_input'), undefined);
   });
 });
