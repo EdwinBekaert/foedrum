@@ -460,6 +460,9 @@ export const openSqliteEventStore = (
         ensureLive();
         releaseBatchLease.run(batchId);
       },
+      putServeSeen: () => {
+        throw new Error('not implemented');
+      },
       recordEffect: (key, result) => {
         ensureLive();
         append({ type: 'effect.applied', key: effectKey.encode(key), result: result ?? null }, key);
@@ -530,6 +533,10 @@ export const openSqliteEventStore = (
 
     batchLeases: (now) =>
       rows<BatchLeaseRow>(selectBatchLeases, timeOf(now, 'now')).map(batchLeaseOf),
+
+    serveSeen: () => {
+      throw new Error('not implemented');
+    },
 
     replay: (log) =>
       withTransaction(() => {

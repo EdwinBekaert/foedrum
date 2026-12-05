@@ -102,7 +102,8 @@ describe('foedrum: commands that change state', () => {
   afterEach(() => store.close());
 
   // Closing is counted, not done, so the test can read the store afterwards.
-  const kept = (): EventStore => ({ ...store, close: () => {} });
+  // A serve drives this Brewery, so no line above the batches says that none does (#1376).
+  const kept = (): EventStore => ({ ...store, serveSeen: () => t0, close: () => {} });
   const context = (overrides: Partial<CliContext> = {}): CliContext => ({
     cwd,
     gatherDoctorFacts: async () => linux(),

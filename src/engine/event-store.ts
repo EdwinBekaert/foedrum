@@ -40,6 +40,11 @@ export interface EventStoreTransaction {
   /** Creates or replaces the lease of `lease.batchId`. */
   putBatchLease(lease: BatchLease): void;
   releaseBatchLease(batchId: string): void;
+  /**
+   * Records that a serve was alive at `at`, replacing the time recorded before: its heartbeat, which
+   * `foedrum status` reads to say that no serve drives the Brewery (#1376).
+   */
+  putServeSeen(at: Date): void;
   /** Records an applied side effect; throws `DuplicateEffectError` when the key is already recorded. */
   recordEffect(key: EffectKey, result: unknown): void;
   /**
@@ -72,6 +77,8 @@ export interface EventStore {
   expiredLeases(now: Date): Lease[];
   /** Batch leases still alive at `now`, by batch id. */
   batchLeases(now: Date): BatchLease[];
+  /** When a serve last recorded that it was alive, or `undefined` when none ever did (#1376). */
+  serveSeen(): Date | undefined;
   /**
    * Rebuilds an empty store from a log (ADR 0011: the state branch is the durable record), in one
    * transaction. Throws `ReplayError` naming the first event that cannot be appended.

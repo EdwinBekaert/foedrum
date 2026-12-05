@@ -312,6 +312,56 @@ describe('serveShell', () => {
     assert.deepStrictEqual(calls, []);
   });
 
+  describe("how far the Brewery's checkout is behind origin/main (#1376)", () => {
+    const counting = (stdout: string) =>
+      fakeGit((_cwd, args) =>
+        args.includes('rev-list') ? { code: 0, stdout, stderr: '' } : undefined,
+      );
+
+    it("fetches origin's main in the Brewery's checkout, when asked, and says how far it is behind", async () => {
+      const { calls, git } = counting('41\n');
+      const shell = serveShell(setup, { root: 'brewery', git, out: () => {}, listen: () => {} });
+      assert.ok(shell.behind, 'the shell of serve can tell');
+      assert.equal(
+        await shell.behind(),
+        'this checkout is 41 commits behind origin/main: pull and restart serve to run them',
+      );
+      const fetches = calls.filter((call) => call.includes('fetch'));
+      assert.deepEqual(
+        fetches.map((call) => call[0]),
+        ['brewery'],
+      );
+      assert.ok(fetches[0]?.includes('origin') && fetches[0].includes('main'), String(fetches[0]));
+    });
+
+    it('says nothing when the checkout is not behind', async () => {
+      const { git } = counting('0\n');
+      const shell = serveShell(setup, { root: 'brewery', git, out: () => {}, listen: () => {} });
+      assert.ok(shell.behind, 'the shell of serve can tell');
+      assert.equal(await shell.behind(), undefined);
+    });
+
+    it('says a failed fetch in one line, and rejects nothing', async () => {
+      const { git } = fakeGit((_cwd, args) =>
+        args.includes('fetch')
+          ? { code: 128, stdout: '', stderr: 'fatal: could not read from remote repository\n' }
+          : undefined,
+      );
+      const shell = serveShell(setup, { root: 'brewery', git, out: () => {}, listen: () => {} });
+      assert.ok(shell.behind, 'the shell of serve can tell');
+      const line = await shell.behind();
+      assert.ok(line !== undefined, 'a failed fetch says so');
+      assert.ok(line.includes('could not read from remote repository'), line);
+      assert.equal(line.includes('\n'), false, line);
+    });
+
+    it('runs no git until it is asked: regression test', () => {
+      const { calls, git } = counting('41\n');
+      serveShell(setup, { root: 'brewery', git, out: () => {}, listen: () => {} });
+      assert.deepStrictEqual(calls, []);
+    });
+  });
+
   /** A git whose `clone` makes the folder it clones into, as git would. */
   const cloningGit = () =>
     fakeGit((_cwd, args) => {

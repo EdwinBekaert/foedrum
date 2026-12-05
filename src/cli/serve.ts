@@ -130,6 +130,12 @@ export interface ServeShell {
   awake?: AwakeHold;
   /** Present only where `brew` and `serve` keep a live line (ADR 0174, ADR 0427). */
   terminal?: LiveTerminal;
+  /**
+   * Fetches origin's main into the Brewery's checkout and gives the line that says how far the
+   * checkout is behind it, or why the fetch failed; nothing when it is not behind. Present only
+   * where `serve` runs (#1376); absent, serve says nothing of it.
+   */
+  behind?: () => Promise<string | undefined>;
 }
 
 /** The interval between the ticks of the commands that run the driver, serve's own (ADR 0250). */

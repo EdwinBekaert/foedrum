@@ -31,6 +31,16 @@ export interface WatchShell {
   slots?: () => CheckSlots | undefined;
   /** How the lines under a row name a repository, read once from foedrum.jsonc (ADR 0553). */
   names?: () => BoardNames | undefined;
+  /**
+   * When a serve last recorded that it was alive, read afresh at each board as `state` is; the board
+   * starts with a line when no serve drives the Brewery (#1376). Absent, the board says nothing of it.
+   */
+  serveSeen?: () => Date | undefined;
+  /**
+   * The line that says how far the Brewery's checkout is behind origin's main, from the last fetch
+   * serve made (#1376); read once, before the first board. Absent, the board says nothing of it.
+   */
+  behind?: () => Promise<string | undefined>;
 }
 
 /** What the board names a repository by (ADR 0553), from foedrum.jsonc. */
