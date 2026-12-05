@@ -1,0 +1,23 @@
+# 1448. Only the merged-tree run frees its check slot, and a run whose pull request is no longer due stops
+
+Date: 2026-12-05 · Status: Accepted · Amends [0539](0539-the-check-of-an-open-pull-request-s-merged-tree-takes-a-check-slot.md) (what frees the slot a merged-tree check holds, and what a run does when its pull request is no longer due)
+
+## Context
+[ADR 0539](0539-the-check-of-an-open-pull-request-s-merged-tree-takes-a-check-slot.md) has the fold drop the slot on any `pull_request.base_checked` of the same pull request. The intake pass writes that event too, when it finds a conflict or a moved branch (`src/engine/base-check.ts`), while the merged-tree run still reads the base it began with. The slot was then free while the run went on, and a scheduled green started beside it: the cap was one over until the run ended, and its result was thrown away, since the pull request was no longer due. A merge or a close mid-run did the same: an ended pull request counts for nothing, and the run went on.
+
+## Decision
+- **A conflict or a moved branch leaves a `taken` slot where it is.** The fold drops the slot on a `pull_request.base_checked` of its pull request unless that record carries `conflicts` or `branchMoved`, which only the intake writes: the run records a pass, a failed reading or an unchecked reason, never these two. A slot that only `waits` is still dropped by any record, since the run that waits holds no check. The intake's clean record has the run's shape, but it is written only for a pull request with no checks to run, which has no run and no slot.
+- **A run that ends releases its slot with a record of its own:** `pull_request.base_check_slot` takes the phase `released`, which the fold reads as dropping the slot of its pull request; the slot of another pull request of the batch stays, and nothing is added to the batch's checks. The run writes it when it ended and its pull request is still open on tap, and the record it wrote itself has dropped the slot already, so it writes none then. A run that serve stopped writes none: its record lapses at its deadline, as [ADR 0539](0539-the-check-of-an-open-pull-request-s-merged-tree-takes-a-check-slot.md) says. A pull request that ended or whose batch left tap counts for nothing in the cap, and the log refuses a record of it.
+- **A run whose pull request is no longer due stops.** When the run queue is polled and the run underway is no longer due (`stillDue`: its pull request ended or left tap, or a check was recorded since it was handed on, a conflict and a moved branch included), the run's own signal aborts, and the run ends `stopped` and records nothing. For a conflict or a moved branch its slot frees once it stopped, so a scheduled green starts then and not before.
+- **A merge, a close or a batch leaving tap is the one window left.** The count of the cap reads the folded state, which drops the slot of an ended pull request or of a batch off tap the moment that is recorded, and holding it longer would need the count to know which runs are alive, which the log does not hold. A scheduled green can therefore start in the time until the next poll aborts the run and its checks end. The window is short and bounded by the poll; it is accepted, as ADR 0539 accepted that two drivers can start a check in the same instant.
+
+## Consequences
+- The cap holds while a run that is no longer due goes on after a conflict or a moved branch: its slot frees when it stopped, which is at the next poll of the run queue after the record that made it undue, and when the checks it started have ended.
+- `released` is a new phase in the event's schema (`schemas/event.json` too); nothing reads a log written before it differently.
+- The status board counts a batch's `taken` slot until the run released it, its pull request ended or the record lapsed.
+- A `taken` slot that a stopped serve left behind is no longer freed by the intake's conflict or moved-branch record, which no run is there to follow: it lapses at its deadline, at most 55 minutes, as [ADR 0539](0539-the-check-of-an-open-pull-request-s-merged-tree-takes-a-check-slot.md) says. A restarted serve does not release it earlier.
+- An existing Brewery changes nothing by hand: no setting or file is added, and a log written before this reads as it did.
+
+## Alternatives considered
+- **A marker on the run's `base_checked`** (a field that tells the run's record from the intake's). A run that stopped writes no `base_checked`, so its slot would only free at the lapse.
+- **Freeing the slot as soon as the intake records the conflict.** That is what [ADR 0539](0539-the-check-of-an-open-pull-request-s-merged-tree-takes-a-check-slot.md) did, and the run it keeps going is the cap's overrun.
