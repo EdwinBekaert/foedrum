@@ -139,6 +139,13 @@ export const PlanOutDoc = outDocFrontmatter({
     });
     return;
   }
+  // A person's entry never gets a batch or a pull request, so a brewed sub-order that waits for one
+  // would wait forever (ADR 1266).
+  const persons = new Set(
+    subOrders
+      .filter(({ touches }) => forAPerson(touches.map(({ path }) => path)))
+      .map(({ id }) => id),
+  );
   const named = new Set<string>();
   for (const { subOrder, blockedBy, at, each } of waits) {
     // A NUL is in no id, so no two pairs share a key.
@@ -150,7 +157,9 @@ export const PlanOutDoc = outDocFrontmatter({
           ? 'Must be the id of a sub-order of this plan'
           : named.has(pair)
             ? 'Must not be named twice'
-            : undefined;
+            : persons.has(blockedBy) && !persons.has(subOrder)
+              ? 'Must not be a sub-order for a person (it touches only .claude/): no brewer builds it, so this sub-order would wait for it forever'
+              : undefined;
     named.add(pair);
     if (message === undefined) continue;
     ctx.addIssue({ code: 'custom', message, path: ['subOrders', at, 'dependencies', each, 'on'] });

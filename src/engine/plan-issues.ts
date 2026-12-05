@@ -74,7 +74,7 @@ const isPersons = ({ touches }: PlannedSubOrder): boolean =>
   forAPerson(touches.map(({ path }) => path));
 
 /** The sub-issue's text: what it builds, when it is done, why its recipe, its ADR id and its order. */
-const bodyOf = (
+export const bodyOf = (
   batch: Batch,
   order: number,
   stepId: string,

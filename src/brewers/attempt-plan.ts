@@ -1249,6 +1249,14 @@ export function routeOf(
   const ofMine = guarded
     ? 'Of its findings, these name tests the guard keeps from you, which the Gauger has answered, so leave them as they are:'
     : 'Of its findings, these name tests the guard keeps from the Cellarman, so they are yours; the rest wait for the Cellarman, so leave them as they are:';
+  const group =
+    why === 'findings' ? groupRoundOf(batch, from, routing.attempt, groupOf) : undefined;
+  // The findings under `.claude/`, which no brewer may change, wait for a person; the round answers
+  // the others (ADR 1266).
+  const person = [
+    ...roundFindings(routing),
+    ...(group ?? []).flatMap(({ findings }) => findings),
+  ].filter(findingInClaudeFolder);
   const text = [
     `Step ${from} ended: ${said}`,
     ...readings.flatMap(failedReading),
@@ -1256,6 +1264,14 @@ export function routeOf(
     ...(mine.length === 0
       ? []
       : [[ofMine, ...mine.map((found) => findingLine(found, 'change'))].join('\n')]),
+    ...(person.length === 0
+      ? []
+      : [
+          [
+            'Of its findings, these are under .claude/, which no brewer may change, so leave them as they are for a person:',
+            ...person.map((found) => findingLine(found, 'change')),
+          ].join('\n'),
+        ]),
     ...(merge?.kept !== undefined
       ? [keptLines(merge.kept), RESOLVE]
       : checkFailed
@@ -1265,8 +1281,6 @@ export function routeOf(
   const doc = outDocOf(from, routing.attempt);
   // A resumed attempt ran in the worktree of the session it continues (ADR 0117).
   const root = routing.worktree?.path ?? routing.session?.worktree;
-  const group =
-    why === 'findings' ? groupRoundOf(batch, from, routing.attempt, groupOf) : undefined;
   const others = group === undefined ? {} : { group };
   // A check's failure sends no out doc, but a refusal of the tests guard does: it names the tests
   // the refused attempt wanted changed (ADR 0528).
@@ -1353,7 +1367,9 @@ export function findingsRouteOf(
   const unrecorded = (routing.findings?.more ?? 0) + group.reduce((sum, { more }) => sum + more, 0);
   if (unrecorded > 0) return undefined;
   const others = group.flatMap(({ step: found, findings }) =>
-    findings.map((finding) => ({ step: found, ...place(finding) })),
+    findings
+      .filter((finding) => !findingInClaudeFolder(finding))
+      .map((finding) => ({ step: found, ...place(finding) })),
   );
   return { from, findings: [...own, ...others, ...joined] };
 }
