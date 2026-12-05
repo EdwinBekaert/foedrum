@@ -36,16 +36,12 @@ import {
   type State,
   unendedPullRequests,
 } from '../engine/fold.ts';
-import {
-  DEFAULT_REASON,
-  type PullRequestEnded,
-  recipeLabels,
-  recordEndsOf,
-} from '../engine/intake.ts';
+import { DEFAULT_REASON, type PullRequestEnded, recordEndsOf } from '../engine/intake.ts';
 import { orderEffects } from '../engine/issue-claims.ts';
 import { slotWaitText, waitsForOpenSlot } from '../engine/limits.ts';
 import { planCommentOf } from '../engine/plan-comment.ts';
 import { MASH_IN } from '../engine/recipe-label.ts';
+import { recipeLabels } from '../engine/recipe-labels.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { statusCommentOf } from '../engine/status-comment.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';

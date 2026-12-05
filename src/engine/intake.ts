@@ -62,6 +62,7 @@ import { sentBackFrom } from './pull-request-fix.ts';
 import { checkPairs } from './pull-request-pairs.ts';
 import { hasSubOrdersLeft, type QueuedOrder, rankQueue } from './ranks.ts';
 import { readySubOrders } from './ready-set.ts';
+import { recipeLabels } from './recipe-labels.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
 
 /**
@@ -202,13 +203,6 @@ export const freeCapacity = (state: State, capacity: number): number => {
   }
   return Math.max(0, capacity - busy);
 };
-
-/** The recipe names of an issue's `recipe:<name>` labels, the prefix in any case. */
-export const recipeLabels = (labels: readonly string[]): string[] =>
-  labels.flatMap((label) => {
-    const name = /^recipe:(.+)$/i.exec(label)?.[1];
-    return name === undefined ? [] : [name];
-  });
 
 /**
  * Whether the intake orders the Brewery's issue `issue` (ADR 0068): open, not a pull request, opened

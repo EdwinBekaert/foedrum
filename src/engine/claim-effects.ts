@@ -9,7 +9,6 @@ import { cancelReleased, claimOrderOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
-import { recipeLabels } from './intake.ts';
 import {
   type Claimant,
   type ClaimEffect,
@@ -19,6 +18,7 @@ import {
   same,
 } from './issue-claims.ts';
 import { splitMerged } from './order-end.ts';
+import { recipeLabels } from './recipe-labels.ts';
 
 /**
  * The code host side of an issue's marks, as the Brewery's own identity sees and makes them. Every
