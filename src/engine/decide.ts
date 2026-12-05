@@ -74,7 +74,7 @@ import {
   type UsageWindow,
   unendedPullRequests,
 } from './fold.ts';
-import { gaugerOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
+import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './guard-refusal.ts';
 import { same } from './issue-claims.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
@@ -945,6 +945,13 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
       const handedOn = handOnOf(recipe, batch, stepId, attempt);
       if (handedOn !== undefined) {
         goBack(draft, batchId, handedOn.back, { from: handedOn.from, why: 'findings' });
+        return;
+      }
+      // The Gauger's round the tests guard's hand-over sent goes back to the refused step as a retry
+      // of its round, along the route that round had, and counted once (ADR 0552).
+      const handedBack = handedBackOf(batch, stepId, attempt);
+      if (handedBack !== undefined) {
+        schedule(draft, batchId, handedBack, { retry: true });
         return;
       }
       succeedWithoutCommit(draft, batchId, stepId, attempt);

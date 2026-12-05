@@ -52,6 +52,24 @@ export function handOnOf(
 }
 
 /**
+ * The step the Gauger's success goes back to once attempt `attempt` of `stepId` succeeds: the step
+ * whose attempt the tests guard refused and whose hand-over sent this round, when the refused round
+ * had a route, so it goes on along that route (ADR 0552). None for a round that was not a
+ * hand-over, and for a refused first attempt, which goes on in recipe order.
+ */
+export function handedBackOf(batch: Batch, stepId: string, attempt: number): string | undefined {
+  const step = batch.steps.get(stepId);
+  const sent = step === undefined ? undefined : roundRouteOf(step, attempt);
+  if (sent?.why !== 'failed') return undefined;
+  const refused = batch.steps.get(sent.from);
+  const latest = refused === undefined ? undefined : latestAttempt(refused);
+  if (refused === undefined || latest?.phase !== 'finished') return undefined;
+  const { outcome } = latest;
+  const guarded = outcome.kind === 'failed' && outcome.reason.startsWith(TESTS_GUARD_REFUSAL);
+  return guarded && roundRouteOf(refused, latest.attempt) !== undefined ? sent.from : undefined;
+}
+
+/**
  * `gaugerOf` in the recipe `name` of `recipes`, the one an attempt was scheduled under; none when
  * the attempt names no recipe or the Brewery has none of that name any more.
  */
