@@ -64,7 +64,7 @@ export const STEPS: readonly Step[] = [
     id: 'checks',
     title: 'The red proof and the failed check',
     lookFor:
-      'red #1 sees the test fail; green #1 fails, so implement #2 is told why; correctness #1 blocks, so implement #3 runs and round 2 approves.',
+      'red #1 sees the test fail; green #1 fails, so implement #2 is told why; correctness #1 blocks, round 2 ends on a minor finding.',
   },
   {
     id: 'pull-request',
@@ -81,7 +81,7 @@ export const STEPS: readonly Step[] = [
     id: 'lenses',
     title: 'foedrum lenses',
     lookFor:
-      "each lens's rounds, findings and tokens: correctness's finding is fixed, the other three's dismissed; diff/acceptance has no rounds.",
+      "each lens's rounds and findings: correctness's fixed, the other three's dismissed, security's round 2 minor left open.",
   },
   {
     id: 'brew',
