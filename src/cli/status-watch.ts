@@ -34,12 +34,12 @@ export interface WatchShell {
   names?: () => BoardNames | undefined;
   /**
    * When a serve last recorded that it was alive, read afresh at each board as `state` is; the board
-   * starts with a line when no serve drives the Brewery (#1376). Absent, the board says nothing of it.
+   * starts with a line when no serve drives the Brewery (ADR 0532). Absent, the board says nothing of it.
    */
   serveSeen?: () => Date | undefined;
   /**
    * The line that says how far the Brewery's checkout is behind origin's main, from the last fetch
-   * serve made (#1376); read once, before the first board. Absent, the board says nothing of it.
+   * serve made (ADR 0532); read once, before the first board. Absent, the board says nothing of it.
    */
   behind?: () => Promise<string | undefined>;
 }

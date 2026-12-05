@@ -1,4 +1,4 @@
-// How far the Brewery's checkout is behind origin's main (#1376): serve fetches origin's main into
+// How far the Brewery's checkout is behind origin's main (ADR 0532): serve fetches origin's main into
 // the checkout's remote ref at its start and says it; `foedrum status` reads the same ref afterwards,
 // with no fetch of its own. git comes in, so its use is tested with a fake (ADR 0021).
 
