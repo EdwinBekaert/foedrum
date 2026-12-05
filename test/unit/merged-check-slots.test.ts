@@ -10,9 +10,10 @@ import {
   runningChecks,
   waitsForSlot,
 } from '../../src/engine/check-slots.ts';
+import type { CommandLog } from '../../src/engine/command-log.ts';
 import type { RecordedEvent } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import { fold } from '../../src/engine/fold.ts';
+import { fold, type State } from '../../src/engine/fold.ts';
 import {
   createMergedChecks,
   type MergedCheckDue,
@@ -21,7 +22,7 @@ import {
 } from '../../src/engine/merged-checks.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
-import { judgedLog, judgedNow } from '../helpers/judged-checks-log.ts';
+import { judgedLog, judgedNow, tickOf } from '../helpers/judged-checks-log.ts';
 import {
   baseChecked,
   firstHead,
@@ -384,7 +385,7 @@ describe('the slot of a merged tree check whose pull request is no longer due (A
    * The run of batch `m1` at `runTip` under a cap of one, underway and holding the slot; a run that
    * ends `stopped` once its signal aborts, and otherwise when the test says so.
    */
-  const underway = (more: readonly Event[] = []) => {
+  const underway = (more: readonly Event[] = [], endsAtOnce = true) => {
     const opened = judgedLog([...more, ...openedOnTap('m1')]);
     stores.push(opened.store);
     const slots = checkSlots(checkRecipes, 1) ?? assert.fail('a cap');
@@ -395,7 +396,9 @@ describe('the slot of a merged tree check whose pull request is no longer due (A
       run: (_due, signal) =>
         new Promise<MergedCheckEnd>((resolve) => {
           calls.push({ signal, end: resolve });
-          signal.addEventListener('abort', () => resolve({ kind: 'stopped' }), { once: true });
+          if (endsAtOnce) {
+            signal.addEventListener('abort', () => resolve({ kind: 'stopped' }), { once: true });
+          }
         }),
       failed: (what, error) => assert.fail(`${what}: ${String(error)}`),
       slots,
@@ -414,6 +417,7 @@ describe('the slot of a merged tree check whose pull request is no longer due (A
       merged,
       calls,
       slots,
+      log: opened.log,
       state: () => opened.log.state(),
       held: () => runningChecks(opened.log.state(), slots),
       record: (event: RecordedEvent) =>
@@ -453,6 +457,54 @@ describe('the slot of a merged tree check whose pull request is no longer due (A
     merged.poll(live);
     await settle();
     assert.equal(calls[0]?.signal.aborted, true);
+    await merged.settled();
+    assert.equal(waitsForSlot(state(), slots, green), false);
+  });
+
+  /** The tick's fix command for the conflict of m1, issued: the batch leaves tap for its fix step. */
+  const sentToFix = (log: CommandLog, state: () => State) => {
+    const fixes = tickOf(log).filter(({ kind }) => kind === 'fix_pull_request');
+    assert.equal(fixes.length, 1);
+    assert.equal(log.issue(fixes[0] as never, judgedNow).kind, 'accepted');
+    assert.notEqual(state().batches.get('m1')?.lane.kind, 'on_tap');
+  };
+
+  it('keeps the slot of a run counted when a conflict sends its batch to the fix step while the run still runs', () => {
+    const { held, record, log, state } = underway();
+    record(conflict);
+    sentToFix(log, state);
+    assert.equal(held(), 1);
+  });
+
+  it('holds a scheduled green behind a run until it stopped after a conflict sent its batch to the fix step, and no longer', async () => {
+    const { merged, calls, slots, state, record, log } = underway(
+      stepBatch('c2', { deadlineAt: at(45) }),
+      false,
+    );
+    record(conflict);
+    sentToFix(log, state);
+    assert.equal(waitsForSlot(state(), slots, green), true);
+    merged.poll(live);
+    await settle();
+    // The run was told to stop and has not ended: its processes are still being killed.
+    assert.equal(calls[0]?.signal.aborted, true);
+    assert.equal(waitsForSlot(state(), slots, green), true);
+    calls[0]?.end({ kind: 'stopped' });
+    await merged.settled();
+    assert.equal(waitsForSlot(state(), slots, green), false);
+  });
+
+  it('holds a scheduled green behind a run until it stopped after a conflict, and no longer, while its batch stays on tap', async () => {
+    const { merged, calls, slots, state, record } = underway(
+      stepBatch('c2', { deadlineAt: at(45) }),
+      false,
+    );
+    record(conflict);
+    merged.poll(live);
+    await settle();
+    assert.equal(calls[0]?.signal.aborted, true);
+    assert.equal(waitsForSlot(state(), slots, green), true);
+    calls[0]?.end({ kind: 'stopped' });
     await merged.settled();
     assert.equal(waitsForSlot(state(), slots, green), false);
   });
