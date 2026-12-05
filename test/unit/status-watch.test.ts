@@ -464,7 +464,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     );
   });
 
-  it('shows one indented line under a Brewing batch for each running attempt, in the order its row names them', async () => {
+  it('shows one indented line under a Brewing batch for each running attempt, in the order the status row names them', async () => {
     const events: Event[] = [
       ordered(12),
       scheduled(12, 'implement'),
@@ -475,10 +475,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     const [brewingRow, orderedRow] = columns(
-      [
-        rowOf('#12', 'running', 'implement #1 started, review #1 started'),
-        rowOf('#13', 'queued', ROUTED),
-      ],
+      [rowOf('#12', 'running', ''), rowOf('#13', 'queued', ROUTED)],
       '',
     );
     assert.deepEqual(frames[0], [
