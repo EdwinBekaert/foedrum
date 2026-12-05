@@ -2,6 +2,7 @@
 // second on a terminal, read from the Brewery's store as `foedrum status` reads it.
 
 import { aliasOf } from '../engine/batch-id.ts';
+import { brewedMs } from '../engine/brewed-time.ts';
 import type { CheckSlots } from '../engine/check-slots.ts';
 import { breweryIssueOf, claimOfOrder, orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
@@ -136,14 +137,12 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
     const batches = [...folded.batches.values()].filter(({ lane }) => laneStatus(lane) === 'live');
     const seen = new Map<string, number>();
     // A batch's row: its Brewery issue's number, its state, what it does or waits for in a few
-    // words, what its attempts took and its age, all short, so the columns stay in view; under it
+    // words, what its attempts took and its brewed time (ADR 1210), all short, so the columns stay in view; under it
     // the issue it builds and its pull requests (ADR 0520, ADR 0553), the rest, such as a Stuck reason, on a
     // line a narrow terminal cuts at its end, and a line for each attempt that runs (ADR 0475).
     const groups = batches.map((batch) => {
-      const age =
-        batch.orderedAt === undefined
-          ? '-'
-          : elapsed(Math.max(0, at - Date.parse(batch.orderedAt)));
+      const brewed = brewedMs(batch, at);
+      const age = brewed === undefined ? '-' : elapsed(brewed);
       const attempts = (batch.lane.kind === 'brewing' ? runningAttempts(batch) : []).map(
         ({ label }) => {
           const key = `${batch.id}/${label}`;

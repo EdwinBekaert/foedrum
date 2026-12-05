@@ -1,5 +1,6 @@
-// What the time of a batch in `foedrum serve`'s live line counts from (ADR 0427, ADR 0179, #1172),
-// through runServe over a fake screen and a virtual clock; no process starts (ADR 0021).
+// What leads a batch in `foedrum serve`'s live line: its Brewery number and its brewed time (ADR
+// 0456, ADR 0427, #1172), through runServe over a fake screen and a virtual clock; no process
+// starts (ADR 0021).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -51,17 +52,21 @@ describe('runServe', () => {
   };
 
   describe('with a live line on a terminal (ADR 0427)', () => {
-    it('counts the time of a batch from its order, and says ordered', async () => {
+    it('leads a batch with its Brewery number and the time its attempts brewed, not the time since it was ordered (ADR 0456)', async () => {
       const lines = await served(true);
       assert.ok(lines.length > 0, 'a live line is drawn');
-      for (const line of lines) assert.match(line, /^[|/\\-] ordered \d+s ago \/ brew #1 \//);
+      for (const line of lines) assert.match(line, /^[|/\\-] #12 brewed \d+s \/ brew #1 \//);
+      assert.ok(
+        lines.some((line) => !line.includes(' brewed 0s /')),
+        'the brewed time ticks while the attempt runs',
+      );
     });
 
-    it("counts the time of a batch that records no order from serve's start, and says so", async () => {
+    it('leads a batch that records no order the same way, and says no start it does not have (ADR 0456)', async () => {
       const lines = await served(false);
       assert.ok(lines.length > 0, 'a live line is drawn');
       for (const line of lines) {
-        assert.match(line, /^[|/\\-] serve started \d+s ago \/ brew #1 \//);
+        assert.match(line, /^[|/\\-] #12 brewed \d+s \/ brew #1 \//);
       }
     });
   });
