@@ -13,7 +13,9 @@ import type { StepChecks } from '../../src/engine/recipe-files.ts';
 import type { ExecOptions, ExecProcess, ExecResult } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { CheckRef } from '../../src/schemas/recipe.ts';
+import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { attemptBranch, worktreeAttempt } from '../helpers/worktree-attempt-events.ts';
 
 const worktree = join('/work', 'acme.api', 'attempts', '12-1', 'green', '1');
 const ref = { batchId: '12-1', stepId: 'green', attempt: 1 };
@@ -275,53 +277,30 @@ describe('createCheckRunner', () => {
     const mergedByFirst = { base: 'b'.repeat(40), merged: 'f'.repeat(40) };
     const passed = { kind: 'succeeded', output: null } as const;
     const failed = { kind: 'failed', retryable: false, reason: 'the check "test" failed' } as const;
-    const gauge = { batchId: '12-1', stepId: 'gauge', attempt: 1 };
     const greenAt = (attempt: number) => ({ ...ref, attempt });
     // The batch started at the first step that succeeded, the gauge's (ADR 0084).
     const gaugeDone: Event[] = [
       ...ordered.slice(0, 2),
-      { type: 'step.scheduled', ...gauge, deadlineAt },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
-        ...gauge,
-        worktree: { repo: 'acme/api', path: 'g', branch: 'foedrum/12-1/gauge/1', commit: start },
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:10:00.000Z',
-        ...gauge,
-        outcome: passed,
-      },
+      ...worktreeAttempt('gauge', 1, start, passed),
     ];
     /** A green attempt that started at `commit`, and ended as `outcome` when it has one. */
-    const green = (
-      attempt: number,
-      commit: string,
-      outcome?: Extract<Event, { type: 'step.finished' }>['outcome'],
-    ) =>
-      [
-        { type: 'step.scheduled', ...greenAt(attempt), deadlineAt },
-        {
-          type: 'step.started',
-          ...greenAt(attempt),
-          at: now.toISOString(),
-          worktree: {
-            repo: 'acme/api',
-            path: worktree,
-            branch: `foedrum/12-1/green/${attempt}`,
-            commit,
-          },
-        },
-        ...(outcome === undefined
-          ? []
-          : [{ type: 'step.finished', ...greenAt(attempt), at: now.toISOString(), outcome }]),
-      ] as Event[];
-    /** Git says the commits in `onLine` are on the line to the attempt's branch, the others are not. */
+    const green = (attempt: number, commit: string, outcome?: StepOutcome) =>
+      worktreeAttempt('green', attempt, commit, outcome);
+    /**
+     * Git says the commits in `onLine` are on the line to the branch of green attempt `attempt`,
+     * and no commit is on the line to any other head, the attempt's start commit and the batch's
+     * start among them: the merge before the check is made on the branch, after the start commit.
+     */
     const gitWith =
-      (onLine: readonly string[]): Git =>
+      (attempt: number, onLine: readonly string[]): Git =>
       async (_cwd, args) => ({
-        code: args[0] === 'merge-base' && onLine.includes(args[2] ?? '') ? 0 : 1,
+        code:
+          args[0] === 'merge-base' &&
+          args[1] === '--is-ancestor' &&
+          onLine.includes(args[2] ?? '') &&
+          args[3] === `refs/heads/${attemptBranch('green', attempt)}`
+            ? 0
+            : 1,
         stdout: '',
         stderr: '',
       });
@@ -332,7 +311,7 @@ describe('createCheckRunner', () => {
         checks: ['test'],
         events,
         repo,
-        git: gitWith(onLine),
+        git: gitWith(attempt, onLine),
       });
       const end = await runner.start({ ref: greenAt(attempt), limits }).ended;
       assert.equal(end.ending.kind, 'succeeded');
