@@ -260,11 +260,12 @@ describe('npm run demo', () => {
       'implement#2 succeeded',
       'fine#2 succeeded',
       'green#2 succeeded',
-      // Round 1: every lens's finding goes back, and the batch goes back to implement once (ADR 0354).
+      // Round 1: correctness's finding goes back, and the batch goes back to implement once; the
+      // three lenses that approve with a finding there before the change send no round (ADR 0548).
       'correctness#1 failed',
-      'design-conformance#1 failed',
-      'security#1 failed',
-      'test-design#1 failed',
+      'design-conformance#1 succeeded',
+      'security#1 succeeded',
+      'test-design#1 succeeded',
       'implement#3 succeeded',
       'fine#3 succeeded',
       'green#3 succeeded',
@@ -325,7 +326,7 @@ describe('npm run demo', () => {
     assert.match(comment, /Recipe \*\*nip-parallel\*\*/);
     assert.match(
       comment,
-      /`gauge #1` ❌ the attempt was lost → .*`green #1` ❌ the check "test" failed, 1 test failing\n→ .*`green #2` ✅ → `correctness #1` ❌ blocked \(findings\) → `security #1` ❌ blocked \(findings\) → `test-design #1` ❌ blocked \(findings\) → `design-conformance #1` ❌ blocked \(findings\)\n→ `implement #3` ✅ → `fine #3` ✅ → `green #3` ✅ → `correctness #2` ✅ → `security #2` ✅ → `test-design #2` ✅ → `design-conformance #2` ✅ → `mutants #1` ✅ → `open-pull-request #1` ✅/,
+      /`gauge #1` ❌ the attempt was lost → .*`green #1` ❌ the check "test" failed, 1 test failing\n→ .*`green #2` ✅ → `correctness #1` ❌ blocked \(findings\) → `security #1` ✅ → `test-design #1` ✅ → `design-conformance #1` ✅\n→ `implement #3` ✅ → `fine #3` ✅ → `green #3` ✅ → `correctness #2` ✅ → `security #2` ✅ → `test-design #2` ✅ → `design-conformance #2` ✅ → `mutants #1` ✅ → `open-pull-request #1` ✅/,
     );
     for (const lens of ['security', 'test-design', 'design-conformance']) {
       assert.doesNotMatch(comment, new RegExp(`^- \`${lens}\`: minor in `, 'm'));

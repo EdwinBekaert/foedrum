@@ -639,6 +639,20 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       approvedOnce([{ ...made, severity: 'minor' }]);
       assert.equal((await opened()).length, 0);
     });
+
+    it("opens none when another Taster's route went back to implement and it answered the finding as fixed: regression test", async () => {
+      ordered('pair');
+      run('implement', done());
+      run('taste', approvedWith([old]));
+      run('audit', blocked([made]));
+      run(
+        'implement',
+        done([fixedIt, { step: 'taste', file: 'src/old.ts', line: 9, disposition: 'fixed' }]),
+      );
+      run('taste', approved);
+      run('audit', approved);
+      assert.equal((await opened()).length, 0);
+    });
   });
 
   describe('a round of a Taster that asked for changes with a finding there before the change (#1434)', () => {
@@ -651,6 +665,15 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       const issues = await opened();
       assert.equal(issues.length, 1);
       assert.match(issues[0]?.body ?? '', /The loop is on main as it was/);
+    });
+
+    it("opens none when the brewer disposed of nothing at the finding, whatever the Taster's mark: regression test", async () => {
+      ordered('lined');
+      run('implement', done());
+      run('taste', blocked([old]));
+      run('implement', done());
+      run('taste', approved);
+      assert.equal((await opened()).length, 0);
     });
 
     it("opens none when the brewer's disposition is fixed, whatever the Taster's mark: regression test", async () => {
