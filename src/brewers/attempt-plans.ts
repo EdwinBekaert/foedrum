@@ -1205,7 +1205,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
         );
       // The Cellarman's, the brewer whose out doc is the pull request's and who holds the tests
       // guard, round with no commit may go on after a Gauger round that committed and after the
-      // first failure of a check on its tree (ADR 0557).
+      // first failure of a check on its tree (ADR 1415).
       const cellarman =
         found.brewer.output.schema === PULL_REQUEST &&
         found.brewer.guards.includes('testsUnchanged')

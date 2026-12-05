@@ -1375,7 +1375,7 @@ export function noCommitAnswersOf(
 
 /**
  * Whether the round attempt `ref` is in is the Cellarman's round right after a Gauger round that
- * committed (ADR 0557, amending ADR 0514): the Gauger's latest round before it succeeded on a tip
+ * committed (ADR 1415, amending ADR 0514): the Gauger's latest round before it succeeded on a tip
  * past its start, he had a round before the Gauger's, none of his attempts ran since, and no route
  * brought the round back, so a findings round answers its findings or commits. His first round is
  * not one, since the red proof showed its tests failing; a retry belongs to its round. `isGauger`
@@ -1410,7 +1410,7 @@ export function startsAfterCommittedRound(
 /**
  * The one finding about the change as a whole that a round sent back for a failing check of the
  * batch carries, for the Cellarman to answer with `not-this-changes` when he judges the failure not
- * in the code (ADR 0557, amending ADR 0514): given for the check's first failure on its tree only, so
+ * in the code (ADR 1415, amending ADR 0514): given for the check's first failure on its tree only, so
  * a second failure of the same check on the same commit leaves none and stops his `done` with no
  * commit. A failure the engine retries, such as a check killed at its deadline, is no failure of the
  * tree, and a check with no readings is no failing check.

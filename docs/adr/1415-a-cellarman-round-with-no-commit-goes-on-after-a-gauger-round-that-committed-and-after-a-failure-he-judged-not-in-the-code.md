@@ -1,4 +1,4 @@
-# 0557. A Cellarman round with no commit goes on after a Gauger round that committed and after a failure he judged not in the code
+# 1415. A Cellarman round with no commit goes on after a Gauger round that committed and after a failure he judged not in the code
 
 Date: 2026-12-05 · Status: Accepted · Amends [0514](0514-a-round-that-commits-nothing-skips-the-steps-that-already-checked-its-tree.md) (the rounds that commit nothing and go on: a round that dismisses every finding, and now two more) and [0074](0074-git-commit-grants-fixed-git-rules-and-done-needs-a-commit.md) (a `done` with no commit is a divergence, and it is not retried: two cases are no divergence, one of them tried once more by the check).
 

@@ -1,4 +1,4 @@
-// The two reads that let a Cellarman's `done` with no commit succeed (ADR 0557, which amends ADR
+// The two reads that let a Cellarman's `done` with no commit succeed (ADR 1415, which amends ADR
 // 0514): whether his round comes right after a Gauger round that committed, and whether it was sent
 // back for the first failure of a check on its tree. Each guard of the two has a case that only it
 // rejects. The limits are the plan's real ones on the default deep-brew recipe.
@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { failedCheckRouteOf, startsAfterCommittedRound } from '../../src/brewers/attempt-plan.ts';
 import { fold } from '../../src/engine/fold.ts';
+import type { StepBrewers } from '../../src/engine/recipe-files.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import {
   failedBrewerAttempt,
@@ -18,7 +19,7 @@ import {
   startedAttempt,
   succeededAttempt,
 } from '../helpers/commit-round-events.ts';
-import { stepLimits } from '../helpers/step-limits.ts';
+import { recipeBrewers, stepLimits } from '../helpers/step-limits.ts';
 
 const TESTS = 'b'.repeat(40);
 const FIRST = 'c'.repeat(40);
@@ -386,5 +387,32 @@ describe('a Cellarman round sent back for a failing check (#1415)', () => {
       startedAttempt('fine', 2, FIRST),
     ];
     assert.equal(stepLimits(fining, 'fine', 2).findingsRoute, undefined);
+  });
+
+  it('gives neither exemption to a brewer with the pull request’s out doc and no tests guard', () => {
+    const unguarded: StepBrewers = {
+      has: (recipe, stepId) => recipeBrewers.has(recipe, stepId),
+      find: (recipe, stepId) => {
+        const found = recipeBrewers.find(recipe, stepId);
+        return found === undefined || stepId !== 'implement'
+          ? found
+          : {
+              ...found,
+              brewer: {
+                ...found.brewer,
+                guards: found.brewer.guards.filter((guard) => guard !== 'testsUnchanged'),
+              },
+            };
+      },
+    };
+    const sentBack = afterGreen([failedCheckAttempt('green', 1)]);
+    const committed = [...head, ...first, ...gauged(GAUGER), ...second(GAUGER)];
+    // The same events give the guarded Cellarman each exemption.
+    assert.ok(stepLimits(sentBack, 'implement', 2).findingsRoute);
+    assert.equal(stepLimits(committed, 'implement', 2).afterCommittedRound, true);
+    const failed = stepLimits(sentBack, 'implement', 2, unguarded);
+    assert.equal(failed.findingsRoute, undefined);
+    assert.equal(failed.answers, undefined);
+    assert.equal(stepLimits(committed, 'implement', 2, unguarded).afterCommittedRound, undefined);
   });
 });

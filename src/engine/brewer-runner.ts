@@ -68,7 +68,7 @@ export interface AttemptLimits {
   /**
    * For the Cellarman, in his round right after a Gauger round that committed, not his first and no
    * findings route's: a `done` with no commit succeeds, since the Gauger's test passes on the code
-   * already and no check has run on the Gauger's tree yet (ADR 0557).
+   * already and no check has run on the Gauger's tree yet (ADR 1415).
    */
   afterCommittedRound?: true;
   /**
@@ -297,7 +297,7 @@ function dismissesEvery(
  * dismissed every finding (ADR 0435). Such a dismissing round, which succeeds here with no commit,
  * goes straight back to the Tasters whose findings it answered, not on to the Finer (ADR 0514). A
  * round right after a Gauger round that committed succeeds with none too, and the failure of a
- * check he judged not in the code is answered like a finding (ADR 0557).
+ * check he judged not in the code is answered like a finding (ADR 1415).
  */
 function doneWithCommits(
   seen: CommitsSeen = { kind: 'uncounted', reason: 'the runner did not count them' },
