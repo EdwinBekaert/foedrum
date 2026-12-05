@@ -2,6 +2,7 @@
 
 Integration tests (`test/integration/`, `npm run test:integration`, CI and nightly) are a few per tool boundary.
 They run the real git, npm or shell to prove the thin shells and the captured fixtures still match the real tools.
+The base merge's shell (`src/workspace/base-merge-git.ts`) is the exception: no test runs it against a real git, and its fixtures, git's output recorded once in `test/fixtures/git/base-merge/`, are recorded again by hand when git's output changes ([ADR 0554](../../adr/0554-base-merge-test-ts-goes-and-the-merge-is-tested-on-the-fakes-and-recorded-git-output.md)).
 
 They test Foedrum's code against a tool, never whether the tool itself works:
 - the real `gh` runs only against a local fake GitHub, never github.com ([ADR 0073](../../adr/0073-github-only-through-gh-s-own-login.md));
