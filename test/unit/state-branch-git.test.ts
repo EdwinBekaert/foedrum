@@ -1682,6 +1682,12 @@ describe("the state branch on git's recorded answers, two machines over one orig
       assert.equal(result.kind, 'pushed', JSON.stringify(result));
     }
   };
+  /** The commit the recording names `role`, a full id, so a message check never reads an empty one. */
+  const recordedCommit = (replay: ReturnType<typeof gitOnRecording>, role: string): string => {
+    const commit = replay.commits[role];
+    assert.ok(commit !== undefined && /^[0-9a-f]{40}$/.test(commit), `recorded commit ${role}`);
+    return commit;
+  };
   const answeredAll = (...replays: ReturnType<typeof gitOnRecording>[]): void => {
     for (const replay of replays) {
       assert.deepEqual(replay.unanswered(), []);
@@ -1779,8 +1785,8 @@ describe("the state branch on git's recorded answers, two machines over one orig
     const folder = nextFolder();
     const recordedA = gitOnRecording('state-branch/another-engine-a', folder);
     const recordedB = gitOnRecording('state-branch/another-engine-b', folder);
-    const pushedByB = recordedB.commits.pushed ?? '';
-    const localHead = recordedA.commits.local ?? '';
+    const pushedByB = recordedCommit(recordedB, 'pushed');
+    const localHead = recordedCommit(recordedA, 'local');
     const a = machine(recordedA, 'a');
     const ma = a.open();
     await ma.state.start();
