@@ -1,12 +1,17 @@
 // Where an attempt the tests guard refused goes (ADR 0528, amending ADR 0358): to the step whose
 // tests it kept, once in each pass, instead of trying again until the batch is Stuck.
 
+import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { type Batch, inFixRound, latestAttempt, roundRouteOf } from './fold.ts';
 import { routeRounds } from './recipe-files.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 
 /** How the reason of an attempt the testsUnchanged guard refused starts. */
 export const TESTS_GUARD_REFUSAL = 'the guard testsUnchanged: ';
+
+/** Whether an attempt ended as the testsUnchanged guard refused it. */
+export const refusedByGuard = (outcome: StepOutcome): boolean =>
+  outcome.kind === 'failed' && outcome.reason.startsWith(TESTS_GUARD_REFUSAL);
 
 /** The step the recipe's first red proof proves, the Gauger's; undefined when it has none. */
 export const provenStepOf = (recipe: Recipe): string | undefined =>
@@ -64,8 +69,7 @@ export function handedBackOf(batch: Batch, stepId: string, attempt: number): str
   const refused = batch.steps.get(sent.from);
   const latest = refused === undefined ? undefined : latestAttempt(refused);
   if (refused === undefined || latest?.phase !== 'finished') return undefined;
-  const { outcome } = latest;
-  const guarded = outcome.kind === 'failed' && outcome.reason.startsWith(TESTS_GUARD_REFUSAL);
+  const guarded = refusedByGuard(latest.outcome);
   return guarded && roundRouteOf(refused, latest.attempt) !== undefined ? sent.from : undefined;
 }
 

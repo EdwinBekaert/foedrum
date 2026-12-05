@@ -6,7 +6,7 @@ import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
 import { UNRESUMED_REASON } from './brewer-runner.ts';
 import { type Attempt, attemptBefore, type Batch, type Step } from './fold.ts';
-import { TESTS_GUARD_REFUSAL } from './guard-refusal.ts';
+import { refusedByGuard } from './guard-refusal.ts';
 import { lostToStoppedDriver } from './lost-reason.ts';
 
 /** How attempt `ref` starts when its brewer resumes: in a session it continues, or fresh, and why. */
@@ -274,11 +274,7 @@ export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined 
   }
   // A retry after the tests guard refused its attempt comes after the Gauger's round, whose commits
   // the refused session's worktree lacks (ADR 0552).
-  if (
-    previous.phase === 'finished' &&
-    previous.outcome.kind === 'failed' &&
-    previous.outcome.reason.startsWith(TESTS_GUARD_REFUSAL)
-  ) {
+  if (previous.phase === 'finished' && refusedByGuard(previous.outcome)) {
     return { kind: 'fresh', why: `${name} was refused by the tests guard, and the tests moved on` };
   }
   const made = worktreeOf(step, session.id);
