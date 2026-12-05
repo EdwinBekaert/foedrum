@@ -126,7 +126,7 @@ export const untestedByTree = async (options: ChangeOptions): Promise<string[]> 
   untestedFiles(await typescriptTexts(options));
 
 // The real git and file reads, for the checkout at cwd.
-const inCheckout = async (cwd: string): Promise<ChangeOptions> => {
+export const inCheckout = async (cwd: string): Promise<ChangeOptions> => {
   const { readFile } = await import('node:fs/promises');
   const { gitThrough } = await import('../src/workspace/worktree-removal-git.ts');
   const { runGit } = await import('../src/workspace/git.ts');
