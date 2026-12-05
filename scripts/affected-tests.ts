@@ -1,15 +1,18 @@
 // `node scripts/affected-tests.ts`: lists the test files the change reaches (ADR 0241), the ones
 // `npm run check` runs. The change is the files that differ between the merge base of HEAD with
-// origin/main and the working tree, untracked files included. affected-tests/core.ts decides;
+// origin/main and the working tree, untracked files included. With --untested it lists instead the
+// src/ files no unit, property or chaos test imports (ADR 0547). affected-tests/core.ts decides;
 // this shell asks git and reads the files (ADR 0021).
 
 import { join } from 'node:path';
 import type { OkGit } from '../src/workspace/worktree-removal-git.ts';
 import {
   type Affected,
+  affectedArgsOf,
   affectedTests,
   isRealClaudeTest,
   type Reach,
+  untestedFiles,
 } from './affected-tests/core.ts';
 
 export interface ChangeOptions {
@@ -33,6 +36,28 @@ const output = async (git: OkGit, cwd: string, args: string[]): Promise<string> 
   return stdout;
 };
 
+// Every TypeScript file of the working tree by its path; a file listed but gone from the working
+// tree (deleted, not staged) is left out.
+const typescriptTexts = async ({ cwd, git, read }: ChangeOptions): Promise<Map<string, string>> => {
+  const listed = await output(git, cwd, [
+    'ls-files',
+    '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '--',
+    '*.ts',
+  ]);
+  const texts = new Map<string, string>();
+  await Promise.all(
+    paths(listed).map(async (path) => {
+      const text = await read(join(cwd, path));
+      if (text !== undefined) texts.set(path, text);
+    }),
+  );
+  return texts;
+};
+
 /** The test files the change in the checkout at cwd reaches. */
 export const affectedByChange = async (
   { cwd, git, read, base: given }: ChangeOptions,
@@ -48,27 +73,11 @@ export const affectedByChange = async (
     base = merged.stdout.trim();
   }
   try {
-    const [changed, untracked, typescript] = await Promise.all([
+    const [changed, untracked, texts] = await Promise.all([
       output(git, cwd, ['diff', '--name-only', '--no-renames', '-z', base]),
       output(git, cwd, ['ls-files', '-z', '--others', '--exclude-standard']),
-      output(git, cwd, [
-        'ls-files',
-        '-z',
-        '--cached',
-        '--others',
-        '--exclude-standard',
-        '--',
-        '*.ts',
-      ]),
+      typescriptTexts({ cwd, git, read }),
     ]);
-    // A file listed but gone from the working tree (deleted, not staged) is left out.
-    const texts = new Map<string, string>();
-    await Promise.all(
-      paths(typescript).map(async (path) => {
-        const text = await read(join(cwd, path));
-        if (text !== undefined) texts.set(path, text);
-      }),
-    );
     return affectedTests([...paths(changed), ...paths(untracked)], texts, isTest, reach);
   } catch (error) {
     return { kind: 'all', why: error instanceof Error ? error.message : String(error) };
@@ -95,6 +104,10 @@ export const realClaudeByChange = async (
   );
   return opted.flat().sort();
 };
+
+/** The `src/` files of the checkout at cwd that no unit, property or chaos test imports, sorted. */
+export const untestedByTree = async (options: ChangeOptions): Promise<string[]> =>
+  untestedFiles(await typescriptTexts(options));
 
 // The real git and file reads, for the checkout at cwd.
 const inCheckout = async (cwd: string): Promise<ChangeOptions> => {
@@ -123,22 +136,46 @@ export const affectedInCheckout = async (
     reach,
   );
 
-// With --real-claude, the tests against the installed claude the change reaches, as CI runs them
-// on a pull request; with --all too, every one, as the nightly run does.
-if (import.meta.main) {
-  const { parseArgs } = await import('node:util');
-  const { values } = parseArgs({
-    options: { 'real-claude': { type: 'boolean' }, all: { type: 'boolean' } },
-  });
-  if (values['real-claude'] === true) {
-    const files = await realClaudeByChange(await inCheckout(process.cwd()), values.all === true);
-    process.stdout.write(files.map((file) => `${file}\n`).join(''));
-  } else {
-    const affected = await affectedInCheckout(process.cwd());
-    process.stdout.write(
-      affected.kind === 'all'
-        ? `every test file: ${affected.why}\n`
-        : affected.files.map((file) => `${file}\n`).join(''),
-    );
-  }
-}
+const linesOf = (files: readonly string[]): string => files.map((file) => `${file}\n`).join('');
+
+/**
+ * What the command line `argv` (without node and the script) makes the script print for the
+ * checkout at cwd, which `checkout` reads. With --real-claude, the tests against the installed
+ * claude the change reaches, as CI runs them on a pull request; with --all too, every one, as the
+ * nightly run does. With --untested, the src/ files no unit, property or chaos test imports (ADR
+ * 0547), whatever the change.
+ */
+export const printedFor = async (
+  argv: readonly string[],
+  cwd: string,
+  checkout: (cwd: string) => Promise<ChangeOptions>,
+): Promise<string> => {
+  const args = affectedArgsOf(argv);
+  const options = await checkout(cwd);
+  if (args.realClaude) return linesOf(await realClaudeByChange(options, args.all));
+  if (args.untested) return linesOf(await untestedByTree(options));
+  const affected = await affectedByChange(options);
+  return affected.kind === 'all' ? `every test file: ${affected.why}\n` : linesOf(affected.files);
+};
+
+/**
+ * Writes `printedFor` of the command line only when the file is the script run (`isMain`), so the
+ * script's last line has no branch of its own and both cases run under a test.
+ */
+export const printWhenMain = async (
+  isMain: boolean,
+  argv: readonly string[],
+  cwd: string,
+  write: (text: string) => unknown,
+  checkout: (cwd: string) => Promise<ChangeOptions>,
+): Promise<void> => {
+  if (isMain) write(await printedFor(argv, cwd, checkout));
+};
+
+await printWhenMain(
+  import.meta.main,
+  process.argv.slice(2),
+  process.cwd(),
+  process.stdout.write.bind(process.stdout),
+  inCheckout,
+);

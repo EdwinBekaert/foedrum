@@ -2,8 +2,10 @@
 // whose relative imports lead to a changed file, through the whole chain for npm run check, or
 // only the files closest to the change for green (ADR 0540); read as text with no dependency and
 // no type checker. The shell (scripts/affected-tests.ts) finds the change with git and reads them.
+// It also lists the src/ files that reach finds no test file for (ADR 0547).
 
 import { posix } from 'node:path';
+import { parseArgs } from 'node:util';
 
 /**
  * How far a change reaches: through the whole chain of relative imports (`chain`, npm run check's)
@@ -53,6 +55,77 @@ export const isRealClaudeTest = (path: string, text: string): boolean =>
   /^test\/integration\/.+\.test\.ts$/.test(path) &&
   importsOf(path, text).includes('test/helpers/real-claude.ts');
 
+/** The options of `node scripts/affected-tests.ts`, each false when the command line leaves it out. */
+export interface AffectedArgs {
+  realClaude: boolean;
+  all: boolean;
+  untested: boolean;
+}
+
+/**
+ * The options of the command line, without node and the script; it throws on one it does not know,
+ * and on --untested together with --real-claude or --all, which it would drop.
+ */
+export const affectedArgsOf = (argv: readonly string[]): AffectedArgs => {
+  const { values } = parseArgs({
+    args: [...argv],
+    options: {
+      'real-claude': { type: 'boolean' },
+      all: { type: 'boolean' },
+      untested: { type: 'boolean' },
+    },
+  });
+  if (values.untested === true) {
+    for (const other of ['real-claude', 'all'] as const) {
+      if (values[other] === true) throw new Error(`--untested cannot go with --${other}`);
+    }
+  }
+  return {
+    realClaude: values['real-claude'] === true,
+    all: values.all === true,
+    untested: values.untested === true,
+  };
+};
+
+// Who imports each file.
+const importersIn = (texts: ReadonlyMap<string, string>): Map<string, string[]> => {
+  const importers = new Map<string, string[]>();
+  for (const [path, text] of texts) {
+    for (const imported of importsOf(path, text)) {
+      importers.set(imported, [...(importers.get(imported) ?? []), path]);
+    }
+  }
+  return importers;
+};
+
+// Green's reach (ADR 0540): from a changed helper through the helpers that import it, then one
+// step to the files that import a reached file themselves, never through a module between.
+const directFrom = (importers: Map<string, string[]>, from: Iterable<string>): Set<string> => {
+  const reached = new Set(from);
+  for (const path of reached) {
+    if (!isHelper(path)) continue;
+    for (const importer of importers.get(path) ?? []) if (isHelper(importer)) reached.add(importer);
+  }
+  for (const path of [...reached]) {
+    for (const importer of importers.get(path) ?? []) reached.add(importer);
+  }
+  return reached;
+};
+
+/**
+ * The `src/` files, sorted, for which green's direct reach (ADR 0540) finds no test file: `texts`
+ * holds every TypeScript file of the working tree by its path relative to the checkout with `/`.
+ * Green runs the whole chain of such a file instead.
+ */
+export const untestedFiles = (texts: ReadonlyMap<string, string>): string[] => {
+  const importers = importersIn(texts);
+  return [...texts.keys()]
+    .filter(
+      (path) => path.startsWith('src/') && ![...directFrom(importers, [path])].some(isTestFile),
+    )
+    .sort();
+};
+
 /**
  * The test files a change reaches: `changed` are the changed paths, relative to the checkout with
  * `/`; `texts` holds every TypeScript file of the working tree by such a path; `isTest` says which
@@ -80,30 +153,11 @@ export const affectedTests = (
     };
   }
   // Who imports each file, then every file that leads to a changed one.
-  const importers = new Map<string, string[]>();
-  for (const [path, text] of texts) {
-    for (const imported of importsOf(path, text)) {
-      importers.set(imported, [...(importers.get(imported) ?? []), path]);
-    }
-  }
+  const importers = importersIn(texts);
   // Every file that imports one of `from`, and every one that imports those, to the end.
   const chainFrom = (from: Iterable<string>): Set<string> => {
     const reached = new Set(from);
     for (const path of reached) {
-      for (const importer of importers.get(path) ?? []) reached.add(importer);
-    }
-    return reached;
-  };
-  // Green's reach (ADR 0540): from a changed helper through the helpers that import it, then one
-  // step to the files that import a reached file themselves, never through a module between.
-  const directFrom = (from: Iterable<string>): Set<string> => {
-    const reached = new Set(from);
-    for (const path of reached) {
-      if (!isHelper(path)) continue;
-      for (const importer of importers.get(path) ?? [])
-        if (isHelper(importer)) reached.add(importer);
-    }
-    for (const path of [...reached]) {
       for (const importer of importers.get(path) ?? []) reached.add(importer);
     }
     return reached;
@@ -123,11 +177,11 @@ export const affectedTests = (
   if (reach === 'chain') {
     for (const file of testsIn(chainFrom(code))) files.add(file);
   } else {
-    for (const file of testsIn(directFrom(code))) files.add(file);
+    for (const file of testsIn(directFrom(importers, code))) files.add(file);
     // A changed code file no closest test reaches gets its whole chain, so green never passes a
     // changed file on no test (ADR 0540).
     for (const path of code) {
-      if (testsIn(directFrom([path])).length === 0) {
+      if (testsIn(directFrom(importers, [path])).length === 0) {
         for (const file of testsIn(chainFrom([path]))) files.add(file);
       }
     }
