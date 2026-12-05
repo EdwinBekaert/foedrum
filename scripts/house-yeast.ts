@@ -254,6 +254,18 @@ export const regenerateSessionRules = (dir: string, deps: RunDeps): number => {
   return 0;
 };
 
+/**
+ * Part of `npm run check` (#1380): 0 while the session rule files in `<checkout>/.claude/rules/house-yeast/`
+ * are what `regenerateSessionRules` would write for the rules in `dir`; else 1, saying which command
+ * to run. Writes and removes nothing.
+ */
+export const checkSessionRules = (
+  _dir: string,
+  _deps: Pick<RunDeps, 'readFile' | 'readDir' | 'out'>,
+): number => {
+  throw new Error('not implemented');
+};
+
 // The command without the process: the exit code for these arguments.
 export const run = (args: string[], deps: RunDeps): number => {
   const positional: string[] = [];
