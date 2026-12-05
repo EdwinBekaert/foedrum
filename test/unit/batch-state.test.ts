@@ -195,22 +195,26 @@ describe('the state a person reads a batch as (ADR 0385)', () => {
     }
   });
 
-  it('a Brewing batch none of whose attempts has started reads ready in foedrum status', () => {
-    const fresh = brewingWith(stepOf('implement', scheduled(1)));
-    assert.deepEqual(statusOf(fresh), ['ready', 'no step has started yet']);
+  it('a Brewing batch none of whose attempts has started reads ready in foedrum status, and names the attempt that waits (ADR 0456)', () => {
+    const fresh = brewingWith(stepOf('gauge', scheduled(2)));
+    assert.deepEqual(statusOf(fresh), ['ready', 'gauge #2 is scheduled, not started yet']);
   });
 
-  it('the status comment says Ready: no step has started yet for it, and not Running', () => {
-    const fresh = brewingWith(stepOf('implement', scheduled(1)));
+  it('the status comment says Ready and names the attempt that waits, and not Running (ADR 0456)', () => {
+    const fresh = brewingWith(stepOf('gauge', scheduled(2)));
     const block = stateBlockOf(fresh);
-    assert.match(block[0] ?? '', /^\S+ \*\*Ready\*\*: no step has started yet$/);
+    assert.match(block[0] ?? '', /^\S+ \*\*Ready\*\*: gauge #2 is scheduled, not started yet$/);
     assert.doesNotMatch(block.join('\n'), /Running/);
   });
 
-  it('a step retried with no driver running reads ready though its earlier attempt started', () => {
+  it('a step retried with no driver running reads ready though its earlier attempt started, and names the new attempt (ADR 0456)', () => {
     const retried = brewingWith(stepOf('implement', failedAttempt(1), scheduled(2)));
     assert.equal(statusOf(retried)[0], 'ready');
-    assert.match(stateBlockOf(retried)[0] ?? '', /^\S+ \*\*Ready\*\*: no step has started yet$/);
+    assert.deepEqual(statusOf(retried), ['ready', 'implement #2 is scheduled, not started yet']);
+    assert.match(
+      stateBlockOf(retried)[0] ?? '',
+      /^\S+ \*\*Ready\*\*: implement #2 is scheduled, not started yet$/,
+    );
   });
 
   it('a batch with several steps scheduled and none started reads ready', () => {

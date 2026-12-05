@@ -16,7 +16,7 @@ import { virtualTimeline } from '../helpers/virtual-timeline.ts';
 const SPINNER = ['|', '/', '-', '\\'];
 
 /** A time as the lines say it: whole seconds, and minutes from one. */
-const TIME = String.raw`(?:\d+m )?\d+s`;
+const TIME = String.raw`(?:\d+h \d+m|(?:\d+m )?\d+s)`;
 
 /** What the runner reports of the attempt of each batch: the two differ, so a part is told by its tool. */
 const progressOf = (batchId: string): AttemptProgress =>
@@ -34,11 +34,14 @@ const progressOf = (batchId: string): AttemptProgress =>
         lastTool: { name: 'Grep', word: 'src/engine/driver.ts' },
       };
 
-/** The part of the live line that one batch of the Cellar draws, as brew draws a batch (ADR 0174). */
-const partOf = (turn: number, tool: string): RegExp =>
-  new RegExp(String.raw`^ordered ${TIME} ago / brew #1 / ${TIME} / turn ${turn} / ${tool}$`);
-const EDIT_PART = partOf(14, String.raw`Edit src/schemas/primitives\.ts`);
-const GREP_PART = partOf(9, String.raw`Grep src/engine/driver\.ts`);
+/**
+ * The part of the live line that one batch of the Cellar draws, as brew draws a batch (ADR 0174):
+ * its Brewery number and brewed time lead it (ADR 0456).
+ */
+const partOf = (number: number, turn: number, tool: string): RegExp =>
+  new RegExp(String.raw`^#${number} brewed ${TIME} / brew #1 / ${TIME} / turn ${turn} / ${tool}$`);
+const EDIT_PART = partOf(12, 14, String.raw`Edit src/schemas/primitives\.ts`);
+const GREP_PART = partOf(13, 9, String.raw`Grep src/engine/driver\.ts`);
 
 /** The parts of a live line: its mark and a space, then one part for each batch, joined by " ; ". */
 const partsOf = (line: string): string[] => line.slice(2).split(' ; ');
@@ -94,12 +97,12 @@ describe('runServe', () => {
       return { code, screen, started: runner.started };
     };
 
-    it("draws the batch it drives as brew draws a batch: the mark, the batch's time, then its attempt with the turn and the last tool", async () => {
+    it("draws the batch it drives as brew draws a batch: the mark, the batch's number and brewed time, then its attempt with the turn and the last tool", async () => {
       const { code, screen } = await served({ batches: 1 });
       assert.equal(code, 0, f.lines.join('\n'));
       const drawn = screen.rewrites().filter((line) => EDIT_PART.test(line.slice(2)));
       assert.ok(drawn.length > 0, screen.rewrites().join('\n'));
-      for (const line of drawn) assert.match(line, /^[|/\\-] ordered /);
+      for (const line of drawn) assert.match(line, /^[|/\\-] #12 brewed /);
     });
 
     it('draws one part for each batch it drives, side by side on the one line', async () => {
