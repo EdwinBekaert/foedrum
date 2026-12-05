@@ -197,6 +197,31 @@ export const areaOf = (
   return undefined;
 };
 
+/**
+ * The part of `path` below the root of the test area that holds it, so a folder above the area
+ * (`packages/fixtures/tests/add.py`) is no folder of it (ADR 1345). The root is the shortest folder
+ * of `path` that the glob's folders, without its trailing wildcard segments, match; `path` itself
+ * when the glob has no folder to find.
+ */
+export const belowTestArea = (
+  modules: readonly EffectiveModule[],
+  path: string,
+  foldCase: boolean,
+): string => {
+  const glob = modules
+    .flatMap(({ module }) => testGlobs(module))
+    .find((each) => matches(path, each, foldCase));
+  const folders = (glob ?? '').split('/');
+  while (/[*?[{]/.test(folders.at(-1) ?? '')) folders.pop();
+  const root = folders.join('/');
+  const segments = path.split('/');
+  for (let at = 1; root !== '' && at < segments.length; at++) {
+    if (matches(segments.slice(0, at).join('/'), root, foldCase))
+      return segments.slice(at).join('/');
+  }
+  return path;
+};
+
 /** A kind of tests the effective map lists, with the changed test files its globs match (ADR 0430). */
 export interface KindFiles {
   kind: string;

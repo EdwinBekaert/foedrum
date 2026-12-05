@@ -12,7 +12,13 @@ import {
   testFilesLine,
   unlistable,
 } from './gravity.ts';
-import { areaOf, type EffectiveModule, type KindFiles, kindFiles } from './test-map.ts';
+import {
+  areaOf,
+  belowTestArea,
+  type EffectiveModule,
+  type KindFiles,
+  kindFiles,
+} from './test-map.ts';
 
 /**
  * The files among `paths` the red proof's files-only run names, by the module whose test area holds
@@ -28,7 +34,8 @@ export const namedTestFiles = (
   const byModule = new Map<string, string[]>();
   for (const path of paths) {
     const area = areaOf(modules, path, foldCase);
-    if (area?.area !== 'tests' || (!namesTestFile(path) && isTestSupportFile(path))) continue;
+    if (area?.area !== 'tests') continue;
+    if (!namesTestFile(path) && isTestSupportFile(belowTestArea(modules, path, foldCase))) continue;
     if (kindFiles(modules, [path], foldCase).some(({ files }) => files.length > 0)) continue;
     byModule.set(area.module, [...(byModule.get(area.module) ?? []), path]);
   }

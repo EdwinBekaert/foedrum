@@ -10,7 +10,7 @@ The Taster raised it on Brewery #90, and Foedrum's own tests, all named `*.test.
 
 ## Decision
 - **A file in a module's test area counts as a test file** for the files-only run, whatever its name: the area is the module's `tests.paths` or `tests.projects` of the test map, which the red proof already reads (`areaOf`). A kind's file stays with its kind, and an `inline` module has no test area.
-- **A helper, a fixture, a mock or a data file does not count.** The engine reads no file content, so it tells them by name, folder or extension: a file named `helper(s)`, `conftest` or `__init__` (any extension), a file under a `helpers`, `fixtures`, `__fixtures__` or `__mocks__` folder, and a data file by its extension (`json`, `yaml`, `md`, `snap` and the others of ADR 0512). A file whose name marks a test is named as before, in a helper or fixture folder too, except a data file.
+- **A helper, a fixture, a mock or a data file does not count.** The engine reads no file content, so it tells them by name, folder or extension: a file named `helper(s)`, `conftest` or `__init__` (any extension), a file under a `helpers`, `fixtures`, `__fixtures__` or `__mocks__` folder below the root of its test area (a folder of that name above the root, as in `packages/fixtures/tests/add.py`, counts for nothing), and a data file by its extension (`json`, `yaml`, `md`, `snap` and the others of ADR 0512). A file whose name marks a test is named as before, in a helper or fixture folder too, except a data file.
 - **A helper of a test area that carries none of these signals** (a support file named `utils.py`) is named and run: the runner given it reports no test, so a repository keeps it out by a name or folder above.
 
 ## Consequences
