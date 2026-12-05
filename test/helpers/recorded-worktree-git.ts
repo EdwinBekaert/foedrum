@@ -43,10 +43,11 @@ export const gitOnRecording = (name: string, folder: string) => {
     'utf8',
   );
   const { commits, layout, calls } = recording.parse(JSON.parse(text));
-  const base = realpathSync(folder);
+  // As the manager resolves its work root: the native real path, short names expanded.
+  const base = realpathSync.native(folder);
   // git names a folder with forward slashes on every platform.
   const gitBase = base.split(sep).join('/');
-  const asGit = (recorded: string): string => recorded.replace(RECORDED, gitBase);
+  const asGit = (recorded: string): string => recorded.replace(RECORDED, () => gitBase);
   /** The path in `folder` of a recorded `/work/…` path. */
   const path = (recorded: string): string =>
     join(base, ...recorded.slice('/work/'.length).split('/'));
@@ -67,6 +68,7 @@ export const gitOnRecording = (name: string, folder: string) => {
   write(layout);
   const used = new Set<number>();
   const sent: string[][] = [];
+  const unanswered: string[][] = [];
   const git: Git = async (cwd, args, options) => {
     const call = [asRecorded(cwd), ...args.map(asRecorded)];
     sent.push(call);
@@ -78,6 +80,7 @@ export const gitOnRecording = (name: string, folder: string) => {
     );
     const found = calls[at];
     if (found === undefined) {
+      unanswered.push(call);
       return {
         code: 128,
         stdout: '',
@@ -95,6 +98,8 @@ export const gitOnRecording = (name: string, folder: string) => {
     path,
     /** Each call so far, its folder first, with the recording's folder as `/work`. */
     sent: (): string[][] => sent,
+    /** The calls the recording held no answer for: a code that swallows their failure still shows. */
+    unanswered: (): string[][] => unanswered,
     /** The recorded calls no call has been answered with yet. */
     unused: (): string[][] =>
       calls.filter((_, i) => !used.has(i)).map((each) => [each.cwd, ...each.args]),

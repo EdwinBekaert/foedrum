@@ -44,6 +44,7 @@ const changes = (sent: string[][]): string[][] =>
 
 const records = (path: string): string[] => (existsSync(path) ? readdirSync(path).sort() : []);
 
+// One recorded sequence: its cases run in order, each after the one before it, as the recording did.
 describe("the attempt worktree manager on git's recorded answers in the user's clone", () => {
   const nextFolder = suiteFolders('recorded-worktrees');
   let recorded: ReturnType<typeof gitOnRecording>;
@@ -110,6 +111,7 @@ describe("the attempt worktree manager on git's recorded answers in the user's c
     assert.deepEqual(records(recorded.path('/work/user/.git/worktrees')), ['mine']);
     assert.deepEqual(readdirSync(worktrees.root), []);
     assert.equal(existsSync(recorded.path('/work/foedrum/brewery-orders/12-1')), false);
+    assert.deepEqual(recorded.unanswered(), []);
     assert.deepEqual(recorded.unused(), []);
     // Every call ran in the user's clone, and changed only Foedrum's own worktrees and branches.
     assert.deepEqual(
@@ -179,6 +181,7 @@ describe("the attempt worktree manager's repair on git's recorded answers after 
     assert.ok(existsSync(join(kept.path, '.git')));
     assert.deepEqual(records(recorded.path('/work/user/.git/worktrees')), ['12', 'mine']);
     assert.deepEqual(readdirSync(worktrees.root), ['13-1']);
+    assert.deepEqual(recorded.unanswered(), []);
     assert.deepEqual(recorded.unused(), []);
   });
 });
@@ -205,6 +208,7 @@ describe("the attempt worktree manager on git's recorded answers in a managed ba
       failed: [],
     });
     assert.deepEqual(records(recorded.path(`${clone}/worktrees`)), []);
+    assert.deepEqual(recorded.unanswered(), []);
     assert.deepEqual(recorded.unused(), []);
     assert.deepEqual(
       recorded.sent().filter(([cwd]) => cwd !== clone),
@@ -229,6 +233,7 @@ describe("changedPaths on git's recorded diff (ADR 0381)", () => {
       kind: 'listed',
       paths: ['src/a new file.ts', 'src/changed.ts', 'src/new name.ts'],
     });
+    assert.deepEqual(recorded.unanswered(), []);
     assert.deepEqual(recorded.unused(), []);
   });
 });
