@@ -5,8 +5,14 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { boardRow, statusRow } from '../../src/cli/status.ts';
 import { checkSlots } from '../../src/engine/check-slots.ts';
-import { fold } from '../../src/engine/fold.ts';
+import { fold, type State } from '../../src/engine/fold.ts';
 import { checkRecipes, gatedBatch, stepBatch } from '../helpers/check-batches.ts';
+import {
+  firstHead,
+  fixPullRequest,
+  openedOnTap,
+  slotRecord,
+} from '../helpers/open-pull-request.ts';
 
 const now = new Date('2026-12-03T12:00:00.000Z');
 const later = '2026-12-03T13:00:00.000Z';
@@ -56,6 +62,99 @@ describe('a check that waits for a slot (ADR 0526)', () => {
     // A brewing batch whose check has not started reads as ready (ADR 0429).
     const row = statusRow(state, b2, new Map(), now, checkSlots(checkRecipes, 2));
     assert.match(row[3] ?? '', /no step has started yet/);
+    assert.doesNotMatch(row[3] ?? '', /check slot/);
+  });
+});
+
+describe('the check of a merged tree that waits for a slot (ADR 0539)', () => {
+  const second = 'https://github.com/acme/api/pull/13';
+  const mergedWaits = (running: number, cap: number) =>
+    `merged-tree check waits for a check slot (${running} of ${cap} running)`;
+  /** A batch On tap whose merged-tree check waits, and a check step c1 that has started. */
+  const waiting = () =>
+    fold([
+      ...stepBatch('c1', { deadlineAt: later, startedAt: now.toISOString() }),
+      ...openedOnTap('m1'),
+      slotRecord('m1', 'waits', later),
+    ]);
+  /** The row of `batchId` under a cap of `cap` check steps, none when `undefined`. */
+  const rowOf = (from: State, batchId: string, cap: number | undefined): string[] =>
+    statusRow(
+      from,
+      from.batches.get(batchId) ?? assert.fail(`${batchId} is ordered`),
+      new Map(),
+      now,
+      checkSlots(checkRecipes, cap),
+    );
+
+  it('says so on the row of its batch in foedrum status, with how many of the slots run', () => {
+    const row = rowOf(waiting(), 'm1', 1);
+    assert.ok((row[3] ?? '').includes(mergedWaits(1, 1)), row[3]);
+    assert.ok((row[3] ?? '').includes(fixPullRequest), row[3]);
+  });
+
+  it('says so on the row of its batch on the watch board', () => {
+    const state = waiting();
+    const batch = state.batches.get('m1') ?? assert.fail('m1 is ordered');
+    const { cells, message } = boardRow(state, batch, now, checkSlots(checkRecipes, 1));
+    const board = [...cells, message].join('; ');
+    assert.ok(board.includes(mergedWaits(1, 1)), board);
+  });
+
+  it('counts the check of another merged tree that holds a slot among those that run', () => {
+    // c1 and m2's check run, so the two slots of two are taken and m1's check waits.
+    const state = fold([
+      ...stepBatch('c1', { deadlineAt: later, startedAt: now.toISOString() }),
+      ...openedOnTap('m2', 'ale', firstHead, second),
+      slotRecord('m2', 'taken', later, second),
+      ...openedOnTap('m1'),
+      slotRecord('m1', 'waits', later),
+    ]);
+    const row = rowOf(state, 'm1', 2);
+    assert.ok((row[3] ?? '').includes(mergedWaits(2, 2)), row[3]);
+  });
+
+  it('says nothing of a slot on the row of the batch whose check holds one', () => {
+    const state = fold([...openedOnTap('m1'), slotRecord('m1', 'taken', later)]);
+    const row = rowOf(state, 'm1', 1);
+    assert.ok((row[3] ?? '').includes(fixPullRequest), row[3]);
+    assert.doesNotMatch(row[3] ?? '', /check slot/);
+  });
+
+  it('says nothing of a slot when a slot is free for its check', () => {
+    const row = rowOf(waiting(), 'm1', 2);
+    assert.ok((row[3] ?? '').includes(fixPullRequest), row[3]);
+    assert.doesNotMatch(row[3] ?? '', /check slot/);
+  });
+
+  it('says nothing of a slot when the Brewery sets no cap, though its check has a record', () => {
+    const row = rowOf(waiting(), 'm1', undefined);
+    assert.ok((row[3] ?? '').includes(fixPullRequest), row[3]);
+    assert.doesNotMatch(row[3] ?? '', /check slot/);
+  });
+
+  it('says nothing of a slot on the row of a batch whose check has no record while another one waits', () => {
+    const state = fold([
+      ...stepBatch('c1', { deadlineAt: later, startedAt: now.toISOString() }),
+      ...openedOnTap('m1'),
+      slotRecord('m1', 'waits', later),
+      ...openedOnTap('m2', 'ale', firstHead, second),
+    ]);
+    assert.ok(rowOf(state, 'm1', 1)[3]?.includes(mergedWaits(1, 1)));
+    const row = rowOf(state, 'm2', 1);
+    assert.ok((row[3] ?? '').includes(second), row[3]);
+    assert.doesNotMatch(row[3] ?? '', /check slot/);
+  });
+
+  it('says nothing of a slot once its pull request ended', () => {
+    const state = fold([
+      ...stepBatch('c1', { deadlineAt: later, startedAt: now.toISOString() }),
+      ...openedOnTap('m1'),
+      slotRecord('m1', 'waits', later),
+      { type: 'pull_request.ended', batchId: 'm1', pullRequest: fixPullRequest, state: 'merged' },
+    ]);
+    const row = rowOf(state, 'm1', 1);
+    assert.ok((row[3] ?? '').includes(`merged: ${fixPullRequest}`), row[3]);
     assert.doesNotMatch(row[3] ?? '', /check slot/);
   });
 });
