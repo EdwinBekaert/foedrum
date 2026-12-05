@@ -1,10 +1,12 @@
 // `foedrum status --watch` (ADR 0188): a board of the live batches, redrawn in place about once a
 // second on a terminal, read from the Brewery's store as `foedrum status` reads it.
 
+import { aliasOf } from '../engine/batch-id.ts';
 import type { CheckSlots } from '../engine/check-slots.ts';
-import { breweryIssueOf, claimedName, orderName } from '../engine/claim-orders.ts';
+import { breweryIssueOf, claimOfOrder, orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import { openedPullRequest } from '../engine/pull-request.ts';
+import { sameRepo } from '../engine/task-tree.ts';
 import { laneStatus } from '../engine/worktree-claims.ts';
 import { messageOf } from '../platform/errors.ts';
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
@@ -40,35 +42,75 @@ export interface BoardNames {
 }
 
 /** The names `config` gives the board: none when it names no Brewery. */
-export const boardNames = (_config: BreweryConfig): BoardNames | undefined => {
-  throw new Error('not implemented');
-};
+export const boardNames = (config: BreweryConfig): BoardNames | undefined =>
+  config.brewery === undefined
+    ? undefined
+    : {
+        brewery: config.brewery,
+        aliases: new Map(
+          Object.entries(config.repositories).flatMap(([repo, { alias }]) =>
+            alias === undefined ? [] : [[repo.toLowerCase(), alias] as const],
+          ),
+        ),
+      };
 
 /** A pull request's repository and number, from its URL. */
 const PULL_REQUEST_URL = /^https:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/(\d+)$/;
 
+const ownerOf = (repo: string): string => repo.slice(0, repo.indexOf('/')).toLowerCase();
+
 /**
- * The line under a batch's row that names the issue it builds and its pull requests (ADR 0520):
- * `foedrum#1315  PR #1340`. The issue is left out where the row already names it, for a batch
- * with no Brewery issue or one whose order is a Brewery issue; a pull request in the issue's own
- * repository is `PR #<n>`, one in another names its repository. Undefined with nothing to name.
+ * How the lines under a row say `repo` (ADR 0553): a repository of the Brewery's owner by its alias,
+ * the batch id's as `foedrum status` reads it, else foedrum.jsonc's, else its name; any other in full.
  */
-export const issueLine = (state: State, batch: Batch, _names?: BoardNames): string | undefined => {
-  const issue =
-    batch.repo !== undefined && breweryIssueOf(state, batch) !== undefined
-      ? claimedName(batch)
-      : undefined;
+const repoSaid = (repo: string, names: BoardNames | undefined, alias?: string): string => {
+  if (names === undefined || ownerOf(repo) !== ownerOf(names.brewery)) return repo;
+  return alias ?? names.aliases.get(repo.toLowerCase()) ?? repo.slice(repo.indexOf('/') + 1);
+};
+
+/**
+ * What the issue line names (ADR 0553): a claimed batch's issue once its Brewery issue is open (the
+ * row names it before), a sub-order's parent order and the issue that order claims, if any; nothing
+ * for a Brewery order, which the row names.
+ */
+const issueOf = (state: State, batch: Batch, names: BoardNames | undefined): string | undefined => {
+  if (batch.repo !== undefined) {
+    return breweryIssueOf(state, batch) === undefined
+      ? undefined
+      : `${repoSaid(batch.repo, names, aliasOf(batch.id))} #${batch.issue}`;
+  }
+  const parent = state.subOrders.get(batch.issue)?.order;
+  if (parent === undefined) return undefined;
+  const claimed = claimOfOrder(state, parent);
+  const of = `sub-order of #${parent}`;
+  return claimed?.repo === undefined
+    ? of
+    : `${of} | ${repoSaid(claimed.repo, names, aliasOf(claimed.id))} #${claimed.issue}`;
+};
+
+/**
+ * The lines under a batch's row that name the issue it builds and its pull requests (ADR 0520, ADR
+ * 0553): `  sub-order of #105 | foedrum #1385`, then `  PR foedrum #1438`, each only when it has
+ * something to name. A pull request in the batch's own repository, the Brewery's for a Brewery
+ * issue, is `PR #<n>`; several are on the one line, in the order they opened.
+ */
+export const issueLine = (state: State, batch: Batch, names?: BoardNames): string[] => {
+  const issue = issueOf(state, batch, names);
   const { lane } = batch;
   const opened = openedPullRequest(state, batch.id);
   const urls = lane.kind === 'on_tap' ? lane.pullRequests : opened === undefined ? [] : [opened];
+  const own = batch.repo ?? names?.brewery;
   const pullRequests = urls.map((url) => {
     const [, repo, number] = PULL_REQUEST_URL.exec(url) ?? [];
     if (repo === undefined || number === undefined) return `PR ${url}`;
-    const own = batch.repo !== undefined && repo.toLowerCase() === batch.repo.toLowerCase();
-    return own ? `PR #${number}` : `PR ${repo}#${number}`;
+    return own !== undefined && sameRepo(repo, own)
+      ? `PR #${number}`
+      : `PR ${repoSaid(repo, names)} #${number}`;
   });
-  const parts = [...(issue === undefined ? [] : [issue]), ...pullRequests];
-  return parts.length === 0 ? undefined : `  ${parts.join('  ')}`;
+  return [
+    ...(issue === undefined ? [] : [`  ${issue}`]),
+    ...(pullRequests.length === 0 ? [] : [`  ${pullRequests.join('  ')}`]),
+  ];
 };
 
 /** How often the board is redrawn. */
@@ -81,6 +123,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
   const { terminal, state, signal, clock, wait } = shell;
   if (terminal === undefined) return { exitCode: 1, stdout: '', stderr: `${refusal}\n` };
   const slots = shell.slots?.();
+  const names = shell.names?.();
   // When this board first saw each running attempt run, as `brew` counts `seenAt`.
   let seenAt = new Map<string, number>();
   // The lines of the board of the store as `folded` holds it now, before they are fitted.
@@ -91,7 +134,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
     const seen = new Map<string, number>();
     // A batch's row: its Brewery issue's number, its state, what it does or waits for in a few
     // words, what its attempts took and its age, all short, so the columns stay in view; under it
-    // the issue it builds and its pull requests (ADR 0520), the rest, such as a Stuck reason, on a
+    // the issue it builds and its pull requests (ADR 0520, ADR 0553), the rest, such as a Stuck reason, on a
     // line a narrow terminal cuts at its end, and a line for each attempt that runs (ADR 0475).
     const groups = batches.map((batch) => {
       const age =
@@ -109,10 +152,9 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
       const { cells, message, paused } = boardRow(folded, batch, now, slots);
       const issue = breweryIssueOf(folded, batch);
       const number = issue === undefined ? orderName(folded, batch) : `#${issue}`;
-      // The issue the batch builds and its pull requests first, then the rest (ADR 0520).
-      const named = issueLine(folded, batch);
+      // The issue the batch builds, then its pull requests, then the rest (ADR 0520, ADR 0553).
       const lines = [
-        ...(named === undefined ? [] : [named]),
+        ...issueLine(folded, batch, names),
         ...(message === '' ? [] : [`  ${message}`]),
         ...(paused === undefined ? [] : [`  ${paused}`]),
         ...attempts,
