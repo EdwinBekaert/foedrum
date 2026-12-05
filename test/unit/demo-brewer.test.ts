@@ -334,6 +334,8 @@ describe('the demo brewers', () => {
     assert.equal(left?.introduced, true);
     assert.notDeepEqual([left?.file, left?.line], [first?.file, first?.line]);
     for (const stepId of ['correctness', 'test-design', 'design-conformance']) {
+      // The scripted runner plays a step's turns in the order it starts them: play round 1 first.
+      await tasted(runner, stepId, 1);
       const again = await tasted(runner, stepId, 2);
       assert.equal(again.verdict, 'approve', stepId);
       assert.deepStrictEqual(again.findings, [], stepId);
