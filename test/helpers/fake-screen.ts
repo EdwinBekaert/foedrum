@@ -61,7 +61,7 @@ export const fakeScreen = (width: number | 'unknown', marks: readonly string[] =
       columns = to;
       for (const handler of [...resizers]) handler();
     },
-    /** The live lines drawn, each without its spinner and the batch's time (ADR 0179). */
+    /** The live lines drawn, each without its spinner and the batch's number and time (ADR 0456). */
     texts: (): string[] =>
       rewrites().map((text) => {
         assert.ok(SPINNER.includes(text[0] ?? ''), `a spinner starts ${JSON.stringify(text)}`);
@@ -73,11 +73,10 @@ export const fakeScreen = (width: number | 'unknown', marks: readonly string[] =
 };
 
 /**
- * The batch's time that leads a live line after its spinner, with the words that say what it
- * measures and the ` / ` after it (ADR 0326): `ordered 5m 3s ago`, or `brew started 3s ago` for a
- * batch with no recorded order time.
+ * The batch's number and brewed time that lead a live line after its spinner, and the ` / ` after
+ * them (ADR 0456): `#34 brewed 24m 54s`, or `#34 brewed 1h 12m` from an hour.
  */
-const BATCH_TIME = /^(?:ordered|brew started) ((?:\d+m )?\d+s) ago \/ /;
+const BATCH_TIME = /^\S*#\d+ brewed (?:\d+h \d+m|(?:\d+m )?\d+s) \/ /;
 
 /** The line without its elapsed time, which depends on when each redraw came. */
 export const withoutTime = (text: string): string => text.replace(/ \/ (\d+m )?\d+s(?= \/|$)/, '');

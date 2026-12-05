@@ -860,10 +860,78 @@ describe('runServe', () => {
       const stop = () => f.calls.filter((call) => call === 'wait').length >= 3;
       await runServe(f.setup, shell({ fetch: github.fetch, ...ticking(stop, 0) }));
       assert.deepStrictEqual([...state().batches.keys()], ['12-1']);
-      const waits = f.lines.filter((line) => line.includes('#13 waits'));
+      const waits = f.lines.filter((line) => /issues? waits?:/.test(line));
       assert.deepStrictEqual(waits, [
-        "foedrum serve: Acme/Brewery#13 waits: 1 order is open, the Brewery's openOrders",
+        "foedrum serve: 1 issue waits: 1 order is open, the Brewery's openOrders (Acme/Brewery#13)",
       ]);
+    });
+
+    it('names the issues a reason holds on one line, `<n> issues wait: <reason> (<issues>)`, and says it once while the set stays (ADR 0456)', async () => {
+      f.store = empty();
+      f.setup = intakeSetup({ concurrency: 2, openOrders: 1 });
+      // A recipe the Brewery lacks: the first batch stays Ordered, its order open, and holds the rest.
+      const github = fakeGitHubApi({
+        login: 'ann',
+        issues: {
+          'acme/brewery': [12, 13, 14].map((number) => ({
+            number,
+            labels: ['recipe:pint'],
+            author: 'ann',
+          })),
+        },
+      });
+      const stop = () => f.calls.filter((call) => call === 'wait').length >= 4;
+      // One tick is one default pollEvery (60 s), so each wait is followed by a pass.
+      await runServe(f.setup, shell({ fetch: github.fetch, ...ticking(stop, 60_000) }));
+      assert.deepStrictEqual([...state().batches.keys()], ['12-1']);
+      assert.deepStrictEqual(
+        f.lines.filter((line) => /issues? waits?:/.test(line)),
+        [
+          "foedrum serve: 2 issues wait: 1 order is open, the Brewery's openOrders (Acme/Brewery#13, Acme/Brewery#14)",
+        ],
+      );
+      // The one line replaces the line of each issue.
+      assert.deepStrictEqual(
+        f.lines.filter((line) => /#\d+ waits:/.test(line)),
+        [],
+      );
+    });
+
+    it('says the line again, with the new set, when another issue is held for the same reason (ADR 0456)', async () => {
+      f.store = empty();
+      f.setup = intakeSetup({ concurrency: 3, openOrders: 1 });
+      const github = fakeGitHubApi({
+        login: 'ann',
+        issues: {
+          'acme/brewery': [12, 13, 14].map((number) => ({
+            number,
+            labels: ['recipe:pint'],
+            author: 'ann',
+          })),
+        },
+      });
+      let added = false;
+      const stop = () => {
+        const waits = f.calls.filter((call) => call === 'wait').length;
+        // A new issue comes in after the first passes said what they hold.
+        if (waits === 2 && !added) {
+          added = true;
+          github.issues['acme/brewery']?.push({
+            number: 15,
+            labels: ['recipe:pint'],
+            author: 'ann',
+          });
+        }
+        return waits >= 5;
+      };
+      await runServe(f.setup, shell({ fetch: github.fetch, ...ticking(stop, 60_000) }));
+      assert.deepStrictEqual(
+        f.lines.filter((line) => /issues? waits?:/.test(line)),
+        [
+          "foedrum serve: 2 issues wait: 1 order is open, the Brewery's openOrders (Acme/Brewery#13, Acme/Brewery#14)",
+          "foedrum serve: 3 issues wait: 1 order is open, the Brewery's openOrders (Acme/Brewery#13, Acme/Brewery#14, Acme/Brewery#15)",
+        ],
+      );
     });
 
     it('holds a second order of a recipe at its own concurrency, read from the recipe file (ADR 0217)', async () => {
@@ -899,9 +967,9 @@ describe('runServe', () => {
       const stop = () => f.calls.filter((call) => call === 'wait').length >= 3;
       await runServe(f.setup, shell({ fetch: github.fetch, ...ticking(stop, 0) }));
       assert.deepStrictEqual([...state().batches.keys()], ['12-1']);
-      const waits = f.lines.filter((line) => line.includes('#13 waits'));
+      const waits = f.lines.filter((line) => /issues? waits?:/.test(line));
       assert.deepStrictEqual(waits, [
-        'foedrum serve: Acme/Brewery#13 waits: recipe stout brews its 1 at once (concurrency)',
+        'foedrum serve: 1 issue waits: recipe stout brews its 1 at once (concurrency) (Acme/Brewery#13)',
       ]);
     });
 
@@ -945,8 +1013,8 @@ describe('runServe', () => {
         [undefined, 0],
       ]);
       assert.deepStrictEqual(
-        f.lines.filter((line) => line.includes('acme/web#7 waits')),
-        ['foedrum serve: acme/web#7 waits: blocked by #3 (open)'],
+        f.lines.filter((line) => /issues? waits?:/.test(line)),
+        ['foedrum serve: 1 issue waits: blocked by #3 (open) (acme/web#7)'],
       );
       assert.ok(
         github.refs.has('acme/web refs/foedrum/claims/issues/7'),

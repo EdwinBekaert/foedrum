@@ -6,7 +6,6 @@ import { describe, it } from 'node:test';
 import {
   type BatchState,
   batchState,
-  readyWords,
   stateWords,
   type WaitingFor,
   waitingWords,
@@ -361,9 +360,5 @@ describe('the words of a state (ADR 0385, ADR 0429)', () => {
       waiting: 'waiting for you',
       done: 'done',
     });
-  });
-
-  it('says what follows a Ready batch', () => {
-    assert.equal(readyWords, 'no step has started yet');
   });
 });

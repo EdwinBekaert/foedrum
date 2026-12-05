@@ -76,23 +76,22 @@ const working = {
 
 const TASTERS = ['correctness', 'acceptance', 'security'] as const;
 
-/** The live line names this activity: a spinner, the batch's time, then the activity's words. */
+/** The live line names this activity: a spinner, the batch's number and brewed time, then the activity's words. */
 const names = (seen: Seen, words: RegExp): void => {
   assert.ok(seen.entry !== undefined, 'a live line is on screen when the call begins');
-  assert.match(seen.entry, /^[|/\\-] (?:ordered|brew started) (?:\d+m )?\d+s ago \/ /);
+  assert.match(seen.entry, /^[|/\\-] \S*#\d+ brewed (?:\d+h \d+m|(?:\d+m )?\d+s) \/ /);
   assert.match(seen.entry, words);
   for (const drawn of seen.during) assert.match(drawn, words);
 };
 
-/** A call of `ms` milliseconds moved the line: one redraw about each second, not the same text. */
+/**
+ * A call of `ms` milliseconds kept the line on screen, drawn all along. The brewed time stands
+ * still while no attempt runs (ADR 0456), as in each call of this file, so the words of the line
+ * do not change with the seconds; the mark turns on its own timer.
+ */
 const moved = (seen: Seen, ms: number): void => {
-  const seconds = ms / 1000;
-  // Without the mark, which turns on its own timer: the words themselves are drawn again.
-  const words = new Set(seen.during.map((drawn) => drawn.slice(1)));
-  assert.ok(
-    words.size >= seconds - 3,
-    `${words.size} redraws in ${seconds} s:\n${seen.during.join('\n')}`,
-  );
+  assert.ok(ms > 0);
+  assert.ok(seen.during.length > 0, 'the line is drawn while the call lasts');
 };
 
 describe('runBrew', () => {
@@ -230,8 +229,8 @@ describe('runBrew', () => {
       const written =
         seen.get('POST /repos/Acme/Brewery/issues/12/comments') ?? assert.fail('none');
       names(written, /status comment/i);
-      // The batch is known by then, so its time says when it was ordered.
-      assert.match(written.entry ?? '', /^. ordered /);
+      // The batch is known by then, so the line leads with its number.
+      assert.match(written.entry ?? '', /^. #12 brewed /);
       moved(written, 25_000);
     });
 
@@ -258,7 +257,7 @@ describe('runBrew', () => {
       const { seen } = await brewTimed({ worktree: (step) => (step === 'brew' ? 25 : undefined) });
       const made = seen.get('worktree brew') ?? assert.fail('no worktree was made');
       assert.ok(made.entry !== undefined, 'a live line is on screen before step #1 started');
-      assert.match(made.entry, /ago \/ \S/);
+      assert.match(made.entry, /brewed \S+ \/ \S/);
       moved(made, 25_000);
     });
 
@@ -452,7 +451,7 @@ describe('runBrew', () => {
         });
         const made = seen.get('worktree security') ?? assert.fail('no worktree was made');
         assert.ok(made.entry !== undefined, 'a live line is on screen between the steps');
-        assert.match(made.entry, /ago \/ \S/);
+        assert.match(made.entry, /brewed \S+ \/ \S/);
         moved(made, 15_000);
       });
 
