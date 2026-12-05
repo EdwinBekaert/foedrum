@@ -10,6 +10,7 @@ import {
   runningChecks,
   waitsForSlot,
 } from '../../src/engine/check-slots.ts';
+import type { RecordedEvent } from '../../src/engine/decide.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { fold } from '../../src/engine/fold.ts';
 import {
@@ -21,7 +22,13 @@ import {
 import type { Event } from '../../src/schemas/events.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { judgedLog, judgedNow } from '../helpers/judged-checks-log.ts';
-import { baseChecked, firstHead, openedOnTap, slotRecord } from '../helpers/open-pull-request.ts';
+import {
+  baseChecked,
+  firstHead,
+  openedOnTap,
+  secondHead,
+  slotRecord,
+} from '../helpers/open-pull-request.ts';
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 3, 12, minute)).toISOString();
 const first = 'https://github.com/acme/api/pull/12';
@@ -102,6 +109,88 @@ describe('the check of a merged tree among the check slots (ADR 0539)', () => {
     });
     const same = fold([...held, baseChecked('m1', firstHead, undefined, {}, first)]);
     assert.equal(same.batches.get('m1')?.baseCheckSlot, undefined);
+  });
+
+  // The intake pass records these while the merged-tree run still reads the base it began with;
+  // only the run's own record ends its check.
+  it("keeps the slot of its pull request when the intake pass records the pull request's conflict", () => {
+    const state = fold([
+      ...openedOnTap('m1'),
+      slotRecord('m1', 'taken', at(50)),
+      baseChecked('m1', firstHead, undefined, { conflicts: ['src/a.ts'] }),
+    ]);
+    assert.deepStrictEqual(state.batches.get('m1')?.baseCheckSlot, {
+      pullRequest: first,
+      phase: 'taken',
+      deadlineAt: at(50),
+    });
+    assert.equal(runningChecks(state, slots(1)), 1);
+  });
+
+  it("keeps the slot of its pull request when the intake pass records the pull request's moved branch", () => {
+    const state = fold([
+      ...openedOnTap('m1'),
+      slotRecord('m1', 'taken', at(50)),
+      baseChecked('m1', firstHead, undefined, { branchMoved: secondHead }),
+    ]);
+    assert.deepStrictEqual(state.batches.get('m1')?.baseCheckSlot, {
+      pullRequest: first,
+      phase: 'taken',
+      deadlineAt: at(50),
+    });
+    assert.equal(runningChecks(state, slots(1)), 1);
+  });
+
+  it('holds no scheduled check behind the wait of a pull request the intake pass recorded a conflict of', () => {
+    const events = [
+      ...stepBatch('c1', { deadlineAt: at(120), startedAt: at(0) }),
+      ...stepBatch('c2', { deadlineAt: at(45) }),
+      ...openedOnTap('m1'),
+      slotRecord('m1', 'waits', at(40)),
+    ];
+    const green = { batchId: 'c2', stepId: 'green', attempt: 1 };
+    // One free slot of two: the merged tree due at 40 takes it before the green due at 45.
+    assert.equal(waitsForSlot(fold(events), slots(2), green), true);
+    const checked = fold([
+      ...events,
+      baseChecked('m1', firstHead, undefined, { conflicts: ['src/a.ts'] }),
+    ]);
+    assert.equal(waitsForSlot(checked, slots(2), green), false);
+  });
+
+  // A run that stopped writes no check, so the slot it held is freed by a record of its own.
+  it('frees the slot of its pull request when its run released it, and keeps the slot of another pull request', () => {
+    const held: Event[] = [
+      ...openedOnTap('m1'),
+      { type: 'batch.on_tap', batchId: 'm1', pullRequests: [first, second] },
+      slotRecord('m1', 'taken', at(50)),
+    ];
+    const other = fold([...held, slotRecord('m1', 'released', at(10), second)]);
+    assert.deepStrictEqual(other.batches.get('m1')?.baseCheckSlot, {
+      pullRequest: first,
+      phase: 'taken',
+      deadlineAt: at(50),
+    });
+    const same = fold([...held, slotRecord('m1', 'released', at(10), first)]);
+    assert.equal(same.batches.get('m1')?.baseCheckSlot, undefined);
+    assert.equal(runningChecks(same, slots(1)), 0);
+  });
+
+  it('keeps no trace of a record written again once its run released the slot, and records no check', () => {
+    const state = fold([
+      ...openedOnTap('m1'),
+      {
+        type: 'pull_request.base_check_slot',
+        batchId: 'm1',
+        pullRequest: first,
+        phase: 'waits',
+        deadlineAt: at(20),
+        lapsesAt: at(50),
+      },
+      slotRecord('m1', 'released', at(10)),
+    ]);
+    assert.equal(state.batches.get('m1')?.baseCheckSlot, undefined);
+    assert.equal(state.batches.get('m1')?.baseChecks, undefined);
   });
 
   it('lapses a record at its deadline, or at its later lapse when it was written again', () => {
@@ -275,5 +364,174 @@ describe('createMergedChecks under the cap on check steps (ADR 0539)', () => {
     merged.due(due('m1', first));
     merged.poll(live);
     assert.deepStrictEqual(started, ['m1']);
+  });
+});
+
+describe('the slot of a merged tree check whose pull request is no longer due (ADR 0539)', () => {
+  const stores: EventStore[] = [];
+  afterEach(() => {
+    for (const store of stores.splice(0)) store.close();
+  });
+
+  const live = new AbortController().signal;
+  const runTip = 'e'.repeat(40);
+  const newTip = 'a'.repeat(40);
+  const green = { batchId: 'c2', stepId: 'green', attempt: 1 };
+  /** Lets the run's settled promises and the records after them go first. */
+  const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+  /**
+   * The run of batch `m1` at `runTip` under a cap of one, underway and holding the slot; a run that
+   * ends `stopped` once its signal aborts, and otherwise when the test says so.
+   */
+  const underway = (more: readonly Event[] = []) => {
+    const opened = judgedLog([...more, ...openedOnTap('m1')]);
+    stores.push(opened.store);
+    const slots = checkSlots(checkRecipes, 1) ?? assert.fail('a cap');
+    const calls: { signal: AbortSignal; end: (end: MergedCheckEnd) => void }[] = [];
+    const merged = createMergedChecks({
+      log: opened.log,
+      clock: () => judgedNow,
+      run: (_due, signal) =>
+        new Promise<MergedCheckEnd>((resolve) => {
+          calls.push({ signal, end: resolve });
+          signal.addEventListener('abort', () => resolve({ kind: 'stopped' }), { once: true });
+        }),
+      failed: (what, error) => assert.fail(`${what}: ${String(error)}`),
+      slots,
+    });
+    merged.due({
+      batchId: 'm1',
+      pullRequest: first,
+      branch: 'main',
+      tip: runTip,
+      head: firstHead,
+      checked: 0,
+    });
+    merged.poll(live);
+    assert.equal(calls.length, 1);
+    return {
+      merged,
+      calls,
+      slots,
+      state: () => opened.log.state(),
+      held: () => runningChecks(opened.log.state(), slots),
+      record: (event: RecordedEvent) =>
+        assert.equal(opened.log.issue({ kind: 'record', event }, judgedNow).kind, 'accepted'),
+      recordedTips: () =>
+        opened.log
+          .state()
+          .batches.get('m1')
+          ?.baseChecks?.map(({ tip }) => tip) ?? [],
+    };
+  };
+
+  const conflict = baseChecked('m1', firstHead, newTip, {
+    conflicts: ['src/a.ts'],
+  }) as RecordedEvent;
+  const ended = (state: 'merged' | 'closed'): RecordedEvent => ({
+    type: 'pull_request.ended',
+    batchId: 'm1',
+    pullRequest: first,
+    state,
+  });
+
+  it('keeps the slot of a run underway when the intake pass records a conflict of its pull request', () => {
+    const { held, record } = underway();
+    assert.equal(held(), 1);
+    record(conflict);
+    assert.equal(held(), 1);
+  });
+
+  it('holds a scheduled green behind a run until it stopped after a conflict, and no longer', async () => {
+    const { merged, calls, slots, state, record } = underway(
+      stepBatch('c2', { deadlineAt: at(45) }),
+    );
+    assert.equal(waitsForSlot(state(), slots, green), true);
+    record(conflict);
+    assert.equal(waitsForSlot(state(), slots, green), true);
+    merged.poll(live);
+    await settle();
+    assert.equal(calls[0]?.signal.aborted, true);
+    await merged.settled();
+    assert.equal(waitsForSlot(state(), slots, green), false);
+  });
+
+  // The record of a conflict or a moved branch leaves the slot counted until the run stopped.
+  const stopsHoldingTheSlot: [string, RecordedEvent][] = [
+    ['a conflict of its pull request', conflict],
+    [
+      'a moved branch of its pull request',
+      baseChecked('m1', firstHead, newTip, { branchMoved: secondHead }) as RecordedEvent,
+    ],
+  ];
+  for (const [name, event] of stopsHoldingTheSlot) {
+    it(`stops the run and frees its slot once it stopped, on ${name}`, async () => {
+      const { merged, calls, held, record, recordedTips } = underway();
+      record(event);
+      assert.equal(held(), 1);
+      merged.poll(live);
+      await settle();
+      assert.equal(calls[0]?.signal.aborted, true);
+      await merged.settled();
+      assert.equal(held(), 0);
+      // The run recorded nothing of its own.
+      assert.deepStrictEqual(recordedTips(), [newTip]);
+    });
+  }
+
+  // An ended pull request counts for nothing as soon as its end is recorded, so these two
+  // check the stop and what the run records, not the order in which the slot frees.
+  const stopsOfAnEnd: [string, RecordedEvent][] = [
+    ['the merge of its pull request', ended('merged')],
+    ['the close of its pull request', ended('closed')],
+  ];
+  for (const [name, event] of stopsOfAnEnd) {
+    it(`stops the run and records nothing of it, on ${name}`, async () => {
+      const { merged, calls, held, record, recordedTips } = underway();
+      record(event);
+      merged.poll(live);
+      await settle();
+      assert.equal(calls[0]?.signal.aborted, true);
+      await merged.settled();
+      assert.equal(held(), 0);
+      assert.deepStrictEqual(recordedTips(), []);
+    });
+  }
+
+  it('frees the slot of a run that ends after its pull request was checked again, and records nothing of it', async () => {
+    const { merged, calls, held, record, recordedTips } = underway();
+    record(conflict);
+    calls[0]?.end({ kind: 'passed' });
+    await merged.settled();
+    assert.equal(held(), 0);
+    assert.deepStrictEqual(recordedTips(), [newTip]);
+  });
+
+  it('frees the slot when the run passes, and records it', async () => {
+    const { merged, calls, held, recordedTips } = underway();
+    assert.equal(held(), 1);
+    calls[0]?.end({ kind: 'passed' });
+    await merged.settled();
+    assert.equal(held(), 0);
+    assert.deepStrictEqual(recordedTips(), [runTip]);
+  });
+
+  it('frees the slot when the run fails, and records it', async () => {
+    const { merged, calls, held, state } = underway();
+    calls[0]?.end({
+      kind: 'failed',
+      reading: {
+        result: 'exited',
+        durationMs: 0,
+        check: 'test',
+        command: 'npm test',
+        exitCode: 1,
+        tail: 'not ok 1 - adds',
+      },
+    });
+    await merged.settled();
+    assert.equal(held(), 0);
+    assert.equal(state().batches.get('m1')?.baseChecks?.[0]?.failed?.check, 'test');
   });
 });

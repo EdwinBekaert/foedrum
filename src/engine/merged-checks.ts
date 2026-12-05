@@ -95,16 +95,19 @@ export interface MergedChecks {
   settled(): Promise<void>;
 }
 
+/** Whether `pullRequest` is open and its `batch` On tap with it. */
+const isOpenOnTap = (batch: Batch | undefined, pullRequest: string): batch is Batch =>
+  batch?.lane.kind === 'on_tap' &&
+  batch.lane.pullRequests.includes(pullRequest) &&
+  batch.pullRequestEnds?.[pullRequest] === undefined;
+
 /**
  * Whether `due` is still to run, or to record: its pull request open on tap, and no check recorded
  * since it was handed on, so a newer tip's check or a moved branch stands (review of #528).
  */
 const stillDue = (log: CommandLog, due: MergedCheckDue): boolean => {
   const batch = log.state().batches.get(due.batchId);
-  if (batch?.lane.kind !== 'on_tap' || !batch.lane.pullRequests.includes(due.pullRequest)) {
-    return false;
-  }
-  if (batch.pullRequestEnds?.[due.pullRequest] !== undefined) return false;
+  if (!isOpenOnTap(batch, due.pullRequest)) return false;
   const checks = batch.baseChecks?.filter((check) => check.pullRequest === due.pullRequest) ?? [];
   return checks.length === due.checked;
 };
@@ -119,7 +122,7 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
   const { log, clock, run, failed, slots, starts } = options;
   // The due runs by pull request, in the order they came; each at its newest tip.
   const queue = new Map<string, MergedCheckDue>();
-  let running: { due: MergedCheckDue; ended: Promise<void> } | undefined;
+  let running: { due: MergedCheckDue; ended: Promise<void>; stop: AbortController } | undefined;
 
   const issue = (what: string, due: MergedCheckDue, event: RecordedEvent) => {
     const decision = log.issue({ kind: 'record', event }, clock());
@@ -172,6 +175,24 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
     return true;
   };
 
+  /**
+   * Frees the slot `due`'s run still holds once it ended with no record of its own: the intake
+   * pass's conflict or moved branch leaves the slot to the run (ADR 1448). A pull request that
+   * ended or left tap holds no slot in the count, and the log refuses a record of it.
+   */
+  const release = (due: MergedCheckDue) => {
+    const batch = log.state().batches.get(due.batchId);
+    const held = batch?.baseCheckSlot;
+    if (held?.pullRequest !== due.pullRequest || !isOpenOnTap(batch, due.pullRequest)) return;
+    issue('the check slot', due, {
+      type: 'pull_request.base_check_slot',
+      batchId: due.batchId,
+      pullRequest: due.pullRequest,
+      phase: 'released',
+      deadlineAt: held.deadlineAt,
+    });
+  };
+
   const runOne = async (due: MergedCheckDue, signal: AbortSignal): Promise<void> => {
     let end: MergedCheckEnd;
     try {
@@ -204,7 +225,13 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
       queue.set(due.pullRequest, due);
     },
     poll: (signal) => {
-      if (running !== undefined || signal.aborted) return;
+      if (running !== undefined) {
+        // The run's pull request is no longer due: a conflict, a moved branch, a merge or a close
+        // ends the run, and its slot frees once it stopped (ADR 1448).
+        if (!stillDue(log, running.due)) running.stop.abort();
+        return;
+      }
+      if (signal.aborted) return;
       for (const [pullRequest, due] of queue) {
         if (!stillDue(log, due)) {
           queue.delete(pullRequest);
@@ -213,12 +240,15 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
         // A run that waits for a slot stays queued; the next one may take a free slot before it.
         if (slots !== undefined && !takesSlot(due, slots)) continue;
         queue.delete(pullRequest);
-        const ended = runOne(due, signal)
+        const stop = new AbortController();
+        const ended = runOne(due, AbortSignal.any([signal, stop.signal]))
           .catch((error: unknown) => failed(`checking the merged tree of ${pullRequest}`, error))
           .finally(() => {
+            // A run that serve stopped keeps its slot, which lapses with its record (ADR 0539).
+            if (!signal.aborted) release(due);
             running = undefined;
           });
-        running = { due, ended };
+        running = { due, ended, stop };
         return;
       }
     },

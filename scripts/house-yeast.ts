@@ -224,6 +224,23 @@ const record = ([store, file, dir]: string[], asked: boolean, deps: RunDeps): nu
  * writes nothing and exits 1 while a rule file is invalid.
  */
 export const regenerateSessionRules = (dir: string, deps: RunDeps): number => {
+  const plan = plannedSessionRules(dir, deps);
+  if (plan === undefined) return 1;
+  const { out, files, existing } = plan;
+  for (const name of existing) {
+    if (!files.some((file) => file.name === name)) deps.removeFile(posix.join(out, name));
+  }
+  for (const { name, text } of files) deps.writeFile(posix.join(out, name), text);
+  deps.out(`regenerated ${out}: ${plural(files.length, 'file')}\n`);
+  return 0;
+};
+
+// What the generator and its check both start from: the session files the rules of `dir` make, the
+// folder they go in and the names in it now. Undefined, with the reason printed, while a rule file is invalid.
+const plannedSessionRules = (
+  dir: string,
+  deps: Pick<RunDeps, 'readFile' | 'readDir' | 'out'>,
+): { out: string; files: { name: string; text: string }[]; existing: string[] } | undefined => {
   const out = posix.join(dir, '..', '..', '.claude', 'rules', 'house-yeast');
   const { files, invalid } = sessionRuleFiles(
     deps
@@ -238,7 +255,7 @@ export const regenerateSessionRules = (dir: string, deps: RunDeps): number => {
     for (const { path, reason } of invalid) {
       deps.out(`cannot regenerate the session rules: ${path}: ${reason}\n`);
     }
-    return 1;
+    return undefined;
   }
   let existing: string[] = [];
   try {
@@ -246,12 +263,31 @@ export const regenerateSessionRules = (dir: string, deps: RunDeps): number => {
   } catch (error) {
     if (!missing(error)) throw error;
   }
-  for (const name of existing) {
-    if (!files.some((file) => file.name === name)) deps.removeFile(posix.join(out, name));
-  }
-  for (const { name, text } of files) deps.writeFile(posix.join(out, name), text);
-  deps.out(`regenerated ${out}: ${plural(files.length, 'file')}\n`);
-  return 0;
+  return { out, files, existing };
+};
+
+/**
+ * Part of `npm run check` (#1380, ADR 1380): 0 while the session rule files in
+ * `<checkout>/.claude/rules/house-yeast/` are what `regenerateSessionRules` would write for the rules
+ * in `dir`; else 1, saying which command to run. Writes and removes nothing.
+ */
+export const checkSessionRules = (
+  dir: string,
+  deps: Pick<RunDeps, 'readFile' | 'readDir' | 'out'>,
+): number => {
+  const plan = plannedSessionRules(dir, deps);
+  if (plan === undefined) return 1;
+  const { out, files, existing } = plan;
+  const current =
+    existing.length === files.length &&
+    files.every(
+      ({ name, text }) => existing.includes(name) && deps.readFile(posix.join(out, name)) === text,
+    );
+  if (current) return 0;
+  deps.out(
+    'the session rule files are not current: run npm run house-yeast:rules and commit .claude/rules/house-yeast/\n',
+  );
+  return 1;
 };
 
 // The command without the process: the exit code for these arguments.

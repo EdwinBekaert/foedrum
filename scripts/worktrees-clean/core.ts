@@ -1,5 +1,6 @@
 // Decides what the worktree cleanup removes, from facts gathered by the shell (ADR 0021).
 
+import { parseArgs } from 'node:util';
 import type { RecordFact } from '../../src/workspace/worktree-records.ts';
 import { dirtyReason, type FolderState, removalOf } from '../../src/workspace/worktree-removal.ts';
 
@@ -59,6 +60,18 @@ export interface Plan {
   actions: Action[];
   kept: string[];
 }
+
+// The command line: --session-start (the SessionStart hook) runs in CLAUDE_PROJECT_DIR when it
+// is set; otherwise, and by hand, in the working directory. Throws on an unknown option.
+export const readCommandLine = (
+  argv: string[],
+  env: Record<string, string | undefined>,
+  cwd: string,
+): { sessionStart: boolean; folder: string } => {
+  const { values } = parseArgs({ args: argv, options: { 'session-start': { type: 'boolean' } } });
+  const sessionStart = values['session-start'] === true;
+  return { sessionStart, folder: (sessionStart && env.CLAUDE_PROJECT_DIR) || cwd };
+};
 
 // By hand it always runs; at session start only in the main checkout. git says which that is
 // (its git dir is the common dir), whatever link, junction or subst drive it was opened through.

@@ -1,0 +1,29 @@
+{
+  "commits": {
+    "main": "72f780262e7b54d740d445fb8eaca36b4ccecf85"
+  },
+  "layout": {
+    "/work/main/.foedrum/tmp/58/scratch/tree/.git": "gitdir: /work/main/.git/worktrees/tree1\n",
+    "/work/main/.foedrum/tmp/61/scratch/tree/.git": "gitdir: /work/main/.git/worktrees/tree\n",
+    "/work/main/.git/worktrees/tree/gitdir": "/work/main/.foedrum/tmp/61/scratch/tree/.git\n",
+    "/work/main/.git/worktrees/tree/HEAD": "72f780262e7b54d740d445fb8eaca36b4ccecf85\n",
+    "/work/main/.git/worktrees/tree1/gitdir": "/work/main/.foedrum/tmp/58/scratch/tree/.git\n",
+    "/work/main/.git/worktrees/tree1/HEAD": "72f780262e7b54d740d445fb8eaca36b4ccecf85\n"
+  },
+  "calls": [
+    {
+      "cwd": "/work/main",
+      "args": ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
+      "code": 0,
+      "stdout": "/work/main\n/work/main/.git\n",
+      "stderr": ""
+    },
+    {
+      "cwd": "/work/main",
+      "args": ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
+      "code": 0,
+      "stdout": "/work/main\n/work/main/.git\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 {
   "name": "cellarman",
   "description": "Makes the Gauger's failing tests pass in one repository, without changing them.",
-  "version": 29,
+  "version": 30,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "tests", "from": "step:gauge" },
@@ -93,6 +93,12 @@ When {route} says the pull request failed its checks, the failure is one finding
 Foedrum offers `"not-this-changes"` only when every failed check is a GitHub Actions job whose run it can run again, and has not yet run again on this head. For a commit status, another app's check, or a retry after the rerun failed again, no rerun comes: the route says so and leaves you `"fixed"` or a question.
 
 A failure that was there before the change is `"not-this-changes"` too, when it is offered. End with `needs_input` and a question for the person when you cannot tell which.
+
+## A round with nothing to commit
+
+Your round may follow a round of the Gauger's that committed a new or changed test, from a surviving mutant, a finding about a test or the tests guard. When that test passes on the code already and you have nothing to change, end done with no commit: the Finer and green run on the Gauger's commit. This holds from your second round on, and only for the round right after the Gauger's: your first round has code to write.
+
+When {route} says a check of the batch failed and you judge the failure not in the code (a slow load, a timeout, a test that passes when you run it again), give its one finding about the change as a whole the disposition `"not-this-changes"`, with a `why` that names the evidence, and commit nothing: Foedrum runs the check again. It does so once for the same check on the same tree. After a second failure of that check on that tree no finding is given: fix the code and commit, or end with `needs_input`, since a done with no commit then stops the batch.
 
 ## The pull request's sections
 
