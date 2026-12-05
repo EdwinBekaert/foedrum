@@ -45,7 +45,7 @@ export const stateWords: Record<BatchState['kind'], string> = {
 
 /**
  * What every surface says after a Ready batch's state: the attempts that wait, whether for a
- * brewing place, for serve or for their start (ADR 0429, ADR 0456).
+ * brewing place, for serve or for their start (ADR 0429, ADR 1210).
  */
 export const readyWords = (batch: Batch): string => {
   const waiting = [...batch.steps.values()].flatMap((step) => {

@@ -1,4 +1,4 @@
-// The time a batch has brewed (ADR 0456): the time its attempts cover, to now while one runs, and
+// The time a batch has brewed (ADR 1210): the time its attempts cover, to now while one runs, and
 // standing still while none does.
 
 import assert from 'node:assert/strict';
@@ -43,7 +43,7 @@ const batchOf = (lane: Lane, steps: [string, Step][], stoppedAt?: string): Batch
 });
 const brewing: Lane = { kind: 'brewing' };
 
-describe('brewedMs (ADR 0456)', () => {
+describe('brewedMs (ADR 1210)', () => {
   it('is none while no attempt has started, an attempt only scheduled included', () => {
     assert.equal(brewedMs(batchOf(brewing, []), at(50)), undefined);
     assert.equal(brewedMs(batchOf(brewing, [stepOf('plan', scheduled(1))]), at(50)), undefined);

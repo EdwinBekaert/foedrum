@@ -1,4 +1,4 @@
-// The words after a Ready batch's state name every attempt that waits (ADR 0456).
+// The words after a Ready batch's state name every attempt that waits (ADR 1210).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

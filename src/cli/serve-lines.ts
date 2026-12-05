@@ -99,7 +99,7 @@ export const lastingLines = (
   });
 
 /**
- * The issues the intake holds, said on one line for each reason (ADR 0456, ADR 0068): `hold` takes
+ * The issues the intake holds, said on one line for each reason (ADR 1210, ADR 0068): `hold` takes
  * an issue into its reason's set, `release` takes one out, and `lines` gives the line of each
  * reason whose set or words changed since it last said them.
  */

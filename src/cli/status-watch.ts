@@ -134,7 +134,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
     const batches = [...folded.batches.values()].filter(({ lane }) => laneStatus(lane) === 'live');
     const seen = new Map<string, number>();
     // A batch's row: its Brewery issue's number, its state, what it does or waits for in a few
-    // words, what its attempts took and its brewed time (ADR 0456), all short, so the columns stay in view; under it
+    // words, what its attempts took and its brewed time (ADR 1210), all short, so the columns stay in view; under it
     // the issue it builds and its pull requests (ADR 0520, ADR 0553), the rest, such as a Stuck reason, on a
     // line a narrow terminal cuts at its end, and a line for each attempt that runs (ADR 0475).
     const groups = batches.map((batch) => {

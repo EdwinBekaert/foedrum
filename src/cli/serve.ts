@@ -380,7 +380,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     );
     stateOf = () => driver.state();
     // The batches it drives are those it holds that brew; each is led by its Brewery number and the
-    // time its attempts brewed (ADR 0427, ADR 0456).
+    // time its attempts brewed (ADR 0427, ADR 1210).
     driving = () =>
       driver.held().flatMap((id) => {
         const batch = foldedBatch(driver.state(), id);
@@ -441,7 +441,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       clock,
       report: (notice) => {
         if (notice.kind === 'failed') pausedBy(notice.error);
-        // The issues a pass holds are said together at its end, one line for each reason (ADR 0456).
+        // The issues a pass holds are said together at its end, one line for each reason (ADR 1210).
         if (notice.kind === 'held') return holding.hold(notice);
         if (notice.kind === 'ordered') holding.release(notice);
         say(

@@ -129,6 +129,8 @@ export type Attempt =
       /** An interactive step's: when its session opened, a person's wait (ADR 0222). */
       interactiveSince?: string;
       abandoned?: true;
+      /** When the Stuck that abandoned it was recorded: where its brewed time ends (ADR 1210). */
+      abandonedAt?: string;
       /** Abandoned by a person's stop (ADR 0302): it counts against no retry. */
       stopped?: true;
       /** Abandoned because it passed its deadline or stalled: a retry resumes its session (ADR 0457). */
@@ -1283,6 +1285,7 @@ function apply(state: State, event: Event): State {
             reason.kind === 'deadline_passed' || reason.kind === 'stalled'
               ? reason.stepId
               : undefined,
+            event.at,
           ),
           stoppedAt: event.at,
         };
@@ -2030,12 +2033,13 @@ const nextAttemptOf = (step: Step): number => Math.max(0, ...step.attempts.keys(
  * Marks every attempt that has not finished as abandoned, and as `stopped` when a person's stop
  * abandons it (ADR 0302); one an earlier Stuck abandoned keeps how it was abandoned. A started
  * attempt of `limitedStep`, the step a deadline or a stall stopped, is marked `limitStopped`
- * (ADR 0457).
+ * (ADR 0457). A started attempt it abandons records `at`, when its brewed time ends (ADR 1210).
  */
 function abandon(
   steps: ReadonlyMap<string, Step>,
   stopped: boolean,
   limitedStep: string | undefined,
+  at: string,
 ): ReadonlyMap<string, Step> {
   const abandoned = new Map<string, Step>();
   for (const [id, step] of steps) {
@@ -2049,6 +2053,7 @@ function abandon(
               ...attempt,
               abandoned: true,
               ...(stopped ? { stopped: true } : {}),
+              ...(attempt.phase === 'started' ? { abandonedAt: at } : {}),
               ...(attempt.phase === 'started' && id === limitedStep ? { limitStopped: true } : {}),
             },
       );

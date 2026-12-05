@@ -89,7 +89,7 @@ interface BatchParts {
 }
 
 /**
- * The live line: a column for the mark, then each batch's number and brewed time (ADR 0456) and its
+ * The live line: a column for the mark, then each batch's number and brewed time (ADR 1210) and its
  * attempts, fitted to the terminal. Side by side, attempts give up their last parts together
  * before any of them is cut off (ADR 0346), those of every batch of the line (ADR 0427).
  */
@@ -126,9 +126,9 @@ const room = (terminal: LiveTerminal): number | undefined => {
 
 /** What the live line shows of one batch it reads. */
 export interface LiveBatch {
-  /** The batch's Brewery number as the line says it, `#34` (ADR 0456). */
+  /** The batch's Brewery number as the line says it, `#34` (ADR 1210). */
   number: string;
-  /** The milliseconds its attempts have brewed at `at`, which stand still between attempts (ADR 0456). */
+  /** The milliseconds its attempts have brewed at `at`, which stand still between attempts (ADR 1210). */
   brewedMs: (at: number) => number;
   /** The attempts of the batch that run now. */
   running: Running[];

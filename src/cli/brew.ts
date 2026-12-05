@@ -231,7 +231,7 @@ export const runBrew = async (
   const { target, owner, by, via } = request;
   // The live line (ADR 0174), drawn only with a terminal, from this command's first second (ADR 0346):
   // what leads the batch (the number it was asked to brew until the batch says its own, and the time
-  // its attempts brewed, ADR 0456), the attempts that run, and what the driver reports of one.
+  // its attempts brewed, ADR 1210), the attempts that run, and what the driver reports of one.
   let lead = {
     number: `${target.alias ?? ''}#${target.issue}`,
     brewedMs: (_at: number): number => 0,
