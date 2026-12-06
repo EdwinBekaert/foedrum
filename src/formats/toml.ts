@@ -1,4 +1,4 @@
-// A small reader of TOML's statements for the manifests Foedrum reads (ADR 0320): each key with the
+// A small reader of TOML's statements for the manifests Foedrum reads: each key with the
 // path of its table and its value, a string's text and nothing of any other value. It reads every
 // string, array and inline table, so what looks like a statement inside one is never read as one,
 // and it refuses what is not TOML; it checks nothing a reader of a few tables does not need, such as

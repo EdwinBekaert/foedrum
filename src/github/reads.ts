@@ -1,7 +1,7 @@
-// Conditional reads of GitHub (ADR 0008, ADR 0052): every GET carries the ETag of the answer it got
-// before, and a 304 answers that same body again without counting against the rate limit. A list
-// is read page by page along GitHub's `Link` header, each page conditional on its own, and on past a
-// full page that answers 304, which has no such header (ADR 0333).
+// Conditional reads of GitHub (docs/design/intake/polling.md): every GET carries the ETag of the
+// answer it got before, and a 304 answers that same body again without counting against the rate
+// limit. A list is read page by page along GitHub's `Link` header, each page conditional on its
+// own, and on past a full page that answers 304, which has no such header.
 
 import { GitHubPage, GitHubWrappedPage } from '../schemas/github.ts';
 import { checked, refused } from './answers.ts';
@@ -21,7 +21,7 @@ export interface GitHubReadsOptions {
 /**
  * How many items a list asks for per page. Anyone who can open an issue or comment on a public
  * repository can write a body of 65,536 characters, up to 6 bytes each in JSON, so a page of 10
- * stays under the client's 4 MiB answer limit, and long bodies cannot stop a read (ADR 0052).
+ * stays under the client's 4 MiB answer limit, and long bodies cannot stop a read.
  */
 export const pageSize = 10;
 
@@ -54,7 +54,7 @@ const nextPage = (link: string | null): string | undefined => {
 /**
  * The path of the page after `path`, when its `count` items fill it; undefined otherwise. GitHub's
  * ETag covers a page's body alone and a 304 has no `Link` header, so a page that was full and the
- * last answers 304 after a new item starts the page after it (ADR 0333).
+ * last answers 304 after a new item starts the page after it.
  */
 const pageAfterFull = (path: string, count: number): string | undefined => {
   const query = path.indexOf('?');

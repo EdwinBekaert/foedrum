@@ -1,6 +1,6 @@
-// The marks of a claimed issue on GitHub (ADR 0043, ADR 0050): its assignee, its label and the
-// Brewery's comments, as the Brewery's own identity (`login`, gh's, ADR 0073) sees and makes them.
-// Reads are conditional (ADR 0052); a comment counts only when `login` made it.
+// The marks of a claimed issue on GitHub (docs/design/intake/target-issues.md): its assignee, its
+// label and the Brewery's comments, as the Brewery's own identity (`login`, gh's) sees and makes
+// them. Reads are conditional; a comment counts only when `login` made it.
 
 import type { IssueMarks } from '../engine/claim-effects.ts';
 import { claimRef, same } from '../engine/issue-claims.ts';
@@ -19,7 +19,7 @@ import { type GitHubReads, pageSize } from './reads.ts';
 export interface GitHubIssueMarksOptions {
   client: GitHubClient;
   reads: GitHubReads;
-  /** The GitHub login gh uses (ADR 0073). */
+  /** The GitHub login gh uses. */
   login: string;
 }
 
@@ -124,7 +124,7 @@ export const githubIssueMarks = (
       expect(await client.rest('PATCH', issuePath(repo, issue), { state }, signal), 200, what);
     },
     // The issues its own login opened, closed ones too: a Brewery issue is found once a merge
-    // closed it (ADR 0144).
+    // closed it.
     findIssue: async (repo, marker, signal) => {
       const what = `the issues ${login} opened in ${repo}`;
       const query = `state=all&creator=${encodeURIComponent(login)}&per_page=${pageSize}`;
