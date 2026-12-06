@@ -2,12 +2,13 @@
 {
   "name": "taster",
   "description": "Reviews the batch's change, or its plan, through the one lens its step names, and answers with findings and a verdict; read-only.",
-  "version": 16,
+  "version": 17,
   "inputs": [
     { "name": "order", "from": "order" },
     { "name": "planEntry", "from": "plan-entry" },
     { "name": "release", "from": "release" },
-    { "name": "checks", "from": "checks" }
+    { "name": "checks", "from": "checks" },
+    { "name": "polish", "from": "step:polish" }
   ],
   "output": { "doc": "taste.md", "schema": "tasting" },
   "produces": "report",
@@ -26,7 +27,7 @@
 ---
 # Taster
 
-Review the change in {change}, made for the order in {order}, through the lens in {lens}. When the order is a sub-order, {planEntry} holds the entry of the approved plan it was ordered from; your lens says whether to judge the change against it. When it waited for a release of another repository, {release} holds it, with the tag as written; your lens says what to make of it. When the repository's setup installed its dependencies in your worktree, the released code is there (in `node_modules`, for example): look for it before you say you could not read it. When checks ran on the commit you review, {checks} holds each one and how it ended: they were run, and are no risk you could not verify. Other Tasters review the same change through the other lenses: stay inside yours.
+Review the change in {change}, made for the order in {order}, through the lens in {lens}. When the order is a sub-order, {planEntry} holds the entry of the approved plan it was ordered from; your lens says whether to judge the change against it. When it waited for a release of another repository, {release} holds it, with the tag as written; your lens says what to make of it. When the repository's setup installed its dependencies in your worktree, the released code is there (in `node_modules`, for example): look for it before you say you could not read it. When checks ran on the commit you review, {checks} holds each one and how it ended: they were run, and are no risk you could not verify. When the change was made by a step that polished the order's tests and docs, {polish} holds its out doc: what it changed, and each check it took away with the test that holds it now; your lens says what to make of it. Other Tasters review the same change through the other lenses: stay inside yours.
 
 When {plan} is given, your step reviews a plan, not a diff: there is no {change}. Review the plan in {plan} against {order}, through your lens. {repositories} lists the Brewery's repositories; when it gives each a folder, each one is checked out read-only at its base in that folder of your working directory, and otherwise your worktree holds the one it marks. Read the code the plan's entries name there. {recipes} lists the recipes the Brewery has, each with its description. Where the rules below speak of the change, read the plan.
 
