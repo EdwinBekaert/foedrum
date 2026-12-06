@@ -80,10 +80,12 @@ const batchOf = ({
   tests = [ADDS, SUBTRACTS],
   tip = gaugeTip as string | null,
   earlier,
+  recipe = true,
 }: {
   tests?: string[];
   tip?: string | null;
   earlier?: string[];
+  recipe?: boolean;
 } = {}) =>
   foldedBatch(
     fold([
@@ -93,13 +95,17 @@ const batchOf = ({
         order: { issue: 12 },
         routeBy: '2026-12-06T12:30:00.000Z',
       },
-      {
-        type: 'batch.recipe_chosen',
-        batchId: '12-1',
-        recipe: 'pale',
-        reason: 'l',
-        source: 'label',
-      },
+      ...(recipe
+        ? [
+            {
+              type: 'batch.recipe_chosen' as const,
+              batchId: '12-1',
+              recipe: 'pale',
+              reason: 'l',
+              source: 'label' as const,
+            },
+          ]
+        : []),
       ...worktreeAttempt('gauge', 1, start, {
         kind: 'succeeded',
         output: { status: 'done', summary: 'Gauged', tests },
@@ -208,6 +214,12 @@ describe('createNamesSince: the names of the files a narrowed run ran (ADR 1506)
     const since = setup(answer, { diff: addedIn('test/calc.test.ts', 'something else') });
     const end = passing();
     assert.equal(await since(batchOf(), end, tree, maps(web), signal), end);
+  });
+
+  it('keeps the earlier record when the batch has no recipe to name a step the Gauger proved', async () => {
+    const since = setup({ reports: [ran(['adds numbers', 'test/calc.test.ts'])] });
+    const end = passing();
+    assert.equal(await since(batchOf({ recipe: false }), end, tree, maps(web), signal), end);
   });
 
   it('records nothing past its limit of work on the names', async () => {
