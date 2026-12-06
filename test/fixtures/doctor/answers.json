@@ -1,10 +1,9 @@
 {
   "howToRecordAgain": [
-    "Run each command below by hand and copy its exit code, stdout and stderr byte for byte (NUL bytes as \\u0000).",
+    "Record in bash only: Git Bash on Windows (from PowerShell, open Git Bash), the shell elsewhere. PowerShell shows output as text, hides NUL bytes and mixes stdout with stderr.",
+    "Run each command with stdout and stderr going to separate files in a folder <dir> under .foedrum/tmp/, and the exit code printed: <command> > <dir>/out.bin 2> <dir>/err.bin; echo \"exit $?\". Then read each file byte for byte with od -c <dir>/out.bin (and err.bin), and copy them here with each NUL byte as \\u0000.",
     "The version commands: npm --version, git --version, gh --version, claude --version, and on Linux bwrap --version and socat -V.",
-    "git's credential listing: write the entry's gitconfig to a file and run git in an empty folder under .foedrum/tmp/, with the file's absolute path for <file> and the folder's parent for <parent>, so git reads no other configuration.",
-    "In bash (Git Bash on Windows): GIT_CONFIG_GLOBAL=<file> GIT_CONFIG_NOSYSTEM=1 GIT_CEILING_DIRECTORIES=<parent> git config --null --get-regexp '^credential\\.'",
-    "In PowerShell: $env:GIT_CONFIG_GLOBAL = '<file>'; $env:GIT_CONFIG_NOSYSTEM = '1'; $env:GIT_CEILING_DIRECTORIES = '<parent>'; git config --null --get-regexp '^credential\\.'; Remove-Item Env:GIT_CONFIG_GLOBAL, Env:GIT_CONFIG_NOSYSTEM, Env:GIT_CEILING_DIRECTORIES",
+    "git's credential listing: write the entry's gitconfig to a file, and run in an empty folder under .foedrum/tmp/, with that file's absolute path for <file> and the folder's parent for <parent>, so git reads no other configuration: GIT_CONFIG_GLOBAL=<file> GIT_CONFIG_NOSYSTEM=1 GIT_CEILING_DIRECTORIES=<parent> git config --null --get-regexp '^credential\\.' > <dir>/out.bin 2> <dir>/err.bin; echo \"exit $?\"",
     "Then set each entry's version, platform and source to the tool and machine that answered."
   ],
   "answers": [
