@@ -1,5 +1,5 @@
 // What the fold records of an answer at a parallel group's stop when one child blocked on findings
-// without recording any (ADR 0469, ADR 0491). Pure: the events are folded.
+// without recording any. Pure: the events are folded.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

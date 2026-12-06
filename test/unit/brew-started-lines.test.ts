@@ -1,6 +1,6 @@
-// What `foedrum brew`'s lines say of attempts that started (#873), through runBrew off a terminal: a
+// What `foedrum brew`'s lines say of attempts that started, through runBrew off a terminal: a
 // run names the attempts that started since it began, never those of an earlier run. Serve's shell
-// with an in-memory store, a fake GitHub and the scripted runner; no process starts (ADR 0021).
+// with an in-memory store, a fake GitHub and the scripted runner; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

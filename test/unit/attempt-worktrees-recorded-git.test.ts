@@ -1,8 +1,8 @@
-// The attempt worktree manager and changedPaths on git's own output (ADR 0029, ADR 1456): each on a
+// The attempt worktree manager and changedPaths on git's own output: each on a
 // git that answers with what git answered it once in real repositories
 // (test/fixtures/git/attempt-worktrees/), and writes and removes the worktree files git did, so the
 // lines and files the shell reads are the ones git makes, not ones written by hand. No process
-// starts (ADR 0021).
+// starts.
 
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, rmSync } from 'node:fs';

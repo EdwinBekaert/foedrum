@@ -1,7 +1,7 @@
 // `foedrum brew` of a claimed issue routes by the recipe label copied onto its Brewery issue when it
-// opened (ADR 1381): a copied label that names no recipe of the Brewery is refused, and a read of
+// opened: a copied label that names no recipe of the Brewery is refused, and a read of
 // the new Brewery issue's labels that fails ends the run with its error. serve's shell with an
-// in-memory store, a fake GitHub and the scripted runner; no process starts (ADR 0021).
+// in-memory store, a fake GitHub and the scripted runner; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

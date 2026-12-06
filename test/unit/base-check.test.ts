@@ -1,6 +1,6 @@
-// The check of the Brewery's open pull requests when their base moves (ADR 0198): a fake
+// The check of the Brewery's open pull requests when their base moves: a fake
 // repository answers the base's tip and the merge-tree, a fake GitHub takes the comments, and the
-// command log is the real one on a store in memory (ADR 0021).
+// command log is the real one on a store in memory.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -45,7 +45,7 @@ const recipes = fakeRecipes({
   twice: fakeRecipe({ steps: ['plan'], pullRequests: [other] }),
   // A batch on tap with a second pull request beside the one its ledger opened.
   both: fakeRecipe({ steps: ['plan'], pullRequests: [other, pullRequest] }),
-  // Two steps that each merged the base, as two check attempts would (ADR 0164).
+  // Two steps that each merged the base, as two check attempts would.
   again: fakeRecipe({ steps: ['plan', 'green'], pullRequests: [pullRequest] }),
 });
 const succeeded: Ending = {
@@ -120,7 +120,7 @@ describe('checkBases', () => {
         kind: 'record',
         event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
       });
-      // The base its check merged before the push (ADR 0164).
+      // The base its check merged before the push.
       const base = merges[n];
       if (base !== undefined) ledger({ ...ref, effect: 'merge_base' }, { base });
       accept({ kind: 'finish', ...ref, ending: succeeded });
@@ -479,7 +479,7 @@ describe('checkBases', () => {
       await pass({ ...repository, checks });
       assert.equal(batch().baseChecks, undefined);
       assert.deepStrictEqual(handed, [
-        // With how many checks it had then: a check recorded after drops the run (review of #528).
+        // With how many checks it had then: a check recorded after drops the run.
         { batchId: 'web-7', pullRequest, branch: 'main', tip: tip1, head, checked: 0 },
       ]);
       // Nothing recorded yet: the next pass hands it on again, which the run's queue takes once.

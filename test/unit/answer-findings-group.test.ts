@@ -1,6 +1,6 @@
-// What a Taster of a parallel group is shown of the findings a person ignored at the group's stop
-// (ADR 0469): the stop is recorded at the group's first child, and every child's rounds read it.
-// Pure: the events are folded.
+// What a Taster of a parallel group is shown of the findings a person ignored at the group's stop:
+// the stop is recorded at the group's first child, and every child's rounds read it. Pure: the
+// events are folded.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
