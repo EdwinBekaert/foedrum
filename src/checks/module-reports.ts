@@ -1,6 +1,5 @@
-// The test and coverage reports of a test map's modules in a worktree (ADR 0274): where each module
-// writes them, cleared before a run and read after it, for every check of a check step that reads
-// them. No model.
+// The reports of a test map's modules in a worktree, cleared before a run and read after it. No
+// model. The rules are docs/design/checks/test-map.md's.
 
 import { statSync } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
@@ -65,7 +64,7 @@ export const stepModules = (before: MapRead, after: TestMap): EffectiveModule[] 
     false,
   );
 
-/** The report paths `of` gives each module either map lists, each once (ADR 0274). */
+/** The report paths `of` gives each module either map lists, each once. */
 export const pathsOf = (
   { before, after }: StepMaps,
   of: (module: TestMapModule) => string[],
@@ -79,7 +78,7 @@ export const pathsOf = (
 export const coveragePath = ({ coverage }: TestMapModule): string[] =>
   coverage === 'none' ? [] : [coverage.path];
 
-/** The coverage report paths of a module's test kinds (ADR 0430). */
+/** The coverage report paths of a module's test kinds. */
 export const kindCoveragePath = ({ kinds = [] }: TestMapModule): string[] =>
   kinds.map(({ coverage }) => coverage.path);
 
@@ -87,11 +86,7 @@ export const kindCoveragePath = ({ kinds = [] }: TestMapModule): string[] =>
 export const testReportPath = ({ testReport }: TestMapModule): string[] =>
   testReport.format === 'trx' ? [] : [testReport.path];
 
-/**
- * The test reports `module` wrote where the test map says, after a run in `worktree`: why the
- * step is Stuck on its environment when its pattern is refused or names a folder, or why it
- * failed when a report cannot be read or is not of its format (ADR 0274).
- */
+/** The test reports `module` wrote where the test map says, or why the step is Stuck or failed. */
 export type ModuleReports = (
   module: TestMapModule,
   worktree: TreeIn,

@@ -1,8 +1,6 @@
-// The Maltster's survey around the brewer runner (ADR 0282, ADR 0298): before a survey's session
-// starts, it reads the test map at the attempt's base and its manifests in the worktree, and ends
-// the attempt as succeeded with no session when the map is fresh, or kept by the Brewery, which a
-// survey cannot write. After an attempt of a brewer with the testMapOnly guard, it fails the
-// attempt when its commits changed anything but the test map.
+// The Maltster's survey around the brewer runner: it skips the session when the test map is fresh
+// or the Brewery's, and the testMapOnly guard fails an attempt that changed anything else. The
+// rules are docs/design/checks/test-map.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
@@ -27,11 +25,11 @@ export interface SurveyOptions {
   surveys: (ref: AttemptRef) => boolean;
   /** Whether attempt `ref`'s brewer has the testMapOnly guard. */
   mapOnly: (ref: AttemptRef) => boolean;
-  /** A repository's test map by commit (ADR 0274). */
+  /** A repository's test map by commit. */
   testMap: ReadTestMapAt;
-  /** Where a repository's map is kept (ADR 0018). */
+  /** Where a repository's map is kept. */
   keptIn: (repo: string) => 'repo' | 'brewery';
-  /** A map's manifests against a worktree's files (ADR 0282); default git's. */
+  /** A map's manifests against a worktree's files; default git's. */
   manifests?: ReadManifestFreshness;
   git: Git;
   /** The clone a repository's attempt worktrees are added to, where git reads the commits. */
@@ -83,16 +81,15 @@ export function surveyed(options: SurveyOptions): BrewerRunner {
     const worktree = worktreeOf(ref);
     if (worktree === undefined) return undefined;
     const { repo } = worktree;
-    // A survey cannot write the Brewery: its stale map is named, never refreshed (ADR 0282).
+    // A survey cannot write the Brewery: its stale map is named, never refreshed.
     if (keptIn(repo) === 'brewery') {
       return noSession(
         'brewery',
         `The Brewery keeps the test map of ${repo}: a survey cannot write it`,
       );
     }
-    // Sent back by a route, such as its check's: the map in its worktree is the one that
-    // disagreed, fresh by its own manifests, and the Maltster gets the reason (ADR 0128).
-    // A retry or an answer starts as the attempt of its round did (ADR 0117, ADR 0118).
+    // A round a route sent back holds the map that disagreed, fresh by its own manifests: the
+    // Maltster's session runs, with the reason.
     const step = state().batches.get(ref.batchId)?.steps.get(ref.stepId);
     if (step !== undefined && roundRouteOf(step, ref.attempt) !== undefined) return undefined;
     const read = await testMap(repo, worktree.commit, signal);
