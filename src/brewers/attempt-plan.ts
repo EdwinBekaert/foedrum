@@ -1290,7 +1290,7 @@ export function routeOf(
           ].join('\n'),
         ]),
     ...(merge?.kept !== undefined
-      ? [keptLines(merge.kept), metByRoute(batch, ref.stepId) ? BLEND : RESOLVE]
+      ? [keptLines(merge.kept), first ? BLEND : RESOLVE]
       : checkFailed
         ? [`At this step's start, ${baseMergeOf(merge)}.`]
         : []),
@@ -1881,6 +1881,7 @@ function conflictRouteOf(
 ): PlannedRoute {
   const { from, why, pullRequest, tip } = route;
   const branch = baseBranchOf(batch, pullRequest);
+  const first = metByRoute(batch, step);
   const source = {
     kind: 'route',
     step,
@@ -1889,19 +1890,19 @@ function conflictRouteOf(
     pullRequest,
     cause: 'conflict',
     branch,
-    ...(metByRoute(batch, step) ? { first: true as const } : {}),
+    ...(first ? { first: true as const } : {}),
   } as const;
   if (merge?.kept !== undefined) {
     const text = [
       `Pull request ${pullRequest} no longer merges cleanly with ${branch} at ${merge.base}.`,
       keptLines(merge.kept),
-      metByRoute(batch, step) ? BLEND : RESOLVE,
+      first ? BLEND : RESOLVE,
     ].join('\n\n');
     return { source, text };
   }
   const text = [
     `Pull request ${pullRequest} conflicted with ${branch} at ${tip}; ${baseMergeOf(merge)}.`,
-    "The recipe's own checks run on your change after this step.",
+    CHECKS_AFTER,
   ].join('\n\n');
   return { source, text };
 }
