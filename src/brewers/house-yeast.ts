@@ -168,7 +168,7 @@ const byPriority = (a: Rule, b: Rule): number => {
 export const section = ({ rule, body }: Rule): string =>
   `## ${rule.id} (${rule.kind})\n\n${body}\n`;
 
-// An estimate, about four characters a token: a budget of this size needs no tokenizer (ADR 0122).
+// An estimate, about four characters per token, so a budget of this size needs no tokenizer (ADR 0122).
 const price = (rule: Rule): number => Math.ceil(section(rule).length / 4);
 
 /**
