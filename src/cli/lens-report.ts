@@ -486,10 +486,12 @@ export const lensModels = (
   };
 };
 
+const modelName = (model: string | undefined): string => model ?? 'model not recorded';
+
 // Each model under its id, with the lines of its tally, which has no rounds-to-pass count.
 const modelLines = (models: readonly ModelTally[]): string[] =>
   models.flatMap((each) => [
-    `  ${each.model ?? 'model not recorded'}`,
+    `  ${modelName(each.model)}`,
     ...tallyLines({
       ...each,
       passed: [],
@@ -513,7 +515,7 @@ export const formatLensModels = ({ lenses, gone, shared }: LensModels): string =
           ...joint.flatMap(({ lenses: names, models }) => [
             names.join(' + '),
             ...models.flatMap(({ model, rounds, usage }) => [
-              `  ${model ?? 'model not recorded'}`,
+              `  ${modelName(model)}`,
               `    ${counted(rounds, 'round', 'rounds')}`,
               `  ${tokensLine(usage)}`,
             ]),
