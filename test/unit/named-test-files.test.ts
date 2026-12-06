@@ -334,6 +334,13 @@ describe('namedTestFiles: a test area marks a test file by its folder (ADR 1345)
       );
     });
 
+    it('gives no language for a bare program whose name starts with python: tests/add.js is named', () => {
+      assert.deepEqual(
+        [...namedTestFiles(tests, ['tests/add.js'], false, 'python-runner.sh {files}')],
+        [['only', ['tests/add.js']]],
+      );
+    });
+
     it('names only tests/add.py of a one-module map whose command is pytest: regression test', () => {
       assert.deepEqual(
         [
