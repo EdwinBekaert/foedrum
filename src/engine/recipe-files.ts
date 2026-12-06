@@ -1410,6 +1410,24 @@ function unopened(
 }
 
 /**
+ * The check steps of `order` whose `onConflict` route never fires: only the last passing check
+ * before the openPullRequest action merges the base (ADR 0164), so only it meets a conflict
+ * (ADR 1402).
+ */
+function unmergedConflicts(recipe: RecipeFile, order: readonly Step[]): string[] {
+  const opens = recipe.steps.some((step) => 'action' in step && step.action === 'openPullRequest');
+  const merges = opens
+    ? order.findLast((step) => 'check' in step && step.expect === 'pass')
+    : undefined;
+  return order
+    .filter((step) => 'check' in step && 'onConflict' in step && step !== merges)
+    .map(
+      (step) =>
+        `step "${stepId(step)}" has "onConflict", which only the last passing check before the openPullRequest action follows, since the base merges there (ADR 1402)`,
+    );
+}
+
+/**
  * The lenses of `files` by name, whether a lens that did not load is not reported as its own file
  * or folder, and the problems of the files.
  */
@@ -1583,6 +1601,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       ...(testFirst ? unproven(value, (step) => commits(step) && !mapOnly(step)) : []),
       ...unsurveyed(order, surveys),
       ...unopened(value, order, commits),
+      ...unmergedConflicts(value, order),
       ...chosenTwice(order),
     ];
     problems.push(...refused.map((line) => `${path}: ${line}`));
