@@ -49,8 +49,8 @@ assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
 
 const base = 'a'.repeat(40);
 const head = 'b'.repeat(40);
-const worktree = (name: string, commit: string) => ({
-  repo: 'acme/api',
+const worktree = (name: string, commit: string, repo = 'acme/api') => ({
+  repo,
   path: join('/work', name),
   branch: `foedrum/12-1/${name}`,
   commit,
@@ -62,14 +62,14 @@ const scheduled = (stepId: string, attempt = 1): Event => ({
   attempt,
   deadlineAt: '2026-10-24T13:00:00.000Z',
 });
-const startedAt = (stepId: string, commit: string): Event => ({
+const startedAt = (stepId: string, commit: string, repo?: string): Event => ({
   type: 'step.started',
   at: '2026-10-15T12:00:00.000Z',
   batchId: '12-1',
   stepId,
   attempt: 1,
   session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: join('/work', stepId) },
-  worktree: worktree(stepId, commit),
+  worktree: worktree(stepId, commit, repo),
 });
 const ordered: Event[] = [
   {
@@ -727,6 +727,49 @@ describe("createAttemptPlans: the git reads of a parallel group's Tasters at one
       { log: askedFor(calls).log, diff: askedFor(calls).diff },
       { log: 10, diff: 10 },
     );
+  });
+
+  it('drops the tip planned least recently, not the one planned first, when a ninth tip comes after the first was planned again', async () => {
+    const tips = Array.from({ length: 9 }, (_, i) => String(i + 1).repeat(40));
+    const events: Event[] = [];
+    const inBrewery = { files: [], keptIn: () => 'brewery' as const };
+    const { plans, calls } = plansOf(repository(changed, rules), events, inBrewery, brewers);
+    const planAt = (tip: string) => {
+      events.splice(0, events.length, ...groupAt(tip));
+      const ref = { batchId: '12-1', stepId: 'correctness', attempt: 1 };
+      return plans.plan({ ref, limits: plans.limits(ref) });
+    };
+    const reads = () => askedFor(calls).log;
+    for (const tip of tips.slice(0, 8)) {
+      await planAt(tip);
+    }
+    assert.equal(reads(), 8);
+
+    // The first tip is used again, so the second is now the one used longest ago.
+    await planAt(tips[0] ?? assert.fail());
+    assert.equal(reads(), 8);
+
+    // The ninth tip pushes out the second, and the first stays.
+    await planAt(tips[8] ?? assert.fail());
+    assert.equal(reads(), 9);
+    await planAt(tips[0] ?? assert.fail());
+    assert.equal(reads(), 9, 'the first tip was read again: the memo dropped it, used last');
+    await planAt(tips[1] ?? assert.fail());
+    assert.equal(reads(), 10, 'the second tip was not read again: the memo kept it');
+  });
+
+  it('reads the change once for Tasters whose worktrees name the repository in different letter cases', async () => {
+    const events: Event[] = [
+      ...groupAt(head).slice(0, -1),
+      startedAt('security', head, 'ACME/Api'),
+    ];
+    const { plan, calls } = planGroup(repository(changed, rules), events);
+    const first = await plan('correctness');
+    const second = await plan('security');
+    for (const { prompt } of [first, second]) {
+      assert.ok(prompt.includes('diff --git a/src/wait.ts b/src/wait.ts'), prompt);
+    }
+    assert.deepEqual({ log: askedFor(calls).log, diff: askedFor(calls).diff }, { log: 1, diff: 1 });
   });
 });
 
