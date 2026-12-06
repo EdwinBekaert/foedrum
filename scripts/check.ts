@@ -1,4 +1,4 @@
-// `npm run check`: starts the typecheck, the linter, the tests and the three guards at once, prints
+// `npm run check`: starts the typecheck, the linter, the tests and the four guards at once, prints
 // each step's output in a fixed order with the failed steps last, and fails when any step fails. One after another they
 // took about twice as long, mostly npm start-ups on Windows (issue #70). The tests are the test
 // files the change reaches, without coverage; with --all, as in CI, every test file with
