@@ -92,6 +92,39 @@ describe('a Cellarman round right after a Gauger round that committed (#1415)', 
     assert.equal(afterCommitted(later, 3), false);
   });
 
+  it('does not hold when his only earlier round was refused by the tests guard, so none of his code is on the tree (#1469)', () => {
+    const refused = [
+      ...head,
+      scheduledAttempt('gauge', 1),
+      startedAttempt('gauge', 1, 'a'.repeat(40)),
+      succeededAttempt('gauge', 1, TESTS),
+      scheduledAttempt('implement', 1),
+      startedAttempt('implement', 1, TESTS),
+      refusedByGuardAttempt('implement', 1),
+      scheduledAttempt('gauge', 2, { from: 'implement', why: 'failed' }),
+      startedAttempt('gauge', 2, TESTS),
+      succeededAttempt('gauge', 2, GAUGER),
+      ...second(GAUGER),
+    ];
+    assert.equal(afterCommitted(refused), false);
+  });
+
+  it('regression test: holds when his latest round before the Gauger’s was refused by the tests guard but an earlier one succeeded', () => {
+    const refusedLater = [
+      ...head,
+      ...first,
+      scheduledAttempt('implement', 2),
+      startedAttempt('implement', 2, FIRST),
+      refusedByGuardAttempt('implement', 2),
+      scheduledAttempt('gauge', 2, { from: 'implement', why: 'failed' }),
+      startedAttempt('gauge', 2, FIRST),
+      succeededAttempt('gauge', 2, GAUGER),
+      scheduledAttempt('implement', 3),
+      startedAttempt('implement', 3, GAUGER),
+    ];
+    assert.equal(afterCommitted(refusedLater, 3), true);
+  });
+
   it('does not hold when the Gauger’s round ended on the commit it started at', () => {
     assert.equal(afterCommitted([...head, ...first, ...gauged(FIRST), ...second(FIRST)]), false);
   });
