@@ -12,6 +12,7 @@ import {
   ReplayError,
 } from '../../src/engine/event-store.ts';
 import {
+  EVENT_STORE_VERSION,
   openSqliteEventStore,
   type SqliteEventStoreOptions,
 } from '../../src/engine/sqlite-event-store.ts';
@@ -535,6 +536,49 @@ describe('SqliteEventStore in memory', () => {
         /expiresAt/,
       );
       assert.throws(() => store.batchLeases(new Date(Number.NaN)), /now must be a valid date/);
+    });
+  });
+
+  describe("a serve's heartbeat (#1376)", () => {
+    it('has no time before a serve recorded one', () => {
+      assert.equal(store.serveSeen(), undefined);
+    });
+
+    it('gives back the time a serve recorded', () => {
+      store.withTransaction((tx) => tx.putServeSeen(at('2026-12-03T15:28:41.123Z')));
+      assert.deepEqual(store.serveSeen(), at('2026-12-03T15:28:41.123Z'));
+    });
+
+    it('keeps only the last time recorded', () => {
+      store.withTransaction((tx) => tx.putServeSeen(at('2026-12-03T15:28:41Z')));
+      store.withTransaction((tx) => tx.putServeSeen(at('2026-12-03T15:29:46Z')));
+      assert.deepEqual(store.serveSeen(), at('2026-12-03T15:29:46Z'));
+    });
+
+    it('rolls a heartbeat back with its transaction', () => {
+      assert.throws(() =>
+        store.withTransaction((tx) => {
+          tx.putServeSeen(at('2026-12-03T15:28:41Z'));
+          throw new Error('crash');
+        }),
+      );
+      assert.equal(store.serveSeen(), undefined);
+    });
+
+    it('rejects a time that is not a date and keeps the one before', () => {
+      store.withTransaction((tx) => tx.putServeSeen(at('2026-12-03T15:28:41Z')));
+      assert.throws(
+        () => store.withTransaction((tx) => tx.putServeSeen(new Date('x'))),
+        /valid date/,
+      );
+      assert.deepEqual(store.serveSeen(), at('2026-12-03T15:28:41Z'));
+    });
+
+    it('is no event, lease or effect: the log and the leases stay as they were', () => {
+      store.withTransaction((tx) => tx.putServeSeen(at('2026-12-03T15:28:41Z')));
+      assert.equal(store.lastEventId(), 0);
+      assert.deepEqual(store.currentLeases(at('2026-12-03T15:28:41Z')), []);
+      assert.deepEqual(store.batchLeases(at('2026-12-03T15:28:41Z')), []);
     });
   });
 
@@ -1249,11 +1293,14 @@ describe('SqliteEventStore on a file', () => {
     dir.remove();
   });
 
-  it('uses WAL mode and records schema version 5', () => {
+  it('uses WAL mode and records the current schema version', () => {
     open(path);
     const db = raw(path);
     assert.deepEqual({ ...db.prepare('PRAGMA journal_mode').get() }, { journal_mode: 'wal' });
-    assert.deepEqual({ ...db.prepare('PRAGMA user_version').get() }, { user_version: 5 });
+    assert.deepEqual(
+      { ...db.prepare('PRAGMA user_version').get() },
+      { user_version: EVENT_STORE_VERSION },
+    );
   });
 
   it('keeps events, leases and effects across a reopen', () => {
@@ -1281,7 +1328,7 @@ describe('SqliteEventStore on a file', () => {
     // What version 1 left: no pushed table, and no batch leases.
     const db = raw(path);
     db.exec(
-      'DROP TABLE pushed; DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; PRAGMA user_version = 1',
+      'DROP TABLE pushed; DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; PRAGMA user_version = 1',
     );
     db.close();
 
@@ -1293,7 +1340,10 @@ describe('SqliteEventStore on a file', () => {
     assert.equal(upgraded.pushedThrough(), undefined);
     upgraded.withTransaction((tx) => tx.markPushed({ eventId: 1, commit: 'e'.repeat(40) }));
     assert.deepEqual(upgraded.pushedThrough(), { eventId: 1, commit: 'e'.repeat(40) });
-    assert.deepEqual({ ...raw(path).prepare('PRAGMA user_version').get() }, { user_version: 5 });
+    assert.deepEqual(
+      { ...raw(path).prepare('PRAGMA user_version').get() },
+      { user_version: EVENT_STORE_VERSION },
+    );
   });
 
   it('upgrades a schema version 2 database, which had no batch leases, and keeps its leases', () => {
@@ -1305,7 +1355,7 @@ describe('SqliteEventStore on a file', () => {
     first.close();
     const db = raw(path);
     db.exec(
-      'DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; PRAGMA user_version = 2',
+      'DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; PRAGMA user_version = 2',
     );
     db.close();
 
@@ -1314,7 +1364,10 @@ describe('SqliteEventStore on a file', () => {
     upgraded.withTransaction((tx) => tx.putBatchLease(held));
     assert.deepEqual(upgraded.batchLeases(at('2026-10-15T10:00:00Z')), [held]);
     assert.deepEqual(upgraded.currentLeases(at('2026-10-15T10:00:00Z')), [lease]);
-    assert.deepEqual({ ...raw(path).prepare('PRAGMA user_version').get() }, { user_version: 5 });
+    assert.deepEqual(
+      { ...raw(path).prepare('PRAGMA user_version').get() },
+      { user_version: EVENT_STORE_VERSION },
+    );
   });
 
   it('upgrades a schema version 3 database, which kept no out docs (ADR 0103)', () => {
@@ -1322,7 +1375,7 @@ describe('SqliteEventStore on a file', () => {
     closeAll();
     const db = raw(path);
     db.exec(
-      'DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; PRAGMA user_version = 3',
+      'DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; PRAGMA user_version = 3',
     );
     db.close();
 
@@ -1339,6 +1392,15 @@ describe('SqliteEventStore on a file', () => {
     assert.deepEqual(open(path).keptOutDocs(), [keptDoc()]);
   });
 
+  it("keeps a serve's heartbeat across a reopen, and a read-only reader sees it (#1376)", () => {
+    const first = open(path);
+    first.withTransaction((tx) => tx.putServeSeen(at('2026-12-03T15:28:41Z')));
+    const reader = open(path, { readOnly: true });
+    assert.deepEqual(reader.serveSeen(), at('2026-12-03T15:28:41Z'));
+    first.close();
+    assert.deepEqual(open(path).serveSeen(), at('2026-12-03T15:28:41Z'));
+  });
+
   it('keeps the pushed-through marker across a reopen', () => {
     const first = open(path);
     first.restore([{ id: 4, event: ordered('b1') }], 'e'.repeat(40));
@@ -1350,9 +1412,10 @@ describe('SqliteEventStore on a file', () => {
 
   it('refuses a database written by a newer schema version', () => {
     const db = raw(path);
-    db.exec('PRAGMA user_version = 6');
+    const newer = EVENT_STORE_VERSION + 1;
+    db.exec(`PRAGMA user_version = ${newer}`);
     db.close();
-    assert.throws(() => open(path), /schema version 6/);
+    assert.throws(() => open(path), new RegExp(`schema version ${newer}`));
     // The refused connection is closed: on Windows an open file could not be removed.
     rmSync(path);
   });
@@ -1539,8 +1602,9 @@ describe('SqliteEventStore read-only', () => {
     open(path);
     closeAll();
     const db = raw(path);
-    db.exec('PRAGMA user_version = 6');
+    const newer = EVENT_STORE_VERSION + 1;
+    db.exec(`PRAGMA user_version = ${newer}`);
     db.close();
-    assert.throws(() => open(path, { readOnly: true }), /schema version 6/);
+    assert.throws(() => open(path, { readOnly: true }), new RegExp(`schema version ${newer}`));
   });
 });

@@ -138,6 +138,12 @@ export interface ServeShell {
   awake?: AwakeHold;
   /** Present only where `brew` and `serve` keep a live line (ADR 0174, ADR 0427). */
   terminal?: LiveTerminal;
+  /**
+   * Fetches origin's main into the checkout of Foedrum's code and gives the line that says how far the
+   * checkout is behind it, or why the fetch failed; nothing when it is not behind. Present only
+   * where `serve` runs (ADR 1376); absent, serve says nothing of it. Its git stops with `signal`.
+   */
+  behind?: (signal?: AbortSignal) => Promise<string | undefined>;
 }
 
 /** The interval between the ticks of the commands that run the driver, serve's own (ADR 0250). */
@@ -504,6 +510,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         });
     };
     say(`brewing for ${setup.brewery} in ${setup.workRoot}; Ctrl+C stops it`);
+    // Said, never refused: a checkout behind origin/main, or a fetch that failed, does not stop serve (ADR 1376).
+    const behind = await shell.behind?.(signal);
+    if (behind !== undefined) say(behind);
     // The first tick loses these attempts, and schedules each again without a person (ADR 0529).
     const cutOff = cutOffLine(driver.state(), driver.started.expired);
     if (cutOff !== undefined) say(cutOff);
@@ -532,6 +541,8 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       merged?.poll(runs);
       // Only a pass that waited before the tick began: its effects run after this tick's drive.
       const waited = waitingForTick.splice(0);
+      // What `foedrum status` reads to tell a serve that runs from none, also while it only waits (ADR 1376).
+      store.withTransaction((tx) => tx.putServeSeen(clock()));
       try {
         await drawing.lively(undefined, () => tick(driver, report));
       } finally {

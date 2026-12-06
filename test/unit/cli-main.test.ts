@@ -2,8 +2,8 @@
 // wiring main.ts runs (cliFromCheckout), against real store files and recipe files, which a unit
 // test may hold (ADR 0021). gh answers from captured output over a runner that starts nothing, and
 // the PATH lookup is made up, so no command here starts a process or reads this machine's tools
-// (ADR 0086, ADR 0362). The output itself is in cli.test.ts; listing a kept branch, which needs
-// git, is in test/integration/cli.test.ts.
+// (ADR 0086, ADR 0362). The output itself is in cli.test.ts; listing a kept branch, which asks
+// git, is in cli-main-wiring.test.ts, over a fake exec.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -261,14 +261,16 @@ describe('foedrum status --watch through cliFromCheckout (ADR 0188)', () => {
   it("draws the board of the Brewery's store on the terminal, and ends on a stop signal with exit code 0", async () => {
     mkdirSync(join(brewery.path, '.foedrum'));
     const writer = openSqliteEventStore(store);
-    writer.withTransaction((tx) =>
+    writer.withTransaction((tx) => {
       tx.append({
         type: 'batch.ordered',
         batchId: '12-1',
         order: { issue: 12 },
         routeBy: '2026-12-31T00:00:00.000Z',
-      }),
-    );
+      });
+      // A serve that is running: the board starts with no line about serve (#1376).
+      tx.putServeSeen(new Date());
+    });
     writer.close();
     const listeners = process.listenerCount('SIGBREAK');
     // The stop comes once the first board is on the terminal, as a Ctrl+C would.
@@ -295,7 +297,9 @@ describe('foedrum status --watch through cliFromCheckout (ADR 0188)', () => {
       board: { stream, env: { TERM: 'xterm' } },
     });
     assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
-    assert.equal(writes[0], 'No live batches.');
+    // No store holds no heartbeat of a serve, so the board says so above its empty line (#1376).
+    assert.equal(writes[0], 'serve is not running');
+    assert.match(writes.join(''), /^serve is not running\nNo live batches\./);
     assert.equal(existsSync(store), false);
   });
 

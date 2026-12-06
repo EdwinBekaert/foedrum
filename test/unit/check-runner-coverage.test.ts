@@ -24,8 +24,10 @@ import { parseLcov } from '../../src/formats/lcov.ts';
 import type { BoundedRead } from '../../src/platform/bounded-read.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { Event } from '../../src/schemas/events.ts';
+import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { TestMap, TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { worktreeAttempt } from '../helpers/worktree-attempt-events.ts';
 
 const worktree = join('/work', 'acme.api', 'attempts', '12-1', 'green', '1');
 const clone = join('/work', 'acme.api', 'clone.git');
@@ -142,6 +144,8 @@ const setup = ({
   offLine = [] as string[],
   /** The diff of a range `from..to`, when it is not the same for every range. */
   diffOf = undefined as Record<string, string> | undefined,
+  /** The attempt of the check step that runs: a later green after an earlier one is attempt 2. */
+  attempt = 1,
 } = {}) => {
   const asked: string[] = [];
   const exec: ExecProcess = (line) => {
@@ -163,7 +167,8 @@ const setup = ({
     if (args[0] === 'merge-base' && args[1] === '--is-ancestor') {
       // A merge commit is on the line to the branch it was made on, never to the commit the
       // worktree started at, which the driver recorded before the merge.
-      const onLine = args[3] === head && !offLine.includes(args[2] ?? '');
+      const onLine =
+        args[3] === `refs/heads/foedrum/12-1/green/${attempt}` && !offLine.includes(args[2] ?? '');
       return { code: onLine ? 0 : 1, stdout: '', stderr: '' };
     }
     if (args[0] === 'ls-tree' && args.includes(base)) {
@@ -231,7 +236,10 @@ const setup = ({
     },
   });
   const run = () =>
-    runner.start({ ref, limits: { outDoc: { file: 'out.md', schema: undefined as never } } }).ended;
+    runner.start({
+      ref: { ...ref, attempt },
+      limits: { outDoc: { file: 'out.md', schema: undefined as never } },
+    }).ended;
   return { run, asked };
 };
 
@@ -705,6 +713,99 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
         asked.filter((line) => line.startsWith('diff')),
         [`diff ${base}..${head}`],
       );
+    });
+  });
+
+  // A later green runs the tests closest to the files changed since the tree an earlier green
+  // passed, so a line an earlier round added was not necessarily run by it (#1477, ADR 0540).
+  describe('a green that runs after a green that passed (#1477)', () => {
+    const later = 'd'.repeat(40);
+    const laterHead = 'refs/heads/foedrum/12-1/green/2';
+    const passed = { kind: 'succeeded', output: null } as const;
+    const failed = { kind: 'failed', retryable: false, reason: 'the check "test" failed' } as const;
+    const finishedGreen1 = (outcome: StepOutcome): Event => ({
+      type: 'step.finished',
+      at: '2026-10-15T12:00:00.000Z',
+      ...ref,
+      outcome,
+    });
+    /** The events of the second green, after the first ended as `outcome`. */
+    const afterFirst = (outcome: StepOutcome): Event[] => [
+      ...events,
+      finishedGreen1(outcome),
+      ...worktreeAttempt('green', 2, later),
+    ];
+    // The batch added lines 1–2 of src/calc.ts in an earlier round, which the first green ran, and
+    // line 5 in the round after it.
+    const batch = [
+      'diff --git a/src/calc.ts b/src/calc.ts',
+      '--- a/src/calc.ts',
+      '+++ b/src/calc.ts',
+      '@@ -0,0 +1,2 @@',
+      '+line 1',
+      '+line 2',
+      '@@ -2,0 +5,1 @@',
+      '+line 5',
+      '',
+    ].join('\n');
+    const round = adding('src/calc.ts', 5, 1);
+    const diffs = {
+      [`${base}..${laterHead}`]: batch,
+      // The passing green's tree, the commit it started at, to the branch of the second green.
+      [`${tip}..${laterHead}`]: round,
+    };
+    const laterGreen = (hits: Record<number, number>, started: Event[] = afterFirst(passed)) =>
+      setup({
+        started,
+        attempt: 2,
+        testChanged: 'npm test --since {base}',
+        diffOf: diffs,
+        coverage: { 'lcov.info': lcov(record('src/calc.ts', hits)) },
+      }).run();
+
+    it("passes a line an earlier round added that this green's tests did not run", async () => {
+      const end = await laterGreen({ 1: 0, 2: 0, 5: 3 });
+      assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    });
+
+    it('names only the lines the round added when it and an earlier round left lines no test runs', async () => {
+      const end = await laterGreen({ 1: 0, 2: 0, 5: 0 });
+      assert.equal(reasonOf(end), '1 changed line no test runs, all in src/calc.ts: line 5');
+    });
+
+    it('still fails a line the round added that no test runs, the earlier rounds lines run: regression test', async () => {
+      const end = await laterGreen({ 1: 2, 2: 2, 5: 0 });
+      assert.equal(reasonOf(end), '1 changed line no test runs, all in src/calc.ts: line 5');
+    });
+
+    it("judges the whole batch's change after a green that failed: regression test", async () => {
+      const end = await laterGreen({ 1: 0, 2: 0, 5: 3 }, afterFirst(failed));
+      assert.equal(reasonOf(end), '2 changed lines no test runs, all in src/calc.ts: lines 1–2');
+    });
+
+    it('leaves out the files the base gained, which the round since the passing tree holds but the batch does not: regression test', async () => {
+      const merge = { base: 'e'.repeat(40), merged: 'f'.repeat(40) };
+      const key = effectKey.encode(baseMergeKey({ ...ref, attempt: 2 }));
+      const { run } = setup({
+        started: [...afterFirst(passed), { type: 'effect.applied', key, result: merge }],
+        attempt: 2,
+        testChanged: 'npm test --since {base}',
+        maps: { [base]: mapOf(calc), [merge.base]: mapOf(calc), [tip]: mapOf(calc) },
+        diffOf: {
+          // The merged base to the branch holds the batch's own change only.
+          [`${merge.base}..${laterHead}`]: batch,
+          [`${tip}..${laterHead}`]: replacing('src/base.ts', 1) + round,
+        },
+        coverage: {
+          'lcov.info': lcov(
+            [record('src/base.ts', { 1: 0 }), record('src/calc.ts', { 1: 1, 2: 1, 5: 1 })].join(
+              '\n',
+            ),
+          ),
+        },
+      });
+      const end = await run();
+      assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
     });
   });
 

@@ -165,6 +165,10 @@ interface Watching {
   slots?: CheckSlots | undefined;
   /** What the board names a repository by, as the shell reads it from foedrum.jsonc. */
   names?: BoardNames;
+  /** When a serve last recorded that it was alive, as each read of the store gives it (#1376). */
+  seen?: readonly (Date | undefined)[];
+  /** The line the shell gives for the checkout behind origin/main (#1376). */
+  behind?: () => Promise<string | undefined>;
 }
 
 /** Runs the watch on a fake terminal, clock and store until the `waits`-th wait stops it. */
@@ -178,6 +182,7 @@ const watched = async (watching: Watching = {}) => {
   const framesAtWait: number[] = [];
   let now = T0;
   let reads = 0;
+  let seenReads = 0;
   const shell: WatchShell = {
     terminal: board.terminal,
     state: () => {
@@ -196,6 +201,10 @@ const watched = async (watching: Watching = {}) => {
     },
     ...(watching.slots === undefined ? {} : { slots: () => watching.slots }),
     ...(watching.names === undefined ? {} : { names: () => watching.names }),
+    ...(watching.seen === undefined
+      ? {}
+      : { serveSeen: () => watching.seen?.[Math.min(seenReads++, watching.seen.length - 1)] }),
+    ...(watching.behind === undefined ? {} : { behind: watching.behind }),
   };
   // A watch that throws is a result the tests compare too, so it fails as an assertion.
   const result = await watchStatus(shell).catch((error: unknown) => ({ thrown: String(error) }));
@@ -237,6 +246,87 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.deepEqual(frames[0], ['No live batches.']);
+  });
+
+  describe('the serve that drives the Brewery and the checkout behind origin/main (#1376)', () => {
+    // The clock of `watched` starts at T0, 2026-10-25T10:00:00Z.
+    const stale = new Date('2026-10-20T08:15:59.000Z');
+    const live = new Date(T0 - 5_000);
+    const BEHIND_41 =
+      'this checkout is 41 commits behind origin/main: pull and restart serve to run them';
+
+    it('starts with a line that says no serve runs, and when one was last seen', async () => {
+      const { frames } = await watched({ states: [stateOf([ordered(11)])], seen: [stale] });
+      assert.equal(frames[0]?.[0], 'serve is not running (last seen 2026-10-20 08:15 UTC)');
+      assert.equal(frames[0]?.[1], '1 live batch');
+    });
+
+    it('starts with that line above an empty board, without a time when no serve was ever seen', async () => {
+      const { frames } = await watched({ seen: [undefined] });
+      assert.deepEqual(frames[0], ['serve is not running', 'No live batches.']);
+    });
+
+    it('says nothing of it while a serve was seen a few seconds ago: regression test', async () => {
+      const { frames } = await watched({ states: [stateOf([ordered(11)])], seen: [live] });
+      assert.equal(frames[0]?.[0], '1 live batch');
+      assert.equal(frames[0]?.includes('serve is not running'), false);
+    });
+
+    it('says nothing when the shell cannot tell: regression test', async () => {
+      const { frames } = await watched({ states: [stateOf([ordered(11)])] });
+      assert.equal(frames[0]?.[0], '1 live batch');
+    });
+
+    it('reads it afresh at each board: the line goes when a serve starts', async () => {
+      const { frames } = await watched({
+        states: [stateOf([ordered(11)])],
+        seen: [stale, live],
+        waits: 2,
+      });
+      assert.equal(frames[0]?.[0], 'serve is not running (last seen 2026-10-20 08:15 UTC)');
+      assert.equal(frames[1]?.[0], '1 live batch');
+    });
+
+    it('starts with the line of the checkout behind origin/main, above the header', async () => {
+      const { frames } = await watched({
+        states: [stateOf([ordered(11)])],
+        seen: [live],
+        behind: async () => BEHIND_41,
+      });
+      assert.equal(frames[0]?.[0], BEHIND_41);
+      assert.equal(frames[0]?.[1], '1 live batch');
+    });
+
+    it('puts the line of the missing serve first, then the checkout, then the header', async () => {
+      const { frames } = await watched({
+        states: [stateOf([ordered(11)])],
+        seen: [stale],
+        behind: async () => BEHIND_41,
+      });
+      assert.deepEqual(frames[0]?.slice(0, 3), [
+        'serve is not running (last seen 2026-10-20 08:15 UTC)',
+        BEHIND_41,
+        '1 live batch',
+      ]);
+    });
+
+    it('draws the board without the line of the checkout when the read of it fails', async () => {
+      const { frames } = await watched({
+        states: [stateOf([ordered(11)])],
+        seen: [stale],
+        behind: () => Promise.reject(new Error('spawn git ENOENT')),
+      });
+      assert.equal(frames[0]?.[0], 'serve is not running (last seen 2026-10-20 08:15 UTC)');
+      assert.equal(frames[0]?.[1], '1 live batch');
+    });
+
+    it('leaves the last line of the terminal free with the line above the board', async () => {
+      const events = [ordered(11), ordered(12), ordered(13)];
+      const { frames } = await watched({ states: [stateOf(events)], seen: [stale], rows: 4 });
+      assert.equal(frames[0]?.[0], 'serve is not running (last seen 2026-10-20 08:15 UTC)');
+      // The terminal has 4 rows: the board is at most 3 lines.
+      assert.ok((frames[0]?.length ?? 99) <= 3, frames[0]?.join('\n'));
+    });
   });
 
   it('counts one live batch as one', async () => {
@@ -825,7 +915,8 @@ describe('foedrum status --watch: the command layer', () => {
     store.withTransaction((tx) => {
       for (const event of events) tx.append(event);
     });
-    return store;
+    // A serve drives this Brewery, so no line above the board says that none does (#1376).
+    return { ...store, serveSeen: () => new Date(T0) };
   };
 
   const context = (overrides: Partial<CliContext> = {}): CliContext => ({

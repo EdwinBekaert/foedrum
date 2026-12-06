@@ -1497,6 +1497,48 @@ describe('createCheckRunner: the red proof runs the test files the step changed 
     });
   });
 
+  describe('a Python module whose test command is pytest (ADR 1487)', () => {
+    const python: TestMapModule = {
+      name: 'py',
+      code: ['src/**'],
+      tests: { paths: ['tests/**'] },
+      testReport: { format: 'tap', path: 'out/*.tap' },
+      coverage: 'none',
+    };
+    const pythonMap: MapRead = { kind: 'map', map: { derivedFrom, modules: [python] } };
+    const pythonTap = join(redTree, 'out', 'a.tap');
+    const onPython = (...files: string[]) => ({
+      found: { 'out/*.tap': [pythonTap] },
+      files: { [pythonTap]: { kind: 'text', text: stubFails } } as Record<string, OutDocRead>,
+      checks: { ...repository, testFiles: 'python -m pytest {files}' },
+      diff: changing(...files),
+      maps: { [gaugeStart]: pythonMap, [tip]: pythonMap },
+      report: null,
+      test: { exitCode: 1, stdout: '' },
+    });
+
+    it('leaves a changed tests/run.sh out of the run, beside tests/add.py', async () => {
+      const { order, run } = setup(onPython('tests/run.sh', 'tests/add.py'));
+      const end = await run();
+      assert.deepEqual(execs(order), [`exec python -m pytest tests/add.py in ${redTree}`]);
+      assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    });
+
+    it('leaves a changed C fixture out of the run, beside tests/add.py', async () => {
+      const { order, run } = setup(onPython('tests/x.h', 'tests/add.py'));
+      const end = await run();
+      assert.deepEqual(execs(order), [`exec python -m pytest tests/add.py in ${redTree}`]);
+      assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    });
+
+    it('runs a changed tests/add.py alone: regression test', async () => {
+      const { order, run } = setup(onPython('tests/add.py'));
+      const end = await run();
+      assert.deepEqual(execs(order), [`exec python -m pytest tests/add.py in ${redTree}`]);
+      assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
+    });
+  });
+
   it('refuses a changed test file a command line cannot carry as one word, running no test', async () => {
     const { order, run } = setup({
       ...onMap(),
