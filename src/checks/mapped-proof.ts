@@ -18,6 +18,7 @@ import type { TestMap } from '../schemas/test-map.ts';
 import type { CheckRunnerOptions, TreeIn } from './check-runner.ts';
 import {
   blocked,
+  commandLine,
   listable,
   NO_CHECKS,
   type PlannedCheck,
@@ -522,7 +523,12 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const byModule =
       testFiles === undefined
         ? undefined
-        : namedTestFiles(modules, keptPaths(diff.files), foldsCase(platform));
+        : namedTestFiles(
+            modules,
+            keptPaths(diff.files),
+            foldsCase(platform),
+            commandLine(testFiles, platform),
+          );
     const files = [...(byModule?.values() ?? [])].flat();
     const odd = files.find((file) => !listable(file));
     if (odd !== undefined) {
