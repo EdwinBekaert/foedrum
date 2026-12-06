@@ -274,6 +274,34 @@ describe('stepReports and the body: the pre-existing findings to file (#501, ADR
     ]);
   });
 
+  it("gives a polish's pre-existing and dismissed dispositions, its out doc read as polishing (ADR 1510)", () => {
+    const polished = {
+      ...outDoc('Polished'),
+      changes: [
+        { file: 'test/integration/doctor.test.ts', why: 'held in unit tests', removed: true },
+      ],
+      removed: [
+        {
+          check: 'test/integration/doctor.test.ts > reports every tool',
+          heldBy: "test/unit/doctor-facts.test.ts > reads each tool's version",
+        },
+      ],
+      dispositions: [loop, dismissed],
+    };
+    const state = fold([ordered, chosen, ...ran('polish', 1, polished)]);
+    const batch = state.batches.get('12-1');
+    assert.ok(batch !== undefined);
+    assert.deepEqual(stepReports(batch), [
+      {
+        stepId: 'polish',
+        summary: 'Polished',
+        assumptions: [],
+        toFile: [loop],
+        dismissed: [dismissed],
+      },
+    ]);
+  });
+
   it('gives the dismissed dispositions of every succeeded attempt of a step, in order, once each (#1200)', () => {
     const again = { ...dismissed, why: 'Still not a defect' };
     const state = fold([

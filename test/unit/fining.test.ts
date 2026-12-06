@@ -38,7 +38,7 @@ const valid = (result: LoadedRecipes) => {
 
 const room = withRecipe('amber', [
   { id: 'implement', brewer: 'cellarman' },
-  { id: 'fine', brewer: 'finer' },
+  { id: 'fine', brewer: 'finer-fine' },
   { action: 'openPullRequest' },
 ]);
 
@@ -105,12 +105,12 @@ const duplicate = {
   why: 'slugOf repeated toSlug in src/text.ts:12; it now calls it',
 };
 
-describe('the default Finer (defaults/brewers/finer.md)', () => {
+describe('the default Finer (defaults/brewers/finer-fine.md)', () => {
   it('commits on the standard level, with the fining schema, and keeps the red proof tests', () => {
     const found = valid(loadRecipes(room)).brewers.find('amber', 'fine');
     assert.ok(found !== undefined, 'the recipe has no fine step');
     const { brewer } = found;
-    assert.equal(brewer.name, 'finer');
+    assert.equal(brewer.name, 'finer-fine');
     assert.equal(brewer.model, 'standard');
     assert.equal(brewer.produces, 'commits');
     assert.equal(brewer.access, 'write');
