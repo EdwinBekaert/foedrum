@@ -2,6 +2,7 @@
 // It takes the folded state and one command, and returns the events to append or a refusal.
 // Pure: the caller passes the time, and the recipes through a small interface.
 
+import { allInClaudeFolder } from '../schemas/claude-folder.ts';
 import {
   type Answer,
   type ClaudeReport,
@@ -1009,18 +1010,26 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
           // The next round, until the route's rounds are used up (brewers-and-recipes §2).
           const back = recipe.loopBack(batch, stepId, 'findings');
           const group = recipe.group(stepId);
+          const found = ending.findings ?? [];
           // A routed child's findings wait for its group, which goes back or is Stuck as one
           // (ADR 0168, ADR 0354).
           if (group !== undefined && recipe.routesTo(stepId, 'findings') !== undefined) {
             settle(draft, batchId, group);
+          } else if (allInClaudeFolder(found)) {
+            // Every finding is under `.claude/`, which no brewer may change: a person decides, with
+            // the route's rounds whatever they are (ADR 1266).
+            const rounds = recipe.rounds(batch, stepId, 'findings') ?? 0;
+            stick(draft, batchId, {
+              ...blocked,
+              summary: everyUnderClaude(summary),
+              roundsOut: roundsOut(rounds, found),
+            });
           } else if (back === undefined) {
             const rounds = recipe.rounds(batch, stepId, 'findings');
             stick(
               draft,
               batchId,
-              rounds === undefined
-                ? blocked
-                : { ...blocked, roundsOut: roundsOut(rounds, ending.findings ?? []) },
+              rounds === undefined ? blocked : { ...blocked, roundsOut: roundsOut(rounds, found) },
             );
           } else {
             // A lone step's findings that name tests the guard keeps go to the Gauger, whose round
@@ -2029,6 +2038,10 @@ const cutFindings = (findings: readonly TastingFinding[], most: number) => {
   return { kept, more: findings.length - kept.length };
 };
 
+/** The summary of a findings stop whose findings are all under `.claude/` (ADR 1266). */
+const everyUnderClaude = (summary: string): string =>
+  `no brewer can change a file under .claude/, and every finding of the round is under it: ${summary}`;
+
 /**
  * What a findings route that used its `rounds` leaves open (ADR 0192): the first findings of its
  * last round, cut, and a count of the rest. Every finding of the last round is open: no brewer has
@@ -2135,24 +2148,34 @@ function settle(draft: Draft, batchId: string, group: string): void {
     continueAfter(draft, batchId, group);
     return;
   }
+  const { outcome } = first.attempt;
+  const reason = outcome.kind === 'failed' ? outcome.reason : '';
+  const summary = reason.slice(blockedBy('findings').length);
+  const findings = blocked.map(({ attempt }) => attempt.findings ?? { kept: [], more: 0 });
+  const open = findings.flatMap(({ kept }) => kept);
+  const kept = open.slice(0, MOST_OPEN_FINDINGS);
+  const unrecorded = findings.reduce((sum, each) => sum + each.more, 0);
+  const more = open.length - kept.length + unrecorded;
+  const stuck = (said: string): StuckReason => ({
+    kind: 'blocked',
+    stepId: first.child,
+    blockerKind: 'findings',
+    summary: said,
+    roundsOut: { rounds: recipe.rounds(batch, first.child, 'findings') ?? 0, open: kept, more },
+  });
+  // Every finding of the round is under `.claude/`, which no brewer may change: a person decides,
+  // with the route's rounds whatever they are, as a lone step's findings do (ADR 1266). A finding the
+  // event did not record has no path to read, so a round that left one out goes back.
+  if (unrecorded === 0 && allInClaudeFolder(open)) {
+    stick(draft, batchId, stuck(everyUnderClaude(summary)));
+    return;
+  }
   const back = recipe.loopBack(batch, first.child, 'findings');
   if (back !== undefined) {
     goBack(draft, batchId, back, { from: first.child, why: 'findings' });
     return;
   }
-  const { outcome } = first.attempt;
-  const reason = outcome.kind === 'failed' ? outcome.reason : '';
-  const findings = blocked.map(({ attempt }) => attempt.findings ?? { kept: [], more: 0 });
-  const open = findings.flatMap(({ kept }) => kept);
-  const kept = open.slice(0, MOST_OPEN_FINDINGS);
-  const more = open.length - kept.length + findings.reduce((sum, each) => sum + each.more, 0);
-  stick(draft, batchId, {
-    kind: 'blocked',
-    stepId: first.child,
-    blockerKind: 'findings',
-    summary: reason.slice(blockedBy('findings').length),
-    roundsOut: { rounds: recipe.rounds(batch, first.child, 'findings') ?? 0, open: kept, more },
-  });
+  stick(draft, batchId, stuck(summary));
 }
 
 /**

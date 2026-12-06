@@ -15,6 +15,7 @@ import {
 } from '../../src/engine/intake.ts';
 import type { Claimant, TargetIssue } from '../../src/engine/issue-claims.ts';
 import { type Limits, limitLines, limitsOf, mayHold, openOrders } from '../../src/engine/limits.ts';
+import { hasSubOrdersLeft } from '../../src/engine/ranks.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
@@ -528,6 +529,57 @@ describe('the limits of a pass (ADR 0217)', () => {
       decompose('1-1', [10]);
       accept({ kind: 'cancel', batchId: '1-1', by: 'alice', via: 'terminal' });
       assert.deepStrictEqual(open(), []);
+    });
+
+    describe("a person's entry, a sub-order that touches only .claude/ (#1266)", () => {
+      const brewed = { issue: 10, repo: web, touches: ['src/a.ts'] };
+      const forPerson = { issue: 11, repo: web, touches: ['.claude/rules/demo.md'] };
+      const decomposeInto = (batchId: string, subOrders: (typeof brewed)[]): void =>
+        accept({
+          kind: 'record',
+          event: { type: 'order.decomposed', batchId, subOrders, dependencies: [] },
+        });
+
+      it('is no sub-order left: an order on tap whose only sub-order is one holds no slot', () => {
+        brewing(1, 'half');
+        decomposeInto('1-1', [forPerson]);
+        onTap('1-1');
+        assert.deepStrictEqual(open(), []);
+        assert.equal(mayHold(log.state()), false);
+        assert.equal(hasSubOrdersLeft(log.state(), { issue: 1 }), false);
+      });
+
+      it('is no sub-order left once the order’s brewed sub-orders have their batches and none runs', () => {
+        brewing(1, 'half');
+        decomposeInto('1-1', [brewed, forPerson]);
+        onTap('1-1');
+        accept({ kind: 'order', batchId: '10-1', order: { issue: 10 }, parentBatchId: '1-1' });
+        accept({
+          kind: 'route',
+          batchId: '10-1',
+          recipe: 'half',
+          reason: 'the plan',
+          source: 'label',
+        });
+        onTap('10-1');
+        assert.deepStrictEqual(open(), []);
+        assert.equal(hasSubOrdersLeft(log.state(), { issue: 1 }), false);
+      });
+
+      it('keeps the slot while a brewed sub-order has no batch yet, beside one: regression test', () => {
+        brewing(1, 'half');
+        decomposeInto('1-1', [brewed, forPerson]);
+        onTap('1-1');
+        assert.deepStrictEqual(open(), ['#1']);
+        assert.equal(hasSubOrdersLeft(log.state(), { issue: 1 }), true);
+      });
+
+      it('keeps the slot of an order on tap whose only sub-order left touches a path that starts like .claude/: regression test', () => {
+        brewing(1, 'half');
+        decomposeInto('1-1', [{ ...forPerson, touches: ['.claude-plugin/plugin.json'] }]);
+        onTap('1-1');
+        assert.deepStrictEqual(open(), ['#1']);
+      });
     });
   });
 
