@@ -800,6 +800,20 @@ interface TableParts {
   readFromAnother: string;
 }
 
+/** A table's lines with a row per planted item and a column per setup, each cell as `cell` says. */
+const rowsPerItem = (
+  heading: string,
+  rows: readonly { id: string; lens: string }[],
+  summaries: readonly SetupSummary<string>[],
+  cell: (summary: SetupSummary<string>, id: string) => string,
+): string[] => [
+  `| ${heading} | Lens | ${summaries.map(({ setup }) => setup).join(' | ')} |`,
+  `|---|---|${summaries.map(() => '---|').join('')}`,
+  ...rows.map(
+    ({ id, lens }) => `| ${id} | ${lens} | ${summaries.map((s) => cell(s, id)).join(' | ')} |`,
+  ),
+];
+
 /** The one table of ADR 0224: per setup, per planted item, the choice, and every other finding. */
 export const tableOf = (summaries: readonly SetupSummary<string>[], parts: TableParts): string => {
   const { planted, rows, choices, readFromAnother } = parts;
@@ -819,15 +833,13 @@ export const tableOf = (summaries: readonly SetupSummary<string>[], parts: Table
       `| ${s.setup} | ${round(s.meanFound)} / ${s.defects} | ${s.found.join(', ')} | ${round(mean(s.ownLens))} | ${round(mean(s.others.map((o) => o.length)))} | ${thousands(t.inputTokens)} | ${thousands(t.outputTokens)} | ${thousands(t.cacheReadTokens)} | ${thousands(t.cacheWriteTokens)} | ${thousands(t.total)} | ${round(s.meanTurns)} | ${seconds(s.meanAttemptMs)} | ${seconds(s.meanTasteMs)} | ${seconds(s.meanWallMs)} | ${s.failed.length} |`,
     );
   }
-  lines.push('', `| ${planted} | Lens | ${summaries.map(({ setup }) => setup).join(' | ')} |`);
-  lines.push(`|---|---|${summaries.map(() => '---|').join('')}`);
-  for (const { id, lens } of rows) {
-    const cells = summaries.map(({ perDefect, found }) => {
+  lines.push(
+    '',
+    ...rowsPerItem(planted, rows, summaries, ({ perDefect, found }, id) => {
       const times = perDefect.get(id);
       return times === undefined || found.length === 0 ? '-' : `${times}/${found.length}`;
-    });
-    lines.push(`| ${id} | ${lens} | ${cells.join(' | ')} |`);
-  }
+    }),
+  );
   lines.push('', ...choices);
   for (const s of summaries) {
     if (s.setup === readFromAnother) continue;
@@ -859,19 +871,17 @@ export const saidChoice = (made: Choice | undefined): string => made ?? 'not mea
  * runs the defect was found by its own lens, found by others only, and not found.
  */
 const foundByTable = (summaries: readonly SetupSummary[], key: Key): string => {
-  const lines = [
-    `| Defect found by | Lens | ${summaries.map(({ setup }) => setup).join(' | ')} |`,
-    `|---|---|${summaries.map(() => '---|').join('')}`,
-  ];
-  for (const { id, lens } of key.defects) {
-    const cells = summaries.map(({ perDefect, ownPerDefect, found }) => {
+  const lines = rowsPerItem(
+    'Defect found by',
+    key.defects,
+    summaries,
+    ({ perDefect, ownPerDefect, found }, id) => {
       const times = perDefect.get(id);
       const own = ownPerDefect.get(id);
       if (times === undefined || own === undefined || found.length === 0) return '-';
       return `own ${own}, other ${times - own}, none ${found.length - times}`;
-    });
-    lines.push(`| ${id} | ${lens} | ${cells.join(' | ')} |`);
-  }
+    },
+  );
   return `${lines.join('\n')}\n`;
 };
 
