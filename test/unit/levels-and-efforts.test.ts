@@ -3,6 +3,7 @@
 // the files' text and Foedrum's defaults, no process starts (ADR 0021).
 
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { effortOf, modelOf } from '../../src/brewers/attempt-plan.ts';
@@ -103,6 +104,21 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
       assert.equal(setup.brewers.find(recipeName, stepId)?.brewer.name, name, step);
       assert.deepEqual(lineOf(setup, step), { model, effort }, step);
     }
+  });
+
+  it('runs every strong step of every default recipe at moderate effort (ADR 1517)', () => {
+    const setup = ready(defaultsBrewery(undefined));
+    const recipes = readdirSync(join(FOEDRUM_DEFAULTS, 'recipes'))
+      .filter((file) => file.endsWith('.jsonc'))
+      .map((file) => file.slice(0, -'.jsonc'.length));
+    const strong = recipes.flatMap((recipe) =>
+      (setup.recipes.find(recipe)?.steps ?? []).flatMap((step) => {
+        const brewer = setup.brewers.find(recipe, step)?.brewer;
+        return brewer?.model === 'strong' ? [[`${recipe}/${step}`, brewer.effort] as const] : [];
+      }),
+    );
+    assert.ok(strong.length > 0, 'no default step is strong');
+    for (const [step, effort] of strong) assert.equal(effort, 'moderate', step);
   });
 
   it('the default claude block maps extreme to the fable family, and no default brewer or step names extreme', () => {
