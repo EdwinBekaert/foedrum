@@ -1,18 +1,12 @@
-// One life of npm run demo's Cellar (ADR 0097): `foedrum serve`'s own runServe on the demo
-// Brewery, on serveShell's machine with three seams of its own: the scripted brewer for claude, the
-// in-process code host for gh, and a wait that ends the life once the batch is on tap, or at once
-// when it is Stuck or cancelled. To read the store, the wait has openStore keep it, and to end the
-// life, a signal of its own beside serve's; ticks come every 100 ms. serve's own pushes and fetches
-// reach the scratch remote: scripts/demo.ts starts this process with a git configuration of the
-// demo's own, whose insteadOf sends the target's GitHub URL there. In the life that crashes, the
-// process is killed with SIGKILL once the brewer has committed: no finally block runs, and the
-// lock, the lease and the attempt's worktree are left as a crash leaves them. scripts/demo.ts
-// starts it: `node scripts/demo/cellar.ts <scratch> crash|finish`, or `… brew <issue> [mash]`. For
-// the walkthrough (#268) it shows `foedrum status` whenever the store has changed and once an
-// attempt has started, in the restart the line that says which attempt was lost and which one
-// brews it again, and what an attempt a failed check sent back was told (ADR 0128). With `brew` it
-// runs `foedrum brew`'s own runBrew on the issue instead of the Cellar, on the same machine and
-// seams (ADR 0139), and with `mash` as `foedrum mash` runs it (ADR 0232).
+// One life of npm run demo's Cellar: `foedrum serve`'s own runServe on the demo Brewery, on
+// serveShell's machine with three seams of its own: the scripted brewer for claude, the in-process
+// code host for gh, and a wait that ends the life once the batch is on tap, or at once when it is
+// Stuck or cancelled. serve's own pushes and fetches reach the scratch remote through the demo's
+// git configuration, whose insteadOf sends the target's GitHub URL there. In the life that
+// crashes, the process is killed with SIGKILL once the brewer has committed, so the lock, the lease
+// and the attempt's worktree are left as a crash leaves them. scripts/demo.ts starts it:
+// `node scripts/demo/cellar.ts <scratch> crash|finish`, or `… brew <issue> [mash]`, which runs
+// `foedrum brew`'s own runBrew, or `foedrum mash`'s, on the same machine and seams.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -101,7 +95,7 @@ const machine = serveShell(setup, {
   git: runGit,
   out,
   listen: listening.listen,
-  // The demo reaches no network: no checkout to fetch and count (ADR 1376).
+  // The demo reaches no network: no checkout to fetch and count.
   checkout: () => undefined,
   ...(life === 'brew' ? { command: 'brew' as const } : {}),
 });

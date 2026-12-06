@@ -1,4 +1,4 @@
-// `foedrum brewers` (ADR 0159): per brewer, the attempts of its steps, how they ended, the batches
+// `foedrum brewers`: per brewer, the attempts of its steps, how they ended, the batches
 // it holds Stuck and the tokens it used, from the folded events. A step's brewer comes from the
 // recipe its batch chose, as the files are now; an attempt of a step they no longer have is listed
 // apart, so none is dropped.
@@ -44,7 +44,7 @@ export interface Tally {
 export interface BrewerReport {
   /** Every brewer in use, by name, also those with no attempt. */
   brewers: readonly (Tally & { name: string; path: string })[];
-  /** The steps the recipe files no longer have (ADR 0059), by recipe and step. */
+  /** The steps the recipe files no longer have, by recipe and step. */
   gone: readonly (Tally & { recipe: string; stepId: string })[];
 }
 
@@ -81,7 +81,7 @@ export const addUsage = (sum: Usage, usage: Usage | undefined): void => {
 
 /**
  * The recipe each attempt was scheduled under, by its `attemptKey`: a batch's steps keep the
- * attempts of the recipe it brewed before a person chose another (ADR 0159).
+ * attempts of the recipe it brewed before a person chose another.
  */
 export const recipesRun = (events: readonly Event[]): ReadonlyMap<string, string> => {
   const chosen = new Map<string, string>();

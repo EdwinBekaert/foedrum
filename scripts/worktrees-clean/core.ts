@@ -1,4 +1,4 @@
-// Decides what the worktree cleanup removes, from facts gathered by the shell (ADR 0021).
+// Decides what the worktree cleanup removes, from facts gathered by the shell.
 
 import { parseArgs } from 'node:util';
 import type { RecordFact } from '../../src/workspace/worktree-records.ts';
@@ -154,7 +154,7 @@ export const plan = (facts: Facts, isPidAlive: (pid: number) => boolean): Plan =
     }
   }
 
-  // A folder git does not list goes only when it holds no file; one with a .git stays (ADR 0389).
+  // A folder git does not list goes only when it holds no file; one with a .git stays.
   for (const { name, path, listed, holdsFiles } of facts.folders) {
     if (listed) continue;
     const label = `.claude/worktrees/${name}`;

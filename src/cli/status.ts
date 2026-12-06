@@ -1,5 +1,6 @@
-// `foedrum status`: every batch with its issue and state (ADR 0385), and what it is doing or
-// waiting for, and what its attempts took. The lane's words are shared with replay and brew.
+// `foedrum status`: every batch with its issue and state, and what it is doing or waiting for, and
+// what its attempts took. The lane's words are shared with replay and brew. The states are
+// docs/design/humans/states.md's.
 
 import {
   batchState,
@@ -62,7 +63,7 @@ const waitingFor = (on: WaitCondition): string => {
 
 /**
  * A time that began something, as the terminal says it: its UTC minute, then how long ago it was
- * when `now` is given (ADR 0428). The status comment has the minute alone.
+ * when `now` is given. The status comment has the minute alone.
  */
 const sinceText = (iso: string, now?: Date): string =>
   now === undefined ? utcMinute(iso) : withAge(iso, now);
@@ -90,7 +91,7 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       return `not routed by ${utcMinute(reason.deadlineAt)}: no recipe was chosen in time`;
     case 'pull_request_failed': {
       const after = `at ${reason.stepId} after ${reason.rounds} ${reason.rounds === 1 ? 'round' : 'rounds'}`;
-      // The failed checks lead, so the one line's cut keeps them (ADR 0505).
+      // The failed checks lead, so the one line's cut keeps them.
       if (reason.cause === undefined) {
         const checks = reason.failed.map(({ name, conclusion }) => `${name} (${conclusion})`);
         const rest = reason.more > 0 ? [`and ${reason.more} more`] : [];
@@ -119,14 +120,14 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
       return `${reason.pullRequest} fails its checks on the merged tree with ${branch} at ${tip}: ${check}, ${after}`;
     }
     case 'plan_review':
-      // A human gate waits for a go, with no plan (ADR 0383).
+      // A human gate waits for a go, with no plan.
       if (atGate(batch, reason)) return `${reason.stepId} waits for your go`;
       return `the plan of ${reason.stepId} #${reason.attempt} is ready for your review`;
     case 'stopped':
       return `stopped at ${reason.stepId} by ${reason.by} via ${reason.via}${reason.why === undefined ? '' : `: ${reason.why}`}`;
     case 'order_changed':
       return `the order changed at ${reason.stepId}: ${repo ?? ''}#${issue} changed after its approval: ${changesText(reason)}`;
-    // What the scan found, never the text (ADR 0418).
+    // What the scan found, never the text.
     case 'push_refused':
       return `the push of ${shortSha(reason.commit)} at ${reason.stepId} was refused: ${refusedLines(reason).join('; ')}`;
     default: {
@@ -136,11 +137,11 @@ export const stuckOn = (reason: StuckReason, called: string, batch: Batch, now?:
   }
 };
 
-/** How long the sentence of a Stuck batch's one line is, its ellipsis included (ADR 0467). */
+/** How long the sentence of a Stuck batch's one line is, its ellipsis included. */
 const ONE_LINE_LONGEST = 120;
 
 /**
- * The one line a Stuck batch gets where its full text does not fit (ADR 0467): the sentence of
+ * The one line a Stuck batch gets where its full text does not fit: the sentence of
  * what happened, cut at `ONE_LINE_LONGEST` code points, never inside a character outside the BMP,
  * then where the rest is.
  */
@@ -157,10 +158,10 @@ export const stuckOneLine = (sentence: string): string => {
   return `${kept} (foedrum stuck)`;
 };
 
-/** What a check that waits for a slot under the Brewery's cap says (ADR 0526). */
+/** What a check that waits for a slot under the Brewery's cap says. */
 const CHECK_SLOT = 'waits for a check slot';
 
-/** The Brewery's cap on check steps, with the state its slots are counted in (ADR 0526). */
+/** The Brewery's cap on check steps, with the state its slots are counted in. */
 interface SlotsIn {
   state: State;
   slots: CheckSlots;
@@ -185,7 +186,7 @@ const underWay = (batch: Batch, checks?: SlotsIn): string[] =>
 
 /**
  * What a check that waits for a slot says, and how many hold one; the cap foedrum.jsonc names now
- * when the serve that runs counts under another (ADR 1399).
+ * when the serve that runs counts under another.
  */
 const slotWait = ({ state, slots }: SlotsIn): string => {
   const next =
@@ -195,7 +196,7 @@ const slotWait = ({ state, slots }: SlotsIn): string => {
   return `${CHECK_SLOT} (${runningChecks(state, slots)} of ${slots.cap} running${next})`;
 };
 
-/** The line of a batch whose pull request's merged tree waits for a check slot (ADR 0539). */
+/** The line of a batch whose pull request's merged tree waits for a check slot. */
 const mergedTreeWait = (state: State, batch: Batch, slots?: CheckSlots): string[] =>
   slots !== undefined && waitsForSlot(state, slots, mergedTreeRef(batch.id), slots.starts)
     ? [`merged-tree check ${slotWait({ state, slots })}`]
@@ -204,11 +205,11 @@ const mergedTreeWait = (state: State, batch: Batch, slots?: CheckSlots): string[
 /** A batch's lane, and what it is doing or waiting for there ('' when nothing). */
 export const describeLane = (
   batch: Batch,
-  /** How its lines name its work (`calledAs`, ADR 0329). */
+  /** How its lines name its work (`calledAs`). */
   called: string,
-  /** The time its `since` counts from, as `(4 min)` after it (ADR 0428). */
+  /** The time its `since` counts from, as `(4 min)` after it. */
   now?: Date,
-  /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
+  /** The Brewery's cap on check steps, whose waiting checks it names. */
   checks?: SlotsIn,
 ): { lane: string; detail: string } => {
   const { lane } = batch;
@@ -228,7 +229,7 @@ export const describeLane = (
         detail: `${stuckOn(lane.reason, called, batch, now)}; reminder ${utcMinute(lane.remindAt)}`,
       };
     case 'on_tap': {
-      // A plan a person signed off is on tap with no pull request (ADR 0281).
+      // A plan a person signed off is on tap with no pull request.
       const { approval } = batch;
       const approved =
         approval === undefined ? [] : [`plan approved by ${approval.by} via ${approval.via}`];
@@ -264,8 +265,8 @@ const doneText = (how: DoneHow): string => {
 
 /**
  * A batch's state in words: `detail` as `foedrum status` writes it, and the same split for the
- * watch board (ADR 0475): `short`, what it does or waits for in a few words, and `message`, the
- * rest, such as a Stuck batch's one line (ADR 0467).
+ * watch board: `short`, what it does or waits for in a few words, and `message`, the rest, such as
+ * a Stuck batch's one line.
  */
 export interface DescribedState {
   state: string;
@@ -281,15 +282,15 @@ const only = (state: string, detail: string): DescribedState => {
 };
 
 /**
- * A batch's state (ADR 0385), and what it does, waits for, or how it ended, as `foedrum status`
+ * A batch's state, and what it does, waits for, or how it ended, as `foedrum status`
  * and `foedrum stuck` say it ('' when nothing).
  */
 export const describeState = (
   state: State,
   batch: Batch,
-  /** The time its `since` counts from, as `(4 min)` after it (ADR 0428). */
+  /** The time its `since` counts from, as `(4 min)` after it. */
   at?: Date,
-  /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
+  /** The Brewery's cap on check steps, whose waiting checks it names. */
   slots?: CheckSlots,
 ): DescribedState => {
   const rows = batchRows(state, batch);
@@ -298,7 +299,6 @@ export const describeState = (
   const { lane } = batch;
   switch (now.kind) {
     case 'ready': {
-      // A check that waits for a slot under the Brewery's cap says so (ADR 0526).
       const waiting =
         slots === undefined
           ? []
@@ -307,7 +307,7 @@ export const describeState = (
     }
     case 'running':
     case 'queued': {
-      // A split order runs while its sub-orders brew (ADR 0293).
+      // A split order runs while its sub-orders brew.
       const numbers = now.kind === 'running' ? (now.subOrders ?? []) : [];
       if (lane.kind !== 'on_tap') {
         const checks = slots === undefined ? undefined : { state, slots };
@@ -319,7 +319,7 @@ export const describeState = (
     case 'waiting': {
       const what = waitingWords(now.for, (login) => login);
       if (lane.kind === 'stuck') {
-        // What happened in one line that points to the rest, with no reminder (ADR 0467).
+        // What happened in one line that points to the rest, with no reminder.
         const message = stuckOneLine(stuckOn(lane.reason, calledAs(state, batch), batch, at));
         return { state: words, detail: `${what}: ${message}`, short: what, message };
       }
@@ -354,8 +354,7 @@ export const describeState = (
 };
 
 /**
- * Who paused a batch, with the surface when `via`, and why, and when what still runs is stopped
- * (ADR 0202).
+ * Who paused a batch, with the surface when `via`, and why, and when what still runs is stopped.
  */
 export const pauseLine = ({ by, via, why, stopAt }: Pause, withVia = false): string =>
   [
@@ -366,7 +365,7 @@ export const pauseLine = ({ by, via, why, stopAt }: Pause, withVia = false): str
 /** The issue a batch brews: `#<n>` in the Brewery, `<owner>/<name>#<n>` in a target repository. */
 export const issueOf = (batch: Batch): string => `${batch.repo ?? ''}#${batch.issue}`;
 
-/** A batch's mark as it reads (ADR 0335). */
+/** A batch's mark as it reads. */
 const failingText = ({ pass, since, summary }: Failing, now?: Date): string =>
   `failing in ${pass} since ${sinceText(since, now)}: ${summary}`;
 
@@ -375,7 +374,7 @@ export const failingParts = ({ failing, lane }: Batch, now?: Date): string[] =>
   failing === undefined || stuckOnFailing(lane) ? [] : [failingText(failing, now)];
 
 /**
- * What a batch's line says when its rendering throws (ADR 0335): the message on its one line, and
+ * What a batch's line says when its rendering throws: the message on its one line, and
  * the mark whatever the lane, since its reason cannot say it now.
  */
 export const unreadable = ({ failing }: Batch, error: unknown, now?: Date): string =>
@@ -386,30 +385,30 @@ export const unreadable = ({ failing }: Batch, error: unknown, now?: Date): stri
 
 /**
  * A batch's cells in `foedrum status`: its id, order, lane, and what it does, with the owner of an
- * `interactive` driver that holds it (ADR 0123) and what its attempts took.
+ * `interactive` driver that holds it and what its attempts took.
  */
 export const statusRow = (
   state: State,
   batch: Batch,
   interactive: ReadonlyMap<string, string> = new Map(),
-  /** The time its `since` counts from, as `(4 min)` after it (ADR 0428). */
+  /** The time its `since` counts from, as `(4 min)` after it. */
   at?: Date,
-  /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
+  /** The Brewery's cap on check steps, whose waiting checks it names. */
   slots?: CheckSlots,
 ): string[] => {
   const failing = failingParts(batch, at);
-  // A batch whose rendering throws is still shown, with its mark, and the board goes on (ADR 0335).
+  // A batch whose rendering throws is still shown, with its mark, and the board goes on.
   try {
     const { state: now, detail } = describeState(state, batch, at, slots);
     const pause = pauseOf(state, batch);
     const paused = pause === undefined ? [] : [`paused ${pauseLine(pause)}`];
     const owner = interactive.get(batch.id);
     const by = owner === undefined ? [] : [`brewed interactively by ${owner}`];
-    // What its attempts took, summed and named the batch's, apart from its current step
-    // (ADR 0436), in ASCII: a pipe on Windows decodes the output with its code page.
+    // What its attempts took, summed and named the batch's, apart from its current step, in
+    // ASCII: a pipe on Windows decodes the output with its code page.
     const parts = totalParts(batch, at);
     const total = parts.length === 0 ? [] : [`batch total: ${parts.join(' / ')}`];
-    // A findings stop numbers its open findings and says the line to type (ADR 0469).
+    // A findings stop numbers its open findings and says the line to type.
     const open = numberedFindings(state, batch);
     return [
       batch.id,
@@ -425,27 +424,26 @@ export const statusRow = (
 };
 
 /**
- * A batch on the watch board (ADR 0475): its state, what it does in a few words and what its
+ * A batch on the watch board: its state, what it does in a few words and what its
  * attempts took, as cells, and the rest of what `foedrum status` says of it as a line of its own.
  */
 export const boardRow = (
   state: State,
   batch: Batch,
   at: Date,
-  /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
+  /** The Brewery's cap on check steps, whose waiting checks it names. */
   slots?: CheckSlots,
 ): { cells: [string, string, string]; message: string; paused?: string } => {
   const failing = failingParts(batch, at);
-  // A batch whose rendering throws is still shown, with its mark, and the board goes on (ADR 0335).
+  // A batch whose rendering throws is still shown, with its mark, and the board goes on.
   try {
     const { state: now, short, message } = describeState(state, batch, at, slots);
     const pause = pauseOf(state, batch);
-    // A findings stop numbers its open findings and says the line to type, as the status row does
-    // (ADR 0469, ADR 0491).
+    // A findings stop numbers its open findings and says the line to type, as the status row does.
     const open = numberedFindings(state, batch);
     const rest = [message, ...open, ...failing].filter((part) => part !== '').join('; ');
-    // The total short, without its splits, so the columns stay in view (ADR 0436). The pause goes
-    // on a line of its own, so a long Stuck reason never cuts it off (ADR 0520).
+    // The total short, without its splits, so the columns stay in view. The pause goes on a line
+    // of its own, so a long Stuck reason never cuts it off.
     return {
       cells: [now, short, totalParts(batch, at, true).join(' / ')],
       message: rest,
@@ -458,25 +456,24 @@ export const boardRow = (
 
 /**
  * What `foedrum status` prints: one line per batch, in the order they were ordered, with the
- * owner of an `interactive` driver that holds it (ADR 0123), then the `kept` lines of the
- * task-tree branches the cleanup keeps (ADR 0092); above the board, the `held` lines of the limits
- * that hold (ADR 0217).
+ * owner of an `interactive` driver that holds it, then the `kept` lines of the task-tree branches
+ * the cleanup keeps; above the board, the `held` lines of the limits that hold.
  */
 export const formatStatus = (
   state: State,
   kept: readonly string[] = [],
   interactive: ReadonlyMap<string, string> = new Map(),
   held: readonly string[] = [],
-  /** The time a `since` is counted from, as `(4 min)` after it (ADR 0428). */
+  /** The time a `since` is counted from, as `(4 min)` after it. */
   now?: Date,
-  /** The open-order limit a continued order waits for a slot under, which a wind-down does not wait for (ADR 0464). */
+  /** The open-order limit a continued order waits for a slot under, which a wind-down does not wait for. */
   openOrders?: number,
-  /** The Brewery's cap on check steps, whose waiting checks it names (ADR 0526). */
+  /** The Brewery's cap on check steps, whose waiting checks it names. */
   slots?: CheckSlots,
 ): string => {
   const batches = [...state.batches.values()];
-  // Above the board: each holds every batch's brewers, or those of its family (ADR 0206, ADR 0215),
-  // then each limit that holds what the intake starts (ADR 0217).
+  // Above the board: each holds every batch's brewers, or those of its family, then each limit
+  // that holds what the intake starts.
   const winding = windDownLine(state, openOrders);
   const lines = [
     ...(winding === undefined ? [] : [winding]),
@@ -492,9 +489,9 @@ export const formatStatus = (
 };
 
 /**
- * The batches of `order`, in the order they were ordered: its own and its sub-orders' (ADR 0295).
- * A Brewery issue with no batch of its own is the order of the claimed issue it names (ADR 0144).
- * Sub-orders never plan again (ADR 0285), so one level holds them all.
+ * The batches of `order`, in the order they were ordered: its own and its sub-orders'. A Brewery
+ * issue with no batch of its own is the order of the claimed issue it names. Sub-orders never plan
+ * again, so one level holds them all.
  */
 export const orderBatches = (state: State, order: OrderRef): Batch[] => {
   const all = [...state.batches.values()];
@@ -510,7 +507,7 @@ export const orderBatches = (state: State, order: OrderRef): Batch[] => {
   if (own.length === 0 && order.repo === undefined) {
     const claimed = claimOfOrder(state, order.issue);
     // Only the claimed issue's batches whose order this Brewery issue is, not an earlier or a
-    // later one's; its sub-orders' follow, kept under the Brewery issue's number (ADR 0545).
+    // later one's; its sub-orders' follow, kept under the Brewery issue's number.
     if (claimed !== undefined) {
       own = of(claimed).filter(({ id }) => claimOrderOf(state, id).issue === order.issue);
     }
@@ -524,7 +521,7 @@ export const orderBatches = (state: State, order: OrderRef): Batch[] => {
 
 /**
  * The usage of `batches`' attempts, split by the recipe each was scheduled under: a `mash`
- * recipe's is planning, any other's brewing (ADR 0365); an attempt that reported none adds nothing.
+ * recipe's is planning, any other's brewing; an attempt that reported none adds nothing.
  */
 const orderTokens = (state: State, batches: readonly Batch[]) => {
   const none = (): Usage => ({
@@ -556,7 +553,7 @@ const usageText = (usage: Usage): string => {
 };
 
 /**
- * The sub-orders a person recorded merged (ADR 1496), of each order one of `batches` brews, one
+ * The sub-orders a person recorded merged, of each order one of `batches` brews, one
  * line each: a sub-order with no batch of its own has no row on the board to say it.
  */
 const mergedByHandLines = (state: State, batches: readonly Batch[]): string[] => {
@@ -575,7 +572,7 @@ const mergedByHandLines = (state: State, batches: readonly Batch[]): string[] =>
 
 /**
  * What `foedrum status <order>` prints: the board of the order's `batches`, then what its planning
- * and its brewing took, never a cost (ADR 0181, ADR 0295).
+ * and its brewing took, never a cost.
  */
 export const formatOrderStatus = (
   state: State,

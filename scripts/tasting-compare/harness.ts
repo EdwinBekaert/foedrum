@@ -1,8 +1,8 @@
-// The brewing harness of scripts/tasting-compare.ts (#1100): brews each run of a mode with foedrum
-// brew's own runBrew in a scratch Brewery and target repository, on npm run demo's seams (ADR 0097):
-// the fake code host for gh, and a git configuration of its own whose insteadOf sends the target's
-// GitHub URL to a scratch remote. The mode says what each run brews, which step is scripted and
-// how its records read; a run already recorded is not brewed again.
+// The brewing harness of scripts/tasting-compare.ts and scripts/flight.ts: brews each run of a mode
+// with foedrum brew's own runBrew in a scratch Brewery and target repository, on npm run demo's
+// seams: the fake code host for gh, and a git configuration of its own whose insteadOf sends the
+// target's GitHub URL to a scratch remote. The mode says what each run brews, which step is
+// scripted and how its records read; a run already recorded is not brewed again.
 
 import {
   appendFileSync,
@@ -34,11 +34,11 @@ import { DEMO_GIT_CONFIG } from '../demo/brewer.ts';
 import { BREWERY, gitConfig, gitEnvOf, LOGIN, localConfig, TARGET, USER } from '../demo/core.ts';
 import { type RunRecord, readRecordsIn, scratchNameOf } from './core.ts';
 
-/** How the harness's lines reach standard output, and the live line a run draws there (ADR 0424). */
+/** How the harness's lines reach standard output, and the live line a run draws there. */
 export interface HarnessScreen {
   /** Prints a lasting line: over the live line where there is one, else as a plain line. */
   say: (line: string) => void;
-  /** The live terminal a run's brew draws on; none where ADR 0174's rule does not hold. */
+  /** The live terminal a run's brew draws on; none where `liveTerminal` gives none. */
   terminal: LiveTerminal | undefined;
   /** Takes the live line off the screen; nothing where there is none. */
   clear: () => void;
@@ -97,7 +97,7 @@ interface RunPlace {
 
 /**
  * What a comparison brews and how it reads the runs: the diff, plan or real mode's, or a real
- * brewer's, whose records hold what it measured (ADR 0394).
+ * brewer's, whose records hold what it measured.
  */
 export interface Mode<Setup extends string, Run extends RunRecord<Setup> = RunRecord<Setup>> {
   /** Its folders under .foedrum/tmp/tasting-compare: its records and runs stay its own. */
@@ -135,7 +135,7 @@ export interface Mode<Setup extends string, Run extends RunRecord<Setup> = RunRe
   stop?: (record: Run) => string | undefined;
   /** More files of its report, by path in its folder. */
   files?: (records: readonly Run[], folder: string) => Record<string, string>;
-  /** The comments on a run's order, by the login that writes as a maintainer (ADR 0333). */
+  /** The comments on a run's order, by the login that writes as a maintainer. */
   comments?: (setup: Setup, author: string) => FakeApiComment[];
 }
 

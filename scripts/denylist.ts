@@ -1,4 +1,4 @@
-// The personal denylist's shell for the local gate (ADR 0114, ADR 0021): reads the list and the
+// The personal denylist's shell for the local gate (.claude/rules/local-gate.md): reads the list and the
 // commits a push would send, through git with the process runner; scripts/denylist/core.ts
 // decides.
 
@@ -68,7 +68,7 @@ const failure = ({ exitCode, killed }: ExecResult): string | undefined =>
 
 /**
  * Why a command's `git push` in `dir` to `remotes` may not run: the commits it would send, the
- * current branch's name or a branch name its refspecs create (`destinations`, ADR 0246) hold a word
+ * current branch's name or a branch name its refspecs create (`destinations`) hold a word
  * on the list, the list cannot be read, it pushes to more than one remote, the remote or a refspec
  * is computed at run time (null) or the remote is no name, or git cannot show the branch or the
  * commits. Undefined without a list. A push that names no remote goes to the current branch's
@@ -128,7 +128,7 @@ export const pushRefusal =
   };
 
 /**
- * Why the texts a command's gh calls would send may not go (ADR 0132): one holds a word on the
+ * Why the texts a command's gh calls would send may not go: one holds a word on the
  * list, the list cannot be read, or the gate cannot read a text. Undefined without a list, before
  * anything is read. `readAt` reads a file at path parts resolved from `cwd`, and throws when it
  * cannot.
@@ -198,7 +198,7 @@ export interface GhFiles {
 }
 
 /**
- * Reads the file a gh text names (ADR 0132), or throws why it will not: only a regular file of at
+ * Reads the file a gh text names, or throws why it will not: only a regular file of at
  * most GH_FILE_MAX_BYTES, so standard input as a path (/dev/stdin), a FIFO or a device never
  * blocks or empties the gate. The file as written is never a ~ path, which bash leaves as it is
  * after @ or in quotes and PowerShell always does, so gh may read a folder named ~; on Windows

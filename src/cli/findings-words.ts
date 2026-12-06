@@ -1,6 +1,6 @@
-// The words `foedrum answer` takes for the open findings of a findings stop (ADR 0469): `fix` and
-// `ignore`, each at most once, each with the numbers `foedrum stuck` lists, separated by commas, or
-// one of them with `all` for every open finding and no other list (ADR 0533).
+// The words `foedrum answer` takes for the open findings of a findings stop: `fix` and `ignore`,
+// each at most once, each with the numbers `foedrum stuck` lists, separated by commas, or one of
+// them with `all` for every open finding and no other list (ADR 0533).
 
 import { FINDINGS_ANSWER } from '../engine/status-comment.ts';
 

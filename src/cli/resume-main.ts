@@ -1,4 +1,4 @@
-// `foedrum resume` on the real machine (ADR 0126): serve's setup of the Brewery in the working
+// `foedrum resume` on the real machine: serve's setup of the Brewery in the working
 // directory, its worktrees, the session's transcript under Claude Code's config directory, and
 // claude in the foreground with the terminal. main.ts runs it through the command layer; the logic
 // is resume.ts's, tested with fakes.
@@ -33,8 +33,8 @@ const folders = (path: string): string[] =>
     : [];
 
 /**
- * Takes the running `batchId` over and continues the session of `stepId` in this terminal (ADR
- * 0127): serve's setup and shell, as brew's, with the runner that opens a resumed session in the
+ * Takes the running `batchId` over and continues the session of `stepId` in this terminal:
+ * serve's setup and shell, as brew's, with the runner that opens a resumed session in the
  * foreground. While claude has the terminal, the driver's lines wait and a stop signal is claude's.
  */
 const resumeRunning = async (
@@ -48,7 +48,6 @@ const resumeRunning = async (
   const { setup } = ready;
   const listening = listenWhileServing(process);
   const write = (line: string) => process.stdout.write(`${line}\n`);
-  // The driver's lines wait for claude, and Ctrl+C is claude's while it runs (ADR 0127).
   const gate = foregroundGate(write, listening.listen);
   try {
     const shell = serveShell(setup, {

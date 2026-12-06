@@ -1,5 +1,4 @@
-// Reads what `npm audit --omit=dev --json` answered and decides what CI does next (ADR 0021,
-// ADR 0119). npm exits 1 both for findings and when the advisory endpoint fails, so the exit
+// Reads what `npm audit --omit=dev --json` answered and decides what CI does next. npm exits 1 both for findings and when the advisory endpoint fails, so the exit
 // code alone cannot tell an outage from a finding: the JSON on stdout can. A clean report counts
 // only with exit 0 and a report of no vulnerabilities, so an outage is never read as clean.
 

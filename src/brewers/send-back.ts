@@ -1,8 +1,6 @@
-// The checks before a brewer's end, the core (ADR 0381): once a session of a brewer with
-// `checksBeforeEnd` ends done with commits, the runner runs the repository's build, typecheck, lint
-// and format, and the red step's tests where the test line takes files, and sends the first failure
-// back to the same session once. Which lines run, the message, and what the two runs took together.
-// Pure; claude-runner.ts runs them.
+// The checks before a brewer's end, the core: which lines run, the message that sends the session
+// back once, and what the two runs took together. Pure; claude-runner.ts runs them. The rules are
+// docs/design/recipes/how-a-brewer-runs.md's.
 
 import { randomBytes } from 'node:crypto';
 import { commandLine, type RepositoryChecks } from '../checks/gravity.ts';
@@ -21,7 +19,7 @@ export interface SendBackCheck {
   files: boolean;
 }
 
-/** What the plan of an attempt with checks before its end holds (ADR 0381). */
+/** What the plan of an attempt with checks before its end holds. */
 export interface SendBackPlan {
   /** The repository's checks it has, in the order green runs them. */
   checks: readonly SendBackCheck[];
@@ -29,9 +27,9 @@ export interface SendBackPlan {
   redTests: readonly string[];
   /** The attempt's deadline: each line is killed before it. */
   deadlineAt: string;
-  /** The checks' environment, without claude's login (ADR 0069). */
+  /** The checks' environment, without claude's login. */
   env: Env;
-  /** Whether no sandbox holds the checks: on native Windows (ADR 0076). */
+  /** Whether no sandbox holds the checks: on native Windows. */
   unsandboxed: boolean;
 }
 
@@ -57,7 +55,7 @@ export function sendBackChecks(
 /**
  * The longest line with paths. On Windows a line runs in a Job Object through a PowerShell helper,
  * which carries it twice encoded: past about 6,000 characters the helper's own command line passes
- * CreateProcess's 32,767 (ADR 0039).
+ * CreateProcess's 32,767.
  */
 const MAX_LINE = 4000;
 
@@ -131,7 +129,7 @@ const endedWith = (reading: Ran): string => {
 /**
  * The message that sends the brewer back: which check failed and how, then its line, whose paths a
  * brewer named, and the end of what it printed, which code the brewer wrote may have printed, as an
- * untrusted input (ADR 0041).
+ * untrusted input.
  */
 export function sendBackMessage(reading: Ran, random: RandomBytes = randomBytes): BrewerPrompt {
   const instructions = [
@@ -166,7 +164,7 @@ const deniedOf = (first: Receipt['denied'], second: Receipt['denied']): Receipt[
   return families;
 };
 
-/** The tokens of two runs added: on `--resume`, `usage` covers that run alone (ADR 0042). */
+/** The tokens of two runs added: on `--resume`, `usage` covers that run alone. */
 const usageOf = (first: Usage | undefined, second: Usage | undefined): Usage | undefined => {
   if (first === undefined || second === undefined) return first ?? second;
   return {
@@ -180,8 +178,8 @@ const usageOf = (first: Usage | undefined, second: Usage | undefined): Usage | u
 /**
  * What a run and the run that resumed its session took together: the resumed run's session, how it
  * ended, and its own turns and denials, which claude limits per run; the tokens of both. Its receipt
- * is the resumed run's, whose API duration and tokens per model are already the session's (ADR
- * 0172), with the counts of each run added.
+ * is the resumed run's, whose API duration and tokens per model are already the session's, with the
+ * counts of each run added.
  */
 export function afterSendBack(
   first: { facts: StreamFacts; receipt: Receipt },

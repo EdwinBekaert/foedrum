@@ -1,6 +1,6 @@
-// `foedrum doctor`, the core (ADR 0021): turns facts gathered from the machine into a report of
-// the tools Foedrum needs, the effective isolation level (ADR 0010, architecture §13) and what
-// is missing. doctor-facts.ts gathers the facts.
+// `foedrum doctor`, the core: turns facts gathered from the machine into a report of the tools
+// Foedrum needs, the effective isolation level and what is missing. doctor-facts.ts gathers the
+// facts. The rules are docs/design/platform/isolation.md's.
 
 import { assembleBrewerPrompt } from '../brewers/prompt.ts';
 import { commandLine, testGateOf } from '../checks/gravity.ts';
@@ -60,45 +60,45 @@ export interface DoctorFacts {
   /** Each tool, or `undefined` when it is not on PATH. */
   tools: Readonly<Record<ToolName, ToolRun | undefined>>;
   /**
-   * On Windows, how a process held in a Job Object answered (ADR 0039): brewers run only in one.
+   * On Windows, how a process held in a Job Object answered: brewers run only in one.
    * `undefined` elsewhere.
    */
   jobObject?: { exitCode: number | null; output: string } | undefined;
   /**
-   * On Linux, the host's /etc/resolv.conf, for whether pasta can forward a setup's resolver
-   * (ADR 0400); absent when it cannot be read.
+   * On Linux, the host's /etc/resolv.conf, for whether pasta can forward a setup's resolver;
+   * absent when it cannot be read.
    */
   resolvConf?: string | undefined;
   /** The text of foedrum.jsonc in the working directory; absent when there is none. */
   config?: string | undefined;
   /** Why foedrum.jsonc could not be read, when it is there and could not be. */
   configUnreadable?: string | undefined;
-  /** The Brewery's recipe and brewer files in the working directory (ADR 0053). */
+  /** The Brewery's recipe and brewer files in the working directory. */
   brewery?: BreweryFiles | undefined;
-  /** gh's login and git's credential helpers for the Brewery's GitHub host (ADR 0073). */
+  /** gh's login and git's credential helpers for the Brewery's GitHub host. */
   github?: GitHubFacts | undefined;
-  /** Whether the local gate's personal denylist is set, and where (ADR 0114); never its words. */
+  /** Whether the local gate's personal denylist is set, and where; never its words. */
   denylist?: DenylistFact | undefined;
-  /** On Linux, whether AppArmor restricts unprivileged user namespaces, which bwrap needs (ADR 0076). */
+  /** On Linux, whether AppArmor restricts unprivileged user namespaces, which bwrap needs. */
   restrictsUserns?: boolean | undefined;
-  /** How this machine is kept awake while an attempt runs, or why it cannot be (ADR 0195). */
+  /** How this machine is kept awake while an attempt runs, or why it cannot be. */
   keepAwake?: AwakeMechanism | undefined;
-  /** Each repository of the Brewery read at its base for the system map (ADR 0317). */
+  /** Each repository of the Brewery read at its base for the system map. */
   systemMap?: readonly DoctorMapRepository[] | undefined;
   /**
-   * ANTHROPIC_BASE_URL as doctor's environment has it, which every brewer is given (ADR 0063,
-   * ADR 0087); absent when it is not set. Never printed as it is: it may hold a key.
+   * ANTHROPIC_BASE_URL as doctor's environment has it, which every brewer is given; absent when it
+   * is not set. Never printed as it is: it may hold a key.
    */
   modelBaseUrl?: string | undefined;
-  /** The text of the Brewery's models.jsonc, for its tasted list (ADR 0419); absent when there is none. */
+  /** The text of the Brewery's models.jsonc, for its tasted list; absent when there is none. */
   models?: string | undefined;
   /** Why models.jsonc could not be read, when it is there and could not be. */
   modelsUnreadable?: string | undefined;
-  /** The brewer attempts of the event log that reported a model, and when doctor read them (ADR 0419). */
+  /** The brewer attempts of the event log that reported a model, and when doctor read them. */
   tasting?: TastingFact | undefined;
 }
 
-/** The models brewer attempts reported, as the event log holds them, read `at` (ADR 0419). */
+/** The models brewer attempts reported, as the event log holds them, read `at`. */
 export interface TastingFact {
   used: readonly ModelUsed[];
   at: Date;
@@ -106,7 +106,7 @@ export interface TastingFact {
   unreadable?: string;
   /**
    * The schema version of an event log older than this Foedrum reads, which the next brew or
-   * serve upgrades by itself (ADR 0438).
+   * serve upgrades by itself.
    */
   olderSchema?: number;
 }
@@ -122,7 +122,7 @@ export interface CommandRun {
   output: string;
 }
 
-/** What doctor asks about the GitHub host Foedrum reaches through gh's own login (ADR 0073). */
+/** What doctor asks about the GitHub host Foedrum reaches through gh's own login. */
 export interface GitHubFacts {
   /** gh's `--hostname`: `github.com`, a GitHub Enterprise host or `github.localhost`. */
   host: string;
@@ -132,7 +132,7 @@ export interface GitHubFacts {
   credentials: CommandRun | undefined;
 }
 
-/** The isolation levels Foedrum can reach without configuration (ADR 0010). */
+/** The isolation levels Foedrum can reach without configuration. */
 export type IsolationLevel = 'sandboxed' | 'permissions only';
 
 /** One row of the report: a tool, its version and where it is; no path when it was not found. */
@@ -150,7 +150,7 @@ export interface Problem {
   fix: string;
 }
 
-/** The prompt a brewer's own files build: its instructions and its lens inputs (ADR 0141). */
+/** The prompt a brewer's own files build: its instructions and its lens inputs. */
 export interface PromptSize {
   brewer: string;
   /** Its file: `brewers/<name>.md` or `defaults/brewers/<name>.md`. */
@@ -163,33 +163,33 @@ export interface PromptSize {
 
 export interface Diagnosis {
   tools: readonly ToolLine[];
-  /** On Linux with a stack, which one a setup's network comes from and whether it is isolated (ADR 0400). */
+  /** On Linux with a stack, which one a setup's network comes from and whether it is isolated. */
   setupNetwork?: string;
-  /** Where brewers' model traffic goes, when ANTHROPIC_BASE_URL is set (ADR 0063, ADR 0087); never a problem. */
+  /** Where brewers' model traffic goes, when ANTHROPIC_BASE_URL is set; never a problem. */
   modelTraffic?: string;
-  /** How this machine is kept awake while an attempt runs (ADR 0195); never a problem. */
+  /** How this machine is kept awake while an attempt runs; never a problem. */
   keepAwake?: AwakeMechanism;
-  /** What could be tasted next, in one line, when doctor read the event log (ADR 0419). */
+  /** What could be tasted next, in one line, when doctor read the event log. */
   tasting?: string;
   isolation: { level: IsolationLevel; why: string };
   advice: readonly string[];
   problems: readonly Problem[];
   /**
    * The paths of Foedrum's default files the Brewery's recipes use, when doctor read its files
-   * and they load: those it has no file of the same name for (ADR 0098).
+   * and they load: those it has no file of the same name for.
    */
   defaults?: readonly string[];
-  /** Each brewer in use's prompt from its own files, when doctor read them and they load (ADR 0141). */
+  /** Each brewer in use's prompt from its own files, when doctor read them and they load. */
   prompts?: readonly PromptSize[];
-  /** What doctor noticed about the Brewery's files, when it read them; never a problem (ADR 0141). */
+  /** What doctor noticed about the Brewery's files, when it read them; never a problem. */
   notices?: readonly string[];
-  /** The local gate's denylist, when doctor looked for it (ADR 0114). */
+  /** The local gate's denylist, when doctor looked for it. */
   denylist?: DenylistFact;
-  /** The system map's lines, whole, when the Brewery has repositories (ADR 0317). */
+  /** The system map's lines, whole, when the Brewery has repositories. */
   systemMap?: readonly string[];
-  /** Each repository's test in the check step and its full gate, when foedrum.jsonc reads (ADR 0242). */
+  /** Each repository's test in the check step and its full gate, when foedrum.jsonc reads. */
   testGates?: readonly string[];
-  /** How many check steps run at once, when foedrum.jsonc reads (ADR 0526). */
+  /** How many check steps run at once, when foedrum.jsonc reads. */
   checkConcurrency?: string;
   /** No required problem. */
   ok: boolean;
@@ -197,13 +197,12 @@ export interface Diagnosis {
 
 // package.json's engines.
 const MIN_NODE = [24, 15] as const;
-// `git merge-tree --write-tree`, which the base check of open pull requests runs (ADR 0198), came in
-// 2.38.0 (ADR 0200); GIT_CONFIG_COUNT, which a brewer's forced configuration rests on, in 2.31.0
-// (ADR 0109).
+// `git merge-tree --write-tree`, which the base check of open pull requests runs, came in 2.38.0
+// (ADR 0200); GIT_CONFIG_COUNT, which a brewer's forced configuration rests on, in 2.31.0.
 const MIN_GIT = [2, 38, 0] as const;
 const GIT_INSTALL = 'install git 2.38.0 or later, https://git-scm.com/downloads';
-// gh keeps its login in the OS keyring by default since 2.26.0 (ADR 0073), and since 2.97.0 prints
-// an answer with terminal escape sequences, a job's log, only when asked to (ADR 0228).
+// gh keeps its login in the OS keyring by default from 2.26.0, and from 2.97.0 prints an answer
+// with terminal escape sequences, a job's log, only when asked to.
 const MIN_GH = [2, 97, 0] as const;
 const GH_INSTALL =
   'install the GitHub CLI 2.97.0 or later, https://cli.github.com, then run gh auth login';
@@ -216,16 +215,15 @@ const SANDBOX_TOOLS = 'bubblewrap and socat';
 const WSL2_ADVICE =
   'For untrusted repositories, run Foedrum inside WSL2, where shell commands are sandboxed.';
 /**
- * What each level keeps from gh's login (ADR 0082, #229). What Claude Code's sandbox hides is its
- * docs' to say, so the advice points to them and names no place (ADR 0414). No container level is
- * built (ADR 0406). Check steps run in an OS sandbox of Foedrum's own with no network, outside one
- * only on native Windows (ADR 0076).
+ * What each level keeps from gh's login. What Claude Code's sandbox hides is its docs' to say, so
+ * the advice points to them and names no place. Check steps run in an OS sandbox of Foedrum's own
+ * with no network, outside one only on native Windows.
  */
 const SANDBOX_DOCS =
   "Claude Code's sandbox limits what a brewer's commands read: see its sandboxing docs, https://code.claude.com/docs/en/sandboxing.";
 const WRITTEN_DOWN =
   'A login a brewer did read is stopped at the push (ADR 0079) and left out of the pull request and the status comment (ADR 0088) when it looks like one.';
-/** Where check steps run (ADR 0076): bwrap or sandbox-exec, and outside one on native Windows. */
+/** Where check steps run: bwrap or sandbox-exec, and outside one on native Windows. */
 const CHECKS_SANDBOXED =
   "Check steps run in an OS sandbox of their own, with no network and the home folder hidden, so they can't read gh's login (ADR 0076).";
 const CHECKS_IN_BUBBLEWRAP =
@@ -246,13 +244,13 @@ const wsl2Sandbox = (windows: boolean) =>
 /**
  * Ubuntu 24.04 and later keep bwrap from making the user namespaces its sandbox needs, unless an
  * AppArmor profile lets it: Claude Code's sandbox docs, "Ubuntu 24.04 and later: allow bubblewrap to
- * create user namespaces" (ADR 0076). Seen on CI's ubuntu leg (#357).
+ * create user namespaces".
  */
 const USERNS_ADVICE =
   'AppArmor restricts unprivileged user namespaces here (kernel.apparmor_restrict_unprivileged_userns is 1), so bwrap cannot make its sandbox unless a profile lets it: brewers\' sandboxed commands and check steps then do not start. Add the AppArmor profile for /usr/bin/bwrap that Claude Code\'s sandbox docs give (https://code.claude.com/docs/en/sandboxing, "Ubuntu 24.04 and later: allow bubblewrap to create user namespaces"), then run sudo systemctl reload apparmor.';
 
 /**
- * The system map as doctor read it (ADR 0317): each repository's line with the commit its base was
+ * The system map as doctor read it: each repository's line with the commit its base was
  * read at, or why it was not, and its map lines whole, as the planners' input has them before its cut.
  */
 export const systemMapLines = (repositories: readonly DoctorMapRepository[]): string[] => {
@@ -286,7 +284,7 @@ const toolLine = (name: ToolName, run: ToolRun | undefined): ToolLine => ({
   path: run?.path,
 });
 
-/** The stack a Linux setup's namespace gets the network from, as a setup chooses it (ADR 0400). */
+/** The stack a Linux setup's namespace gets the network from, as a setup chooses it. */
 const stackOf = ({ tools, resolvConf }: DoctorFacts) =>
   setupStack(
     { pasta: tools.pasta !== undefined, slirp4netns: tools.slirp4netns !== undefined },
@@ -294,8 +292,8 @@ const stackOf = ({ tools, resolvConf }: DoctorFacts) =>
   );
 
 /**
- * The user-mode network stack a Linux setup's namespace gets the network from (ADR 0218,
- * ADR 0400), or slirp4netns as missing. pasta prints its version as its first line's second word
+ * The user-mode network stack a Linux setup's namespace gets the network from, or slirp4netns as
+ * missing. pasta prints its version as its first line's second word
  * (`pasta 2024_09_06.6b38f07`), not a dotted number; Ubuntu 24.04's says `pasta unknown version`.
  */
 const stackLine = (facts: DoctorFacts): ToolLine => {
@@ -306,7 +304,7 @@ const stackLine = (facts: DoctorFacts): ToolLine => {
   return { name: 'pasta', version: said === 'unknown' ? undefined : said, path: pasta.path };
 };
 
-/** Which stack a Linux setup's network comes from, and whether it is isolated (ADR 0400). */
+/** Which stack a Linux setup's network comes from, and whether it is isolated. */
 const setupNetworkLine = (facts: DoctorFacts): string | undefined => {
   if (facts.platform !== 'linux') return undefined;
   const gap = pastaResolverGap(facts.resolvConf);
@@ -330,8 +328,8 @@ const setupNetworkLine = (facts: DoctorFacts): string | undefined => {
 };
 
 /**
- * Where brewers' model traffic goes: `brewerBaseEnv` gives every brewer ANTHROPIC_BASE_URL (ADR 0063,
- * ADR 0087). Only the origin is shown, since a user, password, path, query or fragment may hold
+ * Where brewers' model traffic goes: `brewerBaseEnv` gives every brewer ANTHROPIC_BASE_URL. Only
+ * the origin is shown, since a user, password, path, query or fragment may hold
  * a key; an address that is not http or https is not quoted at all.
  */
 const modelTrafficLine = (address: string | undefined): string | undefined => {
@@ -369,7 +367,7 @@ const isTooOld = (node: string): boolean => isBefore(node, MIN_NODE);
 
 /**
  * The host gh reaches the Brewery's GitHub on: the one foedrum.jsonc's `githubApi` names, else
- * `github.com` (ADR 0073), also when the file is missing or not valid.
+ * `github.com`, also when the file is missing or not valid.
  */
 export const githubHostOfConfig = (config: string | undefined): string => {
   const read = config === undefined ? undefined : readJsonc(config, BreweryConfig);
@@ -407,7 +405,7 @@ export const credentialHelpersFor = (host: string, listed: string): string[] => 
   return helpers;
 };
 
-// gh, its login and git's credential helper (ADR 0073): Foedrum reaches GitHub only through gh's
+// gh, its login and git's credential helper: Foedrum reaches GitHub only through gh's
 // own login, for the API and, as git's credential helper, for pushes.
 const githubProblems = ({ tools, github }: DoctorFacts): Problem[] => {
   const host = github?.host ?? 'github.com';
@@ -497,7 +495,7 @@ const requiredProblems = (name: 'git' | 'gh' | 'claude', run: ToolRun | undefine
 };
 
 // Windows: a brewer's processes run in a kill-on-close Job Object, so a stop ends them all; the
-// helper that makes one needs PowerShell in Full Language mode (ADR 0039).
+// helper that makes one needs PowerShell in Full Language mode.
 const jobObjectProblems = ({ platform, jobObject }: DoctorFacts): Problem[] => {
   if (platform !== 'win32' || jobObject === undefined || jobObject.exitCode === 0) return [];
   const said = firstLine(jobObject);
@@ -511,7 +509,7 @@ const jobObjectProblems = ({ platform, jobObject }: DoctorFacts): Problem[] => {
 };
 
 // foedrum.jsonc, when the working directory has one: a config that does not pass its schema (two
-// repositories with one alias, ADR 0050) stops the Brewery, so doctor says why, in one line.
+// repositories with one alias, say) stops the Brewery, so doctor says why, in one line.
 const configProblems = ({ config, configUnreadable }: DoctorFacts): Problem[] => {
   if (configUnreadable !== undefined) {
     return [{ required: true, what: 'foedrum.jsonc cannot be read', fix: configUnreadable }];
@@ -529,10 +527,10 @@ const configProblems = ({ config, configUnreadable }: DoctorFacts): Problem[] =>
 
 /** Above this many tokens (estimated), a brewer's prompt gets a notice (ADR 0141). */
 export const COSTLY_PROMPT_TOKENS = 8_000;
-/** The estimate's bytes per token: no tokenizer, only the order of magnitude (ADR 0141). */
+/** The estimate's bytes per token, with no tokenizer: only the order of magnitude matters. */
 const BYTES_PER_TOKEN = 4;
 
-/** Each brewer's prompt from its instructions and lens inputs, in its inputs' order (ADR 0141). */
+/** Each brewer's prompt from its instructions and lens inputs, in its inputs' order. */
 const promptSizes = ({ brewers }: Catalog): PromptSize[] =>
   brewers.map(({ name, path, brewer, instructions, lenses }) => {
     const inputs = brewer.inputs.flatMap(({ name: input, from }) => {
@@ -543,7 +541,7 @@ const promptSizes = ({ brewers }: Catalog): PromptSize[] =>
     });
     // The nonce's length is fixed, so its value does not change the size.
     const assembled = assembleBrewerPrompt(instructions, inputs);
-    // A lens holding this prompt's random nonce: about 2^-128 by chance (ADR 0041).
+    // A lens holding this prompt's random nonce: about 2^-128 by chance.
     if (assembled.kind === 'refused') throw new Error(`a lens of ${path} holds the prompt's nonce`);
     const bytes = Buffer.byteLength(assembled.prompt, 'utf8');
     return { brewer: name, path, bytes, tokens: Math.ceil(bytes / BYTES_PER_TOKEN) };
@@ -572,7 +570,7 @@ const headingOf = (line: string): string | undefined => {
 };
 
 /**
- * The headings and marked lines of a Markdown text, outside fenced code (ADR 0141): an ATX
+ * The headings and marked lines of a Markdown text, outside fenced code: an ATX
  * heading by its text, and a line or list item that starts with a bold phrase by that phrase. A
  * fence closes only with its own character, at least as long, and a backtick fence's opening
  * line holds no other backtick, as in CommonMark.
@@ -604,7 +602,7 @@ const marksOf = (text: string): { what: string; text: string }[] => {
   return marks;
 };
 
-/** What a Brewery file that replaces a default drops from it (ADR 0141). */
+/** What a Brewery file that replaces a default drops from it. */
 const replacementNotice = (own: BreweryFile, replaced: BreweryFile): string => {
   const replaces = `${own.path} replaces ${replaced.path}`;
   // A copy doctor could not read is compared with nothing: its problem line says why.
@@ -626,7 +624,7 @@ const replacementNotice = (own: BreweryFile, replaced: BreweryFile): string => {
     : `${replaces} and drops: ${dropped.join(', ')} (ADR 0141)`;
 };
 
-/** Costly prompts, then the Brewery's brewers and lenses nothing names (ADR 0141). */
+/** Costly prompts, then the Brewery's brewers and lenses nothing names. */
 const catalogNotices = (
   catalog: Catalog,
   defaults: readonly string[],
@@ -650,7 +648,7 @@ const catalogNotices = (
 
 /**
  * Whether each repository's test line saves a test report, when a recipe proves its tests red:
- * read from the line on this platform, never run (ADR 0376). A runner Foedrum knows without a
+ * read from the line on this platform, never run. A runner Foedrum knows without a
  * report is an optional problem; one it does not know, a notice.
  */
 const testLinesOf = (
@@ -683,10 +681,8 @@ const testLinesOf = (
 };
 
 // The recipe and brewer files, when doctor read them: files that do not load stop every command
-// that needs recipes, with this same line (ADR 0053).
-// The defaults in use, when they load (ADR 0098); prompt sizes and notices (ADR 0141). With a
-// foedrum.jsonc to read the Brewery by, every file the brew setup refuses is a problem, with the
-// setup's line: a default recipe that is not of type mash (ADR 0370), models.jsonc (ADR 0438).
+// that needs recipes, with this same line. With a foedrum.jsonc to read the Brewery by, every file
+// the brew setup refuses is a problem, with the setup's line.
 const recipesOf = ({
   brewery,
   config,
@@ -745,7 +741,7 @@ const recipesOf = ({
   };
 };
 
-/** The effective isolation level (ADR 0010, architecture §13) and what to do about it. */
+/** The effective isolation level and what to do about it. */
 const isolationOf = ({ platform, kernelRelease, tools }: DoctorFacts) => {
   const level = (
     isolation: Diagnosis['isolation'],
@@ -858,7 +854,6 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
         ([repo, { checks }]) => `- ${testGateOf(repo, checks, facts.platform)}`,
       )
     : [];
-  // The Brewery's cap on check steps that run at once (ADR 0526).
   const checkConcurrency = !read?.valid
     ? undefined
     : read.value.checkConcurrency === undefined
@@ -896,7 +891,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
   };
 };
 
-// Whether the local gate's denylist is set, and where: never its words or how many (ADR 0114).
+// Whether the local gate's denylist is set, and where: never its words or how many.
 const denylistLine = (denylist: DenylistFact): string => {
   switch (denylist.kind) {
     case 'set':
@@ -914,7 +909,7 @@ const denylistLine = (denylist: DenylistFact): string => {
 
 /**
  * What could be tasted next, in one line, from the models brewer attempts reported and the merged
- * tasted list (ADR 0419); none when doctor read no event log or the recipes do not load.
+ * tasted list; none when doctor read no event log or the recipes do not load.
  */
 const tastingLine = (
   facts: DoctorFacts,
@@ -979,7 +974,6 @@ const suggestionWords = ({ untasted, cheaper }: TastingSuggestions): string => {
   return parts.join(' and ');
 };
 
-// The machine's way to stay awake while an attempt runs, or why it has none (ADR 0195).
 const keepAwakeLine = (mechanism: AwakeMechanism): string => {
   const off = 'while an attempt runs (keepAwake: false turns it off, ADR 0195)';
   switch (mechanism.kind) {
@@ -1037,7 +1031,6 @@ export const formatDiagnosis = ({
           defaults.length === 0
             ? 'Defaults in use: none'
             : `Defaults in use: ${defaults.join(', ')} (a Brewery file of the same name replaces one${
-                // The Brewery's models.jsonc merges over Foedrum's entry by entry (ADR 0153, ADR 0397).
                 defaults.includes('defaults/models.jsonc')
                   ? '; models.jsonc merges over defaults/models.jsonc entry by entry'
                   : ''

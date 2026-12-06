@@ -1,6 +1,6 @@
-// The live line of the commands that drive batches on a terminal (ADR 0174, ADR 0346): what the
-// batches' attempts do, fitted to the terminal and redrawn each second, with a mark that turns on a
-// timer of its own. `foedrum brew` and `foedrum serve` draw it alike (ADR 0427).
+// The live line of the commands that drive batches on a terminal: what the batches' attempts do,
+// fitted to the terminal and redrawn each second, with a mark that turns on a timer of its own.
+// `foedrum brew` and `foedrum serve` draw it alike. The rules are docs/design/humans/brew.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import type { Batch } from '../engine/fold.ts';
@@ -34,7 +34,7 @@ export const runningAttempts = (batch: Batch): Running[] =>
       })),
   );
 
-/** How often the moving mark turns, as `gh`'s does (ADR 0346). */
+/** How often the moving mark turns, as `gh`'s does. */
 const MARK_MS = 120;
 /** How often the live line's words are read again and redrawn, apart from the tick. */
 const REDRAW_MS = 1000;
@@ -45,7 +45,10 @@ const TOOL_NAME_MAX = 64;
 /** The width of a terminal that does not say. */
 const UNKNOWN_COLUMNS = 80;
 
-/** What the live line shows of one running attempt, in the order of ADR 0174, one part each. */
+/**
+ * What the live line shows of one running attempt, one part each: a line short of room drops the
+ * last first.
+ */
 const attemptParts = (
   label: string,
   ms: number,
@@ -67,7 +70,7 @@ const attemptParts = (
 };
 
 /**
- * `line` in ASCII only: the ellipsis a cut text ends with as three dots (ADR 0467), every other
+ * `line` in ASCII only: the ellipsis a cut text ends with as three dots, every other
  * UTF-16 unit outside U+0020 to U+007E as a `\uXXXX` escape.
  */
 const ascii = (line: string): string =>
@@ -75,10 +78,7 @@ const ascii = (line: string): string =>
     .replaceAll('…', '...')
     .replace(/[^ -~]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
-/**
- * `line` in ASCII only, cut from the end to one character less than the terminal's width
- * (ADR 0174, ADR 0179, ADR 0188).
- */
+/** `line` in ASCII only, cut from the end to one character less than the terminal's width. */
 export const fit = (line: string, columns: number | undefined): string =>
   ascii(line).slice(0, Math.max(0, (columns ?? UNKNOWN_COLUMNS) - 1));
 
@@ -89,9 +89,9 @@ interface BatchParts {
 }
 
 /**
- * The live line: a column for the mark, then each batch's number and brewed time (ADR 1210) and its
- * attempts, fitted to the terminal. Side by side, attempts give up their last parts together
- * before any of them is cut off (ADR 0346), those of every batch of the line (ADR 0427).
+ * The live line: a column for the mark, then each batch's number and brewed time and its attempts,
+ * fitted to the terminal. Side by side, the attempts of every batch of the line give up their last
+ * parts together before any of them is cut off.
  */
 const liveLine = (batches: readonly BatchParts[], columns: number | undefined, lead: string) => {
   const joined = (keep: number): string =>
@@ -116,7 +116,7 @@ const liveLine = (batches: readonly BatchParts[], columns: number | undefined, l
 /**
  * The columns a line is fitted to on `terminal`: its width, less one where a mark is not ASCII. A
  * braille frame can take two columns, as in Windows Terminal drawing it from a fallback font, and a
- * line that filled the width would wrap, so each redraw would land on a new row (ADR 0453).
+ * line that filled the width would wrap, so each redraw would land on a new row.
  */
 const room = (terminal: LiveTerminal): number | undefined => {
   const columns = terminal.columns();
@@ -126,7 +126,7 @@ const room = (terminal: LiveTerminal): number | undefined => {
 
 /** What the live line shows of one batch it reads. */
 export interface LiveBatch {
-  /** The batch's Brewery number as the line says it, `#34` (ADR 1210). */
+  /** The batch's Brewery number as the line says it, `#34`. */
   number: string;
   /** The milliseconds its attempts have brewed at `at`, which stand still between attempts (ADR 1210). */
   brewedMs: (at: number) => number;
@@ -140,9 +140,9 @@ export interface LiveBatch {
 interface LiveLineOptions extends Pick<ServeShell, 'clock' | 'wait' | 'signal'> {
   /** The terminal it is drawn on; none, and nothing is drawn. */
   terminal: LiveTerminal | undefined;
-  /** The batches the line shows now: one part each, and none while nothing is driven (ADR 0427). */
+  /** The batches the line shows now: one part each, and none while nothing is driven. */
   batches: () => LiveBatch[];
-  /** What the line says before its batches, such as that the Brewery winds down (ADR 0472). */
+  /** What the line says before its batches, such as that the Brewery winds down. */
   lead?: () => string | undefined;
 }
 
@@ -173,7 +173,7 @@ export const createLiveLine = ({
   };
   /**
    * When this driver first saw the attempt run: `at` when it sees it now for the first time. Kept by
-   * the attempt's ref, not its label, which two batches of a serve can share (ADR 0427).
+   * the attempt's ref, not its label, which two batches of a serve can share.
    */
   const firstSeen = ({ ref }: Running, at: number): number => {
     const key = attemptKey.encode(ref);
@@ -194,7 +194,7 @@ export const createLiveLine = ({
   };
   /**
    * The live line reads the store and writes to a terminal, and is for display: one that cannot be
-   * drawn changes no call, no exit code and no effect (ADR 0346). What read the store for the
+   * drawn changes no call, no exit code and no effect. What read the store for the
    * command's own work fails there and says so.
    */
   const drawn = (): void => {
@@ -202,7 +202,7 @@ export const createLiveLine = ({
     const at = clock().getTime();
     const held = batches();
     // An attempt that no longer runs is forgotten, so a serve that runs for days keeps no more
-    // than the attempts that run now (ADR 0427).
+    // than the attempts that run now.
     const running = new Set(
       held.flatMap((batch) => batch.running.map(({ ref }) => attemptKey.encode(ref))),
     );
@@ -220,7 +220,7 @@ export const createLiveLine = ({
               );
       return { time: `${number} brewed ${elapsed(brewedMs(at))}`, attempts };
     });
-    // With no batch to drive, it says that it waits for one (ADR 0427).
+    // With no batch to drive, it says that it waits for one.
     const leading = lead();
     const first = leading === undefined ? '' : `${leading} ; `;
     fitted =
@@ -244,7 +244,7 @@ export const createLiveLine = ({
     }
   };
   // The mark turns on a timer of its own, writing the fitted line again: no state is read and no
-  // tick is moved for it (ADR 0346).
+  // tick is moved for it.
   const marksEnd = new AbortController();
   const turning = AbortSignal.any([signal, marksEnd.signal]);
   let stopResize: (() => void) | undefined;
@@ -305,7 +305,7 @@ export const createLiveLine = ({
     },
     /**
      * Until the next tick, `intervalMs` away: plain, one wait; on a terminal, a redraw each second
-     * (ADR 0174), counted rather than read off the clock, so a clock set back cannot hold the tick off.
+     * counted rather than read off the clock, so a clock set back cannot hold the tick off.
      */
     pause: async (intervalMs: number): Promise<void> => {
       if (terminal === undefined) return wait(intervalMs, signal);

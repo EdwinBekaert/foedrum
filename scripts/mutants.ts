@@ -1,10 +1,9 @@
 // `node scripts/mutants.ts <tree> <answer.json> [<n> | --same-answer] [--touched <files.txt>]`: checks the
-// mutants in Brett's answer against the brew-review scratch tree, or applies mutant <n> to it
-// (issue #43). A mutant edits one line of a file under src/ or scripts/ (ADR 0034, 0040); with
-// --touched, one of the files the change touches, as the review's files.txt lists them (#140).
-// With --same-answer, it appends to the answer the mutant that makes a changed boolean function
-// return, for every input, the one value all its assertions in the changed tests expect (#223).
-// mutants/core.ts decides. Exits 1 when the answer cannot be read or mutant <n> is invalid.
+// mutants in Brett's answer against the brew-review scratch tree, or applies mutant <n> to it. A
+// mutant edits one line of a file under src/ or scripts/; with --touched, one of the files the
+// change touches, as the review's files.txt lists them. With --same-answer, it appends to the
+// answer the mutant that makes a changed boolean function return, for every input, the one value
+// all its assertions in the changed tests expect. mutants/core.ts decides. Exits 1 when the answer cannot be read or mutant <n> is invalid.
 
 import { readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -130,7 +129,7 @@ export const applyMutant = async (
 };
 
 // Appends the same-answer mutants of the change to the answer file, except one already in it from
-// an earlier run, and removes nothing (#223).
+// an earlier run, and removes nothing.
 // The sources are the touched files under src/ and scripts/, the tests the touched test files,
 // as the tree has them; a file it cannot read gives no mutant.
 export const sameAnswer = async (tree: string, answer: string, files: string): Promise<Result> => {

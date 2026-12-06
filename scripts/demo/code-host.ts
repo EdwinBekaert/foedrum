@@ -1,4 +1,4 @@
-// npm run demo's code host (ADR 0097): the tests' fake GitHub API (test/helpers/fake-github-api.ts)
+// npm run demo's code host: the tests' fake GitHub API (test/helpers/fake-github-api.ts)
 // behind the tests' fake gh (test/helpers/fake-gh.ts), in the Cellar's process. Every request that
 // changes something is kept in a journal and played again when the next process opens it, so the
 // pull requests and comments outlive a Cellar killed mid-attempt, as GitHub's would.
@@ -25,7 +25,7 @@ export interface Journal {
 }
 
 export interface CodeHost {
-  /** gh, answered in process (serve's `gh` seam, ADR 0073). */
+  /** gh, answered in process through serve's `gh` seam. */
   exec: ExecProcess;
   fetch: typeof globalThis.fetch;
   pulls(): readonly FakeApiPull[];
