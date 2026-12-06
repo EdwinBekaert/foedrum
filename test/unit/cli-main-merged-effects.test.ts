@@ -15,6 +15,7 @@ import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { cannedGhLogin, MADE_UP_GH, MADE_UP_HOST, noDenylist } from '../helpers/canned-gh.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -46,7 +47,7 @@ describe('foedrum merged applies the close effects through serve’s setup (ADR 
     writeFileSync(join(brewery.path, 'brewers', 'roaster.md'), brewerText('roaster'));
     writeFileSync(
       join(brewery.path, 'recipes', 'pale.jsonc'),
-      recipeText('pale', [{ brewer: 'roaster' }]),
+      recipeText('pale', [brewerStep(undefined, 'roaster')]),
     );
     const writer = openSqliteEventStore(join(brewery.path, '.foedrum', 'index.db'));
     writer.withTransaction((tx) => {

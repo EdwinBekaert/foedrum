@@ -20,6 +20,7 @@ import { recipeText } from '../helpers/brewery-files.ts';
 import { commitGraphGit, type GraphCommit } from '../helpers/commit-graph-git.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { fixPullRequest } from '../helpers/open-pull-request.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const deadline: TastingFinding = {
   file: 'src/wait.ts',
@@ -138,38 +139,28 @@ const files = {
       text: recipeText(
         'stout',
         [
-          { id: 'gauge', brewer: 'gauger' },
-          {
-            id: 'red',
-            check: 'test',
+          brewerStep('gauge', 'gauger'),
+          checkStep('red', 'test', {
             expect: 'fail',
             of: 'gauge',
             onFail: { goto: 'gauge', maxRounds: 1 },
-          },
+          }),
           // The Taster of the tests alone: its findings go back to the Gauger.
-          {
-            id: 'taste-tests',
-            brewer: 'taster',
+          brewerStep('taste-tests', 'taster', {
             lens: 'diff/test-design',
             onFindings: { goto: 'gauge', maxRounds: 2 },
-          },
-          {
-            id: 'implement',
-            brewer: 'cellarman',
+          }),
+          brewerStep('implement', 'cellarman', {
             onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
-          },
-          {
-            id: 'taste',
-            brewer: 'taster',
+          }),
+          brewerStep('taste', 'taster', {
             lens: 'diff/correctness',
             onFindings: { goto: 'implement', maxRounds: 3 },
-          },
-          {
-            id: 'mutants',
-            brewer: 'brett',
+          }),
+          brewerStep('mutants', 'brett', {
             blocking: true,
             onBlocked: { findings: { goto: 'gauge', maxRounds: 2 } },
-          },
+          }),
           { action: 'openPullRequest' },
         ],
         { testFirst: true },

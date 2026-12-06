@@ -16,6 +16,7 @@ import { testGuidance } from '../helpers/brewery-files.ts';
 import { behave, question } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, local, serveInputs } from '../helpers/serve-brewery.ts';
 import {
   batchOf,
@@ -172,14 +173,12 @@ describe('runBrew: an answered interactive step (ADR 0486, ADR 0222)', () => {
     description: 'Refines an order with a person, then opens its pull request.',
     guidance: testGuidance,
     steps: [
-      {
-        id: 'refine',
-        brewer: 'steward',
+      brewerStep('refine', 'steward', {
         model: 'light',
         effort: 'small',
         interactive: true,
         prompt: 'Refine it with me.',
-      },
+      }),
       { action: 'openPullRequest' },
     ],
     testFirst: false,
