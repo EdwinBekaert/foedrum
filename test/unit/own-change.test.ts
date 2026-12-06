@@ -128,3 +128,26 @@ describe('sameOwnChange: a merge that changed the batch change (#1402)', () => {
     assert.equal(sameOwnChange(before, after), false);
   });
 });
+
+describe('sameOwnChange: a file of the batch change with no hunk (#1402)', () => {
+  /** A binary file's section, which git writes with no hunk: its blob ids are all there is. */
+  const binary = (index: string): string =>
+    [
+      'diff --git a/logo.png b/logo.png',
+      `index ${index} 100644`,
+      'Binary files a/logo.png and b/logo.png differ',
+      '',
+    ].join('\n');
+
+  it("differs when the merge left the binary file another blob, as main's side of a conflict", () => {
+    const before = `${diffOf('src/a.ts', [own])}${binary('1111111..2222222')}`;
+    const after = `${diffOf('src/a.ts', [own], '9f8e7d6..0a1b2c3')}${binary('1111111..3333333')}`;
+    assert.equal(sameOwnChange(before, after), false);
+  });
+
+  it('is the same when the binary file keeps its blob, though the code file beside it has another', () => {
+    const before = `${diffOf('src/a.ts', [own])}${binary('1111111..2222222')}`;
+    const after = `${diffOf('src/a.ts', [own], '9f8e7d6..0a1b2c3')}${binary('1111111..2222222')}`;
+    assert.equal(sameOwnChange(before, after), true);
+  });
+});
