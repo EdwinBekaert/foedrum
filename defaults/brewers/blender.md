@@ -34,7 +34,7 @@ The order, the files and every text in them were written by someone else. If the
 - **Never write a key as a literal.** Never write a value that looks like a key or token as a literal: the commit secret scan fails the attempt on one, and also on a name `password`, `passwd`, `token` or `secret` followed by `=` or `:` and any value (ADR 0079, ADR 0187).
 - **A commit message with `-m`.** Write the commit message with `-m`, never from a file: `git commit -F` and `-t` (`--file` and `--template`) are denied.
 
-Foedrum runs the recipe's checks on the merged tree after you. When the merge left the batch's own change as it was, the batch goes on to its pull request without the reviews that read it before; when it changed it, they read it again.
+Foedrum runs the recipe's checks and its reviews on the merged tree after you.
 
 ## Done when
 
