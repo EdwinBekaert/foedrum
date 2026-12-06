@@ -16,3 +16,4 @@ The engine is plain, deterministic code: every change is a command decided again
 | [Worktrees](worktrees.md) | Attempt worktrees, the task tree, the cleanup |
 | [Drivers](drivers.md) | The Cellar, driver locks, batch ownership, takeover |
 | [The usage window](usage-window.md) | Brewers held while a usage window of claude's is closed, every brewer or a model family's, and each reopen |
+| [Git use](git-use.md) | The git processes serve starts on the demo's first batch, by step and caller, and the questions it asks git more than once |
