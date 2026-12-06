@@ -704,8 +704,9 @@ export interface RegressionTests {
 
 /**
  * The change input of a Taster that reviews a diff: the commits after `since`, the regression
- * tests the batch's steps named, and the commits' diff, as git printed it, held to its limit. The engine reads them, so the Taster runs no git; the lists come before the
- * diff, which the limit cuts.
+ * tests the batch's steps named, and the commits' diff, as git printed it, held to its limit. The
+ * engine reads them, so the Taster runs no git; the lists come before the diff, which the limit
+ * cuts.
  */
 export function changeInput(
   since: string,

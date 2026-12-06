@@ -1,7 +1,8 @@
 // The first check of an attempt's stream: claude's init event must show the session the runner
 // asked for before anything else of the stream is read. claude drops a settings file silently, and
 // settings of the user could widen a brewer, so what it set up is checked, not trusted. A mismatch
-// is an environment failure, never retried. The rules are docs/design/recipes/how-a-brewer-runs.md's.
+// is an environment failure, never retried. The rules are
+// docs/design/recipes/how-a-brewer-runs.md's.
 
 import { ClaudeInit } from '../schemas/claude-stream.ts';
 

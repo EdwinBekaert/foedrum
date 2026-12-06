@@ -86,7 +86,7 @@ export interface InteractiveRunnerDeps {
   };
   /** The commits on the attempt's branch in its clone after the limits' `commitsSince`. */
   commits: CountCommits;
-  /** Scans a done attempt's commits after the limits' `commitsSince` for secrets, as the push does. */
+  /** Scans a done attempt's commits after the limits' `commitsSince` for secrets, as a push does. */
   scan: ScanCommits;
   /** Reads which paths of a done plan exist at a commit in a repository's clone. */
   touches: ReadPaths;

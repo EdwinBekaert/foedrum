@@ -1,6 +1,7 @@
 // The attempt plans' shell: for an attempt the driver started, it finds the brewer of its step,
 // reads git, the files and the issues the brewer's inputs need, and makes the settings file's
-// folder; attempt-plan.ts decides the plan. The rules are docs/design/recipes/how-a-brewer-runs.md's.
+// folder; attempt-plan.ts decides the plan. The rules are
+// docs/design/recipes/how-a-brewer-runs.md's.
 
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
