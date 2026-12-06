@@ -75,7 +75,7 @@
       // A test Cellarman finds wrong goes back to the Gauger, once (ADR 0017, ADR 0064).
       "onBlocked": { "findings": { "goto": "gauge", "maxRounds": 1 } }
     },
-    { "id": "fine", "brewer": "finer", "model": "standard", "effort": "larger" },
+    { "id": "fine", "brewer": "finer-fine", "model": "standard", "effort": "larger" },
     {
       // A failure goes back to Cellarman, whichever step broke it; the Finer then runs again.
       "id": "green",

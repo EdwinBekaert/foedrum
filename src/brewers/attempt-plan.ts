@@ -60,6 +60,8 @@ import {
   MutantsOutDoc,
   missingNote,
   OutDocFrontmatter,
+  POLISHING,
+  PolishingOutDoc,
   PULL_REQUEST,
   PullRequestOutDoc,
   placeOf,
@@ -180,17 +182,19 @@ export function attemptLimits(
         ? PullRequestOutDoc
         : name === FINING
           ? FiningOutDoc
-          : name === GAUGE
-            ? GaugeOutDoc
-            : name === PLAN
-              ? planOutDocOf(choices)
-              : name === RECIPE_CHOICE
-                ? recipeChoiceOutDocOf(choices)
-                : name === SURVEY
-                  ? SurveyOutDoc
-                  : name === MUTANTS
-                    ? MutantsOutDoc
-                    : OutDocFrontmatter;
+          : name === POLISHING
+            ? PolishingOutDoc
+            : name === GAUGE
+              ? GaugeOutDoc
+              : name === PLAN
+                ? planOutDocOf(choices)
+                : name === RECIPE_CHOICE
+                  ? recipeChoiceOutDocOf(choices)
+                  : name === SURVEY
+                    ? SurveyOutDoc
+                    : name === MUTANTS
+                      ? MutantsOutDoc
+                      : OutDocFrontmatter;
   return {
     outDoc: { file: brewer.output.doc, schema },
     ...(blocking ? { blocking } : {}),

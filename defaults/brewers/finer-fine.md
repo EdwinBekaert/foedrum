@@ -1,6 +1,6 @@
 ---
 {
-  "name": "finer",
+  "name": "finer-fine",
   "description": "Simplifies the batch's change without changing what it does, and commits it; or says why there was nothing to simplify.",
   "version": 11,
   "inputs": [

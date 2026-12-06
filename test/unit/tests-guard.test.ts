@@ -10,8 +10,10 @@ import type { MapRead, ReadTestMapAt } from '../../src/checks/test-map.ts';
 import { guardTests } from '../../src/checks/tests-guard.ts';
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import { baseMergeKey } from '../../src/engine/base-merge.ts';
+import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
+import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
@@ -337,6 +339,31 @@ describe('guardTests (ADR 0078)', () => {
     assert.equal(
       end.ending.kind === 'failed' && end.ending.reason,
       "the guard testsUnchanged: the attempt changed or removed 2 lines of the tests of step gauge, test/add.test.mjs: test('adds two numbers', () => { (and 1 more)",
+    );
+  });
+
+  it("lets dry-hop's polish change and remove a base test file that nip's Cellarman may not (ADR 1510)", async () => {
+    // What the driver's `protects` gives an attempt: the red proof's step, when the attempt's
+    // brewer names the guard and its recipe has a red proof (driver-wiring).
+    const loaded = loadRecipes(readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')));
+    assert.ok(loaded.valid);
+    // Whether it binds is the recipe's; which step it keeps is the fixture's, its gauge.
+    const protectsFor = (recipe: string, step: string) =>
+      loaded.brewers.find(recipe, step)?.brewer.guards.includes('testsUnchanged') === true &&
+      loaded.checks.redProof(recipe) !== undefined
+        ? 'gauge'
+        : null;
+    // The fixture's attempt changes a line of the base's test file and removes its last line.
+    const removed = { 'test/add.test.mjs': ['});'] };
+    const polish = setup({ protects: protectsFor('dry-hop', 'polish'), tip: removed });
+    assert.equal(
+      (await polish.runner.start({ ref, limits: defaultLimits }).ended).ending.kind,
+      'succeeded',
+    );
+    const cellarman = setup({ protects: protectsFor('nip', 'implement'), tip: removed });
+    assert.equal(
+      (await cellarman.runner.start({ ref, limits: defaultLimits }).ended).ending.kind,
+      'failed',
     );
   });
 
