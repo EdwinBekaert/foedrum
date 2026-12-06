@@ -903,7 +903,7 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             isAncestor(own.repo),
           );
     // The fine and the polish read the batch's whole change, the polish to list every round's
-    // changes and removed checks in its out doc (ADR 0166, ADR 1510).
+    // changes and removed checks in its out doc (ADR 1510).
     const finer = found.brewer.output.schema === FINING || found.brewer.output.schema === POLISHING;
     const since = diffLens || finer || mutating ? (mutantRound?.commit ?? start) : undefined;
     let laterRound: LaterRound | undefined;
