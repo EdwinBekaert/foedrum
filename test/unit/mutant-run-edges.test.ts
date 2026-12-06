@@ -1,6 +1,6 @@
 // The edges of a Brett attempt's mutant run (ADR 0489): a batch with no start in the repository, a
 // test whose name is blanks, and a checked-out file that no longer holds the mutant's line. A fake
-// git, fake scratch trees and a fake test run; no process starts (ADR 0021).
+// git, fake scratch trees and a fake test run.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

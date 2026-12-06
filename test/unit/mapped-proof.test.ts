@@ -1,8 +1,6 @@
-// The red proof of a repository with a test map (ADR 0274), through createMappedProof alone: git,
-// the test map, the report files, the process runner and the setup are fakes that answer as the
-// real ones do, so the verdicts are tested without the check runner and without starting a process
-// (ADR 0021). judgeMapped's own cases are red-proof-mapped.test.ts's; this file tests what the
-// factory reads and runs before it judges, and what it ends the step with.
+// The red proof of a repository with a test map (ADR 0274), through createMappedProof alone on
+// fakes: what the factory reads and runs before it judges, and what it ends the step with.
+// judgeMapped's own cases are red-proof-mapped.test.ts's.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

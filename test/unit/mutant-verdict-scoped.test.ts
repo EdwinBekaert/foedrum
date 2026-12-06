@@ -1,4 +1,4 @@
-// The verdict of a run of some test files (#1176, ADR 0431, ADR 0040): the run's tests are filtered
+// The verdict of a run of some test files (ADR 0431): the run's tests are filtered
 // to the files that ran as the baseline's are, so a test no report places in a file, which fails in
 // both runs, is no new failure. The other cases of the verdict are in test/unit/mutant-verdict.test.ts.
 

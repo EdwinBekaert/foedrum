@@ -1,6 +1,5 @@
-// Which tests of the baseline a scoped run's files name (#1176, ADR 0431): a report on Windows
-// writes the absolute path of a scratch tree with backslashes. Plain report data; no process starts
-// (ADR 0021).
+// Which tests of the baseline a scoped run's files name (ADR 0431): a report on Windows writes the
+// absolute path of a scratch tree with backslashes. Plain report data.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
