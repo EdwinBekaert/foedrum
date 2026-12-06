@@ -1,7 +1,7 @@
 // The rack issue every 4 weeks (ADR 0387), through the schedule alone: it reads the rack issues at
 // its first poll and then at most once an hour, and opens one when none is open and the oldest
 // batch, or the newest rack issue, is 28 days old. The clock is a variable the test moves, the code
-// host a fake: no timer, no network (ADR 0021, ADR 0070).
+// host a fake: no timer, no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

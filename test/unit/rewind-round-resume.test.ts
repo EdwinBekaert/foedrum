@@ -1,5 +1,5 @@
-// The round a rewind scheduled, and the attempts a resume schedules in its place (ADR 0481,
-// amending ADR 0470): `inRewindRound` walks back over the mark a resume's attempt carries, and the
+// The round a rewind scheduled, and the attempts a resume schedules in its place (ADR 0481):
+// `inRewindRound` walks back over the mark a resume's attempt carries, and the
 // decider marks only an attempt scheduled in place of one in that round.
 
 import assert from 'node:assert/strict';

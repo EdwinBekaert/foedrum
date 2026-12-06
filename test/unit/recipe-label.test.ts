@@ -1,6 +1,6 @@
-// The recipe label (ADR 0232, ADR 0240): `recipe:<name>` on the Brewery issue of a batch whose
-// recipe a person chose, by an answer or by foedrum recipe, set once per recipe through the ledger,
-// with a fake of the labels host. Pure: nothing reaches GitHub (ADR 0021).
+// The recipe label (ADR 0240): `recipe:<name>` on the Brewery issue of a batch whose recipe a
+// person chose, by an answer or by foedrum recipe, set once per recipe through the ledger, with a
+// fake of the labels host. Pure: nothing reaches GitHub.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -287,7 +287,7 @@ describe('recipeLabelEffects (ADR 0232, ADR 0240)', () => {
     const effects = recipeLabelEffects({ brewery, host });
     const claimed: Event[] = [
       { type: 'batch.ordered', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' }, routeBy },
-      // The driver opened Brewery issue #40 as the claimed issue's order (ADR 0144).
+      // The driver opened Brewery issue #40 as the claimed issue's order.
       {
         type: 'effect.applied',
         key: effectKey.encode({ batchId: 'web-7', effect: 'order.issue' }),
