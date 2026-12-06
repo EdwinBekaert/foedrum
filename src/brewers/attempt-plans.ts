@@ -55,6 +55,7 @@ import {
   GAUGE,
   MUTANTS,
   OutDocFrontmatter,
+  POLISHING,
   PULL_REQUEST,
   TASTING,
 } from '../schemas/out-doc.ts';
@@ -901,10 +902,10 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             merged,
             isAncestor(own.repo),
           );
-    const since =
-      diffLens || found.brewer.output.schema === FINING || mutating
-        ? (mutantRound?.commit ?? start)
-        : undefined;
+    // The fine and the polish read the batch's whole change, the polish to list every round's
+    // changes and removed checks in its out doc (ADR 0166, ADR 1510).
+    const finer = found.brewer.output.schema === FINING || found.brewer.output.schema === POLISHING;
+    const since = diffLens || finer || mutating ? (mutantRound?.commit ?? start) : undefined;
     let laterRound: LaterRound | undefined;
     if (since !== undefined && own !== undefined) {
       // The regression tests the batch's steps named, for the test-design lens (ADR 0170).

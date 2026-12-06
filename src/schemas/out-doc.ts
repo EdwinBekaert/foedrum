@@ -346,7 +346,7 @@ export const POLISHING = 'polishing';
 export const MOST_POLISHING_LINES = 100;
 export const MAX_POLISHING_LINE = 1_000;
 
-/** One change a polish made (ADR 1510): where, and what; `removed` when it deleted a test or a test file. */
+/** One change a polish made (ADR 1510): where, and what; `removed` when it took away a check a test made. */
 const PolishingChange = z.strictObject({
   file: lineOf(MAX_POLISHING_LINE),
   line: z.int().positive().optional(),
@@ -363,7 +363,7 @@ const RemovedCheck = z.strictObject({
 
 /**
  * The out doc of a brewer whose schema is `polishing`: the contract's, with its changes and the
- * checks it took away. A `done` lists at least one change, and a done that deleted a test lists
+ * checks it took away. A `done` lists at least one change, and a done whose change took away a check lists
  * every check it took away with the test that holds it now, which the test-design Taster reads
  * (ADR 1510).
  */
@@ -382,7 +382,8 @@ export const PolishingOutDoc = outDocFrontmatter({
   if (doc.changes.some(({ removed }) => removed === true) && doc.removed.length === 0) {
     ctx.addIssue({
       code: 'custom',
-      message: 'A done polish that deleted a test lists each check it took away and its holder',
+      message:
+        'A done polish whose change took away a check lists each one and the test that holds it',
       path: ['removed'],
     });
   }
