@@ -189,6 +189,14 @@ const overrides: OverrideTable = {
     via: 'dashboard',
     at: '2031-01-02T03:04:05.000Z',
   },
+  'sub_order.dropped': {
+    batchId: 'b-over',
+    issue: 148,
+    reason: 'any repeat still worth it becomes its own issue',
+    by: 'grace',
+    via: 'dashboard',
+    at: '2031-01-02T03:04:05.000Z',
+  },
   'pull_request.ended': { batchId: 'b-over', pullRequest, state: 'closed' },
   'pull_request.base_checked': {
     batchId: 'b-over',
