@@ -19,7 +19,7 @@ export const MADE_UP_HOST = 'ghe.example';
 export const MADE_UP_GH = '/made-up/bin/gh';
 
 /** The version the canned `gh --version` answers: above doctor's minimum, and no gh's release. */
-export const CANNED_GH_VERSION = '9999.0.0';
+const CANNED_GH_VERSION = '9999.0.0';
 
 /** The PATH lookup, but gh is `MADE_UP_GH`, whether this machine has a gh or not. */
 export const resolveWithMadeUpGh = (name: string): string | undefined =>
@@ -32,9 +32,9 @@ export const noDenylist = (): DenylistState => ({ kind: 'none', path: '/made-up/
 // release has, so a row that shows it proves the canned answer was used. The login answers are
 // what gh 2.102.0 printed for a host it was logged in to (the token line left out), and with no
 // login at all.
-export const GH_VERSION_ANSWER = `gh version ${CANNED_GH_VERSION} (9999-01-01)\nhttps://github.com/cli/cli/releases/tag/v${CANNED_GH_VERSION}\n`;
+const GH_VERSION_ANSWER = `gh version ${CANNED_GH_VERSION} (9999-01-01)\nhttps://github.com/cli/cli/releases/tag/v${CANNED_GH_VERSION}\n`;
 export const GH_LOGGED_IN_ANSWER = `${MADE_UP_HOST}\n  ✓ Logged in to ${MADE_UP_HOST} account brewer (keyring)\n  - Active account: true\n  - Git operations protocol: https\n`;
-export const GH_NO_LOGIN_ANSWER =
+const GH_NO_LOGIN_ANSWER =
   'You are not logged into any GitHub hosts. To log in, run: gh auth login\n';
 
 // gh by its name, whatever the extension PATHEXT gave it (gh.exe, gh.cmd, gh.bat).
