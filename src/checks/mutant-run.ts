@@ -1,14 +1,6 @@
-// Brett's mutants run around the brewer runner (ADR 0017, ADR 0040, ADR 0313): once a Brett
-// attempt's session succeeded, the engine checks each mutant against the batch's change, and runs
-// each valid mutant in a fresh scratch tree with the mutant's edit, on the test files Brett names
-// for it and the test files the batch added or changed (ADR 0489). Each set of files runs once
-// unmutated in a scratch tree of the attempt's commit first, which the mutant's run is compared
-// with and which sets its time limit; a mutant that survives its files gets one run of the whole
-// test check to confirm it; a mutant with no file to run is not covered. Each mutant's verdict is
-// recorded on the attempt's end. The attempt succeeds whatever the verdicts, unless its step
-// blocks: then a survivor blocks it by findings (ADR 0319). After a Taster's round only the lines
-// the round changed are tested, and the other lines keep the verdicts of the Brett attempt before
-// (ADR 0441), unless the base was merged in since: then the whole change is tested (ADR 0488).
+// Brett's mutants run around the brewer runner: once a Brett attempt's session succeeded, each
+// mutant is run in a scratch tree and its verdict recorded on the attempt's end. The rules are
+// docs/design/recipes/tasting.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine } from '../engine/base-merge.ts';
@@ -42,16 +34,16 @@ export interface MutantRunOptions {
   runner: BrewerRunner;
   /** The folded state: the driver's, which has recorded the attempt's start and worktree. */
   state: () => State;
-  /** Whether attempt `ref`'s brewer writes the out doc schema `mutants` (ADR 0311). */
+  /** Whether attempt `ref`'s brewer writes the out doc schema `mutants`. */
   mutates: (ref: AttemptRef) => boolean;
   git: Git;
   /** The clone a repository's attempt worktrees are added to, where git reads the change. */
   clone: (repo: string) => string;
-  /** A repository's test map by commit (ADR 0274). */
+  /** A repository's test map by commit. */
   testMap: ReadTestMapAt;
-  /** A scratch worktree of a commit of a repository (ADR 0313). */
+  /** A scratch worktree of a commit of a repository. */
   tree: (repo: string) => CommitTree;
-  /** The test check run in a scratch tree (ADR 0313). */
+  /** The test check run in a scratch tree. */
   testRun: TestRun;
   /** Whose file system's case rule the map's globs are matched by. Default this process's. */
   platform?: NodeJS.Platform;
@@ -62,10 +54,7 @@ export interface MutantRunOptions {
 /** How long before the step's deadline the last run must end, so the attempt ends in time. */
 const DEADLINE_MARGIN_MS = 60_000;
 
-/**
- * A mutant's run may take this many times the unmutated run of its files, and never less than
- * `LEAST_RUN_MS` (ADR 0489).
- */
+/** A mutant's run may take this many times the unmutated run of its files, at least `LEAST_RUN_MS`. */
 const RUN_FACTOR = 3;
 const LEAST_RUN_MS = 60_000;
 
@@ -82,10 +71,7 @@ const MAX_LEFT_OUT_NAME = 100;
 /** A test file's name as the step's summary and a mutant's reason say it: cut, and quoted. */
 const nameOf = (file: string): string => quoted(keptName(file, MAX_LEFT_OUT_NAME));
 
-/**
- * Whether `file` can be named to a test run: a plain path from the root that goes on a command
- * line as one word (ADR 0489).
- */
+/** Whether `file` can be named to a test run, as a plain path and one word of a command line. */
 const nameable = (file: string): boolean => isPlainPath(file) && listable(file);
 
 const notJudged = (why: string): MutantVerdict => ({
@@ -94,9 +80,8 @@ const notJudged = (why: string): MutantVerdict => ({
 });
 
 /**
- * A mutant as the event keeps it: its texts on one line, cut, a secret left out, and the edit of a
- * survivor, which the pull request shows (ADR 0319), and of a mutant left unjudged, which the
- * status comment and the merge brief show (ADR 0531).
+ * A mutant as the event keeps it, its texts kept as a test's name is; the edit only of a survivor
+ * or an unjudged mutant, the ones the pull request, the status comment and the merge brief show.
  */
 const recordOf = (
   mutant: MutantEdit,
@@ -117,11 +102,7 @@ const recordOf = (
   durationMs,
 });
 
-/**
- * `end` of a blocking step's attempt that succeeded (ADR 0319): blocked by findings when a mutant survived, each
- * survivor a finding its findings route sends back to the fix step, as a blocking Taster's are
- * (ADR 0161, ADR 0264); else as it was.
- */
+/** `end` of a blocking step's attempt, blocked with a finding per survivor, as a Taster's are. */
 const blockedBySurvivors = (end: AttemptEnd): AttemptEnd => {
   const survivors = survivorsOf(end.mutants);
   if (survivors.length === 0) return end;
@@ -137,10 +118,7 @@ const gitFailed = (stderr: string, code: number | null): string =>
 
 /**
  * The line of the new text that line `line` of the old text is, or undefined when the round removed
- * it (ADR 0441). The lines the round did not add are the old lines it left, in their order: each is
- * matched, by its trimmed text, to the next old line of that text that the round did not remove, by
- * the hunks' line numbers, so a line the round deleted does not take the place of an identical one
- * elsewhere (ADR 0488).
+ * it. A removed line is skipped by its number, so it never takes the place of an identical one.
  */
 const lineNow = (
   line: number,
@@ -167,7 +145,7 @@ const lineNow = (
 interface Change {
   modules: EffectiveModule[];
   files: readonly DiffFile[];
-  /** The files of the whole batch's change, whose test files run with every mutant (ADR 0489). */
+  /** The files of the whole batch's change, whose test files run with every mutant. */
   batch: readonly DiffFile[];
   /** Each mutant's file at the commit, or why git could not read it. */
   contents: Map<string, { content: string } | { error: string }>;
@@ -178,7 +156,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   const { clock = () => new Date() } = options;
   const foldCase = foldsCase(options.platform);
   // The attempts whose mutants it runs: the engine's own work, live as long as it lasts, so their
-  // leases hold and no test run reads as a stalled brewer (ADR 0027).
+  // leases hold and no test run reads as a stalled brewer.
   const judging = new Set<string>();
 
   /** `file` at `commit` in the clone of `repo`, or why git could not read it. */
@@ -196,9 +174,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   };
 
   /**
-   * The change in `repo` to `commit`, or why it cannot be read: the batch's, from where it started,
-   * or a later round's, from `since`, the commit the round before tested (ADR 0441), and always
-   * the batch's too, for its test files (ADR 0489).
+   * The change to `commit`, or why it cannot be read: a later round's from `since`, else the
+   * batch's, and the batch's always, for its test files.
    */
   const changeOf = async (
     batchId: string,
@@ -210,8 +187,6 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     since?: string,
   ): Promise<Change | { why: string }> => {
     const batch = state().batches.get(batchId);
-    // Where the batch's change starts: the base `merged` on the line to the commit, else its start
-    // (ADR 0164, ADR 0452).
     const start = merged ?? batch?.starts?.[repo.toLowerCase()]?.commit;
     if (start === undefined) return { why: `the batch has no start in ${repo}` };
     const base = since ?? start;
@@ -266,10 +241,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   };
 
   /**
-   * The verdicts of the round before that a later round keeps (ADR 0441): each of a file the round
-   * left, or of a line of a file it changed whose text the round did not change, found by its
-   * text, on the line it is on now, with the round that decided it; and the places of those it
-   * dropped, for the step's summary (ADR 0488). Or why git could not read a file the round changed.
+   * The verdicts of the round before that a later round keeps, each on the line it is on now, and
+   * the places of those it dropped; or why git could not read a file the round changed.
    */
   const keptOf = async (
     round: MutantRound,
@@ -288,7 +261,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const touched = change.files.find(
         ({ newPath, oldPath }) => newPath === record.file || oldPath === record.file,
       );
-      // Its run was the round before's, whose receipt has its time: this attempt ran none (ADR 0436).
+      // Its run was the round before's, whose receipt has its time: this attempt ran none.
       if (touched === undefined) {
         kept.push({ ...record, keptFrom, durationMs: 0 });
         continue;
@@ -333,20 +306,18 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     if (end.ending.kind !== 'succeeded' || !mutates(ref)) return end;
     // An out doc whose mutants cannot be read proposes none, as an empty list does.
     const proposed = mutantsOf(end.ending.output) ?? [];
-    // After a Taster's round only the lines the round changed are tested, and the other lines keep
-    // the verdicts of the round before (ADR 0441).
     const earlier = mutantRoundBefore(state(), ref);
     if (proposed.length === 0 && earlier === undefined) return end;
     const attempt = state()
       .batches.get(ref.batchId)
       ?.steps.get(ref.stepId)
       ?.attempts.get(ref.attempt);
-    // A Brewery order's read-only attempt has checkouts, and no worktree to run (ADR 0301).
+    // A Brewery order's read-only attempt has checkouts, and no worktree to run.
     const worktree = attempt?.phase === 'started' ? attempt.worktree : undefined;
     if (attempt === undefined || worktree === undefined) return end;
     const { repo, commit } = worktree;
     // The base merged on the line to the commit; a round from before that merge is no round: the
-    // range from it holds the lines the base brought in, so the whole change is tested (ADR 0488).
+    // range from it holds the lines the base brought in, so the whole change is tested.
     const isAncestor = isAncestorIn(git, clone(repo), signal);
     const merged = await mergedBaseOnLine(state(), ref.batchId, { head: commit, isAncestor });
     const round = await mutantRoundSinceMerge(earlier, merged, isAncestor);
@@ -375,7 +346,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       round === undefined ? { kept: [], dropped: [] } : await keptOf(round, change, commit, signal);
     if ('why' in keeping) return noneJudged(keeping.why);
     const { kept, dropped } = keeping;
-    // Each mutant checked against the change (ADR 0311): valid ones run, in Brett's order.
+    // Each mutant checked against the change: valid ones run, in Brett's order.
     const target = {
       inCode: (path: string) => areaOf(change.modules, path, foldCase)?.area === 'code',
       changed: (path: string): ChangedFile | undefined => {
@@ -396,10 +367,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const at = (path: string): TreeIn => ({ repo, path });
     const scratch = tree(repo);
 
-    /**
-     * A run of the tests of `files` (the whole test check when none are given) in a fresh scratch
-     * tree, the mutant's edit in it when one is given (ADR 0489).
-     */
+    /** A run of `files`, else the whole test check, in a fresh scratch tree with `edit` in it. */
     const runIn = async (
       until: number,
       edit?: TreeEdit,
@@ -424,18 +392,16 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       }
     };
 
-    // The test files the batch added or changed run with every mutant: those in a test area of the
-    // effective map, that a run can name (ADR 0489).
+    // The test files the batch added or changed run with every mutant.
     const inTests = (path: string) => areaOf(change.modules, path, foldCase)?.area === 'tests';
     const batchTests = change.batch.flatMap(({ newPath }) =>
       newPath !== undefined && nameable(newPath) && inTests(newPath) ? [newPath] : [],
     );
-    // The files Brett names that no run uses, by why, for the step's summary (ADR 0489), and the
-    // files it named that a run may use, known once each.
+    // The files Brett names that no run uses, with why, for the step's summary.
     const leftOut = new Set<string>();
     const usable = new Map<string, boolean>();
     // Of those, the files git could not tell about, by its reason: nobody checked them, so a mutant
-    // they leave with no file is not judged, never not covered (ADR 0489).
+    // they leave with no file is not judged, never not covered.
     const unchecked = new Map<string, string>();
     const usableTest = async (file: string): Promise<boolean> => {
       const known = usable.get(file);
@@ -459,8 +425,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       return why === undefined;
     };
 
-    // The unmutated run of each set of files, once, before the first mutant that uses it: what the
-    // mutant's run is compared with, and three times its time the mutant's time limit (ADR 0489).
+    // Each set of files runs unmutated once: the mutant's run is compared with it, and timed by it.
     const unmutated = new Map<string, { run: TestRunEnd | undefined; budget: number }>();
     const unmutatedOf = async (files: readonly string[]) => {
       const key = files.join(' ');
@@ -476,10 +441,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     };
 
     /**
-     * What a mutant's `run` says against the reports of the unmutated run: its own deadline `until`
-     * kills it (ADR 0040), the step's says nothing of it, and a test that fails or no longer
-     * reports because of it kills it, by its name (ADR 0489); in a survivor's `confirming` run of
-     * the whole test check, only a test that fails does, as that run may leave out its files.
+     * What a mutant's `run` says against the unmutated run: its own deadline kills it, the step's
+     * says nothing. A survivor's `confirming` run of the whole check may leave out its files, so
+     * there a test that no longer reports does not kill it.
      */
     const verdictOf = (
       run: TestRunEnd,
@@ -524,13 +488,12 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         records.push(recordOf(mutant, mutant.line, { kind: 'invalid', reason }));
         continue;
       }
-      // Its place among the mutants, one record each: its run's time goes there, none for a mutant
-      // never run (ADR 0436).
+      // Its place among the records, where its run's time goes.
       const place = records.length;
       const record = (judged: MutantVerdict) =>
         records.push(recordOf(mutant, verdict.line, judged, ranFor[place]));
       // The test files Brett names, sorted and without repeats, with the batch's. A mutant with none
-      // is not covered: no run is spent on it, and it never blocks (ADR 0489).
+      // is not covered: no run is spent on it, and it never blocks.
       const named: string[] = [];
       for (const file of mutant.tests) {
         if (await usableTest(file)) named.push(file);
@@ -580,7 +543,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       let judged = verdictOf(run, until, before.run.reports, module);
       // A mutant that survives its files is run again on the whole test check, until the step's
       // deadline: a test outside its files may kill it, and one that ends it leaves the mutant not
-      // judged, never survived (ADR 0489).
+      // judged, never survived.
       if (judged.kind === 'survived') {
         if (clock().getTime() >= lastEnd) {
           judged = notJudged("the step's deadline came before its confirming run could start");
@@ -593,8 +556,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       record(judged);
     }
     const result = ended([...kept, ...records]);
-    // A round that added no line of code says so, where the step's summary is shown (ADR 0441),
-    // and when it deleted lines of code, which kept verdicts it dropped (ADR 0488).
+    // A round that added no line of code says so, where the step's summary is shown, and when it
+    // deleted lines of code, which kept verdicts it dropped.
     const ofCode = change.files.some(
       ({ newPath, addedAt = [] }) =>
         newPath !== undefined && addedAt.length > 0 && target.inCode(newPath),
@@ -609,7 +572,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       ? `the round deleted lines of code and added none: nothing was tested, and the kept verdicts stand${droppedSaid}`
       : 'the round changed no line of code: nothing was tested, and the kept verdicts stand';
     const leftOutSaid = `${LEFT_OUT_SAYS}${[...leftOut].join(', ')}.`;
-    // A blocked step's summary names them too, where its survivors are named (ADR 0489).
+    // A blocked step's summary names them too, where its survivors are named.
     if (result.ending.kind === 'blocked' && leftOut.size > 0) {
       const { ending } = result;
       return { ...result, ending: { ...ending, summary: `${ending.summary}${leftOutSaid}` } };
@@ -618,7 +581,6 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const { output } = result.ending;
     // Brett's out doc is an object; any other output is left as it is.
     if (typeof output !== 'object' || output === null || Array.isArray(output)) return result;
-    // The files Brett named that no run used are named where the step's summary is shown (ADR 0489).
     const said = String((output as { summary?: unknown }).summary);
     const summary = roundOnly ? roundOnlySaid : `${said}${leftOutSaid}`;
     return { ...result, ending: { ...result.ending, output: { ...output, summary } } };
@@ -626,8 +588,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
 
   /**
    * `judge`, with a throw (git that cannot start, a test map that cannot be read) recording every
-   * proposed mutant not judged, so the attempt keeps its own end and a blocking step blocks nothing
-   * (ADR 0319): a rejection would end a succeeded attempt blocked by its environment.
+   * proposed mutant not judged, so the attempt keeps its own end and a blocking step blocks
+   * nothing: a rejection would end a succeeded attempt blocked by its environment.
    */
   const judged = async (
     start: AttemptStart,
@@ -643,7 +605,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       const proposed = end.ending.kind === 'succeeded' ? (mutantsOf(end.ending.output) ?? []) : [];
       if (proposed.length === 0) return end;
       const why = notJudged(`the mutants could not be run: ${messageOf(error)}`);
-      // Each mutant is recorded in its order: those that ran keep their time (ADR 0436).
+      // Each mutant is recorded in its order: those that ran keep their time.
       const mutants = proposed.map((mutant, index) =>
         recordOf(mutant, mutant.line, why, ranFor[index]),
       );

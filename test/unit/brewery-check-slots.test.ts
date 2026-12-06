@@ -6,10 +6,13 @@ import { describe, it } from 'node:test';
 import { breweryCheckSlots } from '../../src/cli/commands.ts';
 import { emptyState } from '../../src/engine/fold.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
+import { breweryConfig } from '../helpers/brewery-config.ts';
 import { checkRecipes } from '../helpers/check-batches.ts';
 
 const config = (fields: object) => () =>
-  BreweryConfig.parse({ brewery: 'acme/brewery', users: ['ada'], repositories: {}, ...fields });
+  BreweryConfig.parse(
+    breweryConfig({ brewery: 'acme/brewery', users: ['ada'], repositories: {}, ...fields }),
+  );
 const reads = { state: emptyState, leased: new Set(['21-1']) };
 const ref = (batchId: string) => ({ batchId, stepId: 'green', attempt: 1 });
 const now = () => new Date('2026-12-05T10:00:00.000Z');

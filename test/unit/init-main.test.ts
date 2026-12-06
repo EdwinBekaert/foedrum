@@ -11,6 +11,7 @@ import { initFromCheckout } from '../../src/cli/init-main.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { readJsonc } from '../../src/schemas/read.ts';
+import { breweryConfig } from '../helpers/brewery-config.ts';
 import { fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
@@ -18,7 +19,9 @@ import { makeTempDir } from '../helpers/temp-dir.ts';
 const base64 = (text: string) => Buffer.from(text).toString('base64');
 
 /** A Brewery's foedrum.jsonc, which makes the folder it is at the top of a Brewery. */
-const BREWERY = JSON.stringify({ brewery: 'octocat/foedrum-brewery', repositories: {} });
+const BREWERY = JSON.stringify(
+  breweryConfig({ brewery: 'octocat/foedrum-brewery', repositories: {} }),
+);
 
 /** What git says from a folder at the top of a repository, for `rev-parse --show-cdup`. */
 const atTop = (args: readonly string[]) =>

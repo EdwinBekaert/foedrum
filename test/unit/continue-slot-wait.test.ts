@@ -14,6 +14,7 @@ import { openOrders, waitingOrders } from '../../src/engine/limits.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { planTick } from '../../src/engine/supervisor.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
+import { breweryConfig } from '../helpers/brewery-config.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
@@ -312,7 +313,9 @@ describe('foedrum continue at the open-order limit (ADR 0464)', () => {
   afterEach(() => store.close());
 
   const config = (openOrders: number) => () =>
-    BreweryConfig.parse({ brewery: 'acme/brewery', users: ['ada'], repositories: {}, openOrders });
+    BreweryConfig.parse(
+      breweryConfig({ brewery: 'acme/brewery', users: ['ada'], repositories: {}, openOrders }),
+    );
   const run = (argv: string[], openOrders: number): Promise<CliResult> =>
     runCli(argv, {
       cwd,
