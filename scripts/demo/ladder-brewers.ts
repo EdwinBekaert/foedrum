@@ -1,10 +1,9 @@
-// npm run demo -- ladder's brewers (ADR 0294): the Brewmaster that plans the order from the folder of
-// checkouts it runs in (ADR 0301), the three Tasters of that plan (ADR 0321), and the Cellarman of
-// each sub-order, in serve's runner seam, so each attempt reads and commits in its own worktree and
-// no model is asked. The Tasters approve; the others decide from
-// what they read, never from a fixed answer: the Brewmaster from the two manifests, the Cellarman
-// from its worktree's manifest, and the second sub-order's Cellarman bumps the library to the tag
-// its prompt's `release` input names (ADR 0291).
+// npm run demo -- ladder's brewers: the Brewmaster that plans the order from the folder of
+// checkouts it runs in, the three Tasters of that plan, and the Cellarman of each sub-order, in
+// serve's runner seam, so each attempt reads and commits in its own worktree and no model is asked.
+// The Tasters approve; the others decide from what they read, never from a fixed answer: the
+// Brewmaster from the two manifests, the Cellarman from its worktree's manifest, and the second
+// sub-order's Cellarman bumps the library to the tag its prompt's `release` input names.
 
 import { join } from 'node:path';
 import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
@@ -94,10 +93,10 @@ export const planFrom = (lib: string | undefined, web: string | undefined): Scri
   };
 };
 
-/** The system map's line for the application's dependency on the library (ADR 0317). */
+/** The system map's line for the application's dependency on the library. */
 export const MAPPED_DEPENDENCY = `depends on \`${PACKAGE}\` from ${LIB} by version \`${VERSION}\``;
 
-/** The tag of the release the prompt's `release` input names, as written (ADR 0291). */
+/** The tag of the release the prompt's `release` input names, as written. */
 const TAG = /^- Tag, as written: (\S+)$/m;
 
 /**
@@ -127,7 +126,7 @@ export const inputLines = (prompt: string, name: string): string[] => {
 /** The `release` input's lines in the prompt; none without one. */
 export const releaseLines = (prompt: string): string[] => inputLines(prompt, 'release');
 
-/** The lens steps of the default mash's group (ADR 0321). */
+/** The lens steps of the default mash's group. */
 const PLAN_LENSES: readonly string[] = ['coverage', 'sizing', 'naive-reader'];
 
 /**
@@ -140,7 +139,7 @@ export const turnOf = (
   prompt: string,
 ): Scripted => {
   if (stepId === 'plan') {
-    // The system map names the link the plan rests on before any manifest is opened (ADR 0317).
+    // The system map names the link the plan rests on before any manifest is opened.
     if (!prompt.includes(MAPPED_DEPENDENCY)) {
       throw new Error(`the Brewmaster's repositories input maps no dependency of ${WEB} on ${LIB}`);
     }
@@ -149,7 +148,6 @@ export const turnOf = (
       read(join(ALIASES[WEB], 'package.json')),
     );
   }
-  // The default mash's Tasters review that plan side by side, and approve it (ADR 0321).
   if (PLAN_LENSES.includes(stepId)) {
     return {
       files: {},

@@ -1,5 +1,5 @@
 // Regenerates the session rule files in .claude/rules/house-yeast/ from the house-yeast rules in
-// .foedrum/house-yeast/ (npm run house-yeast:rules; #677, ADR 0271), as record does when it
+// .foedrum/house-yeast/ (npm run house-yeast:rules), as record does when it
 // proposes a rule.
 
 import { join, sep } from 'node:path';

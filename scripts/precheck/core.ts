@@ -1,7 +1,7 @@
-// The local gate's policies (ADR 0252): what the reader in read.ts found, held to the project,
-// git's push configuration, the denylist, the lockfile's binaries and gh pr ready's review
-// summary. It starts no process: git, gh, npm and the files they read come injected from
-// scripts/precheck.ts.
+// The local gate's policies: what the reader in read.ts found, held to the project, git's push
+// configuration, the denylist, the lockfile's binaries and gh pr ready's review summary. It starts
+// no process: git, gh, npm and the files they read come injected from scripts/precheck.ts. Each
+// rule: .claude/rules/local-gate.md.
 
 import type { GhText } from '../denylist/core.ts';
 import { findings, type ReadyTarget, TOOL_DIALECTS } from './read.ts';
@@ -67,7 +67,8 @@ export const resolvePlace = (
 
 // Whether `dir` is inside the project at `root` (CLAUDE_PROJECT_DIR) by real path, and not in a
 // review's scratch folder under .foedrum/tmp/. On Windows a network, device or drive-less path,
-// or one on another drive, is refused before anything resolves it.
+// or one on another drive, is refused before anything resolves it. Without a root the gate cannot
+// tell, so it holds nothing and the gate fails closed.
 export const projectHolds = async (
   root: string | undefined,
   dir: string,
@@ -104,7 +105,7 @@ const FALSE = new Set(['false', 'no', 'off', '0', '']);
 // The first setting in `git config -z --get-regexp` output that makes a push to one of `remotes`
 // delete, force or mirror, as `<key> <value>`: a remote.<r>.mirror that is not false, or a
 // remote.<r>.push refspec that starts with + or :. A push that names no remote, or one computed at
-// run time, is held to every remote's (ADR 0246).
+// run time, is held to every remote's.
 const configuredDelete = (
   config: string,
   remotes: ReadonlySet<string | null | undefined>,
@@ -124,7 +125,7 @@ const configuredDelete = (
 };
 
 // Why a command may not run: what the gate blocks outright, else what its gh calls would send
-// against the personal denylist, read where the hook runs (`cwd`) by `deniedTexts` (ADR 0132).
+// against the personal denylist, read where the hook runs (`cwd`) by `deniedTexts`.
 export const forbiddenReason = (
   command: string,
   deniedTexts?: DeniedTexts,
@@ -150,9 +151,9 @@ export type HeadIsDetached = (cwd: string) => Promise<boolean>;
 export type BinaryInstalled = (cwd: string, name: string) => Promise<boolean>;
 
 // Why a command's pushes from `dir` to `remotes` would send a word on the personal denylist, or
-// undefined (ADR 0114); rejects when it cannot tell. Each remote is the one a push names, undefined
-// when it names none, and null when it is computed at run time; each destination is a branch name
-// a refspec pushes to, null when it is computed at run time (ADR 0246).
+// undefined; rejects when it cannot tell. Each remote is the one a push names, undefined when it
+// names none, and null when it is computed at run time; each destination is a branch name a
+// refspec pushes to, null when it is computed at run time.
 export type DeniedPush = (
   dir: string,
   remotes: readonly (string | null | undefined)[],
@@ -160,11 +161,11 @@ export type DeniedPush = (
 ) => Promise<string | undefined>;
 
 // Why the texts a command's gh calls would send hold a word on the personal denylist, or cannot be
-// read while it is set, or undefined (ADR 0132); files are read from `cwd`.
+// read while it is set, or undefined; files are read from `cwd`.
 export type DeniedTexts = (texts: readonly GhText[], cwd: string) => string | undefined;
 
 // The push and mirror settings of every remote in git's configuration in `dir`, as
-// `git config -z --get-regexp` prints them; rejects when git cannot read them (ADR 0246).
+// `git config -z --get-regexp` prints them; rejects when git cannot read them.
 export type PushConfig = (dir: string) => Promise<string>;
 
 // Whether a directory a command changes into is inside the project the session works in
@@ -190,7 +191,7 @@ const SUMMARY_HEADING = /^## Review: `[^`\n]*` @ `([0-9a-f]{7,40})`/gm;
 
 // Whether a review of `reviewed` still covers the pull request: it is the head, or every commit
 // of the branch that is not part of it is a merge. A merge of the base brings in only commits
-// that are on the base, so they are not among the branch's (#146); a commit of the branch's own
+// that are on the base, so they are not among the branch's; a commit of the branch's own
 // after the review is not a merge, and fails.
 const covers = ({ head, commits }: PullRequestFacts, reviewed: string): boolean => {
   if (head.startsWith(reviewed)) return true;
@@ -209,9 +210,9 @@ const covers = ({ head, commits }: PullRequestFacts, reviewed: string): boolean 
   return commits.every((commit) => before.has(commit.sha) || commit.parents.length > 1);
 };
 
-// Plain documentation, which needs no review summary (#183): Markdown in a subfolder of docs/,
-// except the ADRs, which record decisions, and docs/design/. The top-level docs and the design
-// pages are the design and the review's criteria, so they are reviewed (ADR 0149). Only a full
+// Plain documentation, which needs no review summary: Markdown in a subfolder of docs/, except
+// the ADRs, which record decisions, and docs/design/. The top-level docs and the design pages are
+// the design and the review's criteria, so they are reviewed. Only a full
 // file list counts.
 const onlyPlainDocs = (files: string[] | undefined): boolean =>
   files !== undefined &&
@@ -265,7 +266,7 @@ export const gate = async (
   const found = findings(command, TOOL_DIALECTS.get(tool));
   const [reason] = found.reasons;
   if (reason !== undefined) return { exitCode: 2, stderr: `${reason}\n` };
-  // What its gh calls would post, against the personal denylist (ADR 0132).
+  // What its gh calls would post, against the personal denylist.
   if (found.texts.length > 0) {
     let denied: string | undefined;
     try {
@@ -302,7 +303,7 @@ export const gate = async (
   if (readies.size > 0 && found.ghEnv) {
     return { exitCode: 2, stderr: `${READY_GH_REPO_BLOCKED}\n` };
   }
-  // Where gh pr ready and the check run: the directory the command changes into, if any (#132). The gate
+  // Where gh pr ready and the check run: the directory the command changes into, if any. The gate
   // runs that tree's code (npm run check, git, gh) before the command is approved, so a
   // directory outside the project blocks the command instead.
   // A push is held to it also where the hook runs, which lasts between a session's commands (ADR
@@ -345,10 +346,10 @@ export const gate = async (
     return { exitCode: 2, stderr: `${manyPlacesBlocked([...trees])}\n` };
   }
   const [dir = cwd] = trees;
-  // Two local reads at once, so the second costs the hook's budget nothing (ADR 0246).
+  // Two local reads at once, so the second costs the hook's budget nothing.
   const [detached, config] = await Promise.allSettled([headIsDetached(dir), pushConfig(dir)]);
   const why = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
-  // A session pushes a branch; commits made on a detached HEAD are on none (#80).
+  // A session pushes a branch; commits made on a detached HEAD are on none.
   if (detached.status === 'rejected') {
     return {
       exitCode: 2,
@@ -370,7 +371,7 @@ export const gate = async (
   }
   const setting = configuredDelete(config.value, remotes);
   if (setting !== undefined) return { exitCode: 2, stderr: `${configuredPushBlocked(setting)}\n` };
-  // What each push sends to its remote, against the personal denylist (ADR 0114); without one,
+  // What each push sends to its remote, against the personal denylist; without one,
   // nothing runs. One scan for the command, with every remote it pushes to and every branch name
   // its refspecs create.
   const destinations = new Set(found.places.flatMap((each) => each.destinations));

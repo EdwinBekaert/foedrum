@@ -1,4 +1,4 @@
-// The process runner the scripts' shells inject (ADR 0021) is the platform layer's: it starts a
+// The process runner the scripts' shells inject is the platform layer's: it starts a
 // program without a shell, collects its exit code and output, and kills its whole tree at the
 // deadline or when stopped. Unit tests pass a fake runner instead.
 

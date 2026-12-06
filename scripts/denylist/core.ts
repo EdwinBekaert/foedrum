@@ -1,4 +1,4 @@
-// The personal denylist of the local gate, the pure core (ADR 0114, ADR 0021): the list's text,
+// The personal denylist of the local gate, the pure core: the list's text,
 // the words of a line, the matching, and the places in git's output of what a push sends. A place
 // names a commit and a file, line or field, never the word that matched.
 
@@ -161,7 +161,7 @@ export const deniedRefusal = (what: string, places: readonly string[]): string =
 };
 
 /**
- * A text a gh command would send, as the gate read it from the command line (ADR 0132): given as
+ * A text a gh command would send, as the gate read it from the command line: given as
  * it is, in a file at `path` (its parts, resolved from where the hook runs), or one the gate cannot
  * read and says why. `command` is the gh command (`gh pr create`), `field` the option or field
  * that carries it (`--body`, `--body-file`, `field body`, `--input`).

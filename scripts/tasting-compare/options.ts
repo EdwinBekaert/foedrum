@@ -1,4 +1,4 @@
-// The command line of scripts/tasting-compare.ts (#1094): its options, and which mode they run with
+// The command line of scripts/tasting-compare.ts: its options, and which mode they run with
 // its settings, or the refusal that stops it before anything brews.
 
 import type { parseArgs } from 'node:util';
@@ -45,9 +45,9 @@ export type TastingValues = ReturnType<
 >['values'];
 
 /**
- * The mode a command line runs, with its settings: the planning runs (ADR 0396), a Taster setup
- * built from settings (ADR 0402), a real brewer's (ADR 0394), the real mode's fixed setups
- * (ADR 0332), the seeded plan (ADR 0323), or the seeded change (ADR 0224, ADR 0405).
+ * The mode a command line runs, with its settings: the planning runs, a Taster setup built from
+ * settings, a real brewer's, the real mode's fixed setups, the seeded plan, or the seeded change.
+ * Each mode: docs/design/evaluation.md.
  */
 export type TastingMode = { runs: number; dryRun: boolean } & (
   | { kind: 'planner'; setups: readonly PlannerSetup[]; folders: string[] }

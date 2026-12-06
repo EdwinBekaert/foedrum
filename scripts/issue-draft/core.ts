@@ -1,4 +1,4 @@
-// Decides whether a pre-existing issue draft of /brew-review can be filed as it is (issue #267).
+// Decides whether a pre-existing issue draft of /brew-review can be filed as it is.
 // Stage 5 sends the draft to GitHub with `gh api --input`, and the approval prompt shows only the
 // file's path, so a model-written draft with extra keys or a multi-line title would be sent as it
 // is. This file imports nothing, so the review skill can run it from its criteria copy.

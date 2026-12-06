@@ -1,4 +1,4 @@
-// Decides what the brew-review scratch cleanup removes (ADR 0021, issue #61): the scratch
+// Decides what the brew-review scratch cleanup removes: the scratch
 // folder, only as .foedrum/tmp/<folder>/scratch in the checkout, and a record under
 // .git/worktrees/ that still points at its tree, never others.
 

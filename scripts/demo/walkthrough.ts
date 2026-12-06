@@ -1,4 +1,4 @@
-// npm run demo's walkthrough (#268): the steps it shows, each with a heading and one line that says
+// npm run demo's walkthrough: the steps it shows, each with a heading and one line that says
 // what to look for, when it pauses between them, and how it shows what the Cellar and the code host
 // left. The shell is scripts/demo.ts.
 
@@ -206,7 +206,7 @@ export const lostAttemptLine = (events: readonly { event: Event }[]): string | u
   return undefined;
 };
 
-/** The prompt's route input begins with where it came from (ADR 0128). */
+/** The prompt's route input begins with where it came from. */
 const ROUTE_SOURCE = /why step \S+ runs again: [^"\n]*/;
 
 /**
@@ -225,7 +225,7 @@ export const routeLines = (ref: { stepId: string; attempt: number }, prompt: str
 
 /**
  * What a later round of a lens step was told, from its prompt: the change since the round before,
- * and the earlier rounds' findings with what was done with them (ADR 0190, ADR 0191); nothing for
+ * and the earlier rounds' findings with what was done with them; nothing for
  * a first round.
  */
 export const laterRoundLines = (
@@ -255,7 +255,7 @@ export const laterRoundLines = (
 
 /**
  * `foedrum replay <issue>`'s output with its Events block counted in one line instead of listed:
- * the State under it is what the walkthrough shows (#662).
+ * the State under it is what the walkthrough shows.
  */
 export const replayLines = (output: string, issue: string): string[] => {
   const lines = output.trimEnd().split(/\r?\n/);

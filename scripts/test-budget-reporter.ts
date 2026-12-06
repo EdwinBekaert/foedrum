@@ -1,26 +1,13 @@
 // A node:test reporter that npm test runs next to spec: it reads how much CPU time each test file
 // used, prints the files that used the most, and, in CI, fails the run when one file goes over
-// the budget (ADR 0136). A costly file is a sign that real file system trees or too much work slipped into a unit
-// test (ADR 0021); the test-layer guard (scripts/check-test-layers.ts) and the preload's refusal
-// (scripts/refuse-process-starts.ts, ADR 0038) cover processes.
+// the budget. The budget, why it is CPU time and why it fails only in CI:
+// docs/design/testing/unit.md.
 //
-// The budget is CPU time, not wall time (ADR 0036): parallel steps of `npm run check` and other
-// sessions on the same machine stretch a file's wall time, so a wall-time budget failed pushes
-// at random (#87, #108). node:test reports only wall time per file, so each test process reports
-// its own CPU time (user and system, from process.cpuUsage) as a diagnostic from an after hook:
-// scripts/test-cpu-time.ts, which npm test loads with --import, calls recordCpuTime, and
-// scripts/spec-reporter.ts keeps those diagnostics out of spec's output. The reading covers
-// loading the file and its tests and hooks, but not the file's own root-level after hooks, which
-// run after it. A file without a reading (it failed to load, or the run left out the preload) is
-// held to its wall time, which the runner always reports.
-//
-// CPU time still grows with load: on a hybrid or hyper-threaded CPU the same work takes several
-// times the CPU time while other processes keep the cores busy (#248). So a file over the budget
-// or the ceiling in the run is run again alone, one at a time, once the run has ended and its own
-// files no longer load the machine, up to three times, and the lowest reading counts (ADR 0089).
-// That fails only in CI, where the machine is not shared: outside it (CI unset or empty) other
-// sessions' load can outlast every run alone, so a file over the budget or the ceiling is listed
-// in the times, fails nothing and is not run alone (ADR 0136).
+// node:test reports only wall time per file, so each test process reports its own CPU time as a
+// diagnostic from an after hook (scripts/test-cpu-time.ts), and scripts/spec-reporter.ts keeps
+// those diagnostics out of spec's output. The reading misses the file's own root-level after
+// hooks, which run after it. A file without a reading (it failed to load, or the run left out the
+// preload) is held to its wall time, which the runner always reports.
 //
 // The budget binds only files in test/unit/. Property and chaos files are costly by design:
 // their run count sets their time. They get a ceiling instead, so only a run count grown too
@@ -89,7 +76,7 @@ export interface BudgetOptions {
   // Marks the run as failed.
   fail: () => void;
   // Measures a file's CPU time again, alone, once the run has ended, in ms; undefined when that
-  // run reported none (ADR 0089). Without it, the run's reading is the only one.
+  // run reported none. Without it, the run's reading is the only one.
   remeasure?: (file: string) => Promise<number | undefined>;
   // For how long after the first run alone another may start, in ms of `now`; one started just
   // before may still take its deadline.
@@ -97,7 +84,7 @@ export interface BudgetOptions {
   // The time in ms; performance.now by default.
   now?: () => number;
   // Whether the run is in CI (runsInCi); outside it, a file over its limit is listed in the times
-  // and fails nothing, and is not run alone (ADR 0136). True by default.
+  // and fails nothing, and is not run alone. True by default.
   ci?: boolean;
 }
 
@@ -121,12 +108,12 @@ export interface RemeasureOptions {
   runProcess: RunProcess;
   // The deadline of one file's run.
   timeoutMs?: number;
-  // Whether the run had coverage, which the run alone then has too (ADR 0241); true by default.
+  // Whether the run had coverage, which the run alone then has too; true by default.
   coverage?: boolean;
 }
 
 // Runs one test file alone under node --test with the CPU time preload, as npm test does, with
-// coverage when its run had it (ADR 0241), and reads the CPU time it reports (ADR 0089).
+// coverage when its run had it, and reads the CPU time it reports.
 export const remeasureAlone =
   ({
     execPath,
@@ -160,8 +147,7 @@ export const remeasureAlone =
     return readings.length === 0 ? undefined : Math.max(...readings);
   };
 
-// The re-measure of a run whose test runner had the given flags, with coverage when they had it
-// (ADR 0241).
+// The re-measure of a run whose test runner had the given flags, with coverage when they had it.
 export const remeasureFor = ({
   execArgv,
   runProcess,
@@ -177,8 +163,8 @@ export const remeasureFor = ({
   });
 
 // The real re-measure: this node, in the folder npm test runs in, through the process runner,
-// loaded only when a file is over, since every test process loads this module (ADR 0038). The
-// reporter runs in the test runner's process, whose flags say whether the run had coverage.
+// loaded only when a file is over, since every test process loads this module. The reporter runs
+// in the test runner's process, whose flags say whether the run had coverage.
 export const nodeRemeasure = (): ((file: string) => Promise<number | undefined>) =>
   remeasureFor({
     execArgv: process.execArgv,
@@ -253,7 +239,7 @@ export const budgetReporter = ({
       const cpu = cpuMs === undefined ? 'no CPU time' : `${seconds(cpuMs)} CPU`;
       yield `  ${cpu}  ${seconds(wallMs)} wall  ${file}\n`;
     }
-    // Outside CI, other sessions' load can push a file over with nothing wrong in it (ADR 0136).
+    // Outside CI, other sessions' load can push a file over with nothing wrong in it.
     if (!ci)
       for (const { file, wallMs, cpuMs, limit } of overLimit)
         yield `  ⚠ ${file} ${usedIn(wallMs, cpuMs)}, over the ${limit.ms / 1000} s ${limit.name} ${limit.advice}; it fails only in CI (ADR 0136)\n`;
@@ -265,7 +251,7 @@ export const budgetReporter = ({
     for (const { path, file, wallMs, cpuMs, limit } of overLimit) {
       const overThe = `over the ${limit.ms / 1000} s ${limit.name}`;
       let used = usedIn(wallMs, cpuMs);
-      // Load only adds CPU time, so the lowest reading is the closest one (ADR 0089). One file at
+      // Load only adds CPU time, so the lowest reading is the closest one. One file at
       // a time, once the run has ended, so they do not load each other; up to three runs, since
       // other sessions' load can outlast the run.
       let aloneMs: number | undefined;
