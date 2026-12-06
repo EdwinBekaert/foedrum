@@ -19,9 +19,10 @@ export function withOwnChange(output: unknown, ownChange: 'same' | 'differs') {
 
 /**
  * The lines a diff changes, file by file: what each file's section holds besides its `index` line
- * and the position and context of its hunks, which a merge of the base moves without the batch
- * changing a line. The shape of a hunk stays: where it starts and how many unchanged lines lie
- * between two changed lines of it, so a changed line moved past one reads as a difference. A file
+ * and the line numbers and context lines of its hunks, which a merge of the base moves without the
+ * batch changing a line. The shape of a hunk stays: where it starts, the function its header names
+ * and how many unchanged lines lie between two changed lines of it, so a changed line moved past
+ * one, or a hunk moved into another function, reads as a difference. A file
  * without a hunk (binary, a mode or a rename) keeps its `index` line, since its blob is all there
  * is to read.
  */
@@ -42,7 +43,9 @@ function changesOf(diff: string): string {
     if (file === undefined) continue;
     if (line.startsWith('@@')) {
       file.hunked = true;
-      file.changed.push('@@');
+      // The function git names after the header's second @@ stays: a hunk moved into another
+      // function is a change, though its lines and their shape are the same.
+      file.changed.push(`@@${line.slice(line.indexOf('@@', 2) + 2)}`);
       delete file.gap;
     } else if (!file.hunked) {
       file.header.push(line);
