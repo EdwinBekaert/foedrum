@@ -25,8 +25,8 @@ import {
 /** The extension a test glob ends with: a glob ending in `/*.py` gives `py`. */
 const GLOB_EXTENSION = /\.(\w+)$/;
 
-/** A test runner a `testFiles` command names, and the extension of the files it runs. */
-const RUNNERS: readonly [RegExp, string][] = [[/\b(?:pytest|python3?)\b/, 'py']];
+/** A `testFiles` command that names a Python test runner. */
+const PYTHON_RUNNER = /\b(?:pytest|python3?)\b/;
 
 /**
  * The extensions of a module's own languages: those its test globs end with, else that of the
@@ -38,8 +38,7 @@ const ownExtensions = (
 ): string[] | undefined => {
   const globbed = testGlobs(module).flatMap((glob) => GLOB_EXTENSION.exec(glob)?.[1] ?? []);
   if (globbed.length > 0) return globbed.map((extension) => extension.toLowerCase());
-  const runner = RUNNERS.find(([command]) => command.test(testFiles ?? ''));
-  return runner === undefined ? undefined : [runner[1]];
+  return PYTHON_RUNNER.test(testFiles ?? '') ? ['py'] : undefined;
 };
 
 /**
