@@ -19,9 +19,9 @@ import { brewer as cellarman, recipe, serveInputs } from '../helpers/serve-brewe
 
 /**
  * Every brewer step of the default recipes, its brewer, and the model and effort its `claude` line
- * gets: as before the levels (#1058), but a `strong` step runs at medium effort (ADR 1517).
+ * gets ([defaults](docs/design/recipes/defaults.md)).
  */
-const BEFORE: readonly (readonly [string, string, string, string])[] = [
+const DEFAULT_STEPS: readonly (readonly [string, string, string, string])[] = [
   ['deep-brew/survey', 'maltster-survey', 'sonnet', 'medium'],
   ['deep-brew/map', 'maltster-map', 'haiku', 'medium'],
   ['deep-brew/gauge', 'gauger', 'sonnet', 'high'],
@@ -99,7 +99,7 @@ const lineOf = (
 describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => {
   it('each default brewer step runs on the same claude --model and --effort as before the levels', () => {
     const setup = ready(defaultsBrewery(undefined));
-    for (const [step, name, model, effort] of BEFORE) {
+    for (const [step, name, model, effort] of DEFAULT_STEPS) {
       const [recipeName = '', stepId = ''] = step.split('/');
       assert.equal(setup.brewers.find(recipeName, stepId)?.brewer.name, name, step);
       assert.deepEqual(lineOf(setup, step), { model, effort }, step);
@@ -124,7 +124,7 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
   it('the default claude block maps extreme to the fable family, and no default brewer or step names extreme', () => {
     const setup = ready(defaultsBrewery(undefined));
     assert.equal(setup.models.claude.models.extreme, 'fable');
-    for (const [step] of BEFORE) {
+    for (const [step] of DEFAULT_STEPS) {
       const [recipeName = '', stepId = ''] = step.split('/');
       assert.notEqual(setup.brewers.find(recipeName, stepId)?.brewer.model, 'extreme', step);
     }
@@ -133,7 +133,7 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
   it("a Brewery's models.jsonc that maps larger to xhigh passes --effort xhigh to every larger step and changes nothing else", () => {
     const own = JSON.stringify({ claude: { efforts: { larger: 'xhigh' } } });
     const setup = ready(defaultsBrewery(own));
-    for (const [step, , model, effort] of BEFORE) {
+    for (const [step, , model, effort] of DEFAULT_STEPS) {
       const moved = effort === 'high' ? 'xhigh' : effort;
       assert.deepEqual(lineOf(setup, step), { model, effort: moved }, step);
     }
