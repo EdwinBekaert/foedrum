@@ -1,7 +1,7 @@
-// Claiming a target-repository issue across Breweries before brewing it (ADR 0043): which issues
-// the intake picks, the claim ref that exactly one Brewery creates, the marks people see, and the
-// release when the batch ends. This module decides; the GitHub layer implements `ClaimHost` and
-// turns each due effect into an `EffectTarget` (ADR 0033).
+// Claiming a target-repository issue across Breweries before brewing it: which issues the intake
+// picks, the claim ref that exactly one Brewery creates, the marks people see, and the release when
+// the batch ends (docs/design/intake/target-issues.md). This module decides; the GitHub layer
+// implements `ClaimHost` and turns each due effect into an `EffectTarget`.
 
 import { parseJson } from '../formats/json.ts';
 import type { IntakeFilter } from '../schemas/brewery-config.ts';
@@ -405,8 +405,7 @@ export const claimEffectsDue = (
   const { lane } = batch;
   // A merge closes the target issue, and its Brewery issue with it; a cancel closes the Brewery
   // issue with a comment saying who cancelled, by gh's login and not the user name the cancel
-  // recorded (ADR 0509), and takes the intake label off the target issue
-  // (ADR 0466); otherwise both stay open.
+  // recorded (ADR 0509), and takes the intake label off the target issue; otherwise both stay open.
   const closing: DueClaimEffect[] = [];
   if (order !== undefined && release === 'merged') closing.push(closeOrder(order));
   if (lane.kind === 'cancelled') {

@@ -1,8 +1,6 @@
-// The ready set (ADR 0211, ADR 0216): the sub-orders the intake may start now, a pure function of the
-// folded state. A sub-order is ready when it is in its order's latest breakdown, has no batch yet,
-// and every sub-order it is blocked by is done: its pull request merged, and for a `release`
-// dependency, a release of its repository recorded after that merge. `releaseWaits` says which
-// repositories' releases the intake reads for that (ADR 0223).
+// The ready set: the sub-orders the intake may start now, a pure function of the folded state
+// (docs/design/intake/work-breakdown.md). A sub-order is ready when it is in its order's latest
+// breakdown, has no batch yet, and every sub-order it is blocked by is done.
 
 import { forAPerson } from '../schemas/claude-folder.ts';
 import type { Dependency, PlanOrigin } from '../schemas/events.ts';
@@ -20,7 +18,7 @@ export interface ReadySubOrder {
 
 /**
  * The merged pull requests of `issue`, by URL: of one of its batches, or of a bottle it is in,
- * which its bottled batches record as theirs (ADR 0211), or the one a person recorded (ADR 1496).
+ * which its bottled batches record as theirs, or the one a person recorded (ADR 1496).
  */
 export const mergedOf = (state: State, issue: number): string[] =>
   [
@@ -32,7 +30,7 @@ export const mergedOf = (state: State, issue: number): string[] =>
     ...[...state.bottles.values()]
       .filter((bottle) => bottle.subOrders.includes(issue))
       .map((bottle) => bottle.pullRequest),
-    // A person's record that its work merged in a pull request none of its batches opened (ADR 1496).
+    // A person's record that its work merged in a pull request none of its batches opened.
     ...[state.subOrders.get(issue)?.merged?.pullRequest ?? []].flat(),
   ].filter((url) => state.merges.has(url));
 
@@ -62,7 +60,7 @@ export const releaseAfterMerge = (state: State, blockedBy: number): Release | un
 
 /**
  * Whether the sub-order a dependency is blocked by is done: its pull request merged, and for
- * `release`, its repository released after that merge, in any case (ADR 0211, ADR 0216).
+ * `release`, its repository released after that merge, in any case (ADR 0216).
  */
 const isDone = (state: State, { blockedBy, kind }: Dependency): boolean => {
   switch (kind) {
@@ -93,14 +91,13 @@ export const readySubOrders = (state: State): ReadySubOrder[] => {
   for (const { issue: order, batchIds, subOrders, dependencies } of orders) {
     const parentBatchId = batchIds.at(-1);
     if (parentBatchId === undefined || subOrders.length === 0) continue;
-    // A paused or stopped order would only hold the slot (ADR 0202, ADR 0205); a cancelled one
-    // wants nothing more.
+    // A paused or stopped order would only hold the slot; a cancelled one wants nothing more.
     const key = orderKey(orderRefOf(state, order));
     if (state.pauses.orders.has(key) || stopped.has(key)) continue;
     if (state.batches.get(parentBatchId)?.lane.kind === 'cancelled') continue;
     for (const issue of subOrders) {
       if ((state.subOrders.get(issue)?.batchIds.length ?? 0) > 0) continue;
-      // Its work merged by hand: nothing is left to brew (ADR 1496).
+      // Its work merged by hand: nothing is left to brew.
       if (state.subOrders.get(issue)?.merged !== undefined) continue;
       // A person's entry is never brewed (ADR 1266).
       if (forAPerson(state.subOrders.get(issue)?.touches)) continue;

@@ -1,5 +1,6 @@
-// The state branch's shell (ADR 0011, ADR 0024): gathers facts from git and the store, and
-// carries out what state-branch.ts decides. Git runs only through the injected `Git`.
+// The state branch's shell: gathers facts from git and the store, and carries out what
+// state-branch.ts decides (docs/design/engine/state-branch.md). Git runs only through the injected
+// `Git`.
 
 import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
@@ -83,8 +84,7 @@ export interface StateBranch extends ArchiveShelf {
   start(): Promise<StartResult>;
   /**
    * Commits and pushes every event after the pushed-through marker, with the out docs the store
-   * kept (ADR 0103); call it at every step
-   * boundary. Throws `StateBranchStopError` when the push is rejected: another engine wrote.
+   * kept; call it at every step boundary. Throws `StateBranchStopError` when the push is rejected: another engine wrote.
    * A `failed` flush leaves events only in the local store, so the caller retries it on its own
    * deadline (the supervisor tick), not only at the next boundary, which may never come.
    */
@@ -120,17 +120,17 @@ export const archivedIds = (worktree: string): Set<string> =>
   ]);
 /** The ref of the signing check's test commit; deleted again right away. */
 const PROBE_REF = 'refs/foedrum/signing-check';
-// Taken by every ref's delete, the signing check's at each start included (#941).
+// Taken by every ref's delete, the signing check's at each start included.
 const PACKED_REFS_LOCK = 'packed-refs.lock';
 /** A signing prompt that nobody answers must not hold up the start for long. */
 const PROBE_TIMEOUT_MS = 10_000;
 const PUSH_TIMEOUT_MS = 120_000;
-// The output limit of the one call that lists the whole branch (ADR 0035).
+// The output limit of the one call that lists the whole branch.
 const TREE_MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 /** Files are written next to their place and renamed, so a crash never leaves half a log. */
 const TMP_SUFFIX = '.foedrum-tmp';
-// A start waits for another driver's start or flush to let the writer lock go (ADR 0107), longer
-// than that flush's push may take.
+// A start waits for another driver's start or flush to let the writer lock go, longer than that
+// flush's push may take.
 export const WRITER_POLL_MS = 250;
 export const WRITER_WAIT_MS = 150_000;
 
@@ -150,9 +150,9 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
   const ref = `refs/heads/${branch}`;
   const remoteBranch = `${remote}/${branch}`;
   // --no-verify skips pre-commit and pre-push only. Every call gets core.hooksPath at an empty
-  // folder Foedrum owns, next to the worktree, so no hook of the clone runs (ADR 0024). Auto gc
-  // and maintenance are off, so no git outlives the writer lock and takes the branch's ref lock
-  // after it (ADR 0115).
+  // folder Foedrum owns, next to the worktree, so no hook of the clone runs. Auto gc and
+  // maintenance are off, so no git outlives the writer lock and takes the branch's ref lock after
+  // it (ADR 0115).
   const hooks = join(dirname(worktree), 'no-hooks');
   const git: Git = (cwd, args, gitOptions) =>
     options.git(cwd, args, {
@@ -182,7 +182,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
     return result.stdout;
   };
   // A packed-refs.lock a start leaves, since a local repository's gits share the clone, is the
-  // user's to delete, and the failure it causes says so (ADR 0351).
+  // user's to delete, and the failure it causes says so.
   const leftToTheUser = (stderr: string): string => {
     // git writes the path its own way (with / on Windows), so the file's name is what is matched.
     if (!sharedWithTarget || cloneLocks === undefined || !stderr.includes(PACKED_REFS_LOCK)) {
@@ -191,11 +191,11 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
     const lock = join(cloneLocks.folder, PACKED_REFS_LOCK);
     return `. Foedrum leaves it, since the attempt worktrees of a local repository use ${clone} too, outside the state branch's writer lock: a git that runs there holds it, or a git that was stopped left it: delete ${lock} once no git runs in ${clone}`;
   };
-  // Every git that writes the worktree runs under the writer lock (ADR 0107), so a lock file
-  // of git's found while it is held was left by a git that no longer runs: the index's and
-  // HEAD's in the worktree's git folder, and the branch's and the signing check's refs in the
-  // clone's common one (#306, ADR 0115), and the clone's packed-refs.lock, which a ref's delete
-  // takes, unless a local repository's attempt worktrees use the clone too (#941, ADR 0351).
+  // Every git that writes the worktree runs under the writer lock, so a lock file of git's found
+  // while it is held was left by a git that no longer runs: the index's and HEAD's in the
+  // worktree's git folder, and the branch's and the signing check's refs in the clone's common
+  // one, and the clone's packed-refs.lock, which a ref's delete takes, unless a local repository's
+  // attempt worktrees use the clone too (ADR 0351).
   const writerLock = join(dirname(worktree), 'state.lock');
   const takeWriter = async (): Promise<FileLock | undefined> => {
     await mkdir(dirname(worktree), { recursive: true });
@@ -212,7 +212,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
     }
   };
   // The clone's are removed before the worktree is opened, whose add may need the branch's ref;
-  // so their folder is asked of the clone, since the worktree may not exist yet (#320).
+  // so their folder is asked of the clone, since the worktree may not exist yet.
   let cloneLocks: GitLocks | undefined;
   const removeCloneLocks = async (): Promise<void> => {
     cloneLocks ??= {
@@ -294,7 +294,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
   };
 
   // One test commit, signed when the clone signs, so a broken signing setup refuses the start
-  // instead of failing every step boundary (ADR 0024).
+  // instead of failing every step boundary.
   const checkSigning = async (): Promise<void> => {
     const config = await git(worktree, ['config', '--type=bool', '--get', 'commit.gpgsign']);
     const signing = config.code === 0 && config.stdout.trim() === 'true';
@@ -319,10 +319,10 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
   };
 
   // A symbolic link or submodule from the remote could lead reads and writes outside the
-  // worktree; refuse the branch before anything of it is checked out (ADR 0024).
+  // worktree; refuse the branch before anything of it is checked out.
   const refuseLinks = async (remoteSha: string): Promise<void> => {
     // One entry of about 100 bytes per file, and the branch grows with every event: the runner's
-    // 4 MiB default would stop every sync at about 40,000 files (ADR 0035).
+    // 4 MiB default would stop every sync at about 40,000 files.
     const tree = await must(clone, ['ls-tree', '-r', '-z', remoteSha], {
       maxOutputBytes: TREE_MAX_OUTPUT_BYTES,
     });
@@ -374,11 +374,11 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
     store.restore(planCatchUp(mergeLogs(files), store.eventsAfter(0)), remoteSha);
   };
 
-  /** `checkAll` also checks log files no pending event goes to (ADR 0024: a recovery flush). */
+  /** `checkAll` also checks log files no pending event goes to: a recovery flush. */
   const flushNow = async (checkAll: boolean): Promise<FlushResult> => {
     const from = store.pushedThrough()?.eventId ?? 0;
     const pending = store.eventsAfter(from);
-    // Read after the events: the out doc of a pending step.finished was kept before it (ADR 0103).
+    // Read after the events: the out doc of a pending step.finished was kept before it.
     const outDocs = store.keptOutDocs();
     // Out docs alone are pushed too: one kept after its events were pushed waits for no event.
     if (pending.length === 0 && outDocs.length === 0) return { kind: 'unchanged' };

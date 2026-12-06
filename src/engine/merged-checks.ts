@@ -1,8 +1,6 @@
-// The checks of an open pull request's merged tree (ADR 0203): the intake pass hands a clean
-// merge-tree of a moved base on, and this run reads the batch's checks on the merged tree, one run
-// at a time in the Cellar, beside the ticks and the pass. Under the Brewery's cap on check steps a
-// run waits for a check slot first (ADR 0539). No check is recorded until a run ends, so a kill
-// loses no run: the next pass finds the tip moved and hands it on again.
+// The checks of an open pull request's merged tree, one run at a time in the Cellar, beside the
+// ticks and the pass (docs/design/intake/open-pull-requests.md). No check is recorded until a run
+// ends, so a kill loses no run: the next pass finds the tip moved and hands it on again.
 
 import { messageOf } from '../platform/errors.ts';
 import { type GravityReading, MAX_UNCHECKED_LENGTH } from '../schemas/events.ts';
@@ -49,12 +47,12 @@ export interface MergedCheckStep {
   deadlineMs: number;
 }
 
-/** The most a run may take, so ADR 0130's floor of an hour holds for what it leaves (ADR 0203). */
+/** The most a run may take, so the floor of an hour ADR 0130 sets holds for what it leaves. */
 export const MOST_RUN_MS = 55 * 60_000;
 
 /**
  * The check step of `batch`'s recipe whose checks the merged tree is read with, the one that
- * merges the base before it runs (ADR 0164); `undefined` when it has none.
+ * merges the base before it runs; `undefined` when it has none.
  */
 export const mergedCheckStep = (
   recipes: Recipes,
@@ -82,7 +80,7 @@ export interface MergedChecksOptions {
    * the checks of the Brewery (ADR 0539).
    */
   slots?: CheckSlots;
-  /** Whether a driver would start a scheduled check: the checks it would not hold no slot back (ADR 0539). */
+  /** Whether a driver would start a scheduled check: the checks it would not hold no slot back. */
   starts?: Starts;
 }
 
@@ -103,7 +101,7 @@ const isOpenOnTap = (batch: Batch | undefined, pullRequest: string): batch is Ba
 
 /**
  * Whether `due` is still to run, or to record: its pull request open on tap, and no check recorded
- * since it was handed on, so a newer tip's check or a moved branch stands (review of #528).
+ * since it was handed on, so a newer tip's check or a moved branch stands.
  */
 const stillDue = (log: CommandLog, due: MergedCheckDue): boolean => {
   const batch = log.state().batches.get(due.batchId);
@@ -146,7 +144,7 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
   };
 
   /**
-   * Whether the run of `due` takes a check slot now (ADR 0539): it records that it waits, once while
+   * Whether the run of `due` takes a check slot now: it records that it waits, once while
    * it does, then that it holds a slot when the checks queued before it leave one free. Its place
    * in the queue is its deadline, the longest a run may take from when it began to wait: a wait that
    * outlasts its record writes it again with that deadline and a later lapse, so it keeps its place.
@@ -177,8 +175,8 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
 
   /**
    * Frees the slot `due`'s run still holds once it ended with no record of its own: the intake
-   * pass's conflict or moved branch leaves the slot to the run (ADR 1448), also when that sent its
-   * batch to the fix step (ADR 1468). A pull request that ended or whose batch was cancelled holds
+   * pass's conflict or moved branch leaves the slot to the run, also when that sent its batch to
+   * the fix step (ADR 1468). A pull request that ended or whose batch was cancelled holds
    * no slot in the count, and the log refuses a record of it.
    */
   const release = (due: Pick<MergedCheckDue, 'batchId' | 'pullRequest'>) => {
@@ -204,7 +202,7 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
    * Frees each slot taken by a serve that is gone, whose batch left tap or whose pull request's
    * latest check is a conflict or a moved branch: no run of this serve holds it, a batch off tap
    * starts no run, and a moved branch is checked no more, so no new run would replace it (ADR 1468).
-   * A slot of a batch on tap with no such check keeps its place until it lapses (ADR 1448). The
+   * A slot of a batch on tap with no such check keeps its place until it lapses. The
    * one run of this serve holds its own slot, the batch `except`.
    */
   const freeLeftByServe = (except?: string) => {

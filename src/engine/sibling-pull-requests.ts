@@ -1,6 +1,6 @@
-// The pull requests of one order name each other and the merge order (ADR 0292, ADR 0013): a
-// section of each sub-order pull request's body, written with the body (ADR 0227) and kept up to
-// date as its siblings open and end, one revision at a time through the ledger (ADR 0033).
+// The pull requests of one order name each other and the merge order (ADR 0292): a section of each
+// sub-order pull request's body, written with the body and kept up to date as its siblings open and
+// end, one revision at a time through the ledger.
 
 import { forAPerson } from '../schemas/claude-folder.ts';
 import { type Dependency, pullRequestOf, type Surface } from '../schemas/events.ts';
@@ -132,7 +132,7 @@ export const stateText: Record<SubOrderPullRequestState, string> = {
 
 /**
  * The sibling section of `batchId`'s pull request body, or undefined when the batch brews no
- * sub-order of an order with two or more (ADR 0292). It names the target repositories' pull
+ * sub-order of an order with two or more. It names the target repositories' pull
  * requests only, never the Brewery's issues: a target repository may be public, the Brewery not.
  * It names a sibling by its repository only where everyone who reads this pull request can read
  * that repository too, and any other by its place in the merge order (ADR 0300).
@@ -155,7 +155,7 @@ export const siblingSection = (
   const dependencies: readonly Dependency[] = state.orders.get(own.order)?.dependencies ?? [];
   // The batch names itself the same before and after its pull request opens, so the open's section
   // is the one the next pass computes.
-  // A sibling is named where everyone who reads this pull request can read it too (ADR 0300).
+  // A sibling is named where everyone who reads this pull request can read it too.
   const hidden = new Set(
     entries
       .filter(
@@ -251,8 +251,8 @@ interface DueSection {
 /**
  * The revisions of each sub-order pull request's sibling section, for the driver: one whenever the
  * section changed since the latest recorded, as its siblings open and end, while it is open, and
- * once it merged only when a sibling opened since (ADR 0292).
- * A body someone edited is left as it is, as a later round leaves it (ADR 0227).
+ * once it merged only when a sibling opened since. A body someone edited is left as it is, as a
+ * later round leaves it.
  */
 export const siblingEffects = (options: SiblingEffectsOptions): DriverEffects => {
   const { host, visibility } = options;
@@ -310,8 +310,8 @@ export const siblingEffects = (options: SiblingEffectsOptions): DriverEffects =>
         ({ pullRequest }) => pullRequest !== undefined,
       ).length;
       // A merged body is written again only to name a sibling that opened since: a blocker merges
-      // before what waits for it opens (ADR 0211), and is its merge commit's description already.
-      // One never revised, as one merged before ADR 0292, is left as it merged.
+      // before what waits for it opens, and is its merge commit's description already. A merged one
+      // with no revision recorded is left as it merged.
       if (end === 'merged' && (latest === undefined || latest.opened >= opened)) return [];
       const key = siblingKey(batchId, recorded.length + 1);
       due.set(effectKey.encode(key), { url, section, digest, opened });

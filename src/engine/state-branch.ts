@@ -1,6 +1,7 @@
-// The state branch's pure core (ADR 0011, ADR 0024): which file an event belongs to, how log
-// files are read, merged and extended, what a step boundary is, and whether the engine may start.
-// No I/O: the shell (state-branch-git.ts) gathers the facts and carries out the decisions.
+// The state branch's pure core: which file an event belongs to, how log files are read, merged and
+// extended, what a step boundary is, and whether the engine may start
+// (docs/design/engine/state-branch.md). No I/O: the shell (state-branch-git.ts) gathers the facts
+// and carries out the decisions.
 
 import { isDeepStrictEqual } from 'node:util';
 import { parseJson } from '../formats/json.ts';
@@ -136,7 +137,7 @@ export const outDocPath = (ref: { batchId: string; stepId: string; attempt: numb
 
 /**
  * The out doc of an attempt on `stateBranchUrl`, the branch's address on the code host: as GitHub
- * renders it when its body reads (`readable`, a plan's since ADR 0275), else opened as written
+ * renders it when its body reads (`readable`, a plan's), else opened as written
  * (`?plain=1`), since the rendered view does not show its JSON frontmatter readably. The branch,
  * not a commit: an attempt's path is its own, and a flush writes it with the same text. The
  * driver applies its effects after the tick's flush, so a link a comment shows for a
@@ -248,15 +249,14 @@ export const mergeLogs = (files: readonly BranchFile[]): LoggedEvent[] => {
  */
 const namedCommit = (): boolean => true;
 
-// A private key's block, PEM's or PGP's: its body lines need not look like a secret one by one
-// (ADR 0378).
+// A private key's block, PEM's or PGP's: its body lines need not look like a secret one by one.
 const KEY_BEGINS = /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
 const KEY_ENDS = /-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/;
 
 /**
  * `text` with each line that looks like a secret replaced where it stood by a fixed line naming
  * the attempt, its line end kept: never the line, nor `findSecrets`' excerpt of it. Every line of
- * a private key's block goes, through its end line or, without one, to the end (ADR 0378).
+ * a private key's block goes, through its end line or, without one, to the end.
  */
 const withoutSecretLines = (text: string, stepId: string, attempt: number): string => {
   let inKey = false;
@@ -290,9 +290,9 @@ const findingsList = (text: string, stepId: string): string => {
 };
 
 /**
- * A kept out doc as a file on the branch: model output, never read back as a log or an order (ADR
- * 0103), stored as it is but for its lines that look like a secret (ADR 0378), and, for a Taster's,
- * with its findings as text after it, since its frontmatter holds them as one JSON line each. Past
+ * A kept out doc as a file on the branch: model output, never read back as a log or an order,
+ * stored as it is but for its lines that look like a secret (ADR 0378), and, for a Taster's, with
+ * its findings as text after it, since its frontmatter holds them as one JSON line each. Past
  * `MAX_BRANCH_OUT_DOC_BYTES` a fixed line takes its place.
  */
 const outDocFile = (doc: KeptOutDoc): BranchFile => {
@@ -440,7 +440,7 @@ export type StartDecision =
   | { kind: 'restore' }
   | { kind: 'stop'; reason: string };
 
-/** The start-up table of ADR 0024. */
+/** Whether the engine may start, by what it pushed and where the branch is: ADR 0024's start-up table. */
 export const decideStart = (facts: StartFacts): StartDecision => {
   const { branch, lastEventId, pushed, localHead, remoteHead } = facts;
   const pushedId = pushed?.eventId ?? 0;
@@ -507,8 +507,8 @@ export const remoteCommitOf = (lsRemote: string, ref: string): string | undefine
 
 export type PushOutcome = 'pushed' | 'rejected' | 'secret' | 'failed';
 
-// What GitHub's push protection prints on stderr when it refuses a push (ADR 0378): its heading,
-// its rule, and the older message.
+// What GitHub's push protection prints on stderr when it refuses a push: its heading, its rule,
+// and the older message.
 const PUSH_PROTECTION = /push protection|push cannot contain secrets|secrets detected/i;
 
 /**
@@ -536,7 +536,7 @@ const UNBLOCK_URL =
   /https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/security\/secret-scanning\/unblock-secret\/[A-Za-z0-9]+/g;
 
 /**
- * Why the engine stops when push protection refused `commit` (ADR 0378): the commit and the events
+ * Why the engine stops when push protection refused `commit`: the commit and the events
  * it holds (`from` to `through`; none when `through` is below `from`), each unblock page `stderr`
  * names, and the way on without one. Never the secret, nor any other line of `stderr`.
  */

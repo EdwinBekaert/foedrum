@@ -1,4 +1,5 @@
-// The Brewery issue that is the order of a claimed target-repository issue (ADR 0144). The driver
+// The Brewery issue that is the order of a claimed target-repository issue
+// (docs/design/intake/target-issues.md). The driver
 // opens it as an effect of the batch, so its number is what the ledger recorded for that effect;
 // a batch that orders the issue again has the Brewery issue an earlier batch of it opened. Pure:
 // everything here is read from the folded state.
@@ -113,7 +114,7 @@ export const breweryNumberOf = (state: State, order: OrderRef): number | undefin
 /**
  * The Brewery issue that routes a batch and shows its status comment and lane label: a Brewery
  * issue's batch's own, and a claimed batch's order once the ledger records it, never the target
- * issue's number (ADR 0155, ADR 0156).
+ * issue's number.
  */
 export const breweryIssueOf = (state: State, batch: Batch): number | undefined =>
   batch.repo === undefined ? batch.issue : claimOrderOf(state, batch.id).issue;
@@ -133,8 +134,7 @@ export const partOfClaimed = (
 
 /**
  * The claimed issue a pull request of `batch` in `at` may name as the one it is part of: none where
- * a reader of that pull request could not read the claimed issue's repository (ADR 0545, which
- * names a sibling by the same rule, ADR 0300).
+ * a reader of that pull request could not read the claimed issue's repository (ADR 0545).
  */
 export const partOfNamed = (
   state: State,
@@ -171,7 +171,7 @@ export const latestBatch = (
 /**
  * The Brewery issue that is the order of the target issue `order` while it is alive: known to the
  * latest batch of the issue, not found deleted and not closed by a cancel, read from the fold with
- * no call to GitHub (ADR 0329, ADR 0466).
+ * no call to GitHub.
  */
 export const liveOrderOf = (state: State, { issue, repo }: OrderRef): number | undefined => {
   const latest = latestBatch(state.batches.values(), issue, repo);
@@ -247,8 +247,9 @@ export const claimedName = (batch: Batch): string =>
 
 /**
  * Whether the batch is cancelled and its claim ref is released, the last effect of its release.
- * A cancel released before ADR 0466 owes neither the intake label nor the Brewery issue's close:
- * a later batch may hold that Brewery issue by now, and the release does not come back for it.
+ * Such a cancel owes neither the intake label nor the Brewery issue's close, also when the ledger
+ * records neither: a later batch may hold that Brewery issue by now, and the release does not come
+ * back for it.
  */
 export const cancelReleased = (state: State, batchId: string): boolean =>
   cancelledAfter(state, batchId, releaseRef);
@@ -281,8 +282,8 @@ export const dueStandingOf = (
 };
 
 /**
- * Where the claim of `batch`, a batch of `repo`'s issue, stands, from the folded state (ADR 0105):
- * a cancel whose claim ref is released stands released whatever else it is due (ADR 0466).
+ * Where the claim of `batch`, a batch of `repo`'s issue, stands, from the folded state: a cancel
+ * whose claim ref is released stands released whatever else it is due (ADR 0466).
  */
 export const claimStandingOf = (
   state: State,
@@ -292,10 +293,10 @@ export const claimStandingOf = (
   cancelReleased(state, batch.id) ? 'released' : dueStandingOf(state, batch, repo);
 
 /**
- * How a line that offers a command names a batch's work (ADR 0329): the bare number of its Brewery
- * issue, which every shell passes as it is, or its target issue's `<alias>#<n>` until that is open.
- * An older batch of the issue goes by it too: a number means the latest, and no command names a
- * batch id (ADR 0450).
+ * How a line that offers a command names a batch's work: the bare number of its Brewery issue,
+ * which every shell passes as it is, or its target issue's `<alias>#<n>` until that is open. An
+ * older batch of the issue goes by it too: a number means the latest, and no command names a batch
+ * id (ADR 0450).
  */
 export const calledAs = (state: State, batch: Batch): string =>
   String(breweryIssueOf(state, batch) ?? claimedName(batch));

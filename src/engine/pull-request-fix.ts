@@ -1,10 +1,7 @@
-// What sends a batch on tap back to a fix step: the latest base check of its open pull request's
-// head, the commit of its latest push, conflicted (ADR 0244) or failed on the merged tree
-// (ADR 0226), else the latest record
-// of the checks on that head finished with a check that failed (ADR 0219), else the recorded
-// reviews of someone in the Brewery's `users` that ask for changes and have not sent it back
-// (ADR 0382). Pure: the supervisor reads it to issue the command, and decide reads it again to act
-// on it.
+// What sends a batch on tap back to a fix step: a conflict or failure of its open pull request's
+// head with its base, failed checks on that head, or reviews that ask for changes
+// (docs/design/intake/open-pull-requests.md). Pure: the supervisor reads it to issue the command,
+// and decide reads it again to act on it.
 
 import {
   type AskedReview,
@@ -58,10 +55,10 @@ export const failedPullRequest = (state: State, batch: Batch): FailedPullRequest
 };
 
 /**
- * The first problem of the open pull request of `batch` on the head of its latest push (ADR 0226):
- * its latest base check of that head conflicted (ADR 0244) or failed on the merged tree, else its
- * checks failed on the head, else reviews ask for changes (ADR 0382). A check either conflicts or
- * runs the merged tree, never both.
+ * The first problem of the open pull request of `batch` on the head of its latest push: its latest
+ * base check of that head conflicted or failed on the merged tree, else its checks failed on the
+ * head, else reviews of someone in the Brewery's `users` ask for changes and have not sent it back.
+ * A check either conflicts or runs the merged tree, never both.
  */
 export type PullRequestProblem =
   | ({ kind: 'checks' } & FailedPullRequest)
@@ -146,9 +143,9 @@ export const noRerunWhy = (
 };
 
 /**
- * Whether the checks of `pullRequest` on `head` ran again for a round's judgment (ADR 0432), not
- * because they never ran the tests (ADR 0530): a head's checks run again once for it, and a rerun for
- * checks that never ran the tests after it leaves it so.
+ * Whether the checks of `pullRequest` on `head` ran again for a round's judgment, not because they
+ * never ran the tests: a head's checks run again once for it, and a rerun for checks that never
+ * ran the tests after it leaves it so.
  */
 export const judgedRerunOf = (batch: Batch, pullRequest: string, head: string): boolean => {
   const rerun = batch.pullRequestRerun?.[pullRequest];
@@ -157,8 +154,8 @@ export const judgedRerunOf = (batch: Batch, pullRequest: string, head: string): 
 
 /**
  * The names of the failed checks when none of them ran the tests, and each has an Actions run to run
- * again (ADR 0530); `undefined` when a failed check ran its tests or has no run, which count a round
- * as before.
+ * again (ADR 0530); `undefined` when a failed check ran its tests or has no run, which count a
+ * round.
  */
 const neverRanNames = ({ failed }: FailedPullRequest): string[] | undefined =>
   failed.every(
@@ -169,7 +166,7 @@ const neverRanNames = ({ failed }: FailedPullRequest): string[] | undefined =>
 
 /**
  * Whether a check that never ran the tests on `failedChecks` never ran them on the rerun before this
- * record either, the same head and the same check (ADR 0530): no further rerun, the batch stops.
+ * record either, the same head and the same check: no further rerun, the batch stops.
  */
 export const neverRanAgain = (batch: Batch, failedChecks: FailedPullRequest): boolean => {
   const names = neverRanNames(failedChecks);
@@ -182,14 +179,14 @@ export const neverRanAgain = (batch: Batch, failedChecks: FailedPullRequest): bo
 
 /**
  * The names of the checks that never ran the tests when `failedChecks` runs them again without a
- * round (ADR 0530); `undefined` when it does not, or when the same check never ran twice in a row.
+ * round; `undefined` when it does not, or when the same check never ran twice in a row.
  */
 export const neverRanDue = (batch: Batch, failedChecks: FailedPullRequest): string[] | undefined =>
   neverRanAgain(batch, failedChecks) ? undefined : neverRanNames(failedChecks);
 
 /**
  * The attempts of the rounds that went back for the failing checks of `pullRequest` on `head`: a
- * retry or an answered attempt is in the round of the attempt it follows (ADR 0117).
+ * retry or an answered attempt is in the round of the attempt it follows.
  */
 const checksAttempts = (batch: Batch, pullRequest: string, head: string): Attempt[] =>
   [...batch.steps.values()].flatMap((step) =>
@@ -204,7 +201,7 @@ const checksAttempts = (batch: Batch, pullRequest: string, head: string): Attemp
     }),
   );
 
-/** Whether a round already went back for the failing checks of `pullRequest` on `head` (ADR 0508). */
+/** Whether a round already went back for the failing checks of `pullRequest` on `head`. */
 export const wentBackFor = (batch: Batch, pullRequest: string, head: string): boolean =>
   checksAttempts(batch, pullRequest, head).length > 0;
 
@@ -214,7 +211,7 @@ export const wentBackFor = (batch: Batch, pullRequest: string, head: string): bo
  * head ended with a `not-this-changes` disposition, and their runs have not run again for it yet.
  * Every failed check must have a run to run again: a failing commit status, which none runs again,
  * is never judged so, and a round that goes back for it on the same head stops the batch with
- * `no_rerun` (ADR 0508).
+ * `no_rerun`.
  */
 export const judgedNotOurs = (batch: Batch, failedChecks: FailedPullRequest): boolean => {
   if (noRerunWhy(batch, failedChecks) !== undefined) return false;
@@ -256,9 +253,9 @@ export const sentBackFrom = (batch: Batch): ReadonlySet<string> => {
 };
 
 /**
- * Whether a person's pause holds the order of `batch` or the whole Brewery (ADR 0202). `pauseOf`
- * passes over a batch on tap, which runs nothing; this is the pause of the fix it would start. A
- * wind-down holds it too: the fix round waits for the next serve (ADR 0472).
+ * Whether a person's pause holds the order of `batch` or the whole Brewery. `pauseOf` passes over a
+ * batch on tap, which runs nothing; this is the pause of the fix it would start. A wind-down holds
+ * it too: the fix round waits for the next serve.
  */
 export const fixHeld = (state: State, batch: Batch): boolean =>
   state.pauses.all !== undefined ||

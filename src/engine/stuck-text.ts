@@ -1,8 +1,6 @@
-// What a Stuck batch says to a person in full (ADR 0467), after the sentence of what happened: what
-// the person decides, each option the stop offers with its command and what it does, and what
-// Foedrum recommends from the facts it recorded (ADR 0494) or that it cannot tell which option is
-// right, with what to read. `foedrum stuck` and the status comment write these lines each in their
-// own markup.
+// What a Stuck batch says to a person in full, after the sentence of what happened: what the person
+// decides, each option the stop offers, and what Foedrum recommends (docs/design/humans/states.md).
+// `foedrum stuck` and the status comment write these lines each in their own markup.
 
 import { allInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { RoundsOut, StuckOption, StuckReason } from '../schemas/events.ts';
@@ -71,8 +69,8 @@ const TAKES: Readonly<Record<Moving, string>> = {
 /**
  * What `option` takes after the batch's number at a stop of `reason`: a rewind at a pull request that
  * failed its checks has its repository and the full commit of the head recorded, so only the step is
- * left to choose (ADR 0467); every other stop leaves the repository and the commit to the person. The
- * `Next:` line of the status comment fills in the same (ADR 0505).
+ * left to choose; every other stop leaves the repository and the commit to the person. The `Next:`
+ * line of the status comment fills in the same.
  */
 export const takes = (reason: StuckReason, option: Moving): string =>
   option === 'rewind' && reason.kind === 'pull_request_failed'
@@ -197,7 +195,7 @@ export const latestFirst = (batch: Batch, stepId: string): Attempt[] =>
 /**
  * How an attempt of a step failed, when it finished failed; undefined for any other attempt, and for
  * one its outcome marks as killed at the step's deadline (`timedOut`, ADR 0511): its reason reads the
- * same each time, though a retry with a new deadline can pass (ADR 0494).
+ * same each time, though a retry with a new deadline can pass.
  */
 const failedFor = (attempt: Attempt | undefined): string | undefined => {
   if (attempt?.phase !== 'finished' || attempt.outcome.kind !== 'failed') return undefined;

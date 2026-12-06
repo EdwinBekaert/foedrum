@@ -1,7 +1,5 @@
-// The plan comment of an order (ADR 0233): the latest succeeded plan of its batch on the order's
-// issue, laid out for review (ADR 0275), its edits as revisions in the ledger,
-// `[batchId, "plan.<n>"]`, each found by its marker on the Brewery's own comment before it is
-// applied (ADR 0033).
+// The plan comment of an order: the latest succeeded plan of its batch on the order's issue, laid
+// out for review, its edits as revisions in the ledger (docs/design/humans/github.md).
 
 import type { IsCommit } from '../formats/secrets.ts';
 import type { PlanOrigin, Surface } from '../schemas/events.ts';
@@ -53,7 +51,7 @@ const waitsOf = ({ dependencies }: PlannedSubOrder, told: Told): string =>
     ? 'none'
     : dependencies.map(({ on, kind }) => `${code(told(on))} (${kind})`).join(', ');
 
-/** A row of the summary table (#658): what to take in at a glance, the rest in its section. */
+/** A row of the summary table: what to take in at a glance, the rest in its section. */
 const row = (subOrder: PlannedSubOrder, told: Told): string => {
   const { repo, size, recipe, ready } = subOrder;
   const cells = [
@@ -68,9 +66,9 @@ const row = (subOrder: PlannedSubOrder, told: Told): string => {
 };
 
 /**
- * A sub-order's section (#658): what it builds, when it is done, why its recipe, its security mark
- * (ADR 0322), why it is not ready, the `more` lines its caller adds, and its touched paths folded away, since a list of
- * twenty paths is read only on demand.
+ * A sub-order's section: what it builds, when it is done, why its recipe, its security mark
+ * (ADR 0322), why it is not ready, the `more` lines its caller adds, and its touched paths folded
+ * away, since a list of twenty paths is read only on demand.
  */
 const section = (subOrder: PlannedSubOrder, told: Told, more: readonly string[] = []): string[] => {
   const { repo, size, doneWhen, touches, recipe, why } = subOrder;
@@ -137,7 +135,7 @@ const alternativesOf = (alternatives: PlanAlternatives, told: Told): string[] =>
 /**
  * The text of the plan entry `origin` names, for a sub-order's brewers (ADR 0290): its section as
  * the plan comment shows it, with what it depends on, then the plan's alternatives. Read from the
- * attempt's recorded out doc, which the approval signed (ADR 0281), never from a worktree; throws
+ * attempt's recorded out doc, which the approval signed, never from a worktree; throws
  * when that attempt wrote no plan holding the entry.
  */
 export const planEntryText = (state: State, origin: PlanOrigin): string => {
@@ -262,11 +260,11 @@ export interface FullPlan {
 export interface PlanCommentParts {
   /** Whether a text that looks like a secret is a commit of the batch's, kept as it is. */
   isCommit?: IsCommit;
-  /** The out doc of the plan on the state branch, linked at the top (ADR 0266, ADR 0275). */
+  /** The out doc of the plan on the state branch, linked at the top (ADR 0275). */
   fullPlan?: FullPlan | undefined;
   /**
    * Set while the batch waits Stuck for a review of this plan, which the last line says what to
-   * do with: the options of its lane, of which that line names those besides the plan's own (#855).
+   * do with: the options of its lane, of which that line names those besides the plan's own.
    */
   waitsForReview?: { options: readonly string[] } | undefined;
   /** The sign-off of this plan, which the Gate section shows (ADR 0281). */
@@ -305,7 +303,7 @@ export const renderPlan = (
 ): string => {
   const told: Told = (text) => withoutSecrets(text, stepId, isCommit);
   const { subOrders, alternatives } = plan;
-  // First, and kept by a cut: the full plan, its assumptions among it, each whole (#658).
+  // First, and kept by a cut: the full plan, its assumptions among it, each whole.
   const top = [
     `${PLAN_HEADING} ${code(batchId)}`,
     ...(fullPlan === undefined ? [] : ['', `Full plan: ${labelled(fullPlan.place, fullPlan.url)}`]),
@@ -323,12 +321,12 @@ export const renderPlan = (
     '| --- | --- | --- | --- | --- | --- |',
     ...subOrders.map((subOrder) => row(subOrder, told)),
   ];
-  // A graph of one node says nothing the table does not (#658).
+  // A graph of one node says nothing the table does not.
   const order = subOrders.length < 2 ? [] : [['**Order**', '', ...graph(subOrders, told)]];
   const sections = subOrders.map((subOrder) => section(subOrder, told));
   const others = alternatives === undefined ? [] : [alternativesOf(alternatives, told)];
-  // The Review is filled by the plan lenses (ADR 0318); the Gate by approve (ADR 0281).
-  // An approved plan's sub-orders that are not ready stay so until #589 corrects them.
+  // The Review is filled by the plan lenses; the Gate by approve. An approved plan's sub-orders
+  // that are not ready stay so.
   const notReady = subOrders.filter(({ ready }) => !ready).map(({ id }) => code(told(id)));
   const gate =
     approval !== undefined
@@ -527,10 +525,9 @@ export interface PlanEffectsOptions {
 /**
  * The plan comment of every order whose batch has a succeeded plan, for the driver: a revision
  * whenever its text changed, edited in place, a later batch of the order editing the same comment
- * and, once it has a plan, the only one that does (ADR 0361).
- * No limit a minute: a plan changes only when a plan step succeeds (ADR 0233), its Gate when a
- * pass opens the approved plan's sub-issues, which the driver applies before it (ADR 0285), and
- * its Review when a plan lens round ends (ADR 0318).
+ * and, once it has a plan, the only one that does (ADR 0361). No limit a minute: a plan changes
+ * only when a plan step succeeds, its Gate when a pass opens the approved plan's sub-issues, which
+ * the driver applies before it, and its Review when a plan lens round ends.
  */
 export const planEffects = (options: PlanEffectsOptions): DriverEffects => {
   const { brewery, comments, stateBranchUrl, login } = options;

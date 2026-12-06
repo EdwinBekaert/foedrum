@@ -1,7 +1,7 @@
-// A Brewery's cap on the check steps that run at once (ADR 0526): `checkConcurrency` in
-// foedrum.jsonc. Counted from the folded state across every batch, so each driver and the status
-// board read the same count; brewer steps and actions are not counted and never wait for it. The
-// check of an open pull request's merged tree takes a slot too (ADR 0539).
+// A Brewery's cap on the check steps that run at once: `checkConcurrency` in foedrum.jsonc
+// (docs/design/intake/limits.md). Counted from the folded state across every batch, so each driver
+// and the status board read the same count; brewer steps and actions are not counted and never
+// wait for it. The check of an open pull request's merged tree takes a slot too.
 
 import type { AttemptRef } from './attempt-key.ts';
 import { type Batch, pauseOf, runningAttempt, type State } from './fold.ts';
@@ -11,11 +11,11 @@ import type { Recipes } from './recipes.ts';
 /** The cap, and which steps it counts. */
 export interface CheckSlots {
   cap: number;
-  /** The Brewery's open-order limit (ADR 0217): an order that waits for one of its slots starts no check (ADR 0464). */
+  /** The Brewery's open-order limit: an order that waits for one of its slots starts no check. */
   openOrders: number;
   /** Whether `stepId` of `batch` is a check step under the recipe its attempt runs. */
   isCheck: (batch: Batch, stepId: string) => boolean;
-  /** The time, where a record of a merged tree's check may lapse at its deadline (ADR 0539). */
+  /** The time, where a record of a merged tree's check may lapse at its deadline. */
   now?: () => Date;
   /**
    * Whether a driver would start a scheduled check, where the reader cannot count what the driver
@@ -32,8 +32,8 @@ export interface CheckSlots {
 /**
  * The slots of a cap of `cap` check steps over `recipes`, under the open-order limit `openOrders`;
  * none without a cap. `alsoTakes` names the other steps whose attempts run the repository's tests,
- * a Brett step's mutants (ADR 0526). `now` is the time a record of a merged tree's check lapses by
- * (ADR 0539); none keeps every record.
+ * a Brett step's mutants. `now` is the time a record of a merged tree's check lapses by; none keeps
+ * every record.
  */
 export const checkSlots = (
   recipes: Recipes,
@@ -65,7 +65,7 @@ export const checkSlots = (
 // No recipe step has this id: a step id is path-safe, and this one holds a space (ADR 0024).
 const MERGED_TREE_STEP = 'merged tree';
 
-/** The reference under which the check of `batchId`'s merged tree waits for a check slot (ADR 0539). */
+/** The reference under which the check of `batchId`'s merged tree waits for a check slot. */
 export const mergedTreeRef = (batchId: string): AttemptRef => ({
   batchId,
   stepId: MERGED_TREE_STEP,
@@ -74,7 +74,7 @@ export const mergedTreeRef = (batchId: string): AttemptRef => ({
 
 /**
  * The checks of open pull requests' merged trees whose record is in `phase`, each with its
- * deadline (ADR 0539). A pull request that ended, or whose batch was cancelled, holds no slot, nor
+ * deadline. A pull request that ended, or whose batch was cancelled, holds no slot, nor
  * does a record past where it lapses when `slots` reads the time: serve that wrote it is gone by
  * then. It lapses at its deadline, or at its `lapsesAt` when a wait outlasted the record and wrote
  * it again. A batch sent to its fix step keeps a `taken` slot until its run stopped, since a
@@ -105,7 +105,7 @@ const stepChecksIn = (
   [...state.batches.values()].flatMap((batch) => {
     if (batch.lane.kind !== 'brewing') return [];
     // The check of a paused batch, or of an order that waits for an open-order slot, does not
-    // start, so it takes no place among those that wait (ADR 0202, ADR 0464).
+    // start, so it takes no place among those that wait.
     if (
       phase === 'scheduled' &&
       (pauseOf(state, batch) !== undefined || waitsForOpenSlot(state, batch, slots.openOrders))
@@ -126,7 +126,7 @@ const stepChecksIn = (
     });
   });
 
-/** The checks in `phase`, check steps and merged trees alike (ADR 0539). */
+/** The checks in `phase`, check steps and merged trees alike. */
 const checksIn = (
   state: State,
   slots: CheckSlots,
@@ -155,7 +155,7 @@ export type Starts = (ref: AttemptRef) => boolean;
 const placeOf = (state: State, slots: CheckSlots, ref: AttemptRef, starts: Starts): number => {
   // Sorted by deadline; the batches' order breaks a tie, as the drive meets them.
   const waiting = checksIn(state, slots, 'scheduled')
-    // A merged tree's check has no attempt for a driver to start: serve runs it (ADR 0539).
+    // A merged tree's check has no attempt for a driver to start: serve runs it.
     .filter(
       (check) => sameAttempt(check, ref) || check.stepId === MERGED_TREE_STEP || starts(check),
     )

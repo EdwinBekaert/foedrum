@@ -1,8 +1,7 @@
-// The limits on what the intake starts (ADR 0217), beside the Brewery's `concurrency` (ADR 0068):
-// a recipe's `concurrency`, the Brewery's open-order limit, and the touches limit: a sub-order
-// whose `touches` overlap those of one that is Ordered or Brewing waits (ADR 0257). Pure: a function of the folded
-// state, the pass's listing of the Brewery's issues and the limits, so a restart holds the same. An
-// issue "blocked by" an open issue on GitHub is a hold too, but the intake reads its links (ADR 0433).
+// The limits on what the intake starts, beside the Brewery's `concurrency`: a recipe's
+// `concurrency`, the Brewery's open-order limit, and the touches limit
+// (docs/design/intake/limits.md). Pure: a function of the folded state, the pass's listing of the
+// Brewery's issues and the limits, so a restart holds the same.
 
 import type { OrderRef } from '../schemas/events.ts';
 import { breweryIssueOf, orderName } from './claim-orders.ts';
@@ -39,7 +38,7 @@ export type Hold =
   | { kind: 'open_orders'; limit: number }
   /** The sub-order `holder` is Ordered or Brewing, and its touches overlap the held sub-order's. */
   | { kind: 'touches'; holder: number }
-  /** The open issues it is "blocked by" on GitHub: `#3` in its own repository, `owner/name#3` else (ADR 0433). */
+  /** The open issues it is "blocked by" on GitHub, whose links the intake reads: `#3` in its own repository, `owner/name#3` else (ADR 0433). */
   | { kind: 'blocked'; by: readonly string[] };
 
 /** The limits of `openOrders` and the recipes' own `concurrency`. */
@@ -63,7 +62,7 @@ export const mayHold = (state: State): boolean => openOrders(state).size > 0;
 
 /**
  * The orders that keep a slot of the open-order limit `limit`, and those that wait for one
- * (ADR 0217, ADR 0464), by `orderKey`, each with its name as `foedrum status` gives it. An order
+ * (ADR 0464), by `orderKey`, each with its name as `foedrum status` gives it. An order
  * keeps one while a batch of it, its own or a sub-order's, is Ordered, Brewing, Conditioning or
  * Stuck, or a sub-order of its latest breakdown has no batch yet while its latest batch is not
  * cancelled; unless a person's pause holds it and nothing of it runs. An order that continued
@@ -110,21 +109,21 @@ const slots = (
 };
 
 /**
- * The open orders (ADR 0217), by `orderKey`, each with its name as `foedrum status` gives it, under
+ * The open orders, by `orderKey`, each with its name as `foedrum status` gives it, under
  * `limit` orders (no limit by default).
  */
 export const openOrders = (state: State, limit = Number.POSITIVE_INFINITY): Map<string, string> =>
   slots(state, limit).open;
 
-/** The orders that continued and wait for a slot of the limit `limit`, in the order they continued (ADR 0464). */
+/** The orders that continued and wait for a slot of the limit `limit`, in the order they continued. */
 export const waitingOrders = (state: State, limit: number): Map<string, string> =>
   slots(state, limit).waiting;
 
-/** Whether the order of `batch` continued and waits for a slot of the limit `limit` (ADR 0464). */
+/** Whether the order of `batch` continued and waits for a slot of the limit `limit`. */
 export const waitsForOpenSlot = (state: State, batch: Batch, limit: number): boolean =>
   waitingOrders(state, limit).has(orderKey(orderOfBatch(state, batch)));
 
-/** Why an order waits for a slot, and what frees one: said by `foedrum status` and by `continue` (ADR 0464). */
+/** Why an order waits for a slot, and what frees one: said by `foedrum status` and by `continue`. */
 export const slotWaitText = (limit: number): string =>
   `${holdText({ kind: 'open_orders', limit })}; pausing another order frees one`;
 
@@ -183,7 +182,7 @@ const brewingByRecipe = (state: State): Map<string, string[]> => {
 /**
  * A tally of what is open and brewing now; `listed`: the Brewery's issues read in this pass. A
  * recipe counts its batches Brewing and the Ordered ones the pass will route to it, by their
- * Brewery issue's one label as listed, as the Brewery's `concurrency` counts both (ADR 0068).
+ * Brewery issue's one label as listed, as the Brewery's `concurrency` counts both.
  */
 export const startTally = (
   state: State,
@@ -205,8 +204,8 @@ export const startTally = (
   const active = activeSubOrders(state).map(({ subOrder }) => subOrder);
   const subOrderOf = ({ subOrder }: QueuedOrder): SubOrder | undefined =>
     subOrder === undefined ? undefined : state.subOrders.get(subOrder.issue);
-  // A target issue's recipe is its Brewery issue's, which exists only once it is claimed (ADR 0156);
-  // a sub-order, of a claimed order too, is a Brewery issue with a recipe of its own (ADR 0545).
+  // A target issue's recipe is its Brewery issue's, which exists only once it is claimed; a
+  // sub-order, of a claimed order too, is a Brewery issue with a recipe of its own (ADR 0545).
   const entryRecipe = ({ order, subOrder }: QueuedOrder): string | undefined =>
     order.repo === undefined || subOrder !== undefined
       ? recipeOf(subOrder?.issue ?? order.issue)
@@ -219,7 +218,7 @@ export const startTally = (
         return { kind: 'recipe', recipe: name, limit };
       }
       // A new order waits at the limit. A sub-order is of an order already open, which it helps
-      // finish, unless that order itself waits for a slot (ADR 0464).
+      // finish, unless that order itself waits for a slot.
       const waits =
         entry.subOrder === undefined
           ? open >= limits.openOrders

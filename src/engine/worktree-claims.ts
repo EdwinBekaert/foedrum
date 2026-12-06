@@ -1,5 +1,6 @@
-// What the engine's state claims of the attempt worktrees (ADR 0029): which batches may still
-// brew, and which attempts hold a live lease. The worktree manager removes nothing they claim.
+// What the engine's state claims of the attempt worktrees: which batches may still brew, and which
+// attempts hold a live lease (docs/design/engine/worktrees.md). The worktree manager removes
+// nothing they claim.
 
 import { type AttemptRef, attemptBranch, type Claims } from '../workspace/attempt-worktrees.ts';
 import { attemptKey } from './attempt-key.ts';
@@ -33,7 +34,7 @@ export const laneStatus = (lane: Lane): 'live' | 'ended' => {
 export type OutDocOf = (attempt: AttemptRef) => string | undefined;
 
 // The out doc of every attempt of an ended batch whose brewer names one (ADR 0081): a step run
-// again under another recipe may have another brewer (#657). A live batch keeps its worktrees
+// again under another recipe may have another brewer. A live batch keeps its worktrees
 // anyway.
 const outDocsOf = (state: State, outDoc: OutDocOf): Map<string, string> => {
   const outDocs = new Map<string, string>();
@@ -104,9 +105,9 @@ const taskTreeBranchesOf = (
 };
 
 // The branch of every ended batch's task tree that no push recorded, with the commit the batch
-// started from (`Batch.starts`): the worktree of its first attempt that succeeded was made there
-// (ADR 0066). An attempt that failed before it may have started at a base that moved since. A
-// rewound task tree is a commit, held by attempt branches (ADR 0101).
+// started from (`Batch.starts`): the worktree of its first attempt that succeeded was made there.
+// An attempt that failed before it may have started at a base that moved since. A rewound task
+// tree is a commit, held by attempt branches (ADR 0101).
 const unpushedOf = (state: State): Map<string, string> => {
   const unpushed = new Map<string, string>();
   for (const batch of state.batches.values()) {
@@ -115,10 +116,9 @@ const unpushedOf = (state: State): Map<string, string> => {
     const held = taskTreeBranchesOf(batch, taskTree);
     if (held === undefined) continue;
     const pushed = latestPush(state, batch.id);
-    // The revision the latest push of the openPullRequest action records (ADR 0071, ADR 0219). A
-    // push the secret scan refused left nothing on the remote (ADR 0079), nor did a round that
-    // found the branch moved or gone (ADR 0219); nor did one that found the branch another's, or
-    // that the remote refused (ADR 0507).
+    // The revision the latest push of the openPullRequest action records. A push the secret scan
+    // refused left nothing on the remote, nor did a round that found the branch moved or gone, nor
+    // one that found the branch another's, or that the remote refused.
     if (
       pushed?.from === held.revision &&
       pushed.refused === undefined &&
@@ -129,7 +129,7 @@ const unpushedOf = (state: State): Map<string, string> => {
     ) {
       continue;
     }
-    // In the order of the events, which the steps do not follow after a recipe change (#309).
+    // In the order of the events, which the steps do not follow after a recipe change.
     const startedAt = batch.starts?.[held.repo.toLowerCase()];
     // A rewind to the batch's start holds no commit past it. With no attempt that succeeded, the
     // start is its first attempt's, which a base that moved since can only make keep more.
@@ -145,7 +145,7 @@ const unpushedOf = (state: State): Map<string, string> => {
 
 // A leased attempt and every attempt of the sessions it continues, back through `session.resumes`:
 // a resumed attempt runs in the worktree of the attempt that started its session, and has none of
-// its own (ADR 0029). A lease covers its attempt's session (ADR 0019), so a session that kept its
+// its own. A lease covers its attempt's session (ADR 0019), so a session that kept its
 // id when resumed claims every attempt it ran in, later ones too: they all run in one worktree.
 const continuedBy = (state: State, ref: AttemptRef): AttemptRef[] => {
   const batch = state.batches.get(ref.batchId);
