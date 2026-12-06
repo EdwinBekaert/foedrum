@@ -14,6 +14,7 @@ import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi, type Instead } from '../helpers/fake-github-api.ts';
 import { FAKE_COMMIT } from '../helpers/fake-worktrees.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
@@ -41,15 +42,13 @@ const recipe = JSON.stringify({
     'Brews an order, tastes it once more after a round back, and opens its pull request.',
   guidance: testGuidance,
   steps: [
-    { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
-    {
-      id: 'taste',
-      brewer: 'taster',
+    brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
+    brewerStep('taste', 'taster', {
       lens: 'diff/correctness',
       model: 'light',
       effort: 'small',
       onFindings: { goto: 'brew', maxRounds: 1 },
-    },
+    }),
     { action: 'openPullRequest' },
   ],
   testFirst: false,

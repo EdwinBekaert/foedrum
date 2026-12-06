@@ -25,6 +25,7 @@ import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { FAKE_COMMIT, fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { type Mutant, mutantEdit } from '../helpers/mutant-edit.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -37,8 +38,8 @@ const tasting = JSON.stringify({
   description: 'Brews an order, then has Brett mutate its change.',
   guidance: testGuidance,
   steps: [
-    { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
-    { id: 'brett', brewer: 'brett', model: 'standard', effort: 'moderate' },
+    brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
+    brewerStep('brett', 'brett', { model: 'standard', effort: 'moderate' }),
     { action: 'openPullRequest' },
   ],
   testFirst: false,
@@ -284,15 +285,13 @@ describe('runServe: a Brett step (ADR 0313)', () => {
       description: 'Brews an order, then has a blocking Brett mutate its change.',
       guidance: testGuidance,
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
-        {
-          id: 'brett',
-          brewer: 'brett',
+        brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
+        brewerStep('brett', 'brett', {
           model: 'standard',
           effort: 'moderate',
           blocking: true,
           onBlocked: { findings: { goto: 'brew', maxRounds: 1 } },
-        },
+        }),
         { action: 'openPullRequest' },
       ],
       testFirst: false,

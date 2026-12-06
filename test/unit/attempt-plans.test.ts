@@ -22,6 +22,7 @@ import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const workRoot = join('/root');
 const worktree = join('/work', 'brew-1');
@@ -32,7 +33,7 @@ const loaded = loadRecipes({
   recipes: [
     {
       path: 'recipes/pale.jsonc',
-      text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+      text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
     },
   ],
   brewers: [
@@ -149,10 +150,16 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'innkeeper', chooses: 'recipe' }]),
+          text: recipeText('pale', [brewerStep('brew', 'innkeeper', { chooses: 'recipe' })]),
         },
-        { path: 'recipes/stout.jsonc', text: recipeText('stout', [{ brewer: 'brewmaster' }]) },
-        { path: 'recipes/ale.jsonc', text: recipeText('ale', [{ brewer: 'brewmaster' }]) },
+        {
+          path: 'recipes/stout.jsonc',
+          text: recipeText('stout', [brewerStep(undefined, 'brewmaster')]),
+        },
+        {
+          path: 'recipes/ale.jsonc',
+          text: recipeText('ale', [brewerStep(undefined, 'brewmaster')]),
+        },
       ],
       brewers: [
         {
@@ -192,7 +199,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
         },
       ],
       brewers: [
@@ -296,12 +303,10 @@ describe('createAttemptPlans: plan', () => {
         {
           path: 'recipes/pale.jsonc',
           text: recipeText('pale', [
-            { id: 'brew', brewer: 'brewmaster' },
-            {
-              id: 'taste',
-              brewer: 'brewmaster',
+            brewerStep('brew', 'brewmaster'),
+            brewerStep('taste', 'brewmaster', {
               onBlocked: { findings: { goto: 'brew', maxRounds: 1 } },
-            },
+            }),
           ]),
         },
       ],
@@ -372,16 +377,12 @@ describe('createAttemptPlans: plan', () => {
           text: recipeText(
             'pale',
             [
-              { id: 'brew', brewer: 'kettle' },
+              brewerStep('brew', 'kettle'),
               {
                 id: 'taste',
                 parallel: [
-                  {
-                    id: 'correctness',
-                    brewer: 'taster',
-                    lens: 'diff/correctness',
-                  },
-                  { id: 'acceptance', brewer: 'taster', lens: 'diff/acceptance' },
+                  brewerStep('correctness', 'taster', { lens: 'diff/correctness' }),
+                  brewerStep('acceptance', 'taster', { lens: 'diff/acceptance' }),
                 ],
                 onFindings: { goto: 'brew', maxRounds: 1 },
               },
@@ -482,25 +483,15 @@ describe('createAttemptPlans: plan', () => {
           text: recipeText(
             'pale',
             [
-              { id: 'brew', brewer: 'kettle' },
+              brewerStep('brew', 'kettle'),
               {
                 id: 'taste',
                 parallel: [
-                  {
-                    id: 'correctness',
-                    brewer: 'taster',
-                    lens: 'diff/correctness',
-                  },
-                  {
-                    id: 'review',
-                    brewer: 'taster',
+                  brewerStep('correctness', 'taster', { lens: 'diff/correctness' }),
+                  brewerStep('review', 'taster', {
                     lenses: ['diff/acceptance', 'diff/design-conformance'],
-                  },
-                  {
-                    id: 'security',
-                    brewer: 'taster',
-                    lens: 'diff/security',
-                  },
+                  }),
+                  brewerStep('security', 'taster', { lens: 'diff/security' }),
                 ],
                 onFindings: { goto: 'brew', maxRounds: 1 },
               },
@@ -673,7 +664,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
         },
       ],
       brewers: [
@@ -800,7 +791,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'gauger' }]),
+          text: recipeText('pale', [brewerStep('brew', 'gauger')]),
         },
       ],
       brewers: [
@@ -883,7 +874,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'taster' }]),
+          text: recipeText('pale', [brewerStep('brew', 'taster')]),
         },
       ],
       brewers: [
@@ -1028,7 +1019,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'cellarman' }]),
+          text: recipeText('pale', [brewerStep('brew', 'cellarman')]),
         },
       ],
       brewers: [
@@ -1155,7 +1146,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
         },
       ],
       brewers: [
@@ -1187,7 +1178,7 @@ describe('createAttemptPlans: plan', () => {
       recipes: [
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
         },
       ],
       brewers: [
@@ -2161,7 +2152,7 @@ describe('createAttemptPlans: plan', () => {
             text: recipeText(
               'pale',
               [
-                { id: 'brew', brewer: 'brewmaster' },
+                brewerStep('brew', 'brewmaster'),
                 ...(more.produces === 'commits' ? [{ action: 'openPullRequest' }] : []),
               ],
               { testFirst: false },
@@ -2406,10 +2397,10 @@ describe('createAttemptPlans: limits', () => {
   it("takes the limits from the batch's own recipe when two recipes share a step id (review of #165)", () => {
     const two = loadRecipes({
       recipes: [
-        { path: 'recipes/pale.jsonc', text: recipeText('pale', [{ id: 'brew', brewer: 'quick' }]) },
+        { path: 'recipes/pale.jsonc', text: recipeText('pale', [brewerStep('brew', 'quick')]) },
         {
           path: 'recipes/stout.jsonc',
-          text: recipeText('stout', [{ id: 'brew', brewer: 'slow' }]),
+          text: recipeText('stout', [brewerStep('brew', 'slow')]),
         },
       ],
       brewers: [
@@ -2447,7 +2438,7 @@ describe('createAttemptPlans: limits', () => {
           path: 'recipes/pale.jsonc',
           text: recipeText(
             'pale',
-            [{ id: 'brew', brewer: 'cellarman' }, { action: 'openPullRequest' }],
+            [brewerStep('brew', 'cellarman'), { action: 'openPullRequest' }],
             {
               testFirst: false,
             },
@@ -2587,13 +2578,11 @@ describe('createAttemptPlans: limits', () => {
 
     it('names the step that sent it back and the findings that step recorded, each at its place', () => {
       const steps = [
-        { id: 'brew', brewer: 'cellarman' },
-        {
-          id: 'taste',
-          brewer: 'taster',
+        brewerStep('brew', 'cellarman'),
+        brewerStep('taste', 'taster', {
           lens: 'diff/correctness',
           onFindings: { goto: 'brew', maxRounds: 1 },
-        },
+        }),
         { action: 'openPullRequest' },
       ];
       const events: Event[] = [
@@ -2621,12 +2610,12 @@ describe('createAttemptPlans: limits', () => {
 
     it("adds the findings of the group's other children in the round, each with its step", () => {
       const steps = [
-        { id: 'brew', brewer: 'cellarman' },
+        brewerStep('brew', 'cellarman'),
         {
           id: 'taste',
           parallel: [
-            { id: 'correctness', brewer: 'taster', lens: 'diff/correctness' },
-            { id: 'acceptance', brewer: 'taster', lens: 'diff/acceptance' },
+            brewerStep('correctness', 'taster', { lens: 'diff/correctness' }),
+            brewerStep('acceptance', 'taster', { lens: 'diff/acceptance' }),
           ],
           onFindings: { goto: 'brew', maxRounds: 1 },
         },
@@ -2687,11 +2676,11 @@ describe('createAttemptPlans: limits', () => {
       recipes: [
         {
           path: 'recipes/mash.jsonc',
-          text: recipeText('mash', [{ id: 'innkeep', brewer: 'innkeeper' }]),
+          text: recipeText('mash', [brewerStep('innkeep', 'innkeeper')]),
         },
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
         },
       ],
       brewers: [
@@ -2792,17 +2781,17 @@ describe('createAttemptPlans: a batch that switched recipes (#786)', () => {
       {
         path: 'recipes/first.jsonc',
         text: recipeText('first', [
-          { id: 'review', brewer: 'reviewer' },
-          { id: 'brew', brewer: 'quick' },
-          { id: 'gauge', brewer: 'gauger' },
+          brewerStep('review', 'reviewer'),
+          brewerStep('brew', 'quick'),
+          brewerStep('gauge', 'gauger'),
         ]),
       },
       {
         path: 'recipes/second.jsonc',
         text: recipeText('second', [
-          { id: 'review', brewer: 'taster' },
-          { id: 'brew', brewer: 'slow' },
-          { id: 'implement', brewer: 'implementer' },
+          brewerStep('review', 'taster'),
+          brewerStep('brew', 'slow'),
+          brewerStep('implement', 'implementer'),
         ]),
       },
     ],
@@ -2987,8 +2976,8 @@ describe('createAttemptPlans: a batch that switched recipes (#786)', () => {
         {
           path: 'recipes/second.jsonc',
           text: recipeText('second', [
-            { id: 'review', brewer: 'taster' },
-            { id: 'implement', brewer: 'implementer' },
+            brewerStep('review', 'taster'),
+            brewerStep('implement', 'implementer'),
           ]),
         },
       ],
@@ -3041,13 +3030,11 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
         text: recipeText(
           'amber',
           [
-            { id: 'plan', brewer: 'brewmaster' },
-            {
-              id: 'taste',
-              brewer: 'taster',
+            brewerStep('plan', 'brewmaster'),
+            brewerStep('taste', 'taster', {
               lens: 'plan/naive-reader',
               onFindings: { goto: 'plan', maxRounds: 1 },
-            },
+            }),
           ],
           { testFirst: false },
         ),
@@ -3179,13 +3166,11 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
           text: recipeText(
             'amber',
             [
-              { id: 'plan', brewer: 'brewmaster' },
-              {
-                id: 'taste',
-                brewer: 'taster',
+              brewerStep('plan', 'brewmaster'),
+              brewerStep('taste', 'taster', {
                 lenses: ['plan/naive-reader', 'plan/sizing'],
                 onFindings: { goto: 'plan', maxRounds: 1 },
-              },
+              }),
             ],
             { testFirst: false },
           ),
@@ -3284,13 +3269,11 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
           text: recipeText(
             'amber',
             [
-              { id: 'plan', brewer: 'brewmaster' },
-              {
-                id: 'taste',
-                brewer: 'taster',
+              brewerStep('plan', 'brewmaster'),
+              brewerStep('taste', 'taster', {
                 lenses: ['plan/naive-reader', 'plan/sizing'],
                 onFindings: { goto: 'plan', maxRounds: 1 },
-              },
+              }),
             ],
             { testFirst: false },
           ),
@@ -3322,13 +3305,11 @@ describe('createAttemptPlans: a Taster that reviews a plan (ADR 0312)', () => {
           text: recipeText(
             'amber',
             [
-              { id: 'plan', brewer: 'brewmaster' },
-              {
-                id: 'taste',
-                brewer: 'taster',
+              brewerStep('plan', 'brewmaster'),
+              brewerStep('taste', 'taster', {
                 lenses: ['plan/naive-reader', 'plan/sizing'],
                 onFindings: { goto: 'plan', maxRounds: 1 },
-              },
+              }),
             ],
             { testFirst: false },
           ),
@@ -3501,7 +3482,7 @@ const brewedBy = (brewer: string) => {
       {
         path: 'recipes/pale.jsonc',
         // One brewer step: no red proof to name, and a pull request for its commits.
-        text: recipeText('pale', [{ id: 'brew', brewer }, { action: 'openPullRequest' }], {
+        text: recipeText('pale', [brewerStep('brew', brewer), { action: 'openPullRequest' }], {
           testFirst: false,
         }),
       },
@@ -3685,13 +3666,11 @@ describe("the tree a Taster's findings are checked against (ADR 0421)", () => {
         text: recipeText(
           'pale',
           [
-            { id: 'gauge', brewer: 'gauger' },
-            {
-              id: 'brew',
-              brewer: 'taster',
+            brewerStep('gauge', 'gauger'),
+            brewerStep('brew', 'taster', {
               lens: 'diff/correctness',
               onFindings: { goto: 'gauge', maxRounds: 2 },
-            },
+            }),
             { action: 'openPullRequest' },
           ],
           { testFirst: false },
@@ -3723,9 +3702,9 @@ describe("a step input after the batch's worktrees were cleaned (ADR 0465)", () 
         text: recipeText(
           'pale',
           [
-            { id: 'map', brewer: 'maltster' },
-            { id: 'gauge', brewer: 'gauger' },
-            { id: 'implement', brewer: 'cellarman' },
+            brewerStep('map', 'maltster'),
+            brewerStep('gauge', 'gauger'),
+            brewerStep('implement', 'cellarman'),
           ],
           { testFirst: false },
         ),

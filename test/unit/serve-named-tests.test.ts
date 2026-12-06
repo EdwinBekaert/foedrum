@@ -21,6 +21,7 @@ import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -32,16 +33,14 @@ const recipe = JSON.stringify({
   description: 'Proves its tests red, brews, and reads its tests again.',
   guidance: testGuidance,
   steps: [
-    { id: 'gauge', brewer: 'gauger', model: 'standard', effort: 'larger' },
-    {
-      id: 'red',
-      check: 'test',
+    brewerStep('gauge', 'gauger', { model: 'standard', effort: 'larger' }),
+    checkStep('red', 'test', {
       expect: 'fail',
       of: 'gauge',
       onFail: { goto: 'gauge', maxRounds: 1 },
-    },
-    { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
-    { id: 'green', check: 'test', onFail: { goto: 'brew', maxRounds: 1 } },
+    }),
+    brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
+    checkStep('green', 'test', { onFail: { goto: 'brew', maxRounds: 1 } }),
     { action: 'openPullRequest' },
   ],
 });

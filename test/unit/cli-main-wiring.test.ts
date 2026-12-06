@@ -14,6 +14,7 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -62,7 +63,7 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
     writeFileSync(join(brewery.path, 'brewers', 'roaster.md'), brewerText('roaster'));
     writeFileSync(
       join(brewery.path, 'recipes', 'pale.jsonc'),
-      recipeText('pale', [{ brewer: 'roaster' }]),
+      recipeText('pale', [brewerStep(undefined, 'roaster')]),
     );
     const writer = openSqliteEventStore(store);
     const attempt = { batchId: '12-1', stepId: 'roaster', attempt: 1 };

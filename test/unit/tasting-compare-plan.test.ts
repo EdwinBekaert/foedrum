@@ -33,6 +33,7 @@ import { parseJsonc } from '../../src/formats/jsonc.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { type PlannedSubOrder, PlanOutDoc } from '../../src/schemas/plan.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const USAGE = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 1000, cacheWriteTokens: 300 };
 
@@ -195,7 +196,7 @@ describe('the plan setups', () => {
 
   it("each apart step names the model deep-mash gives its lens, and a together step the Taster's standard (ADR 0397)", () => {
     const [plan, group] = stepsOf('plan-apart-7');
-    assert.deepEqual(plan, { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' });
+    assert.deepEqual(plan, brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }));
     assert.ok(group !== undefined && 'parallel' in group);
     const models = (children: typeof group.parallel) =>
       children.map(({ lens, model }) => [lens, model]).sort();
@@ -666,22 +667,18 @@ describe('the diff mode beside plan mode', () => {
           },
           testFirst: false,
           steps: [
-            {
-              id: 'gauge',
-              brewer: 'gauger',
+            brewerStep('gauge', 'gauger', {
               model: 'standard',
               effort: 'larger',
               when: 'recipe.testFirst',
-            },
-            { id: 'implement', brewer: 'cellarman', model: 'standard', effort: 'larger' },
-            {
-              id: 'taste',
-              brewer: 'taster',
+            }),
+            brewerStep('implement', 'cellarman', { model: 'standard', effort: 'larger' }),
+            brewerStep('taste', 'taster', {
               model: 'standard',
               effort: 'moderate',
               lenses: ['diff/correctness', 'diff/acceptance', 'diff/security'],
               onFindings: { goto: 'implement', maxRounds: 1 },
-            },
+            }),
             { action: 'openPullRequest' },
           ],
         },

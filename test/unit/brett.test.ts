@@ -20,6 +20,7 @@ import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { mutantEdit } from '../helpers/mutant-edit.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 // A Brewery with no files of its own: Brett and the Cellarman come from Foedrum's defaults.
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
@@ -31,8 +32,8 @@ const room: BreweryFiles = {
       text: recipeText(
         'amber',
         [
-          { id: 'implement', brewer: 'cellarman' },
-          { id: 'mutate', brewer: 'brett' },
+          brewerStep('implement', 'cellarman'),
+          brewerStep('mutate', 'brett'),
           { action: 'openPullRequest' },
         ],
         { testFirst: false },

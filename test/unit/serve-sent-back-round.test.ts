@@ -14,6 +14,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
@@ -30,22 +31,18 @@ describe('runServe', () => {
         description: 'Proves the tests red, then brews; a step may send them back.',
         guidance: testGuidance,
         steps: [
-          { id: 'gauge', brewer: 'gauger', model: 'light', effort: 'small' },
-          { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
-          {
-            id: 'implement',
-            brewer: 'cellarman',
+          brewerStep('gauge', 'gauger', { model: 'light', effort: 'small' }),
+          checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
+          brewerStep('implement', 'cellarman', {
             model: 'light',
             effort: 'small',
             ...routes(sender, 'implement'),
-          },
-          {
-            id: 'review',
-            brewer: 'reviewer',
+          }),
+          brewerStep('review', 'reviewer', {
             model: 'light',
             effort: 'small',
             ...routes(sender, 'review'),
-          },
+          }),
           { action: 'openPullRequest' },
         ],
       });

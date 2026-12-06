@@ -45,6 +45,7 @@ import {
   OPEN,
   openedOnTap,
 } from '../helpers/open-pull-request.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { claude, crashed, id } from '../helpers/session-events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -409,7 +410,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
           path: 'recipes/ale.jsonc',
           text: recipeText(
             'ale',
-            [{ id: 'plan', brewer: 'brewmaster' }, { action: 'openPullRequest' }],
+            [brewerStep('plan', 'brewmaster'), { action: 'openPullRequest' }],
             { testFirst: false },
           ),
         },

@@ -18,6 +18,7 @@ import type { Git, GitOptions } from '../../src/workspace/git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
 
 // No files of the Brewery's own but the recipe: the default Taster and Cellarman.
@@ -30,14 +31,12 @@ const loaded = loadRecipes({
       text: recipeText(
         'amber',
         [
-          { id: 'implement', brewer: 'cellarman' },
-          { id: 'note', brewer: 'scribe' },
-          {
-            id: 'correctness',
-            brewer: 'taster',
+          brewerStep('implement', 'cellarman'),
+          brewerStep('note', 'scribe'),
+          brewerStep('correctness', 'taster', {
             lens: 'diff/correctness',
             onFindings: { goto: 'implement', maxRounds: 1 },
-          },
+          }),
           { action: 'openPullRequest' },
         ],
         { testFirst: false },
@@ -370,13 +369,11 @@ describe('createAttemptPlans: house yeast of a step of several lenses together (
           text: recipeText(
             'amber',
             [
-              { id: 'implement', brewer: 'cellarman' },
-              {
-                id: 'correctness',
-                brewer: 'taster',
+              brewerStep('implement', 'cellarman'),
+              brewerStep('correctness', 'taster', {
                 lenses: ['diff/security', 'diff/correctness'],
                 onFindings: { goto: 'implement', maxRounds: 1 },
-              },
+              }),
               { action: 'openPullRequest' },
             ],
             { testFirst: false },
@@ -413,14 +410,12 @@ describe('createAttemptPlans: house yeast of the brewers that write the change (
         text: recipeText(
           'amber',
           [
-            { id: 'gauge', brewer: 'gauger' },
-            { id: 'implement', brewer: 'cellarman' },
-            {
-              id: 'correctness',
-              brewer: 'taster',
+            brewerStep('gauge', 'gauger'),
+            brewerStep('implement', 'cellarman'),
+            brewerStep('correctness', 'taster', {
               lens: 'diff/correctness',
               onFindings: { goto: 'implement', maxRounds: 1 },
-            },
+            }),
             { action: 'openPullRequest' },
           ],
           { testFirst: false },

@@ -8,6 +8,7 @@ import { type ServeInputs, type ServeSetup, serveSetup } from '../../src/cli/ser
 import { stateWorktreePath } from '../../src/workspace/attempt-worktrees.ts';
 import { testGuidance } from './brewery-files.ts';
 import { linux } from './doctor-facts.ts';
+import { brewerStep, checkStep } from './recipe-steps.ts';
 
 export const root = resolve('brewery');
 export const home = resolve('home', 'ann');
@@ -42,7 +43,7 @@ export const recipe = JSON.stringify({
   description: 'Brews an order in one step and opens its pull request.',
   guidance: testGuidance,
   steps: [
-    { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+    brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
     { action: 'openPullRequest' },
   ],
   testFirst: false,
@@ -55,8 +56,8 @@ export const porter = JSON.stringify({
   description: 'Brews an order and reads its tests.',
   guidance: testGuidance,
   steps: [
-    { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
-    { id: 'green', check: 'test', onFail: { goto: 'brew', maxRounds: 1 } },
+    brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
+    checkStep('green', 'test', { onFail: { goto: 'brew', maxRounds: 1 } }),
     { action: 'openPullRequest' },
   ],
   testFirst: false,

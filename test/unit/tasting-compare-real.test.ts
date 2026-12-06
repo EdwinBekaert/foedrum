@@ -44,6 +44,7 @@ import { parseJsonc } from '../../src/formats/jsonc.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
 import { nipBreweryFiles } from '../helpers/nip-fixture.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 /**
@@ -1662,27 +1663,13 @@ describe('tasting-compare --real: the opus and high setups (ADR 0344)', () => {
       assert.ok('parallel' in taste && 'parallel' in shipped);
       assert.deepEqual(taste.parallel, [
         ...shipped.parallel,
-        {
-          id: 'test-design',
-          brewer: 'taster',
-          model: 'standard',
-          effort: 'moderate',
-          lens: 'diff/test-design',
-        },
-        {
-          id: 'cross-platform',
-          brewer: 'taster',
-          model: 'standard',
-          effort: 'moderate',
-          lens: 'diff/cross-platform',
-        },
-        {
-          id: 'necessity',
-          brewer: 'taster',
-          model: 'standard',
-          effort: 'moderate',
-          lens: 'diff/necessity',
-        },
+        ...['test-design', 'cross-platform', 'necessity'].map((lens) =>
+          brewerStep(lens, 'taster', {
+            model: 'standard',
+            effort: 'moderate',
+            lens: `diff/${lens}`,
+          }),
+        ),
       ]);
       assert.deepEqual(taste.onFindings, back);
     });
@@ -1812,14 +1799,12 @@ describe('tasting-compare --real: the opus and high setups (ADR 0344)', () => {
       // Its findings go back to the scripted step, whose next turn ends the run (ADR 0354).
       const back = { goto: 'implement', maxRounds: 1 };
       assert.deepEqual(tasters, [
-        {
-          id: 'together',
-          brewer: 'taster',
+        brewerStep('together', 'taster', {
           model: 'strong',
           effort: 'moderate',
           lenses: NIP_LENSES,
           onFindings: back,
-        },
+        }),
       ]);
       assert.equal(
         recipe.steps.some((step) => 'parallel' in step),
@@ -2098,14 +2083,12 @@ describe('tasting-compare --real: the opus and high setups (ADR 0344)', () => {
       // Its findings go back to the scripted step, whose next turn ends the run (ADR 0354).
       const back = { goto: 'implement', maxRounds: 1 };
       assert.deepEqual(tasters, [
-        {
-          id: 'together',
-          brewer: 'taster',
+        brewerStep('together', 'taster', {
           model: 'standard',
           effort: 'larger',
           lenses: NIP_LENSES,
           onFindings: back,
-        },
+        }),
       ]);
       assert.equal(
         files['brewers/taster.md'],

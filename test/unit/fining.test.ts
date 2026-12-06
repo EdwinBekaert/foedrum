@@ -24,6 +24,7 @@ import { recipeText } from '../helpers/brewery-files.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 // A Brewery with no files of its own: the Finer, Nip and its brewers come from Foedrum's defaults.
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
@@ -37,8 +38,8 @@ const valid = (result: LoadedRecipes) => {
 };
 
 const room = withRecipe('amber', [
-  { id: 'implement', brewer: 'cellarman' },
-  { id: 'fine', brewer: 'finer-fine' },
+  brewerStep('implement', 'cellarman'),
+  brewerStep('fine', 'finer-fine'),
   { action: 'openPullRequest' },
 ]);
 
