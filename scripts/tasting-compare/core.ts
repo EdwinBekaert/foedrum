@@ -640,14 +640,12 @@ export const summaryOf = <Setup extends string>(
   scores: readonly RunScore[],
   failed: SetupSummary['failed'],
 ): SetupSummary<Setup> => {
-  const perDefect = new Map(planted.map(({ id }) => [id, 0]));
-  const ownPerDefect = new Map(planted.map(({ id }) => [id, 0]));
-  for (const { found } of scores) {
-    for (const { defect, ownLens } of found) {
-      perDefect.set(defect, (perDefect.get(defect) ?? 0) + 1);
-      if (ownLens) ownPerDefect.set(defect, (ownPerDefect.get(defect) ?? 0) + 1);
-    }
-  }
+  const runsFinding = (id: string, own: boolean): number =>
+    scores.filter(({ found }) =>
+      found.some(({ defect, ownLens }) => defect === id && (ownLens || !own)),
+    ).length;
+  const perDefect = new Map(planted.map(({ id }) => [id, runsFinding(id, false)]));
+  const ownPerDefect = new Map(planted.map(({ id }) => [id, runsFinding(id, true)]));
   const tokens = scored.map(({ attempts }) => tokensOf(attempts));
   const meanOf = (pick: (tokens: Tokens) => number): number => mean(tokens.map(pick));
   const sumOf = (
@@ -868,8 +866,8 @@ const foundByTable = (summaries: readonly SetupSummary[], key: Key): string => {
   for (const { id, lens } of key.defects) {
     const cells = summaries.map(({ perDefect, ownPerDefect, found }) => {
       const times = perDefect.get(id);
-      if (times === undefined || found.length === 0) return '-';
-      const own = ownPerDefect.get(id) ?? 0;
+      const own = ownPerDefect.get(id);
+      if (times === undefined || own === undefined || found.length === 0) return '-';
       return `own ${own}, other ${times - own}, none ${found.length - times}`;
     });
     lines.push(`| ${id} | ${lens} | ${cells.join(' | ')} |`);
