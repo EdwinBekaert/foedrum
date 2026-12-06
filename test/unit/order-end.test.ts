@@ -693,7 +693,7 @@ describe('a sub-order a person recorded merged (ADR 1496)', () => {
     );
   });
 
-  it("keeps the order's batch while a sub-order's close by hand is still due, so rack keeps it", () => {
+  it("says the order's batch has a close still due while a sub-order's close by hand is not applied", () => {
     const merged = [
       ...split(),
       ...recorded,

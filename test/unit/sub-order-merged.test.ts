@@ -226,7 +226,7 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
     assert.match(refusal([147]), /#147 was left out of its order's latest breakdown/);
   });
 
-  it('refuses a sub-order whose latest batch still brews, with the line that ends it', () => {
+  it('refuses a sub-order whose latest batch is ordered and not ended, with the line that ends it', () => {
     append([...split, ordered('147-1', 147, '136-1')]);
     assert.match(refusal([147]), /#147 has a live batch .*: end it first: foedrum cancel 147/);
   });
@@ -305,7 +305,7 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
     assert.equal(state().subOrders.get(144)?.merged?.closeOn, '136-2');
   });
 
-  it("is forgotten with its order's batches by rack's archive, and the log folds again (ADR 0383)", () => {
+  it("is forgotten when the store forgets its order's batches, and the log folds again (ADR 0383)", () => {
     append(split);
     merged([144]);
     store.forget(['136-1', '144-1']);
