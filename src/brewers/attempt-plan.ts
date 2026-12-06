@@ -1259,6 +1259,9 @@ export function routeOf(
   const text = [
     `Step ${from} ended: ${said}`,
     ...readings.flatMap(failedReading),
+    ...(why === 'failed' && checkFailedOn(batch.steps.get(from))?.again
+      ? [`Step ${from} failed before on the same tree.`]
+      : []),
     ...unfound,
     ...(mine.length === 0
       ? []
@@ -1394,11 +1397,13 @@ export function noCommitAnswersOf(
 
 /**
  * Whether the round attempt `ref` is in is the Cellarman's round right after a Gauger round that
- * committed (ADR 1415, amending ADR 0514): the Gauger's latest round before it succeeded on a tip
- * past its start, he had a round before the Gauger's, none of his attempts ran since, and no route
- * brought the round back, so a findings round answers its findings or commits. His first round is
- * not one, since the red proof showed its tests failing; a retry belongs to its round. `isGauger`
- * tells whether an attempt of the path is the Gauger's, by the recipe that attempt ran under.
+ * committed (ADR 1415, amended by ADR 1469): the Gauger's latest round before it succeeded on a tip
+ * past its start, one of his attempts before the Gauger's succeeded, none of his attempts ran since,
+ * and no route brought the round back, so a findings round answers its findings or commits. His
+ * first round is not one, since the red proof showed its tests failing, and a round the tests guard
+ * refused is not one that succeeded, since the Gauger started from the tests and none of its code is
+ * on the tree; a retry belongs to its round. `isGauger` tells whether an attempt of the path is the
+ * Gauger's, by the recipe that attempt ran under.
  */
 export function startsAfterCommittedRound(
   batch: Batch,
@@ -1423,7 +1428,16 @@ export function startsAfterCommittedRound(
     made.tip !== undefined &&
     made.tip !== ranIn(gauge, made)?.worktree.commit;
   const his = ({ stepId }: { stepId: string }) => stepId === ref.stepId;
-  return committed && before.slice(0, gauged).some(his) && !before.slice(gauged + 1).some(his);
+  // A round the tests guard refused left none of his code on the tree the Gauger started from.
+  const succeeded = ({ attempt }: { attempt: number }) => {
+    const earlier = step.attempts.get(attempt);
+    return earlier?.phase === 'finished' && earlier.outcome.kind === 'succeeded';
+  };
+  return (
+    committed &&
+    before.slice(0, gauged).some((each) => his(each) && succeeded(each)) &&
+    !before.slice(gauged + 1).some(his)
+  );
 }
 
 /**
@@ -1438,7 +1452,15 @@ export function failedCheckRouteOf(batch: Batch, ref: AttemptRef): AttemptLimits
   const step = batch.steps.get(ref.stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
   if (route?.why !== 'failed') return undefined;
-  const check = batch.steps.get(route.from);
+  const failed = checkFailedOn(batch.steps.get(route.from));
+  return failed === undefined || failed.again ? undefined : { from: route.from, findings: [{}] };
+}
+
+/**
+ * How the latest attempt of the check `check` failed, when it failed on its tree and the engine does
+ * not retry it, with whether an earlier attempt of the check failed so on the same tree (ADR 1469).
+ */
+function checkFailedOn(check: Step | undefined): { again: boolean } | undefined {
   const latest = check === undefined ? undefined : latestAttempt(check);
   if (check === undefined || latest?.phase !== 'finished') return undefined;
   const failedTree = (attempt: Attempt) =>
@@ -1453,7 +1475,7 @@ export function failedCheckRouteOf(batch: Batch, ref: AttemptRef): AttemptLimits
   const again = [...check.attempts.values()].some(
     (attempt) => attempt.attempt < latest.attempt && failedTree(attempt) === tree,
   );
-  return again ? undefined : { from: route.from, findings: [{}] };
+  return { again };
 }
 
 /**
