@@ -1,4 +1,4 @@
-// The local gate's reader (ADR 0045, ADR 0252): the shell-word lexer, and the reader that finds
+// The local gate's reader (.claude/rules/local-gate.md): the shell-word lexer, and the reader that finds
 // each git push, gh and npx call in a command, what it runs in turn and where it runs, with the
 // refusal lines of the rules it applies as it reads. Pure: core.ts decides on what it found.
 
@@ -9,7 +9,7 @@ const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 // git's own options before the subcommand, matched whole as git matches them: those that take the
 // next word as their value, and those that take none. A long one with a value may also give it
 // after `=` in the same word, as may --exec-path and --list-cmds. Any other option may take the
-// next word, so the gate cannot tell the subcommand behind it (ADR 0256).
+// next word, so the gate cannot tell the subcommand behind it.
 const GIT_OPTIONS_WITH_VALUE = new Set([
   '-C',
   '-c',
@@ -274,7 +274,7 @@ const lex = (source: string, dialect: Dialect): Lexed => {
         dialect === 'bash' &&
         (next === '\n' || (next === '\r' && command[j + 2] === '\n'))
       ) {
-        // Bash removes a line continuation inside double quotes too, CRLF as outside them (#359).
+        // Bash removes a line continuation inside double quotes too, CRLF as outside them.
         j += next === '\n' ? 2 : 3;
       } else if (char === escapeChar && (dialect === 'powershell' || '$`"\\'.includes(next))) {
         markEscape(add(next), next);
@@ -307,7 +307,7 @@ const lex = (source: string, dialect: Dialect): Lexed => {
       dialect === 'powershell' &&
       isDelete(afterLeadingWords(segment)[0] ?? word)
     ) {
-      // An argument of a delete: PowerShell computes it, as in (Join-Path $root run) (#281).
+      // An argument of a delete: PowerShell computes it, as in (Join-Path $root run).
       const end = closingParen(command, i);
       if (end >= 0) {
         lexed.substitutions.push(command.slice(i + 1, end - 1));
@@ -316,7 +316,7 @@ const lex = (source: string, dialect: Dialect): Lexed => {
       i = end;
     } else if (char === '{' && dialect === 'bash' && placeholderAt(command, i)) {
       // Bash reserves a brace only as a word of its own, so gh's placeholders
-      // (repos/{owner}/{repo}/…) are text in a word (#297); PowerShell makes them script blocks.
+      // (repos/{owner}/{repo}/…) are text in a word; PowerShell makes them script blocks.
       const end = command.indexOf('}', i) + 1;
       add(command.slice(i, end));
       i = end;
@@ -328,7 +328,7 @@ const lex = (source: string, dialect: Dialect): Lexed => {
       endSegment();
       // A PowerShell pipe feeds the next stage, also over a line break after it or before it, and
       // through a group's brackets, the call operator and a stage's script block; ;, && and || end
-      // the statement, and so do an if's braces (#296).
+      // the statement, and so do an if's braces.
       if (dialect === 'powershell') pipelineAt(char, i);
       i++;
     } else if (char === "'") {
@@ -360,7 +360,7 @@ const programName = (text: string): string =>
 const COMPUTED = '$';
 
 // Where a command runs: the directories it changes into from the hook's working directory, in
-// order, or undefined when one of them is computed at run time (#132).
+// order, or undefined when one of them is computed at run time.
 type Place = readonly string[] | undefined;
 
 // A change of directory: the path as written, or undefined when it is computed at run time.
@@ -446,7 +446,7 @@ const WRAPPERS = new Map<string, Wrapper>([
 ]);
 
 // npx and the commands that run a package the way it does, by the words that start them: a
-// wrapper that downloads the program it runs when the lockfile did not install it (#175). The
+// wrapper that downloads the program it runs when the lockfile did not install it. The
 // options in `packages` name packages to download, those in `moves` the folder to look in, and a
 // runner that `alwaysDownloads` fetches the package even when node_modules/.bin has it.
 interface PackageRunner extends Wrapper {
@@ -585,7 +585,7 @@ const invocation = (words: Word[], nested: string[], found: Findings): Invocatio
     rest = afterLeadingWords(rest);
     const [first, ...operands] = rest;
     if (first === undefined) return undefined;
-    // cmd reads switches written onto rd's or del's name as its first argument (rd/s/q, #296).
+    // cmd reads switches written onto rd's or del's name as its first argument (rd/s/q).
     const glued = first.dynamic ? null : CMD_GLUED_SWITCHES.exec(first.text);
     if (glued !== null) {
       const switches = { ...first, text: glued[2] ?? '' };
@@ -649,7 +649,7 @@ const text = (words: Word[]): string => words.map((word) => word.text).join(' ')
 // Whether a word is one of push's long `options` as git reads it: the name before any `=`, whole or
 // a prefix of it (--del). A prefix two options share (--d) counts too: git refuses it as
 // ambiguous, and the gate does not count on that. No other push option is a prefix of one of
-// these, so git's own list is not needed (ADR 0246).
+// these, so git's own list is not needed.
 const namesLong = (arg: string, options: readonly string[]): boolean => {
   const [name = ''] = arg.split('=', 1);
   return name.length > 2 && name.startsWith('--') && options.some((each) => each.startsWith(name));
@@ -681,9 +681,9 @@ interface Findings {
   // Whether any command read changes directory, so npx may run in another package.
   movesDir: boolean;
   // Whether any command read mentions GIT_CONFIG, or runs git config or git remote, any of which
-  // may change what a push in the same command does (ADR 0246).
+  // may change what a push in the same command does.
   configures: boolean;
-  // The titles and bodies gh would post, for the personal denylist (ADR 0132).
+  // The titles and bodies gh would post, for the personal denylist.
   texts: GhText[];
   reads: number;
 }
@@ -710,7 +710,7 @@ const PUSH_OPTIONS_WITH_VALUE = [
 const REDIRECTION = /^(?:\d+|&)?[<>]/;
 const REDIRECTION_ONLY = /^(?:\d+|&)?(?:>>?|<<?<?|>\||[<>]&)$/;
 
-// The remote a push names and the branch names its refspecs create on it (ADR 0114, ADR 0246).
+// The remote a push names and the branch names its refspecs create on it.
 interface PushTarget {
   // Its first operand, else --repo; undefined when it names none, null when computed at run time.
   remote: string | null | undefined;
@@ -719,11 +719,11 @@ interface PushTarget {
   destinations: (string | null)[];
 }
 
-// The target of a push behind a git option the gate does not know (ADR 0256).
+// The target of a push behind a git option the gate does not know.
 const unreadTarget: PushTarget = { remote: null, destinations: [] };
 
 // push's short flags that take no value, and -o after any of them in one group (-uo): the rest of
-// the word is -o's value, or the next word when the rest is empty, as git reads it (#637).
+// the word is -o's value, or the next word when the rest is empty, as git reads it.
 const SHORT_PUSH_OPTION = /^-[vqdnfu46]*o(.*)$/s;
 
 const pushTarget = (args: Word[]): PushTarget => {
@@ -743,7 +743,7 @@ const pushTarget = (args: Word[]): PushTarget => {
       if (shortValue === '') i++;
     } else {
       // A long option or a prefix of it: one that may be --repo names the remote, and any other
-      // that may take a value takes the next word when it has no `=` (review of #635).
+      // that may take a value takes the next word when it has no `=`.
       const [name = '', value] = arg.text.split(/=(.*)/s);
       const longs = PUSH_OPTIONS_WITH_VALUE.filter(
         (each) => name.length > 2 && each.startsWith(name),
@@ -764,13 +764,13 @@ const pushTarget = (args: Word[]): PushTarget => {
   };
 };
 
-// A git setting that may change what a push does: a remote's or push's (ADR 0246).
-// An included file may hold either (review of #635).
+// A git setting that may change what a push does: a remote's or push's, or an include, since an
+// included file may hold either.
 const PUSH_SETTING = /^(?:remote|push|include|includeif)\./i;
 
 // Whether a git subcommand's arguments only ask for its help: --help first, which git turns into
 // `git help <command>`, or -h as the one argument, beside the shell's redirections (2>&1); it then
-// pushes nothing (ADR 0246).
+// pushes nothing.
 const printsHelp = (args: Word[]): boolean => {
   const [first, ...rest] = args;
   if (first === undefined || first.dynamic) return false;
@@ -799,7 +799,7 @@ const readGit = (args: Word[], literal: boolean, { found, place }: Reading): voi
   let configured = false;
   // Whether git only prints its help (git -h, git --help push).
   let help = false;
-  // Where the first option the gate does not know is, if any (ADR 0256).
+  // Where the first option the gate does not know is, if any.
   let unknown: number | undefined;
   while (args[i]?.text.startsWith('-')) {
     const option = args[i]?.text ?? '';
@@ -819,11 +819,11 @@ const readGit = (args: Word[], literal: boolean, { found, place }: Reading): voi
   const subcommand = args[i];
   // Behind an option the gate does not know, any later word may be the subcommand, and the rest
   // its arguments: the command is read as a push to a remote the gate cannot tell, which is held
-  // to every remote's configuration (ADR 0256).
+  // to every remote's configuration.
   const after = args.slice(unknown === undefined ? i : unknown + 1);
   const subcommands = unknown === undefined ? after.slice(0, 1) : after;
   // git's own -c, --config-env and -C may follow the unknown option's value, so every later one
-  // counts; a -C makes the directory one the gate cannot tell (review of #651).
+  // counts; a -C makes the directory one the gate cannot tell.
   if (unknown !== undefined) {
     for (let k = unknown + 1; k < args.length; k++) {
       configured ||= setsPushSetting(args, k);
@@ -882,7 +882,7 @@ const apiMethod = (args: Word[]): string | undefined => {
 // Whether a `gh api` call merges a pull request: a PUT (or a method computed at run time) to a path
 // or URL ending in pulls/<n>/merge, before any query string. A GET of the endpoint only asks
 // whether the pull request is merged. GraphQL is not read: the ruleset on main and the
-// maintainer's merge own merging (ADR 0135).
+// maintainer's merge own merging.
 const MERGE_ENDPOINT = /(?:^|\/)pulls\/[^/?#]+\/merge(?:[?#].*)?$/s;
 const apiMerges = (args: Word[]): boolean => {
   const method = apiMethod(args);
@@ -909,7 +909,7 @@ const readReady = (args: Word[], pr: Word | undefined, { found, place }: Reading
 };
 
 // A title or body gh would send, from the word that gives it: as it is, from a file where gh runs,
-// or, when the gate cannot read it, why (ADR 0132). A file's path is resolved from the hook's
+// or, when the gate cannot read it, why. A file's path is resolved from the hook's
 // working directory through the directories the command changes into.
 const ghText = (
   command: string,
@@ -1025,7 +1025,7 @@ const API_WITH_VALUE = new Set([
   '--hostname',
   '--cache',
 ]);
-// The fields of a gh api call that carry a title or a body (ADR 0132).
+// The fields of a gh api call that carry a title or a body.
 const API_TEXT_FIELDS = new Set(['title', 'body']);
 
 // The title and body fields of a gh api call and its --input, as gh reads them (cli.github.com/
@@ -1072,7 +1072,7 @@ const apiTexts = (args: Word[], place: Place): GhText[] => {
 const readGh = (args: Word[], literal: boolean, reading: Reading): void => {
   const { found } = reading;
   const [group, action, name] = positionals(args, GH_OPTIONS_WITH_VALUE);
-  // What gh would post, against the personal denylist (ADR 0132).
+  // What gh would post, against the personal denylist.
   if ((group?.text === 'pr' || group?.text === 'issue') && !group.dynamic && action) {
     if (!action.dynamic && POSTS.has(action.text)) {
       found.texts.push(...postedTexts(`gh ${group.text} ${action.text}`, args, reading.place));
@@ -1121,7 +1121,7 @@ const recursesCmd = (word: Word): boolean =>
 const REMOVE_ITEM = new Set(['remove-item', 'ri', 'del', 'erase', 'rd', 'rmdir']);
 const CMD_DELETES = new Set(['rd', 'rmdir', 'del', 'erase']);
 const CMD_GLUED_SWITCHES = /^(rd|rmdir|del|erase)((?:\/[a-z]+)+)$/i;
-// A PowerShell splat, whose table may carry Recurse and the path (#296).
+// A PowerShell splat, whose table may carry Recurse and the path.
 const isSplat = (word: Word): boolean => !word.quoted && /^@\w+$/.test(word.text);
 const isDelete = (word: Word | undefined): boolean =>
   word !== undefined &&
@@ -1129,9 +1129,9 @@ const isDelete = (word: Word | undefined): boolean =>
   (programName(word.text) === 'rm' || REMOVE_ITEM.has(programName(word.text)));
 
 // A recursive delete whose path holds a variable or a substitution: bash's and PowerShell's $…,
-// $( ) and bash's backticks, which the lexer marks as computed, PowerShell's @( ), and cmd's %…%
-// (#281), in its arguments or in the earlier stages of a PowerShell pipeline into it (`input`),
-// or any splat (#296). A PowerShell switch given a value (-Recurse:$true) and a redirection
+// $( ) and bash's backticks, which the lexer marks as computed, PowerShell's @( ), and cmd's %…%,
+// in its arguments or in the earlier stages of a PowerShell pipeline into it (`input`), or any
+// splat. A PowerShell switch given a value (-Recurse:$true) and a redirection
 // (2>$null) are no path.
 const deletesComputedPath = (program: string, args: Word[], input: Word[]): boolean => {
   const recurses =
@@ -1174,7 +1174,7 @@ const powershellCommands = (args: Word[]): string[] => {
 };
 
 // The command cmd runs after /c or /k (//c in Git Bash, which would turn /c into a path), without
-// its ^ escapes and the line breaks they continue (#158).
+// its ^ escapes and the line breaks they continue.
 const cmdCommands = (args: Word[]): string[] => {
   const run = args.findIndex((arg) => /^\/\/?[ck]$/i.test(arg.text));
   return run < 0 ? [] : [text(args.slice(run + 1)).replace(/\^(?:\r?\n)?/g, '')];
