@@ -1,6 +1,6 @@
-// Gravity readings, the core (ADR 0021, ADR 0069): which command line each check of a check step
-// runs on this platform, what one run read, and the step's outcome from its readings. Pure;
-// check-runner.ts runs the commands.
+// Gravity readings, the core: which command line each check of a check step runs on this platform,
+// what one run read, and the step's outcome from its readings. Pure; check-runner.ts runs the
+// commands. The rules are docs/design/checks/check-steps.md's.
 
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Ending } from '../engine/decide.ts';
@@ -18,16 +18,16 @@ import type { CheckName, Command } from '../schemas/primitives.ts';
 import type { CheckRef } from '../schemas/recipe.ts';
 
 /**
- * The command behind each check of a repository, or null where it has none (ADR 0023), and the test
- * of the changed code a check step runs in place of `test` (ADR 0242).
+ * The command behind each check of a repository, or null where it has none, and the test of the
+ * changed code a check step runs in place of `test`.
  */
 export type RepositoryChecks = Readonly<Record<CheckName, Command | null>> & {
   readonly testChanged?: Command | undefined;
-  /** The command that runs the test files `{files}` names, which a mutant's run uses (ADR 0431). */
+  /** The command that runs the test files `{files}` names: a mutant's run and the red proof use it. */
   readonly testFiles?: Command | undefined;
   /**
    * The command per test kind the test map names, which runs the test files of that kind `{files}`
-   * names and writes the kind's coverage report; a check step runs it right after `test` (ADR 0430).
+   * names and writes the kind's coverage report; a check step runs it right after `test`.
    */
   readonly kinds?: Readonly<Record<string, Command>> | undefined;
 };
@@ -49,14 +49,14 @@ export const blocked = (
   ending: { kind: 'blocked', blockerKind, summary },
 });
 
-/** What `testChanged` holds for the commit a batch's change starts from (ADR 0242). */
+/** What `testChanged` holds for the commit a batch's change starts from. */
 const BASE = '{base}';
 
 /** A check ready to run: its command line on this platform, or a skip. */
 export type PlannedCheck =
   | { kind: 'skip'; check: CheckName }
-  /** `check` is absent for a Brewery's literal command and a repository's setup (ADR 0140). */
-  /** `changed`: the repository's testChanged in place of its test (ADR 0242). */
+  /** `check` is absent for a Brewery's literal command and a repository's setup. */
+  /** `changed`: the repository's testChanged in place of its test. */
   | { kind: 'run'; check?: CheckName; setup?: true; changed?: true; command: string };
 
 /** What the process runner answered for one command. */
@@ -66,7 +66,7 @@ export interface CheckRun {
   killed?: 'timed-out' | 'stopped' | 'too-much-output';
   /** The signal that ended it when the runner did not send it. */
   signal?: string;
-  /** How long it ran: the engine's own work in the step (ADR 0436). */
+  /** How long it ran: the engine's own work in the step. */
   durationMs: number;
 }
 
@@ -85,14 +85,14 @@ export function commandLine(command: Command, platform: NodeJS.Platform): string
   }
 }
 
-/** The line `testChanged` runs on `platform` from the commit `base`, `{base}` replaced (ADR 0242). */
+/** The line `testChanged` runs on `platform` from the commit `base`, `{base}` replaced. */
 export const testChangedLine = (
   testChanged: Command,
   platform: NodeJS.Platform,
   base: string,
 ): string => commandLine(testChanged, platform).replaceAll(BASE, base);
 
-/** What `testFiles` holds for the test files a mutant's run names (ADR 0431). */
+/** What `testFiles` holds for the test files a run names. */
 const FILES = '{files}';
 
 const LISTABLE = /^(?!-)[\w./@+-]+$/;
@@ -114,7 +114,7 @@ const DATA_NAME = /\.(?:jsonc?|ya?ml|toml|xml|csv|txt|md|snap|snapshot)$/i;
 
 /**
  * Whether the file name of `path` marks a test, as a runner given a fixture or a helper would report
- * it as a failing test: the files-only red proof names only such files (ADR 0512).
+ * it as a failing test: the files-only red proof names such a file in a helper folder too.
  */
 export const namesTestFile = (path: string): boolean => {
   const name = fileName(path);
@@ -132,10 +132,8 @@ const CODE_NAME =
   /\.(?:[cm]?[jt]sx?|py|rb|go|java|kt|kts|scala|groovy|cs|fs|vb|php|rs|swift|c|cc|cpp|h|hpp|ex|exs|clj|dart|lua|pl|r|sh|ps1)$/i;
 
 /**
- * Whether `path`, a file of a module's test area, is a helper, a fixture, a mock or a data file by
- * its name, folder or extension: the engine reads no content, so the files-only red proof names
- * only a file of code of a test area, though its name marks no test (ADR 1345). With the extensions
- * of the module's own languages, a file of code of another language is a support file too (ADR 1487).
+ * Whether `path`, a file of a test area, is a helper, a fixture, a mock or a data file, or of a
+ * language not among `own`: told by its name, folder or extension, as the engine reads no content.
  */
 export const isTestSupportFile = (path: string, own?: readonly string[]): boolean => {
   const name = fileName(path);
@@ -157,13 +155,13 @@ export const quoted = (text: string): string =>
     .replaceAll(LINE_SEPARATOR, '\\u2028')
     .replaceAll(PARAGRAPH_SEPARATOR, '\\u2029');
 
-/** Why a test file's path cannot be listed (ADR 0431). */
+/** Why a test file's path cannot be listed. */
 export const unlistable = (path: string): string =>
   `the test file name ${quoted(path)} cannot be listed on one line`;
 
 /**
  * The line `testFiles` runs on `platform` for `files`, `{files}` replaced by their paths with a
- * space between them; a path a line cannot carry as one word is refused (ADR 0431).
+ * space between them; a path a line cannot carry as one word is refused.
  */
 export const testFilesLine = (
   testFiles: Command,
@@ -177,7 +175,7 @@ export const testFilesLine = (
 
 /**
  * The checks of a step, in order, as `repository` maps the named ones: with the change's `base`,
- * its `testChanged` in place of `test`, `{base}` replaced (ADR 0242).
+ * its `testChanged` in place of `test`, `{base}` replaced.
  */
 export function planChecks(
   checks: readonly CheckRef[],
@@ -198,7 +196,7 @@ export function planChecks(
   });
 }
 
-/** Which test a check step in `repo` runs and what the full gate is, for doctor (ADR 0242). */
+/** Which test a check step in `repo` runs and what the full gate is, for doctor. */
 export function testGateOf(
   repo: string,
   repository: RepositoryChecks,
@@ -223,8 +221,8 @@ export function tailOf(output: string): string {
 
 /**
  * `output` with each line that can reach the tail left out when it looks like a secret, saying
- * what it looked like. A check runs code a brewer may have written, so what it prints is untrusted
- * (ADR 0069). A commit hash counts too: the engine cannot tell one from a 40-character key. Only
+ * what it looked like. A check runs code a brewer may have written, so what it prints is
+ * untrusted. A commit hash counts too: the engine cannot tell one from a 40-character key. Only
  * the lines the tail can keep are read, from the end, and of a long line only its end, so output
  * written to stall the patterns costs no more than a tail's worth.
  */
@@ -244,7 +242,7 @@ export function withoutSecrets(output: string): string {
   return lines.join('\n');
 }
 
-/** Whether `end`'s test check ran the repository's testChanged, which may leave tests unrun (ADR 0242). */
+/** Whether `end`'s test check ran the repository's testChanged, which may leave tests unrun. */
 export const ranChanged = (end: AttemptEnd): boolean =>
   end.readings?.some((reading) => 'changed' in reading) === true;
 
@@ -274,7 +272,7 @@ type Failing = NonNullable<Exited['failing']>;
 /**
  * A failing test's name as a reading keeps it: on one line, left out when it looks like a secret,
  * since a brewer may have written it, and cut to `max`, never half a character. A mutant's texts
- * are kept the same way (ADR 0313).
+ * are kept the same way.
  */
 export const keptName = (name: string, max = MAX_TEST_NAME_LENGTH): string => {
   const line = name.replace(/\s+/g, ' ').trim();
@@ -288,9 +286,8 @@ export const keptName = (name: string, max = MAX_TEST_NAME_LENGTH): string => {
 };
 
 /**
- * `reading` with the failing tests `reports` name, read through the test map (#779): a command
- * that writes its reports to files may print nothing to its tail. Only an exit that did not pass
- * names them, and only the leaves, since a suite's result follows its tests'.
+ * `reading` with the failing tests `reports` name, since a command that writes its reports to files
+ * may print nothing; only the leaves, as a suite's result follows its tests'.
  */
 export function withFailing(
   reading: GravityReading,
@@ -310,13 +307,13 @@ export function withFailing(
 /** The most of a command a line or a reason naming failing tests shows, so the count fits after it. */
 const MOST_COMMAND = 80;
 
-/** `command` cut to `MOST_COMMAND` characters, never half of one, with `…` when it was (#779). */
+/** `command` cut to `MOST_COMMAND` characters, never half of one, with `…` when it was. */
 export const shortCommand = (command: string): string => {
   const chars = [...command];
   return chars.length <= MOST_COMMAND ? command : `${chars.slice(0, MOST_COMMAND - 1).join('')}…`;
 };
 
-/** The most failing tests a reason names, and the most characters their names take (ADR 0307). */
+/** The most failing tests a reason names, and the most characters their names take. */
 const MOST_REASON_TESTS = 3;
 const MOST_REASON_NAMES = 300;
 
@@ -329,7 +326,7 @@ export const testsFailing = ({ tests, more }: Failing): string => {
 /**
  * The failing tests as a reason says them, the count first: `5 tests failing: a, b, …`. The names
  * stop at `MOST_REASON_TESTS` or `MOST_REASON_NAMES` characters, the first always kept, so ten long
- * names never make a reason of thousands (ADR 0307).
+ * names never make a reason of thousands.
  */
 const failingReason = ({ tests, more }: Failing): string => {
   const count = tests.length + more;
@@ -373,7 +370,7 @@ const environment = (summary: string): Ending => ({
 /**
  * A setup, or a lockfile's refresh, that did not pass, named `setup`: no fact about the tree under
  * check, so never a failure along `onFail`, but the attempt's environment, or a cancel at the
- * engine's stop (ADR 0140, ADR 0412).
+ * engine's stop.
  */
 function settleSetup(
   reading: Exclude<GravityReading, { result: 'skipped' }>,
@@ -408,14 +405,14 @@ function settleSetup(
   }
 }
 
-/** The step's outcome from its readings: the first that did not pass decides (ADR 0069). */
+/** The step's outcome from its readings: the first that did not pass decides. */
 export function settleReadings(readings: readonly GravityReading[]): Ending {
   const decisive = readings.find((reading) => !passed(reading));
   if (decisive === undefined) return { kind: 'succeeded', output: null };
   if (decisive.result !== 'skipped' && decisive.setup === true) {
     return settleSetup(decisive, `the setup "${decisive.command}"`);
   }
-  // A lockfile a release bump left behind, which Foedrum could not refresh (ADR 0412).
+  // A lockfile a release bump left behind, which Foedrum could not refresh.
   if (decisive.result !== 'skipped' && decisive.lockfile !== undefined) {
     const refresh = `the lockfile ${decisive.lockfile} could not be refreshed: "${decisive.command}"`;
     return settleSetup(decisive, refresh);
@@ -423,10 +420,8 @@ export function settleReadings(readings: readonly GravityReading[]): Ending {
   switch (decisive.result) {
     case 'skipped':
       throw new Error('A skipped check passes');
-    // The same tree would read the same again: no retry, the onFail route or Stuck. A check killed
-    // at the step's deadline read nothing, and is below.
-    // With the failing tests its reports named after ': ', so the path's first clause stays as it
-    // was, and the command cut, so a long one never cuts off the count (ADR 0307).
+    // The same tree would read the same again: no retry. The command is cut, so a long one never
+    // cuts off the count of failing tests after it.
     case 'exited': {
       const { failing } = decisive;
       if (failing === undefined) {
@@ -447,7 +442,7 @@ export function settleReadings(readings: readonly GravityReading[]): Ending {
         case 'stopped':
           return { kind: 'cancelled' };
         // No fact about the tree: the laptop may have been busy. Tried again, then Stuck, never
-        // along onFail (ADR 0511).
+        // along onFail.
         case 'timed-out': {
           const reason = `${checkName(decisive)} did not finish within the step's deadline`;
           return { kind: 'failed', retryable: true, reason, timedOut: true };

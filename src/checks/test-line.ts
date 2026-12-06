@@ -1,11 +1,9 @@
-// What a Brewery's test line saves, read from the line alone and never run (ADR 0376): the test
-// runners Foedrum knows, whether the line saves a test report, the line with the flags that save
-// one, and what a runner needs a package for. `foedrum init` writes the line with it and
-// `foedrum doctor` warns with it.
+// What a Brewery's test line saves, read from the line alone and never run (ADR 0376), for
+// `foedrum init` to write the line and `foedrum doctor` to warn.
 
 import { win32 } from 'node:path';
 
-/** The test runners Foedrum knows in a test line (ADR 0376). */
+/** The test runners Foedrum knows in a test line. */
 export type TestRunner = 'node' | 'vitest' | 'pytest' | 'dotnet';
 
 export interface TestLine {
@@ -181,7 +179,7 @@ const savesOf = (
   }
 };
 
-/** What `line` saves, and what to add to it (ADR 0376). */
+/** What `line` saves, and what to add to it. */
 export const readTestLine = (line: string): TestLine => {
   const words = wordsOf(line);
   const runner = words === undefined ? undefined : runnerOf(words);
@@ -198,7 +196,6 @@ export const readTestLine = (line: string): TestLine => {
       if (words.some(({ text }) => text.startsWith('--test-reporter'))) {
         return { runner, saves: false, advice: [NODE_PAIRING] };
       }
-      // The flags go right after `--test`, before the files.
       const end = words.find(({ text }) => text === '--test')?.end ?? line.length;
       const withReport = `${line.slice(0, end)} ${NODE_REPORTS}${line.slice(end)}`;
       return { runner, saves: false, withReport, advice: [] };
@@ -208,7 +205,7 @@ export const readTestLine = (line: string): TestLine => {
     case 'pytest':
       return { runner, saves: false, withReport: `${line} ${PYTEST_REPORT}`, advice: coverage };
     case 'dotnet':
-      // Its JUnit logger is a package, and Foedrum does not read TRX (ADR 0376).
+      // Its JUnit logger is a package, and Foedrum does not read TRX.
       return { runner, saves: false, advice: [DOTNET_REPORT, ...coverage] };
     default: {
       const never: never = runner;
@@ -218,10 +215,8 @@ export const readTestLine = (line: string): TestLine => {
 };
 
 /**
- * The test line `foedrum init` writes for a Node repository whose `test` script is `script`: the
- * script itself with node's flags, which `npm test --` would hand to the tests, unless npm runs it
- * with `hooks`, a `pretest` or `posttest` script the line would skip; `npm test` with vitest's; and
- * `npm test` for any other runner (ADR 0376).
+ * The test line `foedrum init` writes for a Node repository's `test` script: for node, the script
+ * itself, since `npm test --` would hand node's flags to the tests, unless npm `hooks` run with it.
  */
 export const npmTestLine = (script: string, hooks = false): string => {
   const read = readTestLine(script);
@@ -230,7 +225,7 @@ export const npmTestLine = (script: string, hooks = false): string => {
   return 'npm test';
 };
 
-/** What `foedrum init` says of the line `npmTestLine` writes for `script` (ADR 0376). */
+/** What `foedrum init` says of the line `npmTestLine` writes for `script`. */
 export const npmTestNotes = (script: string, hooks = false): string[] => {
   const read = readTestLine(script);
   if (read.runner === 'node' && hooks && read.withReport !== undefined) return [NODE_HOOKS];
@@ -238,7 +233,7 @@ export const npmTestNotes = (script: string, hooks = false): string[] => {
   return testLineNotes(npmTestLine(script, hooks));
 };
 
-/** What `foedrum init` says of the test line it writes: what it could not set up (ADR 0376). */
+/** What `foedrum init` says of the test line it writes: what it could not set up. */
 export const testLineNotes = (line: string): string[] => {
   const read = readTestLine(line);
   return read.runner === undefined ? [UNKNOWN_RUNNER] : [...read.advice];

@@ -1,7 +1,7 @@
-// An exclusive lock between processes on one machine (ADR 0037): a SQLite database in exclusive
-// locking mode keeps the lock of its first write until it is closed, and the file lock under it
-// (fcntl, LockFileEx) dies with the process: no stale lock to detect, and no pid that a new process
-// may reuse.
+// An exclusive lock between processes on one machine (docs/design/platform/cross-platform.md): a
+// SQLite database in exclusive locking mode keeps the lock of its first write until it is closed,
+// and the file lock under it (fcntl, LockFileEx) dies with the process: no stale lock to detect,
+// and no pid that a new process may reuse.
 //
 // On macOS and Linux the lock is an fcntl lock, which belongs to the process, not to the file
 // handle: closing any handle to the file drops every lock the process holds on it. So nothing may

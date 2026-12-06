@@ -1,7 +1,7 @@
-// Cargo's manifest for the system map (ADR 0320): `[package] name` is the crate a repository
-// publishes, and each entry of the dependency tables, a target's and the workspace's among them,
-// what it depends on, by a git URL with its ref, a folder or a version. A workspace's members are
-// each a `Cargo.toml` of their own, read as any other.
+// Cargo's manifest for the system map (docs/design/intake/system-map.md): `[package] name` is
+// the crate a repository publishes, and each entry of the dependency tables, a target's and the
+// workspace's among them, what it depends on, by a git URL with its ref, a folder or a version. A
+// workspace's members are each a `Cargo.toml` of their own, read as any other.
 
 import { posix } from 'node:path';
 import {
@@ -34,7 +34,7 @@ const SOURCE_KEYS: ReadonlySet<string> = new Set([
   'path',
   'package',
 ]);
-// and those it has no use for. A key of neither makes the manifest unreadable (ADR 0320).
+// and those it has no use for. A key of neither makes the manifest unreadable.
 const OTHER_KEYS: ReadonlySet<string> = new Set([
   'artifact',
   'base',

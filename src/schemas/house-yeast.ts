@@ -1,4 +1,4 @@
-// House-yeast rule frontmatter: one learned rule per file (ADR 0018).
+// House-yeast rule frontmatter: one learned rule per file (docs/design/house-yeast.md).
 
 import { LensName, PathSafeId } from './ids.ts';
 import { NonEmpty } from './step-outcome.ts';
@@ -13,7 +13,7 @@ export const HouseYeastRule = z.strictObject({
       .string()
       .regex(/^[a-z0-9][a-z0-9+#.-]*$/, 'Must be a lower-case language name')
       .optional(),
-    // A lens by its name, in either folder, or by its folder and name (ADR 0143, ADR 0169).
+    // A lens by its name, in either folder, or by its folder and name.
     lens: z.union([PathSafeId, LensName]).optional(),
   }),
   kind: z.enum(['structural', 'semantic']),
@@ -24,7 +24,7 @@ export const HouseYeastRule = z.strictObject({
 export type HouseYeastRule = z.infer<typeof HouseYeastRule>;
 
 // A lesson seen once in a review of Foedrum's own pull requests, one line of the main checkout's
-// .foedrum/house-yeast-candidates.jsonl until the state branch carries candidates (ADR 0122).
+// .foedrum/house-yeast-candidates.jsonl (ADR 0122).
 export const HouseYeastCandidate = z.strictObject({
   lesson: PathSafeId.describe('The id of the rule the lesson would become'),
   review: NonEmpty.describe(
@@ -39,7 +39,7 @@ export const HouseYeastCandidate = z.strictObject({
 export type HouseYeastCandidate = z.infer<typeof HouseYeastCandidate>;
 
 // The house-yeast rules an attempt was given, by id, those the budget cut, and the rule files left
-// out as invalid, by path: recorded on its step.finished (ADR 0169).
+// out as invalid, by path: recorded on its step.finished.
 export const HouseYeastSelection = z.strictObject({
   selected: z.array(PathSafeId),
   cut: z.array(PathSafeId),

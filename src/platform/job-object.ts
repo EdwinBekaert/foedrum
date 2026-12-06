@@ -1,6 +1,7 @@
-// Holding a process and everything it starts in a kill-on-close Job Object on Windows (#92,
-// ADR 0039), through a PowerShell helper started by its full path: job-object.ps1. Node has no
-// way to create a job itself, and its own job lets grandchildren break away.
+// Holding a process and everything it starts in a kill-on-close Job Object on Windows
+// (docs/design/platform/cross-platform.md), through a PowerShell helper started by its full path:
+// job-object.ps1. Node has no way to create a job itself, and its own job lets grandchildren break
+// away.
 
 import { readFileSync } from 'node:fs';
 import { win32 } from 'node:path';
@@ -13,7 +14,7 @@ export const JOB_OBJECT_FAILED = 125;
 /**
  * The helper's file for the module at `moduleUrl`: `src/platform/job-object.ps1` of the package,
  * found from the package's root, so from `src/platform/` and from the emitted `dist/platform/`
- * alike, since tsc copies no `.ps1` (ADR 0377).
+ * alike, since tsc copies no `.ps1`.
  */
 export const helperFile = (moduleUrl: string): URL =>
   new URL('../../src/platform/job-object.ps1', moduleUrl);
@@ -63,7 +64,7 @@ export interface JobObjectLine {
 export const jobObjectLine = ({ file, args, shell }: SpawnCommand): JobObjectLine =>
   shell === false
     ? { application: file, line: [file, ...args].map(windowsArgument).join(' ') }
-    : // As node runs a shell: the line checked and quoted by windowsCommandLine (ADR 0031).
+    : // As node runs a shell: the line checked and quoted by windowsCommandLine.
       { application: shell, line: `${windowsArgument(shell)} /d /s /c "${file}"` };
 
 /** How to start the helper for a command: PowerShell, its arguments, environment and directory. */
@@ -72,8 +73,7 @@ export interface JobObjectSpawn extends SpawnCommand {
 }
 
 // CreateProcessW's flags: CREATE_SUSPENDED (0x4) and CREATE_UNICODE_ENVIRONMENT (0x400), and
-// BELOW_NORMAL_PRIORITY_CLASS for a program that starts below normal, whose children inherit it
-// (ADR 0413).
+// BELOW_NORMAL_PRIORITY_CLASS for a program that starts below normal, whose children inherit it.
 const CREATION_FLAGS = 0x404;
 const BELOW_NORMAL_PRIORITY_CLASS = 0x4000;
 
@@ -101,7 +101,7 @@ const input = (name: string, value: string): string =>
 
 /**
  * Starts the command through the helper, which runs it in `cwd` inside a kill-on-close job; below
- * normal priority when `belowNormal` is set (ADR 0413).
+ * normal priority when `belowNormal` is set.
  */
 export const jobObjectCommand = (
   command: SpawnCommand,

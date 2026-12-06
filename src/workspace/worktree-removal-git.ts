@@ -1,5 +1,5 @@
 // Carries out what worktree-removal.ts decides, and gathers the folder state it decides from.
-// Shared by the worktree cleanup and the attempt worktree manager (ADR 0021).
+// Shared by the worktree cleanup and the attempt worktree manager.
 
 import { existsSync } from 'node:fs';
 import { lstat } from 'node:fs/promises';
@@ -37,13 +37,13 @@ export const gitThrough =
 
 const lines = (text: string): string[] => text.split(/\r?\n/).filter((line) => line !== '');
 
-/** For a git that reads a worktree's index: no fsmonitor command and no hook runs (#263). */
+/** For a git that reads a worktree's index: no fsmonitor command and no hook runs. */
 export const noRepositoryCommands = { 'core.fsmonitor': 'false', 'core.hooksPath': devNull };
 
 /**
  * git status of the worktree at `path`, run in `main` against `record`, its record under the
  * clone: never by discovery from the folder, whose .git file a brewer can point at a git folder
- * of its own, with a core.fsmonitor command in its configuration (#263, ADR 0095). Submodules are
+ * of its own, with a core.fsmonitor command in its configuration. Submodules are
  * not looked into; git worktree remove refuses a worktree that has one.
  */
 export const statusOf = (git: OkGit, main: string, record: string, path: string) =>
@@ -77,7 +77,7 @@ export const folderState = async (
   return status.ok && status.stdout.trim() === '' ? 'clean' : 'dirty';
 };
 
-// A worktree's untracked out doc, its only change when git listed it (ADR 0081). A folder that
+// A worktree's untracked out doc, its only change when git listed it. A folder that
 // took its place since stays, and git worktree remove refuses it as any other change.
 const removeOutDoc = async (file: string): Promise<void> => {
   const found = await lstat(file).catch((error: unknown) => {

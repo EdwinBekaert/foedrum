@@ -1,4 +1,4 @@
-// Where the local gate's personal denylist is, and whether it can be read (ADR 0114): the file
+// Where the local gate's personal denylist is, and whether it can be read: the file
 // FOEDRUM_DENYLIST names, or else ~/.config/foedrum/denylist.txt on every platform. doctor says
 // whether one is set; the gate reads its words. Nothing here prints them.
 

@@ -1,5 +1,5 @@
 // TAP, the Test Anything Protocol (versions 13 and 14, with indented subtests), as a test report
-// for the red proof (ADR 0078). Pure.
+// for the red proof. Pure.
 
 import {
   type ReadReport,
@@ -12,11 +12,11 @@ import {
 // `ok`, `not ok`, an optional number, then the description and directive, at any indent.
 const TEST_POINT = /^( *)(not )?ok\b(?: +\d+)?(?: +-)?(?: +(.*))?$/;
 const BAIL_OUT = /^ *Bail out!(?: +(.*))?$/;
-// The plan of a run of no tests: a run that found no test file to run (ADR 0544).
+// The plan of a run of no tests: a run that found no test file to run.
 const PLAN_OF_NONE = /^1\.\.0 *$/;
 // The comment node (and TAP 14) writes before each test, naming it: no text outside the tests.
 const SUBTEST = /^ *# Subtest: /;
-// The diagnostic key node writes for a failed assertion: `code: 'ERR_ASSERTION'` (ADR 0535).
+// The diagnostic key node writes for a failed assertion: `code: 'ERR_ASSERTION'`.
 const ASSERTION_CODE = /^code: *(['"]?)ERR_ASSERTION\1$/;
 // A directive follows the first `#` that is not escaped.
 const DIRECTIVE = /^(skip|todo)\b/i;
@@ -81,7 +81,7 @@ export function parseTap(text: string): ReadReport {
       // A block that never closed ends at a line shallower than its `---`.
       if (trimmed === '' || indent >= block.indent) {
         block.point.detail.push(line);
-        // A key of the block's own, not a line of a value or a key nested deeper (ADR 0274).
+        // A key of the block's own, not a line of a value or a key nested deeper.
         const { test } = block.point;
         if (indent === block.indent && trimmed.startsWith('location:') && !test.location) {
           const location = locationOf(trimmed.slice('location:'.length).trim());

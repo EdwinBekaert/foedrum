@@ -1,4 +1,5 @@
-// Out-doc frontmatter: how a brewer reports its outcome (brewers-and-recipes §2, ADR 0005).
+// Out-doc frontmatter: how a brewer reports its outcome (docs/brewers-and-recipes.md, §2), and the
+// fields each built-in brewer's out doc schema adds to it.
 
 import { findSecrets } from '../formats/secrets.ts';
 import { LensName, PathSafeId } from './ids.ts';
@@ -9,18 +10,18 @@ import { z } from './zod.ts';
 export const BlockerKind = z.enum(['findings', 'environment', 'divergence']);
 export type BlockerKind = z.infer<typeof BlockerKind>;
 
-/** The most dispositions an out doc lists, and the longest file and `why` of one (ADR 0191). */
+/** The most dispositions an out doc lists, and the longest file and `why` of one. */
 export const MOST_DISPOSITIONS = 100;
 export const MAX_DISPOSITION_FILE = 1_000;
 export const MAX_DISPOSITION_WHY = 2_000;
 
-/** The most lines a handover keeps, and the longest one (ADR 0340). */
+/** The most lines a handover keeps, and the longest one. */
 export const MOST_HANDOVER_LINES = 3;
 export const MAX_HANDOVER_LINE = 300;
 
 const place = {
   // The step whose finding it is, when another step of the group found it; else the step whose
-  // route brought the brewer back (ADR 0349).
+  // route brought the brewer back.
   step: PathSafeId.exactOptional(),
   file: NonEmpty.max(MAX_DISPOSITION_FILE)
     .regex(/^[^\r\n]*$/, 'Must be one line')
@@ -30,11 +31,10 @@ const place = {
 const said = NonEmpty.max(MAX_DISPOSITION_WHY);
 
 /**
- * What the brewer a findings route brought back did with one finding of its route input
- * (ADR 0191), of the step that found it (ADR 0349), at the finding's place as the Taster wrote it, or the change as a whole without a
- * file: fixed, or with a `why`, dismissed as not a defect or left as there before the change
- * (ADR 0094), a `why` that names the evidence a later round checks (ADR 0204). A failing check on
- * the pull request may also be `not-this-changes`, with the evidence in its `why` (ADR 0432).
+ * What the brewer a findings route brought back did with one finding of its route input (ADR 0191),
+ * at the finding's place as the Taster wrote it, or the change as a whole without a file: fixed, or
+ * with a `why` that names the evidence a later round checks, dismissed as not a defect or left as
+ * there before the change. A failing check on the pull request may also be `not-this-changes`.
  */
 export const Disposition = z.discriminatedUnion('disposition', [
   z.strictObject({ ...place, disposition: z.literal('fixed'), why: said.exactOptional() }),
@@ -53,11 +53,10 @@ export const lineOf = (max: number) => NonEmpty.max(max).regex(/^[^\r\n]*$/, 'Mu
 const shared = {
   summary: OneLine,
   assumptions: z.array(NonEmpty).default([]),
-  // Optional, so an out doc without them reads as before; an older Foedrum cannot read one with
-  // them (ADR 0191).
+  // Optional: only a brewer a findings route brought back writes them.
   dispositions: z.array(Disposition).max(MOST_DISPOSITIONS).exactOptional(),
   // What a brewer may write, and what the JSON Schema shows. `readOutDoc` takes it out before any
-  // schema reads it (ADR 0340), so it fails no attempt, and no `output` holds it.
+  // schema reads it, so it fails no attempt, and no `output` holds it.
   handover: z.array(lineOf(MAX_HANDOVER_LINE)).max(MOST_HANDOVER_LINES).exactOptional(),
 };
 
@@ -92,7 +91,7 @@ export const outDocFrontmatter = <Fields extends z.ZodRawShape>(fields: Fields) 
 export const OutDocFrontmatter = z.discriminatedUnion('status', [...variants]);
 export type OutDocFrontmatter = z.infer<typeof OutDocFrontmatter>;
 
-/** A frontmatter, always an object, without its handover (ADR 0340). */
+/** A frontmatter, always an object, without its handover. */
 const withoutHandoverField = (data: unknown): unknown => {
   const { handover: _, ...rest } = z.record(z.string(), z.unknown()).parse(data);
   return rest;
@@ -106,15 +105,18 @@ export function readOutDoc<T>(text: string, schema: z.ZodType<T>): DocResult<T> 
   return readDoc(text, z.preprocess(withoutHandoverField, schema));
 }
 
-/** The name of a Taster's out doc schema (`output.schema`): what makes a brewer a Taster (ADR 0161). */
+/**
+ * The name of a Taster's out doc schema (`output.schema`): what makes a brewer a Taster
+ * (docs/design/recipes/tasting.md).
+ */
 export const TASTING = 'tasting';
 
-/** A Taster's verdict: `changes` holds a blocking step up (ADR 0161). */
+/** A Taster's verdict: `changes` holds a blocking step up. */
 export const Verdict = z.enum(['approve', 'changes']);
 
 /**
- * One finding of a Taster (ADR 0161): where, how bad, and why; `introduced` is false for a defect
- * that was there before the change (ADR 0094). A finding about the change as a whole has no file.
+ * One finding of a Taster: where, how bad, and why; `introduced` is false for a defect that was
+ * there before the change. A finding about the change as a whole has no file.
  */
 export const TastingFinding = z.strictObject({
   file: OneLine.optional(),
@@ -122,27 +124,26 @@ export const TastingFinding = z.strictObject({
   severity: z.enum(['blocker', 'major', 'minor']),
   why: NonEmpty,
   introduced: z.boolean(),
-  // Optional, so a one-lens out doc reads as before; an older Foedrum cannot read a finding with
-  // it (ADR 0220, as ADR 0191 records for dispositions).
+  // Optional: a one-lens step's findings are its lens's.
   lens: LensName.optional(),
   // The engine's, never the Taster's: its file, or its line, does not exist at the head the
-  // Taster reviewed (ADR 0421).
+  // Taster reviewed.
   missing: z.enum(['file', 'line']).optional(),
 });
 export type TastingFinding = z.infer<typeof TastingFinding>;
 
-/** The most items a Taster's `riskLeft` lists, and the longest one (ADR 0214). */
+/** The most items a Taster's `riskLeft` lists, and the longest one. */
 export const MOST_RISKS_LEFT = 10;
 export const MAX_RISK_LEFT = 300;
 
 const SCANNED_PAST_LIMIT = 1_000;
 
 /**
- * A `field` line within `max` characters (ADR 0337): as it is, or its start with a mark that says it
- * was cut. A finished run is not worth failing over it. It is read for a secret first, since a cut
- * can break one in two and hide the rest from `withoutSecrets`: what the cut keeps and room for a
- * match that runs past it, as the renderers read (ADR 0088), since an out doc may hold 1 MiB. No
- * commit is known here, so a full commit hash in that part of the line is left out too.
+ * A `field` line within `max` characters: as it is, or its start with a mark that says it was cut.
+ * A finished run is not worth failing over it. It is read for a secret first, since a cut can break
+ * one in two and hide the rest from `withoutSecrets`: what the cut keeps and room for a match that
+ * runs past it, as the renderers read, since an out doc may hold 1 MiB. No commit is known here, so
+ * a full commit hash in that part of the line is left out too.
  */
 export const withinLimit = (line: string, max: number, field: string): string => {
   if (line.length <= max) return line;
@@ -156,8 +157,8 @@ export const withinLimit = (line: string, max: number, field: string): string =>
 
 /**
  * A Taster's out doc as the engine keeps it: the contract's, with its findings, a verdict when it is
- * done, and the risk its review leaves (ADR 0214), optional, so an out doc without it reads as
- * before. A finding may carry the engine's mark of a place that does not exist (ADR 0421).
+ * done, and, when there is any, the risk its review leaves. A finding may carry the engine's mark of
+ * a place that does not exist.
  */
 export const StoredTastingOutDoc = outDocFrontmatter({
   verdict: Verdict.optional(),
@@ -173,7 +174,7 @@ export const StoredTastingOutDoc = outDocFrontmatter({
     return;
   }
   // The verdict follows from the findings, so the engine, not the model, decides what holds a
-  // blocking step up (ADR 0161).
+  // blocking step up.
   const holds = doc.findings.some(
     ({ severity, introduced }) => introduced && (severity === 'blocker' || severity === 'major'),
   );
@@ -187,7 +188,7 @@ export const StoredTastingOutDoc = outDocFrontmatter({
   }
 });
 
-/** A Taster's out doc as it writes it: no finding carries the engine's mark (ADR 0421). */
+/** A Taster's out doc as it writes it: no finding carries the engine's mark. */
 export const TastingOutDoc = StoredTastingOutDoc.superRefine((doc, ctx) => {
   for (const [at, { missing }] of doc.findings.entries()) {
     if (missing === undefined) continue;
@@ -200,10 +201,9 @@ export const TastingOutDoc = StoredTastingOutDoc.superRefine((doc, ctx) => {
 });
 
 /**
- * The out doc of a Taster's step that reviews through `lenses` (ADR 0220): on a step of several
- * together, each finding names the lens it was found through, one of the step's; on a one-lens step,
- * a finding that names one names the step's, so no Taster labels its findings with lenses it was not
- * given.
+ * The out doc of a Taster's step that reviews through `lenses`: on a step of several together, each
+ * finding names the lens it was found through, one of the step's; on a one-lens step, a finding
+ * that names one names the step's, so no Taster labels its findings with lenses it was not given.
  */
 export const tastingOutDocOf = (lenses: readonly string[]): typeof TastingOutDoc =>
   TastingOutDoc.superRefine((doc, ctx) => {
@@ -221,13 +221,13 @@ export const tastingOutDocOf = (lenses: readonly string[]): typeof TastingOutDoc
     }
   });
 
-/** The lens a finding was found through: its own, or else its step's (ADR 0220). */
+/** The lens a finding was found through: its own, or else its step's. */
 export const lensOfFinding = (
   finding: TastingFinding,
   stepLens: string | undefined,
 ): string | undefined => finding.lens ?? stepLens;
 
-/** A finding's lens before the rest of its line, when it names one (ADR 0220). */
+/** A finding's lens before the rest of its line, when it names one. */
 export const lensFirst = ({ lens }: { lens?: string | undefined }): string =>
   lens === undefined ? '' : `${lens}, `;
 
@@ -235,14 +235,13 @@ export const lensFirst = ({ lens }: { lens?: string | undefined }): string =>
 export interface TastingReport {
   verdict: z.infer<typeof Verdict>;
   findings: readonly TastingFinding[];
-  /** The risk left after its review and what it could not verify (ADR 0214); none when empty. */
+  /** The risk left after its review and what it could not verify; none when empty. */
   riskLeft?: readonly string[];
 }
 
 /**
- * The verdict and findings of an attempt's `output` when a Taster wrote it (ADR 0161), with its
- * risk left when it wrote any (ADR 0214); undefined for any other brewer's out doc, and for a
- * check's success, which has none.
+ * The verdict and findings of an attempt's `output` when a Taster wrote it, with its risk left when
+ * it wrote any; undefined for any other brewer's out doc, and for a check's success, which has none.
  */
 export const tastingOf = (output: unknown): TastingReport | undefined => {
   const read = StoredTastingOutDoc.safeParse(output);
@@ -253,7 +252,7 @@ export const tastingOf = (output: unknown): TastingReport | undefined => {
   return { verdict, findings, ...(riskLeft.length === 0 ? {} : { riskLeft }) };
 };
 
-/** Where a finding or a disposition is: its file and line, or the change as a whole (ADR 0191). */
+/** Where a finding or a disposition is: its file and line, or the change as a whole. */
 export const placeOf = ({
   file,
   line,
@@ -263,14 +262,14 @@ export const placeOf = ({
 }) =>
   file === undefined ? 'the change as a whole' : `${file}${line === undefined ? '' : `:${line}`}`;
 
-/** What a person reads after a finding's place when the engine found it missing (ADR 0421). */
+/** What a person reads after a finding's place when the engine found it missing. */
 export const missingNote = ({ missing }: { missing?: 'file' | 'line' | undefined }): string =>
   missing === undefined ? '' : ` (that ${missing} does not exist in the reviewed code)`;
 
 /** Any out doc's dispositions, read leniently: none when it lists none, or none it can read. */
 const Disposed = z.object({ dispositions: z.array(Disposition) });
 
-/** The dispositions of any out doc's output that lists them (ADR 0191); none for one without. */
+/** The dispositions of any out doc's output that lists them; none for one without. */
 export const dispositionsOf = (output: unknown): Disposition[] => {
   const read = Disposed.safeParse(output);
   return read.success ? read.data.dispositions : [];
@@ -278,7 +277,7 @@ export const dispositionsOf = (output: unknown): Disposition[] => {
 
 /**
  * The assumptions of an out doc that succeeded, beside whatever else it holds (a brewer's own
- * fields): what the status comment shows (ADR 0072).
+ * fields): what the status comment shows.
  */
 export const OutDocAssumptions = z.object({ assumptions: z.array(z.string()) });
 
@@ -294,7 +293,7 @@ export const MAX_SEE_IT = 1_000;
 export const MOST_BEFORE_AFTER = 20;
 export const MAX_BEFORE_AFTER = 200;
 
-/** One row of the pull request's before/after table (ADR 0167). */
+/** One row of the pull request's before/after table. */
 const BeforeAfterRow = z.strictObject({
   case: lineOf(MAX_BEFORE_AFTER),
   before: lineOf(MAX_BEFORE_AFTER),
@@ -302,7 +301,7 @@ const BeforeAfterRow = z.strictObject({
 });
 type BeforeAfterRow = z.infer<typeof BeforeAfterRow>;
 
-/** The pull request's sections a brewer wrote (ADR 0167): model text, untrusted. */
+/** The pull request's sections a brewer wrote: model text, untrusted. */
 export interface PullRequestSections {
   howItWorks?: string;
   seeIt?: string;
@@ -346,7 +345,7 @@ export const POLISHING = 'polishing';
 export const MOST_POLISHING_LINES = 100;
 export const MAX_POLISHING_LINE = 1_000;
 
-/** One change a polish made (ADR 1510): where, and what; `removed` when it took away a check a test made. */
+/** One change a polish made: where, and what; `removed` when it took away a check a test made. */
 const PolishingChange = z.strictObject({
   file: lineOf(MAX_POLISHING_LINE),
   line: z.int().positive().optional(),
@@ -354,7 +353,7 @@ const PolishingChange = z.strictObject({
   removed: z.literal(true).optional(),
 });
 
-/** A check a polish took away, and the test that holds it now (ADR 1510). */
+/** A check a polish took away, and the test that holds it now. */
 const RemovedCheck = z.strictObject({
   check: lineOf(MAX_POLISHING_LINE),
   heldBy: lineOf(MAX_POLISHING_LINE),
@@ -363,9 +362,9 @@ const RemovedCheck = z.strictObject({
 
 /**
  * The out doc of a brewer whose schema is `polishing`: the contract's, with its changes and the
- * checks it took away. A `done` lists at least one change, and a done whose change took away a check lists
- * every check it took away with the test that holds it now, which the test-design Taster reads
- * (ADR 1510).
+ * checks it took away. A `done` lists at least one change, and a done whose change took away a
+ * check lists every check it took away with the test that holds it now, which the test-design
+ * Taster reads.
  */
 export const PolishingOutDoc = outDocFrontmatter({
   changes: z.array(PolishingChange).max(MOST_POLISHING_LINES).default([]),
@@ -400,7 +399,7 @@ export const MOST_FINING_CHANGES = 50;
 export const MAX_FINING_FILE = 1_000;
 export const MAX_UNCHANGED = 1_000;
 
-/** One change a Finer made (ADR 0166): where, and why; `line` when it is about one. */
+/** One change a Finer made: where, and why; `line` when it is about one. */
 const FiningChange = z.strictObject({
   file: lineOf(MAX_FINING_FILE),
   line: z.int().positive().optional(),
@@ -408,7 +407,7 @@ const FiningChange = z.strictObject({
 });
 export type FiningChange = z.infer<typeof FiningChange>;
 
-/** What a Finer reported: its changes, or why there was nothing to simplify (ADR 0166). */
+/** What a Finer reported: its changes, or why there was nothing to simplify. */
 export interface FiningReport {
   changes: readonly FiningChange[];
   unchanged?: string;
@@ -417,7 +416,7 @@ export interface FiningReport {
 /**
  * The out doc of a brewer whose schema is `fining`: the contract's, with its changes. A `done`
  * lists them, or says why there was nothing to simplify, never both: the engine reads which, to
- * take a done without a commit (ADR 0166).
+ * take a done without a commit.
  */
 export const FiningOutDoc = outDocFrontmatter({
   changes: z.array(FiningChange).max(MOST_FINING_CHANGES).default([]),
@@ -442,18 +441,18 @@ export const finingOf = (output: unknown): FiningReport | undefined => {
 /** The name of the Gauger's out doc schema (`output.schema`, ADR 0170): the default Gauger's. */
 export const GAUGE = 'gauge';
 
-/** The most names a Gauger gives in each list, and the longest name: the red proof's (ADR 0170). */
+/** The most names a Gauger gives in each list, and the longest name: the red proof's. */
 export const MOST_TESTS = 200;
 export const MAX_TEST_NAME = 1_000;
 const TestNames = z.array(lineOf(MAX_TEST_NAME)).max(MOST_TESTS).default([]);
 
 /**
  * The out doc of a brewer whose schema is `gauge`: the contract's, with its new tests and its
- * regression tests, by the names the runner reports (ADR 0170).
+ * regression tests, by the names the runner reports.
  */
 export const GaugeOutDoc = outDocFrontmatter({ tests: TestNames, regressionTests: TestNames });
 
-/** The tests a Gauger named (ADR 0170), by the names the runner reports: model text, untrusted. */
+/** The tests a Gauger named, by the names the runner reports: model text, untrusted. */
 export interface GaugeReport {
   tests: readonly string[];
   regressionTests: readonly string[];
@@ -481,12 +480,12 @@ export const gaugeOf = (output: unknown): GaugeReport | undefined => {
 /** The name of the Maltster's out doc schema (`output.schema`, ADR 0298): the default Maltster's. */
 export const SURVEY = 'survey';
 
-/** The most stale paths a survey names, as a stale map's record keeps (ADR 0282). */
+/** The most stale paths a survey names, as a stale map's record keeps. */
 export const MOST_SURVEY_PATHS = 10;
 export const MAX_SURVEY_PATH = 1_000;
 
 /**
- * Why a survey's map is as it is (ADR 0298): `new` where the base had none, or one that could not
+ * Why a survey's map is as it is: `new` where the base had none, or one that could not
  * be read, and `stale` where its manifests changed, which the Maltster writes; `fresh` and
  * `brewery`, which the engine writes when the survey needs no session.
  */
@@ -518,7 +517,7 @@ export const surveyOf = (output: unknown): SurveyReport | undefined => {
 /** The name of Brett's out doc schema (`output.schema`, ADR 0311): the default Brett's. */
 export const MUTANTS = 'mutants';
 
-/** The most mutants one out doc proposes, and the longest file, line and description of one (ADR 0311). */
+/** The most mutants one out doc proposes, and the longest file, line and description of one. */
 export const MOST_MUTANTS = 5;
 export const MAX_MUTANT_FILE = 1_000;
 export const MAX_MUTANT_LINE = 2_000;
@@ -526,10 +525,9 @@ export const MAX_MUTANT_DESCRIPTION = 1_000;
 export const MOST_MUTANT_TESTS = 10;
 
 /**
- * One mutant as Brett proposes it (ADR 0034): the line at HEAD it replaces, by its number and
- * its whole text, the one line that replaces it (empty to delete it), the bug it plants, and the
- * test files that should catch it, as paths from the repository root, none when no test does
- * (ADR 0489).
+ * One mutant as Brett proposes it: the line at HEAD it replaces, by its number and its whole text,
+ * the one line that replaces it (empty to delete it), the bug it plants, and the test files that
+ * should catch it, as paths from the repository root, none when no test does.
  */
 export const MutantEdit = z.strictObject({
   file: lineOf(MAX_MUTANT_FILE),
@@ -543,7 +541,7 @@ export type MutantEdit = z.infer<typeof MutantEdit>;
 
 /**
  * The out doc of a brewer whose schema is `mutants`: the contract's, with the mutants it proposes.
- * A done with none is valid: there was nothing worth mutating, which its body says (ADR 0311).
+ * A done with none is valid: there was nothing worth mutating, which its body says.
  */
 export const MutantsOutDoc = outDocFrontmatter({
   mutants: z.array(MutantEdit).max(MOST_MUTANTS).default([]),

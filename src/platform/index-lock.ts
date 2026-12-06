@@ -1,11 +1,11 @@
-// Stale `index.lock` cleanup (architecture §13, file locks). git creates `index.lock` in the git
+// Stale `index.lock` cleanup (docs/design/platform/cross-platform.md). git creates `index.lock` in the git
 // folder while it writes the index and deletes it when done; a git that is killed (at its
 // deadline, or with its tree) leaves it behind, and every later git command that writes the
 // index then fails with "Unable to create '…/index.lock': File exists". Run this only for a
 // worktree no git command of this Foedrum is running in; the age guards against another one. A
 // caller that knows by a lock of its own that no git writes the index (the state worktree under
-// its writer lock, ADR 0107) passes `maxAgeMs: -Infinity` instead of relying on the age, and
-// removes the other lock files a killed git leaves there with removeStaleLock (#306).
+// its writer lock) passes `maxAgeMs: -Infinity` instead of relying on the age, and removes the
+// other lock files a killed git leaves there with removeStaleLock.
 
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
