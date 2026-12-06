@@ -1054,10 +1054,20 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     ]);
   });
 
-  // Seatbelt's profile denies reads of HOME and writes outside WORKTREE and TEMP; a setup gives it
-  // the check's paths (regression test).
-  it("gives a setup under Seatbelt the check's home, worktree, repository and temporary folder as parameters (regression test)", async () => {
+  // Seatbelt's profile denies reads of HOME and writes outside WORKTREE and TEMP, and lets a check
+  // stat each PARENT_<n>; a setup gives it the check's paths (regression test).
+  it("gives a setup under Seatbelt the check's home, worktree, repository, temporary folder and folders above them as parameters (regression test)", async () => {
     const temp = '/private/var/folders/x/T/foedrum-check-4';
+    const parents = [
+      home,
+      '/home/ada/.foedrum',
+      '/home/ada/.foedrum/acme',
+      '/home/ada/.foedrum/acme/attempts',
+      '/home/ada/.foedrum/acme/attempts/12-1',
+      '/home/ada/.foedrum/acme/attempts/12-1/green',
+      '/home/ada/.foedrum/acme/clones',
+      '/home/ada/.foedrum/acme/clones/acme.api',
+    ];
     const { calls, exec } = fake();
     const made = { make: () => temp, remove: async () => {} };
     await sandboxedChecks(options(exec, { platform: 'darwin', network: true, temp: made }))(
@@ -1065,13 +1075,15 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
       [],
       call,
     );
-    assert.deepEqual(calls[0]?.args.slice(0, 8), [
+    assert.deepEqual(calls[0]?.args, [
       ...['-D', `HOME=${home}`],
       ...['-D', `WORKTREE=${worktree}`],
       ...['-D', `GIT_DIR=${gitDir}`],
       ...['-D', `TEMP=${temp}`],
+      ...parents.flatMap((folder, n) => ['-D', `PARENT_${n}=${folder}`]),
+      ...['-p', seatbeltProfile(parents.length, { network: true })],
+      ...['/bin/sh', '-c', line],
     ]);
-    assert.deepEqual(calls[0]?.args.slice(-3), ['/bin/sh', '-c', line]);
   });
 
   it('does not run the line without bwrap or sandbox-exec, as a check', async () => {
