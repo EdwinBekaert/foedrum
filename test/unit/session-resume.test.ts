@@ -240,7 +240,7 @@ describe('resumeOf', () => {
 
   // The attempt a stopped driver left (its lease ran out with its owner gone) ran a session in a
   // worktree, as a limit stop's did, and its end carries no claude report: the retry the next serve
-  // schedules continues the session (#1372).
+  // schedules continues the session.
   describe('after an attempt whose driver stopped (#1372)', () => {
     const lostFor = (reason: string): StepOutcome => ({
       kind: 'failed',
@@ -323,7 +323,7 @@ describe('resumeOf', () => {
   });
 
   // A batch Stuck on a divergence after its step succeeded (the recipe file changed), then
-  // retried: that session's branch holds the task tree (review of #371).
+  // retried: that session's branch holds the task tree.
   it('starts fresh after an attempt that succeeded: its branch holds the task tree', () => {
     const done: StepOutcome = { kind: 'succeeded', output: null };
     assert.deepStrictEqual(resumeOf(batchOf([...fresh(1, done), scheduled(2)]), plan(2)), {
@@ -333,7 +333,7 @@ describe('resumeOf', () => {
   });
 
   // A refused attempt's commits are dropped, and the Gauger's round after it adds a commit the
-  // refused session's worktree starts before: the retry starts on the task tree instead (#1420).
+  // refused session's worktree starts before: the retry starts on the task tree instead.
   describe('after an attempt the tests guard refused (#1420)', () => {
     it('starts fresh, naming the attempt and the guard, instead of resuming its session', () => {
       const resumption = resumeOf(
