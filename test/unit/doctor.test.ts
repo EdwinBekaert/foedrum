@@ -1997,3 +1997,33 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
     assert.equal(lineOf({ tasting }), 'Tasting: no brewer attempt in the last 30 days to read.');
   });
 });
+
+describe('formatDiagnosis: the last serve loop that took long (#1566)', () => {
+  const slowLoop = {
+    at: new Date('2026-12-06T15:26:40.000Z'),
+    ms: 61_000,
+    slowest: [
+      { part: 'tick' as const, ms: 61_000 },
+      { part: 'drive' as const, batchId: '12-1', ms: 60_000 },
+    ],
+  };
+  const lineOf = (facts: Partial<DoctorFacts>): string | undefined =>
+    formatDiagnosis(diagnose({ ...linux(), ...facts }))
+      .split('\n')
+      .find((line) => line.startsWith('Serve:'));
+
+  it('says when it ended, how long it took and its slowest parts with their batch, and is no problem', () => {
+    assert.equal(
+      lineOf({ slowLoop }),
+      'Serve: the last slow loop of serve ended 2026-12-06 15:26 UTC and took 61 s; slowest: tick 61 s, drive 12-1 60 s',
+    );
+    const diagnosis = diagnose({ ...linux(), slowLoop });
+    assert.equal(diagnosis.ok, true);
+    assert.match(formatDiagnosis(diagnosis), /Foedrum has everything it needs\./);
+  });
+
+  it('prints no serve line where no loop was recorded: regression test', () => {
+    assert.equal(lineOf({}), undefined);
+    assert.match(formatDiagnosis(diagnose({ ...linux() })), /Foedrum has everything it needs\./);
+  });
+});

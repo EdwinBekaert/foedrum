@@ -478,6 +478,9 @@ export const openSqliteEventStore = (
         ensureLive();
         putServeSeen.run(timeOf(at, 'Serve seen'));
       },
+      putSlowLoop: () => {
+        throw new Error('not implemented');
+      },
       recordEffect: (key, result) => {
         ensureLive();
         append({ type: 'effect.applied', key: effectKey.encode(key), result: result ?? null }, key);
@@ -552,6 +555,10 @@ export const openSqliteEventStore = (
     serveSeen: () => {
       const row = selectServeSeen.get() as { seen_at: number } | undefined;
       return row === undefined ? undefined : new Date(row.seen_at);
+    },
+
+    slowLoop: () => {
+      throw new Error('not implemented');
     },
 
     replay: (log) =>

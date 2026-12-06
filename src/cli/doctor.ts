@@ -5,6 +5,7 @@
 import { assembleBrewerPrompt } from '../brewers/prompt.ts';
 import { commandLine, testGateOf } from '../checks/gravity.ts';
 import { readTestLine } from '../checks/test-line.ts';
+import type { SlowLoop } from '../engine/event-store.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -96,6 +97,8 @@ export interface DoctorFacts {
   modelsUnreadable?: string | undefined;
   /** The brewer attempts of the event log that reported a model, and when doctor read them. */
   tasting?: TastingFact | undefined;
+  /** The last serve loop that took longer than 60 s, from the Brewery's store; absent when none did. */
+  slowLoop?: SlowLoop | undefined;
 }
 
 /** The models brewer attempts reported, as the event log holds them, read `at`. */
