@@ -1,4 +1,4 @@
-// `foedrum doctor`'s system map (ADR 0317): each repository read in its clone at its base with fake
+// `foedrum doctor`'s system map: each repository read in its clone at its base with fake
 // git, and the report that shows it whole, with the commit it was read at.
 
 import assert from 'node:assert/strict';

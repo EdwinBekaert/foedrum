@@ -1,7 +1,7 @@
-// Dry-hop and the Finer's polish (ADR 1510): a default recipe for an order that keeps what the code
+// Dry-hop and the Finer's polish: a default recipe for an order that keeps what the code
 // does, so no test can fail before it. It loads with test-first off, polishes with a brewer free to
 // change older test files, and hands the test-design Taster the polish's table of the checks it
-// took away. Pure: the defaults as files, plain events, no process (ADR 0021).
+// took away. Pure: the defaults as files, plain events, no process.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -160,7 +160,7 @@ describe("the Taster's polish input (ADR 1510)", () => {
 
 describe("the polish's change input (ADR 1510)", () => {
   // A round back to the polish: its first attempt committed, so its out doc covers the whole change
-  // only when it reads the change since the batch started, as the fine does (ADR 0166).
+  // only when it reads the change since the batch started, as the fine does.
   it('gives a polish attempt the change since the batch started, as the fine gets it', async () => {
     const start = 'c'.repeat(40);
     const worktree = (name: string, commit: string) => ({

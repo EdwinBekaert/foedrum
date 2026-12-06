@@ -1,7 +1,7 @@
-// Deep-brew, the build stage of the full recipe (ADR 0366): Nip's steps from the survey to the pull
+// Deep-brew, the build stage of the full recipe: Nip's steps from the survey to the pull
 // request, a blocking Brett step whose survivors go back to the Gauger, and one Taster on the
-// strong level through all seven diff lenses together. No test can show a Taster finds anything
-// (#879): these pin the recipe's shape, and walk a survivor round through the driver.
+// strong level through all seven diff lenses together. No test can show a Taster finds anything:
+// these pin the recipe's shape, and walk a survivor round through the driver.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -55,7 +55,7 @@ describe('the default deep-brew', () => {
       'open-pull-request',
     ]);
     // Every step but the final tasting and Brett's is Nip's: its brewer, its checks and its routes,
-    // the test-design Taster of the Gauger's tests among them (ADR 0463).
+    // the test-design Taster of the Gauger's tests among them.
     assert.ok(nip.steps.includes('taste-tests'), nip.steps.join(', '));
     const tasting = new Set(['taste', ...(nip.children('taste') ?? [])]);
     const shared = nip.steps.filter((id) => !tasting.has(id));
@@ -84,7 +84,7 @@ describe('the default deep-brew', () => {
     const taste = brewers.find('deep-brew', 'taste') ?? assert.fail('no taste step');
     assert.equal(taste.brewer.name, 'taster');
     assert.equal(taste.brewer.model, 'strong');
-    // The Taster's own effort, as three lenses together were measured (ADR 0347).
+    // The Taster's own effort, as three lenses together were measured.
     assert.equal(taste.brewer.effort, 'moderate');
     const diffLenses = readdirSync(join(FOEDRUM_DEFAULTS, 'lenses', 'diff'))
       .filter((file) => file.endsWith('.md'))
@@ -420,7 +420,7 @@ describe('the default deep-brew', () => {
     const store = openSqliteEventStore(':memory:');
     // The second round's Gauger, Cellarman and Finer each leave a commit of their own, as real ones
     // do: a Cellarman round that commits nothing goes back to the Tasters, and a Finer that commits
-    // nothing on a tree green passed on skips green (ADR 0514). A Gauger round runs its red proof
+    // nothing on a tree green passed on skips green. A Gauger round runs its red proof
     // whatever its tip. This test is about the round after a survivor, where red and green run again.
     const manager = fakeWorktrees({
       tips: {
@@ -480,10 +480,10 @@ describe('the default deep-brew', () => {
     );
     assert.deepEqual(creates.slice(9), [
       'mutants#1 refs/heads/foedrum/b1/green/1',
-      // Not at the code: the tests that catch the survivor come before it (ADR 0358).
+      // Not at the code: the tests that catch the survivor come before it.
       'gauge#2 refs/heads/foedrum/b1/gauge/1',
       'red#2 refs/heads/foedrum/b1/gauge/2',
-      // The Taster of the new tests reads them again before the code is written (ADR 0463).
+      // The Taster of the new tests reads them again before the code is written.
       'taste-tests#2 refs/heads/foedrum/b1/red/2',
       'implement#2 refs/heads/foedrum/b1/taste-tests/2',
       'fine#2 refs/heads/foedrum/b1/implement/2',
@@ -505,7 +505,7 @@ describe('the default deep-brew', () => {
     const plan = brewers.find('mash', 'plan') ?? assert.fail('mash has no plan step');
     const choice = plan.choices?.find(({ name }) => name === 'deep-brew');
     assert.equal(choice?.type, 'brew');
-    // Chosen by what a change can reach, never by its size (ADR 0366).
+    // Chosen by what a change can reach, never by its size.
     assert.match(choice.description, /reach/);
     const subOrder = {
       id: 'api',

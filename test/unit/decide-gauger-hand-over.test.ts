@@ -1,4 +1,4 @@
-// What goes back to the Gauger instead of stopping the batch (ADR 0528, amending ADR 0358): the
+// What goes back to the Gauger instead of stopping the batch: the
 // findings of a Taster that name a place the Gauger's tests guard keeps, and the attempt of the
 // Cellarman that the tests guard refused, once. Played through `decide` on the default deep-brew
 // recipe.

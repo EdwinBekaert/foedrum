@@ -1,6 +1,6 @@
 // `foedrum doctor`'s facts from a checkout (doctor-main.ts), the wiring main.ts runs, with a fake
 // process runner and a fake PATH: the checkout's foedrum.jsonc and recipe files are read, and gh is
-// asked about the host foedrum.jsonc names through the runner it is given (ADR 0021, ADR 0073).
+// asked about the host foedrum.jsonc names through the runner it is given.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -36,7 +36,7 @@ describe('doctorFromCheckout', () => {
     const facts = await doctorFromCheckout(dir.path, {
       exec,
       resolve: (name) => `/usr/bin/${name}`,
-      // Never the user's own list (ADR 0114).
+      // Never the user's own list.
       denylist: () => ({ kind: 'none', path: '/made-up/denylist.txt' }),
     });
     assert.equal(facts.config, config);

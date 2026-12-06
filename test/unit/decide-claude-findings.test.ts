@@ -1,7 +1,7 @@
-// A finding on a path under `.claude/` (#1266): no brewer may change a file there, so such a finding
+// A finding on a path under `.claude/`: no brewer may change a file there, so such a finding
 // never goes back along the findings route. The batch stops for a person with it, its file and line,
-// and why no brewer can change it; the other findings of the round still go back as today. A person's
-// answer is `ignore` (ADR 0469): the batch goes on without changing the file. Played through `decide`
+// and why no brewer can change it; the other findings of the round still go back. A person's
+// answer is `ignore`: the batch goes on without changing the file. Played through `decide`
 // on a recipe whose steps are implement, taste and tidy, taste's findings going back to implement.
 
 import assert from 'node:assert/strict';
@@ -23,7 +23,7 @@ import { accepted, scheduledBy, withoutGauger } from '../helpers/gauger-answer-s
 
 const tip = 'c'.repeat(40);
 
-/** A finding of the Taster about the page of the hand sessions' rules, as on Brewery #48. */
+/** A finding of the Taster about the page of the hand sessions' rules. */
 const onClaude = {
   file: '.claude/rules/demo.md',
   line: 11,
