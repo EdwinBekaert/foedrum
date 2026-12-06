@@ -1,7 +1,7 @@
-// A new terminal window that runs a command line (ADR 0222): `/foedrum:brew` opens an interactive
-// step's session through `foedrum brew <issue> --new-window`, since a plugin command cannot hand a
-// terminal over (ADR 0126). One command line per platform, with argument arrays: Windows Terminal or
-// cmd.exe's start, Terminal through osascript, or the desktop's terminal with -e.
+// A new terminal window that runs a command line (docs/design/humans/brew.md): `/foedrum:brew`
+// opens an interactive step's session through `foedrum brew <issue> --new-window`, since a plugin
+// command cannot hand a terminal over. One command line per platform, with argument arrays: Windows
+// Terminal or cmd.exe's start, Terminal through osascript, or the desktop's terminal with -e.
 
 import { win32 } from 'node:path';
 import { messageOf } from './errors.ts';

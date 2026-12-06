@@ -1,10 +1,10 @@
-// Step outcome, the single contract every step ends with (architecture §4.2, ADR 0005).
+// Step outcome, the single contract every step ends with (docs/design/engine/step-outcome.md).
 
 import { z } from './zod.ts';
 
 export const NonEmpty = z.string().regex(/\S/, 'Must not be empty');
 
-/** A question a brewer cannot answer itself (ADR 0006): options, a recommendation, why it blocks. */
+/** A question a brewer cannot answer itself: options, a recommendation, why it blocks. */
 export const Question = z
   .strictObject({
     q: NonEmpty,
@@ -25,13 +25,12 @@ export const StepOutcome = z.discriminatedUnion('kind', [
     kind: z.literal('failed'),
     retryable: z.boolean(),
     reason: NonEmpty,
-    // Claude stopped the run at its --max-turns, and its retry resumes its session (ADR 0175, ADR 0457).
+    // Claude stopped the run at its --max-turns, and its retry resumes its session.
     overran: z.literal('turns').optional(),
-    // The run's commits hold what the push's secret scan would refuse: its retry is told why
-    // (ADR 0187).
+    // The run's commits hold what the push's secret scan would refuse: its retry is told why.
     secrets: z.literal(true).optional(),
     // A check was killed at the step's deadline: its retry runs on the same tree, and once its
-    // attempts are used up the batch is Stuck, never sent along `onFail` (ADR 0511).
+    // attempts are used up the batch is Stuck, never sent along `onFail`.
     timedOut: z.literal(true).optional(),
   }),
   z.strictObject({ kind: z.literal('needs_input'), questions: z.array(Question).min(1) }),

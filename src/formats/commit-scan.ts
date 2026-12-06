@@ -1,8 +1,8 @@
-// What a batch's commits would publish that looks like a secret (ADR 0079), the pure core: the
-// messages, the headers and the added lines that `git log` shows for them, read with findSecrets.
-// A finding names the commit, the file (or the message, or the header), the first line of its kind
-// there (none for a header, a binary file or a path, ADR 0418) and the kind, never the text it
-// matched.
+// What a batch's commits would publish that looks like a secret, the pure core of the push's scan
+// (docs/design/recipes/open-pull-request.md): the messages, the headers and the added lines that
+// `git log` shows for them. A finding names the commit, the file (or the message, or the header),
+// the first line of its kind there (none for a header, a binary file or a path) and the kind,
+// never the text it matched.
 
 import { COMMIT_HEX, isCommitSha, type ScanFinding } from '../schemas/store.ts';
 import { findSecrets, type IsCommit } from './secrets.ts';
@@ -18,7 +18,7 @@ const BINARY = 'binary file';
 // A commit's headers in `git log --format=raw`: the tree and parents are hashes the push needs,
 // the author and committer are named by their header, and any other header by `header <name>`.
 const COMMIT_LINE = 'commit ';
-/** The commit a `commit <sha>` line starts, a full sha (ADR 0254); undefined for any other line. */
+/** The commit a `commit <sha>` line starts, a full sha; undefined for any other line. */
 const commitOf = (line: string): string | undefined => {
   const sha = line.startsWith(COMMIT_LINE) ? line.slice(COMMIT_LINE.length) : '';
   return isCommitSha(sha) ? sha : undefined;
@@ -142,7 +142,7 @@ export const scanPatches = (log: string, isCommit: IsCommit): ScanFinding[] => {
   let commit = '';
   let path = '';
   let added: string[] = [];
-  // The line each added line has in the file as the commit has it (ADR 0418).
+  // The line each added line has in the file as the commit has it.
   let lines: number[] = [];
   let newLine = 0;
   let oldLeft = 0;

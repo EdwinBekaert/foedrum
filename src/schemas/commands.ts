@@ -1,6 +1,6 @@
-// The commands of the command layer (ADR 0019): one schema each, the input its handler takes,
-// whichever surface it came from. doctor, status, stuck and replay are read-only (ADR 0030); the
-// others change state, and parse untrusted input into the engine's human commands (ADR 0025).
+// The commands of the command layer: one schema each, the input its handler takes, whichever
+// surface it came from. doctor, status, stuck and replay are read-only; the others change state,
+// and parse untrusted input into the engine's human commands (docs/design/humans/commands.md).
 
 import { PullRequestUrl, Repo } from './events.ts';
 import { PathSafeId, RepositoryAlias } from './ids.ts';
@@ -12,9 +12,9 @@ export const DoctorCommand = z.strictObject({ command: z.literal('doctor') });
 export type DoctorCommand = z.infer<typeof DoctorCommand>;
 
 /**
- * `foedrum init`: a Brewery's files, and outside a clone its repository, from a few questions (ADR
- * 0199, ADR 0207). Each option is the answer to one question as it would be typed, the repeated ones
- * keyed `<repository or file>=<answer>`; init reads them as it reads a typed answer (ADR 0212).
+ * `foedrum init`: a Brewery's files, and outside a clone its repository, from a few questions.
+ * Each option is the answer to one question as it would be typed, the repeated ones keyed
+ * `<repository or file>=<answer>`; init reads them as it reads a typed answer.
  */
 export const InitCommand = z.strictObject({
   command: z.literal('init'),
@@ -65,9 +65,9 @@ const IssueTarget = z
 
 export const StatusCommand = z.strictObject({
   command: z.literal('status'),
-  /** An order as `order` takes it: its batches and its sub-orders', and their tokens (ADR 0295). */
+  /** An order as `order` takes it: its batches and its sub-orders', and their tokens. */
   order: IssueTarget.optional(),
-  /** `--watch`: draw a board of the live batches until Ctrl+C (ADR 0188). */
+  /** `--watch`: draw a board of the live batches until Ctrl+C. */
   watch: z.literal(true).optional(),
 });
 export type StatusCommand = z.infer<typeof StatusCommand>;
@@ -75,7 +75,7 @@ export type StatusCommand = z.infer<typeof StatusCommand>;
 export const StuckCommand = z.strictObject({ command: z.literal('stuck') });
 export type StuckCommand = z.infer<typeof StuckCommand>;
 
-/** `foedrum brewers` (ADR 0159): each brewer's attempts, outcomes, Stuck batches and tokens. */
+/** `foedrum brewers`: each brewer's attempts, outcomes, Stuck batches and tokens. */
 export const BrewersCommand = z.strictObject({ command: z.literal('brewers') });
 export type BrewersCommand = z.infer<typeof BrewersCommand>;
 
@@ -83,9 +83,9 @@ export const LensesCommand = z.strictObject({ command: z.literal('lenses') });
 export type LensesCommand = z.infer<typeof LensesCommand>;
 
 /**
- * An issue as `order` takes it, which every command on a batch takes for the issue's latest (ADR
- * 0329). A batch id is read too, so that the command refuses it with the number to use (ADR 0450):
- * a batch id has a hyphen and no `#`, so `#<n>`, `<n>` and `<alias>#<n>` are never one.
+ * An issue as `order` takes it, which every command on a batch takes for the issue's latest. A
+ * batch id is read too, so that the command refuses it with the number to use: a batch id has a
+ * hyphen and no `#`, so `#<n>`, `<n>` and `<alias>#<n>` are never one.
  */
 const asIssue = (text: string): boolean => /^[0-9]*$|#/.test(text);
 const BatchOrIssue = z
@@ -99,7 +99,7 @@ const BatchOrIssue = z
   );
 export type BatchOrIssue = z.output<typeof BatchOrIssue>;
 
-/** `foedrum handover <issue>`: what a batch's brewers handed over (ADR 0340). */
+/** `foedrum handover <issue>`: what a batch's brewers handed over. */
 export const HandoverCommand = z.strictObject({
   command: z.literal('handover'),
   issue: BatchOrIssue,
@@ -109,7 +109,7 @@ export type HandoverCommand = z.infer<typeof HandoverCommand>;
 export const ReplayCommand = z.strictObject({ command: z.literal('replay'), issue: BatchOrIssue });
 export type ReplayCommand = z.infer<typeof ReplayCommand>;
 
-/** `foedrum resume <issue> [<step>[#<n>]]` (ADR 0126); resume reads the step and its attempt. */
+/** `foedrum resume <issue> [<step>[#<n>]]`; resume reads the step and its attempt. */
 export const ResumeCommand = z.strictObject({
   command: z.literal('resume'),
   issue: BatchOrIssue,
@@ -129,7 +129,7 @@ export type RetryCommand = z.infer<typeof RetryCommand>;
 export const SkipCommand = z.strictObject({ command: z.literal('skip'), issue: BatchOrIssue });
 export type SkipCommand = z.infer<typeof SkipCommand>;
 
-/** `foedrum approve <issue>`: sign off the plan a batch Stuck for its review waits with (ADR 0281). */
+/** `foedrum approve <issue>`: sign off the plan a batch Stuck for its review waits with. */
 export const ApproveCommand = z.strictObject({
   command: z.literal('approve'),
   issue: BatchOrIssue,
@@ -146,8 +146,8 @@ const BreweryIssue = z
   .transform((text) => (splitIssue(text) as OrderTarget).issue);
 
 /**
- * `foedrum merged <issue>... <pull-request>` (ADR 1496): the sub-orders whose work merged in a pull
- * request none of their batches opened.
+ * `foedrum merged <issue>... <pull-request>`: the sub-orders whose work merged in a pull request
+ * none of their batches opened.
  */
 export const MergedCommand = z.strictObject({
   command: z.literal('merged'),
@@ -161,8 +161,8 @@ export type CancelCommand = z.infer<typeof CancelCommand>;
 
 /**
  * One answer per question the batch asked, in the order it asked them; or `allow` and the words of
- * its reason, which the answer to a refused push checks itself (ADR 0420); or `fix` and `ignore`
- * with the numbers of the open findings of a findings stop, which the engine checks (ADR 0469).
+ * its reason, which the answer to a refused push checks itself; or `fix` and `ignore` with the
+ * numbers of the open findings of a findings stop, which the engine checks.
  * `note`: what the person wants from the fix round.
  */
 export const AnswerCommand = z.strictObject({
@@ -183,7 +183,7 @@ export const AnswerCommand = z.strictObject({
 export type AnswerCommand = z.infer<typeof AnswerCommand>;
 
 // A commit as typed: 7 to 40 lowercase hex characters, resolved to its full sha in the repository's
-// clone before the rewind is recorded (ADR 0459); events keep the full sha only (ADR 0254).
+// clone before the rewind is recorded, since events keep the full sha only.
 const TYPED_COMMIT = /^[0-9a-f]{7,40}$/;
 
 // `owner/name=<commit>` split at its last `=`; `undefined` when either part is not one.
@@ -194,7 +194,7 @@ const splitRepoCommit = (text: string): [string, string] | undefined => {
   return at > 0 && repo.success && TYPED_COMMIT.test(commit) ? [repo.data, commit] : undefined;
 };
 
-/** `owner/name=<commit>`: the commit a rewind resets a repository to (ADR 0025, ADR 0459). */
+/** `owner/name=<commit>`: the commit a rewind resets a repository to. */
 export const RepoCommit = z
   .string()
   .refine(
@@ -218,7 +218,7 @@ export const RewindCommand = z.strictObject({
         when: ({ issues }) => issues.length === 0,
       },
     ),
-  // What the person wants from the step, for its next attempt (ADR 0470).
+  // What the person wants from the step, for its next attempt.
   note: NonEmpty.optional(),
 });
 export type RewindCommand = z.infer<typeof RewindCommand>;
@@ -234,7 +234,7 @@ export const RecipeCommand = z.strictObject({
 });
 export type RecipeCommand = z.infer<typeof RecipeCommand>;
 
-/** `first`, or a place of the intake's queue counted from 1 (ADR 0208). */
+/** `first`, or a place of the intake's queue counted from 1. */
 const RankPlaceArgument = z.union([
   z.literal('first'),
   z
@@ -244,8 +244,8 @@ const RankPlaceArgument = z.union([
 ]);
 
 /**
- * `foedrum rank <order> [<n> | first] [--why <reason>]` (ADR 0208): an order as `pause` takes it,
- * and where to put it in the intake's queue; with no place, it prints the order's.
+ * `foedrum rank <order> [<n> | first] [--why <reason>]`: an order as `pause` takes it, and where
+ * to put it in the intake's queue; with no place, it prints the order's.
  */
 export const RankCommand = z
   .strictObject({
@@ -261,8 +261,8 @@ export const RankCommand = z
 export type RankCommand = z.infer<typeof RankCommand>;
 
 /**
- * `foedrum takeover <issue> [--as <name>]` (ADR 0124): the batch, and the driver it hands it to,
- * the Cellar's included.
+ * `foedrum takeover <issue> [--as <name>]`: the batch, and the driver it hands it to, the
+ * Cellar's included.
  */
 export const TakeoverCommand = z.strictObject({
   command: z.literal('takeover'),
@@ -271,32 +271,32 @@ export const TakeoverCommand = z.strictObject({
 });
 export type TakeoverCommand = z.infer<typeof TakeoverCommand>;
 
-/** The Cellar's driver owner (ADR 0037), which no other driver may take (ADR 0123). */
+/** The Cellar's driver owner, which no other driver may take. */
 export const CELLAR_OWNER = 'cellar';
 
-/** A driver's name for `--as`: one path segment that is not the Cellar's (ADR 0123). */
+/** A driver's name for `--as`: one path segment that is not the Cellar's. */
 const DriverName = PathSafeId.refine(
   (name) => name !== CELLAR_OWNER,
   "Must not be cellar, the Cellar's own",
 );
 
 /**
- * `foedrum brew <issue> [--as <name>]` (ADR 0123): the issue as `order` takes it, and the name of
- * its driver, one path segment that is not the Cellar's.
+ * `foedrum brew <issue> [--as <name>]`: the issue as `order` takes it, and the name of its driver,
+ * one path segment that is not the Cellar's.
  */
 export const BrewCommand = z.strictObject({
   command: z.literal('brew'),
   issue: IssueTarget,
   as: DriverName.optional(),
-  /** `--take`: take the batch over from the driver that holds it (ADR 0124). */
+  /** `--take`: take the batch over from the driver that holds it. */
   take: z.literal(true).optional(),
-  /** `--new-window`: run `foedrum brew <issue> --take` in a new terminal window (ADR 0222). */
+  /** `--new-window`: run `foedrum brew <issue> --take` in a new terminal window. */
   'new-window': z.literal(true).optional(),
 });
 export type BrewCommand = z.infer<typeof BrewCommand>;
 
 /**
- * `foedrum mash <issue> [--as <name>] [--take]` (ADR 0232): a Brewery issue, a claimed issue's
+ * `foedrum mash <issue> [--as <name>] [--take]`: a Brewery issue, a claimed issue's
  * order included, routed to mash-in and brewed as `brew` does until its question.
  */
 export const MashCommand = z.strictObject({
@@ -307,14 +307,14 @@ export const MashCommand = z.strictObject({
   ),
   as: DriverName.optional(),
   take: z.literal(true).optional(),
-  /** `--override`: ask the Innkeeper again for an issue whose batch has a recipe (ADR 0374). */
+  /** `--override`: ask the Innkeeper again for an issue whose batch has a recipe. */
   override: z.literal(true).optional(),
 });
 export type MashCommand = z.infer<typeof MashCommand>;
 
 /**
- * `foedrum lauter <issue> [--as <name>]` (ADR 0286, ADR 0329): the plan the batch waits with, corrected in a
- * session that brew's driver opens.
+ * `foedrum lauter <issue> [--as <name>]`: the plan the batch waits with, corrected in a session
+ * that brew's driver opens.
  */
 export const LauterCommand = z.strictObject({
   command: z.literal('lauter'),
@@ -323,14 +323,14 @@ export const LauterCommand = z.strictObject({
 });
 export type LauterCommand = z.infer<typeof LauterCommand>;
 
-/** A local time `HH:MM` on a 24-hour clock, such as `17:30` (ADR 0202). */
+/** A local time `HH:MM` on a 24-hour clock, such as `17:30`. */
 export const LocalTime = z.string().regex(/^([01][0-9]|2[0-3]):([0-5][0-9])$/);
 
-/** What `pause --by` takes, as its refusal says it (ADR 0202). */
+/** What `pause --by` takes, as its refusal says it. */
 export const STOP_TIME_HELP =
   'Must be a local time HH:MM, such as 17:30, or a duration, such as 20m';
 
-/** `--by`: a local time today (tomorrow once past), or a duration from now (ADR 0202). */
+/** `--by`: a local time today (tomorrow once past), or a duration from now. */
 export const StopTime = z
   .string()
   .refine(
@@ -343,8 +343,8 @@ const oneOrAll = ({ order, all }: { order?: OrderTarget | undefined; all?: true 
 const ONE_OR_ALL = 'Name one order (<alias>#<n> or #<n>), or --all, and not both';
 
 /**
- * `foedrum pause [<order> | --all] [--by <time>] [--why <reason>]` (ADR 0202): an order as
- * `order` takes an issue, or the whole Brewery and its intake.
+ * `foedrum pause [<order> | --all] [--by <time>] [--why <reason>]`: an order as `order` takes an
+ * issue, or the whole Brewery and its intake.
  */
 export const PauseCommand = z
   .strictObject({
@@ -357,7 +357,7 @@ export const PauseCommand = z
   .refine(oneOrAll, { message: ONE_OR_ALL, path: ['order'] });
 export type PauseCommand = z.infer<typeof PauseCommand>;
 
-/** `foedrum continue [<order> | --all]` (ADR 0202): lifts an order's pause, or every one. */
+/** `foedrum continue [<order> | --all]`: lifts an order's pause, or every one. */
 export const ContinueCommand = z
   .strictObject({
     command: z.literal('continue'),
@@ -368,14 +368,14 @@ export const ContinueCommand = z
 export type ContinueCommand = z.infer<typeof ContinueCommand>;
 
 /**
- * `foedrum wind-down` (ADR 0472): serve takes no new order and starts no Ordered batch, the batches
- * that brew go on, and serve stops once none brews.
+ * `foedrum wind-down`: serve takes no new order and starts no Ordered batch, the batches that brew
+ * go on, and serve stops once none brews.
  */
 export const WindDownCommand = z.strictObject({ command: z.literal('wind-down') });
 export type WindDownCommand = z.infer<typeof WindDownCommand>;
 
 /**
- * `foedrum stop <order> [--why <reason>]` (ADR 0205): the order's brewing batches go Stuck at once.
+ * `foedrum stop <order> [--why <reason>]`: the order's brewing batches go Stuck at once.
  * No `--all`: `pause --all --by` stops everything that runs.
  */
 export const StopCommand = z.strictObject({

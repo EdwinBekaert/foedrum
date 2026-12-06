@@ -1,14 +1,14 @@
 // models.jsonc: what a recipe step's model level and effort run as on each agent
-// (brewers-and-recipes §5, ADR 0397).
+// (docs/design/recipes/configuration.md).
 
 import { PathSafeId } from './ids.ts';
 import { z } from './zod.ts';
 
-/** How strong a model a brewer step runs on, which models.jsonc names a model for (ADR 0397). */
+/** How strong a model a brewer step runs on, which models.jsonc names a model for. */
 export const ModelLevel = z.enum(['light', 'standard', 'strong', 'extreme']);
 export type ModelLevel = z.infer<typeof ModelLevel>;
 
-/** How hard a brewer step thinks, in Foedrum's words (ADR 0352, ADR 0397). */
+/** How hard a brewer step thinks, in Foedrum's words. */
 export const Effort = z.enum(['small', 'moderate', 'larger', 'full']);
 export type Effort = z.infer<typeof Effort>;
 
@@ -31,7 +31,7 @@ const OrderCount = z.number().int().nonnegative();
 /** A mean count of tokens of one kind per order, rounded to a whole token. */
 const TokenCount = z.number().int().nonnegative();
 
-/** The latest Flight of a brewer, recipe, level and effort, won or lost (ADR 0416). */
+/** The latest Flight of a brewer, recipe, level and effort, won or lost. */
 export const TastedEntry = z.strictObject({
   brewer: PathSafeId,
   recipe: PathSafeId,
@@ -92,7 +92,7 @@ const ClaudeBlock = z.strictObject({
     .describe('The latest Flight of each brewer, recipe, level and effort (ADR 0416)'),
 });
 
-/** A models.jsonc: Foedrum's own, or a Brewery's that merges over it entry by entry (ADR 0153). */
+/** A models.jsonc: Foedrum's own, or a Brewery's that merges over it entry by entry. */
 export const ModelsConfig = z.strictObject({
   $schema: z.string().optional().describe('The JSON Schema of this file, for editors'),
   claude: ClaudeBlock.default({ models: {}, efforts: {}, tasted: [] }).describe(

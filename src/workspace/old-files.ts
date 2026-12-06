@@ -1,4 +1,4 @@
-// The delete of old files under a folder, shared by rack's deleteTemporary (ADR 0383) and the
+// The delete of old files under a folder, shared by rack's deleteTemporary and the
 // worktree cleanup.
 
 import type { Dirent } from 'node:fs';
@@ -40,7 +40,7 @@ export const deleteOldFiles = async (
   };
   const walk = async (inside: string): Promise<void> => {
     const entries = (await tried(() => files.readdir(inside))) ?? [];
-    // A worktree or a scratch clone: whatever made it removes it (ADR 0389).
+    // A worktree or a scratch clone: whatever made it removes it.
     if (entries.some((entry) => entry.name === '.git')) return;
     for (const entry of entries) {
       const path = join(inside, entry.name);

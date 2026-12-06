@@ -1,4 +1,4 @@
-// JUnit XML as a test report for the red proof (ADR 0078): the `testcase` elements of a
+// JUnit XML as a test report for the red proof: the `testcase` elements of a
 // `testsuites` or `testsuite` root, read by Foedrum's small XML reader. Pure.
 
 import { type ReadReport, type ReportedTest, testLocation } from './test-report.ts';
@@ -13,7 +13,7 @@ const said = (element: Element): string =>
 const SYSTEM_OUTPUT = new Set(['system-out', 'system-err']);
 
 // The last name of the type a runner writes for a failed assertion: vitest's and JUnit's
-// `AssertionError`, JUnit 5's `AssertionFailedError` (ADR 0535).
+// `AssertionError`, JUnit 5's `AssertionFailedError`.
 const ASSERTION_TYPES = new Set(['AssertionError', 'AssertionFailedError']);
 
 /** Whether a `<failure>` (never an `<error>`) is typed as an assertion error. */
@@ -31,7 +31,7 @@ function testcase(element: Element): ReportedTest {
   const detail = [...failed, ...skipped, ...output].map(said).join('\n');
   const { attributes } = element;
   const name = attributes.get('name') ?? '';
-  // Where the writer gives it, as node's (a file) and pytest's (a file and a line) do (ADR 0274).
+  // Where the writer gives it, as node's (a file) and pytest's (a file and a line) do.
   const location = testLocation(attributes.get('file'), attributes.get('line'));
   return {
     name,

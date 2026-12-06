@@ -1,12 +1,12 @@
-// What `foedrum init` does on GitHub through gh's own login (ADR 0073, ADR 0207): whether the
-// Brewery's repository is there, creating it under the login or an organization, and the intake
-// label of a target repository.
+// What `foedrum init` does on GitHub through gh's own login (docs/design/humans/commands.md):
+// whether the Brewery's repository is there, creating it under the login or an organization, and
+// the intake label of a target repository.
 
 import { GitHubValidationError } from '../schemas/github.ts';
 import { refused, repoPath } from './answers.ts';
 import type { GitHubClient } from './client.ts';
 
-/** The colour of every label Foedrum creates: the marks' (ADR 0068) and init's (ADR 0207). */
+/** The colour of every label Foedrum creates: the marks' and init's. */
 export const LABEL_COLOR = 'ededed';
 
 /** Whether GitHub has what `path` names: 404 is no, 200 yes, any other answer refuses `what`. */

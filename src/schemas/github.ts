@@ -1,5 +1,5 @@
 // What Foedrum reads of GitHub's answers: only the fields it uses, checked, since they come from
-// outside the process (ADR 0033). Unknown fields are ignored; GitHub adds them freely.
+// outside the process (ADR 0052). Unknown fields are ignored; GitHub adds them freely.
 
 import { CommitSha } from './store.ts';
 import { z } from './zod.ts';
@@ -43,18 +43,18 @@ export const GitHubIssue = z.object({
   assignees: z.array(Account).nullable().optional(),
   /** Present when the item is a pull request: GitHub lists them among the issues. */
   pull_request: z.unknown().optional(),
-  /** The order's title, which a pull request takes (ADR 0071). */
+  /** The order's title, which a pull request takes. */
   title: z.string().optional(),
   /** The order's text; null when the issue has none. */
   body: z.string().nullable().optional(),
 });
 
-/** An issue with its REST id, which a sub-issue or "blocked by" link names it by (#723). */
+/** An issue with its REST id, which a sub-issue or "blocked by" link names it by. */
 export const GitHubIssueWithId = GitHubIssue.extend({ id: z.number().int().positive() });
 
 /**
- * One item of the intake's listing: with its creation time, its arrival in the queue (ADR 0208),
- * and how many open issues it is "blocked by", which decides whether its links are read (ADR 0433).
+ * One item of the intake's listing: with its creation time, its arrival in the queue, and how many
+ * open issues it is "blocked by", which decides whether its links are read.
  * GitHub gives an issue the summary and a pull request, which the listing holds too, none.
  */
 export const GitHubListedIssue = GitHubIssue.extend({
@@ -67,16 +67,16 @@ export const GitHubListedIssue = GitHubIssue.extend({
 
 /**
  * One item of `GET /repos/{owner}/{repo}/issues/{n}/dependencies/blocked_by`: an issue of any
- * repository, which `repository_url` names (ADR 0433).
+ * repository, which `repository_url` names.
  */
 export const GitHubBlocker = GitHubIssue.pick({ number: true, state: true }).extend({
   repository_url: z.string(),
 });
 
 /**
- * One item of `GET /repos/{owner}/{repo}/issues/{n}/events`: what the intake reads of it (ADR
- * 0359), and when it happened, which the order check reads (ADR 0368). A `labeled` event names its
- * label; its actor is null for an account deleted since.
+ * One item of `GET /repos/{owner}/{repo}/issues/{n}/events`: what the intake reads of it, and when
+ * it happened, which the order check reads. A `labeled` event names its label; its actor is null
+ * for an account deleted since.
  */
 export const GitHubIssueEvent = z.object({
   id: z.number().int().positive(),
@@ -86,7 +86,7 @@ export const GitHubIssueEvent = z.object({
   created_at: z.iso.datetime({ offset: true }).optional(),
 });
 
-/** GraphQL's answer to the edits of an issue's body, newest first (ADR 0368). */
+/** GraphQL's answer to the edits of an issue's body, newest first. */
 export const GitHubIssueEdits = z.object({
   repository: z.object({
     issue: z.object({
@@ -110,25 +110,25 @@ export const GitHubPullRequest = z.object({
   state: z.enum(['open', 'closed']),
   merged: z.boolean().optional(),
   merged_at: z.string().nullable().optional(),
-  /** The commit its merge made, which a release must hold (ADR 0223). */
+  /** The commit its merge made, which a release must hold. */
   merge_commit_sha: CommitSha.nullable().optional(),
-  /** Its description, null when it has none (ADR 0227). */
+  /** Its description, null when it has none. */
   body: z.string().nullable().optional(),
-  /** Whether it is a draft, and the node id GraphQL changes that by (ADR 0350). */
+  /** Whether it is a draft, and the node id GraphQL changes that by. */
   draft: z.boolean().optional(),
   node_id: z.string().min(1).optional(),
 });
 
-/** `GET /repos/{owner}/{repo}/releases/latest`: its tag and when it was published (ADR 0223). */
+/** `GET /repos/{owner}/{repo}/releases/latest`: its tag and when it was published. */
 export const GitHubLatestRelease = z.object({
   tag_name: z.string(),
-  /** Its web page and its notes (ADR 0291): kept only when they are what they should be. */
+  /** Its web page and its notes: kept only when they are what they should be. */
   html_url: z.string().optional(),
   body: z.string().nullish(),
   published_at: z.iso.datetime({ offset: true }),
 });
 
-/** A commit's date, as GraphQL gives a tag's target (ADR 0223). */
+/** A commit's date, as GraphQL gives a tag's target. */
 const TaggedCommit = z.object({ committedDate: z.iso.datetime({ offset: true }) });
 
 /** The newest tag by its commit's date, as `GraphQL refs(refPrefix: "refs/tags/")` gives it. */
@@ -153,22 +153,22 @@ export const GitHubLatestTag = z.object({
   }),
 });
 
-/** `GET /repos/{owner}/{repo}/git/commits/{sha}`: when it was committed (ADR 0223). */
+/** `GET /repos/{owner}/{repo}/git/commits/{sha}`: when it was committed. */
 export const GitHubGitCommit = z.object({
   committer: z.object({ date: z.iso.datetime({ offset: true }) }),
 });
 
-/** `GET /repos/{owner}/{repo}/compare/{base}...{head}`: how head stands to base (ADR 0223). */
+/** `GET /repos/{owner}/{repo}/compare/{base}...{head}`: how head stands to base. */
 export const GitHubCompare = z.object({
   status: z.enum(['ahead', 'behind', 'identical', 'diverged']),
 });
 
-/** The head of `GET /repos/{owner}/{repo}/pulls/{n}` (ADR 0213). */
+/** The head of `GET /repos/{owner}/{repo}/pulls/{n}`. */
 export const GitHubPullRequestHead = z.object({ head: z.object({ sha: CommitSha }) });
 
-/** One item of `GET /repos/{owner}/{repo}/commits/{sha}/check-runs` (ADR 0213). */
+/** One item of `GET /repos/{owner}/{repo}/commits/{sha}/check-runs`. */
 export const GitHubCheckRun = z.object({
-  /** For a check run of GitHub Actions, the id of its job, whose log can be read (ADR 0228). */
+  /** For a check run of GitHub Actions, the id of its job, whose log can be read. */
   id: z.number().optional(),
   app: z.object({ slug: z.string().nullable().optional() }).nullable().optional(),
   name: z.string(),
@@ -178,8 +178,8 @@ export const GitHubCheckRun = z.object({
 });
 
 /**
- * One item of `GET /repos/{owner}/{repo}/pulls/{n}/reviews` (ADR 0382): `user` null for a deleted
- * account, `commit_id` null when GitHub has none.
+ * One item of `GET /repos/{owner}/{repo}/pulls/{n}/reviews`: `user` null for a deleted account,
+ * `commit_id` null when GitHub has none.
  */
 export const GitHubReview = z.object({
   id: z.int().positive(),
@@ -190,8 +190,8 @@ export const GitHubReview = z.object({
 });
 
 /**
- * One item of `GET /repos/{owner}/{repo}/pulls/{n}/reviews/{id}/comments` (ADR 0382): `line` null
- * on an outdated comment or one on the whole file.
+ * One item of `GET /repos/{owner}/{repo}/pulls/{n}/reviews/{id}/comments`: `line` null on an
+ * outdated comment or one on the whole file.
  */
 export const GitHubReviewComment = z.object({
   path: z.string(),
@@ -199,19 +199,19 @@ export const GitHubReviewComment = z.object({
   body: z.string(),
 });
 
-/** One item of the `statuses` of `GET /repos/{owner}/{repo}/commits/{sha}/status` (ADR 0213). */
+/** One item of the `statuses` of `GET /repos/{owner}/{repo}/commits/{sha}/status`. */
 export const GitHubCommitStatus = z.object({
   context: z.string(),
   state: z.string(),
   target_url: z.string().nullable().optional(),
 });
 
-/** One item of `GET /repos/{owner}/{repo}/pulls`, or the answer to `POST` there (ADR 0071). */
+/** One item of `GET /repos/{owner}/{repo}/pulls`, or the answer to `POST` there. */
 export const GitHubOpenedPullRequest = z.object({
   html_url: z.string(),
   /** null for an account that was deleted since. */
   user: Account.nullable(),
-  /** `open` or `closed`, a merged one too (ADR 0507). */
+  /** `open` or `closed`, a merged one too. */
   state: z.string(),
   /** `repo` is null when the head's repository was deleted; `sha` is the commit at its head. */
   head: z.object({
@@ -232,44 +232,44 @@ export const GitHubComment = z.object({
   /** null for an account that was deleted since. */
   user: Account.nullable().optional(),
   body: z.string().optional(),
-  /** The comment's GraphQL id, which `minimizeComment` takes (ADR 0229). */
+  /** The comment's GraphQL id, which `minimizeComment` takes. */
   node_id: z.string().min(1).optional(),
 });
 
-/** A comment as an order reads it: GitHub gives all of these, and none may go missing (ADR 0333). */
+/** A comment as an order reads it: GitHub gives all of these, and none may go missing. */
 export const GitHubOrderComment = GitHubComment.extend({
   body: z.string(),
   created_at: z.iso.datetime({ offset: true }),
   author_association: z.string(),
 });
 
-/** A comment as the order check reads it, with when it last changed (ADR 0368). */
+/** A comment as the order check reads it, with when it last changed. */
 export const GitHubActivityComment = GitHubOrderComment.extend({
   updated_at: z.iso.datetime({ offset: true }),
 });
 
-/** GraphQL's answer to whether a comment is hidden (ADR 0229). */
+/** GraphQL's answer to whether a comment is hidden. */
 export const CommentMinimized = z.object({ node: z.object({ isMinimized: z.boolean() }) });
 
-/** GraphQL's answer to `minimizeComment` (ADR 0229). */
+/** GraphQL's answer to `minimizeComment`. */
 export const MinimizedComment = z.object({
   minimizeComment: z.object({ minimizedComment: z.object({ isMinimized: z.boolean() }) }),
 });
 
-/** GraphQL's answer to `markPullRequestReadyForReview` (ADR 0350). */
+/** GraphQL's answer to `markPullRequestReadyForReview`. */
 export const MarkedReady = z.object({
   markPullRequestReadyForReview: z.object({ pullRequest: z.object({ isDraft: z.literal(false) }) }),
 });
 
-/** GraphQL's answer to `convertPullRequestToDraft` (ADR 0350). */
+/** GraphQL's answer to `convertPullRequestToDraft`. */
 export const ConvertedToDraft = z.object({
   convertPullRequestToDraft: z.object({ pullRequest: z.object({ isDraft: z.literal(true) }) }),
 });
 
-/** `GET /user`: the account gh is logged in as (ADR 0073). */
+/** `GET /user`: the account gh is logged in as. */
 export const GitHubUser = z.object({ login: z.string().min(1) });
 
-/** A repository, as far as `foedrum init` reads it (ADR 0199). */
+/** A repository, as far as `foedrum init` reads it. */
 export const GitHubRepository = z.object({ default_branch: z.string().min(1) });
 
 /** Whether a repository is public: `GET /repos/{owner}/{repo}`, `visibility` on newer answers. */
