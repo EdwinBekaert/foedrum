@@ -105,9 +105,17 @@ describe('a recipe that names a Blender (#1402)', () => {
   });
 
   it('rejects a conflict route of no rounds', () => {
-    assert.equal(
-      Step.safeParse({ ...green, onConflict: { goto: 'blend', maxRounds: 0 } }).success,
-      false,
+    const result = Step.safeParse({ ...green, onConflict: { goto: 'blend', maxRounds: 0 } });
+    assert.equal(result.success, false);
+    // A step is a union of its kinds: the check step's branch is the one that names the rounds.
+    const [issue] = result.error?.issues ?? [];
+    assert.ok(issue?.code === 'invalid_union', JSON.stringify(issue));
+    assert.ok(
+      issue.errors.some(
+        (branch) =>
+          JSON.stringify(branch.map(({ path }) => path)) === '[["onConflict","maxRounds"]]',
+      ),
+      JSON.stringify(issue.errors),
     );
     assert.equal(Step.safeParse(green).success, true);
   });

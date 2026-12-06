@@ -61,8 +61,14 @@ describe('openWorktreeMerge.diff (ADR 1402)', () => {
 
   it('reads no diff of a revision that is no full commit, which git could read as an option', async () => {
     const tree = worktreeIn(() => ok(''));
-    await assert.rejects(async () => tree.worktree.diff?.(tree.path, '--output=x', START));
-    await assert.rejects(async () => tree.worktree.diff?.(tree.path, TIP, 'main'));
+    await assert.rejects(
+      async () => tree.worktree.diff?.(tree.path, '--output=x', START),
+      /--output=x is no full commit sha/,
+    );
+    await assert.rejects(
+      async () => tree.worktree.diff?.(tree.path, TIP, 'main'),
+      /main is no full commit sha/,
+    );
     assert.deepEqual(tree.calls(), []);
   });
 });
