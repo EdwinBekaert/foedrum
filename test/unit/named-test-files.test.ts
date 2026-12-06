@@ -382,6 +382,54 @@ describe('namedTestFiles: a test area marks a test file by its folder (ADR 1345)
         [['only', ['tests/add.py']]],
       );
     });
+
+    // The program is read as foedrum init and doctor read it: its file name, in lower case, without
+    // its folder or a `.exe`, `.cmd` or `.bat`.
+    describe('a runner written with a folder, a Windows extension or capitals', () => {
+      const files = ['tests/run.sh', 'tests/add.py'];
+
+      it('names only tests/add.py when the command is .venv/bin/pytest: regression test', () => {
+        assert.deepEqual(
+          [...namedTestFiles(tests, files, false, '.venv/bin/pytest {files}')],
+          [['only', ['tests/add.py']]],
+        );
+      });
+
+      it('names only tests/add.py when the command is python.exe -m pytest: regression test', () => {
+        assert.deepEqual(
+          [...namedTestFiles(tests, files, false, 'python.exe -m pytest {files}')],
+          [['only', ['tests/add.py']]],
+        );
+      });
+
+      it('names only tests/add.py when the program is C:\\Python312\\python.exe: regression test', () => {
+        assert.deepEqual(
+          [...namedTestFiles(tests, files, false, 'C:\\Python312\\python.exe -m pytest {files}')],
+          [['only', ['tests/add.py']]],
+        );
+      });
+
+      it('names only tests/add.py when the program is PYTEST.cmd', () => {
+        assert.deepEqual(
+          [...namedTestFiles(tests, files, false, 'PYTEST.cmd {files}')],
+          [['only', ['tests/add.py']]],
+        );
+      });
+
+      it('names only tests/add.py when the program is a quoted Python.EXE in a folder with a space', () => {
+        assert.deepEqual(
+          [
+            ...namedTestFiles(
+              tests,
+              files,
+              false,
+              '"C:\\Program Files\\Python312\\Python.EXE" tools/run_tests.py {files}',
+            ),
+          ],
+          [['only', ['tests/add.py']]],
+        );
+      });
+    });
   });
 
   it('leaves out a helper of the test area: regression test', () => {
