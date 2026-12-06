@@ -1,72 +1,9 @@
 // The launch and the foreground run through a fake spawner, so no program starts (ADR 0021, #1419).
 
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
-import { PassThrough } from 'node:stream';
 import { describe, it } from 'node:test';
-import {
-  type ChildHandle,
-  foregroundProcessWith,
-  launchProcessWith,
-  type Spawner,
-  type Timers,
-} from '../../src/platform/processes.ts';
-
-// A started program that does what the test tells it to. A launch or a foreground program has no
-// pipes of ours; the streams only satisfy the handle's type. No pid: it did not start.
-class FakeChild extends EventEmitter implements ChildHandle {
-  readonly stdout = new PassThrough();
-  readonly stderr = new PassThrough();
-  readonly pid: number | undefined;
-  constructor(pid: number | 'none' = 4242) {
-    super();
-    this.pid = pid === 'none' ? undefined : pid;
-  }
-  exit(code: number | null, signal: NodeJS.Signals | null = null): void {
-    this.emit('exit', code, signal);
-  }
-}
-
-type Started = Parameters<Spawner['spawn']>[2] & { file: string; args: string[] };
-
-const fakeSpawner = (child: FakeChild | Error = new FakeChild()) => {
-  const spawned: Started[] = [];
-  const killed: number[] = [];
-  const spawner: Spawner = {
-    spawn: (file, args, options) => {
-      spawned.push({ file, args, ...options });
-      if (child instanceof Error) throw child;
-      return child;
-    },
-    killTree: (pid) => {
-      killed.push(pid);
-    },
-  };
-  return { spawned, killed, spawner };
-};
-
-// A clock whose timers run only when the test says so; it records the delay each was set for.
-const clock = () => {
-  const pending = new Map<number, { callback: () => void; ms: number }>();
-  let next = 0;
-  const timers: Timers = {
-    set: (callback, ms) => {
-      next += 1;
-      pending.set(next, { callback, ms });
-      return next;
-    },
-    clear: (timer) => {
-      pending.delete(timer as number);
-    },
-  };
-  const fire = (): void => {
-    for (const [id, { callback }] of [...pending]) {
-      pending.delete(id);
-      callback();
-    }
-  };
-  return { pending, timers, fire };
-};
+import { foregroundProcessWith, launchProcessWith } from '../../src/platform/processes.ts';
+import { FakeExitChild, fakeSpawner, recordedTimers } from '../helpers/fake-spawner.ts';
 
 // Lets the events that are already queued run.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -75,9 +12,9 @@ const missing = Object.assign(new Error('spawn no-such-program ENOENT'), { code:
 
 describe('launchProcessWith', () => {
   it('starts the launcher with its file, arguments, folder and environment', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawned, spawner } = fakeSpawner(child);
-    const done = launchProcessWith(spawner, clock().timers)('wt', ['-d', 'C:\\work', ''], {
+    const done = launchProcessWith(spawner, recordedTimers())('wt', ['-d', 'C:\\work', ''], {
       cwd: '/work/tree',
       env: { PATH: '/bin', FOEDRUM_GIVEN: 'given' },
       timeoutMs: 5000,
@@ -93,9 +30,9 @@ describe('launchProcessWith', () => {
   });
 
   it('asks for ignored stdio, so the window it opens holds none of our pipes', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawned, spawner } = fakeSpawner(child);
-    const done = launchProcessWith(spawner, clock().timers)('wt', [], {
+    const done = launchProcessWith(spawner, recordedTimers())('wt', [], {
       cwd: '/work/tree',
       timeoutMs: 5000,
     });
@@ -105,9 +42,9 @@ describe('launchProcessWith', () => {
   });
 
   it('asks for the launcher detached, out of our process group and job', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawned, spawner } = fakeSpawner(child);
-    const done = launchProcessWith(spawner, clock().timers)('wt', [], {
+    const done = launchProcessWith(spawner, recordedTimers())('wt', [], {
       cwd: '/work/tree',
       timeoutMs: 5000,
     });
@@ -117,9 +54,9 @@ describe('launchProcessWith', () => {
   });
 
   it('answers the launcher exit code, with no kill and no error text', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawner } = fakeSpawner(child);
-    const done = launchProcessWith(spawner, clock().timers)('wt', [], {
+    const done = launchProcessWith(spawner, recordedTimers())('wt', [], {
       cwd: '/work/tree',
       timeoutMs: 5000,
     });
@@ -131,9 +68,9 @@ describe('launchProcessWith', () => {
   });
 
   it('answers an exit code of 0 as 0', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawner } = fakeSpawner(child);
-    const done = launchProcessWith(spawner, clock().timers)('wt', [], {
+    const done = launchProcessWith(spawner, recordedTimers())('wt', [], {
       cwd: '/work/tree',
       timeoutMs: 5000,
     });
@@ -142,10 +79,10 @@ describe('launchProcessWith', () => {
   });
 
   it('waits for the launcher to exit', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawner } = fakeSpawner(child);
     let answered = false;
-    const done = launchProcessWith(spawner, clock().timers)('wt', [], {
+    const done = launchProcessWith(spawner, recordedTimers())('wt', [], {
       cwd: '/work/tree',
       timeoutMs: 5000,
     }).then((result) => {
@@ -160,31 +97,28 @@ describe('launchProcessWith', () => {
   });
 
   it('sets the deadline for the time given', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawner } = fakeSpawner(child);
-    const c = clock();
-    const done = launchProcessWith(spawner, c.timers)('wt', [], {
+    const timers = recordedTimers();
+    const done = launchProcessWith(spawner, timers)('wt', [], {
       cwd: '/work/tree',
       timeoutMs: 7500,
     });
-    assert.deepEqual(
-      [...c.pending.values()].map(({ ms }) => ms),
-      [7500],
-    );
+    assert.deepEqual(timers.delays, [7500]);
     child.exit(0);
     await done;
   });
 
   it('kills the launcher through the spawner at its deadline, and answers timed-out', async () => {
-    const child = new FakeChild(777);
+    const child = new FakeExitChild(777);
     const { killed, spawner } = fakeSpawner(child);
-    const c = clock();
-    const done = launchProcessWith(spawner, c.timers)('wt', [], {
+    const timers = recordedTimers();
+    const done = launchProcessWith(spawner, timers)('wt', [], {
       cwd: '/work/tree',
       timeoutMs: 5000,
     });
     assert.deepEqual(killed, []);
-    c.fire();
+    timers.fire();
     const result = await done;
     assert.deepEqual(killed, [777]);
     assert.equal(result.exitCode, null);
@@ -193,24 +127,25 @@ describe('launchProcessWith', () => {
   });
 
   it('clears the deadline once the launcher has exited', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { killed, spawner } = fakeSpawner(child);
-    const c = clock();
-    const done = launchProcessWith(spawner, c.timers)('wt', [], {
+    const timers = recordedTimers();
+    const done = launchProcessWith(spawner, timers)('wt', [], {
       cwd: '/work/tree',
       timeoutMs: 5000,
     });
     child.exit(0);
     await done;
-    assert.equal(c.pending.size, 0);
+    // `fire` throws when no timer is set: the deadline is gone.
+    assert.throws(() => timers.fire(), /no timer to fire/);
     assert.deepEqual(killed, []);
   });
 
   it('answers a launcher that cannot start with its error, at once', async () => {
-    const child = new FakeChild('none');
+    const child = new FakeExitChild('none');
     const { killed, spawner } = fakeSpawner(child);
-    const c = clock();
-    const done = launchProcessWith(spawner, c.timers)('no-such-launcher', [], {
+    const timers = recordedTimers();
+    const done = launchProcessWith(spawner, timers)('no-such-launcher', [], {
       cwd: '/work/tree',
       timeoutMs: 5000,
     });
@@ -221,12 +156,12 @@ describe('launchProcessWith', () => {
     assert.equal(result.killed, undefined);
     assert.match(result.stderr, /ENOENT/);
     assert.deepEqual(killed, []);
-    assert.equal(c.pending.size, 0);
+    assert.throws(() => timers.fire(), /no timer to fire/);
   });
 
   it('answers a spawner that throws with its error, at once', async () => {
     const { spawner } = fakeSpawner(missing);
-    const result = await launchProcessWith(spawner, clock().timers)('no-such-launcher', [], {
+    const result = await launchProcessWith(spawner, recordedTimers())('no-such-launcher', [], {
       cwd: '/work/tree',
       timeoutMs: 5000,
     });
@@ -238,7 +173,7 @@ describe('launchProcessWith', () => {
 
 describe('foregroundProcessWith', () => {
   it('starts the program with its file, arguments, folder and environment', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawned, spawner } = fakeSpawner(child);
     const done = foregroundProcessWith(spawner)('claude', ['--resume', 'one', ''], '/work/tree', {
       PATH: '/bin',
@@ -255,7 +190,7 @@ describe('foregroundProcessWith', () => {
   });
 
   it("asks for this process's stdio, so a person drives the program", async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawned, spawner } = fakeSpawner(child);
     const done = foregroundProcessWith(spawner)('claude', [], '/work/tree', {});
     child.exit(0);
@@ -263,19 +198,20 @@ describe('foregroundProcessWith', () => {
     assert.equal(spawned[0]?.stdio, 'inherit');
   });
 
-  // In our process group, so the terminal's Ctrl+C reaches it (ADR 0126).
-  it('keeps the program in our process group, not detached', async () => {
-    const child = new FakeChild();
+  // Asked for outright: the real spawner detaches on Linux and macOS when it is not told otherwise,
+  // and the terminal's Ctrl+C would no longer reach the program (ADR 0126).
+  it('asks for the program not detached, so it stays in our process group', async () => {
+    const child = new FakeExitChild();
     const { spawned, spawner } = fakeSpawner(child);
     const done = foregroundProcessWith(spawner)('claude', [], '/work/tree', {});
     child.exit(0);
     await done;
     assert.equal(spawned.length, 1);
-    assert.notEqual(spawned[0]?.detached, true);
+    assert.equal(spawned[0]?.detached, false);
   });
 
   it('answers its exit code once the program exits, and not before', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawner } = fakeSpawner(child);
     let answered = false;
     const done = foregroundProcessWith(spawner)('claude', [], '/work/tree', {}).then((code) => {
@@ -289,7 +225,7 @@ describe('foregroundProcessWith', () => {
   });
 
   it('answers an exit code of 0 as 0', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawner } = fakeSpawner(child);
     const done = foregroundProcessWith(spawner)('claude', [], '/work/tree', {});
     child.exit(0);
@@ -297,7 +233,7 @@ describe('foregroundProcessWith', () => {
   });
 
   it('answers 1 when a signal ended the program', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawner } = fakeSpawner(child);
     const done = foregroundProcessWith(spawner)('claude', [], '/work/tree', {});
     child.exit(null, 'SIGTERM');
@@ -305,7 +241,7 @@ describe('foregroundProcessWith', () => {
   });
 
   it('rejects with the error when the program cannot start', async () => {
-    const child = new FakeChild('none');
+    const child = new FakeExitChild('none');
     const { spawner } = fakeSpawner(child);
     const done = foregroundProcessWith(spawner)('no-such-program', [], '/work/tree', {});
     child.emit('error', missing);
