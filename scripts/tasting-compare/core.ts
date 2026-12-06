@@ -585,6 +585,8 @@ export interface SetupSummary<Setup extends string = Shown> {
   meanFound: number;
   /** In how many scored runs each defect was found, by its id. */
   perDefect: Map<string, number>;
+  /** In how many of those runs a finding that names its own lens found each defect (ADR 0847). */
+  ownPerDefect: Map<string, number>;
   others: OtherFinding[][];
   meanTokens: Tokens;
   meanTurns: number;
@@ -638,10 +640,12 @@ export const summaryOf = <Setup extends string>(
   scores: readonly RunScore[],
   failed: SetupSummary['failed'],
 ): SetupSummary<Setup> => {
-  const perDefect = new Map(planted.map(({ id }) => [id, 0]));
-  for (const { found } of scores) {
-    for (const { defect } of found) perDefect.set(defect, (perDefect.get(defect) ?? 0) + 1);
-  }
+  const runsFinding = (id: string, own: boolean): number =>
+    scores.filter(({ found }) =>
+      found.some(({ defect, ownLens }) => defect === id && (ownLens || !own)),
+    ).length;
+  const perDefect = new Map(planted.map(({ id }) => [id, runsFinding(id, false)]));
+  const ownPerDefect = new Map(planted.map(({ id }) => [id, runsFinding(id, true)]));
   const tokens = scored.map(({ attempts }) => tokensOf(attempts));
   const meanOf = (pick: (tokens: Tokens) => number): number => mean(tokens.map(pick));
   const sumOf = (
@@ -656,6 +660,7 @@ export const summaryOf = <Setup extends string>(
     ownLens: scores.map(({ found }) => found.filter(({ ownLens }) => ownLens).length),
     meanFound: mean(found),
     perDefect,
+    ownPerDefect,
     others: scores.map(({ others }) => others),
     meanTokens: {
       inputTokens: meanOf((t) => t.inputTokens),
@@ -795,6 +800,20 @@ interface TableParts {
   readFromAnother: string;
 }
 
+/** A table's lines with a row per planted item and a column per setup, each cell as `cell` says. */
+const rowsPerItem = (
+  heading: string,
+  rows: readonly { id: string; lens: string }[],
+  summaries: readonly SetupSummary<string>[],
+  cell: (summary: SetupSummary<string>, id: string) => string,
+): string[] => [
+  `| ${heading} | Lens | ${summaries.map(({ setup }) => setup).join(' | ')} |`,
+  `|---|---|${summaries.map(() => '---|').join('')}`,
+  ...rows.map(
+    ({ id, lens }) => `| ${id} | ${lens} | ${summaries.map((s) => cell(s, id)).join(' | ')} |`,
+  ),
+];
+
 /** The one table of ADR 0224: per setup, per planted item, the choice, and every other finding. */
 export const tableOf = (summaries: readonly SetupSummary<string>[], parts: TableParts): string => {
   const { planted, rows, choices, readFromAnother } = parts;
@@ -814,15 +833,13 @@ export const tableOf = (summaries: readonly SetupSummary<string>[], parts: Table
       `| ${s.setup} | ${round(s.meanFound)} / ${s.defects} | ${s.found.join(', ')} | ${round(mean(s.ownLens))} | ${round(mean(s.others.map((o) => o.length)))} | ${thousands(t.inputTokens)} | ${thousands(t.outputTokens)} | ${thousands(t.cacheReadTokens)} | ${thousands(t.cacheWriteTokens)} | ${thousands(t.total)} | ${round(s.meanTurns)} | ${seconds(s.meanAttemptMs)} | ${seconds(s.meanTasteMs)} | ${seconds(s.meanWallMs)} | ${s.failed.length} |`,
     );
   }
-  lines.push('', `| ${planted} | Lens | ${summaries.map(({ setup }) => setup).join(' | ')} |`);
-  lines.push(`|---|---|${summaries.map(() => '---|').join('')}`);
-  for (const { id, lens } of rows) {
-    const cells = summaries.map(({ perDefect, found }) => {
+  lines.push(
+    '',
+    ...rowsPerItem(planted, rows, summaries, ({ perDefect, found }, id) => {
       const times = perDefect.get(id);
       return times === undefined || found.length === 0 ? '-' : `${times}/${found.length}`;
-    });
-    lines.push(`| ${id} | ${lens} | ${cells.join(' | ')} |`);
-  }
+    }),
+  );
   lines.push('', ...choices);
   for (const s of summaries) {
     if (s.setup === readFromAnother) continue;
@@ -849,10 +866,29 @@ export const tableOf = (summaries: readonly SetupSummary<string>[], parts: Table
 /** The word a choice is shown by, when it was made or not. */
 export const saidChoice = (made: Choice | undefined): string => made ?? 'not measured';
 
-/** The diff mode's one table (ADR 0224). */
+/**
+ * The line per planted defect (ADR 0847), as a table of its own: per setup, in how many of its scored
+ * runs the defect was found by its own lens, found by others only, and not found.
+ */
+const foundByTable = (summaries: readonly SetupSummary[], key: Key): string => {
+  const lines = rowsPerItem(
+    'Defect found by',
+    key.defects,
+    summaries,
+    ({ perDefect, ownPerDefect, found }, id) => {
+      const times = perDefect.get(id);
+      const own = ownPerDefect.get(id);
+      if (times === undefined || own === undefined || found.length === 0) return '-';
+      return `own ${own}, other ${times - own}, none ${found.length - times}`;
+    },
+  );
+  return `${lines.join('\n')}\n`;
+};
+
+/** The diff mode's table (ADR 0224), then its line per planted defect (ADR 0847). */
 export const tableMarkdown = (summaries: readonly SetupSummary[], key: Key): string => {
   const choice = choiceOf(summaries);
-  return tableOf(summaries, {
+  const table = tableOf(summaries, {
     planted: 'Defect',
     rows: key.defects,
     choices: [
@@ -861,6 +897,7 @@ export const tableMarkdown = (summaries: readonly SetupSummary[], key: Key): str
     ],
     readFromAnother: 'apart-nip',
   });
+  return `${table}\n${foundByTable(summaries, key)}`;
 };
 
 /** The dry run's Tasters: each step reports the key's defects of its lenses (#567). */

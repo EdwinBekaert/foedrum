@@ -833,6 +833,128 @@ describe('tableMarkdown', () => {
   });
 });
 
+// The line per planted defect (#847): in how many of a setup's scored runs the defect was found by
+// its own lens, found by others only, or by none, as `own N, other N, none N`; `-` where the setup
+// has no scored run or does not plant the defect, as the found-count table beside it does.
+describe('tableMarkdown, defect by defect (#847)', () => {
+  const FOUND_BY = '| Defect found by | Lens | apart-7 | together-7 | apart-nip | together-nip |';
+  const apartRun = (
+    number: number,
+    steps: { correctness?: TastingFinding[]; acceptance?: TastingFinding[] },
+    extra: Partial<RunRecord> = {},
+  ): RunRecord =>
+    run(
+      'apart-7',
+      number,
+      [
+        attempt('correctness', ['diff/correctness'], steps.correctness ?? []),
+        attempt('acceptance', ['diff/acceptance'], steps.acceptance ?? []),
+        attempt('security', ['diff/security'], []),
+      ],
+      extra,
+    );
+  const textOf = (records: RunRecord[], key: Key = KEY): string =>
+    tableMarkdown(summarize(records, key), key);
+
+  it('shows, per defect and setup, the scored runs its own lens found it in, the runs only others found it in, and the runs that missed it', () => {
+    const text = textOf([
+      // logic found by its own lens; unasked missed.
+      apartRun(1, { correctness: [finding('src/a.ts', 3)] }),
+      // logic found by acceptance only; unasked found by its own lens.
+      apartRun(2, { acceptance: [finding('src/a.ts', 3), finding('src/b.ts', 5)] }),
+      // both missed.
+      apartRun(3, {}),
+    ]);
+    assert.ok(text.includes(`\n${FOUND_BY}\n`), text);
+    assert.ok(
+      text.includes(
+        '\n| logic | diff/correctness | own 1, other 1, none 1 | - | own 1, other 1, none 1 | - |\n',
+      ),
+      text,
+    );
+    assert.ok(
+      text.includes(
+        '\n| unasked | diff/acceptance | own 1, other 0, none 2 | - | own 1, other 0, none 2 | - |\n',
+      ),
+      text,
+    );
+  });
+
+  it('counts a defect found by a finding that names its lens as its own, also in a setup of lenses together', () => {
+    const text = textOf([
+      run('together-nip', 1, [
+        attempt(
+          'taste',
+          ['diff/correctness', 'diff/acceptance', 'diff/security'],
+          [finding('src/a.ts', 3, 'diff/correctness'), finding('src/b.ts', 5, 'diff/correctness')],
+        ),
+      ]),
+    ]);
+    assert.ok(
+      text.includes('\n| logic | diff/correctness | - | - | - | own 1, other 0, none 0 |\n'),
+      text,
+    );
+    assert.ok(
+      text.includes('\n| unasked | diff/acceptance | - | - | - | own 0, other 1, none 0 |\n'),
+      text,
+    );
+  });
+
+  it('counts only the scored runs, leaving out a run that failed', () => {
+    const text = textOf([
+      apartRun(1, { correctness: [finding('src/a.ts', 3)] }),
+      apartRun(2, { correctness: [finding('src/a.ts', 3)] }, { ended: 'stuck: attempts' }),
+    ]);
+    assert.ok(
+      text.includes(
+        '\n| logic | diff/correctness | own 1, other 0, none 0 | - | own 1, other 0, none 0 | - |\n',
+      ),
+      text,
+    );
+  });
+
+  it('shows a dash for a setup that has no scored run, or does not plant the defect', () => {
+    const withSafe: Key = {
+      defects: [
+        ...KEY.defects,
+        { id: 'safe', lens: 'diff/necessity', file: 'src/c.ts', lines: [[1, 2]], what: 'unsafe' },
+      ],
+    };
+    const text = textOf(
+      [
+        run('apart-7', 1, [attempt('necessity', ['diff/necessity'], [finding('src/c.ts', 1)])]),
+        run('together-nip', 1, [
+          attempt('taste', ['diff/correctness', 'diff/acceptance', 'diff/security'], []),
+        ]),
+      ],
+      withSafe,
+    );
+    assert.ok(
+      text.includes('\n| safe | diff/necessity | own 1, other 0, none 0 | - | - | - |\n'),
+      text,
+    );
+    assert.ok(
+      text.includes(
+        '\n| logic | diff/correctness | own 0, other 0, none 1 | - | own 0, other 0, none 1 | own 0, other 0, none 1 |\n',
+      ),
+      text,
+    );
+  });
+
+  it('keeps the found counts per defect of the table above it', () => {
+    const text = textOf([
+      apartRun(1, { correctness: [finding('src/a.ts', 3)] }),
+      apartRun(2, { acceptance: [finding('src/a.ts', 3)] }),
+      apartRun(3, {}),
+    ]);
+    assert.ok(
+      text.includes('\n| Defect | Lens | apart-7 | together-7 | apart-nip | together-nip |\n'),
+    );
+    assert.ok(text.includes('\n| logic | diff/correctness | 2/3 | - | 2/3 | - |\n'), text);
+    assert.ok(text.includes('\n| unasked | diff/acceptance | 0/3 | - | 0/3 | - |\n'), text);
+  });
+});
+
 describe('a seeded run on a given model and effort', () => {
   const SETUP_NAMES = ['apart-7', 'together-7', 'together-nip'] as const;
   const ON_LEVEL = { model: 'strong', effort: 'full' } as const;
