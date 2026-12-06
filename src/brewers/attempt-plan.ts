@@ -1199,8 +1199,7 @@ export function routeOf(
     }
   }
   const { from, why } = route;
-  // The heading of a step the batch first met along a conflict route names the conflict, since no
-  // check failed for it, and says it runs again only after its first round (ADR 1402).
+  // No check failed for the Blender, so its heading names the conflict.
   const blends = metByRoute(batch, ref.stepId);
   const first = blends && firstRound(batch, ref);
   const conflict = blends && route.why === 'failed' && route.cause !== undefined;
@@ -1835,17 +1834,14 @@ const CONCLUDE =
   'Resolve each file, git add it, and git commit to conclude the merge; never abort it. Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves';
 const CHECKS_AFTER = "The recipe's own checks run on your change after this step.";
 const RESOLVE = `${CONCLUDE}; only a test the batch's own change breaks goes to the Gauger. ${CHECKS_AFTER}`;
-/** What the Blender, which has no Gauger to hand a test to, does with the merge (ADR 1402). */
+/** RESOLVE without the Gauger, which the Blender has no route to. */
 const BLEND = `${CONCLUDE}. ${CHECKS_AFTER}`;
 
-/**
- * Whether the batch first met `stepId` along a route: a step that runs only when sent, the
- * Blender's, is passed over in the normal order, so its first attempt is a routed one (ADR 1402).
- */
+/** Whether `stepId` runs only when sent (ADR 1402): its first attempt was a routed one. */
 export const metByRoute = (batch: Batch, stepId: string): boolean =>
   batch.steps.get(stepId)?.attempts.get(1)?.route !== undefined;
 
-/** Whether `ref` is in its step's first round: no attempt after the first, up to it, was routed. */
+/** Whether no attempt after the first, up to `ref`, was routed. */
 const firstRound = (batch: Batch, { stepId, attempt }: AttemptRef): boolean => {
   const attempts = batch.steps.get(stepId)?.attempts;
   for (let n = 2; n <= attempt; n += 1) if (attempts?.get(n)?.route !== undefined) return false;

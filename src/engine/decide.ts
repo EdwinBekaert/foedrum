@@ -1036,10 +1036,9 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         summary,
         ...(ending.rejected === undefined ? {} : { pushRejected: ending.rejected }),
       };
-      // A conflict at a check's base merge goes back along its onConflict route, the Blender's, and
-      // without one along its onFail route, while the pass has a round left, for the step it goes
-      // back to to resolve (ADR 1402); when the batch skipped that step, the batch is Stuck on the
-      // ending, which names the conflicting files.
+      // A conflict at a check's base merge goes back along its onConflict route, else its onFail
+      // route, for the step it goes back to to resolve; when the batch skipped that step, the batch
+      // is Stuck on the ending, which names the conflicting files.
       const conflictWhy = recipe.routesTo(stepId, 'conflict') === undefined ? 'failed' : 'conflict';
       const resolve =
         conflict === undefined ? undefined : recipe.loopBack(batch, stepId, conflictWhy);
@@ -1256,8 +1255,6 @@ function fixPullRequest(
   if (from === undefined) {
     throw new Refusal(`recipe ${batch.recipe?.name} has no onPullRequestFail route`);
   }
-  // A conflict goes back along the recipe's onConflict route when it has one, with rounds of its
-  // own (ADR 1402).
   const why = pullRequestWhy(recipe, from, cause.kind === 'conflict');
   const stuck: Extract<StuckReason, { kind: 'pull_request_failed' }> = {
     kind: 'pull_request_failed',
@@ -1927,9 +1924,8 @@ function schedule(
 
 /**
  * Schedules `stepId` as the batch reaches it, or, when the step's `when` is false, records it as
- * skipped and goes on to what follows, past a step passed over as well as the commit that left
- * `unchanged` (ADR 1402). A human's retry, answer or rewind names its step and schedules it
- * without asking.
+ * skipped and goes on to what follows, carrying `unchanged` past it. A human's retry, answer or
+ * rewind names its step and schedules it without asking.
  */
 function enter(draft: Draft, batchId: string, stepId: string, unchanged?: string): void {
   const batch = draft.batch(batchId);
@@ -2024,19 +2020,14 @@ function latestRunAt(batch: Batch, stepId: string): number {
 }
 
 /**
- * Whether the latest attempt of `stepId`, the check that merges the base, started right after a
- * step that runs only when sent, the Blender's, whose success measured the merge as leaving the
- * batch's own change the same, and every step between `stepId` and the pull request that its `when`
- * leaves in has read the batch's tree: it ran after the last run of a step before `stepId` (the
- * Blender aside), or it is a child of a group that approved with no finding while a sibling ran
- * after, as a round back for findings keeps it (ADR 0357, ADR 1402). A merge that measured nothing
- * is a change not known to be the same.
+ * Whether `stepId`, the check that merges the base, follows a Blender that measured the batch's own
+ * change the same, and every step between it and the pull request already read that tree, so
+ * the batch may skip them (ADR 1402).
  */
 function followsSameBlend(batch: Batch, recipe: Recipe, stepId: string, opens: string): boolean {
-  // A step that does not merge the base may sit between the Blender and green: no check has run on
-  // the merged tree yet.
+  // No check has run on the merged tree before the one that merges the base.
   if (!recipe.mergesBase(stepId)) return false;
-  // Attempts of `stepId` right before its latest are its retries, which read nothing (ADR 0325).
+  // The attempts of `stepId` right before its latest are its retries, which read nothing.
   const path = batch.path ?? [];
   let at = latestRunAt(batch, stepId) - 1;
   while (path[at]?.stepId === stepId) at -= 1;
@@ -2090,8 +2081,6 @@ function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?
   const next = recipe.after(batch, stepId);
   switch (next.kind) {
     case 'step': {
-      // The merge of the Blender left the batch's own change as it was, which the steps after
-      // green already checked: the batch goes on to its pull request (ADR 1402).
       const opens = recipe.steps.find((id) => recipe.action(id) === 'openPullRequest');
       if (opens !== undefined && followsSameBlend(batch, recipe, stepId, opens)) {
         enter(draft, batchId, opens);

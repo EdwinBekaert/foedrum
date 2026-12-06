@@ -280,8 +280,8 @@ export interface BaseConflictEffectsOptions {
 }
 
 /**
- * The rounds the recipe of `batch` gives a pull request that failed, or conflicts when `conflict`
- * (ADR 1402), when it has the route back (ADR 0219); `undefined` when it stays On tap.
+ * The rounds the recipe of `batch` gives a pull request that failed, or that conflicts when
+ * `conflict`, when it has the route back; `undefined` when it stays On tap.
  */
 const fixRounds = (recipes: Recipes, batch: Batch, conflict: boolean): number | undefined => {
   const name = batch.recipe?.name;

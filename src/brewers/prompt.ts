@@ -58,13 +58,12 @@ export type InputSource =
       why: ScheduleRoute['why'];
       pullRequest?: string;
       /**
-       * Sent back by a failing check on the pull request's merged tree (ADR 0226), by its
-       * conflict with the base `branch` (ADR 0244), or by reviews that ask for changes (ADR 0382);
-       * on a check's route, by the conflict of its base merge (ADR 1402).
+       * Sent back by a failing check on the merged tree, a conflict with the base `branch`, at the
+       * pull request or at a check's base merge, or reviews that ask for changes.
        */
       cause?: 'merged_check' | 'conflict' | 'review';
       branch?: string;
-      /** The batch first met `step` along this route, so it has not run before (ADR 1402). */
+      /** The step's first round along the route, so it has not run before. */
       first?: true;
     }
   /** The merge of the base `branch` a resumed session continues in its worktree (ADR 0244). */

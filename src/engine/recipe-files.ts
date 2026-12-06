@@ -341,7 +341,7 @@ type GateStep = Extract<Step, { gate: string }>;
 /** A route back: where to, and how often. */
 type Route = NonNullable<Extract<Step, { parallel: unknown }>['onFindings']>;
 
-/** A route as the recipe's line keeps it: why it sends the batch back, where, how often, per pass or not. */
+/** A route as the recipe's line keeps it. */
 interface LineRoute {
   why: RouteWhy;
   goto: string;
@@ -349,7 +349,7 @@ interface LineRoute {
   perPass: boolean;
 }
 
-/** The `conflict` of a step's line for its `onConflict` route, when it has one (ADR 1402). */
+/** A step line's `conflict`, from its `onConflict` route. */
 const conflictOf = (
   onConflict: Route | undefined,
   why: LineRoute['why'],
@@ -373,11 +373,7 @@ interface LineStep {
    * openPullRequest action) route goes, and how often.
    */
   route: LineRoute | undefined;
-  /**
-   * Where its onConflict route goes, and how often: a check step's conflict at its base merge, or
-   * the openPullRequest action's conflict of its pull request, counted apart from `route` (ADR 1402).
-   * Its `why` is the one its routed attempts carry.
-   */
+  /** Its onConflict route, counted apart from `route`; its `why` is the one its attempts carry. */
   conflict?: LineRoute;
   /** A brewer step that runs only when a route sends the batch to it. */
   sentOnly?: true;
@@ -737,8 +733,8 @@ const passStart = (batch: Batch, line: readonly string[], id: string): number =>
  * from the steps `from`. An onFindings, onBlocked or onFail route counts only those of the batch's
  * latest run from a recipe choice or a rewind, numbered from the goto step's first attempt in that
  * run; an onPullRequestFail route counts over the batch's life, since its rounds are the one pull
- * request's; an onConflict route counts as the route it stands beside, over its own goto step's
- * attempts (ADR 1402). A route counted per pass counts only those of its current pass, since a
+ * request's; an onConflict route counts as the route beside it does, over its own goto step's
+ * attempts. A route counted per pass counts only those of its current pass, since a
  * later step's route last brought the batch back through its step, so every pass has its own
  * rounds. A round is its routed attempt and the retries and answers of it, counted once and placed
  * at the first of them that started. The loaded recipe and the tests' fake recipe both count with
@@ -838,8 +834,7 @@ function lineRecipe(
   ];
   // A group's children share its findings route's rounds, whichever child sent the batch back.
   const line = steps.map(({ id }) => id);
-  // The route of `id` that answers `why`: its conflict route for a conflict, whose attempts carry
-  // the why of their step's other route (ADR 1402).
+  // A conflict's attempts carry the why of their step's other route: `conflict` asks for it here.
   const routeFor = (id: string, why: RouteWhy): LineRoute | undefined => {
     const { route, conflict } = at(id);
     if (why === 'conflict') return conflict;
@@ -1030,7 +1025,7 @@ function actionLine(step: ActionStep, last: boolean): StepLoad {
       step.onPullRequestFail === undefined
         ? undefined
         : { why: 'pull_request', perPass: false, ...step.onPullRequestFail },
-    // Over the batch's life, as the pull request's checks' rounds are (ADR 0369, ADR 1402).
+    // Over the batch's life, as the pull request's checks' rounds are.
     ...conflictOf(step.onConflict, 'pull_request', false),
     action: 'openPullRequest',
   };
@@ -1052,7 +1047,7 @@ function checkLine(step: CheckStep): StepLoad {
     round: readingRound,
     mayRetry: checkMayRetry,
     route: onFail === undefined ? undefined : { why: 'failed', perPass: true, ...onFail },
-    // Per pass, as the failed checks' rounds are (ADR 0461, ADR 1402).
+    // Per pass, as the failed checks' rounds are.
     ...(step.expect === 'pass' ? conflictOf(step.onConflict, 'failed', true) : {}),
     isCheck: true,
     ...(step.expect === 'fail' ? { proves: step.of } : { passes: true as const }),
@@ -1228,7 +1223,7 @@ function loadStep({ step, group, groupRoute }: ListedStep, last: boolean, shelf:
       `step "${stepId(step)}" in the parallel group "${group}" has a "when", which the engine does not follow in a parallel group yet (ADR 0168)`,
     ];
   }
-  // A group schedules every child at once, so no child is passed over until a route sends the batch.
+  // A group schedules every child at once: no child waits for a route to send the batch.
   if (group !== undefined && 'onlyWhenSent' in step && step.onlyWhenSent === true) {
     return [
       `step "${stepId(step)}" in the parallel group "${group}" has "onlyWhenSent", which the engine does not follow in a parallel group (ADR 1402)`,
@@ -1253,7 +1248,7 @@ function routeBack(step: Step): string | undefined {
   return undefined;
 }
 
-/** Where a step's conflict route goes back to, when it has one (ADR 1402). */
+/** Where a step's conflict route goes back to, when it has one. */
 const conflictBack = (step: Step): string | undefined =>
   'onConflict' in step ? step.onConflict?.goto : undefined;
 
@@ -1402,8 +1397,7 @@ function unopened(
 
 /**
  * The check steps of `order` whose `onConflict` route never fires: only the last passing check
- * before the openPullRequest action merges the base (ADR 0164), so only it meets a conflict
- * (ADR 1402).
+ * before the openPullRequest action merges the base, so only it meets a conflict (ADR 1402).
  */
 function unmergedConflicts(recipe: RecipeFile, order: readonly Step[]): string[] {
   const opens = recipe.steps.some((step) => 'action' in step && step.action === 'openPullRequest');

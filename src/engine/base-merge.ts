@@ -57,11 +57,7 @@ export interface WorktreeMerge {
     signal?: AbortSignal,
     keep?: boolean,
   ): Promise<WorktreeMerged>;
-  /**
-   * The diff of `to` against its merge base with `base`, `git diff base...to`: what a batch at `to`
-   * changed since it left the base, never what the base added (ADR 1402). Left out by a merge that
-   * reads no diff, whose Blender's change is then not measured.
-   */
+  /** `git diff base...to`: what a batch at `to` changed since it left the base (ADR 1402). */
   diff?(path: string, base: string, to: string, signal?: AbortSignal): Promise<string>;
 }
 
@@ -220,10 +216,8 @@ export const unconcludedMerge = async (
 };
 
 /**
- * Whether the merge of the base at `tip` that the brewer concluded in the worktree at `path` left
- * the batch's own change as it was at `start`, where the worktree began (ADR 1402): the diff of the
- * batch against its base, before the merge and at HEAD. `undefined` when it was not measured: the
- * merge reads no diff, or git could not give one, and a change not known to be the same differs.
+ * Whether the merge of the base at `tip` left the batch's own change as it was at `start`;
+ * `undefined` when git gave no diff, which the caller reads as a change.
  */
 export const measuredOwnChange = async (
   { worktree }: BaseMerge,

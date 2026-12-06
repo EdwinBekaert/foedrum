@@ -6,16 +6,10 @@ import type { ScheduleRoute } from '../schemas/events.ts';
 import type { ChosenBy, RecipeType } from '../schemas/recipe.ts';
 import type { Batch } from './fold.ts';
 
-/**
- * Why a route sends a batch back: a failed check, findings, or its pull request (ADR 0219), or a
- * conflict with the base, which a recipe's `onConflict` route sends to its own step (ADR 1402).
- */
+/** Why a route sends a batch back; `conflict` is the `onConflict` route's. */
 export type RouteWhy = ScheduleRoute['why'] | 'conflict';
 
-/**
- * What `skip` answers for a step that runs only when a route sends the batch to it, as the Blender's
- * does (ADR 1402): the batch passes it over in the normal order, and a route may still go to it.
- */
+/** What `skip` answers for a step that only a route sends the batch to (ADR 1402). */
 export const ONLY_WHEN_SENT = 'it runs only when a route sends the batch to it';
 
 /** A person's choice that schedules a step of its own (ADR 0286). */
@@ -115,9 +109,8 @@ export interface Recipe {
   /** When an attempt at `stepId` stalls, or `undefined` when it has no stall limit. */
   stall(stepId: string): Stall | undefined;
   /**
-   * Why the batch passes `stepId` over when it reaches it: its `when` that is false for `batch`
-   * (ADR 0064), or `ONLY_WHEN_SENT` for a step that runs only when a route sends the batch to it
-   * (ADR 1402); `undefined` when the step runs.
+   * Why the batch passes `stepId` over when it reaches it: a `when` false for `batch`, or
+   * `ONLY_WHEN_SENT`; `undefined` when the step runs.
    */
   skip(batch: Batch, stepId: string): string | undefined;
   /** What follows `stepId` in `batch` once it succeeded or was skipped. */
@@ -127,9 +120,8 @@ export interface Recipe {
   /** How many attempts `stepId` has had in the round its latest attempt ends in (ADR 0325). */
   roundAttempts(batch: Batch, stepId: string): number;
   /**
-   * The step an `onFail` route (a failed check), an `onBlocked: findings` route, an
-   * `onPullRequestFail` route (ADR 0219) or an `onConflict` route (ADR 1402) sends `batch` back to,
-   * or `undefined` when `stepId` has no such route or its rounds are used up.
+   * The step the `why` route of `stepId` sends `batch` back to, or `undefined` when it has no such
+   * route or its rounds are used up.
    */
   loopBack(batch: Batch, stepId: string, why: RouteWhy): string | undefined;
   /** The step the `why` route of `stepId` goes back to, whatever its rounds; `undefined` without one. */
@@ -148,10 +140,6 @@ export interface Recipes {
   find(name: string): Recipe | undefined;
 }
 
-/**
- * Whether `batch` skipped `stepId` by its `when`, so a route back to it has nothing to run. A step
- * that runs only when sent is passed over in the normal order and is no such step: a route goes to
- * it all the same (ADR 1402).
- */
+/** Whether `batch` skipped `stepId` by its `when`, so a route back to it has nothing to run. */
 export const skippedByWhen = (recipe: Recipe, batch: Batch, stepId: string): boolean =>
   batch.skipped?.has(stepId) === true && recipe.skip(batch, stepId) !== ONLY_WHEN_SENT;

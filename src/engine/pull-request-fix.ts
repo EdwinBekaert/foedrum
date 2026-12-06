@@ -265,10 +265,7 @@ export const fixHeld = (state: State, batch: Batch): boolean =>
   state.windDown !== undefined ||
   state.pauses.orders.has(orderKey(orderOfBatch(state, batch)));
 
-/**
- * The step of `recipe` that opens the pull request, when it has an onPullRequestFail or an
- * onConflict route (ADR 1402).
- */
+/** The step of `recipe` that opens the pull request, when it has a route back. */
 export const pullRequestRoute = (recipe: Recipe): string | undefined => {
   const from = recipe.steps.find((stepId) => recipe.action(stepId) === 'openPullRequest');
   if (from === undefined) return undefined;
@@ -278,11 +275,7 @@ export const pullRequestRoute = (recipe: Recipe): string | undefined => {
   return routed ? from : undefined;
 };
 
-/**
- * The route of the step `from` that sends the batch back for a problem of its pull request: its
- * onConflict route for a conflict when it has one, counted apart from its failing checks, else its
- * onPullRequestFail route (ADR 1402).
- */
+/** The route a pull request's problem takes from `from`: a conflict's own, if any (ADR 1402). */
 export const pullRequestWhy = (
   recipe: Recipe,
   from: string,

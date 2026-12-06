@@ -1006,9 +1006,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /**
    * How `ref` ended, with a `done` failed retryably while the conflict its start merge kept is
-   * unconcluded in its worktree. A `done` of a step that runs only when sent, the Blender's, holds
-   * in its output whether its merge left the batch's own change the same (ADR 1402). Never throws:
-   * git that cannot answer fails it the same.
+   * unconcluded in its worktree, and a Blender's `done` with its measure of the merge (ADR 1402).
+   * Never throws: git that cannot answer fails it the same.
    */
   const concluded = async (ref: AttemptRef, end: AttemptEnd): Promise<AttemptEnd> => {
     if (end.ending.kind !== 'succeeded' || worktrees.length === 0) return end;

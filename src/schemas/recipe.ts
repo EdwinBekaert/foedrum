@@ -435,8 +435,8 @@ const RecipeFields = z.strictObject({
 
 /**
  * A recipe: step ids are unique, every goto, red proof and expression names a step, only the
- * openPullRequest action has an onPullRequestFail route or, of the actions, an onConflict one, a route goes
- * back to an earlier step at the same level or in an enclosing loop, and a red proof reads an
+ * openPullRequest action has an onPullRequestFail or, of the actions, an onConflict route, a route
+ * goes back to an earlier step at the same level or in an enclosing loop, and a red proof reads an
  * earlier step's tests.
  */
 export const Recipe = RecipeFields.superRefine((recipe, ctx) => {
@@ -471,7 +471,7 @@ export const Recipe = RecipeFields.superRefine((recipe, ctx) => {
       });
       continue;
     }
-    // The conflict of the pull request is the one the openPullRequest action opens, as its checks' are.
+    // Only the openPullRequest action has a pull request to conflict.
     if ('action' in step && step.onConflict && step.action !== 'openPullRequest') {
       ctx.addIssue({
         code: 'custom',
