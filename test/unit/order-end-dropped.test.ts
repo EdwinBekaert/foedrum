@@ -314,7 +314,10 @@ describe('a sub-order a person dropped, in the end of its order (ADR 1570)', () 
 
   it('keeps the order open while a sub-order that is not dropped keeps it open', async () => {
     const state = fold([
-      ...split([...notReady, { issue: 5, entry: entry('cli', 'acme/cli', { ready: false }) }]),
+      ...split([
+        ...notReady,
+        { issue: 5, entry: entry('cli', 'acme/cli', { ready: false, refinement: 'which flags' }) },
+      ]),
       ...bothMerged,
       subOrderDropped(4, why, '1-1'),
     ]);
