@@ -11,6 +11,7 @@ import { doctorFromCheckout } from '../../src/cli/doctor-main.ts';
 import { storePath } from '../../src/cli/serve-config.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { ExecProcess } from '../../src/platform/processes.ts';
+import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const fakeRunner = () => {
@@ -26,7 +27,9 @@ const fakeRunner = () => {
 describe('doctorFromCheckout', () => {
   const dir = makeTempDir('doctor-main');
   after(() => dir.remove());
-  const config = '{ "repositories": {}, "githubApi": "https://ghe.example/api/v3" }';
+  const config = JSON.stringify(
+    breweryConfig({ repositories: {}, githubApi: 'https://ghe.example/api/v3' }),
+  );
   writeFileSync(join(dir.path, 'foedrum.jsonc'), config);
   mkdirSync(join(dir.path, 'recipes'));
   writeFileSync(join(dir.path, 'recipes', 'pale.jsonc'), '{}');
@@ -69,10 +72,14 @@ describe('doctorFromCheckout', () => {
     try {
       const clone = join(brewery.path, 'lib-clone');
       mkdirSync(clone);
-      const checks = { build: null, typecheck: null, lint: null, format: null, test: null };
       writeFileSync(
         join(brewery.path, 'foedrum.jsonc'),
-        JSON.stringify({ brewery: 'acme/brewery', repositories: { 'acme/lib': { checks } } }),
+        JSON.stringify(
+          breweryConfig({
+            brewery: 'acme/brewery',
+            repositories: { 'acme/lib': repositoryConfig() },
+          }),
+        ),
       );
       mkdirSync(join(brewery.path, '.foedrum'));
       writeFileSync(

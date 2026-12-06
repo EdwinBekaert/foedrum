@@ -13,6 +13,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { linux, ran, windows } from '../helpers/doctor-facts.ts';
 
 const cwd = join(sep, 'work', 'brewery');
@@ -54,7 +55,10 @@ const watchedStore = (events: readonly Event[]) => {
 
 /** A foedrum.jsonc with room for every order, so no limit line comes above the board (ADR 0217). */
 const roomy = (): BreweryConfig =>
-  ({ ...BreweryConfig.parse({ repositories: {} }), openOrders: 20 }) as BreweryConfig;
+  ({
+    ...BreweryConfig.parse(breweryConfig({ repositories: {} })),
+    openOrders: 20,
+  }) as BreweryConfig;
 
 const context = (overrides: Partial<CliContext> = {}): CliContext => ({
   cwd,
@@ -957,14 +961,9 @@ describe('foedrum status <order> (ADR 0295)', () => {
       ...attempt('app-11', 'build', 1, [50, 5, 0, 0]),
     ];
     const config = () =>
-      BreweryConfig.parse({
-        repositories: {
-          'acme/app': {
-            checks: { build: null, typecheck: null, lint: null, format: null, test: null },
-            alias: 'app',
-          },
-        },
-      });
+      BreweryConfig.parse(
+        breweryConfig({ repositories: { 'acme/app': repositoryConfig({ alias: 'app' }) } }),
+      );
     const result = await run(['status', '200'], { openStore: () => storeWith(claimed), config });
     assert.equal(result.stderr, '');
     assert.match(result.stdout, /^ +app-11 +#200 \(app#11\) /m);
@@ -1067,14 +1066,9 @@ describe('foedrum status <order> (ADR 0295)', () => {
 
   // acme/app#11, claimed under the alias app, beside the Brewery's own #11, mashed into #21.
   const appConfig = () =>
-    BreweryConfig.parse({
-      repositories: {
-        'acme/app': {
-          checks: { build: null, typecheck: null, lint: null, format: null, test: null },
-          alias: 'app',
-        },
-      },
-    });
+    BreweryConfig.parse(
+      breweryConfig({ repositories: { 'acme/app': repositoryConfig({ alias: 'app' }) } }),
+    );
   const beside: Event[] = [
     ordered(11),
     ...attempt('11-1', 'build', 1, [7, 7, 7, 7]),
