@@ -1399,10 +1399,19 @@ function unopened(
  * The check steps of `order` whose `onConflict` route never fires: only the last passing check
  * before the openPullRequest action merges the base, so only it meets a conflict (ADR 1402).
  */
-function unmergedConflicts(recipe: RecipeFile, order: readonly Step[]): string[] {
+function unmergedConflicts(
+  recipe: RecipeFile,
+  order: readonly Step[],
+  settings: Settings,
+): string[] {
   const opens = recipe.steps.some((step) => 'action' in step && step.action === 'openPullRequest');
   const merges = opens
-    ? order.findLast((step) => 'check' in step && step.expect === 'pass')
+    ? order.findLast(
+        (step) =>
+          'check' in step &&
+          step.expect === 'pass' &&
+          (step.when === undefined || holds(step.when, settings)),
+      )
     : undefined;
   return order
     .filter((step) => 'check' in step && 'onConflict' in step && step !== merges)
@@ -1585,7 +1594,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       ...(testFirst ? unproven(value, (step) => commits(step) && !mapOnly(step)) : []),
       ...unsurveyed(order, surveys),
       ...unopened(value, order, commits),
-      ...unmergedConflicts(value, order),
+      ...unmergedConflicts(value, order, { testFirst }),
       ...chosenTwice(order),
     ];
     problems.push(...refused.map((line) => `${path}: ${line}`));
