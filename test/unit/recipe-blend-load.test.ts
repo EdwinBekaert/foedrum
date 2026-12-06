@@ -95,7 +95,11 @@ describe('loadRecipes: a conflict route on a check that merges no base (#1402, A
 
   it('refuses it on the last passing check of a recipe that opens no pull request', () => {
     const green = { id: 'green', check: 'test', onConflict: toBlend };
-    assert.deepEqual(problemsOf([implement, blend, green]), [unmerged('green')]);
+    // Its writers' commits are refused too, as no step opens a pull request with them (ADR 0084).
+    assert.deepEqual(
+      problemsOf([implement, blend, green]).filter((line) => line.includes('"onConflict"')),
+      [unmerged('green')],
+    );
   });
 
   it('loads it on the last passing check before the pull request', () => {
