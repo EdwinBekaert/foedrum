@@ -1,6 +1,6 @@
 # 1496. `foedrum merged` records a sub-order's work merged in a pull request no batch opened
 
-Date: 2026-12-06 · Status: Accepted · Amends [0211](0211-the-intake-starts-ready-sub-orders-at-their-order-s-rank-once-their-blockers-merged.md) (a blocker is done also when a person recorded its work merged) and [0293](0293-a-split-order-ends-once-every-sub-order-merged-and-the-engine-closes-it.md) (a sub-order recorded merged counts as merged for the order's end, and its Brewery issue is closed)
+Date: 2026-12-06 · Status: Accepted · Amends [0211](0211-the-intake-starts-ready-sub-orders-at-their-order-s-rank-once-their-blockers-merged.md) (a blocker is done also when a person recorded its work merged) [0293](0293-a-split-order-ends-once-every-sub-order-merged-and-the-engine-closes-it.md) (a sub-order recorded merged counts as merged for the order's end, and its Brewery issue is closed), [0296](0296-a-target-repository-s-pull-request-names-no-brewery-issue-and-the-engine-closes-it.md) (a sub-order's Brewery issue is also closed by its order's batch, under `merged.<issue>.comment` and `merged.<issue>.issue`) and [0336](0336-small-rough-edges-of-the-self-brew-trial.md) (rack also keeps a batch while such a close is due)
 
 ## Context
 A split order's sub-order counted as done only when one of its own batches opened a pull request that merged, recorded as `pull_request.ended` on that batch (ADR 0211, ADR 0293).
@@ -11,7 +11,7 @@ A cancelled sub-order keeps its order open until a person orders it again or pla
 
 ## Decision
 - **`foedrum merged <issue>... <pull-request>`** records that the sub-orders named did their work in that pull request; one pull request may hold the work of several, as a bottle's does.
-  The command reads the pull request's state through gh as serve's intake does (`TargetTracker.pullRequest`), before anything is recorded, and refuses one that is not merged or cannot be read.
+  The command reads the pull request's state through gh as serve's intake does (`TargetTracker.pullRequest`), before anything is recorded, and refuses one that is not merged or cannot be read, and one on another host than the one gh reads (`githubApi`'s), whose URL would be recorded and linked as typed while gh read another.
   It takes positionals after its list of issues, so the pull request comes last (`after` in the command registry).
 - **One `sub_order.merged` event per sub-order**, with the pull request, who and from where (`by`, `via`) and when, issued through the command log as every terminal command is, so serve may be running.
   It belongs to its order's latest batch when it is recorded (`batchId`), which the state branch files it under and rack's archive forgets it with ([0383](0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md)): an event of no batch would outlive the order's events, and the fold of what is left would refuse it.
