@@ -1,12 +1,16 @@
 // The driver lock and the work root's Brewery marker (ADR 0037). Two locks in one process stand
 // for two Foedrum processes: SQLite keeps the locks of its connections apart within a process as
-// between processes. That a lock is free once its process dies is in
-// test/integration/driver-lock.test.ts.
+// between processes. A worker thread stands for a process that holds the lock while this one
+// waits for it, or that ends without releasing it (ADR 1527); that the operating system frees the
+// lock of a process that died is SQLite's and no test's.
 
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import {
   type DriverLock,
   type DriverLockOptions,
@@ -15,6 +19,7 @@ import {
   lockDriver,
   OtherBreweryError,
 } from '../../src/engine/driver-lock.ts';
+import { hangGuardMs } from '../helpers/load.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const startedAt = new Date('2026-10-16T12:00:00.000Z');
@@ -23,7 +28,7 @@ const cellar: DriverLockOptions = {
   owner: 'cellar',
   pid: 4242,
   now: () => startedAt,
-  // Refused at once: the wait for a lock a dead process still holds is in the integration test.
+  // Refused at once: the wait for a lock let go of soon is in its own test below.
   waitMs: 0,
 };
 
@@ -184,6 +189,107 @@ describe('lockDriver', () => {
     assert.equal(first.held, false);
     rmSync(holder, { recursive: true });
     assert.equal(lock({ ...cellar, pid: 5151 }).held, true);
+  });
+});
+
+const module = pathToFileURL(
+  join(import.meta.dirname, '..', '..', 'src', 'engine', 'driver-lock.ts'),
+);
+
+// Another Foedrum process, on a thread of its own: takes the cellar's lock as process 4242 and
+// says `locked`. Given `let go`, it lets go 5 s after the test sets `signal` and says `released`;
+// given `hold`, it holds the lock until it is terminated.
+const holderThread = (workRoot: string, then: 'let go' | 'hold', signal: Int32Array) =>
+  new Worker(
+    `const { parentPort, workerData } = require('node:worker_threads');
+     (async () => {
+       const { lockDriver } = await import(workerData.module);
+       const { brewery, owner, workRoot } = workerData;
+       const lock = lockDriver(workRoot, { brewery, owner, pid: 4242 });
+       parentPort.postMessage('locked');
+       // Kept where garbage collection cannot close it and free the lock.
+       if (workerData.then === 'hold') return setInterval(() => lock, 60_000);
+       Atomics.wait(workerData.signal, 0, 0);
+       setTimeout(() => {
+         lock.release();
+         parentPort.postMessage('released');
+       }, 5_000);
+     })();`,
+    {
+      eval: true,
+      // None of npm test's preload, which this process has run already (scripts/test-cpu-time.ts).
+      execArgv: [],
+      workerData: {
+        module: module.href,
+        brewery: cellar.brewery,
+        owner: cellar.owner,
+        workRoot,
+        then,
+        signal,
+      },
+    },
+  );
+
+describe('lockDriver against a holder on another thread', () => {
+  let dir: TempDir;
+  let workRoot: string;
+  let workers: Worker[];
+  let locks: DriverLock[];
+  const holder = (then: 'let go' | 'hold', signal = new Int32Array(new SharedArrayBuffer(4))) => {
+    const worker = holderThread(workRoot, then, signal);
+    workers.push(worker);
+    return worker;
+  };
+  const lock = (options: DriverLockOptions): DriverLock => {
+    const taken = lockDriver(workRoot, options);
+    locks.push(taken);
+    return taken;
+  };
+
+  beforeEach(() => {
+    dir = makeTempDir('driver-lock-thread');
+    workRoot = join(dir.path, 'work');
+    workers = [];
+    locks = [];
+  });
+  afterEach(async () => {
+    for (const taken of locks) taken.release();
+    for (const worker of workers) await worker.terminate();
+    dir.remove();
+  });
+
+  it('waits a little for a lock that is let go of soon, as Windows may free a dead process’s lock late', async () => {
+    const signal = new Int32Array(new SharedArrayBuffer(4));
+    const worker = holder('let go', signal);
+    assert.deepEqual(await once(worker, 'message'), ['locked']);
+    assert.throws(() => lockDriver(workRoot, cellar), DriverRunningError);
+
+    // A loaded machine (#212): the holder lets go 5 s after this thread starts to wait, which
+    // blocks it, more than the driver lock waits by default (2 s, which SQLite's busy wait
+    // stretches to about 3 s on Windows), so only a wait that keeps to `waitMs` takes the lock.
+    // The wait is what the test covers, not its length: given only a guard against a hang, it
+    // lasts until the holder lets go, however late a loaded machine lets it (ADR 0070).
+    Atomics.store(signal, 0, 1);
+    Atomics.notify(signal, 0);
+    const taken = lock({ ...cellar, pid: 5151, waitMs: hangGuardMs });
+
+    assert.equal(taken.held, true);
+    assert.deepEqual(await once(worker, 'message'), ['released']);
+  });
+
+  it('is taken over once a holder ends without releasing it', async () => {
+    const worker = holder('hold');
+    assert.deepEqual(await once(worker, 'message'), ['locked']);
+    assert.throws(() => lockDriver(workRoot, cellar), DriverRunningError);
+
+    assert.equal(await worker.terminate(), 1);
+    const taken = lock({ ...cellar, pid: 5151 });
+
+    assert.equal(taken.held, true);
+    assert.equal(
+      JSON.parse(readFileSync(join(workRoot, 'drivers', 'cellar.holder.json'), 'utf8')).pid,
+      5151,
+    );
   });
 });
 

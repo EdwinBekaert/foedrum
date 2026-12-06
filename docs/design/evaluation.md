@@ -25,7 +25,7 @@ flowchart LR
   LI --> SC["the brew-tasting skill and tasting-score.ts: scored.md"]
   O["orders/"] --> FL["scripts/flight.ts"]
   FL -->|"results.jsonl"| FR["scripts/flight-report.ts: report.md"]
-  O -->|"fail on base, pass with solution"| FP["flight-orders.test.ts, in CI"]
+  O -->|"fail on base, pass with solution"| FP["the fairness proof, by hand"]
   L["lenses/"] --> BR["the brew-review skill, compared by hand"]
 ```
 
@@ -138,15 +138,10 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   The test-design lens is also run against `planted-drifted-fake`, `planted-empty-passes` and `planted-snapshot-only`.
   The run is compared by hand with the sample's table of expected findings (CLAUDE.md, Tests).
   There is no command of its own and no dry run.
-- **The Flight's fairness proof:** is every order fair?
-
-  ```
-  node scripts/with-checkout-tmp.ts --import ./scripts/lower-priority.ts --test test/integration/flight-orders.test.ts
-  ```
-
-  For every order in `orders/`, `test/integration/flight-orders.test.ts` runs its hidden tests twice ([ADR 0404](../adr/0404-the-flight-s-tasting-room-is-a-folder-of-orders-each-proved-by-its-hidden-tests.md)):
+- **The Flight's fairness proof:** is an order fair?
+  A person runs an order's hidden tests twice by hand when the order is added or changed, as the [tasting room's README](../../tasting-room/README.md) says ([ADR 0404](../adr/0404-the-flight-s-tasting-room-is-a-folder-of-orders-each-proved-by-its-hidden-tests.md)):
   on the starting repository, where they must fail, and with the reference solution, where they must pass.
-  It needs no model, so CI runs it with the other integration tests.
+  No test runs them, since no test starts an external tool, node included ([ADR 1529](../adr/1529-no-test-runs-the-flight-s-hidden-tests-and-the-fairness-proof-is-run-by-hand.md)).
   It proves an order fair, not that a brewer solves it.
 - **A Flight:** how many orders does a recipe as it ships, or with one brewer moved, solve?
 
