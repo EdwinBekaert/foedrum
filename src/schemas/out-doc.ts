@@ -360,7 +360,6 @@ const RemovedCheck = z.strictObject({
   heldBy: lineOf(MAX_POLISHING_LINE),
   why: NonEmpty.optional(),
 });
-export type RemovedCheck = z.infer<typeof RemovedCheck>;
 
 /**
  * The out doc of a brewer whose schema is `polishing`: the contract's, with its changes and the
