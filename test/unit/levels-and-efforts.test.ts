@@ -3,6 +3,7 @@
 // the files' text and Foedrum's defaults, no process starts (ADR 0021).
 
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { effortOf, modelOf } from '../../src/brewers/attempt-plan.ts';
@@ -18,9 +19,9 @@ import { brewer as cellarman, recipe, serveInputs } from '../helpers/serve-brewe
 
 /**
  * Every brewer step of the default recipes, its brewer, and the model and effort its `claude` line
- * had before the levels: no brewer changes model or how hard it thinks (#1058).
+ * gets ([defaults](docs/design/recipes/defaults.md)).
  */
-const BEFORE: readonly (readonly [string, string, string, string])[] = [
+const DEFAULT_STEPS: readonly (readonly [string, string, string, string])[] = [
   ['deep-brew/survey', 'maltster-survey', 'sonnet', 'medium'],
   ['deep-brew/map', 'maltster-map', 'haiku', 'medium'],
   ['deep-brew/gauge', 'gauger', 'sonnet', 'high'],
@@ -28,7 +29,7 @@ const BEFORE: readonly (readonly [string, string, string, string])[] = [
   ['deep-brew/fine', 'finer-fine', 'sonnet', 'high'],
   ['deep-brew/mutants', 'brett', 'sonnet', 'medium'],
   ['deep-brew/taste', 'taster', 'opus', 'medium'],
-  ['deep-mash/plan', 'brewmaster', 'opus', 'high'],
+  ['deep-mash/plan', 'brewmaster', 'opus', 'medium'],
   ['deep-mash/coverage', 'taster', 'opus', 'medium'],
   ['deep-mash/sizing', 'taster', 'sonnet', 'medium'],
   ['deep-mash/naive-reader', 'taster', 'sonnet', 'medium'],
@@ -36,7 +37,7 @@ const BEFORE: readonly (readonly [string, string, string, string])[] = [
   ['deep-mash/testability', 'taster', 'sonnet', 'medium'],
   ['deep-mash/recipe-fit', 'taster', 'sonnet', 'medium'],
   ['deep-mash/security', 'taster', 'opus', 'medium'],
-  ['deep-mash/lauter', 'brewmaster', 'opus', 'high'],
+  ['deep-mash/lauter', 'brewmaster', 'opus', 'medium'],
   // Dry-hop came after the levels: its polish runs on opus at medium (ADR 1510).
   ['dry-hop/map', 'maltster-map', 'haiku', 'medium'],
   ['dry-hop/polish', 'finer-polish', 'opus', 'medium'],
@@ -44,11 +45,11 @@ const BEFORE: readonly (readonly [string, string, string, string])[] = [
   ['dry-hop/test-design', 'taster', 'sonnet', 'high'],
   ['dry-hop/design-conformance', 'taster', 'sonnet', 'medium'],
   ['mash-in/innkeep', 'innkeeper', 'sonnet', 'low'],
-  ['mash/plan', 'brewmaster', 'opus', 'high'],
+  ['mash/plan', 'brewmaster', 'opus', 'medium'],
   ['mash/coverage', 'taster', 'opus', 'medium'],
   ['mash/sizing', 'taster', 'sonnet', 'medium'],
   ['mash/naive-reader', 'taster', 'sonnet', 'medium'],
-  ['mash/lauter', 'brewmaster', 'opus', 'high'],
+  ['mash/lauter', 'brewmaster', 'opus', 'medium'],
   ['nip/survey', 'maltster-survey', 'sonnet', 'medium'],
   ['nip/map', 'maltster-map', 'haiku', 'medium'],
   ['nip/gauge', 'gauger', 'sonnet', 'high'],
@@ -102,19 +103,34 @@ const lineOf = (
 };
 
 describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => {
-  it('each default brewer step runs on the same claude --model and --effort as before the levels', () => {
+  it('each default brewer step runs on its pinned claude --model and --effort', () => {
     const setup = ready(defaultsBrewery(undefined));
-    for (const [step, name, model, effort] of BEFORE) {
+    for (const [step, name, model, effort] of DEFAULT_STEPS) {
       const [recipeName = '', stepId = ''] = step.split('/');
       assert.equal(setup.brewers.find(recipeName, stepId)?.brewer.name, name, step);
       assert.deepEqual(lineOf(setup, step), { model, effort }, step);
     }
   });
 
+  it('runs every strong step of every default recipe at moderate effort (ADR 1517)', () => {
+    const setup = ready(defaultsBrewery(undefined));
+    const recipes = readdirSync(join(FOEDRUM_DEFAULTS, 'recipes'))
+      .filter((file) => file.endsWith('.jsonc'))
+      .map((file) => file.slice(0, -'.jsonc'.length));
+    const strong = recipes.flatMap((recipe) =>
+      (setup.recipes.find(recipe)?.steps ?? []).flatMap((step) => {
+        const brewer = setup.brewers.find(recipe, step)?.brewer;
+        return brewer?.model === 'strong' ? [[`${recipe}/${step}`, brewer.effort] as const] : [];
+      }),
+    );
+    assert.ok(strong.length > 0, 'no default step is strong');
+    for (const [step, effort] of strong) assert.equal(effort, 'moderate', step);
+  });
+
   it('the default claude block maps extreme to the fable family, and no default brewer or step names extreme', () => {
     const setup = ready(defaultsBrewery(undefined));
     assert.equal(setup.models.claude.models.extreme, 'fable');
-    for (const [step] of BEFORE) {
+    for (const [step] of DEFAULT_STEPS) {
       const [recipeName = '', stepId = ''] = step.split('/');
       assert.notEqual(setup.brewers.find(recipeName, stepId)?.brewer.model, 'extreme', step);
     }
@@ -123,7 +139,7 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
   it("a Brewery's models.jsonc that maps larger to xhigh passes --effort xhigh to every larger step and changes nothing else", () => {
     const own = JSON.stringify({ claude: { efforts: { larger: 'xhigh' } } });
     const setup = ready(defaultsBrewery(own));
-    for (const [step, , model, effort] of BEFORE) {
+    for (const [step, , model, effort] of DEFAULT_STEPS) {
       const moved = effort === 'high' ? 'xhigh' : effort;
       assert.deepEqual(lineOf(setup, step), { model, effort: moved }, step);
     }
