@@ -1,6 +1,6 @@
-// The paths of a plan read at a commit (ADR 0233), the shell: `git ls-tree` in the clone, which
-// reads trees only, so a blob-less clone fetches nothing. Git runs only through the injected
-// `Git`, so unit tests pass a fake one (ADR 0021).
+// The paths of a plan read at a commit, the shell: `git ls-tree` in the clone, which reads trees
+// only, so a blob-less clone fetches nothing. Git runs only through the injected `Git`, so unit
+// tests pass a fake one.
 
 import type { PathsRead, ReadPaths } from '../engine/plan-touches.ts';
 import { RelativePath } from '../schemas/primitives.ts';
@@ -37,7 +37,6 @@ export const readPathsAt =
     if (unsafe !== undefined) {
       return { kind: 'unread', reason: `${JSON.stringify(unsafe)} is no relative path` };
     }
-    // No hook or fsmonitor of the clone's runs in the engine's git (ADR 0137).
     const git = inClone(shared);
     // The paths as written: no `*`, `?` or `[` read as a pattern.
     const options = {

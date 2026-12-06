@@ -1,5 +1,6 @@
-// The event store's own records: effect keys (invariant I4), leases (ADR 0002), the state branch's
-// pushed-through marker (ADR 0024), and the commit sha they and the events share.
+// The event store's own records: effect keys, leases, the state branch's pushed-through marker, the
+// results the ledger keeps of effects, and the commit sha they and the events share
+// (docs/design/engine/event-store.md).
 
 import { parseJson } from '../formats/json.ts';
 import { PathSafeId } from './ids.ts';
@@ -17,7 +18,7 @@ export const AttemptEffectKey = z.strictObject({
 });
 export type AttemptEffectKey = z.infer<typeof AttemptEffectKey>;
 
-/** The key of an effect of a batch rather than one of its attempts (ADR 0043). */
+/** The key of an effect of a batch rather than one of its attempts. */
 export const BatchEffectKey = z.strictObject({ batchId: PathSafeId, effect: Filled });
 export type BatchEffectKey = z.infer<typeof BatchEffectKey>;
 
@@ -31,7 +32,7 @@ export const EffectKeyParts = z.union([
   z.tuple([PathSafeId, Filled]),
 ]);
 
-/** The parts of an attempt key, the `attemptKey` of a lease, in the order of its text (ADR 0027). */
+/** The parts of an attempt key, the `attemptKey` of a lease, in the order of its text. */
 export const AttemptKeyParts = z.tuple([PathSafeId, PathSafeId, Attempt]);
 
 // The shape of a canonical text, so the generated JSON Schema rejects most other texts too; the
@@ -52,8 +53,8 @@ const canonicalText = (parts: z.ZodType, shape: RegExp, message: string) =>
 
 /**
  * The canonical text of an effect key: the JSON array `[batchId, stepId, attempt, effect]`, or
- * `[batchId, effect]` for an effect of a batch (ADR 0043), so no part can collide with a
- * separator, written exactly as `JSON.stringify` writes it.
+ * `[batchId, effect]` for an effect of a batch, so no part can collide with a separator, written
+ * exactly as `JSON.stringify` writes it.
  */
 export const EffectKeyText = canonicalText(
   EffectKeyParts,
@@ -63,7 +64,7 @@ export const EffectKeyText = canonicalText(
 
 /**
  * The canonical text of an attempt key, the `attemptKey` of a lease: the JSON array
- * `[batchId, stepId, attempt]`, the only text the supervisor can match to an attempt (ADR 0027).
+ * `[batchId, stepId, attempt]`, the only text the supervisor can match to an attempt.
  */
 export const AttemptKeyText = canonicalText(
   AttemptKeyParts,
@@ -72,7 +73,7 @@ export const AttemptKeyText = canonicalText(
 );
 
 // A full commit id: 40 lowercase hex characters, a SHA-1 id. Foedrum supports SHA-1 repositories
-// (ADR 0254); a 64-character SHA-256 id is refused where it enters.
+// only (ADR 0254); a 64-character SHA-256 id is refused where it enters.
 /** A full commit id as a pattern, which the scans for ids in other text build on too. */
 export const COMMIT_HEX = '[0-9a-f]{40}';
 const COMMIT_ID = new RegExp(`^${COMMIT_HEX}$`);
@@ -82,15 +83,14 @@ const SHA256_ID = /^[0-9a-f]{64}$/;
 export const isCommitSha = (text: string): boolean => COMMIT_ID.test(text);
 
 /**
- * Why `text` is no full commit id: a SHA-256 one is named as not supported (ADR 0254), any other
- * gets `otherwise`.
+ * Why `text` is no full commit id: a SHA-256 one is named as not supported, any other gets
+ * `otherwise`.
  */
 export const noCommitSha = (text: string, otherwise = `${text} is no full commit sha`): string =>
   SHA256_ID.test(text)
     ? `${text} is a SHA-256 commit id: Foedrum supports SHA-1 repositories only`
     : otherwise;
 
-/** A full commit id (ADR 0254). */
 export const CommitSha = z
   .string()
   .regex(
@@ -98,13 +98,13 @@ export const CommitSha = z
     'Must be a full commit sha: 40 lowercase hex characters (SHA-1 repositories only)',
   );
 
-/** The most findings the ledger keeps of one refused push (ADR 0079). */
+/** The most findings the ledger keeps of one refused push. */
 export const MAX_REFUSED = 50;
 
 /**
- * What the secret scan found in a batch's commits (ADR 0079): the commit, the place (the file's
- * path as git shows it, `message`, or why neither can be named) and the kind, never the text;
- * the line, in the file as the commit has it or in the message, where one holds it (ADR 0418).
+ * What the secret scan found in a batch's commits: the commit, the place (the file's path as git
+ * shows it, `message`, or why neither can be named) and the kind, never the text; the line, in the
+ * file as the commit has it or in the message, where one holds it.
  */
 export const ScanFinding = z.strictObject({
   commit: CommitSha,
@@ -114,22 +114,22 @@ export const ScanFinding = z.strictObject({
 });
 export type ScanFinding = z.infer<typeof ScanFinding>;
 
-/** The most sensitive files the ledger names of one push (ADR 0201). */
+/** The most sensitive files the ledger names of one push. */
 export const MAX_SENSITIVE = 50;
 
 /**
- * The files of a batch's change that match its repository's sensitive paths (ADR 0201): how many,
- * and the first `MAX_SENSITIVE` of them as git named them.
+ * The files of a batch's change that match its repository's sensitive paths: how many, and the
+ * first `MAX_SENSITIVE` of them as git named them.
  */
 export const SensitiveFiles = z.strictObject({
   count: z.int().min(1),
   files: z.array(Filled).min(1).max(MAX_SENSITIVE),
-  /** The modules the batch's test map adds with `coverage: none` (ADR 0274). */
+  /** The modules the batch's test map adds with `coverage: none`. */
   unmeasured: z.array(Filled).min(1).max(MAX_SENSITIVE).optional(),
 });
 export type SensitiveFiles = z.infer<typeof SensitiveFiles>;
 
-/** Files of one kind a person should look at before merging (ADR 0384): how many, the first 50. */
+/** Files of one kind a person should look at before merging: how many, the first 50. */
 const LookFiles = z.strictObject({
   count: z.int().min(1),
   files: z.array(Filled).min(1).max(MAX_SENSITIVE),
@@ -138,7 +138,7 @@ const LookFiles = z.strictObject({
 /**
  * A dependency a manifest's change adds, removes or changes, each side as its reader names it (a
  * version, a git URL with its ref, a project path); or a manifest its reader could not read at
- * `at`, of which nothing else is said (ADR 0384).
+ * `at`, of which nothing else is said.
  */
 export const DependencyChange = z.discriminatedUnion('kind', [
   z.strictObject({ manifest: Filled, kind: z.literal('added'), name: Filled, to: Filled }),
@@ -155,8 +155,8 @@ export const DependencyChange = z.discriminatedUnion('kind', [
 export type DependencyChange = z.infer<typeof DependencyChange>;
 
 /**
- * What a batch's change holds that a person should always look at before merging (ADR 0384),
- * found by fixed checks on its files and manifests: never a model's say, never a block.
+ * What a batch's change holds that a person should always look at before merging, found by fixed
+ * checks on its files and manifests: never a model's say, never a block.
  */
 export const LookBeforeMerging = z.strictObject({
   dependencies: z
@@ -175,12 +175,12 @@ export const LookBeforeMerging = z.strictObject({
 });
 export type LookBeforeMerging = z.infer<typeof LookBeforeMerging>;
 
-/** The most changed files a push's size names, the largest first (ADR 0422). */
+/** The most changed files a push's size names, the largest first. */
 export const MAX_SIZED = 100;
 
 /**
- * How large a batch's change is, for the merge brief's read-first line (ADR 0422), lock files left
- * out: its changed lines, added and deleted, its files, a binary one too, and the largest files with
+ * How large a batch's change is, for the merge brief's read-first line, lock files left out: its
+ * changed lines, added and deleted, its files, a binary one too, and the largest files with
  * their lines, a binary one never, the most lines first.
  */
 export const ChangeSize = z.strictObject({
@@ -192,19 +192,13 @@ export type ChangeSize = z.infer<typeof ChangeSize>;
 
 /**
  * The result the ledger keeps for the push of the openPullRequest action (ADR 0071): the branch,
- * the commit pushed, the revision it was resolved from, and whether the base already holds every
- * commit of it, so nothing was pushed; or what the secret scan found, so nothing was pushed either
- * (ADR 0079): each commit, place, line where it has one (ADR 0418), and kind, never the text. A
- * push that went keeps the sensitive files its change touches, when there are any (ADR 0201), and
- * what a person should look at before merging, when there is any (ADR 0384), and how large its
- * change is, when it holds a file other than a lock file (ADR 0422). A later round's push
- * that found the
- * branch at another commit than the round before pushed (`moved`), or gone (`gone`), pushed nothing
- * (ADR 0219). A round 1 push that went over the tip of an ended batch's bottle branch keeps that tip
- * (`replaced`); one that found the branch held by an open pull request pushed nothing (`held`: the
- * branch's tip and that pull request: an open one, or the newest, ended at another tip than the
- * branch's); one the remote refused pushed nothing either, and keeps the remote's reason
- * (`rejected`) (ADR 0507).
+ * the commit and the revision it was resolved from. A push that went may keep `sensitive`, `look`,
+ * `size`, and `replaced`, the tip of an ended batch's bottle branch a round 1 push went over. The
+ * rest say why nothing was pushed: the base holds every commit (`empty`), the secret scan's
+ * findings (`refused`), a later round found the branch at another commit than the round before
+ * pushed (`moved`) or gone (`gone`), an open pull request holds the branch (`held`: the branch's
+ * tip and that pull request, an open one or the newest, ended at another tip), or the remote's
+ * reason (`rejected`).
  */
 export const PushResult = z.strictObject({
   branch: Filled,
@@ -224,7 +218,7 @@ export const PushResult = z.strictObject({
 export type PushResult = z.infer<typeof PushResult>;
 
 /**
- * The result the ledger keeps for a later round's body of the openPullRequest action (ADR 0227):
+ * The result the ledger keeps for a later round's body of the openPullRequest action:
  * the digest of the body it wrote, the first 16 hex digits of its SHA-256, or why it left the
  * body as it was: a person or a bot edited it, or it carries no marker of the batch.
  */
@@ -235,7 +229,7 @@ export const BodyResult = z.union([
 export type BodyResult = z.infer<typeof BodyResult>;
 
 /**
- * What a revision of a pull request's sibling section recorded (ADR 0292): the digest of the
+ * What a revision of a pull request's sibling section recorded: the digest of the
  * section it wrote or found, and why it left the body as it was when it did.
  */
 export const SiblingResult = z.strictObject({
@@ -246,11 +240,11 @@ export const SiblingResult = z.strictObject({
 });
 export type SiblingResult = z.infer<typeof SiblingResult>;
 
-/** The most files the ledger names of one merge of the base that conflicts (ADR 0164). */
+/** The most files the ledger names of one merge of the base that conflicts. */
 export const MAX_CONFLICTS = 50;
 
 /**
- * A file a merge left unmerged, as `git status` names it (ADR 0244): its status, and whether it
+ * A file a merge left unmerged, as `git status` names it: its status, and whether it
  * holds no conflict marker, as a binary file or one a side deleted does not.
  */
 export const KeptFile = z.strictObject({
@@ -270,10 +264,10 @@ export type KeptFile = z.infer<typeof KeptFile>;
 
 /**
  * The result the ledger keeps for the merge of the base into a batch's last check attempt before
- * its pull request (ADR 0164): the base's commit as fetched, and the merge commit made, or the
- * files the merge conflicts in, so it was aborted; neither when the base had nothing new. A merge
- * at the start of a routed fix keeps its conflicts in progress for the brewer (`kept`, ADR 0244):
- * the files still unmerged, at most `MAX_CONFLICTS`, and how many more.
+ * its pull request: the base's commit as fetched, and the merge commit made, or the files the
+ * merge conflicts in, so it was aborted; neither when the base had nothing new. A merge at the
+ * start of a routed fix keeps its conflicts in progress for the brewer (`kept`): the files still
+ * unmerged, at most `MAX_CONFLICTS`, and how many more.
  */
 export const MergeResult = z
   .strictObject({
@@ -301,16 +295,16 @@ export type MergeResult = z.infer<typeof MergeResult>;
 export const BranchLogLine = z.strictObject({ id: z.int().positive(), event: z.unknown() });
 
 /**
- * How far the state branch has the log (ADR 0024): every event up to `eventId` is on the remote
+ * How far the state branch has the log: every event up to `eventId` is on the remote
  * branch, in `commit`. Kept in the store, never in the log, so it has no JSON Schema file.
  */
 export const PushedThrough = z.strictObject({ eventId: z.int().nonnegative(), commit: CommitSha });
 export type PushedThrough = z.infer<typeof PushedThrough>;
 
 /**
- * Which driver drives a batch until when (ADR 0019): alive while `expiresAt` is in the future. The
- * owner is the driver's lock owner (ADR 0037). Kept in the store's batch leases table, never in the
- * log, so it has no JSON Schema file.
+ * Which driver drives a batch until when: alive while `expiresAt` is in the future. The owner is
+ * the driver's lock owner. Kept in the store's batch leases table, never in the log, so it has no
+ * JSON Schema file.
  */
 export const BatchLease = z.strictObject({
   batchId: PathSafeId,
@@ -332,7 +326,7 @@ export type Lease = z.infer<typeof Lease>;
 
 /**
  * The text of an attempt's out doc, kept in the store from the attempt's end until a flush puts it
- * on the state branch at `outDocPath` (ADR 0103). Model output: stored, never followed. Kept in the
+ * on the state branch at `outDocPath`. Model output: stored, never followed. Kept in the
  * store's out docs table, never in the log, so it has no JSON Schema file.
  */
 export const KeptOutDoc = z.strictObject({

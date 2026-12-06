@@ -1,5 +1,5 @@
-// The coverage report files of a worktree (ADR 0274): LCOV by file, Cobertura as every
-// `coverage.cobertura.xml` under a folder pattern, each read as a test report is (ADR 0078).
+// The coverage report files of a worktree (docs/design/checks/red-proof.md): LCOV by file,
+// Cobertura as every `coverage.cobertura.xml` under a folder pattern, each read as a test report is.
 
 import { existsSync, readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';

@@ -1,6 +1,6 @@
 // What a revision of a status comment records in the ledger (ADR 0072): the comment it made or
 // edited, and the digest of the text it showed. Never the text: the ledger is kept for good. And
-// what a merge brief records (ADR 0225): its comment and the record of the checks it was posted for.
+// what a merge brief records: its comment and the record of the checks it was posted for.
 
 import { PullRequestUrl } from './events.ts';
 import { CommitSha } from './store.ts';
@@ -13,13 +13,13 @@ export const StatusRevision = z.strictObject({
   comment: z.int().positive(),
   /** The first 16 hex digits of the SHA-256 of the text. */
   digest: Digest,
-  /** Rendered while its batch had not ended (ADR 0345); absent on a revision before this field. */
+  /** Rendered while its batch had not ended; the ledger keeps revisions recorded without it. */
   open: z.literal(true).optional(),
 });
 export type StatusRevision = z.infer<typeof StatusRevision>;
 
 /**
- * A merge brief posted on a pull request (ADR 0225): its comment, and the record it was posted for,
+ * A merge brief posted on a pull request: its comment, and the record it was posted for,
  * the pull request, its head and the first 16 hex digits of the SHA-256 of the record's checks.
  */
 export const MergeBrief = z.strictObject({
@@ -31,7 +31,7 @@ export const MergeBrief = z.strictObject({
 export type MergeBrief = z.infer<typeof MergeBrief>;
 
 /**
- * A merge brief hidden as outdated (ADR 0229): its comment, hidden as GitHub's `OUTDATED`, or gone
+ * A merge brief hidden as outdated: its comment, hidden as GitHub's `OUTDATED`, or gone
  * when it was not there to hide.
  */
 export const MergeBriefHidden = z.union([
@@ -40,13 +40,13 @@ export const MergeBriefHidden = z.union([
 ]);
 export type MergeBriefHidden = z.infer<typeof MergeBriefHidden>;
 
-/** A merge brief's pull request marked ready for review, or found so (ADR 0350). */
+/** A merge brief's pull request marked ready for review, or found so. */
 export const MergeBriefReady = z.strictObject({ ready: z.literal(true) });
 export type MergeBriefReady = z.infer<typeof MergeBriefReady>;
 
 /**
  * A pull request whose merge brief a new head outdated, turned back into a draft or found one, or
- * in a repository that cannot have drafts (ADR 0350).
+ * in a repository that cannot have drafts.
  */
 export const MergeBriefDraft = z.union([
   z.strictObject({ draft: z.literal(true) }),

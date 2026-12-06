@@ -15,6 +15,7 @@ import { pathToFileURL } from 'node:url';
 import type {} from '../../src/cli/main.ts';
 import { execProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
+import { breweryConfig } from '../helpers/brewery-config.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { listedPullRequest } from '../helpers/listed-pull-request.ts';
 import { hangGuardMs } from '../helpers/load.ts';
@@ -202,16 +203,11 @@ describe('foedrum serve brews one real step', { skip: real.kind === 'skip' && re
     github = await startFakeGitHubOverGh(ghConfig, brewerysIssue('Add a --json flag.', pulls));
     const files = join(dir.path, 'brewery-seed');
     git(dir.path, ['init', '-q', '-b', 'main', files]);
-    const config = {
+    const config = breweryConfig({
       brewery: 'acme/brewery',
       users: ['ann'],
       githubApi: 'http://api.github.localhost',
-      repositories: {
-        'acme/web': {
-          checks: { build: null, typecheck: null, lint: null, format: null, test: null },
-        },
-      },
-    };
+    });
     writeFileSync(join(files, 'foedrum.jsonc'), JSON.stringify(config, null, 2));
     writeFileSync(join(files, 'models.jsonc'), models());
     writeFileSync(join(files, '.gitignore'), '.foedrum/\n');

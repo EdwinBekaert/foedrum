@@ -1,8 +1,9 @@
-// The claim ref of a target-repository issue on GitHub (ADR 0043): created through the REST API,
-// which refuses a ref that exists, so of any number of Breweries exactly one creates it; read back
-// with its commit's message, the claim record; and deleted only while it still points at the
-// commit that was read, in one step through GraphQL `updateRefs` with `beforeOid`. The opt-in
-// integration test proves that on GitHub itself (test/integration/github-claims.test.ts).
+// The claim ref of a target-repository issue on GitHub (docs/design/intake/target-issues.md):
+// created through the REST API, which refuses a ref that exists, so of any number of Breweries
+// exactly one creates it; read back with its commit's message, the claim record; and deleted only
+// while it still points at the commit that was read, in one step through GraphQL `updateRefs` with
+// `beforeOid`. The opt-in integration test proves that on GitHub itself
+// (test/integration/github-claims.test.ts).
 
 import type { ClaimHost } from '../engine/issue-claims.ts';
 import { claimRef } from '../engine/issue-claims.ts';

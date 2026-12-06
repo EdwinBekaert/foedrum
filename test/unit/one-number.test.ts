@@ -15,6 +15,7 @@ import { foldedBatch, pauseOf } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -49,13 +50,15 @@ const plan = {
     },
   ],
 };
-const checks = { build: null, typecheck: null, lint: null, format: null, test: null };
-const config = BreweryConfig.parse({
-  brewery: 'acme/brewery',
-  repositories: {
-    [WEB]: { checks, alias: 'web', intake: { labels: ['foedrum'] } },
-  },
-});
+/** foedrum.jsonc with acme/web's issues claimed under `alias`. */
+const configAs = (alias: string) =>
+  BreweryConfig.parse(
+    breweryConfig({
+      brewery: 'acme/brewery',
+      repositories: { [WEB]: repositoryConfig({ alias, intake: { labels: ['foedrum'] } }) },
+    }),
+  );
+const config = configAs('web');
 
 describe('one number per piece of work (ADR 0329)', () => {
   let store: EventStore;
@@ -545,12 +548,7 @@ describe('one number per piece of work (ADR 0329)', () => {
     const { host } = fakeGitHub();
     issue({ kind: 'cancel', batchId: 'web-7', by: 'ada', via: 'terminal' });
     for (const effect of cancelReleased) record('web-7', effect, 'done');
-    const renamed = BreweryConfig.parse({
-      brewery: 'acme/brewery',
-      repositories: {
-        [WEB]: { checks, alias: 'site', intake: { labels: ['foedrum'] } },
-      },
-    });
+    const renamed = configAs('site');
     const result = await run(['order', '40'], { config: () => renamed, claims: () => host });
     assert.equal(result.exitCode, 0, result.stderr);
     assert.ok(log().state().batches.has('site-7'));

@@ -1,6 +1,7 @@
-// A repository's latest release on GitHub (ADR 0223): its latest published release, else its newest
-// tag by its commit's date, and whether it holds a pull request's merge commit. REST reads are
-// conditional (ADR 0052); everything it reads is untrusted input, checked field by field.
+// A repository's latest release on GitHub (docs/design/intake/work-breakdown.md): its latest
+// published release, else its newest tag by its commit's date, and whether it holds a pull
+// request's merge commit. REST reads are conditional; everything it reads is untrusted input,
+// checked field by field.
 
 import type { LatestRelease, ReleaseReader } from '../engine/releases.ts';
 import { HttpsUrl, pullRequestOf } from '../schemas/events.ts';
@@ -93,7 +94,7 @@ export const githubReleaseReader = (reads: GitHubReads, client: GitHubClient): R
     latest: async (repo, signal): Promise<LatestRelease | undefined> => {
       const what = `the latest release of ${repo}`;
       const answer = await reads.get(`/repos/${repoPath(repo)}/releases/latest`, signal);
-      // No published release: its newest tag, as ADR 0013 orders them.
+      // No published release: its newest tag.
       if (answer.status === 404) return latestTag(repo, signal);
       if (answer.status !== 200) throw refused(answer.status, answer.body, what);
       const release = checked(GitHubLatestRelease, answer.body, what);
@@ -120,7 +121,7 @@ export const githubReleaseReader = (reads: GitHubReads, client: GitHubClient): R
       if (mergedAt == null || merge == null) return false;
       // A release published before the merge cannot hold it; a tag's date is its commit's, set
       // where it was made, so it goes by the merge commit's own, which a local merge sets before
-      // its push. Either way no compare, whose answer lists every commit since (ADR 0223).
+      // its push. Either way no compare, whose answer lists every commit since.
       const since = release.tag
         ? await mergeCommitDate(path, merge, signal)
         : checked(Moment, mergedAt, what);

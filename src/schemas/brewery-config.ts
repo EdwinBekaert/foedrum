@@ -1,4 +1,5 @@
-// foedrum.jsonc: the Brewery's repositories and permission ceiling (architecture §14, ADR 0023).
+// foedrum.jsonc: the Brewery's repositories and permission ceiling
+// (docs/design/recipes/configuration.md).
 
 import { Repo } from './events.ts';
 import { PathSafeId, RepositoryAlias } from './ids.ts';
@@ -16,7 +17,7 @@ import { z } from './zod.ts';
 // null: the repository has no such check; a gravity reading skips it and records the skip.
 const check = Command.nullable();
 
-/** Whether every line of `command` holds `placeholder` (ADR 0242, ADR 0431). */
+/** Whether every line of `command` holds `placeholder`. */
 const holds =
   (placeholder: string) =>
   (command: Command): boolean =>
@@ -27,10 +28,8 @@ const holds =
         );
 
 /**
- * Every check is required, so a missing one is always an explicit null (ADR 0023); `testChanged`,
- * the test of the changed code a check step runs in place of `test`, is not (ADR 0242), and nor is
- * `testFiles`, the command that runs a few test files, which a mutant's run uses (ADR 0489); nor is
- * `kinds`, the command per kind of tests the test check does not run (ADR 0430).
+ * Every check is required, so a missing one is always an explicit null; `testChanged`, `testFiles`
+ * and `kinds` are not: each is a narrower or extra run beside `test`, which a repository may lack.
  */
 const Checks = z
   .strictObject({
@@ -78,7 +77,7 @@ const Checks = z
   })
   .describe('The command behind each check recipes name, or null when the repository has none');
 
-/** Where the structured report of the test check is, for a test map's freshness (ADR 0282). */
+/** Where the structured report of the test check is, for a test map's freshness. */
 const TestReport = z.discriminatedUnion('format', [
   z.strictObject({
     format: z.literal('tap'),
@@ -88,7 +87,7 @@ const TestReport = z.discriminatedUnion('format', [
 ]);
 export type TestReportConfig = z.infer<typeof TestReport>;
 
-/** Which open issues of a repository the intake claims: those with all the labels (ADR 0043). */
+/** Which open issues of a repository the intake claims: those with all the labels. */
 export const IntakeFilter = z
   .strictObject({
     labels: z.array(z.string().min(1)).min(1).describe('Labels an issue must all have'),
@@ -105,12 +104,12 @@ const BranchName = z
     'Must be a branch name such as "main" or "release/2.x"',
   );
 
-/** Where a repository's attempt worktrees come from (ADR 0012). */
 export const RepositorySource = z.enum(['local', 'managed']);
 export type RepositorySource = z.infer<typeof RepositorySource>;
 
 /**
- * The host gh reaches `api` by (ADR 0073): `github.com` for https://api.github.com, a GitHub
+ * The host gh reaches `api` by, since GitHub is reached only through gh's own login (ADR 0073):
+ * `github.com` for https://api.github.com, a GitHub
  * Enterprise host for https://<host>/api/v3, `github.localhost` for http://api.github.localhost;
  * `undefined` for any other URL.
  */
@@ -129,7 +128,7 @@ export const githubHostOf = (api: string): string | undefined => {
   return path === '/api/v3' ? hostname : undefined;
 };
 
-/** Where the GitHub REST API is: an API root gh reaches by its host (ADR 0073). */
+/** Where the GitHub REST API is: an API root gh reaches by its host. */
 const GitHubApi = z
   .url()
   .refine(
@@ -145,7 +144,6 @@ const GitHubLogin = z
     'Must be a GitHub login such as "octocat"',
   );
 
-/** How often the intake polls (ADR 0052, ADR 0068). */
 const PollEvery = Duration.refine((duration) => {
   const ms = durationMs(duration);
   return ms >= 30_000 && ms <= 3_600_000;
@@ -153,7 +151,7 @@ const PollEvery = Duration.refine((duration) => {
 
 /**
  * A glob of paths as git names them, relative to the repository with `/` between folders, read by
- * `posix.matchesGlob` (ADR 0201): one that starts at `/` or `!`, holds a `\` or has a `.` or `..`
+ * `posix.matchesGlob`: one that starts at `/` or `!`, holds a `\` or has a `.` or `..`
  * segment would match nothing git names, or not what it seems to.
  */
 export const SensitivePath = z
@@ -167,7 +165,6 @@ export const SensitivePath = z
     'Must be a path glob relative to the repository, with / between folders, such as "src/auth/**"',
   );
 
-/** What runs in a check step's worktree before its checks (ADR 0140). */
 const RepositorySetup = z.strictObject({ command: Command, timeout: Duration });
 export type RepositorySetup = z.infer<typeof RepositorySetup>;
 

@@ -1,6 +1,6 @@
 // Decides where an attempt's worktree lives, whether it can be created or recreated, and what a
-// cleanup removes (ADR 0012, ADR 0029). Pure: attempt-worktrees-git.ts gathers the facts from git
-// and carries the decisions out (ADR 0021).
+// cleanup removes (docs/design/engine/worktrees.md). Pure: attempt-worktrees-git.ts gathers the
+// facts from git and carries the decisions out.
 
 import { join } from 'node:path';
 import { Repo } from '../schemas/events.ts';
@@ -32,24 +32,23 @@ export const repoFolder = (repo: string): string => {
   return folder;
 };
 
-/** Where the state branch is checked out in the work root; a step input reads it too (ADR 0465). */
+/** Where the state branch is checked out in the work root; a step input reads it too. */
 export const stateWorktreePath = (workRoot: string): string => join(workRoot, 'state');
 
-/** Where the managed clone of `repo` is in the work root (ADR 0012). */
+/** Where the managed clone of `repo` is in the work root. */
 export const managedClonePath = (workRoot: string, repo: string): string =>
   join(workRoot, repoFolder(repo), 'clone.git');
 
 /**
  * Where each base fetch of `repo` makes a git directory of its own, which writes into its clone's
- * objects and reads none of the clone's configuration (ADR 0090, ADR 0137).
+ * objects and reads none of the clone's configuration.
  */
 export const ownGitDirsRoot = (workRoot: string, repo: string): string =>
   join(workRoot, repoFolder(repo), 'git-dirs');
 
 /**
- * The repository on GitHub, where its pull request goes: every fetch, push and ls-remote reaches
- * it by this URL, never through the clone's configuration, with Foedrum's own git directories for
- * it under `workRoot` (ADR 0090, ADR 0096).
+ * The repository on GitHub, where its pull request goes, by the URL Foedrum names, with Foedrum's
+ * own git directories for it under `workRoot`.
  */
 export const ownRemote = (workRoot: string, repo: string): OwnRemote => ({
   url: `https://github.com/${repo}.git`,
@@ -59,7 +58,7 @@ export const ownRemote = (workRoot: string, repo: string): OwnRemote => ({
 /**
  * How old a git directory of Foedrum's own must be before a cleanup removes it: far longer than
  * the longest call can keep one, its 300 s transfer and the minute each of its local calls may
- * take (ADR 0130).
+ * take.
  */
 const OWN_GIT_DIR_FLOOR_MS = 3_600_000;
 
@@ -73,7 +72,7 @@ export interface OwnGitDirEntry {
 }
 
 // The name `withOwnGitDir` gives a git directory: a `randomUUID`, which is lower case, and `.git`;
-// with `.tree`, the worktree a merged-check run makes beside it (ADR 0203).
+// with `.tree`, the worktree a merged-check run makes beside it.
 const OWN_GIT_DIR = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:git|tree)$/;
 
 /** Whether an entry of the root could be a git directory of Foedrum's own: the only ones read. */
@@ -81,7 +80,7 @@ export const isOwnGitDir = (name: string, directory: boolean): boolean =>
   directory && OWN_GIT_DIR.test(name);
 
 /**
- * The git directories a stopped call left that a cleanup removes (ADR 0130): `<uuid>.git`
+ * The git directories a stopped call left that a cleanup removes: `<uuid>.git`
  * directories older than the floor. Anything else in the root stays.
  */
 export const planOwnGitDirs = (entries: readonly OwnGitDirEntry[], now: number): string[] =>
@@ -131,7 +130,7 @@ export const attemptBranch = (ref: AttemptRef): string => {
 /**
  * The name the local branch `foedrum/<rest>` is pushed under in a target repository:
  * `foedrum/<brewery>/<rest>`, with the Brewery as `<owner>.<name>` in lower case, so two Breweries
- * never push the same branch (ADR 0043).
+ * never push the same branch.
  */
 export const remoteBranch = (brewery: string, local: string): string => {
   const [namespace, ...rest] = local.split('/');
@@ -178,7 +177,7 @@ export interface ListedFact {
   /** `unchecked` outside the attempts root. */
   state: FolderState;
   record: string | undefined;
-  /** A clean worktree's untracked out doc, its only change: deleted before it (ADR 0081). */
+  /** A clean worktree's untracked out doc, its only change: deleted before it. */
   outDoc?: string;
 }
 
@@ -207,7 +206,7 @@ export interface Facts {
  * What the engine's state says about the worktrees: whether each batch it knows is still live
  * (it may brew again: ordered, brewing, conditioning or Stuck) or has ended (on tap or
  * cancelled), and which attempts hold a live lease: the leased attempt and every attempt whose
- * session it continues, whose worktree it runs in (ADR 0029).
+ * session it continues, whose worktree it runs in.
  */
 export interface Claims {
   batches: ReadonlyMap<string, 'live' | 'ended'>;
@@ -215,25 +214,25 @@ export interface Claims {
   /**
    * The out doc of each attempt of an ended batch whose brewer is known, by
    * `<batchId>/<stepId>/<attempt>`: the one untracked file the worktree that attempt made may have
-   * and still go (ADR 0081).
+   * and still go.
    */
   outDocs?: ReadonlyMap<string, string>;
   /**
    * The branch of each ended batch's task tree that no push recorded (for a rewind, the attempt
-   * branches that may hold its commit, ADR 0101), by name, with the commit the batch started from: the only ref
-   * to its commits, kept while it holds any (ADR 0084).
+   * branches that may hold its commit), by name, with the commit the batch started from: the only
+   * ref to its commits, kept while it holds any.
    */
   unpushed?: ReadonlyMap<string, string>;
   /**
    * The branch of the task tree of each batch on tap whose pull request is open: a fix round
-   * starts from it (ADR 0219).
+   * starts from it.
    */
   open?: ReadonlySet<string>;
 }
 
 /**
  * Whether a worktree is clean, from its `git status --porcelain`: nothing, or nothing but its
- * untracked out doc, which is then named (ADR 0081).
+ * untracked out doc, which is then named.
  */
 export const worktreeStatus = (
   porcelain: string,
@@ -265,7 +264,7 @@ export interface Plan {
 
 const LEASED = 'its attempt holds a live lease';
 
-/** Why the cleanup keeps the task tree's branch of `batchId` while its pull request is open (ADR 0219). */
+/** Why the cleanup keeps the task tree's branch of `batchId` while its pull request is open. */
 export const openTaskTreeReason = (batchId: string): string =>
   `it holds the task tree of batch ${batchId}, whose pull request is open (ADR 0219)`;
 
@@ -287,13 +286,13 @@ export const planClean = (
   const live = (batchId: string): boolean => claims.batches.get(batchId) === 'live';
   const tips = new Map(facts.branches.map((branch) => [branch.name, branch]));
   // The task tree of an ended batch that no push recorded: its branch is the only ref to its
-  // commits while it holds any past the batch's start (ADR 0084).
+  // commits while it holds any past the batch's start.
   const holdsTaskTree = (name: string | undefined): boolean => {
     if (name === undefined) return false;
     const start = claims.unpushed?.get(name);
     return start !== undefined && tips.get(name)?.tip !== start;
   };
-  // The task tree of a batch on tap whose pull request is open: a fix round starts there (ADR 0219).
+  // The task tree of a batch on tap whose pull request is open: a fix round starts there.
   const holdsOpen = (name: string | undefined): boolean =>
     name !== undefined && claims.open?.has(name) === true;
   const inRoot = facts.worktrees.filter(
@@ -328,8 +327,8 @@ export const planClean = (
       } else kept.push(`kept worktree ${inside}: not an attempt folder`);
       continue;
     }
-    // A worktree with a live lease is never removed (#37: the driver renews the lease, so it
-    // expires when the driver dies, even while an orphaned brewer process still runs).
+    // A worktree with a live lease is never removed: the driver renews the lease, so it expires
+    // when the driver dies, even while an orphaned brewer process still runs.
     const held = isLeased(claims, ref);
     const nested = nestedIn(inside);
     // undefined: kept without a word, as every worktree of a live batch is.
@@ -439,7 +438,7 @@ export const planClean = (
 export type Target =
   /** A new attempt, at the base commit. */
   | { kind: 'new'; base: string }
-  /** A resumed attempt, at its recorded commit when its branch is gone (ADR 0019). */
+  /** A resumed attempt, at its recorded commit when its branch is gone. */
   | { kind: 'resume'; commit: string };
 
 /** The facts about one attempt's folder and branch. */
@@ -500,12 +499,12 @@ export const planWorktree = (
   return { kind: 'add', prune, newBranch: true, at };
 };
 
-/** The folder under the work root that holds a Brewery order's checkouts (ADR 0301). */
+/** The folder under the work root that holds a Brewery order's checkouts. */
 export const ORDERS_FOLDER = 'brewery-orders';
 
 /**
- * The folder of a repository's checkout in a Brewery order's attempt folder (ADR 0301): its alias,
- * or `<owner>.<name>` without one or for an alias no folder can have, such as `aux` on Windows. An
+ * The folder of a repository's checkout in a Brewery order's attempt folder: its alias, or
+ * `<owner>.<name>` without one or for an alias no folder can have, such as `aux` on Windows. An
  * alias has no dot, so the two never meet.
  */
 export const checkoutName = (repo: string, alias: string | undefined): string =>
@@ -528,8 +527,8 @@ export type CheckoutPlan =
   | { kind: 'refuse'; reason: string };
 
 /**
- * How a checkout gets made (ADR 0301): a resumed attempt reuses the one that is there; a new one
- * finds none, since the next attempt has names of its own (ADR 0029).
+ * How a checkout gets made: a resumed attempt reuses the one that is there; a new one finds none,
+ * since the next attempt has names of its own.
  */
 export const planCheckout = (
   label: string,
@@ -551,7 +550,7 @@ export const planCheckout = (
   };
 };
 
-/** Whether a live lease holds attempt `ref` (#37). */
+/** Whether a live lease holds attempt `ref`. */
 export const isLeased = (claims: Claims, ref: AttemptRef): boolean =>
   claims.leased.some(
     (other) =>
@@ -559,7 +558,7 @@ export const isLeased = (claims: Claims, ref: AttemptRef): boolean =>
   );
 
 /**
- * What a cleanup removes of a clone's checkouts under the orders folder (ADR 0301): those of the
+ * What a cleanup removes of a clone's checkouts under the orders folder: those of the
  * ended batches in scope that no live lease holds and nothing locks, as a worktree is removed.
  */
 export const planCheckoutClean = (

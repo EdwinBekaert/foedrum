@@ -1,8 +1,7 @@
-// The intake's reads of GitHub (ADR 0050, ADR 0052): the open issues of a target repository, how a
-// pull request of a batch stands, who added an issue's labels (ADR 0359) and which issues an issue
-// is blocked by (ADR 0433), all through
-// conditional reads, so a poll that finds nothing new costs no rate limit. Everything it reads is
-// untrusted input, checked field by field.
+// The intake's reads of GitHub (docs/design/intake/polling.md): the open issues of a target
+// repository, how a pull request of a batch stands, who added an issue's labels and which issues an
+// issue is blocked by, all through conditional reads, so a poll that finds nothing new costs no
+// rate limit. Everything it reads is untrusted input, checked field by field.
 
 import type { TargetTracker } from '../engine/intake.ts';
 import type { PullRequestState, TargetIssue } from '../engine/issue-claims.ts';
@@ -27,10 +26,10 @@ const targetIssue = (body: unknown, what: string): TargetIssue => {
     labels: labelNames(issue.labels),
     milestone: issue.milestone?.title,
     assignees: assigneeLogins(issue.assignees),
-    // A deleted account is nobody, so it never opened a Brewery order (ADR 0068).
+    // A deleted account is nobody, so it never opened a Brewery order.
     author: issue.user?.login ?? '',
     created: new Date(issue.created_at).toISOString(),
-    // A pull request carries no summary, and the intake never claims one (ADR 0433).
+    // A pull request carries no summary, and the intake never claims one.
     blockedBy: issue.issue_dependencies_summary?.blocked_by ?? 0,
   };
 };
@@ -45,7 +44,7 @@ export const githubTargetTracker = (reads: GitHubReads): TargetTracker => ({
       per_page: String(pageSize),
     });
     // GitHub's `labels` is a list split at commas, so a label with one cannot be named. The
-    // milestone stays local: GitHub takes its number, not the title the filter names (ADR 0068).
+    // milestone stays local: GitHub takes its number, not the title the filter names.
     const labels = filter?.labels ?? [];
     if (labels.length > 0 && labels.every((label) => !label.includes(','))) {
       query.set('labels', labels.join(','));
@@ -66,7 +65,7 @@ export const githubTargetTracker = (reads: GitHubReads): TargetTracker => ({
   labelsAdded: async (repo, issue, signal) => {
     const what = `the events of ${repo}#${issue}`;
     // An event has no body anyone writes, so a page of 100 stays far under the answer limit, and
-    // most issues take one conditional read (ADR 0359).
+    // most issues take one conditional read.
     const path = `/repos/${repoPath(repo)}/issues/${issue}/events?per_page=100`;
     const events = (await reads.pages(path, what, signal)).map((item) =>
       checked(GitHubIssueEvent, item, what),
@@ -84,7 +83,7 @@ export const githubTargetTracker = (reads: GitHubReads): TargetTracker => ({
     const what = `the blockers of ${repo}#${issue}`;
     // Each link is an issue as long as any: pages of the listing's size stay under the answer limit.
     const path = `/repos/${repoPath(repo)}/issues/${issue}/dependencies/blocked_by?per_page=${pageSize}`;
-    // A dependency call, so under the version these were tried under, as the Brewery's (ADR 0287).
+    // A dependency call, so under the version these were tried under, as the Brewery's.
     const version = { 'x-github-api-version': SUB_ISSUES_API_VERSION };
     return (await reads.pages(path, what, signal, undefined, version)).map((item) => {
       const { number, state, repository_url } = checked(GitHubBlocker, item, what);
