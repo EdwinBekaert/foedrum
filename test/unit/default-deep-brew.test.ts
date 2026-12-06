@@ -49,6 +49,7 @@ describe('the default deep-brew', () => {
       'taste-tests',
       'implement',
       'fine',
+      'blend',
       'green',
       'mutants',
       'taste',
@@ -291,7 +292,8 @@ describe('the default deep-brew', () => {
       const events = [...brewing.events()];
       assert.deepEqual(
         events.flatMap((event) => (event.type === 'step.skipped' ? [event.stepId] : [])),
-        ['survey', 'survey-check', 'gauge', 'red', 'taste-tests'],
+        // The Blender is passed over after the Finer, as no conflict sent the batch to it (#1402).
+        ['survey', 'survey-check', 'gauge', 'red', 'taste-tests', 'blend'],
       );
     } finally {
       store.close();

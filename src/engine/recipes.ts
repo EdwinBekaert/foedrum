@@ -137,3 +137,6 @@ export interface Recipes {
   /** The recipe called `name`, or `undefined` when the Brewery has none. */
   find(name: string): Recipe | undefined;
 }
+
+/** The skip reason of a step that runs only when a route sends the batch to it (ADR 1402). */
+export const ONLY_WHEN_SENT = 'it runs only when a route sends the batch to it';

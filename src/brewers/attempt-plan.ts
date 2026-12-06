@@ -2374,3 +2374,8 @@ export function planAttempt(facts: PlanFacts): ClaudeAttemptPlan {
         }),
   };
 }
+
+/** Whether the batch first met `stepId` along a route (ADR 1402). */
+export const metByRoute = (_batch: Batch, _stepId: string): boolean => {
+  throw new Error('not implemented');
+};

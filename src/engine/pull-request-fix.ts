@@ -271,3 +271,12 @@ export const pullRequestRoute = (recipe: Recipe): string | undefined => {
   if (from === undefined) return undefined;
   return recipe.routesTo(from, 'pull_request') === undefined ? undefined : from;
 };
+
+/** Why the pull request's route sends the batch back: its conflict, when the recipe routes one (ADR 1402). */
+export const pullRequestWhy = (
+  _recipe: Recipe,
+  _from: string,
+  _conflict: boolean,
+): 'pull_request' | 'conflict' => {
+  throw new Error('not implemented');
+};

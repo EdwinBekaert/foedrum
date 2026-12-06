@@ -186,8 +186,9 @@ describe('the default Nip', () => {
       const events = [...brewing.events()];
       assert.deepEqual(
         events.flatMap((event) => (event.type === 'step.skipped' ? [event.stepId] : [])),
-        // The test-design Taster reads the Gauger's tests, so it is skipped with them.
-        ['survey', 'survey-check', 'gauge', 'red', 'taste-tests'],
+        // The test-design Taster reads the Gauger's tests, so it is skipped with them. The Blender
+        // is passed over after the Finer, as no conflict sent the batch to it (#1402).
+        ['survey', 'survey-check', 'gauge', 'red', 'taste-tests', 'blend'],
       );
       assert.deepEqual(
         events.flatMap((event) => (event.type === 'step.started' ? [event.stepId] : [])),
@@ -501,7 +502,9 @@ describe('the default Nip', () => {
     const { brewers, recipes } = valid(loadRecipes(noFiles));
     const steps = recipes.find('nip')?.steps ?? [];
     assert.equal(steps.indexOf('fine'), steps.indexOf('implement') + 1, steps.join(', '));
-    assert.equal(steps.indexOf('green'), steps.indexOf('fine') + 1, steps.join(', '));
+    // The Blender, which runs only when a conflict route sends the batch to it, sits between (#1402).
+    assert.equal(steps.indexOf('blend'), steps.indexOf('fine') + 1, steps.join(', '));
+    assert.equal(steps.indexOf('green'), steps.indexOf('blend') + 1, steps.join(', '));
     const finer = brewers.find('nip', 'fine')?.brewer;
     assert.equal(finer?.name, 'finer-fine');
     assert.equal(finer.produces, 'commits');
@@ -559,6 +562,7 @@ describe('the default Nip', () => {
       'taste-tests',
       'implement',
       'fine',
+      'blend',
       'green',
       'correctness',
       'acceptance',
@@ -1926,15 +1930,16 @@ describe('the committing default brewers and the message of a commit (#1298)', (
 describe("an older test a conflict round resolves in the default Cellarman's rules (#1267)", () => {
   const cellarman = () => valid(loadRecipes(noFiles)).brewers.find('nip', 'implement');
 
-  it("says in the older tests' rule that a conflict's file is resolved in the merge commit, a test file included", () => {
+  it("says nothing of a conflict in the older tests' rule: the Blender resolves it (#1402)", () => {
     const found = cellarman();
     assert.ok(found !== undefined, 'nip has no implement step');
     const rule = found.instructions
       .split('\n')
       .find((line) => line.startsWith('- **Keep the older tests.**'));
     assert.ok(rule !== undefined, 'the persona has no "Keep the older tests" rule');
-    assert.match(rule, /conflict/);
-    assert.match(rule, /merge commit/);
+    assert.match(rule, /Do not change or remove a file in the test map's test areas/);
+    assert.doesNotMatch(rule, /conflict/);
+    assert.doesNotMatch(rule, /merge commit/);
   });
 
   it('raises the version of the default Cellarman, whose prompt changed a fourth time (#1267)', () => {
