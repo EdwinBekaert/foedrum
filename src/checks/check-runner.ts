@@ -57,6 +57,7 @@ import {
   stepModules,
   testReportPath,
 } from './module-reports.ts';
+import { createNamesSince } from './names-since.ts';
 import type { MappedReport } from './red-proof.ts';
 import { checksEnv, readingOn, runLine, runSetup, setupRunOf, type TimedRun } from './setup.ts';
 import { checkedTip, keptPaths, readDiff } from './step-commits.ts';
@@ -216,6 +217,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     testReportsOf,
   });
   const uncovered = createUncoveredCheck({ ...options, platform, testReportsOf });
+  const namedTestsSince = createNamesSince({ ...options, platform, testReportsOf });
 
   /** What one run of `check` read on this platform (ADR 0076). */
   const readingIn = (check: Extract<PlannedCheck, { kind: 'run' }>, result: TimedRun) =>
@@ -514,10 +516,11 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     );
     if (survey !== undefined) return agreed(batch, ref, worktree, survey, judged);
     // A kind's run names no tests, so a step that ran one says nothing of the tests named (ADR 0430).
-    // Nor does a run narrowed to the change since the passing green's tree: the earlier green's
-    // record of them stands (ADR 1477).
-    return maps === undefined || kinds.runs.length > 0 || (since !== undefined && ranChanged(end))
-      ? judged
+    if (maps === undefined || kinds.runs.length > 0) return judged;
+    // A run narrowed to the change since the passing green's tree compares the names of the test
+    // files it ran, and the earlier green's record of the rest stands (ADR 1506).
+    return since !== undefined && ranChanged(end)
+      ? namedTestsSince(batch, judged, worktree, maps, signal)
       : namedTestsRead(batch, judged, worktree, maps);
   };
 
