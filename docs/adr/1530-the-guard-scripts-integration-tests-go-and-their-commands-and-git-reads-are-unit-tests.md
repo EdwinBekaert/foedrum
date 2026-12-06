@@ -17,7 +17,7 @@ Seven files started the development scripts as node child processes: `check-deps
   - `secret-scan`: `test/unit/secret-scan-commit.test.ts`;
   - `instruction-sizes`: `test/unit/instruction-sizes-shell.test.ts` and `test/unit/instruction-sizes-read.test.ts`;
   - `check-house-yeast-rules`: `test/unit/house-yeast-checkout-rules.test.ts`;
-  - `affected-tests`: `test/unit/affected-tests-recorded-git.test.ts`, on answers written by hand for git in `test/fixtures/git/affected-tests/`, not yet recorded from a real git; its README says how to record them.
+  - `affected-tests`: `test/unit/affected-tests-recorded-git.test.ts`, on git's answers recorded once in `test/fixtures/git/affected-tests/`, which its README says how to record again.
 - The seven integration files are deleted.
 
 ## Consequences

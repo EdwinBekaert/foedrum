@@ -1,9 +1,9 @@
-# git's answers to the affected tests' shell, written for one change
+# git's answers to the affected tests' shell, recorded for one change
 
 What `git` answers the shell of `scripts/affected-tests.ts` (`affectedByChange`, ADR 0241) for the repository below, and the working tree it reads, in `change.json`.
-`test/unit/affected-tests-recorded-git.test.ts` answers its fake git with them, in place of the real git of the removed `test/integration/affected-tests.test.ts` (#1530).
+`test/unit/affected-tests-recorded-git.test.ts` answers its fake git with them.
 
-**Not captured from git yet.** These answers were written by hand from the repository's commands and the format of each git command, with the shell of the session that wrote them refusing every git command that is not a commit command, so no recording was made. Record them again as the last section says and compare before relying on them; a difference is a fixture to fix, never a test to bend.
+Recorded with git 2.56.0.windows.2, following the recipe in the last section. Record them again by hand when git's output changes; a difference is a fixture to fix, never a test to bend.
 
 ## The repository
 
@@ -25,7 +25,7 @@ What `git` answers the shell of `scripts/affected-tests.ts` (`affectedByChange`,
 - `diffSinceMergeBase`: `git diff --name-only --no-renames -z <Base>`;
 - `diffSinceLastCommit`: the same with `Change the format` as the base;
 - `untracked`: `git ls-files -z --others --exclude-standard`;
-- `typescript`: `git ls-files -z --cached --others --exclude-standard -- *.ts`, the tracked files first, `src/gone.ts` among them, then the untracked one.
+- `typescript`: `git ls-files -z --cached --others --exclude-standard -- *.ts`, the untracked file first, then the tracked ones, `src/gone.ts` among them.
 
 `git merge-base HEAD origin/main` answers `Base`'s id and a newline; the test makes an id of its own.
 

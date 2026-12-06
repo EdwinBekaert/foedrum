@@ -16,6 +16,6 @@
     "diffSinceMergeBase": "src/cli/deep/format.ts\u0000src/gone.ts\u0000src/schemas/order.ts\u0000",
     "diffSinceLastCommit": "src/gone.ts\u0000src/schemas/order.ts\u0000",
     "untracked": "test/unit/new.test.ts\u0000",
-    "typescript": "src/cli/deep/format.ts\u0000src/cli/status.ts\u0000src/gone.ts\u0000src/schemas/order.ts\u0000src/still.ts\u0000test/unit/cli/format.test.ts\u0000test/unit/cli/status.test.ts\u0000test/unit/gone.test.ts\u0000test/unit/order.test.ts\u0000test/unit/still.test.ts\u0000test/unit/untouched.test.ts\u0000test/unit/new.test.ts\u0000"
+    "typescript": "test/unit/new.test.ts\u0000src/cli/deep/format.ts\u0000src/cli/status.ts\u0000src/gone.ts\u0000src/schemas/order.ts\u0000src/still.ts\u0000test/unit/cli/format.test.ts\u0000test/unit/cli/status.test.ts\u0000test/unit/gone.test.ts\u0000test/unit/order.test.ts\u0000test/unit/still.test.ts\u0000test/unit/untouched.test.ts\u0000"
   }
 }
