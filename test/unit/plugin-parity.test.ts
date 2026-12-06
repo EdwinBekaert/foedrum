@@ -41,7 +41,7 @@ describe('the plugin and the terminal (ADR 0125)', () => {
     const marked = commands.filter(({ terminalOnly }) => terminalOnly !== undefined);
     assert.deepStrictEqual(
       marked.map(({ name }) => name),
-      ['doctor', 'replay', 'retry', 'skip', 'rewind', 'cancel', 'takeover'],
+      ['doctor', 'replay', 'retry', 'skip', 'rewind', 'cancel', 'merged', 'takeover'],
     );
     for (const name of ['order', 'recipe']) assert.ok(existsSync(skillFile(name)), name);
   });

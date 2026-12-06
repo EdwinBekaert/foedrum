@@ -306,6 +306,8 @@ describe('foedrum: commands that change state', () => {
       recipe: ['recipe', '25', 'stout', 'start over'],
       rewind: ['rewind', '26', 'plan', `acme/app=${SHA}`],
       cancel: ['cancel', '23'],
+      // Sub-order #91 of order #90, never brewed, merged by hand (ADR 1496).
+      merged: ['merged', '91', 'https://github.com/acme/app/pull/5'],
       pause: ['pause', '21'],
       continue: ['continue', '21'],
       // 22-1 brews again after the retry above; cancel ended 23-1.
@@ -341,6 +343,29 @@ describe('foedrum: commands that change state', () => {
         login: async () => 'ada',
       }),
     };
+    // merged reads the pull request's state through the same tracker (ADR 1496).
+    const merged: Partial<CliContext> = {
+      config: () =>
+        BreweryConfig.parse({ brewery: 'acme/brewery', users: ['ada'], repositories: {} }),
+      queue: () => ({
+        tracker: {
+          issues: async () => [],
+          pullRequest: async () => 'merged',
+          labelsAdded: async () => [],
+          blockers: blockersNotRead,
+        },
+        login: async () => 'ada',
+      }),
+    };
+    store.withTransaction((tx) => {
+      tx.append({ type: 'batch.ordered', batchId: '90-1', order: { issue: 90 }, routeBy: iso(60) });
+      tx.append({
+        type: 'order.decomposed',
+        batchId: '90-1',
+        subOrders: [{ issue: 91, repo: 'acme/app' }],
+        dependencies: [],
+      });
+    });
     // brew is a driver: it opens the store through serve's wiring, as serve does (ADR 0123), and
     // so is mash, which brews to its question (ADR 0232), and lauter, which brews its session
     // (ADR 0286); so is resume on a running batch
@@ -354,7 +379,7 @@ describe('foedrum: commands that change state', () => {
     assert.deepStrictEqual(names, Object.keys(lines));
     for (const name of names) {
       opened = { readOnly: [], writable: [] };
-      const overrides = name === 'rank' ? queued : {};
+      const overrides = name === 'rank' ? queued : name === 'merged' ? merged : {};
       assert.equal((await run(lines[name] ?? [], overrides)).exitCode, 0, name);
       assert.deepStrictEqual(opened, { readOnly: [], writable: [storePath] }, name);
     }
