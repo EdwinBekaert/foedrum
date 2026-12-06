@@ -3,6 +3,7 @@
 // main.ts gives it the real machine; unit tests give it fakes.
 
 import { parseArgs } from 'node:util';
+import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { EventStore } from '../engine/event-store.ts';
 import type { State } from '../engine/fold.ts';
 import type { TargetTracker } from '../engine/intake.ts';
@@ -97,6 +98,16 @@ export interface CliContext {
    * missing or does not pass. Only `order` of a target issue reads it (ADR 0105).
    */
   config: () => BreweryConfig;
+  /**
+   * Whether an attempt, other than a check step's, takes a check slot: a Brett step's mutant runs
+   * (ADR 0526), as the driver counts them. `foedrum status` counts the running checks with it.
+   */
+  takesCheckSlot?: (state: State) => (ref: AttemptRef) => boolean;
+  /**
+   * The `checkConcurrency` the running serve read when it started, none while no serve runs or it
+   * set none; `foedrum status` counts the slots under it and says when foedrum.jsonc now differs.
+   */
+  servedCheckConcurrency?: () => number | undefined;
   /** The batch ids the state branch's archive holds, by folder name (ADR 0383); none when absent. */
   archived?: () => ReadonlySet<string>;
   /**

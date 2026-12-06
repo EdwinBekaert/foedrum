@@ -1,0 +1,220 @@
+// What `foedrum status` reads on the real machine for the check slots (ADR 1399): the Brett steps
+// of the Brewery's brewers and the cap the running serve recorded in its holder file. Real files
+// and the default recipes; no process starts (ADR 0086).
+
+import assert from 'node:assert/strict';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { cliFromCheckout } from '../../src/cli/cli-main.ts';
+import { type DriverLock, lockDriver } from '../../src/engine/driver-lock.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import type { ExecProcess } from '../../src/platform/processes.ts';
+import { removeTree } from '../../src/platform/remove.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
+import { config } from '../helpers/serve-brewery.ts';
+import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
+import { ttyStream } from '../helpers/tty-stream.ts';
+
+const startsNothing: ExecProcess = async (file) => {
+  const output = `${file}: not started in a unit test`;
+  return { exitCode: null, stdout: '', stderr: output, output };
+};
+const madeUpPath = (name: string): string => (name === 'gh' ? MADE_UP_GH : `/made-up/bin/${name}`);
+
+const startedAt = '2026-10-15T12:00:00.000Z';
+const deadlineAt = '2026-12-31T00:00:00.000Z';
+
+/** A batch of the default `deep-brew` recipe whose `stepId` is scheduled, and started when `started`. */
+const deepBrew = (issue: number, stepId: 'green' | 'mutants', started: boolean): Event[] => {
+  const batchId = `${issue}-1`;
+  return [
+    { type: 'batch.ordered', batchId, order: { issue }, routeBy: deadlineAt },
+    { type: 'batch.recipe_chosen', batchId, recipe: 'deep-brew', reason: 'label', source: 'label' },
+    { type: 'step.scheduled', batchId, stepId, attempt: 1, deadlineAt },
+    ...(started
+      ? [{ type: 'step.started', at: startedAt, batchId, stepId, attempt: 1 } as const]
+      : []),
+  ];
+};
+
+describe('foedrum status reads the check slots as the driver counts them (ADR 1399)', () => {
+  let brewery: TempDir;
+  let workRoot: string;
+  let held: DriverLock[];
+  beforeEach(() => {
+    brewery = makeTempDir('cli-check-slots');
+    workRoot = join(brewery.path, 'work');
+    held = [];
+    mkdirSync(join(brewery.path, '.foedrum'));
+    writeFileSync(join(brewery.path, '.foedrum', 'local.jsonc'), JSON.stringify({ workRoot }));
+  });
+  afterEach(() => {
+    for (const lock of held) lock.release();
+    removeTree(brewery.path);
+  });
+
+  const brewing = (cap: number | undefined, events: Event[], leased: string[] = []): void => {
+    writeFileSync(
+      join(brewery.path, 'foedrum.jsonc'),
+      config({ checkConcurrency: cap, openOrders: 20 }),
+    );
+    const writer = openSqliteEventStore(join(brewery.path, '.foedrum', 'index.db'));
+    writer.withTransaction((tx) => {
+      for (const event of events) tx.append(event);
+      for (const batchId of leased) {
+        tx.putBatchLease({ batchId, owner: 'cellar', expiresAt: new Date('2099-01-01T00:00:00Z') });
+      }
+    });
+    writer.close();
+  };
+  const run = () =>
+    cliFromCheckout(['status'], brewery.path, {
+      exec: cannedGhLogin(startsNothing),
+      resolve: madeUpPath,
+      denylist: noDenylist,
+    });
+  const status = async (): Promise<string> => {
+    const { exitCode, stdout, stderr } = await run();
+    assert.equal(stderr, '');
+    assert.equal(exitCode, 0);
+    return stdout;
+  };
+
+  it("counts a started Brett step of the Brewery's brewers toward the cap", async () => {
+    brewing(1, [...deepBrew(91, 'mutants', true), ...deepBrew(92, 'green', false)]);
+    assert.match(await status(), /92-1 .*green #1 waits for a check slot \(1 of 1 running\)/);
+  });
+
+  it('counts under the cap the running serve recorded and names the cap foedrum.jsonc sets now', async () => {
+    brewing(4, [
+      ...deepBrew(91, 'green', true),
+      ...deepBrew(92, 'green', true),
+      ...deepBrew(93, 'green', false),
+    ]);
+    held.push(
+      lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar', checkConcurrency: 2 }),
+    );
+    assert.match(
+      await status(),
+      /93-1 .*green #1 waits for a check slot \(2 of 2 running; checkConcurrency 4 takes effect at the next serve start\)/,
+    );
+  });
+
+  it('says no cap takes effect at the next serve start when foedrum.jsonc names none now', async () => {
+    brewing(undefined, [
+      ...deepBrew(91, 'green', true),
+      ...deepBrew(92, 'green', true),
+      ...deepBrew(93, 'green', false),
+    ]);
+    held.push(
+      lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar', checkConcurrency: 2 }),
+    );
+    assert.match(
+      await status(),
+      /93-1 .*green #1 waits for a check slot \(2 of 2 running; no checkConcurrency takes effect at the next serve start\)/,
+    );
+  });
+
+  it('counts under the cap foedrum.jsonc sets while no serve runs, whatever cap a dead serve left', async () => {
+    brewing(4, [
+      ...deepBrew(91, 'green', true),
+      ...deepBrew(92, 'green', true),
+      ...deepBrew(93, 'green', false),
+    ]);
+    // The holder file of a serve that died, with no lock held: it names a cap of 1.
+    mkdirSync(join(workRoot, 'drivers'), { recursive: true });
+    writeFileSync(
+      join(workRoot, 'drivers', 'cellar.holder.json'),
+      JSON.stringify({ pid: 4242, startedAt, checkConcurrency: 1 }),
+    );
+    const stdout = await status();
+    assert.match(stdout, /93-1 .*ready /);
+    assert.doesNotMatch(stdout, /waits for a check slot/);
+    assert.doesNotMatch(stdout, /takes effect/);
+  });
+
+  it('fails with the read error when the holder file of the running serve cannot be read', async () => {
+    brewing(4, deepBrew(93, 'green', false));
+    held.push(
+      lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar', checkConcurrency: 2 }),
+    );
+    const holder = join(workRoot, 'drivers', 'cellar.holder.json');
+    rmSync(holder);
+    mkdirSync(holder);
+    const { exitCode, stderr } = await run();
+    assert.equal(exitCode, 1);
+    assert.match(stderr, /EISDIR/);
+  });
+
+  describe('the watch board counts the slots as foedrum status does', () => {
+    // The batches 90 runs a check of, and 91 and 92 wait with one: the free slot of a cap of 2 goes
+    // to 91 when a driver holds its batch, and to 92 when none does.
+    const queued = (leased: string[]): void =>
+      brewing(
+        2,
+        [
+          ...deepBrew(90, 'green', true),
+          ...deepBrew(91, 'green', false),
+          ...deepBrew(92, 'green', false),
+        ],
+        leased,
+      );
+
+    // The first board of `status --watch`, ended by a stop signal once a row of batch 92 is drawn.
+    const watched = async (): Promise<string> => {
+      const { stream, writes } = ttyStream((text) => {
+        if (text.includes('#92')) process.emit('SIGBREAK', 'SIGBREAK');
+      }, 200);
+      const result = await cliFromCheckout(['status', '--watch'], brewery.path, {
+        exec: cannedGhLogin(startsNothing),
+        resolve: madeUpPath,
+        denylist: noDenylist,
+        board: { stream, env: { TERM: 'xterm' } },
+      });
+      assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
+      return writes.join('');
+    };
+
+    it("counts a started Brett step toward the cap, which foedrum.jsonc's recipes name", async () => {
+      brewing(1, [...deepBrew(91, 'mutants', true), ...deepBrew(92, 'green', false)]);
+      assert.match(await watched(), /#92 .*green #1 waits for a check slot \(1 of 1 running\)/);
+    });
+
+    it('holds a check back only behind the checks of batches a driver holds a lease of', async () => {
+      queued(['91-1']);
+      assert.match(await watched(), /#92 [^\n]*green #1 waits for a check slot \(1 of 2 running\)/);
+    });
+
+    it('holds no check back behind the checks of batches no driver holds', async () => {
+      queued([]);
+      assert.doesNotMatch(await watched(), /#92 [^\n]*waits for a check slot/);
+    });
+
+    it('counts under the cap the running serve recorded and names the cap foedrum.jsonc sets now', async () => {
+      brewing(4, [
+        ...deepBrew(90, 'green', true),
+        ...deepBrew(91, 'green', true),
+        ...deepBrew(92, 'green', false),
+      ]);
+      held.push(
+        lockDriver(workRoot, { brewery: 'Acme/Brewery', owner: 'cellar', checkConcurrency: 2 }),
+      );
+      // The board puts what follows the row's semicolon on a line under it.
+      assert.match(
+        await watched(),
+        /#92 [^\n]*green #1 waits for a check slot \(2 of 2 running[^\n]*\n {2}checkConcurrency 4 takes effect at the next serve start\)/,
+      );
+    });
+  });
+
+  it('counts under the cap foedrum.jsonc sets when no work root reads', async () => {
+    // A local.jsonc that does not read names no work root, so no holder file is looked for.
+    writeFileSync(join(brewery.path, '.foedrum', 'local.jsonc'), '{ not json');
+    brewing(1, [...deepBrew(91, 'green', true), ...deepBrew(92, 'green', false)]);
+    const stdout = await status();
+    assert.match(stdout, /92-1 .*green #1 waits for a check slot \(1 of 1 running\)/);
+    assert.doesNotMatch(stdout, /takes effect/);
+  });
+});

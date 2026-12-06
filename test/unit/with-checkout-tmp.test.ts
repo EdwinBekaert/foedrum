@@ -2,10 +2,19 @@
 // folder and the process injected; npm test itself runs through it in every npm run check.
 
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { type WithCheckoutTmpOptions, withCheckoutTmp } from '../../scripts/with-checkout-tmp.ts';
+import {
+  CHECKOUT_TESTS_TMP,
+  makeCheckoutTmpDir,
+  runInherited,
+  type Spawn,
+  type WithCheckoutTmpOptions,
+  withCheckoutTmp,
+} from '../../scripts/with-checkout-tmp.ts';
+import { makeTempDir as makeTestDir } from '../helpers/temp-dir.ts';
 
 const root = join(import.meta.dirname, '..', '..');
 const execPath = '/usr/local/bin/node';
@@ -117,6 +126,68 @@ describe('withCheckoutTmp', () => {
     assert.deepEqual(result, { exitCode: 2 });
     assert.deepEqual(events, []);
     assert.match(written, /^usage: node scripts\/with-checkout-tmp\.ts <node arguments…>\n$/);
+  });
+});
+
+describe('makeCheckoutTmpDir', () => {
+  it("makes a fresh tmpdir-* folder in the checkout's .foedrum/tmp/tests/ by default", () => {
+    assert.equal(CHECKOUT_TESTS_TMP, join(root, '.foedrum', 'tmp', 'tests'));
+    const made = makeCheckoutTmpDir();
+    try {
+      assert.ok(made.startsWith(join(CHECKOUT_TESTS_TMP, 'tmpdir-')), made);
+      assert.ok(existsSync(made), made);
+    } finally {
+      rmSync(made, { recursive: true, force: true });
+    }
+  });
+
+  it('makes the folder it is given first, when it is missing', () => {
+    const dir = makeTestDir('checkout-tmp');
+    try {
+      const base = join(dir.path, 'a', 'b');
+      const made = makeCheckoutTmpDir(base);
+      assert.ok(made.startsWith(join(base, 'tmpdir-')), made);
+      assert.ok(existsSync(made), made);
+    } finally {
+      dir.remove();
+    }
+  });
+});
+
+describe('runInherited', () => {
+  // A spawn whose one child is the returned emitter; records what it was asked to start.
+  const fakeSpawn = () => {
+    const child = new EventEmitter();
+    const started: Parameters<Spawn>[] = [];
+    const spawn: Spawn = (...args) => {
+      started.push(args);
+      return child;
+    };
+    return { child, started, spawn };
+  };
+  const env = { TEMP: dir };
+
+  it("starts the program with the environment and this terminal's output, and resolves to its exit code", async () => {
+    const { child, started, spawn } = fakeSpawn();
+    const run = runInherited(spawn)(execPath, ['-e', '1'], env);
+    child.emit('close', 5);
+    assert.equal(await run, 5);
+    assert.deepEqual(started, [[execPath, ['-e', '1'], { env, stdio: 'inherit' }]]);
+  });
+
+  it('resolves to null for a program that was killed', async () => {
+    const { child, spawn } = fakeSpawn();
+    const run = runInherited(spawn)(execPath, [], env);
+    child.emit('close', null);
+    assert.equal(await run, null);
+  });
+
+  it('rejects with the error of a program that could not start', async () => {
+    const { child, spawn } = fakeSpawn();
+    const run = runInherited(spawn)(execPath, [], env);
+    const failure = new Error('spawn ENOENT');
+    child.emit('error', failure);
+    await assert.rejects(run, failure);
   });
 });
 

@@ -1,6 +1,7 @@
 // The plan out doc (ADR 0233): an order broken into sub-orders, one repository each, with what each
 // touches, how they depend on each other, and the recipe each should run with.
 
+import { forAPerson, inClaudeFolder } from './claude-folder.ts';
 import {
   Dependency,
   hasCycle,
@@ -76,6 +77,17 @@ export const PlannedSubOrder = z
         path: ['testFirst'],
       });
     }
+    // A change under `.claude/` is the plan's own entry for a person: no brewed sub-order touches it
+    // (ADR 1266).
+    const paths = subOrder.touches.map(({ path }) => path);
+    if (!forAPerson(paths) && paths.some(inClaudeFolder)) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'A change under .claude/ is its own sub-order for a person, which no brewer builds: touch nothing else in it',
+        path: ['touches'],
+      });
+    }
     if (!subOrder.ready && subOrder.refinement === undefined) {
       ctx.addIssue({
         code: 'custom',
@@ -85,6 +97,10 @@ export const PlannedSubOrder = z
     }
   });
 export type PlannedSubOrder = z.infer<typeof PlannedSubOrder>;
+
+/** Whether the plan's entry touches only `.claude/`: it is a person's, never brewed (ADR 1266). */
+export const isPersons = ({ touches }: Pick<PlannedSubOrder, 'touches'>): boolean =>
+  forAPerson(touches.map(({ path }) => path));
 
 /** Other cuts considered, each with why not, and why this one. */
 export const PlanAlternatives = z.strictObject({
@@ -127,6 +143,9 @@ export const PlanOutDoc = outDocFrontmatter({
     });
     return;
   }
+  // A person's entry never gets a batch or a pull request, so a brewed sub-order that waits for one
+  // would wait forever (ADR 1266).
+  const persons = new Set(subOrders.filter(isPersons).map(({ id }) => id));
   const named = new Set<string>();
   for (const { subOrder, blockedBy, at, each } of waits) {
     // A NUL is in no id, so no two pairs share a key.
@@ -138,7 +157,9 @@ export const PlanOutDoc = outDocFrontmatter({
           ? 'Must be the id of a sub-order of this plan'
           : named.has(pair)
             ? 'Must not be named twice'
-            : undefined;
+            : persons.has(blockedBy) && !persons.has(subOrder)
+              ? 'Must not be a sub-order for a person (it touches only .claude/): no brewer builds it, so this sub-order would wait for it forever'
+              : undefined;
     named.add(pair);
     if (message === undefined) continue;
     ctx.addIssue({ code: 'custom', message, path: ['subOrders', at, 'dependencies', each, 'on'] });
@@ -160,7 +181,17 @@ export type PlanOutDoc = z.infer<typeof PlanOutDoc>;
  */
 export const planOutDocOf = (recipes: readonly string[]): z.ZodType<PlanOutDoc> =>
   PlanOutDoc.superRefine((doc, ctx) => {
-    (doc.subOrders ?? []).forEach(({ recipe }, at) => {
+    const { subOrders = [] } = doc;
+    // A person's entry is no row of its order, so a plan of those alone would never end (ADR 1266).
+    if (doc.status === 'done' && subOrders.every(isPersons)) {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          'A done plan has a brewed sub-order: every entry touches only .claude/, which no brewer builds, so the order would never end',
+        path: ['subOrders'],
+      });
+    }
+    subOrders.forEach(({ recipe }, at) => {
       if (recipes.includes(recipe)) return;
       ctx.addIssue({
         code: 'custom',

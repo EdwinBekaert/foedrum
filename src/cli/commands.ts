@@ -198,15 +198,41 @@ const openOrdersLimit = ({ config }: CliContext): number | undefined => {
 
 /**
  * The Brewery's cap on check steps, from foedrum.jsonc and its recipes (ADR 0526); none when it
- * sets none or they cannot be read, which the limits' line above the board already says.
+ * sets none or they cannot be read, which the limits' line above the board already says. Given
+ * `reads`, the folded state and the batches a driver holds with a live lease, the slots count as
+ * the driver does (ADR 1399): Brett's runs take a slot, a waiting check queues only behind the
+ * checks of leased batches, a merged tree's record lapses by the clock, and the cap is the one the
+ * running serve read, when it recorded one. Status and the watch board both read them here.
  */
-export const breweryCheckSlots = ({
-  config,
-  recipes,
-}: Pick<CliContext, 'config' | 'recipes'>): CheckSlots | undefined => {
+export const breweryCheckSlots = (
+  {
+    config,
+    recipes,
+    now,
+    takesCheckSlot,
+    servedCheckConcurrency,
+  }: Pick<CliContext, 'config' | 'recipes' | 'now' | 'takesCheckSlot' | 'servedCheckConcurrency'>,
+  reads: { state: State; leased: ReadonlySet<string> },
+): CheckSlots | undefined => {
+  // Outside the try: a holder file that cannot be read is reported, not counted under another cap.
+  const served = servedCheckConcurrency?.();
   try {
     const { checkConcurrency, openOrders = DEFAULT_OPEN_ORDERS } = config();
-    return checkSlots(recipes(), checkConcurrency, openOrders);
+    const slots = checkSlots(
+      recipes(),
+      served ?? checkConcurrency,
+      openOrders,
+      takesCheckSlot?.(reads.state),
+      now,
+    );
+    if (slots === undefined) return undefined;
+    return {
+      ...slots,
+      starts: (ref) => reads.leased.has(ref.batchId),
+      ...(served !== undefined && served !== checkConcurrency
+        ? { nextCap: checkConcurrency ?? 'none' }
+        : {}),
+    };
   } catch {
     return undefined;
   }
@@ -817,7 +843,10 @@ export const commands: readonly RegisteredCommand[] = [
             limitsHeld(state, context),
             context.now(),
             openOrdersLimit(context),
-            breweryCheckSlots(context),
+            breweryCheckSlots(context, {
+              state,
+              leased: new Set(store.batchLeases(context.now()).map(({ batchId }) => batchId)),
+            }),
           );
           return done(above.length === 0 ? text : `${above.join('\n')}\n\n${text}`);
         },

@@ -1,5 +1,5 @@
-// lowerPriority with the process's priority injected; test/integration/below-normal-priority.test.ts
-// checks it on the real process and its children.
+// lowerPriority with the process's priority injected; test/unit/test-preloads.test.ts checks that
+// both test preloads run it (ADR 1486).
 
 import assert from 'node:assert/strict';
 import { constants } from 'node:os';

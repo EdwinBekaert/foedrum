@@ -17,6 +17,16 @@ export interface CheckSlots {
   isCheck: (batch: Batch, stepId: string) => boolean;
   /** The time, where a record of a merged tree's check may lapse at its deadline (ADR 0539). */
   now?: () => Date;
+  /**
+   * Whether a driver would start a scheduled check, where the reader cannot count what the driver
+   * does (`foedrum status`, ADR 1399); none counts every check as one it starts.
+   */
+  starts?: Starts;
+  /**
+   * The cap foedrum.jsonc names now when the serve that runs counts under another (`cap`), or
+   * `none` when it names no cap now: it takes effect at the next serve start (ADR 1399).
+   */
+  nextCap?: number | 'none';
 }
 
 /**
