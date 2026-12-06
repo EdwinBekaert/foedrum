@@ -15,7 +15,7 @@ A Finer that commits nothing skips the green after it when green already passed 
 
 ## The polish
 
-The Finer has a second file, as the Maltster has: `defaults/brewers/finer-polish.md`, which Dry-hop's `polish` step runs on `strong` at `larger` effort ([ADR 1510](../../adr/1510-dry-hop-polishes-an-order-that-keeps-what-the-code-does.md)).
+The Finer has a second file, as the Maltster has: `defaults/brewers/finer-polish.md`, which Dry-hop's `polish` step runs on `strong` at `moderate` effort ([ADR 1510](../../adr/1510-dry-hop-polishes-an-order-that-keeps-what-the-code-does.md)).
 It does the order itself, an order that keeps what the code does: it moves, rewrites, shares or deletes tests, their helpers and fixtures, older test files included, and rewrites comments and docs; it changes no behaviour, error message, output format or public interface.
 It gets the input `change` as the fine does, the batch's whole change so far, so on a round back its out doc lists the changes and removed checks of every round, since the reviews read only its latest out doc.
 It has the guards `requiresOutDoc` and `requiresCommits` and checks before it ends, as the fine does, but no `testsUnchanged` guard, and Dry-hop has no red proof whose tests it would keep.
