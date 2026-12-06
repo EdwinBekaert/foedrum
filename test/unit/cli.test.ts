@@ -1,7 +1,7 @@
 // The `foedrum` command line through runCli with fake facts and an in-memory event store
 // (ADR 0021): the command registry, argument errors, and each command's output as a snapshot
 // (cli.test.ts.snapshot; `node --test --test-update-snapshots` rewrites it, so review the diff).
-// The real program is in test/integration/doctor.test.ts.
+// doctor's facts from the real tools' recorded answers are in doctor-facts.test.ts.
 
 import assert from 'node:assert/strict';
 import { join, sep } from 'node:path';
