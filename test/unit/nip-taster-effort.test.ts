@@ -18,6 +18,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { ModelsConfig } from '../../src/schemas/models.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
 
@@ -143,20 +144,16 @@ describe("nip's Tasters at high effort, without the Taster's read of the rules (
           text: recipeText(
             'amber',
             [
-              { id: 'implement', brewer: 'cellarman' },
-              {
-                id: 'deep',
-                brewer: 'taster',
+              brewerStep('implement', 'cellarman'),
+              brewerStep('deep', 'taster', {
                 lens: 'diff/correctness',
                 effort: 'full',
                 onFindings: { goto: 'implement', maxRounds: 1 },
-              },
-              {
-                id: 'plain',
-                brewer: 'taster',
+              }),
+              brewerStep('plain', 'taster', {
                 lens: 'diff/correctness',
                 onFindings: { goto: 'implement', maxRounds: 1 },
-              },
+              }),
               { action: 'openPullRequest' },
             ],
             { testFirst: false },
@@ -177,7 +174,7 @@ describe("nip's Tasters at high effort, without the Taster's read of the rules (
           text: recipeText(
             'amber',
             [
-              { id: 'implement', brewer: 'cellarman' },
+              brewerStep('implement', 'cellarman'),
               {
                 id: 'deep',
                 brewer: 'taster',
