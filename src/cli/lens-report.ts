@@ -147,13 +147,8 @@ type Split = Map<LensTally, Map<string | undefined, ModelTally>>;
 const modelTally = (split: Split, tally: LensTally, model: string | undefined): ModelTally => {
   const byModel = split.get(tally) ?? new Map<string | undefined, ModelTally>();
   split.set(tally, byModel);
-  const found: ModelTally = byModel.get(model) ?? {
-    model,
-    rounds: 0,
-    severity: { blocker: 0, major: 0, minor: 0 },
-    ends: { fixed: 0, dismissed: 0, 'pre-existing': 0, open: 0 },
-    usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
-  };
+  const { rounds, severity, ends, usage } = counts();
+  const found: ModelTally = byModel.get(model) ?? { model, rounds, severity, ends, usage };
   byModel.set(model, found);
   return found;
 };
