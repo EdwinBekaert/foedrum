@@ -1,77 +1,8 @@
-// node scripts/tasting-compare.ts [--runs <n>] [--dry-run] (#567, ADR 0224): tastes the seeded
-// change of tasting-room/seeded 3 times in each of three setups, the seven default diff
-// lenses apart, the seven together and the three lenses Nip had when this was measured together
-// (Nip has a fourth since ADR 0343), and prints one table of the planted
-// defects found, the other findings, the tokens and the time, and under it a line per planted
-// defect: in how many runs of each setup its own lens found it, only others did, or none (ADR 0847).
-// Each run brews one order with
-// foedrum brew's own runBrew in a scratch Brewery and target repository under
-// .foedrum/tmp/tasting-compare/<setup>-<run>, on npm run demo's seams (ADR 0097): the fake code
-// host for gh, and a git configuration of its own whose insteadOf sends the target's GitHub URL
-// to a scratch remote. A scripted Cellarman commits the change (no model), and the Tasters' steps
-// run on the real claude through serve's own runner, so each Taster is given what a batch gives
-// it. By hand only: it needs claude's login, which no test layer reaches (ADR 0057). Each run's
-// record is appended to results.jsonl and a run already there is not brewed again, so a stopped
-// comparison goes on where it stopped; a failed run is brewed once more. --dry-run plays the
-// Tasters too, each reporting the key's defects of its lenses, in .foedrum/tmp/tasting-compare/
-// dry-run, to show the table before any token is spent. The decisions are
-// scripts/tasting-compare/core.ts, which mode the options run is scripts/tasting-compare/options.ts,
-// and the brewing of each run is scripts/tasting-compare/harness.ts.
-//
-// With --model <level or id> --effort <effort> (#602, ADR 0405) every Taster step of the three
-// setups runs on that level, or on a model id through models.jsonc's strong as --brewer taster maps
-// it, at that effort; no other step moves. Its records, runs and table are kept apart under
-// .foedrum/tmp/tasting-compare/seeded/<model>-<effort>, and the table's first line names the model
-// and effort asked and the models the Tasters' receipts named.
-//
-// With --plan (#804, ADR 0323) it tastes the seeded plan of tasting-room/seeded/plan
-// instead, on the same base: the seven default plan lenses apart and together and mash's three
-// together, each run a scripted plan (no model), then its Tasters on the real claude, or scripted
-// with --dry-run, until the batch waits for the plan's review. Its records, runs and table are kept
-// apart under .foedrum/tmp/tasting-compare/plan. Its decisions are scripts/tasting-compare/plan.ts.
-//
-// With --real (#879, ADR 0332) it tastes three brewed heads of this repository instead, each in twelve
-// setups, and #867 in a thirteenth with its maintainer's comment (ADR 0333): the target is the order's
-// base fetched from this checkout, a scripted Cellarman commits the head's changed files, and the
-// three Tasters nip had then, with design conformance, as nip now has it (ADR 0343), as a fourth in
-// the lens setup (ADR 0337), on Opus in the opus setup and at high effort in the high setup
-// (ADR 0344), on Opus and at high effort with a Taster told nothing of the rules in the opus-bare
-// and high-bare setups, and with real-nip's three lenses in one such Taster on Opus in the
-// opus-together setup (ADR 0347) and on Sonnet at high effort in the high-together setup
-// (ADR 0348), and as nip and deep-brew ship their tasting in the nip and deep setups, and as nip ships
-// it with the other three diff lenses apart in the apart7 setup (ADR 0366),
-// run on the real claude, or scripted with --dry-run. --setups <names> runs only those, such as
-// opus,high, and --orders <numbers> only those of these orders, such as 867. It prints each Taster's model and effort as it is
-// planned, reads each Taster's transcript for what it read and the model it ran on, and stops at
-// once on a transcript that cannot say or another model. It writes one blinded list per order and
-// one file of its bodies under .foedrum/tmp/tasting-compare/real, the setups named only in
-// codes.md, or under real/comparisons/<name> with --comparison <name>, whose records, runs and
-// lists are its own. It scores nothing. Its decisions are scripts/tasting-compare/real.ts.
-//
-// With --real --brewer cellarman --model <id> --effort <effort> (#995, ADR 0394) it builds the three
-// heads again instead: a scripted Gauger commits each head's test files as brewed, Cellarman runs
-// on the real claude on the given model and effort, or scripted with --dry-run, and the
-// repository's checks run on its code after `npm ci`. Each run records whether the checks passed,
-// each step's attempts, tokens, turns and time, and the commit it ended on; --orders runs only
-// those orders. One blinded list per order shows each run's code diff under
-// .foedrum/tmp/tasting-compare/real/brewers, the setups named only in codes.md.
-//
-// With --real --brewer taster --model <level or id> --effort <effort> --lenses apart|together
-// --rules reads|bare (#937, ADR 0402) it tastes the three heads with a Taster setup built from
-// those settings instead of a fixed one: real-nip's three lenses, a Taster each or one for all,
-// with the Taster that reads the rules or its bare cut, on a level as the defaults map it or on a
-// model id through models.jsonc's strong. Its setup's name says all four, its records go beside the
-// fixed setups', and the same lists score its runs, the settings named only in codes.md.
-//
-// With --real --sub-orders (#1052, ADR 0396) it plans each order once through the real Brewmaster
-// as it ships, or scripted with --dry-run, and keeps a plan of one sub-order as that sub-order's
-// text in real/sub-orders/<order>.md; --real --brewer cellarman --order-text plan then builds
-// from that text instead of the order's own, and refuses before anything brews when it is missing.
-//
-// With --real --brewer cellarman --map (#1055, ADR 0398) a real Maltster's map step, on its own
-// model and effort as it ships, comes before the scripted Gauger, and Cellarman reads its map, as in
-// nip; scripted with --dry-run. Every brewer's run records each step's Grep, Glob and Read calls by
-// its transcripts, and codes.md shows them, whether the run had a map and the map step's tokens.
+// node scripts/tasting-compare.ts [--plan | --real ...] [--runs <n>] [--dry-run]: brews the
+// tasting room's seeded change, seeded plan or real heads in a scratch Brewery per run, with the
+// Tasters or brewers on the real claude, and writes each mode's table or blinded lists. By hand
+// only: it needs claude's login. Each mode, its options and its output: docs/design/evaluation.md.
+// The decisions are in scripts/tasting-compare/, the options in options.ts, the brewing in harness.ts.
 
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -179,7 +110,7 @@ if (chosen.kind === 'refused') {
   process.stderr.write(`${chosen.message}\n`);
   process.exit(2);
 }
-/** The planning runs' folder, where a brewer's run from a kept sub-order reads it (ADR 0396). */
+/** The planning runs' folder, where a brewer's run from a kept sub-order reads it. */
 const SUB_ORDERS = 'sub-orders';
 const { runs, dryRun } = chosen;
 /** The mode of one kind, with the settings `tastingModeOf` chose for it. */
@@ -216,7 +147,7 @@ const diffMode = ({ taster }: ModeOf<'seeded'>): Mode<SetupName> => {
         message: subject,
         summary: 'The seeded change of #567, committed as it is.',
       };
-      // A round of findings goes back to it, and its next turn ends the run (ADR 0354).
+      // A round of findings goes back to it, and its next turn ends the run.
       return {
         [IMPLEMENT]: [implement, AFTER_ROUND_ONE],
         ...(dryRun ? scriptedTastings(setup, key) : {}),
@@ -322,8 +253,8 @@ const brewedHeadOf = async (setup: RealSetup | BrewerSetup, git: RunGit) => {
 };
 
 /**
- * The real mode: the fixed setups --setups chooses, or with `settings` the Taster setup they build
- * (ADR 0402), whose records go beside the fixed setups' and whose runs the same lists score.
+ * The real mode: the fixed setups --setups chooses, or with `settings` the Taster setup they build,
+ * whose records go beside the fixed setups' and whose runs the same lists score.
  */
 const realMode = async (
   mode: ModeOf<'real' | 'taster'>,
@@ -397,10 +328,8 @@ const realMode = async (
 };
 
 /**
- * A real brewer's mode (ADR 0394): each order's base, with --map the Maltster's map step first
- * (ADR 0398), the head's test files committed by the scripted Gauger, then Cellarman on the given model and effort, real or scripted with --dry-run,
- * and the repository's checks on its code. Its records stay in a folder of their own beside the
- * Tasters' setups'.
+ * A real brewer's mode: Cellarman builds each head again from its test files, with --map after
+ * the Maltster's map. Its records stay in a folder of their own beside the Tasters' setups'.
  */
 const brewerMode = async ({
   settings,
@@ -460,9 +389,9 @@ const brewerMode = async ({
 };
 
 /**
- * The planning runs (ADR 0396): each order's base, planned once by the Brewmaster as it ships, real
- * or scripted with --dry-run, until its plan waits for its review; a plan of one sub-order is kept
- * as that sub-order's text, and a run with no out doc is planned once more.
+ * The planning runs: each order planned once by the Brewmaster as it ships, until its plan waits
+ * for its review; a plan of one sub-order is kept as that sub-order's text, and a run with no out
+ * doc is planned once more.
  */
 const plannerMode = async ({
   setups,

@@ -1,7 +1,7 @@
-// The decisions of node scripts/tasting-compare.ts --real (#879, ADR 0332): the brewed heads and the
-// setups, the recipe and the Brewery's files of a run, a head's changed files, what a Taster's
-// transcript says it read, a run's record, and the blinded lists. It scores nothing: a person does,
-// against a key that stays out of the repository. Nothing here starts a process.
+// The decisions of node scripts/tasting-compare.ts --real: the setups and recipes of each run, what
+// a transcript says a step read, a run's record, and the blinded lists. It scores nothing: a person
+// does, against a key that stays out of the repository. Nothing here starts a process. The modes:
+// docs/design/evaluation.md.
 
 import { createHmac } from 'node:crypto';
 import { join, resolve } from 'node:path';
@@ -47,9 +47,9 @@ export const REAL_ORDERS = [
 /** The commit whose `taster.md` the `today` setup tastes with. */
 export const TODAY_COMMIT = '765cc856';
 /**
- * The Taster every setup but `today`, `nip`, `deep` and `apart7` starts from, in the real fixture's folder: the default's text
- * before ADR 0352, the last that told a diff Taster to read the rules, so each setup means what it
- * meant when it was measured.
+ * The Taster every setup but `today`, `nip`, `deep` and `apart7` starts from, in the real fixture's
+ * folder: a Taster told to read the rules, pinned so each setup means what it meant when it was
+ * measured.
  */
 export const READS_TASTER = 'taster-reads.md';
 
@@ -83,13 +83,13 @@ const PROFILES: readonly Profile[] = [
 ];
 /**
  * One order tasted one way: the order first, so the record reads on its own. `867-comments` is
- * `867-reads` with the one maintainer's comment an order had before it brewed (ADR 0333).
+ * `867-reads` with the one maintainer's comment an order had before it brewed.
  */
 export type RealSetup = `${OrderNumber}-${Profile}` | '867-comments';
-/** One order tasted by a Taster setup built from settings: the order first, then all four (ADR 0402). */
+/** One order tasted by a Taster setup built from settings: the order first, then all four. */
 export type TasterSetup = `${OrderNumber}-taster-${string}`;
 export type RealRecord = RunRecord<RealSetup>;
-/** A run of a Taster setup: a fixed profile's, or one built from settings, which it keeps (ADR 0402). */
+/** A run of a Taster setup: a fixed profile's, or one built from settings, which it keeps. */
 export type TastedRecord = RunRecord<RealSetup | TasterSetup> & { taster?: TasterSettings };
 
 /** Order by order, and setup by setup within one. */
@@ -100,7 +100,7 @@ export const REAL_SETUPS: readonly RealSetup[] = [
 
 /**
  * The setups `--setups` names, by the part of a setup's name after its order, of the orders
- * `--orders` names, or of every order without it (ADR 0366).
+ * `--orders` names, or of every order without it.
  */
 export const selectRealSetups = (names: string, orders?: string): readonly RealSetup[] => {
   const known = [...PROFILES, 'comments'];
@@ -150,29 +150,29 @@ export const orderOf = (
 
 /** The recipe of every setup but `lens`, the together setups, `nip`, `deep` and `apart7`. */
 export const REAL_RECIPE = 'real-nip';
-/** The recipe of the `lens` setup (ADR 0337). */
+/** The recipe of the `lens` setup. */
 const REAL_LENS_RECIPE = 'real-nip-lens';
-/** The recipe of the `opus-together` and `high-together` setups (ADR 0347, ADR 0348). */
+/** The recipe of the `opus-together` and `high-together` setups. */
 const REAL_TOGETHER_RECIPE = 'real-nip-together';
-/** The recipe of the `nip` setup: `nip`'s tasting as it ships (ADR 0366). */
+/** The recipe of the `nip` setup: `nip`'s tasting as it ships. */
 const REAL_SHIPPED_NIP_RECIPE = 'real-nip-shipped';
-/** The recipe of the `deep` setup: `deep-brew`'s tasting as it ships (ADR 0366). */
+/** The recipe of the `deep` setup: `deep-brew`'s tasting as it ships. */
 const REAL_DEEP_RECIPE = 'real-deep-brew';
-/** The recipe of the `apart7` setup: `nip`'s tasting as it ships and the other three diff lenses apart (ADR 0366). */
+/** The recipe of the `apart7` setup: `nip`'s tasting as it ships and the other three diff lenses apart. */
 const REAL_APART7_RECIPE = 'real-nip-apart7';
 
-/** The three Tasters `nip` had when #879 measured it, kept so `real-nip` means what it meant (ADR 0343). */
+/** The three Tasters `nip` had when #879 measured it, kept so `real-nip` means what it meant. */
 const TASTERS = [
   { id: 'correctness', brewer: 'taster', lens: 'diff/correctness' },
   { id: 'acceptance', brewer: 'taster', lens: 'diff/acceptance' },
   { id: 'security', brewer: 'taster', lens: 'diff/security' },
 ] as const;
-/** The `lens` setup's Tasters (ADR 0337), `nip`'s since ADR 0343; a test holds them to `defaults/recipes/nip.jsonc`. */
+/** The `lens` setup's Tasters, `nip`'s four; a test holds them to `defaults/recipes/nip.jsonc`. */
 const LENS_TASTERS = [
   ...TASTERS,
   { id: 'design-conformance', brewer: 'taster', lens: 'diff/design-conformance' },
 ] as const;
-/** The together setups' one Taster: `real-nip`'s three lenses in one step (ADR 0220, ADR 0347, ADR 0348). */
+/** The together setups' one Taster: `real-nip`'s three lenses in one step. */
 const TOGETHER = {
   id: 'together',
   brewer: 'taster',
@@ -180,7 +180,7 @@ const TOGETHER = {
 } as const;
 /**
  * The `nip` setup's Tasters: `defaults/recipes/nip.jsonc`'s taste group as it ships, efforts and
- * all; a test holds them to that file (ADR 0366).
+ * all; a test holds them to that file.
  */
 const SHIPPED_NIP_TASTERS = [
   { ...LENS_TASTERS[0], effort: 'larger', everyRound: true },
@@ -190,7 +190,7 @@ const SHIPPED_NIP_TASTERS = [
 ] as const;
 /**
  * The `deep` setup's one Taster: `defaults/recipes/deep-brew.jsonc`'s taste step as it ships, every
- * diff lens on the strong level; a test holds it to that file (ADR 0366).
+ * diff lens on the strong level; a test holds it to that file.
  */
 const DEEP = {
   id: 'deep',
@@ -208,7 +208,7 @@ const DEEP = {
 } as const;
 /**
  * The `apart7` setup's Tasters: `nip`'s as it ships, then the three diff lenses `nip` has not, each a
- * Taster of its own at `moderate`, as `nip`'s design conformance (ADR 0366, ADR 0397).
+ * Taster of its own at `moderate`, as `nip`'s design conformance.
  */
 const APART7_TASTERS = [
   ...SHIPPED_NIP_TASTERS,
@@ -269,9 +269,8 @@ const RECIPES: Record<string, { description: string; taste: Record<string, unkno
 
 /**
  * The scripted implementer, `setup`'s Tasters, whose findings send the batch back to it, and its
- * next turn ends the run after that first round (ADR 0354), and the pull request a recipe that
- * commits must open (ADR 0084). No check runs, and the Gauger is skipped as
- * testFirst off skips it (ADR 0224).
+ * next turn ends the run after that first round, and the pull request a recipe that commits must
+ * open. No check runs, and testFirst off skips the Gauger.
  */
 export const realRecipeText = (setup: RealSetup): string => {
   const name = realRecipeOf(setup);
@@ -318,17 +317,14 @@ const tastingRecipeText = (
 export interface Tasters {
   /** `today`'s pinned text, the one at `TODAY_COMMIT`. */
   today: string;
-  /** The Taster that reads the rules, the fixture's `READS_TASTER` (ADR 0352). */
+  /** The Taster that reads the rules, the fixture's `READS_TASTER`. */
   reads: string;
 }
 
-/** The setups whose Taster steps run at `larger`, which is Claude Code's `high` (ADR 0344, ADR 0397). */
+/** The setups whose Taster steps run at `larger`, which is Claude Code's `high`. */
 const ON_HIGH: ReadonlySet<Profile | 'comments'> = new Set(['high', 'high-bare', 'high-together']);
 
-/**
- * A fixed profile's Taster level and effort: as its brewers swap and its Taster's own effort set them
- * before a step named both (ADR 0397).
- */
+/** A fixed profile's Taster level and effort, as it was measured. */
 const levelsOf = (profile: Profile | 'comments'): { model: string; effort: Effort } => ({
   model: ON_OPUS.has(profile) ? 'strong' : 'standard',
   effort: ON_HIGH.has(profile) ? 'larger' : 'moderate',
@@ -346,13 +342,13 @@ const withLevels = (
 
 /**
  * A pinned Taster's text without the `model` and `effort` lines of its frontmatter, which a brewer
- * file no longer has: its step names both (ADR 0397).
+ * file may not have: its step names both.
  */
 export const withoutLevels = (text: string): string =>
   text.replace(/^ {2}"(?:model|effort)": "[a-z]+",\r?\n/gm, '');
 
 /**
- * What the `-bare` Taster leaves out of the reading Taster's text, each once (ADR 0347): the first bullet,
+ * What the `-bare` Taster leaves out of the reading Taster's text, each once: the first bullet,
  * the sentence of "Read the change first" that points at the rules, the section's opening and its
  * "What to read" bullet, and the body's `Rules read:` line. The section's other bullets stay: they
  * say what the rules are to a Taster that reads them by itself.
@@ -367,7 +363,7 @@ const BARE_CUTS = [
 
 /**
  * The `-bare` setups' Taster: the reading Taster's text without what tells it to read the rules, and
- * no other change (ADR 0347). A text that does not hold each cut once stops the comparison, since
+ * no other change. A text that does not hold each cut once stops the comparison, since
  * a later edit could otherwise compare nothing.
  */
 export const bareTaster = (reads: string): string =>
@@ -391,7 +387,7 @@ const DEVICE = /^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
 /**
  * The folders of the real mode's records, below the comparisons' own: `real`, or `comparison`'s
  * folder in `real/comparisons`, apart from every folder the plain run keeps, whose records, seed
- * and lists are its own (ADR 0347).
+ * and lists are its own.
  */
 export const realFolders = (comparison: string | undefined): string[] => {
   if (comparison === undefined) return ['real'];
@@ -403,16 +399,16 @@ export const realFolders = (comparison: string | undefined): string[] => {
   return ['real', 'comparisons', comparison];
 };
 
-/** The setups that put the Taster's steps on Opus, the default's `strong` level (ADR 0344, ADR 0397). */
+/** The setups that put the Taster's steps on Opus, the default's `strong` level. */
 const ON_OPUS: ReadonlySet<Profile | 'comments'> = new Set(['opus', 'opus-bare', 'opus-together']);
-/** The setups whose Taster asks for Opus, by models.jsonc or by its step's own level (ADR 0366). */
+/** The setups whose Taster asks for Opus, by models.jsonc or by its step's own level. */
 const ASKS_OPUS: ReadonlySet<Profile | 'comments'> = new Set([...ON_OPUS, 'deep']);
-/** The setups that taste with the default Taster as it ships, not a pinned text (ADR 0366). */
+/** The setups that taste with the default Taster as it ships, not a pinned text. */
 const SHIPPED: ReadonlySet<Profile | 'comments'> = new Set(['nip', 'deep', 'apart7']);
 
 /**
- * A setup's Taster text, which replaces the default's: since ADR 0352 the default reads no rules, so
- * the setups that tasted with it then taste the reading Taster.
+ * A setup's Taster text, which replaces the default's: the default reads no rules, so the setups
+ * measured with a Taster that did taste the reading Taster.
  */
 const tasterOf = (profile: Profile | 'comments', tasters: Tasters): string => {
   switch (profile) {
@@ -550,7 +546,7 @@ const blocksOf = (content: unknown): readonly unknown[] => (Array.isArray(conten
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' ? value : undefined;
 
-/** What claude's own line for a failed call names as its model: it ran on none (ADR 0344). */
+/** What claude's own line for a failed call names as its model: it ran on none. */
 const NO_MODEL = '<synthetic>';
 
 /** Where a call reached, and whether that is the worktree or lies inside it. */
@@ -706,10 +702,9 @@ export const transcriptReads = (transcript: string, worktree: string): Transcrip
 /**
  * A run's record from its store's events: how its batch ended, and its Tasters' attempts, each with
  * what its session's transcript says it read. A read outside its worktree fails the attempt, and so
- * does a transcript that cannot say, since the run would then be no measurement (ADR 0332). The
- * attempt's own failure stays its reason. Its models are the transcript's, which `modelStop` reads
- * and codes.md shows (ADR 0344). A run of a Taster setup built from settings keeps them, which
- * `modelStop` asks by (ADR 0402).
+ * does a transcript that cannot say, since the run would then be no measurement. The attempt's own
+ * failure stays its reason. Its models are the transcript's, which `modelStop` reads and codes.md
+ * shows. A run of a Taster setup built from settings keeps them, which `modelStop` asks by.
  */
 export const realRecordOf = (
   events: readonly { event: Event }[],
@@ -760,7 +755,7 @@ export const realRecordOf = (
   };
 };
 
-/** Each level's family as `defaults/models.jsonc` maps it, which a settings run on a level asks for (ADR 0402). */
+/** Each level's family as `defaults/models.jsonc` maps it, which a settings run on a level asks for. */
 export const FAMILIES: Readonly<Record<ModelLevel, string>> = {
   light: 'haiku',
   standard: 'sonnet',
@@ -770,8 +765,8 @@ export const FAMILIES: Readonly<Record<ModelLevel, string>> = {
 
 /**
  * Why a run on a model its setup did not ask for must stop the comparison, or undefined: it is the
- * harness's fault, and every later run would be on it too (ADR 0344). A fixed profile asks for its
- * family, a settings run for its level's family or its model id (`isAsked`, ADR 0402). A Taster
+ * harness's fault, and every later run would be on it too. A fixed profile asks for its
+ * family, a settings run for its level's family or its model id (`isAsked`). A Taster
  * that finished with no model named cannot say. An attempt that failed by itself may have called
  * no model, and is a failed run.
  */
@@ -803,8 +798,8 @@ export const modelStop = ({
 
 /**
  * Why the comparison must stop, or undefined: a transcript that cannot say, or another model, is the
- * harness's, not the Taster's, so running on would spend sessions on nothing (ADR 0332, ADR 0344). A
- * read outside fails only its run.
+ * harness's, not the Taster's, so running on would spend sessions on nothing. A read outside fails
+ * only its run.
  */
 export const comparisonStop = (
   record: Pick<TastedRecord, 'setup' | 'attempts' | 'taster'>,
@@ -826,7 +821,7 @@ export const codeOf = (seed: string, setup: string, run: number): string =>
 
 /**
  * Each Taster of a run in deep-brew's lens order, nip's four first, so neither the order they
- * finished in nor the setup's own recipe order says anything (ADR 0366).
+ * finished in nor the setup's own recipe order says anything.
  */
 const inRecipeOrder = (attempts: readonly TasterAttempt[]): TasterAttempt[] => {
   const place = (stepId: string): number =>
@@ -836,7 +831,7 @@ const inRecipeOrder = (attempts: readonly TasterAttempt[]): TasterAttempt[] => {
 
 /**
  * A Taster of several lenses as one Taster per lens, for the lists only, so a run tasted together
- * reads as one tasted apart (ADR 0347): each finding under the lens it names, each risk under the
+ * reads as one tasted apart: each finding under the lens it names, each risk under the
  * lens it starts with, without it, and what names none of them under the step's first lens.
  */
 const perLens = (attempt: TasterAttempt): TasterAttempt[] => {
@@ -890,7 +885,7 @@ const bodyLines = ({ stepId, lenses, body }: TasterAttempt): string[] => [
   '',
 ];
 
-/** Every fixed setup, then the settings setups the records hold, in the order they first came (ADR 0402). */
+/** Every fixed setup, then the settings setups the records hold, in the order they first came. */
 const setupsOf = (records: readonly TastedRecord[]): (RealSetup | TasterSetup)[] => [
   ...REAL_SETUPS,
   ...setupsIn(records.filter(({ taster }) => taster !== undefined)),
@@ -984,7 +979,7 @@ const INSTRUCTION_FILES: readonly string[] = ['claude.md', 'agents.md'];
 /**
  * What the comparison prints: each setup's runs to score, failed and retried, since a setup that
  * retries more is a finding in itself, and how many Tasters of its scored runs opened the
- * instruction file, which a bare Taster may do by itself (ADR 0347). It holds no code, so it
+ * instruction file, which a bare Taster may do by itself. It holds no code, so it
  * unblinds no list.
  */
 export const realTable = (records: readonly TastedRecord[]): string => {
@@ -1012,7 +1007,7 @@ export const realTable = (records: readonly TastedRecord[]): string => {
 
 /**
  * The dry run's Tasters: a scripted finding on `file` and a risk left per lens, and nothing of any
- * key. The together Taster's findings each name their lens, as its out doc's schema asks (ADR 0220).
+ * key. The together Taster's findings each name their lens, as its out doc's schema asks.
  */
 export const scriptedRealTastings = (file: string): Record<string, readonly Scripted[]> =>
   Object.fromEntries(
@@ -1071,35 +1066,35 @@ export const scriptedTranscript = (worktree: string, model: string): string =>
     ])
     .join('\n');
 
-/** The brewers `--brewer` runs for real (ADR 0394). */
+/** The brewers `--brewer` runs for real. */
 export const MEASURED_BREWERS = ['cellarman'] as const;
 export type MeasuredBrewer = (typeof MEASURED_BREWERS)[number];
 
 /**
- * A real brewer's run settings: which brewer, on which model, at which effort (ADR 0394), and
- * `plan` when it starts from the Brewmaster's kept sub-order, not the order's own text (ADR 0396).
+ * A real brewer's run settings: which brewer, on which model, at which effort, and `plan` when it
+ * starts from the Brewmaster's kept sub-order, not the order's own text.
  */
 export interface BrewerSettings {
   brewer: MeasuredBrewer;
   model: string;
   effort: Effort;
   orderText?: 'plan';
-  /** Whether a real `maltster-map` step maps the code before the scripted Gauger (ADR 0398). */
+  /** Whether a real `maltster-map` step maps the code before the scripted Gauger. */
   map?: true;
 }
 
 /** One order brewed by a real brewer on a model and effort: the order first, as a setup's name. */
 export type BrewerSetup = `${OrderNumber}-${MeasuredBrewer}-${string}`;
 
-/** The recipe of a real Cellarman's run (ADR 0394). */
+/** The recipe of a real Cellarman's run. */
 export const REAL_BREWER_RECIPE = 'real-brew-cellarman';
 
-/** How `--lenses` runs a Taster setup's three lenses: a Taster each, or one Taster for all (ADR 0402). */
+/** How `--lenses` runs a Taster setup's three lenses: a Taster each, or one Taster for all. */
 export const TASTER_LENSES = ['apart', 'together'] as const;
-/** Whether `--rules` gives the Taster that reads the instruction file, or its bare cut (ADR 0402). */
+/** Whether `--rules` gives the Taster that reads the instruction file, or its bare cut. */
 export const TASTER_RULES = ['reads', 'bare'] as const;
 
-/** A Taster setup built from settings, `--brewer taster` (ADR 0402). */
+/** A Taster setup built from settings, `--brewer taster`. */
 export interface TasterSettings {
   brewer: 'taster';
   /** A model level, which the Taster steps name, or a model id, which models.jsonc maps `strong` to. */
@@ -1109,7 +1104,7 @@ export interface TasterSettings {
   rules: (typeof TASTER_RULES)[number];
 }
 
-/** The recipe of a Taster setup built from settings (ADR 0402). */
+/** The recipe of a Taster setup built from settings. */
 export const TASTER_RECIPE = 'real-nip-settings';
 
 /** The setups of a Taster setup's runs, one per order, of the orders `--orders` names or of every order. */
@@ -1121,7 +1116,7 @@ export const tasterSetups = (settings: TasterSettings, orders?: string): TasterS
 
 /**
  * The recipe of a Taster setup built from settings: as `real-nip`'s, its three lenses a Taster each or
- * one Taster for all, every Taster step on the level and effort given (ADR 0402).
+ * one Taster for all, every Taster step on the level and effort given.
  */
 const tasterRecipeText = (settings: TasterSettings): string =>
   tastingRecipeText(
@@ -1138,7 +1133,7 @@ const tasterRecipeText = (settings: TasterSettings): string =>
     "node scripts/tasting-compare.ts --real --brewer taster's recipe (ADR 0402)",
   );
 
-/** The Brewery's files of a run of a Taster setup built from settings beyond Nip's (ADR 0402). */
+/** The Brewery's files of a run of a Taster setup built from settings beyond Nip's. */
 export const tasterBreweryFiles = (
   settings: TasterSettings,
   tasters: Tasters,
@@ -1152,7 +1147,7 @@ export const tasterBreweryFiles = (
 
 /**
  * The settings `--brewer`, `--model` and `--effort` give, with `--lenses` and `--rules` for
- * `--brewer taster` (ADR 0402), or undefined without them; throws on a wrong combination.
+ * `--brewer taster`, or undefined without them; throws on a wrong combination.
  */
 export const brewerSettingsOf = (given: {
   real?: boolean;
@@ -1170,7 +1165,7 @@ export const brewerSettingsOf = (given: {
     throw new Error('--lenses and --rules set the Taster of --brewer taster: give --brewer taster');
   }
   if (brewer === undefined) {
-    // Without --real they set the seeded change's Tasters (`seededTasterOf`, ADR 0405).
+    // Without --real they set the seeded change's Tasters (`seededTasterOf`).
     if (real === true && (model !== undefined || effort !== undefined)) {
       throw new Error('--model and --effort set the brewer --brewer names: give --brewer too');
     }
@@ -1217,7 +1212,7 @@ export const brewerSettingsOf = (given: {
   };
 };
 
-/** `--brewer taster`'s settings: all four required, and no option of a brewer's run (ADR 0402). */
+/** `--brewer taster`'s settings: all four required, and no option of a brewer's run. */
 const tasterSettingsOf = (given: {
   model?: string;
   effort?: string;
@@ -1255,12 +1250,12 @@ export const brewerSetups = (settings: BrewerSettings, orders?: string): BrewerS
       `${order}-${settings.brewer}-${settings.model}-${settings.effort}${settings.map === true ? MAP_TEXT : ''}${settings.orderText === 'plan' ? PLAN_TEXT : ''}`,
   );
 
-/** The step of the Maltster's map, as `nip` names it (ADR 0395). */
+/** The step of the Maltster's map, as `nip` names it. */
 const MAP = 'map';
-/** The part of a brewer's setup that says it ran with a map, before any `-plan` (ADR 0398). */
+/** The part of a brewer's setup that says it ran with a map, before any `-plan`. */
 const MAP_TEXT = '-map';
 
-/** The folder of a head's test files, which the scripted Gauger commits (ADR 0394). */
+/** The folder of a head's test files, which the scripted Gauger commits. */
 const TESTS = 'test/';
 
 /** The head's files: its test files, which the scripted Gauger commits, and the rest, Cellarman's. */
@@ -1288,10 +1283,10 @@ const GREEN_CHECKS = ['build', 'typecheck', 'lint', 'format', 'test'] as const;
 
 /**
  * The recipe of a real Cellarman's runs: the scripted Gauger's tests, Cellarman on the measured
- * level and the given effort, the repository's checks, sent back to Cellarman once, and the pull request a
- * recipe that commits must open (ADR 0084). Not test-first, so no red proof runs and the
- * repository needs no test map (ADR 0394). With `map`, the Maltster's map step comes first, on the
- * level and effort `nip`'s map step names, and Cellarman reads it as `nip`'s does (ADR 0398).
+ * level and the given effort, the repository's checks, sent back to Cellarman once, and the pull
+ * request a recipe that commits must open. Not test-first, so no red proof runs and the repository
+ * needs no test map. With `map`, the Maltster's map step comes first, on the level and effort
+ * `nip`'s map step names, and Cellarman reads it as `nip`'s does.
  */
 export const brewerRecipeText = (settings: BrewerSettings): string => {
   const recipe = {
@@ -1324,7 +1319,7 @@ export const brewerRecipeText = (settings: BrewerSettings): string => {
 
 /**
  * Foedrum's own checks, after its setup installs the base's dependencies in the check step's
- * worktree; `npm run check` runs the test files the change reaches from the base (ADR 0394).
+ * worktree; `npm run check` runs the test files the change reaches from the base.
  */
 const FOEDRUM_REPOSITORY = {
   setup: { command: 'npm ci', timeout: '10m' },
@@ -1401,7 +1396,7 @@ export const brewerScript = (
     : {}),
 });
 
-/** A step's search and read calls, by its sessions' transcripts (ADR 0398). */
+/** A step's search and read calls, by its sessions' transcripts. */
 export interface Searches {
   grep: number;
   glob: number;
@@ -1419,7 +1414,7 @@ export interface StepRun {
   searches?: Searches;
 }
 
-/** What a brewer's run measured (ADR 0394). */
+/** What a brewer's run measured. */
 export interface BrewerRun extends BrewerSettings {
   /** Whether the green step's last attempt passed. */
   checksPassed: boolean;
@@ -1428,7 +1423,7 @@ export interface BrewerRun extends BrewerSettings {
   steps: readonly StepRun[];
   /** The models the brewer's transcripts name. */
   models: readonly string[];
-  /** The models the map step's transcripts name, on a run with a map (ADR 0398). */
+  /** The models the map step's transcripts name, on a run with a map. */
   mapModels?: readonly string[];
   /** Why a transcript of the brewer cannot say its model. */
   unreadable?: string;
@@ -1443,7 +1438,7 @@ export type BrewerRecord = RunRecord<BrewerSetup> & { brewer: BrewerRun };
 /**
  * A transcript's calls of Grep, Glob and Read, each once by its id, whatever came of it: only the
  * model's own lines count, as in `transcriptReads`; undefined when a line cannot be read, since it
- * may hold calls (ADR 0398).
+ * may hold calls.
  */
 const searchesIn = (transcript: string): Searches | undefined => {
   const names = new Map<string, string>();
@@ -1471,7 +1466,7 @@ const sumSearches = (a: Searches, b: Searches): Searches => ({
 /**
  * Each step's searches over its sessions' transcripts; a step with a session whose transcript cannot
  * be found or read whole has none, so a count never stands for part of its attempts. A session a
- * retry resumes (ADR 0175) is read once: its transcript holds both attempts.
+ * retry resumes is read once: its transcript holds both attempts.
  */
 const searchesOf = (
   events: readonly { event: Event }[],
@@ -1528,7 +1523,7 @@ const sumUsage = (a: Usage | undefined, b: Usage | undefined): Usage | undefined
 
 /**
  * Each step of a run with its searches, by its sessions' transcripts: its attempts, and the tokens,
- * turns and time its receipts give, in the order the steps first finished (ADR 0394, ADR 0398).
+ * turns and time its receipts give, in the order the steps first finished.
  */
 export const stepRunsOf = (
   events: readonly { event: Event }[],
@@ -1558,8 +1553,8 @@ export const stepRunsOf = (
 /**
  * A brewer's run's record from its store's events: how its batch ended; each step's attempts,
  * tokens, turns and time; the green step's last readings and the commit it read, which is the
- * brewer's code; the models the brewer's transcripts name (ADR 0344, ADR 0394); and each step's
- * searches, and with a map the models its step ran on, which stop nothing (ADR 0398).
+ * brewer's code; the models the brewer's transcripts name; and each step's searches, and with a
+ * map the models its step ran on, which stop nothing.
  */
 export const brewerRecordOf = (
   events: readonly { event: Event }[],
@@ -1599,7 +1594,7 @@ export const brewerRecordOf = (
 
 /**
  * Why a brewer's run measured nothing, or undefined: no code of its brewer reached the checks. A
- * run whose checks failed measured the code all the same (ADR 0394).
+ * run whose checks failed measured the code all the same.
  */
 export const brewerFailure = ({
   ended,
@@ -1613,7 +1608,7 @@ export const brewerFailure = ({
 const nameOf = (model: string): string => model.replace(/\[1m\]$/, '');
 
 /**
- * Whether `model`, as a transcript names it, is one `asked` asks for (ADR 0394): a family, a name
+ * Whether `model`, as a transcript names it, is one `asked` asks for: a family, a name
  * with no `-` such as `opus`, asks for any id that holds it; an id asks for itself or a dated
  * snapshot of it, never for another id it starts; `[1m]` is no part of either name, since a dry
  * run's scripted transcript names the model as planned, `[1m]` and all.
@@ -1628,7 +1623,7 @@ export const isAsked = (asked: string, model: string): boolean => {
 /**
  * Why the comparison must stop after a brewer's run, or undefined: a transcript that cannot say,
  * or a model the run did not ask for (`isAsked`), is the harness's, so every later run would be
- * too (ADR 0344, ADR 0394).
+ * too.
  */
 export const brewerStop = ({
   setup,
@@ -1688,7 +1683,7 @@ const brewerRow = (code: string, { setup, run, wallMs, brewer }: BrewerRecord): 
  * One list per order of the code its runs wrote, each run's diff under its code and sorted by it,
  * and the one file that names the setups: each code's setup, model, effort, text, map and the
  * models it ran on, checks, rounds, each step's Grep, Glob and Read calls, tokens, the map's tokens
- * and time, and the runs that measured nothing (ADR 0398). Nothing here says which code is right.
+ * and time, and the runs that measured nothing. Nothing here says which code is right.
  */
 export const brewerBlinded = (
   records: readonly BrewerRecord[],
@@ -1755,10 +1750,10 @@ export const brewerTable = (records: readonly BrewerRecord[]): string => {
   ].join('\n')}\n`;
 };
 
-/** The Brewmaster's recipe of the planning runs, `--sub-orders` (ADR 0396). */
+/** The Brewmaster's recipe of the planning runs, `--sub-orders`. */
 export const PLANNER_RECIPE = 'real-plan-brewmaster';
 
-/** The end of a brewer's setup that starts from the kept sub-order (ADR 0396). */
+/** The end of a brewer's setup that starts from the kept sub-order. */
 const PLAN_TEXT = '-plan';
 
 /** The family the Brewmaster's `strong` level names in `defaults/models.jsonc`. */
@@ -1773,7 +1768,7 @@ export interface PlannerRun {
   unreadable?: string;
   /** The Brewmaster's out doc, as its step's output gave it. */
   plan?: unknown;
-  /** The sub-order a brewer's run starts from: its title and its plan entry's text (ADR 0290). */
+  /** The sub-order a brewer's run starts from: its title and its plan entry's text. */
   subOrder?: { title: string; text: string };
   /** Why the order keeps no sub-order text: a result to report, not a failed run. */
   why?: string;
@@ -1806,7 +1801,7 @@ export const plannerSetups = (orders?: string): PlannerSetup[] =>
 
 /**
  * The planning runs' Brewery files beyond Nip's: a mash of the Brewmaster alone, as it ships, so
- * the batch waits for its plan's review once the plan is written (ADR 0275, ADR 0396).
+ * the batch waits for its plan's review once the plan is written.
  */
 export const plannerBreweryFiles = (): Record<string, string> => {
   const recipe = {
@@ -1829,7 +1824,7 @@ export const plannerBreweryFiles = (): Record<string, string> => {
 /**
  * The models each attempt of `stepId` ran on, by its transcript; a transcript that cannot be found,
  * or one of an attempt that succeeded and names no model, cannot say; one that failed by itself may
- * have called none (ADR 0344).
+ * have called none.
  */
 export const stepModels = (
   events: readonly { event: Event }[],
@@ -1866,8 +1861,8 @@ const OutDocStatus = z.looseObject({ status: z.string() });
 
 /**
  * A planning run's record from its store's events: the Brewmaster's models, its out doc, and its
- * one sub-order's title and plan entry, read as a sub-order's brewers read it (ADR 0290), or why
- * there is none: a plan of several sub-orders, or none (ADR 0396).
+ * one sub-order's title and plan entry, read as a sub-order's brewers read it, or why there is
+ * none: a plan of several sub-orders, or none.
  */
 export const plannerRecordOf = (
   events: readonly { event: Event }[],
@@ -1929,7 +1924,7 @@ export const plannerFailure = ({
 
 /**
  * Why the comparison must stop after a planning run, or undefined: a transcript that cannot say, or
- * a model outside the Brewmaster's family, is the harness's (ADR 0344).
+ * a model outside the Brewmaster's family, is the harness's.
  */
 export const plannerStop = ({
   setup,
@@ -2007,7 +2002,7 @@ export const orderFileOf = (
 
 /**
  * Throws, naming every missing file, when a run of `setups` would start from a kept text that is
- * not there: it never starts from the order's own text instead (ADR 0396).
+ * not there: it never starts from the order's own text instead.
  */
 export const refuseMissingTexts = (
   setups: readonly BrewerSetup[],

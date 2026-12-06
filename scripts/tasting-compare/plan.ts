@@ -1,4 +1,4 @@
-// The decisions of node scripts/tasting-compare.ts --plan (#804, ADR 0323): the setups and their
+// The decisions of node scripts/tasting-compare.ts --plan: the setups and their
 // recipes, the seeded plan and its key, how a run's Taster attempts are scored against it, and the
 // one table, on the diff mode's sums and rule (core.ts). Nothing here starts a process.
 
@@ -39,10 +39,10 @@ const SEVEN = [
   'plan/testability',
 ] as const;
 
-/** `mash`'s three lenses (ADR 0321). */
+/** `mash`'s three lenses. */
 const MASH = ['plan/coverage', 'plan/sizing', 'plan/naive-reader'] as const;
 
-/** The lenses `deep-mash` runs on `strong`; the others are on `standard`, as the other plan lens steps (ADR 0321, ADR 0397). */
+/** The lenses `deep-mash` runs on `strong`; the others are on `standard`, as the other plan lens steps. */
 const ON_STRONG: readonly string[] = ['plan/coverage', 'plan/security'];
 
 /** The setups that run, and their lenses. */
@@ -73,9 +73,9 @@ const tasterSteps = (setup: PlanSetupName): Map<string, readonly string[]> => {
 
 /**
  * The recipe of `setup`: the scripted plan, then its Tasters, whose findings send the plan back to
- * the scripted Brewmaster, whose next turn ends the run (ADR 0354), so a run measures one round and
- * ends after it, or at the plan's review when no Taster finds anything (ADR 0275). Each step apart names the model
- * `deep-mash` gives its lens; a step together is on `standard` (ADR 0220, ADR 0397).
+ * the scripted Brewmaster, whose next turn ends the run, so a run measures one round and ends
+ * after it, or at the plan's review when no Taster finds anything. Each step apart names the
+ * model `deep-mash` gives its lens; a step together is on `standard`.
  */
 export const planRecipeText = (setup: PlanSetupName): string => {
   const { lenses } = PLAN_SETUPS[setup];
@@ -157,7 +157,7 @@ export const readSeededPlan = (text: string): Scripted => {
   return { files: {}, message: '', summary, doc };
 };
 
-/** A sub-order's id as a finding writes it (ADR 0312), with or without backticks. */
+/** A sub-order's id as a finding writes it, with or without backticks. */
 const WRITTEN_ID = /^`([a-z0-9-]+)`$|^([a-z0-9-]+)$/;
 
 /**
@@ -203,7 +203,7 @@ export const scorePlanRun = (record: PlanRunRecord, key: PlanKey): RunScore =>
 
 /**
  * Each shown setup over its runs. `mash`'s three apart are the seven's coverage, sizing and naive
- * reader attempts, side by side, with no wall time of their own, as ADR 0224 reads Nip's.
+ * reader attempts, side by side, with no wall time of their own, as the diff mode reads Nip's.
  */
 export const summarizePlan = (
   records: readonly PlanRunRecord[],
@@ -225,7 +225,7 @@ export const summarizePlan = (
 export const nextPlanRun = (records: readonly PlanRunRecord[], runs: number) =>
   nextRunOf(SETUP_NAMES, records, runs, planRunFailure);
 
-/** The one table of plan mode: per setup, per mistake, ADR 0224's choice, and every other finding. */
+/** The one table of plan mode: per setup, per mistake, the choice, and every other finding. */
 export const planTableMarkdown = (
   summaries: readonly SetupSummary<PlanShown>[],
   key: PlanKey,
@@ -247,14 +247,14 @@ export const planTableMarkdown = (
   });
 };
 
-/** The dry run's Tasters: each step reports the key's mistakes of its lenses (#804). */
+/** The dry run's Tasters: each step reports the key's mistakes of its lenses. */
 export const scriptedPlanTastings = (
   setup: PlanSetupName,
   key: PlanKey,
 ): Record<string, readonly Scripted[]> =>
   Object.fromEntries(
     [...tasterSteps(setup)].map(([stepId, lenses]) => {
-      // A one-lens step's findings are its lens's; a lenses step's each name theirs (ADR 0220).
+      // A one-lens step's findings are its lens's; a lenses step's each name theirs.
       const findings = mistakesOf(key, lenses).map(({ lens, subOrders, what }) => ({
         severity: 'major' as const,
         why: `${subOrders[0]}: ${what}`,
