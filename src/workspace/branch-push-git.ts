@@ -22,6 +22,7 @@ import {
   inClone,
   type OwnGitDir,
   type OwnRemote,
+  ownNamesOf,
   withOwnGitDir,
 } from './clone-git.ts';
 import { type Git, type GitOptions, gitFailure } from './git.ts';
@@ -161,13 +162,14 @@ const mergedPatches = async (
 // A git directory of the call's own, reaching the remote by the URL Foedrum names (ADR 0090).
 const remotely = async <T>(
   { git, clone, own }: Pick<BranchPushOptions, 'git' | 'clone' | 'own'>,
+  names: ReturnType<typeof ownNamesOf>,
   signal: AbortSignal | undefined,
   use: (dir: OwnGitDir) => Promise<T>,
 ): Promise<T> => {
   if (own === undefined) {
     throw new Error(`The pushes from ${clone} name no URL to reach the remote by`);
   }
-  return withOwnGitDir(git, clone, own, signal, use);
+  return withOwnGitDir(git, clone, own, names, signal, use);
 };
 
 const foedrumBranch = (branch: string): string => {
@@ -206,6 +208,7 @@ const changeDiff = (
 export const openBranchPush = (options: BranchPushOptions): BranchPush => {
   const { git, clone, remote = 'origin' } = options;
   const local = inClone(git);
+  const names = ownNamesOf(git, clone);
   // No hook of the clone's runs: `--no-verify` alone would skip only pre-push. Only this one ref
   // goes, whatever push.followTags or push.recurseSubmodules say: nothing past the ledger. What the
   // remote refuses comes back as its reason (ADR 0507); any other failure throws.
@@ -257,7 +260,7 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
     // pruned since), takes part.
     baseTip: async (name, signal) => {
       if (!BRANCH_NAME.test(name)) throw new Error(`${JSON.stringify(name)} is no branch name`);
-      return remotely(options, signal, async (dir) => {
+      return remotely(options, names, signal, async (dir) => {
         // The clone's own origin/<base>: where the fetch starts.
         const known = await local(
           clone,

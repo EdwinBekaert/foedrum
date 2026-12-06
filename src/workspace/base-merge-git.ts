@@ -6,7 +6,7 @@
 import type { WorktreeMerge } from '../engine/base-merge.ts';
 import { samePath } from '../platform/paths.ts';
 import { isCommitSha, type KeptFile, MAX_CONFLICTS, noCommitSha } from '../schemas/store.ts';
-import { aborts, fullSha, gitOutput, inClone } from './clone-git.ts';
+import { aborts, asked, fullSha, gitOutput, inClone } from './clone-git.ts';
 import { type Git, gitFailure } from './git.ts';
 import { readRecords } from './worktree-records.ts';
 
@@ -34,10 +34,12 @@ export const openWorktreeMerge = ({ git, clone }: WorktreeMergeOptions): Worktre
   const engine = inClone(git);
   // The worktree's record under the clone: its folder's .git file, which a brewer can point at a
   // repository of its own, is never read (ADR 0029, ADR 0095).
-  const recordOf = async (path: string, signal?: AbortSignal): Promise<string> => {
+  const commonDir = asked(async (signal) => {
     const args = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
-    const common = (await gitOutput(engine, clone, args, aborts(signal))).trim();
-    const records = await readRecords(common);
+    return (await gitOutput(engine, clone, args, aborts(signal))).trim();
+  });
+  const recordOf = async (path: string, signal?: AbortSignal): Promise<string> => {
+    const records = await readRecords(await commonDir(signal));
     const found = records.find(({ folder }) => folder !== undefined && samePath(folder, path));
     if (found === undefined) throw new Error(`${clone} has no record of the worktree ${path}`);
     return found.dir;
