@@ -22,6 +22,9 @@ type EventBuilder<Type extends Event['type']> = (
 export type EventBuilders = { [Type in Event['type']]: EventBuilder<Type> };
 
 const at = '2026-10-15T12:00:00.000Z';
+// The default of a deadline, a reminder or a reopening: after every shared test clock (all in
+// October 2026), so a default event leaves nothing due until a test says so.
+const later = '2026-12-31T00:00:00.000Z';
 const sha = 'a'.repeat(40);
 const pullRequest = 'https://github.com/acme/web/pull/1';
 const who = { by: 'ada', via: 'terminal' } as const;
@@ -32,7 +35,7 @@ export const eventBuilders: EventBuilders = {
     type: 'batch.ordered',
     batchId: 'b1',
     order: { issue: 1 },
-    routeBy: at,
+    routeBy: later,
     ...overrides,
   }),
   'batch.recipe_chosen': (overrides) => recipeChosenBy.label(overrides),
@@ -41,7 +44,7 @@ export const eventBuilders: EventBuilders = {
     batchId: 'b1',
     stepId: 'brew',
     attempt: 1,
-    deadlineAt: at,
+    deadlineAt: later,
     ...overrides,
   }),
   'step.skipped': (overrides) => ({
@@ -82,9 +85,9 @@ export const eventBuilders: EventBuilders = {
   'batch.stuck': (overrides) => ({
     type: 'batch.stuck',
     batchId: 'b1',
-    reason: { kind: 'routing', deadlineAt: at },
+    reason: { kind: 'routing', deadlineAt: later },
     options: ['retry'],
-    remindAt: at,
+    remindAt: later,
     at,
     ...overrides,
   }),
@@ -123,7 +126,7 @@ export const eventBuilders: EventBuilders = {
     type: 'batch.waiting',
     batchId: 'b1',
     on: { kind: 'sibling', batchId: 'b2' },
-    remindAt: at,
+    remindAt: later,
     ...overrides,
   }),
   'bottle.opened': (overrides) => ({
@@ -200,7 +203,7 @@ export const eventBuilders: EventBuilders = {
     ...who,
     from: 'cellar-1',
     to: 'cellar-2',
-    until: at,
+    until: later,
     ...overrides,
   }),
   'sub_order.merged': (overrides) => ({
@@ -232,7 +235,7 @@ export const eventBuilders: EventBuilders = {
     batchId: 'b1',
     pullRequest,
     phase: 'waits',
-    deadlineAt: at,
+    deadlineAt: later,
     ...overrides,
   }),
   'pull_request.pair_checked': (overrides) => ({
@@ -289,14 +292,14 @@ export const eventBuilders: EventBuilders = {
     batchId: 'b1',
     stepId: 'brew',
     attempt: 1,
-    deadlineAt: at,
+    deadlineAt: later,
     ...overrides,
   }),
   'usage.window_closed': (overrides) => ({
     type: 'usage.window_closed',
     limit: 'session',
     resets: '3am',
-    reopensAt: at,
+    reopensAt: later,
     read: true,
     ...overrides,
   }),
