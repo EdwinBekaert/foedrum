@@ -1157,6 +1157,19 @@ export const Event = z.discriminatedUnion('type', [
     // The step whose session `to` resumes: `from` stops its run of that step (ADR 0127).
     resumes: StepId.optional(),
   }),
+  // A person's record that a sub-order's work merged in a pull request no batch of it opened
+  // (`foedrum merged`, ADR 1496): it counts as the sub-order's merged pull request. `batchId`: its
+  // order's latest batch when it was recorded, which it belongs to and whose effects close the
+  // sub-order's Brewery issue, so rack's archive forgets it with that batch (ADR 0383).
+  z.strictObject({
+    type: z.literal('sub_order.merged'),
+    batchId: BatchId,
+    issue: IssueNumber,
+    pullRequest: PullRequestUrl,
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
   // A pull request of the batch was merged or closed, as the intake saw it; recorded once (#103).
   z.strictObject({
     type: z.literal('pull_request.ended'),

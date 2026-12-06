@@ -30,6 +30,7 @@ import { batchRows } from '../engine/order-end.ts';
 import { stopAtText } from '../engine/pauses.ts';
 import { atGate } from '../engine/plan-applied.ts';
 import { totalParts } from '../engine/receipt.ts';
+import { byHandText } from '../engine/sibling-pull-requests.ts';
 import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/status-comment.ts';
 import { oneLine } from '../engine/stuck-text.ts';
 import { plainReason } from '../engine/supervisor.ts';
@@ -555,6 +556,24 @@ const usageText = (usage: Usage): string => {
 };
 
 /**
+ * The sub-orders a person recorded merged (ADR 1496), of each order one of `batches` brews, one
+ * line each: a sub-order with no batch of its own has no row on the board to say it.
+ */
+const mergedByHandLines = (state: State, batches: readonly Batch[]): string[] => {
+  const ids = new Set(batches.map(({ id }) => id));
+  const orders = [...state.orders.values()].filter(({ batchIds }) =>
+    batchIds.some((id) => ids.has(id)),
+  );
+  return orders.flatMap(({ subOrders }) =>
+    subOrders.flatMap((issue) => {
+      const merged = state.subOrders.get(issue)?.merged;
+      if (merged === undefined) return [];
+      return [`#${issue} merged by hand: ${merged.pullRequest} (${byHandText(merged)})`];
+    }),
+  );
+};
+
+/**
  * What `foedrum status <order>` prints: the board of the order's `batches`, then what its planning
  * and its brewing took, never a cost (ADR 0181, ADR 0295).
  */
@@ -566,11 +585,13 @@ export const formatOrderStatus = (
   const rows = batches.map((batch) => statusRow(state, batch, interactive));
   const count = `${batches.length} ${batches.length === 1 ? 'batch' : 'batches'}`;
   const { planning, brewing } = orderTokens(state, batches);
+  const byHand = mergedByHandLines(state, batches);
   return `${[
     count,
     '',
     ...columns(rows),
     '',
+    ...(byHand.length === 0 ? [] : [...byHand, '']),
     `planning: ${usageText(planning)}`,
     `brewing: ${usageText(brewing)}`,
   ].join('\n')}\n`;

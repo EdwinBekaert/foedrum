@@ -2,7 +2,7 @@
 // whichever surface it came from. doctor, status, stuck and replay are read-only (ADR 0030); the
 // others change state, and parse untrusted input into the engine's human commands (ADR 0025).
 
-import { Repo } from './events.ts';
+import { PullRequestUrl, Repo } from './events.ts';
 import { PathSafeId, RepositoryAlias } from './ids.ts';
 import { Duration } from './primitives.ts';
 import { NonEmpty } from './step-outcome.ts';
@@ -135,6 +135,26 @@ export const ApproveCommand = z.strictObject({
   issue: BatchOrIssue,
 });
 export type ApproveCommand = z.infer<typeof ApproveCommand>;
+
+/** `#<n>` or `<n>`: a Brewery issue, never a target repository's. */
+const BreweryIssue = z
+  .string()
+  .refine(
+    (text) => splitIssue(text) !== undefined && splitIssue(text)?.alias === undefined,
+    'Must be #<n> or <n> of the Brewery',
+  )
+  .transform((text) => (splitIssue(text) as OrderTarget).issue);
+
+/**
+ * `foedrum merged <issue>... <pull-request>` (ADR 1496): the sub-orders whose work merged in a pull
+ * request none of their batches opened.
+ */
+export const MergedCommand = z.strictObject({
+  command: z.literal('merged'),
+  issue: z.array(BreweryIssue).min(1),
+  'pull-request': PullRequestUrl,
+});
+export type MergedCommand = z.infer<typeof MergedCommand>;
 
 export const CancelCommand = z.strictObject({ command: z.literal('cancel'), issue: BatchOrIssue });
 export type CancelCommand = z.infer<typeof CancelCommand>;
