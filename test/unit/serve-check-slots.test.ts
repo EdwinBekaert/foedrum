@@ -15,6 +15,7 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { FAKE_COMMIT } from '../helpers/fake-worktrees.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, local, porter, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
@@ -25,8 +26,8 @@ const tasting = JSON.stringify({
   description: 'Brews an order, then has Brett mutate its change.',
   guidance: testGuidance,
   steps: [
-    { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
-    { id: 'brett', brewer: 'brett', model: 'standard', effort: 'moderate' },
+    brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
+    brewerStep('brett', 'brett', { model: 'standard', effort: 'moderate' }),
     { action: 'openPullRequest' },
   ],
   testFirst: false,

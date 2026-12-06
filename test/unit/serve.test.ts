@@ -34,6 +34,7 @@ import {
 } from '../helpers/fake-github-api.ts';
 import { fakeScreen } from '../helpers/fake-screen.ts';
 import { FAKE_COMMIT, type FakeWorktrees, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { brewer, clone, config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 import { virtualTimeline } from '../helpers/virtual-timeline.ts';
@@ -49,7 +50,7 @@ describe('runServe', () => {
       description: 'Brews an order in one step and opens its pull request.',
       guidance: testGuidance,
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+        brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
         { action: 'openPullRequest' },
       ],
       testFirst: false,
@@ -114,7 +115,7 @@ describe('runServe', () => {
       description: 'The Cellarman, then the pull request, with no Gauger.',
       guidance: testGuidance,
       steps: [
-        { id: 'implement', brewer: 'cellarman', model: 'light', effort: 'small' },
+        brewerStep('implement', 'cellarman', { model: 'light', effort: 'small' }),
         { action: 'openPullRequest' },
       ],
       testFirst: false,
@@ -161,7 +162,7 @@ describe('runServe', () => {
       description: 'Brews an order in one step and opens its pull request.',
       guidance: testGuidance,
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+        brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
         { action: 'openPullRequest' },
       ],
       testFirst: false,
@@ -231,7 +232,7 @@ describe('runServe', () => {
       description: 'Brews an order in one step and opens its pull request.',
       guidance: testGuidance,
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+        brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
         { action: 'openPullRequest' },
       ],
       testFirst: false,
@@ -342,9 +343,9 @@ describe('runServe', () => {
       guidance: testGuidance,
       // With `passed`, a red proof its `when` skips, which the brief names (ADR 0225).
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+        brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
         ...(passed
-          ? [{ id: 'red', check: 'test', expect: 'fail', of: 'brew', when: 'recipe.testFirst' }]
+          ? [checkStep('red', 'test', { expect: 'fail', of: 'brew', when: 'recipe.testFirst' })]
           : []),
         { action: 'openPullRequest' },
       ],
@@ -490,7 +491,7 @@ describe('runServe', () => {
       description: 'Brews an order in one step and opens its pull request.',
       guidance: testGuidance,
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+        brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
         { action: 'openPullRequest' },
       ],
       testFirst: false,
@@ -1035,7 +1036,7 @@ Plan the order in {order}.
       type: 'mash',
       description: 'Plans an order.',
       guidance: testGuidance,
-      steps: [{ id: 'plan', brewer: 'brewmaster', model: 'light', effort: 'small' }],
+      steps: [brewerStep('plan', 'brewmaster', { model: 'light', effort: 'small' })],
       testFirst: false,
     });
     const result = serveSetup(
@@ -1122,7 +1123,7 @@ Plan the order in {order}.
       type: 'mash',
       description: 'Plans an order.',
       guidance: testGuidance,
-      steps: [{ id: 'plan', brewer: 'brewmaster', model: 'light', effort: 'small' }],
+      steps: [brewerStep('plan', 'brewmaster', { model: 'light', effort: 'small' })],
       testFirst: false,
     });
     const result = serveSetup(
