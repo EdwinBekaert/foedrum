@@ -78,7 +78,7 @@ describe('forbiddenReason on what gh pr and gh issue would post', () => {
     });
   }
 
-  // Bash removes a backslash-newline inside double quotes, so the title is one line (#359);
+  // Bash removes a backslash-newline inside double quotes, so the title is one line;
   // PowerShell keeps both, so its reading still finds the word on line 2.
   for (const newline of ['\n', '\r\n']) {
     const command = `gh pr create -t "plain \\${newline}ExampleCorp" -b plain`;
@@ -580,7 +580,7 @@ describe('precheck reads gh texts against the denylist', () => {
     assert.equal(exitCode, 0);
   });
 
-  // Before anything else the gate runs (ADR 0132): the push scan, here.
+  // Before anything else the gate runs: the push scan, here.
   it('blocks a gh text with a word before the push scan of the same command', async () => {
     const pushes: string[] = [];
     const result = await precheck(

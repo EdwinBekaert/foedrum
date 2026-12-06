@@ -1,4 +1,4 @@
-// What the planner and the plan lenses are told about `.claude/` (#1266): no brewer may change a
+// What the planner and the plan lenses are told about `.claude/` (ADR 1266): no brewer may change a
 // file there, so a change under it is the plan's own entry for a person, never a brewed sub-order.
 
 import assert from 'node:assert/strict';

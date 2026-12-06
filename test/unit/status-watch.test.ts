@@ -107,7 +107,7 @@ const under = (rows: readonly string[], lines: ReadonlyMap<number, string>): str
   });
 
 /**
- * The cells of a board row (ADR 0475): the Brewery issue's number, the state, what the batch does
+ * The cells of a board row: the Brewery issue's number, the state, what the batch does
  * or waits for in a few words, what its attempts took and its age; the rest goes on a line under it.
  */
 const rowOf = (number: string, state: string, short: string, total = '', age = '-'): string[] => [
@@ -166,9 +166,9 @@ interface Watching {
   slots?: CheckSlots | undefined;
   /** What the board names a repository by, as the shell reads it from foedrum.jsonc. */
   names?: BoardNames;
-  /** When a serve last recorded that it was alive, as each read of the store gives it (#1376). */
+  /** When a serve last recorded that it was alive, as each read of the store gives it. */
   seen?: readonly (Date | undefined)[];
-  /** The line the shell gives for the checkout behind origin/main (#1376). */
+  /** The line the shell gives for the checkout behind origin/main. */
   behind?: () => Promise<string | undefined>;
 }
 
@@ -530,7 +530,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     );
   });
 
-  // ADR 0436: the board's cell keeps the total short, with its wall time and without the splits the
+  // The board's cell keeps the total short, with its wall time and without the splits the
   // status comment gives. The wall time still counts from the order; the age is the brewed time.
   it("keeps the total's wall time and tokens short in its cell", async () => {
     const receipt = {
@@ -916,7 +916,7 @@ describe('foedrum status --watch: the command layer', () => {
     store.withTransaction((tx) => {
       for (const event of events) tx.append(event);
     });
-    // A serve drives this Brewery, so no line above the board says that none does (#1376).
+    // A serve drives this Brewery, so no line above the board says that none does.
     return { ...store, serveSeen: () => new Date(T0) };
   };
 
@@ -980,7 +980,7 @@ describe('foedrum status --watch: the command layer', () => {
   });
 
   it('prints the plain status byte for byte, without calling the watch', async () => {
-    // Room for every order, so no limit line comes above the board (ADR 0217).
+    // Room for every order, so no limit line comes above the board.
     const config = (): BreweryConfig =>
       ({
         ...BreweryConfig.parse(breweryConfig({ repositories: {} })),

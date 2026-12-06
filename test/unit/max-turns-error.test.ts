@@ -1,4 +1,4 @@
-// How settleAttempt reads claude's own stop at its --max-turns (#1214, ADR 0457): the stream error
+// How settleAttempt reads claude's own stop at its --max-turns (ADR 0457): the stream error
 // starts with claude's terminal reason `max_turns`, or its subtype `error_max_turns` when it has
 // none, and nothing else is claude's turn limit.
 

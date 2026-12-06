@@ -1,9 +1,9 @@
-// The testsUnchanged guard and the base merges on an attempt's line (ADR 0358, ADR 0501): a line of
+// The testsUnchanged guard and the base merges on an attempt's line (ADR 0501): a line of
 // the Gauger's tests that main changed or removed through a merge of the base is not the attempt's
 // to keep, whether green made the merge before the attempt or a fix round made it inside; a line
 // the attempt itself drops, or that a kept merge's own resolution drops, still is. Runs with the
 // fake brewer runner and a fake clone that holds a small commit graph, so each answer follows the
-// commits whatever way the guard asks git for them (ADR 0021).
+// commits whatever way the guard asks git for them.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -297,13 +297,13 @@ const implementing = (start: string, attempt = 1): Event[] => [
   { type: 'step.scheduled', ...ref, attempt, deadlineAt },
   { type: 'step.started', at, ...ref, attempt, worktree: worktree('implement', start) },
 ];
-/** The merge of the base the attempt's own start made (ADR 0226), recorded as the driver does. */
+/** The merge of the base the attempt's own start made, recorded as the driver does. */
 const merged = (base: string, commit: string): Event => ({
   type: 'effect.applied',
   key: effectKey.encode(baseMergeKey(ref)),
   result: { base, merged: commit },
 });
-/** The merge that kept a conflict for the brewer to resolve (ADR 0244). */
+/** The merge that kept a conflict for the brewer to resolve. */
 const kept = (base: string): Event => ({
   type: 'effect.applied',
   key: effectKey.encode(baseMergeKey(ref)),

@@ -1,7 +1,7 @@
 // The end of a split order (ADR 0293): the order's status comment rolls up its sub-orders, says
 // when every one merged or which keep it open, and the order's Brewery issue closes with a comment
 // once all merged, through the ledger. Recorded events, a fake comments host and a fake GitHub, no
-// network (ADR 0021).
+// network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -603,7 +603,7 @@ describe('the end of a split order (ADR 0293)', () => {
   });
 });
 
-// `foedrum merged` (ADR 1496): #2's work merged in a pull request no batch of it opened, after its
+// `foedrum merged`: #2's work merged in a pull request no batch of it opened, after its
 // one batch was cancelled.
 describe('a sub-order a person recorded merged (ADR 1496)', () => {
   const byHand = 'https://github.com/acme/lib/pull/9';
@@ -612,7 +612,7 @@ describe('a sub-order a person recorded merged (ADR 1496)', () => {
     { type: 'batch.cancelled', batchId: '2-1', by: 'ada', via: 'terminal', at: routeBy },
   ];
   const recorded = [...cancelled, subOrderMerged(2, byHand, '1-1')];
-  // The terminal recorded `ada`; public text names the login gh uses, `alice` (ADR 0509).
+  // The terminal recorded `ada`; public text names the login gh uses, `alice`.
   const comment = `Merged as acme/lib#9, recorded by alice via terminal; Foedrum closes this issue.`;
 
   it('rolls it up as merged by hand, naming the login, never the terminal user name (ADR 0509)', async () => {

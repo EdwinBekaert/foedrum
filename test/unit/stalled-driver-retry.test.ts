@@ -1,7 +1,7 @@
-// What another driver does with the attempt of a driver that stalled (#1372, ADR 0529): its lease ran
-// out, so the attempt is lost and scheduled again without spending an attempt, but the stalled
-// driver's run may go on in its worktree, so the retry starts fresh instead of resuming there. Two
-// drivers on one in-memory store, with the fake brewer runner: no process starts (ADR 0021).
+// What another driver does with the attempt of a driver that stalled (ADR 0529): its lease ran out,
+// so the attempt is lost and scheduled again without spending an attempt, but the stalled driver's
+// run may go on in its worktree, so the retry starts fresh instead of resuming there. Two drivers
+// on one in-memory store, with the fake brewer runner.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -99,7 +99,7 @@ describe('the attempt of a driver that stalled is retried by another driver (#13
   }
 
   // Only a takeover to this driver that resumes this very step lets it resume where another
-  // driver's lease ran out (ADR 0127, ADR 0529): each condition rejects on its own here.
+  // driver's lease ran out: each condition rejects on its own here.
   const minute = 60_000;
   const handovers = [
     {
@@ -147,8 +147,7 @@ describe('the attempt of a driver that stalled is retried by another driver (#13
   }
 
   // The lease of an attempt goes to the driver that started it last: a start of this driver that
-  // expired an earlier lease of the same key says nothing of a lease another driver holds now
-  // (ADR 0529).
+  // expired an earlier lease of the same key says nothing of a lease another driver holds now.
   it('starts the retry fresh when this driver expired an earlier lease of the attempt that another driver holds now', async () => {
     order();
     const earlier = await open('cellar', { sessionId: () => first });
@@ -179,7 +178,7 @@ describe('the attempt of a driver that stalled is retried by another driver (#13
   });
 
   // The lease is this driver's own, but its start did not expire it: it lapsed while a run of this
-  // owner went on, a hung one, so that run may still use the worktree (ADR 0529).
+  // owner went on, a hung one, so that run may still use the worktree.
   it('starts the retry fresh when the lease of the attempt is this driver’s own but its start did not expire it', async () => {
     let now = t0;
     const next = await open('cellar', { sessionId: () => second, clock: () => now });

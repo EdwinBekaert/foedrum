@@ -1,8 +1,7 @@
-// Brett's mutants run around the brewer runner (ADR 0040, ADR 0313, ADR 0489): once a Brett
-// attempt succeeded, the engine checks its mutants against the change, runs the test files each
-// mutant names, and the batch's, once unmutated in a scratch tree and once per valid mutant in a
-// fresh one, and records each verdict on the attempt's end. A fake git, fake scratch trees and a
-// fake test run; no process starts (ADR 0021).
+// Brett's mutants run around the brewer runner (ADR 0489): once a Brett attempt succeeded, the
+// engine checks its mutants against the change, runs the test files each mutant names, and the
+// batch's, once unmutated in a scratch tree and once per valid mutant in a fresh one, and records
+// each verdict on the attempt's end. A fake git, fake scratch trees and a fake test run.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -110,8 +109,8 @@ const existing = [
 
 /**
  * Whether git is asked about one of `paths` at `commit`: by `commit:path`, or by the commit and the
- * path as two arguments. A named file exists when the clone's git finds it at the attempt's commit
- * (ADR 0489), however the engine asks (`cat-file`, `ls-tree`, `ls-files`).
+ * path as two arguments. A named file exists when the clone's git finds it at the attempt's commit,
+ * however the engine asks (`cat-file`, `ls-tree`, `ls-files`).
  */
 const knownAt = (args: readonly string[], commit: string, paths: readonly string[]) =>
   paths.find(
@@ -288,7 +287,7 @@ const setup = ({
   clock?: () => Date;
   /** The mutant's file as git checks it out in a scratch tree. */
   checkedOut?: string;
-  /** The files, besides the code, that the batch's change added (ADR 0489). */
+  /** The files, besides the code, that the batch's change added. */
   batch?: readonly string[];
   /** git in the clone, where the change and the mutant's file are read. */
   clonedGit?: Git;
@@ -296,7 +295,7 @@ const setup = ({
   mapAt?: MapRead;
   /** The test map by commit, `mapAt` at every one unless given. */
   testMap?: ReadTestMapAt;
-  /** Whether the step blocks on a survivor (ADR 0319). */
+  /** Whether the step blocks on a survivor. */
   blocking?: boolean;
 }) => {
   const opened: { commit: string; edit?: Edited; path: string }[] = [];
@@ -317,7 +316,7 @@ const setup = ({
     }
   };
   const runDeadlines: string[] = [];
-  /** What each run was asked for besides the whole test check (ADR 0431), in order. */
+  /** What each run was asked for besides the whole test check, in order. */
   const scopes: (TestScope | undefined)[] = [];
   /** Each run in order: the mutant's edit in its tree (none when unmutated), its scope, its deadline. */
   const calls: Call[] = [];
@@ -437,7 +436,7 @@ describe('mutated, judging mutants', () => {
         line: 1,
         description: 'add subtracts',
         verdict: { kind: 'killed', by: 'adds two numbers' },
-        // The clock stands still: its run took no time (ADR 0436).
+        // The clock stands still: its run took no time.
         durationMs: 0,
       },
     ]);
@@ -501,7 +500,7 @@ describe('mutated, judging mutants', () => {
       [{ kind: 'survived' }, { kind: 'survived' }],
     );
     // The unmutated run in a tree of its own at the attempt's commit, then a fresh tree per mutant
-    // and per confirming run of a survivor (ADR 0489), each gone before the next opens.
+    // and per confirming run of a survivor, each gone before the next opens.
     assert.deepStrictEqual(
       opened.map(({ commit, edit }) => [commit, edit?.content.includes('>=') ?? 'none']),
       [
@@ -539,7 +538,7 @@ describe('mutated, judging mutants', () => {
     );
   });
 
-  // ADR 0436: each mutant's run is the engine's own work in Brett's step, and its record says how
+  // Each mutant's run is the engine's own work in Brett's step, and its record says how
   // long it took; a mutant that was never run took no time, whatever the clock did meanwhile.
   it("a mutant's record says how long its run took, and an invalid mutant's none", async () => {
     let now = t0.getTime();
@@ -564,8 +563,8 @@ describe('mutated, judging mutants', () => {
     );
   });
 
-  // Review of #1257: a throw records every mutant not judged, so a blocking step blocks nothing
-  // (ADR 0319), and keeps the time of each that ran (ADR 0436).
+  // A throw records every mutant not judged, so a blocking step blocks nothing, and keeps the time
+  // of each that ran.
   it('keeps the time of each mutant that ran when judging throws, every mutant not judged', async () => {
     let now = t0.getTime();
     let runsSeen = 0;
@@ -592,7 +591,7 @@ describe('mutated, judging mutants', () => {
     );
   });
 
-  // Review of #1257: each time goes with its own mutant, also after one that never ran.
+  // Each time goes with its own mutant, also after one that never ran.
   it('keeps the time of the mutant that ran, after an invalid one, when judging throws', async () => {
     let now = t0.getTime();
     let runsSeen = 0;
@@ -620,7 +619,7 @@ describe('mutated, judging mutants', () => {
     );
   });
 
-  // Review of #1257: a throw while a mutant's finished run is judged keeps that run's time too.
+  // A throw while a mutant's finished run is judged keeps that run's time too.
   it('keeps the time of a mutant whose run ended when judging its run throws', async () => {
     let now = t0.getTime();
     const runs = (edit: Edited | undefined): TestRunEnd => {
@@ -766,7 +765,7 @@ describe('mutated, judging mutants', () => {
   });
 
   it('a mutant that breaks the build is not judged, and its reason says so', async () => {
-    // The module wrote no report and its test check failed: a compile error (ADR 0313).
+    // The module wrote no report and its test check failed: a compile error.
     const runs = (edit: Edited | undefined): TestRunEnd =>
       edit === undefined ? ran(baseline) : { kind: 'ran', reading: exited(1), reports: [] };
     const { end } = setup({ runner: brett([subtracts]), runs });
@@ -827,7 +826,7 @@ describe('mutated, on a blocking step (ADR 0319)', () => {
 
 /**
  * What a scoped run reports as node's TAP reporter writes it: each test by its name, a passing test
- * with no location, as only a failing test has one (ADR 0489). Each file holds some tests; a run
+ * with no location, as only a failing test has one. Each file holds some tests; a run
  * of some files reports the tests of those files, and the run of no file the tests of all.
  */
 const testsOf: Readonly<Record<string, readonly string[]>> = {
@@ -1605,7 +1604,7 @@ describe('mutated, round two', () => {
       result: { base: moved, merged: 'e'.repeat(40) },
     };
     // Only the merged base's diff is the change: one from the start would be refused. The merge is
-    // on the line to the commit Brett's worktree is at, and to no other head (ADR 0452, ADR 0488).
+    // on the line to the commit Brett's worktree is at, and to no other head.
     const fromMoved: Git = onTheLineTo(async (cwd, args, options) => {
       return args.includes('diff') && !args.includes(moved)
         ? { code: 128, stdout: '', stderr: 'fatal: the start\n' }
@@ -1735,10 +1734,10 @@ describe('mutated, round two', () => {
   });
 });
 
-// A Brett attempt after a Taster's round tests only what the round changed (ADR 0441): the round is
-// the change from the commit the Brett attempt before it tested to its own, a mutant on a line the
-// round left keeps its earlier verdict, found by the line's text, and one on a line it changed or
-// added is judged again.
+// A Brett attempt after a Taster's round tests only what the round changed: the round is the change
+// from the commit the Brett attempt before it tested to its own, a mutant on a line the round left
+// keeps its earlier verdict, found by the line's text, and one on a line it changed or added is
+// judged again.
 const head2 = 'd'.repeat(40);
 const head3 = 'e'.repeat(40);
 
@@ -1811,7 +1810,7 @@ const laterGit =
     }
     const blob = Object.entries(options.blobs).find(([place]) => args.includes(place));
     if (args.includes('cat-file') && blob !== undefined) return ok(blob[1]);
-    // The repository's test files exist at the attempt's commit, however the engine asks (ADR 0489).
+    // The repository's test files exist at the attempt's commit, however the engine asks.
     const found = knownAt(args, options.to, existing);
     const asks = ['cat-file', 'ls-tree', 'ls-files'].some((word) => args.includes(word));
     if (asks && found !== undefined) return ok(`${found}\n`);

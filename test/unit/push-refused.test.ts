@@ -1,4 +1,4 @@
-// A push the secret scan refused (ADR 0079) is a Stuck reason of its own, push_refused (ADR 0418):
+// A push the secret scan refused is a Stuck reason of its own, push_refused (ADR 0418):
 // the batch keeps its commit and first findings, by kind, place and line, never the text, and
 // waits for `foedrum answer <issue> stop`; the status comment, `foedrum stuck`, `foedrum status`
 // and `foedrum replay` show what was found.

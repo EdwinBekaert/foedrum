@@ -1,6 +1,6 @@
 // A recipe's check steps through `foedrum serve` (ADR 0069): the check runs in the task tree and a
 // failing one sends the batch back. An in-memory store, fake worktrees, a fake GitHub and a fake
-// check command; no process starts (ADR 0021).
+// check command.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -56,7 +56,7 @@ describe('runServe', () => {
     });
 
     // A setup runs before every fresh brewer attempt too, so a recipe without a check step runs
-    // it, outside a sandbox on native Windows (ADR 0163).
+    // it, outside a sandbox on native Windows.
     it("says at its start, once, that a repository's setup runs outside an OS sandbox on native Windows, with or without a check step", async () => {
       const setupOutside =
         "foedrum serve: acme/web's setup runs outside an OS sandbox on native Windows, before brewer attempts and check steps: it can run code a brewer wrote, with network and home-folder access (ADR 0163)";
@@ -189,7 +189,7 @@ describe('runServe', () => {
         }),
         progress: () => undefined,
       };
-      // The clone has no test map, and the merge is on the line to the check's tip (ADR 0452).
+      // The clone has no test map, and the merge is on the line to the check's tip.
       const git: Git = async (_cwd, args) =>
         args[0] === 'ls-tree' || args[0] === 'merge-base'
           ? { code: 0, stdout: '', stderr: '' }
@@ -220,7 +220,7 @@ describe('runServe', () => {
           return clean.merge(path, commit, message);
         },
       };
-      // The clone has no test map, and the merge is on the line to the check's tip (ADR 0452).
+      // The clone has no test map, and the merge is on the line to the check's tip.
       const git: Git = async (_cwd, args) =>
         args[0] === 'ls-tree' || args[0] === 'merge-base'
           ? { code: 0, stdout: '', stderr: '' }
@@ -311,8 +311,7 @@ describe('runServe', () => {
       });
     });
 
-    // Serve closes the store and lets the lock go: a run underway is stopped and settles first
-    // (review of #528).
+    // Serve closes the store and lets the lock go: a run underway is stopped and settles first.
     it('stops a run on the merged tree and waits for it when a tick must stop the engine', async () => {
       const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
       log.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
@@ -377,7 +376,7 @@ describe('runServe', () => {
     });
 
     // On the way out a pass underway may wait for its deadline: the run is stopped first, and
-    // settles before the lock goes (review of #528).
+    // settles before the lock goes.
     it('stops a run on the merged tree before it waits for the pass, and lets the lock go once it settled', async () => {
       const log = createCommandLog({ store: f.store, recipes: f.setup.recipes });
       log.issue({ kind: 'order', batchId: '13-1', order: { issue: 13 } }, t0);
@@ -494,7 +493,7 @@ describe('runServe', () => {
         ],
       });
       // Every worktree is at one commit: the check step's tip has a map, read first for its
-      // manifests (ADR 0282), and the base has none.
+      // manifests, and the base has none.
       let lists = 0;
       const git: Git = async (_cwd, args) => {
         if (args[0] === 'ls-tree') {
@@ -503,9 +502,9 @@ describe('runServe', () => {
           return { code: 0, stdout, stderr: '' };
         }
         if (args[0] === 'cat-file' && args[2] === blob) return { code: 0, stdout: map, stderr: '' };
-        // The map's manifests at the step's tip, as it records them (ADR 0282).
+        // The map's manifests at the step's tip, as it records them.
         if (args[0] === 'ls-files') return { code: 0, stdout: 'package.json\0', stderr: '' };
-        // The recorded merge is on the line to the check's tip (ADR 0452).
+        // The recorded merge is on the line to the check's tip.
         if (args[0] === 'merge-base') return { code: 0, stdout: '', stderr: '' };
         throw new Error(`unexpected: ${args.join(' ')}`);
       };
@@ -541,12 +540,12 @@ describe('runServe', () => {
       };
       const asked: string[] = [];
       const git: Git = async (_cwd, args) => {
-        // The worktree's manifests are listed for the Brewery's map too (ADR 0282).
+        // The worktree's manifests are listed for the Brewery's map too.
         if (args[0] === 'ls-files') return { code: 0, stdout: 'package.json\0', stderr: '' };
-        // The recorded merge is on the line to the check's tip (ADR 0452): not a read of a map.
+        // The recorded merge is on the line to the check's tip: not a read of a map.
         if (args[0] === 'merge-base') return { code: 0, stdout: '', stderr: '' };
         asked.push(args.join(' '));
-        // The uncovered-line check reads the batch's change, an empty one here (ADR 0274).
+        // The uncovered-line check reads the batch's change, an empty one here.
         if (args.includes('diff')) return { code: 0, stdout: '', stderr: '' };
         throw new Error('no git read of the map');
       };
@@ -581,12 +580,12 @@ describe('runServe', () => {
       };
       const git: Git = async (_cwd, args) => {
         // A manifest the map does not record. The batch's change is not read for the Brewery's
-        // map, only by the uncovered-line check, to which it adds no line (ADR 0274).
+        // map, only by the uncovered-line check, to which it adds no line.
         if (args[0] === 'ls-files') {
           return { code: 0, stdout: 'package.json\0api/package.json\0', stderr: '' };
         }
         if (args.includes('diff')) return { code: 0, stdout: '', stderr: '' };
-        // The recorded merge is on the line to the check's tip (ADR 0452).
+        // The recorded merge is on the line to the check's tip.
         if (args[0] === 'merge-base') return { code: 0, stdout: '', stderr: '' };
         throw new Error(`unexpected: ${args.join(' ')}`);
       };
@@ -631,7 +630,7 @@ describe('runServe', () => {
           diffs.push(cwd);
           return { code: 0, stdout: 'api/package.json\0', stderr: '' };
         }
-        // The recorded merge is on the line to the check's tip (ADR 0452).
+        // The recorded merge is on the line to the check's tip.
         if (args[0] === 'merge-base') return { code: 0, stdout: '', stderr: '' };
         throw new Error(`unexpected: ${args.join(' ')}`);
       };
@@ -663,7 +662,7 @@ describe('runServe', () => {
         })),
       };
       const git: Git = async (_cwd, args) => {
-        // The recorded merge is on the line to the check's tip (ADR 0452).
+        // The recorded merge is on the line to the check's tip.
         if (args[0] === 'merge-base') return { code: 0, stdout: '', stderr: '' };
         throw new Error('no git read of the map');
       };
@@ -683,7 +682,7 @@ describe('runServe', () => {
         [['npm test', [], worktreeOf(1), true]],
       );
       // The brewers' minimal environment and nothing else: no GitHub token under any name, no npm
-      // lifecycle scripts (ADR 0063), and git with no push credential (ADR 0109).
+      // lifecycle scripts, and git with no push credential.
       const env = checks[0]?.options.env ?? {};
       assert.deepStrictEqual(env, { PATH: '/usr/bin', HOME: home, ...brewerForcedEnv() });
       const finished = events.filter(
@@ -703,7 +702,7 @@ describe('runServe', () => {
               durationMs: 0,
               check: 'test',
               command: 'npm test',
-              // serve's check runner reads this process's platform (ADR 0076).
+              // serve's check runner reads this process's platform.
               ...(process.platform === 'win32' ? { unsandboxed: true } : {}),
               exitCode: 0,
               tail: 'ok 1\n',

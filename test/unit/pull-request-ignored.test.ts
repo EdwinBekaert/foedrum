@@ -1,4 +1,4 @@
-// The findings a person ignored in the pull request's description (ADR 0469, ADR 0491, #1200):
+// The findings a person ignored in the pull request's description (ADR 0491):
 // they are listed first in what the review left, which is cut from its end when it is long, so what
 // a person decided is not what a long list cuts first. Pure.
 
@@ -34,7 +34,7 @@ const report = (findings: number) => ({
   summary: 'Tasted',
   assumptions: [],
   tasting: { verdict: 'changes' as const, findings: many(findings) },
-  // The recorded `by` is a computer user name: the description names the login instead (ADR 0497).
+  // The recorded `by` is a computer user name: the description names the login instead.
   ignored: [{ by: 'ann-mbp', finding: ignoredFinding }],
 });
 

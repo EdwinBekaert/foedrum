@@ -1,4 +1,4 @@
-// Brett's mutants of a target repository's change (ADR 0034, ADR 0311): each is checked on its
+// Brett's mutants of a target repository's change (ADR 0311): each is checked on its
 // own against the lines the batch's change added, in a code area of the effective test map, and
 // comes back as an exact line edit or with the reason it is invalid.
 
@@ -189,7 +189,7 @@ describe('mutantCheck: a target repository (ADR 0311)', () => {
   });
 
   it("a comment counts as a line's text where the language's comments are not known", () => {
-    // Python's `#` is not stripped, so its words are the original's (ADR 0311).
+    // Python's `#` is not stripped, so its words are the original's.
     const verdict = mutantCheck(
       mutant({ line: 3, original: 'return 0.2  # was: return rate', replacement: 'return rate' }),
       change,

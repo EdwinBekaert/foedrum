@@ -1,6 +1,6 @@
 // The path and text helpers the manifest readers share (ADR 0317): a file's name, a manifest's text
 // without its byte order mark, a path named from a manifest, and whether a path lies in a folder of
-// installed or built files. Pure; no process starts (ADR 0021).
+// installed or built files. Pure; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

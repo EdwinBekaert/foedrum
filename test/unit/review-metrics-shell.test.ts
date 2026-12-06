@@ -1,4 +1,4 @@
-// node scripts/review-metrics.ts (#673): the shell reads the merged pull requests' comments through
+// node scripts/review-metrics.ts: the shell reads the merged pull requests' comments through
 // a GraphQL client, here a fake that answers from canned data, and prints the report.
 
 import assert from 'node:assert/strict';

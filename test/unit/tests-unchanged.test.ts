@@ -1,4 +1,4 @@
-// The testsUnchanged guard (ADR 0017, ADR 0274): an attempt may not change or remove a line the
+// The testsUnchanged guard (ADR 0274): an attempt may not change or remove a line the
 // proven step added to a separate test file of the test map; other files and new tests may change.
 
 import assert from 'node:assert/strict';

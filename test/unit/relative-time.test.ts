@@ -1,4 +1,4 @@
-// A time as the terminal says it (ADR 0386, #1173): the UTC minute, then how long ago it was.
+// A time as the terminal says it (ADR 0386): the UTC minute, then how long ago it was.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

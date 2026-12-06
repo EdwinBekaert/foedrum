@@ -1,4 +1,4 @@
-// The parity test of ADR 0019 and ADR 0125: every command of the registry is a skill of the
+// The parity test of ADR 0125: every command of the registry is a skill of the
 // Foedrum plugin, or is marked terminal-only with a reason; every skill is a command of the
 // registry, and runs its own command through the terminal with `--via plugin`.
 

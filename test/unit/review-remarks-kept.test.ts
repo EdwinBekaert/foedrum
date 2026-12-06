@@ -1,6 +1,6 @@
-// What a review round keeps of its reviews once a later pass records none, or others (#1177, ADR
-// 0432): the route input, the reply and the Tasters' earlier rounds still read the remarks the round
-// judged, not the latest record of the pull request. Pure: events folded (ADR 0021).
+// What a review round keeps of its reviews once a later pass records none, or others (ADR 0432):
+// the route input, the reply and the Tasters' earlier rounds still read the remarks the round
+// judged, not the latest record of the pull request. Pure: events folded.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

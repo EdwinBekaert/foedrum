@@ -1,6 +1,6 @@
-// `foedrum serve` shows that it is alive between its passes (#873), through runServe. The shell of
+// `foedrum serve` shows that it is alive between its passes, through runServe. The shell of
 // serve.test.ts over a clock that only the waits move: an hour of an idle Cellar costs no real
-// time. No process starts (ADR 0021).
+// time.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -31,7 +31,7 @@ describe('runServe', () => {
   };
 
   // Serve runs the same way each time, so the tests share one run of 40 minutes, made by the first
-  // test that asks, and each reads the minutes it looks at (#960).
+  // test that asks, and each reads the minutes it looks at.
   let run: ReturnType<typeof servedFor> | undefined;
   const served = () => (run ??= servedFor(40));
 

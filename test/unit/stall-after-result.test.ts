@@ -1,4 +1,4 @@
-// What a run is judged by while it runs and after claude's result (#1214, ADR 0457): the stall
+// What a run is judged by while it runs and after claude's result (ADR 0457): the stall
 // reads the last line of claude's stream and nothing else, and the runner compares no count of
 // turns of its own with maxTurns. Each test reads a stream through the real reader and judges its
 // progress with the supervisor and its facts with settleAttempt.
@@ -73,7 +73,7 @@ const tickAt = (reader: ReturnType<typeof read>, now: Date, stall: Stall) =>
   }).commands;
 
 const hung: Stall = { minutes: 30 };
-// A recipe that still carries a turn limit, as before ADR 0457 (cast: its type has none now).
+// A recipe that still carries a turn limit (cast: its type has none).
 const withTurns = { turns: 60, minutes: 30 } as Stall;
 
 describe('a run that wrote and then ended with a result counting far more turns (#1214)', () => {
@@ -133,8 +133,8 @@ describe('a run that says no line for the stall time (#1214, ADR 0027)', () => {
 });
 
 describe('a run that keeps saying lines but writes nothing (#1214, ADR 0457)', () => {
-  // The Gauger of Brewery #45 read and edited for 452 turns; a reader that only reads is the
-  // same to the stall: every line it says shows it lives.
+  // A Gauger may read and edit for hundreds of turns; a reader that only reads is the same to the
+  // stall: every line it says shows it lives.
   const reading = (): ReturnType<typeof read> =>
     read([
       [init, after(0, 1)],

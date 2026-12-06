@@ -1,6 +1,6 @@
-// The Maltster's survey around the brewer runner (ADR 0282, ADR 0298): a survey needs no session
-// when the base's test map is fresh or the Brewery keeps it, and the Maltster's commits may change
-// the test map only, through injected maps, manifests, git and an inner runner (ADR 0021).
+// The Maltster's survey around the brewer runner (ADR 0298): a survey needs no session when the
+// base's test map is fresh or the Brewery keeps it, and the Maltster's commits may change the test
+// map only, through injected maps, manifests, git and an inner runner.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

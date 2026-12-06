@@ -1,5 +1,5 @@
 // Which attempts get the note of a rewind (ADR 0470): the round the rewind scheduled, a fresh retry
-// or answer of it included (ADR 0325), and no other. Pure: the events are folded.
+// or answer of it included, and no other. Pure: the events are folded.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

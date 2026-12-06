@@ -1,5 +1,5 @@
 // The checks of an open pull request's merged tree (ADR 0203): a fake run answers each due run
-// when the test says so, and the command log is the real one on a store in memory (ADR 0021).
+// when the test says so, and the command log is the real one on a store in memory.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -325,8 +325,7 @@ describe('createMergedChecks', () => {
     ]);
   });
 
-  // A newer check by the pass, or a moved bottle branch, stands over an older tip's run (review
-  // of #528).
+  // A newer check by the pass, or a moved bottle branch, stands over an older tip's run.
   it('records nothing for a run whose pull request was checked again while it ran', async () => {
     onTap('web-7', 'nip', web);
     const { calls, run } = fakeRun();
@@ -387,8 +386,8 @@ describe('createMergedChecks', () => {
     await merged.settled();
   });
 
-  // #511's own case (#266 and #269): two pull requests that each merge cleanly into main, and
-  // together no longer pass the typecheck.
+  // Two pull requests that each merge cleanly into main, and together no longer pass the
+  // typecheck.
   it('says on the second pull request once the first merges that the merged tree fails its checks', async () => {
     onTap('web-7', 'nip', web);
     onTap('web-8', 'nip2', web2, 'acme/web', 8);

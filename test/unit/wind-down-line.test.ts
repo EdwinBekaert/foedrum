@@ -1,4 +1,4 @@
-// The line a wind-down of the Brewery says (#1239, ADR 0472): how many batches still brew, where
+// The line a wind-down of the Brewery says (ADR 0472): how many batches still brew, where
 // `foedrum status` and serve's live line say it, and the refusal of a second wind-down.
 
 import assert from 'node:assert/strict';

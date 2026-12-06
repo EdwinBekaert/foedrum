@@ -1,4 +1,4 @@
-// What an attempt a route schedules gets (#341, ADR 0128): the failed reading of the check that
+// What an attempt a route schedules gets (ADR 0128): the failed reading of the check that
 // sent it back, or the findings of the out doc that blocked, as one tagged input. Pure: the events
 // are folded, the out doc's read is given.
 
@@ -26,7 +26,7 @@ const worktreeOf = (name: string) => ({
 const outDocs: Record<string, string> = { implement: 'implement.md', gauge: 'gauge.md' };
 const outDocOf = (stepId: string): string | undefined => outDocs[stepId];
 
-/** What a kept merge's route input says of a test file, which the tests guard does not read in a merge (#1267, ADR 0485). */
+/** What a kept merge's route input says of a test file, which the tests guard does not read in a merge. */
 const testException =
   "Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves; only a test the batch's own change breaks goes to the Gauger.";
 
@@ -647,9 +647,9 @@ describe('routeOf: a pull request that failed its checks (ADR 0219)', () => {
   const opened = [...attempt('implement', 1), ...attempt(open, 1)];
   const told =
     "You cannot open these links. The recipe's own checks run on your change after this step.";
-  // The text the order keeps (#1177, ADR 0432), then a closing part for a round whose failed checks
-  // include a commit status, which has no Actions run to run again (#1323, ADR 0508): it offers
-  // fixed or a question, not not-this-changes, and says no rerun comes.
+  // The text the order keeps, then a closing part for a round whose failed checks include a commit
+  // status, which has no Actions run to run again (ADR 0508): it offers fixed or a question, not
+  // not-this-changes, and says no rerun comes.
   const assertEndsNoRerun = (text: string | undefined, kept: string): void => {
     assert.ok(text !== undefined, 'the pull request round has no route input');
     assert.ok(text.startsWith(`${kept}\n`), `the text does not go on after its kept part: ${text}`);
@@ -1121,7 +1121,7 @@ describe("routeOf: a conflict at a check step's base merge (#1223)", () => {
   });
 
   // Where the start merge kept no conflict, the input says what became of the base, as a pull
-  // request's conflict route does (#1261).
+  // request's conflict route does.
   it('says the base merged into the worktree without a conflict, when the start merge made a commit', () => {
     const text = plannedWith({ base: newer, merged: 'a'.repeat(40) })?.text ?? '';
     assert.match(text, /Step green ended: conflicts with main in src\/a\.ts, logo\.png/);
@@ -1204,7 +1204,7 @@ describe("routeOf: a check step's failed run names the base the round's start me
 });
 
 describe("routeOf: every finding of a parallel group's round (#938, ADR 0349)", () => {
-  // Nip's tasting group, every child's findings sent back (ADR 0354).
+  // Nip's tasting group, every child's findings sent back.
   const tasters: Readonly<Record<string, { lenses: readonly string[] }>> = {
     correctness: { lenses: ['diff/correctness'] },
     acceptance: { lenses: ['diff/acceptance'] },
@@ -1253,7 +1253,7 @@ describe("routeOf: every finding of a parallel group's round (#938, ADR 0349)", 
         },
       },
     });
-  /** A Taster's attempt blocked as it asked for changes, its findings recorded (ADR 0221). */
+  /** A Taster's attempt blocked as it asked for changes, its findings recorded. */
   const blocked = (stepId: string, number: number, kept: readonly unknown[], more = 0) =>
     attempt(stepId, number, {
       outcome: {

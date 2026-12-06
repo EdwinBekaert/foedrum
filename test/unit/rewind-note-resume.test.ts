@@ -1,5 +1,5 @@
 // The attempt a resume schedules in place of the one a rewind scheduled keeps the rewind's note
-// (ADR 0481, amending ADR 0470): a continue after the issue changed, and the retry or answer of a
+// (ADR 0481): a continue after the issue changed, and the retry or answer of a
 // sibling in a parallel group. The decider runs on the folded events and the note is read from the
 // batch they fold to, so each test holds however the new attempt is marked as the rewind's round.
 
@@ -22,7 +22,7 @@ const context: Context = {
   routingMs: hour,
   recipes: fakeRecipes({
     nip: fakeRecipe({ steps: ['plan', 'implement'] }),
-    // Two lenses side by side after implement (ADR 0168).
+    // Two lenses side by side after implement.
     flight: fakeRecipe({
       steps: ['implement', 'tasting', 'polish'],
       groups: { tasting: ['correctness', 'security'] },

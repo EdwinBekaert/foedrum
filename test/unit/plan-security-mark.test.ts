@@ -1,6 +1,6 @@
 // A sub-order's security mark (ADR 0322): the Brewmaster's `securityMark` on a plan's entry, read from
 // the recorded plan, shown in the plan entry and held to test-first. Nothing reaches a model or
-// GitHub (ADR 0021).
+// GitHub.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

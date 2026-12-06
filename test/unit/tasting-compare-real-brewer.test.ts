@@ -553,7 +553,7 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
     });
 
     it('a Cellarman that finished with a transcript that names no model stops the comparison', () => {
-      // claude's own line for a failed call names `<synthetic>`, which is no model (ADR 0344).
+      // claude's own line for a failed call names `<synthetic>`, which is no model.
       const { brewer } = brewerRecordOf(twoRounds, OPUS, (_id, tree) =>
         scriptedTranscript(tree, '<synthetic>'),
       );
