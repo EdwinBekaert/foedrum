@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { planOwnGitDirs } from '../../src/workspace/attempt-worktrees.ts';
 
 describe('planOwnGitDirs', () => {
-  // One hour (ADR 0130).
+  // One hour.
   const FLOOR_MS = 3_600_000;
   const now = 1_800_000_000_000;
   const uuid = '0b6f2c1e-3d4a-4f5b-8c6d-7e8f9a0b1c2d';

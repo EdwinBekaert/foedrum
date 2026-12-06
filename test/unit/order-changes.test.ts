@@ -27,9 +27,8 @@ import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 const t0 = new Date('2026-11-10T12:00:00.000Z');
 const recipes = fakeRecipes({
   pint: fakeRecipe({ steps: ['plan', 'implement'] }),
-  // A parallel group of two children (ADR 0168).
   taste: fakeRecipe({ steps: ['taste'], groups: { taste: ['look', 'smell'] } }),
-  // An action that opens the pull request, which takes the issue's title (ADR 0071).
+  // An action that opens the pull request, which takes the issue's title.
   ale: fakeRecipe({ steps: ['open'], actions: { open: 'openPullRequest' }, pullRequests: [] }),
 });
 const users = ['maintainer'];
@@ -644,7 +643,7 @@ describe('an order whose issue changed after its approval (ADR 0368)', () => {
     now = new Date(t0.getTime() + 24 * 60 * 60 * 1000);
     await driver.tick();
     assert.deepStrictEqual(started, []);
-    // Marked failing, and Stuck since the reading hides its deadline while it waits (ADR 0335).
+    // Marked failing, and Stuck since the reading hides its deadline while it waits.
     const stuck = lane(driver);
     assert.equal(stuck?.kind === 'stuck' ? stuck.reason.kind : stuck?.kind, 'failing');
   });

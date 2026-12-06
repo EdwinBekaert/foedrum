@@ -1,11 +1,7 @@
-// Nip from `defaults/` through `foedrum serve`'s runServe (ADR 0121, ADR 0551), on the fakes: the
-// fake code host behind the fake gh (ADR 0073), fake worktrees over a git of commits held in memory
-// (ADR 0550), the Nip fixture's scripted brewers, and the target's test runs recorded once from a
-// real `node --test` (test/fixtures/node-test-tap/); no process starts (ADR 0021). It holds what only
-// a run of Nip itself shows and the demo, whose recipe is its own, does not: the route input of the
-// Cellarman's second attempt with the failed check's own TAP line (ADR 0128), the acceptance
-// Taster's checklist and lens (ADR 0197), the bottle branch's commits, and the pull request's
-// one-line body (#1200).
+// Nip from `defaults/` through `foedrum serve`'s runServe on the fakes (docs/design/testing/unit.md).
+// It holds what only a run of Nip itself shows and the demo, whose recipe is its own, does not: the
+// route input of the Cellarman's second attempt with the failed check's own TAP line, the acceptance
+// Taster's checklist and lens, the bottle branch's commits, and the pull request's one-line body.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -47,7 +43,7 @@ const USER = 'ann';
 const BATCH = `${NIP_ORDER.number}-1`;
 const t0 = new Date('2026-12-04T12:00:00.000Z');
 
-/** The route input of the Cellarman's second attempt (ADR 0128). */
+/** The route input of the Cellarman's second attempt. */
 const ROUTE = /why step implement runs again: the failed checks of step green/;
 /** The failed check's own TAP line for the Gauger's test, which no order or file holds. */
 const FAILED_READING = /not ok 2 - greets a stranger when no name is given/;
@@ -199,7 +195,7 @@ const brewNip = async (workRoot: string): Promise<Run> => {
       flush: async () => ({ kind: 'unchanged' }),
     }),
     worktrees: async () => worktrees,
-    // main never moves, so a check's round has nothing to merge (ADR 0502).
+    // main never moves, so a check's round has nothing to merge.
     merge: () => ({
       head: async (path) => repo.resolve(`refs/heads/${branchOf.get(path) ?? ''}`) ?? '',
       parents: async (_path, commit) => [...(repo.get(commit)?.parents ?? [])],

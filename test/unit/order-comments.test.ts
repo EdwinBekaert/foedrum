@@ -1,6 +1,6 @@
 // The maintainers' comments an order holds (ADR 0333): which of an issue's comments count, Foedrum's
 // own among them, in what order across the target and Brewery issues, and how a read that fails ends.
-// From synthetic answers through a fake `fetch`; no network (ADR 0021).
+// From synthetic answers through a fake `fetch`; no network.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -185,7 +185,7 @@ describe('the comments an order holds', () => {
   it('every kind of comment Foedrum posts stays out of the order', async () => {
     // Each kind's own key, as its poster builds it; the merge brief's marker follows its record's
     // line with no blank line between them.
-    // The review reply's key is an attempt's: [batch, step, attempt, "reply"] (#1177, ADR 0432).
+    // The review reply's key is an attempt's: [batch, step, attempt, "reply"].
     const kinds: readonly (readonly [
       effect: string,
       text: string,
@@ -359,7 +359,7 @@ describe('the comments an order holds', () => {
     for (const failure of [
       { status: 404, body: { message: 'Not Found' } },
       { status: 500, body: { message: 'Server Error' } },
-      // Every issue of a repository that turned issues off: the issue may come back (ADR 0144).
+      // Every issue of a repository that turned issues off: the issue may come back.
       { status: 410, body: { message: 'Issues are disabled for this repo' } },
     ]) {
       const { read } = commentsWith([failure]);

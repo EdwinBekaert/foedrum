@@ -1,7 +1,7 @@
 // Nip's correctness, acceptance and security Tasters run at high effort, and without the default
 // Taster's read of the instruction file; design conformance asks for the rules through its lens
-// (#935, ADR 0352). A step's effort overrides its brewer's as its model does (ADR 0321). Planned
-// with createAttemptPlans, no process starts (ADR 0021).
+// (ADR 0352). A step's effort overrides its brewer's as its model does. Planned with
+// createAttemptPlans.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -26,7 +26,7 @@ const valid = (result: LoadedRecipes) => {
   return result;
 };
 
-/** Nip's three Tasters that run at high effort (ADR 0352). */
+/** Nip's three Tasters that run at high effort. */
 const HIGH = new Set(['nip/correctness', 'nip/acceptance', 'nip/security']);
 
 describe("the default recipes' Taster steps (#935)", () => {
@@ -49,9 +49,9 @@ describe("the default recipes' Taster steps (#935)", () => {
   });
 });
 
-/** The text only the design-conformance lens writes into a Taster's prompt (ADR 0352). */
+/** The text only the design-conformance lens writes into a Taster's prompt. */
 const FIRST_READ = /Your first tool call reads the repository's instruction file/;
-/** What the default Taster told every diff Taster before ADR 0352 (ADR 0337). */
+/** The read of the instruction file in any case, which the three high-effort Tasters lack. */
 const TASTER_READ = /your first tool call reads the repository's instruction file/i;
 
 /** Batch 12-1 brewing `recipe` with `stepId`'s first attempt started in its worktree. */
