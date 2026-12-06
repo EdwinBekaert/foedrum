@@ -10,6 +10,7 @@ import type { Batch, Lane, State } from '../../src/engine/fold.ts';
 import type { Event, StuckOption, StuckReason, WaitCondition } from '../../src/schemas/events.ts';
 import type { BlockerKind } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { eventBuilders, recipeChosenBy } from './events.ts';
 import type { FakeRecipe } from './fake-recipes.ts';
 
 export interface Random {
@@ -112,13 +113,12 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       steps: new Map(),
     };
     batches.push(batch);
-    return {
-      type: 'batch.ordered',
+    return eventBuilders['batch.ordered']({
       batchId: batch.id,
       order: { issue },
       routeBy: '2026-12-31T00:00:00.000Z',
       ...(parentBatchId === undefined ? {} : { parentBatchId }),
-    };
+    });
   };
   const stuckReason = (stepId: string): StuckReason => {
     switch (random.int(7)) {
@@ -178,14 +178,13 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       const batch = open();
       if (batch === undefined) return undefined;
       const chosen = {
-        type: 'batch.recipe_chosen',
         batchId: batch.id,
         recipe: random.pick(['nip', 'pint', 'growler']),
         reason: 'label',
-      } as const;
+      };
       return random.chance(1 / 3)
-        ? { ...chosen, source: 'human', by: 'octocat', via: random.pick(surfaces) }
-        : { ...chosen, source: random.pick(['label', 'router'] as const) };
+        ? recipeChosenBy.human({ ...chosen, by: 'octocat', via: random.pick(surfaces) })
+        : recipeChosenBy.label({ ...chosen, source: random.pick(['label', 'router'] as const) });
     },
     () => {
       const batch = open();
@@ -195,13 +194,12 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       if (step !== undefined && step.phase !== 'finished') return undefined;
       const attempt = (step?.attempt ?? 0) + 1;
       batch.steps.set(stepId, { attempt, phase: 'scheduled' });
-      return {
-        type: 'step.scheduled',
+      return eventBuilders['step.scheduled']({
         batchId: batch.id,
         stepId,
         attempt,
         deadlineAt: timestamp(),
-      };
+      });
     },
     () => {
       const found = withStep();
@@ -213,14 +211,13 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
         ...(random.chance(0.3) ? { resumes: 's0' } : {}),
         worktree: `work/${batch.id}/${stepId}`,
       };
-      return {
-        type: 'step.started',
+      return eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: batch.id,
         stepId,
         attempt: step.attempt,
         ...(random.chance(0.7) ? { session } : {}),
-      };
+      });
     },
     () => {
       const found = withStep();
@@ -228,8 +225,7 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       const [batch, stepId, step] = found;
       step.phase = 'finished';
       const usage = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 0, cacheWriteTokens: 1 };
-      return {
-        type: 'step.finished',
+      return eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: batch.id,
         stepId,
@@ -239,43 +235,40 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
         ...(random.chance(0.5)
           ? { claude: { version: '2.1.301', model: 'claude-sonnet-5-5' } }
           : {}),
-      };
+      });
     },
     () => {
       const found = withStep();
       if (found === undefined) return undefined;
-      return {
-        type: 'input.received',
+      return eventBuilders['input.received']({
         batchId: found[0].id,
         stepId: found[1],
         by: 'octocat',
         via: random.pick(surfaces),
         answers: [{ q: question.q, answer: 'keep' }],
-      };
+      });
     },
     () => {
       const found = withStep();
       if (found === undefined) return undefined;
       const options = allOptions.filter(() => random.chance(0.5));
-      return {
-        type: 'batch.stuck',
+      return eventBuilders['batch.stuck']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: found[0].id,
         reason: stuckReason(found[1]),
         options: options.length === 0 ? ['cancel'] : options,
         remindAt: timestamp(),
-      };
+      });
     },
     () => {
       const batch = open();
       if (batch === undefined) return undefined;
-      return {
-        type: 'batch.resumed',
+      return eventBuilders['batch.resumed']({
         batchId: batch.id,
         by: 'octocat',
         via: random.pick(surfaces),
         action: random.pick(['retry', 'skip', 'recipe', 'answer'] as const),
-      };
+      });
     },
     () => {
       // One level of breakdown (ADR 0013): only a batch of an order is decomposed.
@@ -294,8 +287,7 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       const breakdown = [...kept, ...fresh];
       breakdowns.set(batch.issue, breakdown);
       const issues = breakdown.map((subOrder) => subOrder.issue);
-      return {
-        type: 'order.decomposed',
+      return eventBuilders['order.decomposed']({
         batchId: batch.id,
         subOrders: breakdown,
         // Only on earlier sub-orders, so the breakdown never has a cycle.
@@ -309,63 +301,62 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
               kind: random.pick(['code', 'release'] as const),
             })),
         ),
-      };
+      });
     },
     () => {
       const batch = open();
       if (batch === undefined) return undefined;
-      return {
-        type: 'batch.waiting',
+      return eventBuilders['batch.waiting']({
         batchId: batch.id,
         on: waitCondition(),
         remindAt: timestamp(),
-      };
+      });
     },
     () => {
       const repo = random.pick(repos);
-      return {
-        type: 'bottle.opened',
+      return eventBuilders['bottle.opened']({
         bottleId: `bottle${nextId++}`,
         repo,
         subOrders: [100 + random.int(nextIssue - 100)],
         pullRequest: pullRequest(repo),
-      };
+      });
     },
-    () => ({
-      type: 'release.observed',
-      repo: 'acme/lib-core',
-      package: 'lib-core',
-      version: `2.${random.int(10)}.0`,
-    }),
+    () =>
+      eventBuilders['release.observed']({
+        repo: 'acme/lib-core',
+        package: 'lib-core',
+        version: `2.${random.int(10)}.0`,
+      }),
     () => {
       const found = withStep();
       if (found === undefined) return undefined;
-      return {
-        type: 'batch.rewound',
+      return eventBuilders['batch.rewound']({
         batchId: found[0].id,
         toStepId: found[1],
         by: 'octocat',
         via: random.pick(surfaces),
         shas: { [random.pick(repos)]: sha() },
-      };
+      });
     },
     () => {
       const batch = open();
       if (batch === undefined || !random.chance(0.3)) return undefined;
       batch.open = false;
-      return { type: 'batch.on_tap', batchId: batch.id, pullRequests: [pullRequest('acme/api')] };
+      return eventBuilders['batch.on_tap']({
+        batchId: batch.id,
+        pullRequests: [pullRequest('acme/api')],
+      });
     },
     () => {
       const batch = open();
       if (batch === undefined || !random.chance(0.2)) return undefined;
       batch.open = false;
-      return {
-        type: 'batch.cancelled',
+      return eventBuilders['batch.cancelled']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: batch.id,
         by: 'octocat',
         via: random.pick(surfaces),
-      };
+      });
     },
     () => {
       // An effect of an attempt scheduled earlier, at most once per key (invariant I4).
@@ -380,7 +371,7 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       });
       if (applied.has(key)) return undefined;
       applied.add(key);
-      return { type: 'effect.applied', key, result: { ok: random.chance(0.5) } };
+      return eventBuilders['effect.applied']({ key, result: { ok: random.chance(0.5) } });
     },
   ];
 
@@ -530,7 +521,9 @@ export const generateScenario = (seed: number, length = 40, failing = false): Mo
       first !== undefined && second !== undefined && random.chance(0.4)
         ? [{ subOrder: second.issue, blockedBy: first.issue, kind: 'code' as const }]
         : [];
-    return record({ type: 'order.decomposed', batchId: batch.id, subOrders, dependencies });
+    return record(
+      eventBuilders['order.decomposed']({ batchId: batch.id, subOrders, dependencies }),
+    );
   };
 
   const waitCondition = (batch: Batch, state: State): WaitCondition => {
@@ -600,7 +593,9 @@ export const generateScenario = (seed: number, length = 40, failing = false): Mo
   /** An effect of an attempt: mostly a new key of an attempt that exists, sometimes not. */
   const effect = (state: State): Move | undefined => {
     if (effectKeys.length > 0 && random.chance(0.15)) {
-      return record({ type: 'effect.applied', key: random.pick(effectKeys), result: 'again' });
+      return record(
+        eventBuilders['effect.applied']({ key: random.pick(effectKeys), result: 'again' }),
+      );
     }
     const withSteps = [...state.batches.values()].filter((batch) => batch.steps.size > 0);
     if (withSteps.length === 0) return undefined;
@@ -615,7 +610,7 @@ export const generateScenario = (seed: number, length = 40, failing = false): Mo
       effect: random.pick(effects),
     });
     effectKeys.push(key);
-    return record({ type: 'effect.applied', key, result: { ok: true } });
+    return record(eventBuilders['effect.applied']({ key, result: { ok: true } }));
   };
 
   const next = (state: State): Move | undefined => {
@@ -665,7 +660,7 @@ export const generateScenario = (seed: number, length = 40, failing = false): Mo
         // it may lead to is `unstick`'s (ADR 0335).
         const batch = random.pick(batches);
         if (batch.failing !== undefined && random.chance(0.5)) {
-          return record({ type: 'batch.recovered', batchId: batch.id });
+          return record(eventBuilders['batch.recovered']({ batchId: batch.id }));
         }
         return command({
           kind: 'mark_failing',

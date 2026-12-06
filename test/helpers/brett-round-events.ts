@@ -4,6 +4,7 @@
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import type { Event, MutantRecord } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { eventBuilders } from './events.ts';
 
 export const DEADLINE_AT = '2026-11-03T12:20:00.000Z';
 
@@ -40,28 +41,23 @@ export const ran = (
 ): Event[] => {
   const { commit, route, from, open, mutants = [] } = options;
   return [
-    {
-      type: 'step.scheduled',
+    eventBuilders['step.scheduled']({
       ...attemptAt(stepId, attempt),
       deadlineAt: DEADLINE_AT,
       ...(route === undefined || from === undefined ? {} : { route: { from, why: route } }),
-    },
-    {
-      type: 'step.started',
-      at: '2026-10-15T12:00:00.000Z',
+    }),
+    eventBuilders['step.started']({
       ...attemptAt(stepId, attempt),
       ...(commit === undefined ? {} : { worktree: worktreeAt(stepId, commit) }),
-    },
+    }),
     ...(open === true
       ? []
       : [
-          {
-            type: 'step.finished',
-            at: '2026-10-15T12:00:00.000Z',
+          eventBuilders['step.finished']({
             ...attemptAt(stepId, attempt),
             outcome,
             ...(stepId === 'brett' && mutants.length > 0 ? { mutants } : {}),
-          } satisfies Event,
+          }),
         ]),
   ];
 };
