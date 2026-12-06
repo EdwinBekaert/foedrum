@@ -390,6 +390,18 @@ export interface RecordMerged {
   via: Surface;
 }
 
+/**
+ * A person's record that `subOrders` are not built, and `reason` why (`foedrum drop`, ADR 1570):
+ * one event each, or none when one is refused.
+ */
+export interface RecordDropped {
+  kind: 'drop';
+  subOrders: readonly number[];
+  reason: string;
+  by: string;
+  via: Surface;
+}
+
 export type Command =
   | HumanCommand
   | PauseOrContinue
@@ -397,6 +409,7 @@ export type Command =
   | WindDown
   | RankOrder
   | RecordMerged
+  | RecordDropped
   | EngineCommand;
 
 export interface Context {
@@ -792,6 +805,8 @@ function run(draft: Draft, command: Command): Event[] {
       }
       break;
     }
+    case 'drop':
+      throw new Error('not implemented');
     default: {
       const unhandled: never = command;
       throw new Error(`Unhandled command ${JSON.stringify(unhandled)}`);

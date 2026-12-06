@@ -198,6 +198,8 @@ function rule(state: State, event: Event): string | undefined {
     // decide refuses a record of what is no sub-order, or merged already (ADR 1496).
     case 'sub_order.merged':
       return undefined;
+    case 'sub_order.dropped':
+      throw new Error('not implemented');
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);
     // The fold refuses an open of a window that is not closed (ADR 0206).

@@ -784,6 +784,20 @@ export interface SubOrder {
   plan?: PlanOrigin;
   /** A person's record that its work merged in a pull request no batch of it opened. */
   merged?: MergedByHand;
+  /** A person's record that it is not built (ADR 1570). */
+  dropped?: DroppedByHand;
+}
+
+/**
+ * A person's record that a sub-order is not built (`foedrum drop`, ADR 1570): why, who and from
+ * where; `closeOn`: the order's latest batch when it was recorded, whose effects close the
+ * sub-order's Brewery issue.
+ */
+export interface DroppedByHand {
+  reason: string;
+  by: string;
+  via: Surface;
+  closeOn: string;
 }
 
 /**
@@ -1790,6 +1804,8 @@ function apply(state: State, event: Event): State {
         merges: put(state.merges, pullRequest, nextPosition(state)),
       };
     }
+    case 'sub_order.dropped':
+      throw new Error('not implemented');
     default:
       return unreachable(event);
   }

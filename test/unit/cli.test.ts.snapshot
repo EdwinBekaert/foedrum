@@ -150,6 +150,7 @@ Commands:
   rewind <issue> <step> <commits>... [--note <text>]      Take a Stuck batch back to a step, each repository at its commit, short or full
   cancel <issue>                                          Cancel a batch
   merged <issue>... <pull-request>                        Record that sub-orders' work merged in a pull request none of their batches opened
+  drop <issue>... <reason>                                Record that sub-orders are not built, so they no longer keep their order open
   pause [<order>] [--by <time>] [--why <reason>] [--all]  Pause an order, or all with --all: nothing new starts; --by stops what runs
   continue [<order>] [--all]                              Lift the pause of an order, or every pause with --all
   stop <order> [--why <reason>]                           Stop an order now: what runs of it is killed, and its batches are Stuck until retry
