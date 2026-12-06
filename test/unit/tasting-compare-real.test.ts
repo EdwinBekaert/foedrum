@@ -1664,7 +1664,11 @@ describe('tasting-compare --real: the opus and high setups (ADR 0344)', () => {
       assert.deepEqual(taste.parallel, [
         ...shipped.parallel,
         ...['test-design', 'cross-platform', 'necessity'].map((lens) =>
-          brewerStep(lens, 'taster', { model: 'standard', effort: 'moderate', lens: `diff/${lens}` }),
+          brewerStep(lens, 'taster', {
+            model: 'standard',
+            effort: 'moderate',
+            lens: `diff/${lens}`,
+          }),
         ),
       ]);
       assert.deepEqual(taste.onFindings, back);

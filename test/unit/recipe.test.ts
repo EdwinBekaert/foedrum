@@ -246,10 +246,7 @@ describe('check steps', () => {
       'a red proof of several checks',
       checkStep('r', ['test', 'lint'], { expect: 'fail', of: 'g' }),
     ],
-    [
-      'a red proof of a literal command',
-      checkStep('r', { run: 'x' }, { expect: 'fail', of: 'g' }),
-    ],
+    ['a red proof of a literal command', checkStep('r', { run: 'x' }, { expect: 'fail', of: 'g' })],
     [
       'onBlocked on a check',
       { id: 'c', check: 'test', onBlocked: { findings: { goto: 'p', maxRounds: 1 } } },
@@ -408,7 +405,11 @@ describe('step references', () => {
     ],
     [
       'an onBlocked route to an unknown step',
-      [brewerStep(undefined, 'cellarman', { onBlocked: { findings: { goto: 'ghost', maxRounds: 1 } } })],
+      [
+        brewerStep(undefined, 'cellarman', {
+          onBlocked: { findings: { goto: 'ghost', maxRounds: 1 } },
+        }),
+      ],
       ['steps', 0, 'onBlocked', 'findings', 'goto'],
     ],
     [

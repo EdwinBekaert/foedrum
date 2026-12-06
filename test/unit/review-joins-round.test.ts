@@ -37,7 +37,6 @@ import {
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { claudeModels } from '../helpers/models.ts';
-import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
   baseChecked,
   checksFinished,
@@ -46,6 +45,7 @@ import {
   OPEN,
   openedOnTap,
 } from '../helpers/open-pull-request.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { claude, crashed, id } from '../helpers/session-events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';

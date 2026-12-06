@@ -24,11 +24,9 @@ const loaded = loadRecipes({
   recipes: [
     {
       path: 'recipes/ale.jsonc',
-      text: recipeText(
-        'ale',
-        [brewerStep('plan', 'brewmaster'), { action: 'openPullRequest' }],
-        { testFirst: false },
-      ),
+      text: recipeText('ale', [brewerStep('plan', 'brewmaster'), { action: 'openPullRequest' }], {
+        testFirst: false,
+      }),
     },
   ],
   brewers: [{ path: 'brewers/brewmaster.md', text: brewerText('brewmaster') }],

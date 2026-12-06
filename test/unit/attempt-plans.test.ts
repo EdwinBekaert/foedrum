@@ -152,8 +152,14 @@ describe('createAttemptPlans: plan', () => {
           path: 'recipes/pale.jsonc',
           text: recipeText('pale', [brewerStep('brew', 'innkeeper', { chooses: 'recipe' })]),
         },
-        { path: 'recipes/stout.jsonc', text: recipeText('stout', [brewerStep(undefined, 'brewmaster')]) },
-        { path: 'recipes/ale.jsonc', text: recipeText('ale', [brewerStep(undefined, 'brewmaster')]) },
+        {
+          path: 'recipes/stout.jsonc',
+          text: recipeText('stout', [brewerStep(undefined, 'brewmaster')]),
+        },
+        {
+          path: 'recipes/ale.jsonc',
+          text: recipeText('ale', [brewerStep(undefined, 'brewmaster')]),
+        },
       ],
       brewers: [
         {

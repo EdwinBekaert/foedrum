@@ -1175,7 +1175,10 @@ describe("diagnose: notices about the Brewery's files (ADR 0141)", () => {
         recipes: [
           {
             path: 'recipes/big.jsonc',
-            text: recipeText('big', [brewerStep(undefined, 'brewer-at'), brewerStep(undefined, 'brewer-above')]),
+            text: recipeText('big', [
+              brewerStep(undefined, 'brewer-at'),
+              brewerStep(undefined, 'brewer-above'),
+            ]),
           },
         ],
         brewers: [at, above],
@@ -1413,7 +1416,12 @@ describe('diagnose: notices when the files load (ADR 0141)', () => {
     const diagnosis = diagnose({
       ...linux(),
       brewery: {
-        recipes: [{ path: 'recipes/read.jsonc', text: recipeText('read', [brewerStep(undefined, 'reader')]) }],
+        recipes: [
+          {
+            path: 'recipes/read.jsonc',
+            text: recipeText('read', [brewerStep(undefined, 'reader')]),
+          },
+        ],
         brewers: [{ path: 'brewers/spare.md', text: brewerText('spare') }],
         lenses: [{ path: 'lenses/diff/style.md', text: '# Style\n' }],
         defaults: {

@@ -25,7 +25,6 @@ import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { findingsStopEvents, findingsStopReason } from '../helpers/findings-stop.ts';
-import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
   baseChecked,
   baseTip,
@@ -40,6 +39,7 @@ import {
   passedCheck,
   secondHead,
 } from '../helpers/open-pull-request.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const day = 24 * hour;
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -2189,7 +2189,9 @@ describe('decide order_again: a person orders an issue again (ADR 0105)', () => 
 describe('decide: a step its recipe file no longer has (review of #151)', () => {
   // The step was renamed in the file under the running batch: the real Recipe has no "plan".
   const loaded = loadRecipes({
-    recipes: [{ path: 'recipes/pint.jsonc', text: recipeText('pint', [brewerStep(undefined, 'malt')]) }],
+    recipes: [
+      { path: 'recipes/pint.jsonc', text: recipeText('pint', [brewerStep(undefined, 'malt')]) },
+    ],
     brewers: [{ path: 'brewers/malt.md', text: brewerText('malt') }],
   });
   assert.ok(loaded.valid);

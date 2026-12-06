@@ -35,10 +35,7 @@ const batchId = 'web-7';
 // defaults', and the Cellarman commits with no red proof before it, so it says testFirst: false.
 const porter = recipeText(
   'porter',
-  [
-    brewerStep('implement', 'cellarman'),
-    { id: 'open', action: 'openPullRequest' },
-  ],
+  [brewerStep('implement', 'cellarman'), { id: 'open', action: 'openPullRequest' }],
   { testFirst: false },
 );
 // A Taster before its batch moved on: of a plan, since no step before it commits, whose findings
