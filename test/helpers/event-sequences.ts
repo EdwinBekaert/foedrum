@@ -76,7 +76,7 @@ const base = Date.UTC(2026, 9, 15);
 /**
  * `length` events in an order an engine could have written them: batches are ordered before
  * anything refers to them, attempts are scheduled, started and finished in turn, and nothing
- * happens to a batch after it is on tap or cancelled. Lane transitions are not enforced (#14).
+ * happens to a batch after it is on tap or cancelled. Lane transitions are not enforced.
  */
 export const generateEvents = (seed: number, length = 60): Event[] => {
   const random = seededRandom(seed);
@@ -278,7 +278,7 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
       };
     },
     () => {
-      // One level of breakdown (ADR 0013): only a batch of an order is decomposed.
+      // One level of breakdown: only a batch of an order is decomposed.
       const candidates = batches.filter((batch) => batch.open && !batch.subOrder);
       if (candidates.length === 0) return undefined;
       const batch = random.pick(candidates);
@@ -392,19 +392,19 @@ export const generateEvents = (seed: number, length = 60): Event[] => {
   return events;
 };
 
-// Engine scenarios (#14): commands, supervisor ticks and what the brewer does, each chosen from the
+// Engine scenarios (docs/design/testing/property.md): commands, supervisor ticks and what the brewer does, each chosen from the
 // folded state as it is, so most commands are ones the engine accepts. A scenario is recorded as
 // plain data, so a failing one can be replayed and shrunk without the generator.
 
 /** One move of a scenario: a command for decide, or the clock moving on and a supervisor tick. */
 export type Move = { kind: 'command'; command: Command } | { kind: 'tick'; advanceMs: number };
 
-/** What the brewer does in one attempt, played by the fake runner (ADR 0028). */
+/** What the brewer does in one attempt, played by the fake runner. */
 export type Play =
   | { kind: 'succeed' }
   | { kind: 'fail'; retryable: boolean }
   | { kind: 'crash' }
-  /** Dies with its runner: nobody renews its lease, and the supervisor loses it (ADR 0027). */
+  /** Dies with its runner: nobody renews its lease, and the supervisor loses it. */
   | { kind: 'lost' }
   | { kind: 'garbage' }
   | { kind: 'missingOutDoc' }
@@ -443,7 +443,7 @@ export const scenarioRecipes: Readonly<Record<string, FakeRecipe>> = {
     stall: { minutes: 20 },
     routes: { implement: { failed: 'tests' }, review: { findings: 'implement' } },
   },
-  // Three lenses side by side after implement; correctness and test-design block (ADR 0168).
+  // Three lenses side by side after implement; correctness and test-design block.
   flight: {
     steps: ['implement', 'tasting'],
     groups: { tasting: ['correctness', 'security', 'test-design'] },
@@ -452,7 +452,7 @@ export const scenarioRecipes: Readonly<Record<string, FakeRecipe>> = {
   },
 };
 
-/** The limits of every attempt, so a denial storm and an exceeded budget end it (ADR 0028). */
+/** The limits of every attempt, so a denial storm and an exceeded budget end it. */
 export const scenarioLimits = { maxTurns: 40, maxDenials: 5 } as const;
 
 /** A human issuing commands in a scenario. */
@@ -477,7 +477,7 @@ const weighted = <T>(random: Random, choices: readonly (readonly [number, T])[])
  * answering, retrying, skipping, changing the recipe, rewinding and cancelling Stuck batches;
  * effects, some repeated and some of attempts that never existed; and the clock moving between
  * supervisor ticks, so deadlines pass, leases expire, attempts stall and reminders come due. With
- * `failing`, also a driver's failing mark and its recovery (ADR 0335); off by default, so a scenario
+ * `failing`, also a driver's failing mark and its recovery; off by default, so a scenario
  * a test pins by its seed stays as it is.
  */
 export const generateScenario = (seed: number, length = 40, failing = false): MoveSource => {
@@ -662,7 +662,7 @@ export const generateScenario = (seed: number, length = 40, failing = false): Mo
       }
       case 'failing': {
         // In any lane: a driver's passes can fail on any batch, and a person's way out of the Stuck
-        // it may lead to is `unstick`'s (ADR 0335).
+        // it may lead to is `unstick`'s.
         const batch = random.pick(batches);
         if (batch.failing !== undefined && random.chance(0.5)) {
           return record({ type: 'batch.recovered', batchId: batch.id });

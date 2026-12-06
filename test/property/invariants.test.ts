@@ -1,4 +1,5 @@
-// Invariants I1–I6 (architecture §4.4) over generated engine scenarios (test/helpers/property.ts).
+// Invariants I1–I6 (docs/design/engine/invariants.md) over generated engine scenarios
+// (test/helpers/property.ts).
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
@@ -23,7 +24,7 @@ import {
   running,
 } from '../helpers/simulation.ts';
 
-// Resumed attempts (ADR 0029): an attempt that resumes a session runs in the worktree of the
+// Resumed attempts: an attempt that resumes a session runs in the worktree of the
 // attempt that started it, so its lease claims that worktree. Logs of attempts that resume earlier
 // sessions of their step, in chains, keeping the session's id or taking a new one; the latest
 // attempt of a step, when it runs, holds the step's one live lease.
@@ -201,8 +202,8 @@ const holds = invariantsInScenarios({
         const deadline = pending.get(batch.id);
         switch (lane.kind) {
           case 'brewing': {
-            // One attempt in flight, or one per child of a parallel group that has not ended
-            // (ADR 0168); none at all would be a batch sitting silently.
+            // One attempt in flight, or one per child of a parallel group that has not ended;
+            // none at all would be a batch sitting silently.
             const attempts = running(batch);
             const [first] = attempts;
             assert.ok(first !== undefined, `brewing batch ${batch.id} runs no attempt`);
@@ -225,7 +226,7 @@ const holds = invariantsInScenarios({
             );
             break;
           }
-          // An ordered batch waits to be routed by its routing deadline (ADR 0032).
+          // An ordered batch waits to be routed by its routing deadline.
           case 'ordered':
             assert.equal(
               deadline,
@@ -261,7 +262,7 @@ const holds = invariantsInScenarios({
   I2: {
     afterMove: (engine) => {
       // The store keys leases by attempt, so one per attempt holds by construction, and every
-      // attempt works in its own worktree (ADR 0012). A step runs one attempt at a time, so a
+      // attempt works in its own worktree. A step runs one attempt at a time, so a
       // second live lease of a step is an attempt that no longer runs.
       const byStep = new Map<string, string[]>();
       for (const lease of engine.store.currentLeases(engine.now())) {
@@ -279,7 +280,7 @@ const holds = invariantsInScenarios({
     atEnd: (engine) => {
       const log = engine.events();
       assert.deepStrictEqual(fold(log), engine.state(), 'folded at once and as it grew');
-      // A new store from the log as the state branch gives it back: JSON text (ADR 0011).
+      // A new store from the log as the state branch gives it back: JSON text.
       const replayed = openSqliteEventStore(':memory:');
       try {
         replayed.replay(JSON.parse(JSON.stringify(log)));
@@ -325,7 +326,7 @@ const holds = invariantsInScenarios({
       const now = engine.now().getTime();
       for (const batch of before.batches.values()) {
         const { lane: was } = batch;
-        // An ordered batch past its routing deadline (ADR 0032).
+        // An ordered batch past its routing deadline.
         if (was.kind === 'ordered' && Date.parse(was.routeBy) <= now) {
           const { lane } = engine.state().batches.get(batch.id) ?? batch;
           assert.equal(lane.kind, 'stuck', `batch ${batch.id} after the tick`);

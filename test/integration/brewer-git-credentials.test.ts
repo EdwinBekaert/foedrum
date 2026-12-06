@@ -1,4 +1,4 @@
-// A brewer's git holds no credential that lets a push succeed (ADR 0109), with real git: the
+// A brewer's git holds no credential that lets a push succeed, with real git: the
 // user's configuration plants a credential helper, one for the remote's URL, an askpass program, an
 // ssh command and ssh allowed by name, and a push with the brewer's forced variables runs none of
 // them. The one server is a local one that asks for a login: nothing reaches the network.
@@ -152,7 +152,7 @@ describe("a brewer's git and the user's push credentials (ADR 0109)", () => {
 
   it('gives git the empty values through the Job Object and the platform shell, as the runners start it', async () => {
     const shown = [
-      // The brewer runner's and the check runner's Job Object (ADR 0039), and a check's shell.
+      // The brewer runner's and the check runner's Job Object, and a check's shell.
       await execProcess('git', ['config', '--show-scope', '--get-all', 'credential.helper'], {
         cwd: repo,
         env: brewer(),

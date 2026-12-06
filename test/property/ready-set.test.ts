@@ -1,9 +1,7 @@
-// The ready set (ADR 0211, ADR 0216) over generated breakdowns: one intake pass never orders a
-// sub-order whose blocker has not merged, or for a `release` blocker was not released after its merge,
-// never more than the free capacity, and every ready sub-order while a slot is free. A release is in
-// the log before the pass, or read by the pass, which records it only when it holds a merge of every
-// blocker waiting on its repository, and reads only the repositories one waits on (ADR 0223). The
-// oracle below reads the generated plan, not the fold.
+// The ready set over generated breakdowns: one intake pass never orders a sub-order whose blocker
+// has not merged, or been released when it waits for a release, never more than the free capacity,
+// and every ready sub-order while a slot is free. The rules: docs/design/intake/work-breakdown.md.
+// The oracle below reads the generated plan, not the fold.
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
@@ -173,7 +171,7 @@ const releasedBefore = (plan: Plan, blockedBy: number): boolean => {
 
 /**
  * The merged blockers each repository's release is waited for by, before the pass: of a `release`
- * dependency whose sub-order has no batch, not released after its merge (ADR 0223).
+ * dependency whose sub-order has no batch, not released after its merge.
  */
 const waitsOf = (plan: Plan): Map<string, Set<number>> => {
   const waits = new Map<string, Set<number>>();

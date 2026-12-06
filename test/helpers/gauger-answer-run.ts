@@ -1,5 +1,5 @@
 // Runs the attempts a findings answer schedules to their ends, for tests of the rounds it sends the
-// batch back for (ADR 0506): the answer's own events are the helpers' of gauger-answer-stop.ts.
+// batch back for: the answer's own events are the helpers' of gauger-answer-stop.ts.
 
 import assert from 'node:assert/strict';
 import type { Context, Ending } from '../../src/engine/decide.ts';

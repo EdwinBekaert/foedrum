@@ -1,9 +1,6 @@
-// A driver killed during a pause, then continued (#241, ADR 0202): batches brew, a person pauses
-// one order or the whole Brewery, maybe with --by, and the driver is killed at a random tick and
-// started again while the pause holds; the night passes. Nothing held starts while it is paused,
-// whatever the kill, and once continued every batch is on tap: no deadline the pause outlasted
-// makes it Stuck, and no attempt the pause stopped uses up its step. The run count is FOEDRUM_RUNS
-// (a few in npm run check, more in CI).
+// A driver killed during a pause, then continued: nothing held starts while paused, whatever the
+// kill, and once continued every batch is on tap. What it checks and why:
+// docs/design/testing/chaos.md. The run count is FOEDRUM_RUNS (a few in npm run check, more in CI).
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';

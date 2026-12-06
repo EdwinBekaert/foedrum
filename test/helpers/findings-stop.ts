@@ -1,4 +1,4 @@
-// The batch a findings stop leaves, for tests of what a person answers to it (ADR 0469): a recipe
+// The batch a findings stop leaves, for tests of what a person answers to it: a recipe
 // whose Taster sends its findings back to implement once, and the two findings still open after
 // that round, numbered 1 and 2 as `foedrum stuck` lists them.
 

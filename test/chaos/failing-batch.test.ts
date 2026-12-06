@@ -1,10 +1,6 @@
-// A batch that keeps failing past the limit while others run (#883, ADR 0335): one batch per site
-// throws for hours on one driver, the clock jumps and the driver is killed and started again. No
-// tick rejects, a brewing batch that cannot be read does not stay brewing past the hour, one whose
-// only failure is an effect never goes Stuck for it, the batch that never throws carries no mark and
-// goes on, the marks stay few, the log stays one the guard accepts, an effect lands once (I4), an
-// attempt holds a step's lease alone (I2), and once the throws stop every batch comes on tap with
-// no mark. The run count is FOEDRUM_RUNS.
+// A batch that keeps failing past the hour while others run: one batch per site throws for hours on
+// one driver, under kills and clock jumps. What it checks and why: docs/design/testing/chaos.md.
+// The run count is FOEDRUM_RUNS.
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';

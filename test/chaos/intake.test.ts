@@ -1,10 +1,7 @@
-// The intake killed between an order and its route (#107, ADR 0068): a pass orders labelled Brewery
-// issues and claimed target issues, then routes them by label (a claimed one by its Brewery issue's,
-// ADR 0156), and is killed after one of its orders committed. What survives is the store and the
-// fake GitHub. A restarted intake routes the batches the dead pass left Ordered and never orders an
-// issue twice; an intake that never comes
-// back leaves them for the supervisor, which makes each Stuck on routing in its first tick after
-// the deadline (ADR 0032). The run count is FOEDRUM_RUNS (a few in npm run check, more in CI).
+// The intake killed between an order and its route, with the store and the fake GitHub surviving:
+// a restarted intake routes what the dead pass left Ordered and never orders an issue twice, and
+// without one the supervisor makes each Stuck on routing. What it checks and why:
+// docs/design/testing/chaos.md. The run count is FOEDRUM_RUNS (a few in npm run check, more in CI).
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
@@ -92,13 +89,14 @@ const plan = (random: Random): Planned[] => {
   return planned;
 };
 
-/** The Brewery issue the driver opens for the claimed target issue `number` (ADR 0144). */
+/** The Brewery issue the driver opens for the claimed target issue `number`. */
 const orderOf = (number: number): number => 100 + number;
 
 /**
  * The open issues of each repository. A claimed target issue is routed by its Brewery issue, which
  * carries what the plan asks for; the target issue itself always carries `recipe:half`, which never
- * counts (ADR 0156). `opened`: the target issues whose Brewery issue the driver opened.
+ * counts (docs/design/intake/routing.md). `opened`: the target issues whose Brewery issue the
+ * driver opened.
  */
 const tracker = (planned: readonly Planned[], opened: ReadonlySet<number>): TargetTracker => {
   const listed = (number: number, labels: string[]): TargetIssue => ({
@@ -123,7 +121,7 @@ const tracker = (planned: readonly Planned[], opened: ReadonlySet<number>): Targ
             return opened.has(number) ? [listed(orderOf(number), labelsOf[kind])] : [];
           }),
     pullRequest: async () => 'open',
-    // A target issue's labels are ann's, an allow-listed user's (ADR 0359).
+    // A target issue's labels are ann's, an allow-listed user's.
     labelsAdded: async () => [
       { label: 'foedrum', by: 'ann' },
       { label: 'recipe:half', by: 'ann' },
@@ -171,7 +169,7 @@ const run = async (seed: number): Promise<void> => {
     if (restarted) {
       // Back before the routing deadline: the next pass routes what the dead one left Ordered. The
       // driver opened the Brewery issue of each claimed batch the dead pass ordered, and of none
-      // the next pass orders (ADR 0144).
+      // the next pass orders.
       const at = new Date(t0.getTime() + random.int(routingMs));
       const opened = new Set<number>();
       for (const batch of batches()) {

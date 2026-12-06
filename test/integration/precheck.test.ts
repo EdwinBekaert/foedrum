@@ -1,6 +1,6 @@
-// The gate with real processes (ADR 0021): scripts/precheck.ts started by node, running the npm
-// installed with that node (#41), and the hook command from .claude/settings.json run through
-// bash the way Claude Code runs it.
+// The push gate with real processes: scripts/precheck.ts started by node, running the npm
+// installed with that node, and the hook command from .claude/settings.json run through bash the
+// way Claude Code runs it. The gate's place among the checks: docs/design/testing/README.md.
 // The gate's decisions are unit tests in test/unit/precheck.test.ts.
 
 import assert from 'node:assert/strict';
@@ -28,7 +28,7 @@ const testsDir = join(root, '.foedrum', 'tmp', 'tests');
 // The environment without npm's own variables, so a test controls which npm a child sees. git
 // stops at the tests folder, so a hook run in a test folder never sees this checkout's state,
 // such as a detached HEAD in CI or in a review's scratch tree. The denylist is a fixture without
-// entries, so no test reads the user's own (ADR 0114).
+// entries, so no test reads the user's own.
 const envWithoutNpm = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
   ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^npm_/i.test(key))),
   GIT_CEILING_DIRECTORIES: testsDir,
@@ -97,7 +97,7 @@ describe('scripts/precheck.ts started by node', () => {
   });
 
   // The hook runs before every Bash and PowerShell call, so a call that does not name git or gh
-  // must cost no more than node, this file and the pre-filter it imports (#41, ADR 0252).
+  // must cost no more than node, this file and the pre-filter it imports.
   const recordLoads = `import { registerHooks } from 'node:module';
       registerHooks({ load(url, context, next) {
         if (url.startsWith('file:')) process.stderr.write('loaded ' + url + '\\n');
@@ -120,7 +120,7 @@ describe('scripts/precheck.ts started by node', () => {
   });
 
   // An input whose description names git passes the raw-input test and is parsed; the command
-  // test then lets it go, still before the reader and the policies load (#152, ADR 0252).
+  // test then lets it go, still before the reader and the policies load.
   it('loads only the pre-filter for a command that does not name git or gh, whatever the input around it names', async () => {
     const input = JSON.stringify({
       hook_event_name: 'PreToolUse',
@@ -189,7 +189,7 @@ describe('scripts/precheck.ts started by node', () => {
     }
   });
 
-  // git's configuration files, read by real git before the push (ADR 0246): a mirror remote, then
+  // git's configuration files, read by real git before the push: a mirror remote, then
   // a push refspec that deletes.
   it("blocks a push that git's configuration makes mirror or delete, asking real git", async () => {
     const project = makeTempDir('configured-push');
@@ -230,8 +230,8 @@ describe('scripts/precheck.ts started by node', () => {
     }
   });
 
-  // What gh would post, its body file read from the hook's working directory by the real reader
-  // (ADR 0132); gh pr comment runs no check, so the hook starts nothing.
+  // What gh would post, its body file read from the hook's working directory by the real reader;
+  // gh pr comment runs no check, so the hook starts nothing.
   it('blocks a body file that holds a word on the denylist, naming the file and line', async () => {
     const project = makeTempDir('denied-body');
     const list = `${project.path}-list.txt`;
@@ -261,7 +261,7 @@ describe('scripts/precheck.ts started by node', () => {
   });
 
   // What real git prints for messages, authors and a merge's conflict resolution, and a commit
-  // another remote has, read against the remote the push goes to (ADR 0114).
+  // another remote has, read against the remote the push goes to.
   it('finds a word in a message, an author, a merge and a commit another remote has', async () => {
     const project = makeTempDir('denied-merge');
     const list = `${project.path}-list.txt`;
@@ -333,7 +333,7 @@ describe('scripts/precheck.ts started by node', () => {
     }
   });
 
-  // The remote the command names reaches the scan through the real wiring (ADR 0114): origin has
+  // The remote the command names reaches the scan through the real wiring: origin has
   // the word's commit, public does not, and a URL or a computed remote has no tracking refs.
   it('reads against the remote the push names, and blocks one it cannot name', async () => {
     const project = makeTempDir('denied-remote');
@@ -366,7 +366,7 @@ describe('scripts/precheck.ts started by node', () => {
         assert.equal(blocked.code, 2);
         assert.match(blocked.stderr, /^git push is blocked: its remote is .*name the remote/);
       }
-      // A branch name the refspec creates reaches the scan too (ADR 0246).
+      // A branch name the refspec creates reaches the scan too.
       const named = await gate('git push origin HEAD:refs/heads/examplecorp-x');
       assert.equal(named.code, 2);
       assert.match(named.stderr, /^git push is blocked: it would send a word .* at branch name\. /);
@@ -379,7 +379,7 @@ describe('scripts/precheck.ts started by node', () => {
     }
   });
 
-  // A push from another directory runs that tree's check only inside CLAUDE_PROJECT_DIR (#132).
+  // A push from another directory runs that tree's check only inside CLAUDE_PROJECT_DIR.
   it('runs the check of a pushed tree inside the project, and nothing outside it', async () => {
     const folder = makeTempDir('pushed-tree');
     try {
@@ -472,9 +472,9 @@ describe('the configured hook command', () => {
   };
   // A gated push whose check runs in a directory where `npm run check -- --no-tests` passes at
   // once, so the gate does not recurse into this repository's own check. The check fails unless
-  // npm hands the gate's `--no-tests` through to it (ADR 0249); the trailing `--` keeps node
-  // from reading it as its own option. The push starts in the project the hook runs for (ADR
-  // 0246), which links this checkout's scripts so the hook finds precheck.
+  // npm hands the gate's `--no-tests` through to it; the trailing `--` keeps node from reading it
+  // as its own option. The push starts in the project the hook runs for, which links this
+  // checkout's scripts so the hook finds precheck.
   let gatedPush = '';
   let gatedProject = '';
   before(() => {
@@ -508,7 +508,7 @@ describe('the configured hook command', () => {
   });
 
   // npm_execpath points at the stub, which fails any check: the gate runs the npm installed with
-  // its node instead, without npm around it (#41).
+  // its node instead, without npm around it.
   it("runs the project's gate from a directory with another package.json and lets a passing push through", async () => {
     const elsewhere = tempDir('other-package', { private: true, scripts: {} });
     const { code, stderr } = await run('bash', ['-c', hookCommand], gatedPush, {

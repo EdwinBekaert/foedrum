@@ -1,9 +1,10 @@
-// A local fake GitHub that the real gh reaches (ADR 0073), for the integration tests of the gh
+// A local fake GitHub that the real gh reaches, for the integration tests of the gh
 // transport and of `foedrum serve`. gh takes a host, not a URL, and speaks https to every host but
 // github.localhost, its development host, which it asks at http://api.github.localhost; with
 // HTTP_PROXY pointing at the fake, those requests come here in absolute form. A synthetic login
 // for github.localhost only is made in a GH_CONFIG_DIR of the test's own with --insecure-storage,
-// so neither the OS keyring nor the user's gh login is touched, and nothing reaches github.com.
+// so neither the OS keyring nor the user's gh login is touched, and nothing reaches github.com
+// (docs/design/testing/integration.md).
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join } from 'node:path';
@@ -82,12 +83,12 @@ export const startFakeGitHubOverGh = async (configDir: string, route: Route) => 
   const login = await execProcess(
     'gh',
     ['auth', 'login', '--hostname', FAKE_HOST, '--with-token', '--insecure-storage'],
-    // The configuration is named in the call itself, as check-test-layers requires (ADR 0086).
+    // The configuration is named in the call itself, as check-test-layers requires.
     {
       cwd: configDir,
       env: { ...env, GH_CONFIG_DIR: configDir },
       stdin: SYNTHETIC_LOGIN,
-      // Only a guard against a hang, never a limit on how long gh may take (ADR 0075).
+      // Only a guard against a hang, never a limit on how long gh may take.
       timeoutMs: hangGuardMs,
     },
   );

@@ -1,8 +1,8 @@
-// An in-memory clone for the chaos harness (#144, ADR 0037): git's worktree records, the folders
-// in the attempts root and the attempt branches, which outlive every driver process as a disk
-// does. Its manager decides as the real one does, through `planWorktree` and `planClean`, and
-// carries the plans out one git step at a time, with a kill point between the steps. No git runs
-// and no folder is made (ADR 0021).
+// An in-memory clone for the chaos harness: git's worktree records, the folders in the attempts
+// root and the attempt branches, which outlive every driver process as a disk does. Its manager
+// decides as the real one does, through `planWorktree` and `planClean`, and carries the plans out
+// one git step at a time, with a kill point between the steps. No git runs and no folder is made.
+// The worktrees' rules: docs/design/engine/worktrees.md.
 
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -101,7 +101,7 @@ export const fakeClone = (watch: CloneWatch) => {
   const violations: string[] = [];
   /**
    * How each `create` went, and whether it started at a commit that a brewer of an earlier, killed
-   * process of the driver made: the task tree handed on across a kill (ADR 0066).
+   * process of the driver made: the task tree handed on across a kill.
    */
   const made: { key: string; how: Made; acrossKill?: true }[] = [];
   /** The commit each attempt's fake brewer made on its branch, by attempt key, and in which life. */
@@ -141,7 +141,7 @@ export const fakeClone = (watch: CloneWatch) => {
     if (ref === undefined) return;
     const key = attemptKey.encode(ref);
     if (watch.running(key)) violations.push(`removed ${what} while its attempt ran`);
-    // A resumed attempt runs in the worktree of the attempt that made it (ADR 0117).
+    // A resumed attempt runs in the worktree of the attempt that made it.
     const occupant = occupants.get(attemptFolder(ref));
     if (occupant !== undefined && occupant !== key && watch.running(occupant)) {
       violations.push(`removed ${what} while ${occupant}, resumed in it, ran`);
@@ -205,7 +205,7 @@ export const fakeClone = (watch: CloneWatch) => {
 
   /**
    * Gives `ref` its worktree as the real manager's `attach` does: a new one at `at`, or, for a
-   * resumed attempt, the one of `ref` back at the recorded commit (ADR 0029).
+   * resumed attempt, the one of `ref` back at the recorded commit.
    */
   const attach = (
     life: Life,
@@ -246,7 +246,7 @@ export const fakeClone = (watch: CloneWatch) => {
         throw new Error(`Attempt ${inside} cannot get its worktree: ${plan.reason}`);
       case 'add': {
         if (plan.prune !== undefined) {
-          // The attempt's own stale record goes before its worktree is made again (ADR 0037);
+          // The attempt's own stale record goes before its worktree is made again;
           // any other record is checked like every removal.
           const record = recordedAt(plan.prune);
           if (record === inside) records.delete(record);
@@ -274,7 +274,7 @@ export const fakeClone = (watch: CloneWatch) => {
     life: Life,
   ): Pick<AttemptWorktrees, 'root' | 'create' | 'recreate' | 'clean' | 'tip'> => ({
     root,
-    // The commit the branch of `ref` is at (ADR 0478); like the real one, it throws for no branch.
+    // The commit the branch of `ref` is at; like the real one, it throws for no branch.
     async tip(ref) {
       life.alive();
       const at = branches.get(attemptBranch(ref));
@@ -283,7 +283,7 @@ export const fakeClone = (watch: CloneWatch) => {
     },
     async create(ref, base): Promise<AttemptWorktree> {
       life.alive();
-      // The start, resolved as git would: the base, an attempt branch, or a commit (ADR 0066).
+      // The start, resolved as git would: the base, an attempt branch, or a commit.
       const known = new Set([chaosBase, ...[...committed.values()].map(({ sha }) => sha)]);
       const at =
         base === 'origin/main'
@@ -366,7 +366,7 @@ export const fakeClone = (watch: CloneWatch) => {
      * commits on its branch at once, as a brewer of `life`.
      */
     starting: (ref: AttemptRef, life: Life): void => {
-      // A resumed attempt runs in the worktree of the attempt that made it (ADR 0029, ADR 0117).
+      // A resumed attempt runs in the worktree of the attempt that made it.
       const ranIn = madeBy(watch.state(), ref);
       const inside = attemptFolder(ranIn);
       const branch = attemptBranch(ranIn);

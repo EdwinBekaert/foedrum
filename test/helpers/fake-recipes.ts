@@ -1,4 +1,5 @@
 // A fake of the Brewery's recipes for state machine tests: steps in a line, with optional loops back.
+// What each field means in a real recipe: docs/design/recipes/recipes.md.
 
 import type { Attempt, Batch } from '../../src/engine/fold.ts';
 import {
@@ -20,46 +21,46 @@ import type { RecipeType } from '../../src/schemas/recipe.ts';
 
 export interface FakeRecipe {
   steps: readonly string[];
-  /** What kind of work it does (ADR 0365); default brew. */
+  /** What kind of work it does; default brew. */
   type?: RecipeType;
   /** The stall limit of every step; default none. */
   stall?: Stall;
   /**
-   * Attempts per round of every brewer step, since its latest that delivered (ADR 0325), before
-   * the batch is Stuck; default 2. Actions and check steps have the loaded recipe's own limits.
+   * Attempts per round of every brewer step, since its latest that delivered, before the batch is
+   * Stuck; default 2. Actions and check steps have the loaded recipe's own limits.
    */
   maxAttempts?: number;
   /** The `when` that is false for each step the batch skips, by step id; default none. */
   skips?: Readonly<Record<string, string>>;
   /**
-   * Where a failed check, a step blocked by findings or an open pull request that failed (ADR 0219)
-   * goes back to, by step id.
+   * Where a failed check, a step blocked by findings or an open pull request that failed goes back
+   * to, by step id.
    */
   routes?: Readonly<Record<string, Partial<Record<RouteWhy, string>>>>;
   /** The rounds of every route; default no limit. */
   maxRounds?: number;
   /** The deadline of each of its steps, in milliseconds; default an hour. */
   deadlineMs?: number;
-  /** The check steps, whose checks the engine runs (ADR 0069); default none. */
+  /** The check steps, whose checks the engine runs; default none. */
   checks?: readonly string[];
-  /** The steps that are actions the engine runs itself, by step id; default none (ADR 0071). */
+  /** The steps that are actions the engine runs itself, by step id; default none. */
   actions?: Readonly<Record<string, RecipeAction>>;
-  /** How old what each delete action removes is, in milliseconds, by step id (ADR 0383). */
+  /** How old what each delete action removes is, in milliseconds, by step id. */
   olderThan?: Readonly<Record<string, number>>;
   pullRequests?: readonly string[];
-  /** The steps whose attempts merge the base before they run (ADR 0164); default none. */
+  /** The steps whose attempts merge the base before they run; default none. */
   merges?: readonly string[];
-  /** The step a red proof proves, which starts again at its own success (ADR 0358); default none. */
+  /** The step a red proof proves, which starts again at its own success; default none. */
   proven?: string;
-  /** The children of each step that is a parallel group, by its id (ADR 0168); default none. */
+  /** The children of each step that is a parallel group, by its id; default none. */
   groups?: Readonly<Record<string, readonly string[]>>;
-  /** The children that run again after every round back for findings (ADR 0357); default none. */
+  /** The children that run again after every round back for findings; default none. */
   everyRound?: readonly string[];
-  /** The interactive steps, whose attempts run as a person's session (ADR 0222); default none. */
+  /** The interactive steps, whose attempts run as a person's session; default none. */
   interactive?: readonly string[];
-  /** The steps whose answer chooses the batch's recipe (ADR 0232); default none. */
+  /** The steps whose answer chooses the batch's recipe; default none. */
   chooses?: readonly string[];
-  /** The step each option of a person's choice schedules (ADR 0286), which no step continues to. */
+  /** The step each option of a person's choice schedules, which no step continues to. */
   chosen?: Readonly<Partial<Record<ChosenOption, string>>>;
 }
 
@@ -88,13 +89,13 @@ export const fakeRecipe = ({
 }: FakeRecipe): Recipe => {
   const [firstStep] = steps;
   if (firstStep === undefined) throw new Error('A recipe needs a step');
-  // The step that opens the pull request, which the batch goes on tap with (ADR 0071).
+  // The step that opens the pull request, which the batch goes on tap with.
   const opens = steps.find((stepId) => actions[stepId] === 'openPullRequest');
   const attemptsOf = (batch: Batch, stepId: string): readonly Attempt[] => [
     ...(batch.steps.get(stepId)?.attempts.values() ?? []),
   ];
   // As the loaded recipe does, a check step's round runs since its latest attempt that read the
-  // tree, and any other step's since its latest that delivered (ADR 0325).
+  // tree, and any other step's since its latest that delivered.
   const roundOf = (batch: Batch, stepId: string) =>
     (checks.includes(stepId) ? readingRound : deliveryRound)(attemptsOf(batch, stepId));
   // Each kind of step gets the loaded recipe's attempts for it; a brewer step gets maxAttempts.
@@ -108,8 +109,8 @@ export const fakeRecipe = ({
   // The line of steps the batch's path runs through, a group's children in its place.
   const line = steps.flatMap((stepId) => groups[stepId] ?? [stepId]);
   // Through the loaded recipe's count (`routeRounds`): the children of a group share its findings
-  // route's rounds (ADR 0354), a failed check's route counts per pass (ADR 0461), and an open pull
-  // request's route over the batch's life (ADR 0369). Every findings route counts per run, as a
+  // route's rounds, a failed check's route counts per pass, and an open pull request's route over
+  // the batch's life. Every findings route counts per run, as a
   // Taster's does: the fake has no non-Taster brewer, whose onBlocked route counts per pass.
   const roundsOf: Recipe['rounds'] = (batch, stepId, why) => {
     const goto = routes[stepId]?.[why];

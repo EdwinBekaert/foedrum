@@ -1,5 +1,5 @@
 // The events of one attempt of the `plan` step that was scheduled along a route, started and
-// finished, with no push after it (#1323): a round whose action did not run, or has not yet.
+// finished, with no push after it: a round whose action did not run, or has not yet.
 
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 

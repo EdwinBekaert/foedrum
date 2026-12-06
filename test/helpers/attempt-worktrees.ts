@@ -1,4 +1,4 @@
-// Fakes and folders for the attempt worktree manager's shell tests (ADR 0021): a fake git that
+// Fakes and folders for the attempt worktree manager's shell tests: a fake git that
 // records every call, captured-shape git output, and temp folders made once per suite.
 
 import { mkdirSync } from 'node:fs';
@@ -9,7 +9,7 @@ import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
 import { makeTempDir, type TempDir } from './temp-dir.ts';
 
 // One temp folder per suite, a fresh subfolder per test: removing a tree per test is slow on
-// Windows under the load of a full check (ADR 0021's budget).
+// Windows under the load of a full check (the budget in docs/design/testing/unit.md).
 export const suiteFolders = (prefix: string): (() => string) => {
   let suite: TempDir | undefined;
   let count = 0;

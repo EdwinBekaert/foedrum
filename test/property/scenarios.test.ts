@@ -1,4 +1,4 @@
-// The engine scenarios the invariant properties (#14) run on: what the generator reaches, and that
+// The engine scenarios the invariant properties run on: what the generator reaches, and that
 // a recorded scenario replays exactly, which shrinking a failing one depends on.
 
 import assert from 'node:assert/strict';
@@ -66,8 +66,7 @@ const reached = ({ events, refusals }: Played): Set<string> => {
         seen.add(event.type);
     }
     state = fold([event], state);
-    // A parallel group's children in flight side by side, and its verdict sending the batch back
-    // (ADR 0168).
+    // A parallel group's children in flight side by side, and its verdict sending the batch back.
     if (event.type === 'step.started') {
       const batch = state.batches.get(event.batchId);
       if (

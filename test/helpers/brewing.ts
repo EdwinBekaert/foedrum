@@ -1,9 +1,9 @@
-// A minimal driver for engine tests (ADR 0019): it starts every scheduled attempt on a brewer
-// runner, keeps the lease of every attempt the runner reports, finishes attempts as they end, and
-// runs the supervisor's ticks. With a worktree manager, it cleans a batch's worktrees once the batch
-// has ended and repairs them all at its start (ADR 0037); making an attempt's worktree is the real
-// driver's, tested through `openDriver` (#615). Everything goes through decide and an event store,
-// with the clock the test controls.
+// A minimal driver for engine tests: it starts every scheduled attempt on a brewer runner, keeps
+// the lease of every attempt the runner reports, finishes attempts as they end, and runs the
+// supervisor's ticks. With a worktree manager, it cleans a batch's worktrees once the batch has
+// ended and repairs them all at its start; making an attempt's worktree is the real driver's,
+// tested through `openDriver`. Everything goes through decide and an event store, with the clock
+// the test controls. The real driver it stands in for: docs/design/engine/drivers.md.
 
 import { type AttemptRef, attemptKey } from '../../src/engine/attempt-key.ts';
 import type {
@@ -154,7 +154,7 @@ export const createBrewing = (options: BrewingOptions) => {
           const key = attemptKey.encode(ref);
           // As the driver does, it waits for the live lease of another attempt of the step: one
           // Stuck abandoned, as a sibling's Stuck abandons a child of a parallel group, whose run
-          // stops at the next tick (I2, #150, ADR 0168).
+          // stops at the next tick (I2).
           const waits = store.currentLeases(clock()).some(({ attemptKey: other }) => {
             const held = attemptKey.decode(other);
             return held?.batchId === ref.batchId && held.stepId === stepId && other !== key;
@@ -196,7 +196,7 @@ export const createBrewing = (options: BrewingOptions) => {
 
   /**
    * Renews the leases of the attempts the runner reports, runs a supervisor tick, stops the
-   * processes of attempts that Stuck abandoned (ADR 0027) or whose batch has ended, and drives on.
+   * processes of attempts that Stuck abandoned or whose batch has ended, and drives on.
    */
   const tick = async (): Promise<void> => {
     store.withTransaction((tx) => {
@@ -225,8 +225,8 @@ export const createBrewing = (options: BrewingOptions) => {
 
   /**
    * Takes over from an earlier run of this driver on the same store: the leases that run left
-   * expire now, so the supervisor's next tick loses their attempts (ADR 0033), and the attempt
-   * worktrees are repaired with the claims that are left (ADR 0037).
+   * expire now, so the supervisor's next tick loses their attempts, and the attempt worktrees are
+   * repaired with the claims that are left.
    */
   const start = (): Promise<DriverStart> => startDriver({ store, lock, now: clock(), cleanup });
 

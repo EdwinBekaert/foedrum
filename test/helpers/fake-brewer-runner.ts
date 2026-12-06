@@ -1,4 +1,4 @@
-// A scripted brewer runner for engine tests (ADR 0003): each attempt plays the next behaviour
+// A scripted brewer runner for engine tests (docs/design/testing/fake-runner.md): each attempt plays the next behaviour
 // scripted for its step. What a settled attempt did goes through the real settleAttempt, so the
 // tests exercise the same rules the real runner uses.
 
@@ -28,11 +28,11 @@ export type Behaviour =
   | { kind: 'hang'; progress: AttemptProgress }
   /** The process died with the runner that ran it: it never ends, and nothing reports it. */
   | { kind: 'lost' }
-  /** A check step read these, and ends as the check runner settles them (ADR 0069). */
+  /** A check step read these, and ends as the check runner settles them. */
   | { kind: 'read'; readings: readonly GravityReading[] };
 
 /**
- * An out doc with this frontmatter. A plan's body reads as the engine asks of one (ADR 0275): its
+ * An out doc with this frontmatter. A plan's body reads as the engine asks of one: its
  * summary, then its assumptions as a list.
  */
 export const outDoc = (frontmatter: Record<string, unknown>): string => {
@@ -45,7 +45,7 @@ export const outDoc = (frontmatter: Record<string, unknown>): string => {
 
 /**
  * A process that ends at once: a clean exit with `doc` and one commit, which counts only for a
- * brewer that produces commits (ADR 0074), unless `more` says otherwise.
+ * brewer that produces commits, unless `more` says otherwise.
  */
 const settle = (doc: string | undefined, more: Partial<AttemptFacts> = {}): Behaviour => ({
   kind: 'settle',
@@ -85,13 +85,13 @@ export const question: Question = {
   whyBlocking: 'The two need different migrations',
 };
 
-/** The behaviours a scripted attempt can have (#11). */
+/** The behaviours a scripted attempt can have. */
 export const behave = {
   succeed: (summary = 'Done'): Behaviour => settle(outDoc({ status: 'done', summary })),
   /** Done, with a brewer's own fields beside the contract's (a verdict, sections). */
   succeedWith: (fields: Record<string, unknown>, summary = 'Done'): Behaviour =>
     settle(outDoc({ status: 'done', summary, ...fields })),
-  /** The out doc says done, but the brewer committed nothing (#196). */
+  /** The out doc says done, but the brewer committed nothing. */
   succeedWithoutCommit: (summary = 'Done'): Behaviour =>
     settle(outDoc({ status: 'done', summary }), { commits: { kind: 'counted', count: 0 } }),
   /** A retryable failure is reported in the out doc; a non-retryable one never starts. */
@@ -152,7 +152,7 @@ export const fakeBrewerRunner = (
   options: {
     /**
      * The session claude's init reported for the attempt, on every end of a process that
-     * started; none by default (ADR 0116).
+     * started; none by default.
      */
     session?: (attempt: AttemptStart) => AttemptEnd['session'];
   } = {},
@@ -172,7 +172,7 @@ export const fakeBrewerRunner = (
     const behaviour =
       typeof scripts === 'function' ? scripts(attempt) : queues.get(attempt.ref.stepId)?.shift();
     if (behaviour === undefined) throw new Error(`No behaviour scripted for ${key}`);
-    // The out doc's text as read, as the real runner ends with it (ADR 0103).
+    // The out doc's text as read, as the real runner ends with it.
     const end = (facts: AttemptFacts): AttemptEnd => {
       const session = facts.exit.kind === 'unstartable' ? undefined : options.session?.(attempt);
       return {

@@ -1,4 +1,4 @@
-// Real git for `node scripts/instruction-sizes.ts` (issue #280): the files git lists in the working
+// Real git for `node scripts/instruction-sizes.ts`: the files git lists in the working
 // tree and at an earlier commit, through the command lines the unit tests answer by hand.
 
 import assert from 'node:assert/strict';

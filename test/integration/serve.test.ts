@@ -1,10 +1,7 @@
-// `foedrum serve` (ADR 0063) as the real program, opt-in with FOEDRUM_REAL_CLAUDE=1 (ADR 0057): it
-// brews one real step end to end on a throwaway Brewery: a labelled issue the intake orders and
-// routes from a fake GitHub (ADR 0068) that the real gh reaches with a synthetic login of the
-// test's own (ADR 0073), the order's text from there too, the real claude runner against the fake
-// Messages API (no login, no tokens), real attempt worktrees of the user's clone, and the state
-// branch pushed back. It tests Foedrum's wiring, not claude. Its start refusing a folder that is
-// no Brewery is a unit test in test/unit/serve-main.test.ts.
+// `foedrum serve` as the real program, opt-in with FOEDRUM_REAL_CLAUDE=1: it brews one real step
+// end to end on a throwaway Brewery, against a fake GitHub that the real gh reaches with a
+// synthetic login and a fake Messages API (no login, no tokens). It tests Foedrum's wiring, not
+// claude. Why the tools are faked so: docs/design/testing/integration.md.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +11,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 // serve runs as a process of its own from main.ts. This import, erased at run time, lets a change
-// to anything main.ts imports reach this test (scripts/affected-tests.ts, ADR 0399).
+// to anything main.ts imports reach this test (scripts/affected-tests.ts).
 import type {} from '../../src/cli/main.ts';
 import { execProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
@@ -49,13 +46,13 @@ interface Pull {
 
 /**
  * The Brewery's one labelled issue and its listing, the login serve reads at its start, the
- * status comments it makes on the order's issue (ADR 0072), the target repository's pull
- * requests, each one opened pushed to `pulls` (ADR 0071), and a 404 for anything else.
+ * status comments it makes on the order's issue, the target repository's pull requests, each one
+ * opened pushed to `pulls`, and a 404 for anything else.
  */
 const brewerysIssue = (body: string, pulls: Pull[]): Route => {
   const login = 'cellar-bot';
   const comments = new Map<number, string>();
-  // When the issue was opened, labelled and commented on, as GitHub dates each (ADR 0208, ADR 0368).
+  // When the issue was opened, labelled and commented on, as GitHub dates each.
   const at = '2026-11-01T09:00:00Z';
   const commentOf = (id: number) => ({
     id,
@@ -96,7 +93,7 @@ const brewerysIssue = (body: string, pulls: Pull[]): Route => {
       },
     };
     const bare = path.split('?')[0] ?? '';
-    // The order check's read of the issue's edits (ADR 0368): none since its approval.
+    // The order check's read of the issue's edits: none since its approval.
     if (bare === '/graphql' && text.includes('userContentEdits')) {
       return answer(200, {
         data: {
@@ -111,7 +108,7 @@ const brewerysIssue = (body: string, pulls: Pull[]): Route => {
     }
     // gh's own questions for its login: the API root and the viewer, which the fake answers.
     if (bare === '/' || bare === '/graphql') return undefined;
-    // ann, one of the users, added its recipe label (ADR 0359).
+    // ann, one of the users, added its recipe label.
     if (method === 'GET' && bare === '/repos/acme/brewery/issues/12/events') {
       return answer(200, [
         {
@@ -127,7 +124,7 @@ const brewerysIssue = (body: string, pulls: Pull[]): Route => {
     const id = Number(comment?.[1]);
     const sent = (): string => (JSON.parse(text) as { body: string }).body;
     if (method === 'GET' && bare === '/user') return answer(200, { login });
-    // The rack check's listing (ADR 0387): a rack issue opened just now, so serve opens none.
+    // The rack check's listing: a rack issue opened just now, so serve opens none.
     if (method === 'GET' && bare === '/repos/acme/brewery/issues' && path.includes(RACK_QUERY)) {
       const rack = { ...issue, number: 7, title: 'Rack', labels: ['recipe:rack'] };
       return answer(200, [{ ...rack, created_at: new Date().toISOString() }]);
@@ -141,7 +138,7 @@ const brewerysIssue = (body: string, pulls: Pull[]): Route => {
         return answer(201, commentOf(comments.size));
       }
     }
-    // The openPullRequest action (ADR 0071): none from the bottle branch yet, then the one it opens.
+    // The openPullRequest action: none from the bottle branch yet, then the one it opens.
     if (method === 'GET' && bare === '/repos/acme/web/pulls') {
       const head = new URLSearchParams(path.split('?')[1] ?? '').get('head');
       const listed = pulls.flatMap((pull, index) =>
@@ -160,7 +157,7 @@ const brewerysIssue = (body: string, pulls: Pull[]): Route => {
         return answer(200, commentOf(id));
       }
     }
-    // The lane labels serve makes, puts on the order's issue and takes off it (ADR 0154), which
+    // The lane labels serve makes, puts on the order's issue and takes off it, which
     // this test does not check: answered only so serve goes on.
     if (method === 'POST' && bare === '/repos/acme/brewery/labels') return answer(201, {});
     if (method === 'POST' && bare === '/repos/acme/brewery/issues/12/labels')
@@ -235,7 +232,7 @@ describe('foedrum serve brews one real step', { skip: real.kind === 'skip' && re
     );
 
     // The fake model commits a change in the attempt's worktree, as a brewer that produces commits
-    // must (ADR 0074), with the clone's identity, then writes the out doc.
+    // must, with the clone's identity, then writes the out doc.
     git(clone, ['config', 'user.name', 'Brewer']);
     git(clone, ['config', 'user.email', 'brewer@example.com']);
     const worktree = join(realpathSync(work), 'acme.web', 'attempts', '12-1', 'brew', '1');
@@ -261,7 +258,7 @@ describe('foedrum serve brews one real step', { skip: real.kind === 'skip' && re
     );
     mkdirSync(join(dir.path, 'user'));
     // git's own global configuration: an identity for the brewer's commit, and the repository on
-    // GitHub, which the base fetch and the noPush listing reach by its URL (ADR 0090), at the local
+    // GitHub, which the base fetch and the noPush listing reach by its URL, at the local
     // origin. Nothing of the user's global configuration takes part.
     const gitConfig = join(dir.path, 'gitconfig');
     writeFileSync(gitConfig, '');
@@ -306,7 +303,7 @@ describe('foedrum serve brews one real step', { skip: real.kind === 'skip' && re
       cwd: brewery,
       env,
       signal: stop.signal,
-      // Only a guard against a hang (ADR 0070): a loaded machine may take its time, and the loop
+      // Only a guard against a hang: a loaded machine may take its time, and the loop
       // below ends when this ends serve.
       timeoutMs: 5 * hangGuardMs,
     });
@@ -324,7 +321,7 @@ describe('foedrum serve brews one real step', { skip: real.kind === 'skip' && re
       .split('\n')
       .filter((line) => line !== '')
       .map((line) => (JSON.parse(line) as { event: { type: string } }).event.type);
-    // The status comment's revisions are effects whose place depends on the ticks (ADR 0072).
+    // The status comment's revisions are effects whose place depends on the ticks.
     assert.ok(
       types.includes('effect.applied'),
       `${types.join(', ')}\n${result.stdout}\n${result.stderr}`,
@@ -336,11 +333,11 @@ describe('foedrum serve brews one real step', { skip: real.kind === 'skip' && re
         'batch.recipe_chosen',
         'step.scheduled',
         // The driver first takes the new batch with its first attempt not started: it moves that
-        // attempt's deadline on (#1181).
+        // attempt's deadline on.
         'step.rescheduled',
         'step.started',
         'step.finished',
-        // The openPullRequest action (ADR 0071, ADR 0084).
+        // The openPullRequest action.
         'step.scheduled',
         'step.started',
         'step.finished',
@@ -364,7 +361,7 @@ describe('foedrum serve brews one real step', { skip: real.kind === 'skip' && re
       pulls.map(({ head, base, title }) => ({ head, base, title })),
       [{ head: branch, base: 'main', title: 'Add a --json flag' }],
     );
-    // How this was brewed is one line (ADR 0451): no reports, no handovers, so the body ends with the
+    // How this was brewed is one line: no reports, no handovers, so the body ends with the
     // draft line and the marker. The brewers' time is not pinned: it differs from one machine to the next.
     const body = pulls[0]?.body ?? '';
     assert.match(
@@ -391,7 +388,7 @@ describe('foedrum serve brews one real step', { skip: real.kind === 'skip' && re
     assert.match(result.stdout, /^foedrum serve: brewing for acme\/brewery in /m);
     assert.match(result.stdout, /^foedrum serve: ordered acme\/brewery#12 as batch 12-1$/m);
     assert.match(result.stdout, /^foedrum serve: routed batch 12-1 to the recipe stout$/m);
-    // The login came first, at serve's start (ADR 0072), then the listing and the order's text, all
+    // The login came first, at serve's start, then the listing and the order's text, all
     // through gh's own login, never the token variable; the text reached the model in nonce tags.
     const read = (github.requests ?? [])
       .filter(({ path }) => path !== '/' && path !== '/graphql' && !path.includes(RACK_QUERY))
@@ -406,7 +403,7 @@ describe('foedrum serve brews one real step', { skip: real.kind === 'skip' && re
         ['/repos/acme/brewery/issues/12', `token ${SYNTHETIC_LOGIN}`],
       ],
     );
-    // So did the pull request's lookup and its opening (ADR 0071, ADR 0073).
+    // So did the pull request's lookup and its opening.
     const pullRequests = read.filter(([path]) => path === '/repos/acme/web/pulls');
     assert.ok(pullRequests.length >= 2, JSON.stringify(read));
     assert.ok(

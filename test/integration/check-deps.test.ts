@@ -1,4 +1,4 @@
-// scripts/check-deps.ts started by node (ADR 0021): the entry point reads the files from its
+// scripts/check-deps.ts started by node: the entry point reads the files from its
 // working directory and turns run's result into the exit code. Argument handling, exit codes
 // and the registry are unit tests of run in test/unit/check-deps.test.ts.
 

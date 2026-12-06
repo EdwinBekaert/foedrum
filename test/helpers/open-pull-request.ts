@@ -1,6 +1,6 @@
-// Events of a batch that brewed, pushed and opened its pull request (ADR 0071), and the records of
-// the checks on its head (ADR 0213) and on its merged tree (ADR 0203): what a failing pull request
-// sends back (ADR 0219, ADR 0226).
+// Events of a batch that brewed, pushed and opened its pull request, and the records of the checks
+// on its head and on its merged tree: what a failing pull request sends back
+// (docs/design/intake/open-pull-requests.md).
 
 import type { Event, GravityReading, HeadCheck } from '../../src/schemas/events.ts';
 
@@ -21,7 +21,7 @@ export const passedCheck: HeadCheck = {
 };
 /** The base's tip a merged-tree check ran at. */
 export const baseTip = 'e'.repeat(40);
-/** The first reading that did not pass on a merged tree (ADR 0203). */
+/** The first reading that did not pass on a merged tree. */
 export const mergedFailure: GravityReading = {
   result: 'exited',
   durationMs: 0,
@@ -32,8 +32,8 @@ export const mergedFailure: GravityReading = {
 };
 
 /**
- * The record of a check of the merged tree of `head` with `main` at `tip` (ADR 0203), failed by
- * default; with no `head`, as a log written before ADR 0226 has it.
+ * The record of a check of the merged tree of `head` with `main` at `tip`, failed by default; with
+ * no `head`, as a log of an older Foedrum has it.
  */
 export const baseChecked = (
   batchId: string,
@@ -54,7 +54,7 @@ export const baseChecked = (
 
 /**
  * The record that the check of the merged tree of `pullRequest` waits for a check slot, or holds
- * one (ADR 0539), or that its run ended and released the slot it held (the amendment of ADR 0539).
+ * one, or that its run ended and released the slot it held.
  */
 export const slotRecord = (
   batchId: string,
@@ -64,7 +64,7 @@ export const slotRecord = (
 ): Event =>
   ({ type: 'pull_request.base_check_slot', batchId, pullRequest, phase, deadlineAt }) as Event;
 
-/** The push key of `round`: `push` for the first, `push.<n>` after (ADR 0219). */
+/** The push key of `round`: `push` for the first, `push.<n>` after. */
 export const pushKeyText = (batchId: string, round = 1): string =>
   JSON.stringify([batchId, round === 1 ? 'push' : `push.${round}`]);
 
@@ -197,7 +197,7 @@ export const checksPending = (
 /**
  * A fix round of batch `batchId` sent back from `head`: `plan` again along the route, then the
  * action, which pushes `next` as round `round`, and On tap again. With `tip`, the merged tree with
- * the base at `tip` sent it back (ADR 0226).
+ * the base at `tip` sent it back.
  */
 export const fixRound = (
   batchId: string,

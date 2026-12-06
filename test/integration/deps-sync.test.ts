@@ -1,4 +1,4 @@
-// scripts/deps-sync.ts started by node with a stub npm (ADR 0021). Its decisions are unit tests
+// scripts/deps-sync.ts started by node with a stub npm. Its decisions are unit tests
 // in test/unit/deps-sync-core.test.ts and deps-sync-shell.test.ts, which also reads the record a
 // real npm ci wrote.
 

@@ -1,4 +1,4 @@
-// scripts/secret-scan.ts with real node and git (ADR 0021): reading the file and asking git
+// scripts/secret-scan.ts with real node and git: reading the file and asking git
 // whether a hash is a commit, both when it is and when it is not. Matching, exit codes and the
 // lines it prints are unit tests in test/unit/secret-scan.test.ts.
 

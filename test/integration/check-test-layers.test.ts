@@ -1,6 +1,6 @@
 // scripts/check-test-layers.ts started by node: it scans test/, passes silently for a test/ with no
 // probe, and fails naming a file under test/unit/ that imports child_process, or the file and line
-// of an integration test that can start the real gh (ADR 0086). That it passes as this repository
+// of an integration test that can start the real gh. That it passes as this repository
 // stands, `npm run check` shows on every run. The failing runs use a copy of the script, which
 // scans the test/ beside it, in a folder of the test's own: a probe in the tracked tree would fail
 // an `npm run check` running beside this test. The matching itself is unit-tested against fixtures

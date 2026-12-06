@@ -1,4 +1,4 @@
-// Real git for the affected tests' shell (ADR 0241): a repository with an origin/main, and a
+// Real git for the affected tests' shell: a repository with an origin/main, and a
 // change made of a commit, an unstaged edit, a deleted file and an untracked one.
 
 import assert from 'node:assert/strict';

@@ -1,5 +1,6 @@
 // A fake attempt worktree manager for engine tests: it records what the engine asks of it and
-// makes no folder unless asked to and runs no git (ADR 0021). The real one is tested in attempt-worktrees*.test.ts.
+// makes no folder unless asked to and runs no git. The real one is tested in
+// attempt-worktrees*.test.ts.
 
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -56,7 +57,7 @@ export const FAKE_COMMIT = 'a'.repeat(40);
 
 /**
  * A merge of the base into a worktree at FAKE_COMMIT that always merges cleanly, into a commit of
- * its own (ADR 0164).
+ * its own.
  */
 export const fakeWorktreeMerge = (merged = 'c'.repeat(40)): WorktreeMerge => {
   const heads = new Map<string, string>();
@@ -105,7 +106,7 @@ export const fakeWorktrees = (options: FakeWorktreesOptions = {}): FakeWorktrees
       made.add(attemptBranch(ref));
       return { path, branch: attemptBranch(ref), commit: at };
     },
-    // Not a call the engine tests count: the commit its branch is at, as `tips` names it (ADR 0478).
+    // Not a call the engine tests count: the commit its branch is at, as `tips` names it.
     // Like the real one, it throws for a branch it never made.
     async tip(ref) {
       const branch = attemptBranch(ref);

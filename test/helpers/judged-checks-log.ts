@@ -1,5 +1,5 @@
 // The command log of a batch On tap whose failing checks a round judged, on a store in memory, and
-// the commands the supervisor's tick would issue for it (#1177, ADR 0432). The recipe is the
+// the commands the supervisor's tick would issue for it. The recipe is the
 // ale of one step and the openPullRequest action, with two rounds.
 
 import assert from 'node:assert/strict';

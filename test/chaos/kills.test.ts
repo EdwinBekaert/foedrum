@@ -1,4 +1,4 @@
-// What the chaos harness (#15) reaches: kills at every kind of point, and what a restart must
+// What the chaos harness reaches: kills at every kind of point, and what a restart must
 // recover from. Without this, a harness whose kills never land in the right places would pass.
 
 import assert from 'node:assert/strict';
@@ -64,7 +64,7 @@ const chaos = async <T>(
   }
 };
 
-/** The children of each parallel group of the scenario recipes, by step id (ADR 0168). */
+/** The children of each parallel group of the scenario recipes, by step id. */
 const siblings = new Map(
   Object.values(scenarioRecipes).flatMap(({ groups = {} }) =>
     Object.values(groups).flatMap((children) =>
@@ -76,7 +76,7 @@ const siblings = new Map(
 /**
  * Whether the lost attempt that `events[at]` finishes is a child of a parallel group, a sibling of
  * which had succeeded before the loss, and whose retry was scheduled in a decision that scheduled
- * no new attempt of that sibling: the kill resumed only the children that had not ended (ADR 0168).
+ * no new attempt of that sibling: the kill resumed only the children that had not ended.
  */
 const retriedAlone = (events: readonly Event[], at: number): boolean => {
   const lost = events[at];

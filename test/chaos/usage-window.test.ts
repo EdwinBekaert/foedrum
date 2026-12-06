@@ -1,9 +1,6 @@
-// A driver killed while the usage window is closed, then the reopen (#242, ADR 0206): batches brew,
-// one attempt hits claude's usage limit, and the driver is killed at a random tick and started
-// again while the window is closed. No brewer attempt the window holds starts until the reopen,
-// whatever the kill, and after it every batch is on tap: no deadline the window outlasted makes it
-// Stuck, and no attempt the limit ended uses up its step. With an Opus limit only the Opus brewers
-// wait; the Sonnet ones go on (ADR 0215). The run count is FOEDRUM_RUNS (a few in npm run check,
+// A driver killed while the usage window is closed, then the reopen: no attempt the window holds
+// starts until the reopen, whatever the kill, and after it every batch is on tap. The window's
+// rules: docs/design/engine/usage-window.md. The run count is FOEDRUM_RUNS (a few in npm run check,
 // more in CI).
 
 import assert from 'node:assert/strict';

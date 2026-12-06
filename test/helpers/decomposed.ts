@@ -1,4 +1,4 @@
-// The command that records the breakdown of an order into sub-orders (ADR 0211), with no
+// The command that records the breakdown of an order into sub-orders, with no
 // dependencies: a test names only the order's batch and the sub-orders' issues.
 
 import type { Command } from '../../src/engine/decide.ts';

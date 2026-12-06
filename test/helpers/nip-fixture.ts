@@ -1,14 +1,10 @@
-// The Nip fixture (#180, ADR 0121): a tiny target repository with one source file and one
-// `node --test` test, a Brewery that brews with Nip from `defaults/` (ADR 0098), the order that
-// routes to it, and the scripted Maltster, Gauger, Cellarman, Finer and Taster that play it in
-// serve's runner seam: the Maltster commits the repository's test map (ADR 0298), the Gauger
-// commits a failing test, the Cellarman's first fix fails the check once, its
-// second one passes, the Finer finds nothing to simplify, and the Taster reports one advisory
-// finding. Each attempt commits in its own worktree and leaves its out doc there, as a brewer
-// would, so the red proof, the testsUnchanged guard, the checks and the route input (ADR 0128)
-// all read what a real run gives them. No model is asked. `npm run demo` (ADR 0139), the tasting
-// comparison's harness, and Nip's run through runServe on the fakes (test/unit/nip-serve-run.test.ts,
-// ADR 0551), whose brewers commit into an in-memory git, use it.
+// The Nip fixture: a tiny target repository with one source file and one `node --test` test, a
+// Brewery that brews with Nip from `defaults/`, the order that routes to it, and the scripted
+// brewers that play it in serve's runner seam. Each attempt commits in its own worktree and leaves
+// its out doc there, as a brewer would, so the red proof, the guards, the checks and the route
+// input read what a real run gives them; no model is asked. `npm run demo`, the tasting
+// comparison's harness and test/unit/nip-serve-run.test.ts use it
+// (docs/design/testing/end-to-end.md).
 
 import { join } from 'node:path';
 import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
@@ -59,7 +55,7 @@ export const NIP_TARGET_FILES: Readonly<Record<string, string>> = {
 };
 
 /**
- * The test map the Maltster commits (ADR 0274): derived from the one manifest, one module whose
+ * The test map the Maltster commits: derived from the one manifest, one module whose
  * report is the test line's TAP file, and no coverage tool.
  */
 export const NIP_TEST_MAP = {
@@ -82,9 +78,9 @@ const NIP_TEST = 'greets a stranger when no name is given';
 
 /**
  * One scripted attempt: the files it writes, its commit, and its out doc's summary; a Taster
- * commits nothing and adds its verdict and findings (ADR 0161), and a Finer with nothing to
- * simplify commits nothing and says why (ADR 0166). A brewer a findings route brought back says
- * what it did with each finding (ADR 0191). `doc` holds any other out doc fields, its status too,
+ * commits nothing and adds its verdict and findings, and a Finer with nothing to simplify commits
+ * nothing and says why. A brewer a findings route brought back says what it did with each
+ * finding. `doc` holds any other out doc fields, its status too,
  * such as npm run demo's Innkeeper's question and Brewmaster's plan.
  */
 export interface Scripted {
@@ -97,7 +93,7 @@ export interface Scripted {
   doc?: Record<string, unknown>;
 }
 
-/** The Taster of the Gauger's tests, which approves the one test the Gauger wrote (ADR 0463). */
+/** The Taster of the Gauger's tests, which approves the one test the Gauger wrote. */
 export const NIP_TASTE_TESTS: readonly Scripted[] = [
   {
     files: {},
@@ -109,13 +105,9 @@ export const NIP_TASTE_TESTS: readonly Scripted[] = [
 
 /**
  * What each attempt of a step commits, by step id and then in the order the runner starts that
- * step's attempts in a batch (ADR 0139): the Maltster's test map, its map of the code, which
- * commits nothing (ADR 0395), the Gauger's failing test, the Taster of that test, which approves
- * it and commits nothing (ADR 0463),
- * the Cellarman's fix that forgets the `!` (the check reads it red), then the one that does not,
- * the Finer after each with nothing to simplify, and Nip's four Tasters side by side (ADR 0197,
- * ADR 0306, ADR 0343), each approving with no finding, which would send the batch back to the
- * Cellarman (ADR 0354): the acceptance lens finds both items of the order's checklist built.
+ * step's attempts in a batch. The Cellarman's first fix forgets the `!`, so the check reads it
+ * red; Nip's four Tasters each approve with no finding, since one would send the batch back to the
+ * Cellarman, and the acceptance lens finds both items of the order's checklist built.
  */
 export const NIP_SCRIPT: Readonly<Record<string, readonly Scripted[]>> = {
   survey: [
@@ -215,7 +207,7 @@ export const scriptedOutDoc = ({ summary, tasting, fining, dispositions, doc }: 
 /**
  * The repository's checks: only `test`, which writes TAP to stdout, where a failed check's reading
  * shows it, and to the report file the test map names. No `testReport`: the repository keeps its
- * test map, which the survey proposes and the red proof reads (ADR 0274, ADR 0298).
+ * test map, which the survey proposes and the red proof reads.
  */
 export const nipTargetConfig = () => ({
   checks: {
@@ -229,7 +221,8 @@ export const nipTargetConfig = () => ({
 
 /**
  * The Brewery's files, by path relative to its checkout: no recipe or brewer of its own, so Nip,
- * the Maltster, the Gauger, the Cellarman, the Finer and the Taster come from `defaults/`. Their recipe steps name the standard level (ADR 0100, ADR 0397).
+ * the Maltster, the Gauger, the Cellarman, the Finer and the Taster come from `defaults/`. Their
+ * recipe steps name the standard level.
  */
 export const nipBreweryFiles = (options: {
   brewery: string;

@@ -1,5 +1,5 @@
-// What the engine's own runs in a step record (ADR 0069, ADR 0313, ADR 0436): a gravity reading of a
-// command that exited and a Brett attempt's mutant record, with defaults the schemas accept.
+// What the engine's own runs in a step record: a gravity reading of a command that exited and a
+// Brett attempt's mutant record, with defaults the schemas accept.
 
 import type { GravityReading, MutantRecord } from '../../src/schemas/events.ts';
 

@@ -1,5 +1,5 @@
 // node scripts/check-house-yeast-rules.ts as a real process, run in a folder of the test's own: the
-// script reads the rules of the checkout it is in, not of its working folder (#1380, ADR 1380).
+// script reads the rules of the checkout it is in, not of its working folder.
 // The decisions are unit tests in test/unit/house-yeast-session-rules-check.test.ts.
 
 import assert from 'node:assert/strict';

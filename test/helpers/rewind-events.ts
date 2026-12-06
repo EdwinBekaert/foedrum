@@ -1,4 +1,4 @@
-// The events of a batch a person rewinds, for tests that fold it (ADR 0470).
+// The events of a batch a person rewinds, for tests that fold it.
 
 import assert from 'node:assert/strict';
 import { type Batch, fold } from '../../src/engine/fold.ts';

@@ -1,5 +1,5 @@
 // Batches whose one step is scheduled or started, as events, for the tests of the cap on check
-// steps (ADR 0526): a recipe whose `green` is a check step and one whose `plan` is a brewer's.
+// steps: a recipe whose `green` is a check step and one whose `plan` is a brewer's.
 
 import type { Event } from '../../src/schemas/events.ts';
 import { fakeRecipe, fakeRecipes } from './fake-recipes.ts';
