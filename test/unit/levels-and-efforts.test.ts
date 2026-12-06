@@ -41,6 +41,7 @@ const DEFAULT_STEPS: readonly (readonly [string, string, string, string])[] = [
   // Dry-hop came after the levels: its polish runs on opus at medium (ADR 1510).
   ['dry-hop/map', 'maltster-map', 'haiku', 'medium'],
   ['dry-hop/polish', 'finer-polish', 'opus', 'medium'],
+  ['dry-hop/blend', 'blender', 'opus', 'medium'],
   ['dry-hop/acceptance', 'taster', 'sonnet', 'high'],
   ['dry-hop/test-design', 'taster', 'sonnet', 'high'],
   ['dry-hop/design-conformance', 'taster', 'sonnet', 'medium'],
