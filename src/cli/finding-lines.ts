@@ -1,5 +1,5 @@
 // The open findings of a findings stop as a line of the terminal says them: `foedrum stuck`, the
-// lines of `foedrum serve` and the row of `foedrum status` (ADR 0192, ADR 0469).
+// lines of `foedrum serve` and the row of `foedrum status`.
 
 import { calledAs } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
@@ -10,7 +10,7 @@ import type { RoundsOut } from '../schemas/events.ts';
 
 /**
  * The open findings of a findings stop, one line each with secrets left out, then how many more
- * there were (ADR 0192); numbered from 1 when `numbered`, as `foedrum answer` takes them (ADR 0469).
+ * there were; numbered from 1 when `numbered`, as `foedrum answer` takes them.
  */
 export const findingLines = (
   state: State,
@@ -22,7 +22,7 @@ export const findingLines = (
   const isCommit = knownCommits(state, batch.id);
   const shown = (text: string): string => {
     // A finding's text is a model's: a control character in it (an escape that moves the cursor)
-    // is a space on the terminal's line, as whitespace is (ADR 0491).
+    // is a space on the terminal's line, as whitespace is.
     const line = withoutSecrets(text, stepId, isCommit)
       .replace(/[\p{Cc}\s]+/gu, ' ')
       .trim();
@@ -38,7 +38,7 @@ export const findingLines = (
 
 /**
  * The open findings of a findings stop that offers answer, numbered as `foedrum answer` takes them,
- * on one line, and the line to type; none for a batch that is not at such a stop (ADR 0469).
+ * on one line, and the line to type; none for a batch that is not at such a stop.
  */
 export const numberedFindings = (state: State, batch: Batch): string[] => {
   const { lane } = batch;

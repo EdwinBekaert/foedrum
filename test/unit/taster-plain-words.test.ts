@@ -1,5 +1,5 @@
 // A Taster's finding starts with one plain sentence a person reads, and only then its file, line
-// and rule (ADR 0386). Read from the default recipes as loaded, no process starts (ADR 0021).
+// and rule (ADR 0386). Read from the default recipes as loaded.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

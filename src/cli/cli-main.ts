@@ -71,20 +71,20 @@ export const cliFromCheckout = async (
   });
   const now = () => new Date();
   const readConfig = () => readBreweryConfig(readText('foedrum.jsonc'), cwd);
-  // The Brett steps the driver counts toward the cap on check steps (ADR 0526, ADR 1399): status
-  // and the watch board count the check slots with the same readers.
+  // The Brett steps the driver counts toward the cap on check steps (ADR 1399): status and the
+  // watch board count the check slots with the same readers.
   const takesCheckSlot = (state: State) => mutatesIn(() => state, loadBrewery(cwd).brewers);
-  // The cap the running serve read, from the holder file it wrote at its start (ADR 1399).
+  // The cap the running serve read, from the holder file it wrote at its start.
   const servedCheckConcurrency = (): number | undefined => {
     const workRoot = workRootOfFiles(configFiles(), homedir());
     return workRoot === undefined ? undefined : driverCheckConcurrency(workRoot, CELLAR_OWNER);
   };
-  // Never creates or changes a store (ADR 0030): a read in the wrong folder says so instead of
+  // Never creates or changes a store: a read in the wrong folder says so instead of
   // making an empty one, and an older Cellar's store is not migrated under it.
   const openStore = (path: string) =>
     existsSync(path) ? openSqliteEventStore(path, { readOnly: true }) : undefined;
   // The checkout Foedrum's code runs from against origin/main as serve's last fetch left it, not the
-  // Brewery's folder: `status` fetches nothing (ADR 1376).
+  // Brewery's folder: `status` fetches nothing.
   const behind = () => readBehind(runGitWith(options?.exec), (options?.checkout ?? codeCheckout)());
   try {
     return await runCli(argv, {
@@ -93,7 +93,7 @@ export const cliFromCheckout = async (
       openStore,
       // A command that changes state never creates a store either; it opens the Brewery's.
       openWritableStore: (path) => (existsSync(path) ? openSqliteEventStore(path) : undefined),
-      // Files that do not load refuse the command with doctor's line (ADR 0053).
+      // Files that do not load refuse the command with doctor's line.
       recipes: () => breweryRecipes(cwd),
       brewers: () => brewerSource(loadBrewery(cwd)),
       lenses: () => lensSource(loadBrewery(cwd)),
@@ -102,18 +102,18 @@ export const cliFromCheckout = async (
       now,
       zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
       // Foedrum's own package.json, two folders up from src/cli/ and from the emitted dist/cli/
-      // alike (ADR 0377), never the Brewery's in the working directory.
+      // alike, never the Brewery's in the working directory.
       version: () =>
         z
           .object({ version: z.string() })
           .parse(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')))
           .version,
-      // Through the engine's git, in each repository's clone as serve finds it (ADR 0092).
+      // Through the engine's git, in each repository's clone as serve finds it.
       readKeptBranches: (state, unpushed) => {
         const cloneOf = (repo: string) => attemptClone(configFiles(), homedir(), repo);
         return readKeptBranches(state, unpushed, { git: runGitWith(options?.exec), cloneOf });
       },
-      // A rewind's commits, in the clone of each repository as serve finds it (ADR 0459).
+      // A rewind's commits, in the clone of each repository as serve finds it.
       resolveRewindCommits: (commits) =>
         resolveRewindCommits(commits, {
           git: runGitWith(options?.exec),
@@ -121,7 +121,7 @@ export const cliFromCheckout = async (
           exists: existsSync,
         }),
       // The Gauger's test files, read in the clone of the batch's repository as serve finds it, with
-      // the repository's test map where foedrum.jsonc says it is kept (ADR 0506).
+      // the repository's test map where foedrum.jsonc says it is kept.
       gaugerFixes: (state, batchId, open, fix) => {
         const git = runGitWith(options?.exec);
         const clone = (repo: string) => attemptClone(configFiles(), homedir(), repo);
@@ -152,7 +152,7 @@ export const cliFromCheckout = async (
         const worktree = stateWorktreeOf(configFiles(), homedir());
         return worktree === undefined ? new Set() : archivedIds(worktree);
       },
-      // gh's own login, never a token (ADR 0073), through the runner a test gives.
+      // gh's own login, never a token, through the runner a test gives.
       claims: (config) =>
         githubClaimHost(
           createGitHubClient({
@@ -161,7 +161,7 @@ export const cliFromCheckout = async (
             cwd,
           }),
         ),
-      // The intake's reads, as serve makes them, through gh's own login (ADR 0073, ADR 0208).
+      // The intake's reads, as serve makes them, through gh's own login.
       queue: (config) => {
         const client = createGitHubClient({
           ...(options?.exec === undefined ? {} : { exec: options.exec }),
@@ -215,17 +215,17 @@ export const cliFromCheckout = async (
               leased = new Set(open.store.batchLeases(now()).map(({ batchId }) => batchId));
               return open.state();
             },
-            // The heartbeat a serve left in it, read as the state is; none yet is no serve (ADR 1376).
+            // The heartbeat a serve left in it, read as the state is; none yet is no serve.
             serveSeen: () => watched()?.store.serveSeen(),
             behind,
             signal: stopOnSignals(listening.listen),
             clock: now,
             wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),
             // The cap on check steps whose waiting checks the rows name, counted as `foedrum status`
-            // counts it (ADR 0526, ADR 1399).
+            // counts it.
             slots: (state) => countSlots({ state, leased }),
-            // The Brewery's owner and the aliases the lines under a row name repositories by (ADR
-            // 0553); a foedrum.jsonc that does not read names every repository in full.
+            // The Brewery's owner and the aliases the lines under a row name repositories by; a
+            // foedrum.jsonc that does not read names every repository in full.
             names: () => {
               try {
                 return boardNames(readBreweryConfig(readText('foedrum.jsonc'), cwd));
@@ -242,7 +242,7 @@ export const cliFromCheckout = async (
       // Loaded only for resume: it brings serve's setup and the worktrees.
       resume: async (input, issued) =>
         (await import('./resume-main.ts')).resumeFromCheckout(cwd, input, issued, options),
-      // Loaded only for recipe and merged, once recorded: serve's setup and shell (ADR 0355).
+      // Loaded only for recipe and merged, once recorded: serve's setup and shell.
       applyEffects: async (batchId, waiting) =>
         (await import('./apply-effects-main.ts')).applyEffectsFromCheckout(
           cwd,
@@ -250,7 +250,7 @@ export const cliFromCheckout = async (
           waiting,
           options,
         ),
-      // The Brewery's work root, where serve and brew hold their locks (ADR 0037).
+      // The Brewery's work root, where serve and brew hold their locks.
       driverRuns: (owner) => {
         const workRoot = workRootOfFiles(configFiles(), homedir());
         return workRoot !== undefined && driverRuns(workRoot, owner);

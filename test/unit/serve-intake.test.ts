@@ -1,6 +1,5 @@
 // The intake in `foedrum serve`'s loop (ADR 0068): what it orders from each repository's issues and
-// what it says when it cannot. An in-memory store, fake worktrees and a fake GitHub; no process
-// starts (ADR 0021).
+// what it says when it cannot. An in-memory store, fake worktrees and a fake GitHub.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
@@ -81,7 +80,7 @@ describe('runServe', () => {
     /**
      * A fetch that gives each Brewery issue the driver opens the label `label` the moment it is
      * made, before any pass reads it: a pass that read it unlabelled would route its claimed batch
-     * to the Brewery's default recipe (ADR 0449).
+     * to the Brewery's default recipe.
      */
     const labellingOpened =
       (github: ReturnType<typeof fakeGitHubApi>, label: string): typeof globalThis.fetch =>
@@ -440,7 +439,7 @@ describe('runServe', () => {
             {
               number: 7,
               // Copied onto its Brewery issue when the driver opens it, which routes the claimed
-              // order by it (ADR 0156, ADR 0537).
+              // order by it.
               labels: ['foedrum', 'recipe:stout'],
               author: 'ann',
               title: 'Dark theme',
@@ -448,13 +447,13 @@ describe('runServe', () => {
             },
           ],
         },
-        // Each batch's pull request merges at once, so its claim is released (ADR 0084).
+        // Each batch's pull request merges at once, so its claim is released.
         instead: (method, url) =>
           method === 'GET' && /\/pulls\/\d+$/.test(url.pathname)
             ? { status: 200, body: { state: 'closed', merged: true } }
             : undefined,
       });
-      // The Brewery issue that is the order of acme/web#7, after the Brewery's own #12 (ADR 0144).
+      // The Brewery issue that is the order of acme/web#7, after the Brewery's own #12.
       const order = () => github.issue('acme/brewery', 13);
       const takenOff =
         /^DELETE \/repos\/acme\/brewery\/issues\/13\/labels\/foedrum%3Aawaiting-merge$/i;
@@ -502,8 +501,8 @@ describe('runServe', () => {
         [{ number: 13, title: 'Dark theme', author: 'ann' }],
       );
       assert.match(order()?.body ?? '', /acme\/web#7/);
-      // The Brewery issue shows the claimed batch's lane and its status comment (#413), its lane
-      // label off once the pull request merged (#777); the Brewery's #7 and the target issue get
+      // The Brewery issue shows the claimed batch's lane and its status comment, its lane
+      // label off once the pull request merged; the Brewery's #7 and the target issue get
       // neither.
       assert.deepStrictEqual(
         order()?.labels.filter((label) => label.startsWith('foedrum:')),
@@ -682,7 +681,7 @@ describe('runServe', () => {
       assert.equal(await runServe(f.setup, shell({ fetch: github.fetch, ...ticking(stop) })), 0);
       // At 0, 60 and 120 seconds.
       assert.equal(github.requests.filter(listingOf(brewerySpelled)).length, 3);
-      // The status comments count only the Brewery's own comments (ADR 0072).
+      // The status comments count only the Brewery's own comments.
       assert.equal(github.requests.includes('GET /user'), true);
     });
 
@@ -1147,7 +1146,7 @@ describe('runServe', () => {
           tx.append(event);
         }
       });
-      // Both repositories listed, so the driver reads whether each is public (ADR 0300).
+      // Both repositories listed, so the driver reads whether each is public.
       const repository = repositoryConfig({ checks: repositoryChecks({ test: 'npm test' }) });
       const listed = serveSetup(
         serveInputs({

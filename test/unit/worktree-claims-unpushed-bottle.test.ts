@@ -1,5 +1,5 @@
 // The task tree of an ended batch whose push left nothing on the remote, because the branch was
-// another's or the remote refused the push, stays kept as unpushed (ADR 0507, ADR 0084).
+// another's or the remote refused the push, stays kept as unpushed (ADR 0084).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1,5 +1,5 @@
-// The files of a commit for the uncovered-line check (ADR 0274), the shell, on a fake git
-// (ADR 0021) that answers with git's own output, captured once from a real `ls-tree -z`.
+// The files of a commit for the uncovered-line check (ADR 0274), the shell, on a fake git that
+// answers with git's own output, captured once from a real `ls-tree -z`.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -25,7 +25,7 @@ const answering = (result: GitResult) => {
   return { git, calls };
 };
 
-// Which Gauger rounds the red proof may prove by passing (ADR 0474, ADR 0528): those a findings
+// Which Gauger rounds the red proof may prove by passing (ADR 0528): those a findings
 // route sent back, whichever step it came from; a failed route's round is proven red.
 describe('sentBackByCellarman (ADR 0474)', () => {
   const cellarman = (stepId: string) => stepId === 'implement';
@@ -222,7 +222,7 @@ describe('stepCommits (ADR 0478)', () => {
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
       },
       scheduled(2, true),
-      // No worktree of its own: it ran in the first attempt's (ADR 0117).
+      // No worktree of its own: it ran in the first attempt's.
       { type: 'step.started', at, ...ids(2), session: { ...session, resumes: session.id } },
       succeeded(2, SECOND_TIP),
     ]);
@@ -239,7 +239,7 @@ describe('stepCommits (ADR 0478)', () => {
     assert.equal(commitsOf([scheduled(1), started(1, START), failed]), undefined);
   });
 
-  /** A person's rewind of the batch to `toStepId`, its tree at `sha` (ADR 0357). */
+  /** A person's rewind of the batch to `toStepId`, its tree at `sha`. */
   const rewound = (toStepId: string, sha: string): Event => ({
     type: 'batch.rewound',
     batchId: '12-1',

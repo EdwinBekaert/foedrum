@@ -1,8 +1,7 @@
 // The pull request a claimed order's sub-order opens says which claimed issue it is part of only
-// where everyone who reads that pull request can read the claimed issue's repository (ADR 0545, ADR
-// 0300): the action gives the line the pull request's own repository and the driver's visibility, so
-// a public pull request never names a private claimed issue. A fake push and a fake code host, no
-// network (ADR 0021).
+// where everyone who reads that pull request can read the claimed issue's repository (ADR 0300):
+// the action gives the line the pull request's own repository and the driver's visibility, so a
+// public pull request never names a private claimed issue. A fake push and a fake code host.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

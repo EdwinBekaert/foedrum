@@ -140,7 +140,7 @@ describe('pause and continue (ADR 0202)', () => {
         { kind: 'pause', order: { issue: 30 }, ...who },
         /^#30 is a sub-order of #12; pause #12$/,
       );
-      // web-7-1's Brewery issue, the order its driver opened, is #40 (ADR 0144).
+      // web-7-1's Brewery issue, the order its driver opened, is #40.
       const batchId = order(7, 'pint', 'acme/web');
       accept({
         kind: 'record',

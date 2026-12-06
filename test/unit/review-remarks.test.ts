@@ -1,5 +1,5 @@
 // What a review round and a failing-check round hand their brewer and the Tasters after it
-// (#1177, ADR 0432): each remark of a review, its body and each line comment, is a finding the
+// (ADR 0432): each remark of a review, its body and each line comment, is a finding the
 // brewer answers with a disposition at its place; a failing check is one finding about the change as
 // a whole; the next round's Tasters read each answer. Pure: the events the engine decided are folded.
 

@@ -1,4 +1,4 @@
-// The test map against the run (ADR 0282, ADR 0298): the stale map recorded on a check's end,
+// The test map against the run (ADR 0282): the stale map recorded on a check's end,
 // whether a survey's check needs a run, whether a survey's map agrees with one, and the map stale
 // by its manifests before a run or by what a passing run's reports say. Through injected git, test
 // maps, report paths and module reports: no process, no file.

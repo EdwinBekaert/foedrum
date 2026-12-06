@@ -1,6 +1,6 @@
 // The lasting lines `foedrum serve` prints for what a person must know (ADR 0434): what a batch did
 // between two ticks, its cleanup and a failed read of GitHub, in a person's words. Pure: states
-// folded from events, no store, no process (ADR 0021).
+// folded from events, no store, no process.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

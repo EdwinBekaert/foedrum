@@ -1,6 +1,6 @@
 // The XML reader the report readers share: elements, attributes, text and CDATA, character and
 // entity references, and what it refuses (a bare &, a DOCTYPE subset, a malformed or too deep
-// document). Pure; no process starts (ADR 0021).
+// document). Pure; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

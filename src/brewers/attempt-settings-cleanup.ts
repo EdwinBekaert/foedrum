@@ -1,5 +1,5 @@
-// The attempt settings files go with their batch's worktrees (ADR 0063): `claude` reads its
-// settings once, when it starts, so a batch that ended needs none of its files any more.
+// The attempt settings files go with their batch's worktrees: `claude` reads its settings once,
+// when it starts, so a batch that ended needs none of its files any more.
 
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';

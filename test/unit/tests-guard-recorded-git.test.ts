@@ -1,5 +1,5 @@
-// The testsUnchanged guard on git's own answers (#1306, ADR 0501), recorded once from real
-// repositories in test/fixtures/git/tests-guard/ (ADR 0556): the first-parent listing, the merge
+// The testsUnchanged guard on git's own answers, recorded once from real repositories in
+// test/fixtures/git/tests-guard/ (ADR 0556): the first-parent listing, the merge
 // base and the diffs come from git, whose diff aligns lines in order, never from a fake that counts
 // them. A merge of the base that rewrote a line of the Gauger's, a merge the brewer made itself, and
 // a copy of a line the Gauger and main both took out.

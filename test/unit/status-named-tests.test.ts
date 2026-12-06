@@ -1,5 +1,5 @@
 // The status comment's line on the tests a Gauger named (ADR 0342): the latest run whose reports
-// were read decides it, a run of the same batch only. Rendered from folded events (ADR 0021).
+// were read decides it, a run of the same batch only. Rendered from folded events.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1,8 +1,7 @@
-// The merge brief of a batch that was mashed (ADR 0225, ADR 0232, #867): Mash-in's Innkeeper asked
-// which recipe brews the order, the answer moved the batch to a building recipe, and the batch's
-// steps keep the Innkeeper's attempt beside that recipe's. The recipes are the loaded ones, since a
-// loaded recipe throws for a step it lacks; the command log is the real one on a store in memory
-// and a fake code host takes the comments (ADR 0021).
+// The merge brief of a batch that was mashed (ADR 0232): Mash-in's Innkeeper asked which recipe
+// brews the order, the answer moved the batch to a building recipe, and the batch's steps keep the
+// Innkeeper's attempt beside that recipe's. The recipes are the loaded ones, since a loaded recipe
+// throws for a step it lacks.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -41,7 +40,7 @@ const porter = recipeText(
   { testFirst: false },
 );
 // A Taster before its batch moved on: of a plan, since no step before it commits, whose findings
-// go back to that plan (ADR 0354).
+// go back to that plan.
 const first = { id: 'plan', brewer: 'brewmaster' };
 const earlierTaster = {
   brewer: 'taster',
@@ -76,7 +75,7 @@ const loaded = loadRecipes({
       },
       open,
     ]),
-    // Recipes that share plain-taste's step id `taste` with another meaning (#871).
+    // Recipes that share plain-taste's step id `taste` with another meaning.
     building('when-taste', [
       { id: 'implement', brewer: 'cellarman' },
       {
@@ -343,7 +342,7 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
       summary: 'A change is asked',
       findings: [heldBack],
     };
-    // Its one round back to the plan, then Stuck with the finding open (ADR 0192, ADR 0354).
+    // Its one round back to the plan, then Stuck with the finding open.
     const body = await briefAfterMove(() => {
       run('old-taster', blocked);
       run('plan', done);
@@ -393,7 +392,7 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
         }),
       size,
     );
-    // Its commits are on this head, as the dispositions of its rounds are (ADR 0363).
+    // Its commits are on this head, as the dispositions of its rounds are.
     assert.match(body, /\*\*Read first:\*\* src\/small\.ts, src\/big\.ts · effort 2 of 5/);
   });
 
@@ -406,7 +405,7 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
   });
 
   // An earlier recipe's commits stay on the head, since a recipe choice keeps the task tree, so the
-  // map its survey committed is still in the pull request (ADR 0363).
+  // map its survey committed is still in the pull request.
   it("lists the map an earlier recipe's survey committed on this head (#972)", async () => {
     const body = await briefAfterMove(() =>
       run(
@@ -561,7 +560,7 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
     };
     accept({ kind: 'order', batchId, order: { issue: 7 } });
     accept({ kind: 'route', batchId, recipe: 'plain-taste', reason: 'label', source: 'label' });
-    // Its one round back to the plan, then Stuck with the finding open (ADR 0192, ADR 0354).
+    // Its one round back to the plan, then Stuck with the finding open.
     run('plan', done);
     run('taste', blocked);
     run('plan', done);

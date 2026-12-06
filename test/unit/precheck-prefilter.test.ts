@@ -1,4 +1,4 @@
-// The local gate's pre-filter on plain strings (ADR 0056, ADR 0252): which hook inputs and
+// The local gate's pre-filter on plain strings (ADR 0252): which hook inputs and
 // commands may need the gate, and how it reads a word the shells' quotes and escapes split. That
 // a call it lets go loads nothing past it, at either test, is precheck-load-graph.test.ts's reading
 // of the hook's import statements.
@@ -44,7 +44,7 @@ describe('mayNeedTheGate', () => {
   });
 
   // The raw input of a call whose description names git passes; its command alone does not, so
-  // the hook parses it and then lets it go (#152).
+  // the hook parses it and then lets it go.
   it('reads a description that names git in the raw input, and not in the command', () => {
     const input = JSON.stringify({
       tool_name: 'Bash',

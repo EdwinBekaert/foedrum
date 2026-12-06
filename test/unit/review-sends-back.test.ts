@@ -2,7 +2,7 @@
 // the reviews through a fake reader and records those of someone in the Brewery's `users`, the
 // supervisor sends the batch back along its onPullRequestFail route, and the attempt it schedules
 // reads the review's words as untrusted input. The command log is the real one on a store in
-// memory, and no test reaches GitHub (ADR 0021).
+// memory.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
@@ -452,7 +452,7 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
       pullRequest: fixPullRequest,
       cause: 'review',
     });
-    // Each remark stays at its place; what follows them asks for a disposition of each (ADR 0432).
+    // Each remark stays at its place; what follows them asks for a disposition of each.
     const lines = route.text.split('\n');
     const closing = lines.slice(9).join('\n');
     assert.deepStrictEqual(lines.slice(1, 9), [

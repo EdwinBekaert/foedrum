@@ -1,4 +1,4 @@
-// What answers a finding of a findings route with no commit (#1177, ADR 0432): a failing check is
+// What answers a finding of a findings route with no commit (ADR 0432): a failing check is
 // answered by `not-this-changes` alone, since only that leads to a rerun; a Taster's finding and a
 // review's remark by `dismissed` or `pre-existing`, which a rerun does not reach.
 

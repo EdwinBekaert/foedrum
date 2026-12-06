@@ -1,4 +1,4 @@
-// A time as the terminal says it (ADR 0428, ADR 0386): the UTC minute the status comment shows, and
+// A time as the terminal says it: the UTC minute the status comment shows, and
 // how long ago it was, which a comment cannot say without being edited every minute.
 
 import { utcMinute } from '../engine/wall-clock.ts';

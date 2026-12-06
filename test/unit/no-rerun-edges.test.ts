@@ -1,8 +1,7 @@
-// The edges of a failing check no rerun reaches and of a remark a later round answered again (#1323,
-// ADR 0508): how the stop that says so reads on the command line and in the status comment, the
+// The edges of a failing check no rerun reaches and of a remark a later round answered again
+// (ADR 0508): how the stop that says so reads on the command line and in the status comment, the
 // retry of it, which asks for no rerun either, and what a later findings round may change of a
-// review's reply. The command log is the real one on a store in memory, and no test reaches GitHub
-// (ADR 0021).
+// review's reply. The command log is the real one on a store in memory.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';

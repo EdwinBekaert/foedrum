@@ -1,8 +1,8 @@
 // The login `foedrum serve` reads from gh reaches the `ignored by` line of the pull request
-// description and of the merge brief (ADR 0497), through runServe: a Taster's findings send the batch back once and then stop it, a
-// person ignores the open finding as a terminal user whose computer name is not a login, and the
-// pull request opens past it. serve's shell of serve.test.ts, a fake GitHub and a runner that ends
-// each attempt itself; no process starts (ADR 0021).
+// description and of the merge brief (ADR 0497), through runServe: a Taster's findings send the
+// batch back once and then stop it, a person ignores the open finding as a terminal user whose
+// computer name is not a login, and the pull request opens past it. serve's shell of
+// serve.test.ts, a fake GitHub and a runner that ends each attempt itself.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -176,7 +176,7 @@ describe('runServe', () => {
       /\ntaste: ignored by ann: major in src\/a\.ts:3: The helper has a long name\n/,
     );
     assert.doesNotMatch(pull.body, /jdoe-mbp/);
-    // The merge brief names the same login (ADR 0497).
+    // The merge brief names the same login.
     const [brief] = briefs();
     assert.ok(brief !== undefined, `a merge brief is posted: ${f.lines.join('\n')}`);
     assert.match(brief, /ignored by ann: /);

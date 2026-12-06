@@ -1,4 +1,4 @@
-// The last disposition of a remark when two findings rounds follow its review round (#1323, ADR 0508):
+// The last disposition of a remark when two findings rounds follow its review round (ADR 0508):
 // a Taster contested the dismissal twice, and the newest round's answer is the one the reply and the
 // next Taster read. Pure: events folded.
 

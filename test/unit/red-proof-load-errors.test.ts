@@ -1,4 +1,4 @@
-// The red proof's load errors (ADR 0017, ADR 0269, ADR 0274): a run that shows a load, compile,
+// The red proof's load errors (docs/design/checks/red-proof.md): a run that shows a load, compile,
 // import or collection error proves nothing red, in the languages and runners a Brewery is likely
 // to use, and a failed assertion that only quotes such a text is no load error.
 
@@ -123,7 +123,7 @@ describe('the red proof refuses a load error (regression tests)', () => {
       'add.c:3: compile error',
       'AddTest.java: compilation failed',
       'error: failed to compile add.c',
-      // .NET's assembly and type load failures, as xunit writes them (#679).
+      // .NET's assembly and type load failures, as xunit writes them.
       "System.IO.FileLoadException : Could not load file or assembly 'C:\\work\\app\\bin\\Calc.dll'. This file is blocked by an application control policy. (0x800711C7)",
       "System.IO.FileLoadException : Could not load file or assembly 'C:\\work\\app\\bin\\Calc.dll'. Dit bestand is geblokkeerd door een beleid voor toepassingsbeheer. (0x800711C7)",
       "System.IO.FileNotFoundException : Could not load file or assembly 'Calc, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null'. The system cannot find the file specified.",
@@ -224,7 +224,7 @@ describe('the red proof refuses a load failure that is no failed assertion (regr
 
 // These tests compare only the verdict's flag, never the verdict: while the rule is missing, the
 // verdict's `why` quotes the text this suite's reports hold, and a failure that printed it would
-// itself read as a load error to the red proof (ADR 0017). The names say the case without the text.
+// itself read as a load error to the red proof. The names say the case without the text.
 const provenRed = (report: TestReport): boolean => judge(report).proven;
 
 describe('the red proof takes no failed assertion for a load error', () => {

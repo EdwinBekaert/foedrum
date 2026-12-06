@@ -1,5 +1,5 @@
 // The checks GitHub runs on an open pull request's head (ADR 0213): a fake reader answers the head
-// and its checks, and the command log is the real one on a store in memory (ADR 0021).
+// and its checks, and the command log is the real one on a store in memory.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -796,7 +796,7 @@ describe('recordChecks', () => {
     );
     assert.match(
       text,
-      // On its one line (#662).
+      // On its one line.
       /\*\*Pull requests\*\*\n- <https:\/\/github\.com\/acme\/web\/pull\/12> waits for its checks on `aaaaaaaa` since 2026-10-26 09:00 UTC$/,
     );
     assert.match(formatReplay(batch(), store.eventsAfter(0)), /pull_request\.checks_pending/);

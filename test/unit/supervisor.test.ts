@@ -37,7 +37,7 @@ const minute = 60_000;
 const now = new Date('2026-10-15T12:00:00.000Z');
 const past = '2026-10-15T11:00:00.000Z';
 const ahead = '2026-10-15T13:00:00.000Z';
-// A hung process: no line from claude's stream for this long (ADR 0457).
+// A hung process: no line from claude's stream for this long.
 const stall: Stall = { minutes: 20 };
 
 const ordered = (batchId: string, routeBy = ahead): Event => ({
@@ -429,9 +429,8 @@ describe('planTick: stalls (ADR 0027)', () => {
     assert.deepStrictEqual(tick.commands, []);
   });
 
-  // ADR 0457: a brewer that reads or thinks for many turns is never stalled; the turn part of the
-  // rule is gone, so a recipe that still carried one (cast: its type no longer has it) is read by
-  // its minutes alone.
+  // A brewer that reads or thinks for many turns is never stalled: a recipe that still carries a
+  // turn limit (cast: its type has none) is read by its minutes alone.
   it('leaves an attempt with many turns without progress while its last line is recent', () => {
     const withTurns = { turns: 60, minutes: 20 } as Stall;
     const tick = planTick({

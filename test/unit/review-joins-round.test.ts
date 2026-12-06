@@ -1,4 +1,4 @@
-// A review the intake records while a review round brews goes to that round (#1378, ADR 0534): a
+// A review the intake records while a review round brews goes to that round (ADR 0534): a
 // retry, or an attempt that answers a question, of the round's Cellarman takes on the reviews
 // recorded and not acted on, so the fold counts them acted on, its route input and findings name
 // them beside the review that sent the round back, a retry that resumes its session reads them as

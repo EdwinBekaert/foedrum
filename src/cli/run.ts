@@ -1,6 +1,6 @@
-// The terminal surface of the command layer (ADR 0019): turns `foedrum <command> [args]` into a
-// command from the registry, runs its handler and answers with the exit code and the output.
-// main.ts gives it the real machine; unit tests give it fakes.
+// The terminal surface of the command layer: turns `foedrum <command> [args]` into a command from
+// the registry, runs its handler and answers with the exit code and the output. main.ts gives it
+// the real machine; unit tests give it fakes. The rules are docs/design/humans/commands.md's.
 
 import { parseArgs } from 'node:util';
 import type { AttemptRef } from '../engine/attempt-key.ts';
@@ -28,7 +28,7 @@ import type { BranchReading } from './kept-branches.ts';
 import type { LensSource } from './lens-report.ts';
 import type { ResolvedCommits, RewindCommit } from './rewind-commits.ts';
 
-/** What `rank` reads of GitHub to know the intake's queue (ADR 0208). */
+/** What `rank` reads of GitHub to know the intake's queue. */
 export interface QueueReads {
   tracker: TargetTracker;
   /** The login gh uses: an issue assigned to it is the Brewery's own. */
@@ -53,25 +53,25 @@ export interface CliContext {
    */
   recipes: () => Recipes;
   /**
-   * The brewers in use and each recipe's steps, from the Brewery's files, for `foedrum brewers`
-   * (ADR 0159); throws doctor's line when the files do not load.
+   * The brewers in use and each recipe's steps, from the Brewery's files, for `foedrum brewers`;
+   * throws doctor's line when the files do not load.
    */
   brewers: () => BrewerSource;
   /**
-   * The lenses in use and each recipe's lens steps, from the Brewery's files, for `foedrum lenses`
-   * (ADR 0221); throws doctor's line when the files do not load.
+   * The lenses in use and each recipe's lens steps, from the Brewery's files, for `foedrum lenses`;
+   * throws doctor's line when the files do not load.
    */
   lenses: () => LensSource;
-  /** Who issues the command: the name its events record (ADR 0019). */
+  /** Who issues the command: the name its events record. */
   user: () => string;
   /** Where the command comes from: the surface its events record. */
   surface: Surface;
   now: () => Date;
-  /** The IANA time zone of the machine, which `pause --by` reads a local time in (ADR 0202). */
+  /** The IANA time zone of the machine, which `pause --by` reads a local time in. */
   zone: () => string;
   /**
-   * What git says of the task-tree branches the cleanup keeps (`Claims.unpushed`, ADR 0084), for
-   * `foedrum status` (ADR 0092). Called only when there are any.
+   * What git says of the task-tree branches the cleanup keeps (`Claims.unpushed`), for
+   * `foedrum status`. Called only when there are any.
    */
   readKeptBranches: (
     state: State,
@@ -79,13 +79,13 @@ export interface CliContext {
   ) => Promise<ReadonlyMap<string, BranchReading>>;
   /**
    * The full sha of each commit a rewind names, resolved by git in that repository's clone; the
-   * reason when one cannot be (ADR 0459). Only `rewind` calls it.
+   * reason when one cannot be. Only `rewind` calls it.
    */
   resolveRewindCommits: (commits: readonly RewindCommit[]) => Promise<ResolvedCommits>;
   /**
    * The numbers among `fix` of the `open` findings of batch `batchId`'s findings stop that are
    * about a test file its Gauger committed, read with git in the clone and the repository's test
-   * map (ADR 0506). Only an `answer` of a findings stop calls it; a context without it marks none.
+   * map. Only an `answer` of a findings stop calls it; a context without it marks none.
    */
   gaugerFixes?: (
     state: State,
@@ -95,12 +95,12 @@ export interface CliContext {
   ) => Promise<number[]>;
   /**
    * The Brewery's `foedrum.jsonc`, checked against its schema; throws with one line when it is
-   * missing or does not pass. Only `order` of a target issue reads it (ADR 0105).
+   * missing or does not pass. Only `order` of a target issue reads it.
    */
   config: () => BreweryConfig;
   /**
-   * Whether an attempt, other than a check step's, takes a check slot: a Brett step's mutant runs
-   * (ADR 0526), as the driver counts them. `foedrum status` counts the running checks with it.
+   * Whether an attempt, other than a check step's, takes a check slot: a Brett step's mutant runs,
+   * as the driver counts them. `foedrum status` counts the running checks with it.
    */
   takesCheckSlot?: (state: State) => (ref: AttemptRef) => boolean;
   /**
@@ -108,62 +108,59 @@ export interface CliContext {
    * set none; `foedrum status` counts the slots under it and says when foedrum.jsonc now differs.
    */
   servedCheckConcurrency?: () => number | undefined;
-  /** The batch ids the state branch's archive holds, by folder name (ADR 0383); none when absent. */
+  /** The batch ids the state branch's archive holds, by folder name; none when absent. */
   archived?: () => ReadonlySet<string>;
   /**
-   * The claim refs on the GitHub host `config` names, through gh's own login (ADR 0073). Only
-   * `order` of a target issue calls it.
+   * The claim refs on the GitHub host `config` names, through gh's own login. Only `order` of a
+   * target issue calls it.
    */
   claims: (config: BreweryConfig) => ClaimHost;
   /**
-   * The reads of the intake's queue on the GitHub host `config` names, through gh's own login
-   * (ADR 0073): the open issues and the login. Only `rank` calls it (ADR 0208).
+   * The reads of the intake's queue on the GitHub host `config` names, through gh's own login: the
+   * open issues and the login. Only `rank` calls it.
    */
   queue: (config: BreweryConfig) => QueueReads;
-  /** Runs the Cellar until Ctrl+C (ADR 0063); its notices go straight to the terminal. */
+  /** Runs the Cellar until Ctrl+C; its notices go straight to the terminal. */
   serve: () => Promise<CliResult>;
   /**
-   * Brews one issue's batch until it stops (ADR 0123), as `as` or the Claude Code session's
-   * owner, recording who issued it and from where on an order it makes; its lines go straight to
-   * the terminal.
-   */
-  /**
-   * `foedrum brew`, `foedrum mash`, which brews the same way to its question (ADR 0232), or
-   * `foedrum lauter`, which brews its batch with the lauter recorded first (ADR 0286).
+   * Brews one issue's batch until it stops, as `as` or the Claude Code session's owner, recording
+   * who issued it and from where on an order it makes; its lines go straight to the terminal.
+   * `foedrum mash` brews the same way to its question, and `foedrum lauter` brews its batch with
+   * the lauter recorded first.
    */
   brew: (
     input: BrewCommand | MashCommand | LauterCommand,
     issued: { by: string; via: Surface },
   ) => Promise<CliResult>;
   /**
-   * Draws a board of the live batches until Ctrl+C (ADR 0188), for `foedrum status --watch`; it
+   * Draws a board of the live batches until Ctrl+C, for `foedrum status --watch`; it
    * draws straight on the terminal, and refuses where there is none.
    */
   watch: () => Promise<CliResult>;
-  /** The environment, for the Claude Code session that names a driver (ADR 0123, ADR 0124). */
+  /** The environment, for the Claude Code session that names a driver. */
   env: Readonly<Record<string, string | undefined>>;
   /**
-   * Opens a finished attempt's session in its worktree (ADR 0126), or takes a running batch over
-   * and continues the session of its step (ADR 0127), recording who issued it and from where;
-   * claude has the terminal.
+   * Opens a finished attempt's session in its worktree, or takes a running batch over and
+   * continues the session of its step, recording who issued it and from where; claude has the
+   * terminal.
    */
   resume: (input: ResumeInput, issued: { by: string; via: Surface }) => Promise<CliResult>;
   /**
-   * Applies the due effects of `batchId` for a command once its record is made (ADR 0355); the
+   * Applies the due effects of `batchId` for a command once its record is made; the
    * lines to say, none when they all went out. `waiting` names, for the command, the effects a line
    * says go up later.
    */
   applyEffects: (batchId: string, waiting: string) => Promise<string[]>;
   /**
-   * Whether a driver, `foedrum serve` or a `foedrum brew <n>`, holds the Brewery's work root now
-   * (ADR 0037); `recipe`, `retry`, `skip` and `answer` say on their last line that nothing runs the
-   * batch when none does. Given an `owner`, whether that driver does: `foedrum wind-down` asks for
-   * serve's (`cellar`), which an interactive brew does not stand for (ADR 0472).
+   * Whether a driver, `foedrum serve` or a `foedrum brew <n>`, holds the Brewery's work root now;
+   * `recipe`, `retry`, `skip` and `answer` say on their last line that nothing runs the batch when
+   * none does. Given an `owner`, whether that driver does: `foedrum wind-down` asks for
+   * serve's (`cellar`), which an interactive brew does not stand for.
    */
   driverRuns: (owner?: string) => boolean;
   /**
    * The line that says how far the checkout of Foedrum's code is behind origin's main, read from the last
-   * fetch serve made and never fetching (ADR 1376); none when it is not behind or nothing says. Absent
+   * fetch serve made and never fetching; none when it is not behind or nothing says. Absent
    * where no checkout is known.
    */
   behind?: () => Promise<string | undefined>;
@@ -175,12 +172,11 @@ export interface CliContext {
   setupProblems: () => Promise<string[]>;
   /**
    * Asks for and writes a Brewery's files, creating and cloning its repository outside a clone,
-   * offers the intake labels, commits and pushes, then runs doctor (ADR 0199, ADR 0207); its
-   * questions and lines go straight to the terminal, the answers its options give not asked (ADR
-   * 0212).
+   * offers the intake labels, commits and pushes, then runs doctor; its questions and lines go
+   * straight to the terminal, the answers its options give not asked.
    */
   init: (input: InitCommand) => Promise<CliResult>;
-  /** The version of the Foedrum that runs, from its own package.json (ADR 0377). */
+  /** The version of the Foedrum that runs, from its own package.json. */
   version: () => string;
 }
 
@@ -196,7 +192,7 @@ const VERSION = '--version';
 const SEE_HELP = 'run foedrum --help for the commands';
 
 /**
- * The copyright line, with the licence of ADR 0009, and the source: after `--version`'s version
+ * The copyright line, with the licence, and the source: after `--version`'s version
  * and at the end of `--help`.
  */
 const NOTICE = [
@@ -217,13 +213,13 @@ export const printable = (text: string): string =>
 const usageError = (line: string): CliResult => ({ exitCode: 2, stdout: '', stderr: `${line}\n` });
 
 /**
- * The surfaces `--via` may name (ADR 0125): the terminal's own and the plugin's, which runs the
- * terminal. It changes only what the events record, never what a command may do (ADR 0019).
+ * The surfaces `--via` may name: the terminal's own and the plugin's, which runs the terminal. It
+ * changes only what the events record, never what a command may do.
  */
 const VIA: readonly Surface[] = ['plugin', 'terminal'];
 
 /**
- * `foedrum serve`, the Cellar (ADR 0063): a program that runs until Ctrl+C, not a command of the
+ * `foedrum serve`, the Cellar: a program that runs until Ctrl+C, not a command of the
  * command layer that a comment or the plugin could issue, so it is not in the registry.
  */
 const SERVE = { name: 'serve', summary: "Run the Cellar: brew the Brewery's batches until Ctrl+C" };
@@ -370,7 +366,7 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   if (extra !== undefined && restField === undefined) {
     return usageError(`${prefix}: unexpected argument "${extra}"`);
   }
-  // The last values given go to `after`'s fields; the list takes what is between (ADR 1496).
+  // The last values given go to `after`'s fields; the list takes what is between.
   const listed = values.slice(positionals.length, values.length - after.length);
   // With fields after the list, which of the last values is which cannot be told when too few are
   // given, so it names the whole tail.

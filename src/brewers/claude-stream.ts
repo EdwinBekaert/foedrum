@@ -1,6 +1,6 @@
-// Reading claude's stream-json (ADR 0042, ADR 0046, ADR 0047): one stdout line at a time, the
-// init check first, then the facts settleAttempt decides on and the progress the stall watchdog
-// reads. Pure: the runner hands it each line with the time it came.
+// Reading claude's stream-json: one stdout line at a time, the init check first, then the facts
+// settleAttempt decides on and the progress the stall watchdog reads. Pure: the runner hands it each
+// line with the time it came. The rules are docs/design/recipes/how-a-brewer-runs.md's.
 
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import {
@@ -29,13 +29,13 @@ import { type AskedSession, checkInit, type SessionFacts } from './claude-init.t
 export interface StreamAsk extends AskedSession {
   /** Stops the attempt at the denial that reaches it. */
   maxDenials?: number | undefined;
-  /** Whether claude resumes the session rather than start it (ADR 0117). */
+  /** Whether claude resumes the session rather than start it. */
   resumes?: boolean | undefined;
-  /** The attempt's worktree, which a file path shown for display is made relative to (ADR 0174). */
+  /** The attempt's worktree, which a file path shown for display is made relative to. */
   worktree?: string | undefined;
 }
 
-/** What the stream showed, for settleAttempt. Its turns are the main thread's messages (ADR 0457). */
+/** What the stream showed, for settleAttempt. Its turns are the main thread's messages. */
 export type StreamFacts = Pick<
   AttemptFacts,
   | 'environment'
@@ -60,9 +60,9 @@ export interface StreamReader {
   /** Reads one stdout line that came at `now`; `stop` when the runner must stop the attempt. */
   read(line: string, now: Date): 'go' | 'stop';
   facts(): StreamFacts;
-  /** What the attempt took so far: complete once the result was read (ADR 0172). */
+  /** What the attempt took so far: complete once the result was read. */
   receipt(): Receipt;
-  /** For the stall watchdog: when the last line of the stream came (ADR 0457), and the live line's fields. */
+  /** For the stall watchdog: when the last line of the stream came, and the live line's fields. */
   progress(): AttemptProgress;
 }
 
@@ -81,7 +81,7 @@ const PLAIN_WORD = /^[A-Za-z0-9._-]{1,32}$/;
 
 /**
  * The first one or two words of a shell command, as far as they are plain words, without any that
- * looks like a secret (ADR 0088, ADR 0172); none when its first word is not plain. The command is
+ * looks like a secret; none when its first word is not plain. The command is
  * model output: only its start is read, and nothing else of it is kept.
  */
 const prefixOf = (command: string): string | undefined => {
@@ -107,7 +107,7 @@ const PATH_KEYS = new Map([
 ]);
 
 /**
- * The one word the live line shows of a file tool's path (ADR 0174): the path relative to the
+ * The one word the live line shows of a file tool's path: the path relative to the
  * worktree with `/` separators, `outside` when it leaves it (a lexical test, no file is read), or
  * `(left out)` when it holds a secret.
  */
@@ -145,8 +145,8 @@ const LASTING = new Set([
 ]);
 
 /**
- * A run-out usage window, only in the forms Claude Code's error reference gives (ADR 0091): the
- * whole text, one line, such as `You've hit your weekly limit · resets Mon 12:00am`.
+ * A run-out usage window, only in the forms Claude Code's error reference gives: the whole text,
+ * one line, such as `You've hit your weekly limit · resets Mon 12:00am`.
  */
 const USAGE_LIMIT = /^You've hit your (session|weekly|Opus|Sonnet) limit · resets (\S.*)$/;
 
@@ -163,7 +163,7 @@ const foundIn = <T>(result: ClaudeResult, read: (text: string) => T | undefined)
   [result.result ?? '', ...(result.errors ?? [])].map(read).find((it) => it !== undefined);
 
 /**
- * A spend limit, only in the forms the error reference gives (ADR 0129): the whole text, one line,
+ * A spend limit, only in the forms the error reference gives: the whole text, one line,
  * one of the documented limits, then nothing or ` · ` and how to raise it, which varies with the
  * plan. A rest that names a reset is a plan window, which comes back by itself: not this.
  */
@@ -207,12 +207,12 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   let denials: Denials = { denials: 0, deniedTools: [] };
   let lines = 0;
   let stopped = false;
-  // Whether the model has replied: an error before that is the environment's (#11, item 4).
+  // Whether the model has replied: an error before that is the environment's.
   let replied = false;
   // Turns: the main thread's messages by id, before and after the result; the result's num_turns is
-  // claude's own count for its --max-turns and adds none here (ADR 0457).
+  // claude's own count for its --max-turns and adds none here.
   const messages = new Set<string>();
-  // The receipt (ADR 0172): each call's tool and a shell's command prefix, the calls denied, and
+  // The receipt: each call's tool and a shell's command prefix, the calls denied, and
   // what the result says the run took.
   const calls = new Map<string, { name: string; prefix?: string }>();
   const deniedCalls = new Set<string>();
@@ -221,7 +221,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   let toolErrors = 0;
   let lastLineAt = startedAt;
   let took: ClaudeResultReceipt | undefined;
-  // For the live line (ADR 0174): the main thread's latest call, and whether a denial came after it.
+  // For the live line: the main thread's latest call, and whether a denial came after it.
   let lastTool: { name: string; word?: string } | undefined;
   let denied = false;
 
@@ -248,14 +248,14 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
   };
 
   const beforeInit = (event: unknown, type: string, subtype: unknown): 'go' | 'stop' => {
-    // Other system events can come first (ui_invalidate, with an API key; ADR 0046).
+    // Other system events can come first (ui_invalidate, with an API key).
     if (type === 'system' && subtype !== 'init') return 'go';
     // A run that ends before its session starts: a missing session to resume, no sandbox.
     const result = ClaudeResult.safeParse(event);
     if (result.success) {
       readResult(result.data);
       const said = result.data.errors?.[0] ?? result.data.result ?? errorOf(result.data);
-      // A session it resumes may be gone, which a fresh attempt gets past (ADR 0117).
+      // A session it resumes may be gone, which a fresh attempt gets past.
       if (asked.resumes === true) unresumed = cut(said);
       else environment = `claude ended before the session started: ${cut(said)}`;
       return 'go';
@@ -303,7 +303,6 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       const failed = result.data.is_error === true;
       // A denied call comes back as an error too: it is counted as a denial.
       if (failed && !deniedCalls.has(id)) toolErrors += 1;
-      // A file tool's call that came back without an error is an edit (ADR 0172).
       if (!failed && WRITERS.has(calls.get(id)?.name ?? '')) edits += 1;
     }
   };
@@ -340,7 +339,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       took === undefined ? lastLineAt.getTime() - startedAt.getTime() : took.duration_ms;
     return {
       complete: took !== undefined,
-      // Its API duration and tokens per model are then the session's (ADR 0042).
+      // Its API duration and tokens per model are then the session's.
       ...(asked.resumes === true ? { resumed: true as const } : {}),
       ...(durationMs === undefined ? {} : { durationMs: Math.max(0, durationMs) }),
       ...(took?.duration_api_ms === undefined ? {} : { apiDurationMs: took.duration_api_ms }),
@@ -382,7 +381,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
         return 'stop';
       }
       default:
-        // Every other type, including those claude adds later (ADR 0042).
+        // Every other type, including those claude adds later.
         return 'go';
     }
   };
@@ -424,7 +423,7 @@ export function readClaudeStream(asked: StreamAsk, startedAt: Date): StreamReade
       lines,
     }),
     receipt,
-    // The stall's sign of life is the last line of any kind, and it judges no turns (ADR 0457).
+    // The stall's sign of life is the last line of any kind, and it judges no turns.
     progress: () => ({
       lastProgressAt: lastLineAt,
       turnsWithoutProgress: 0,

@@ -1,4 +1,4 @@
-// The branches of what a stop says that the per-reason tests of ADR 0467 do not reach: the plan
+// The branches of what a stop says that the per-reason tests in stuck-text.test.ts do not reach: the plan
 // review at a human gate against the one of a plan, and an answer at a stop that offers none.
 
 import assert from 'node:assert/strict';
