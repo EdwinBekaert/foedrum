@@ -483,7 +483,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
     if (latest?.phase !== 'finished' || latest.outcome.kind !== 'succeeded') return none;
     // A check's success has no out doc; a Taster's has its verdict and findings too, a
     // pullRequest brewer's the pull request's sections, a Finer's its changes, a polish's its
-    // changes and removed checks, a Gauger's its tests, and Brett's its mutants.
+    // changes, removed checks and the sections, a Gauger's its tests, and Brett's its mutants.
     const { output } = latest.outcome;
     const { mutants = [] } = latest;
     const doc = OutDocFrontmatter.or(StoredTastingOutDoc)
