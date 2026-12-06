@@ -58,6 +58,26 @@ const recordingGit = (merged: GitResult, partial = false) => {
 const open = (git: Git) =>
   openMergeTree({ git, clone, own: { url, root: nextFolder(), id: () => 'one' } });
 
+/**
+ * `inner`, counting the asks of the clone's common git directory; the nth is answered by
+ * `named(n)` when that names an answer, so a test makes one fail.
+ */
+const countingAsks = (
+  inner: Git,
+  named: (ask: number) => GitResult | undefined = () => undefined,
+) => {
+  let asks = 0;
+  const git: Git = async (cwd, args, options) => {
+    if (args.includes('--git-common-dir')) {
+      asks += 1;
+      const answer = named(asks);
+      if (answer !== undefined) return answer;
+    }
+    return inner(cwd, args, options);
+  };
+  return { git, asks: () => asks };
+};
+
 describe('openMergeTree', () => {
   it("merge-trees in a git directory of its own with the clone's objects, no hook or gc", async () => {
     const { git, mergeTree } = recordingGit(ok(`${TREE}\0`));
@@ -119,6 +139,68 @@ describe('openMergeTree', () => {
     const config = mergeTree()?.options?.config ?? {};
     assert.equal(config['remote.foedrum.url'], url);
     assert.equal(config['remote.foedrum.promisor'], 'true');
+  });
+
+  describe("the clone's common git directory, asked once per opened merge-tree", () => {
+    it('asks for it once for every merge-tree it runs, each in a git directory of its own', async () => {
+      const recorded = recordingGit(ok(`${TREE}\0`));
+      const counted = countingAsks(recorded.git);
+      const merge = open(counted.git);
+      for (let run = 0; run < 3; run += 1) {
+        assert.deepStrictEqual(await merge(HEAD, TIP), { kind: 'clean' });
+      }
+      assert.equal(recorded.calls.filter(({ args }) => args.includes('init')).length, 3);
+      assert.equal(counted.asks(), 1);
+    });
+
+    it('asks for it once when merge-trees start together', async () => {
+      const counted = countingAsks(recordingGit(ok(`${TREE}\0`)).git);
+      let made = 0;
+      const merge = openMergeTree({
+        git: counted.git,
+        clone,
+        own: {
+          url,
+          root: nextFolder(),
+          id: () => {
+            made += 1;
+            return `run${made}`;
+          },
+        },
+      });
+      const both = await Promise.all([merge(HEAD, TIP), merge(HEAD, TIP)]);
+      assert.deepStrictEqual(both, [{ kind: 'clean' }, { kind: 'clean' }]);
+      assert.equal(counted.asks(), 1);
+    });
+
+    it('asks again after an ask that failed or named no directory, and then keeps the answer it got', async () => {
+      const cases = [
+        {
+          first: exited(128, '', 'fatal: not a git repository\n'),
+          message: /git rev-parse failed/,
+        },
+        { first: ok('\n'), message: /git rev-parse did not name the git directory of/ },
+      ];
+      for (const { first, message } of cases) {
+        const counted = countingAsks(recordingGit(ok(`${TREE}\0`)).git, (ask) =>
+          ask === 1 ? first : undefined,
+        );
+        const merge = open(counted.git);
+        await assert.rejects(merge(HEAD, TIP), message);
+        assert.deepStrictEqual(await merge(HEAD, TIP), { kind: 'clean' });
+        assert.deepStrictEqual(await merge(HEAD, TIP), { kind: 'clean' });
+        assert.equal(counted.asks(), 2, String(message));
+      }
+    });
+
+    it('keeps no answer past the merge-tree it was opened for: another one opened on the clone asks for itself', async () => {
+      const counted = countingAsks(recordingGit(ok(`${TREE}\0`)).git);
+      const [first, second] = [open(counted.git), open(counted.git)];
+      for (const merge of [first, second, first, second]) {
+        assert.deepStrictEqual(await merge(HEAD, TIP), { kind: 'clean' });
+      }
+      assert.equal(counted.asks(), 2);
+    });
   });
 });
 
@@ -265,6 +347,15 @@ describe('openMergedTree', () => {
     assert.equal(used, false);
   });
 
+  it("asks for the clone's common git directory once for every merged tree it checks out", async () => {
+    const counted = countingAsks(treeGit().git);
+    const merged = open2(counted.git);
+    for (let run = 0; run < 2; run += 1) {
+      assert.equal(await merged(HEAD, TIP, async () => 'read'), 'read');
+    }
+    assert.equal(counted.asks(), 1);
+  });
+
   const open2 = (git: Git) =>
     openMergedTree({ git, clone, own: { url, root: nextFolder(), id: () => 'one' } });
 });
@@ -357,6 +448,19 @@ describe('openCommitTree', () => {
     );
     assert.equal(used, false);
     assert.equal(existsSync(join(root, 'one.tree', 'src', 'gone.mjs')), false);
+  });
+
+  it("asks for the clone's common git directory once for every scratch tree it checks out", async () => {
+    const counted = countingAsks(recordingGit(ok()).git);
+    const tree = openCommitTree({
+      git: counted.git,
+      clone,
+      own: { url, root: nextFolder(), id: () => 'one' },
+    });
+    for (let run = 0; run < 2; run += 1) {
+      assert.equal(await tree(COMMIT, async () => 'seen'), 'seen');
+    }
+    assert.equal(counted.asks(), 1);
   });
 
   it('writes no edit to a file that is not UTF-8, whose other bytes a rewrite would change (ADR 0313)', async () => {
@@ -530,6 +634,21 @@ describe('openBranchCommit (ADR 0412)', () => {
     }
   });
 
+  it("asks for the clone's common git directory once for every scratch tree of the branch it checks out", async () => {
+    const branched = branchGit();
+    const counted = countingAsks(branched.git);
+    const commit = openBranchCommit({
+      git: counted.git,
+      clone,
+      own: { url, root: nextFolder(), id: () => 'one' },
+    });
+    for (let run = 0; run < 2; run += 1) {
+      const done = await commit(BRANCH, 'Refresh', async () => ({ value: run, files: [] }));
+      assert.deepStrictEqual(done, { value: run });
+    }
+    assert.equal(counted.asks(), 1);
+  });
+
   it('refuses a branch that is no attempt branch, before git runs', async () => {
     const { git, calls } = branchGit();
     const commit = openBranchCommit({
@@ -571,13 +690,14 @@ describe("the merge-tree's shells on git's recorded answers (ADR 1472)", () => {
       kind: 'conflicts',
       files: ['app.txt'],
     });
-    // In the clone it only read: the merge ran in a git directory of Foedrum's own.
+    // In the clone it only read: the merge ran in a git directory of Foedrum's own. The common
+    // directory is asked once for the two merges, the clone's configuration for each directory.
     assert.deepEqual(
       recorded
         .sent()
         .filter(([cwd]) => cwd === '/work/clone')
         .map(([, command]) => command),
-      ['rev-parse', 'config', 'rev-parse', 'config'],
+      ['rev-parse', 'config', 'config'],
     );
     done(recorded);
   });

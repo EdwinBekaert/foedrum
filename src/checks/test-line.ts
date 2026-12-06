@@ -100,6 +100,12 @@ const programOf = (word: string): string =>
     .toLowerCase()
     .replace(/\.(?:exe|cmd|bat)$/, '');
 
+/** The program `line` runs, its first word read as `programOf` does; none for a line of more than one command. */
+export const programOfLine = (line: string): string | undefined => {
+  const first = wordsOf(line)?.[0];
+  return first === undefined ? undefined : programOf(first.text);
+};
+
 /** The runner the words run, by the first one that names it. */
 const runnerOf = (words: readonly Word[]): TestRunner | undefined => {
   const texts = words.map(({ text }) => text);

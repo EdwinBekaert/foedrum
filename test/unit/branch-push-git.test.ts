@@ -551,6 +551,61 @@ describe('openBranchPush: baseTip (ADR 0090)', () => {
     });
   });
 
+  describe("the clone's common git directory, asked once per opened push", () => {
+    const asks = (calls: readonly { args: readonly string[] }[]) =>
+      calls.filter(({ args }) => args.includes('--git-common-dir')).length;
+    const inits = (calls: readonly { args: readonly string[] }[]) =>
+      calls.filter(({ args }) => args.includes('init')).length;
+
+    it('asks for it once for every base fetch of a push, each in a git directory of its own', async () => {
+      const { git, calls } = recordingGit(answers);
+      const push = openBranchPush({ git, clone, own: { ...base, id: ids() } });
+      assert.equal(await push.baseTip('main'), TIP);
+      assert.equal(await push.baseTip('main'), TIP);
+      assert.equal(await push.baseTip('main'), TIP);
+      assert.equal(inits(calls), 3);
+      assert.equal(asks(calls), 1);
+    });
+
+    it('asks for it once when base fetches start together', async () => {
+      const { git, calls } = recordingGit(answers);
+      const push = openBranchPush({ git, clone, own: { ...base, id: ids() } });
+      assert.deepEqual(await Promise.all([push.baseTip('main'), push.baseTip('main')]), [TIP, TIP]);
+      assert.equal(inits(calls), 2);
+      assert.equal(asks(calls), 1);
+    });
+
+    it('asks again after an ask that failed or named no directory, and then keeps the answer it got', async () => {
+      const cases = [
+        { first: failed('fatal: not a git repository\n'), message: /git rev-parse failed: fatal/ },
+        { first: ok('\n'), message: new RegExp(`did not name the git directory of ${clone}`) },
+      ];
+      for (const { first, message } of cases) {
+        let ask = 0;
+        const { git, calls } = recordingGit((args) => {
+          if (!args.includes('--git-common-dir')) return answers(args);
+          ask += 1;
+          return ask === 1 ? first : answers(args);
+        });
+        const push = openBranchPush({ git, clone, own: { ...base, id: ids() } });
+        await assert.rejects(push.baseTip('main'), message);
+        assert.equal(await push.baseTip('main'), TIP);
+        assert.equal(await push.baseTip('main'), TIP);
+        assert.equal(asks(calls), 2, String(message));
+      }
+    });
+
+    it('keeps no answer past the push it was opened for: another one opened on the clone asks for itself', async () => {
+      const { git, calls } = recordingGit(answers);
+      const first = openBranchPush({ git, clone, own: { ...base, id: ids() } });
+      const second = openBranchPush({ git, clone, own: { ...base, id: ids() } });
+      for (const push of [first, second, first, second]) {
+        assert.equal(await push.baseTip('main'), TIP);
+      }
+      assert.equal(asks(calls), 2);
+    });
+  });
+
   it("fails with git's reason when the remote has no such branch", async () => {
     const { git } = recordingGit((args) =>
       args.includes('fetch')

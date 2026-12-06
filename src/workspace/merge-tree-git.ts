@@ -19,6 +19,7 @@ import {
   inClone,
   type OwnGitDir,
   type OwnRemote,
+  ownNamesOf,
   withOwnGitDir,
 } from './clone-git.ts';
 import { type Git, type GitResult, gitFailure } from './git.ts';
@@ -81,19 +82,20 @@ const mergeOf = (result: GitResult): { tree: string; conflicts: string[] } => {
 };
 
 /** How `head` and `tip`, both full shas the clone has, merge. */
-export const openMergeTree =
-  ({ git, clone, own }: MergeTreeOptions) =>
-  async (head: string, tip: string, signal?: AbortSignal): Promise<MergeTreeResult> => {
+export const openMergeTree = ({ git, clone, own }: MergeTreeOptions) => {
+  const names = ownNamesOf(git, clone);
+  return async (head: string, tip: string, signal?: AbortSignal): Promise<MergeTreeResult> => {
     const args = mergeArgs(head, tip);
     if (own === undefined) {
       throw new Error(`The merge-tree in ${clone} names no URL to reach the remote by`);
     }
-    const result = await withOwnGitDir(git, clone, own, signal, (dir) =>
+    const result = await withOwnGitDir(git, clone, own, names, signal, (dir) =>
       dir.read(args, { timeoutMs: MERGE_TIMEOUT_MS }),
     );
     const { conflicts } = mergeOf(result);
     return conflicts.length === 0 ? { kind: 'clean' } : { kind: 'conflicts', files: conflicts };
   };
+};
 
 /** A worktree of the merged tree of `head` and `tip` for `use`, removed after (ADR 0203). */
 export type MergedTree = <T>(
@@ -108,9 +110,9 @@ export type MergedTree = <T>(
  * both, checked out from a git directory of Foedrum's own that borrows the clone's objects and
  * holds a copy of its tags and remote-tracking refs. Both go when `use` ends, also when it fails.
  */
-export const openMergedTree =
-  ({ git, clone, own }: MergeTreeOptions): MergedTree =>
-  async <T>(
+export const openMergedTree = ({ git, clone, own }: MergeTreeOptions): MergedTree => {
+  const names = ownNamesOf(git, clone);
+  return async <T>(
     head: string,
     tip: string,
     use: (worktree: string) => Promise<T>,
@@ -120,7 +122,7 @@ export const openMergedTree =
     if (own === undefined) {
       throw new Error(`The merged tree in ${clone} names no URL to reach the remote by`);
     }
-    return withOwnGitDir(git, clone, own, signal, async (dir) => {
+    return withOwnGitDir(git, clone, own, names, signal, async (dir) => {
       const { tree, conflicts } = mergeOf(await dir.read(args, { timeoutMs: MERGE_TIMEOUT_MS }));
       if (conflicts.length > 0) {
         throw new Error(`the merge with ${tip} conflicts in ${conflicts.join(', ')}`);
@@ -136,6 +138,7 @@ export const openMergedTree =
       return checkedOut({ git, clone }, dir, commit, use, signal);
     });
   };
+};
 
 /**
  * Runs `use` with a worktree of `commit` checked out from `dir`, a git directory of Foedrum's own,
@@ -190,9 +193,9 @@ export type BranchCommit = <T>(
   signal?: AbortSignal,
 ) => Promise<{ value: T; commit?: string }>;
 
-export const openBranchCommit =
-  ({ git, clone, own }: MergeTreeOptions): BranchCommit =>
-  async <T>(
+export const openBranchCommit = ({ git, clone, own }: MergeTreeOptions): BranchCommit => {
+  const names = ownNamesOf(git, clone);
+  return async <T>(
     branch: string,
     message: string,
     use: (worktree: string) => Promise<{ value: T; files: readonly string[] }>,
@@ -214,7 +217,7 @@ export const openBranchCommit =
         )
       ).trim(),
     );
-    return withOwnGitDir(git, clone, own, signal, (dir) =>
+    return withOwnGitDir(git, clone, own, names, signal, (dir) =>
       checkedOut(
         { git, clone },
         dir,
@@ -255,6 +258,7 @@ export const openBranchCommit =
       ),
     );
   };
+};
 
 /**
  * Writes `file` of the scratch tree `worktree` into the clone's objects as a commit of it would
@@ -304,9 +308,9 @@ export type CommitTree = <T>(
  * Runs `use` with a scratch worktree of `commit` (ADR 0313), checked out from a git directory of
  * Foedrum's own as the merged tree is (ADR 0203). Both go when `use` ends, also when it fails.
  */
-export const openCommitTree =
-  ({ git, clone, own }: MergeTreeOptions): CommitTree =>
-  async <T>(
+export const openCommitTree = ({ git, clone, own }: MergeTreeOptions): CommitTree => {
+  const names = ownNamesOf(git, clone);
+  return async <T>(
     commit: string,
     use: (worktree: string) => Promise<T>,
     options: { signal?: AbortSignal; edit?: TreeEdit } = {},
@@ -316,7 +320,7 @@ export const openCommitTree =
     if (own === undefined) {
       throw new Error(`The scratch tree in ${clone} names no URL to reach the remote by`);
     }
-    return withOwnGitDir(git, clone, own, signal, (dir) =>
+    return withOwnGitDir(git, clone, own, names, signal, (dir) =>
       checkedOut(
         { git, clone },
         dir,
@@ -352,3 +356,4 @@ export const openCommitTree =
       ),
     );
   };
+};

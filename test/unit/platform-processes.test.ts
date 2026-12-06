@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { jobObjectCommand } from '../../src/platform/job-object.ts';
 import {
   belowNormalCommand,
-  type ChildHandle,
   DEFAULT_MAX_OUTPUT_BYTES,
   type ExecProcess,
   type ExecResult,
@@ -25,6 +23,7 @@ import {
   type Timers,
   whyKilled,
 } from '../../src/platform/processes.ts';
+import { FakeExitChild, fakeSpawner } from '../helpers/fake-spawner.ts';
 
 const failingWith =
   (code: string): Kill =>
@@ -173,56 +172,10 @@ describe('killProcessTree', () => {
   });
 });
 
-// A started process that does what the test tells it to; no real process runs (ADR 0021).
-// 'none' is a program that did not start, which has no pid.
-class FakeChild extends EventEmitter implements ChildHandle {
-  readonly stdin = new PassThrough();
-  readonly stdout = new PassThrough();
-  readonly stderr = new PassThrough();
-  readonly pid: number | undefined;
-  constructor(pid: number | 'none' = 4242) {
-    super();
-    this.pid = pid === 'none' ? undefined : pid;
-  }
-  close(code: number | null, signal: NodeJS.Signals | null = null): void {
-    this.stdout.end();
-    this.stderr.end();
-    this.emit('close', code, signal);
-  }
-}
-
-const fakeSpawner = (child: FakeChild | Error = new FakeChild()) => {
-  const spawned: {
-    file: string;
-    args: string[];
-    cwd: string;
-    env: NodeJS.ProcessEnv;
-    shell?: boolean;
-    belowNormal?: boolean;
-    stdin?: boolean;
-    pipes?: number;
-  }[] = [];
-  const killed: number[] = [];
-  const spawner: Spawner = {
-    spawn: (file, args, { cwd, env, shell, belowNormal, stdin, pipes }) => {
-      spawned.push({
-        file,
-        args,
-        cwd,
-        env,
-        ...(shell === undefined ? {} : { shell }),
-        ...(belowNormal === undefined ? {} : { belowNormal }),
-        ...(stdin === undefined ? {} : { stdin }),
-        ...(pipes === undefined ? {} : { pipes }),
-      });
-      if (child instanceof Error) throw child;
-      return child;
-    },
-    killTree: (pid) => {
-      killed.push(pid);
-    },
-  };
-  return { spawned, killed, spawner, exec: execProcessWith(spawner) };
+// The shared recording spawner, with the runner that starts its programs.
+const fakeRunner = (child?: FakeExitChild | Error) => {
+  const fake = fakeSpawner(child);
+  return { ...fake, exec: execProcessWith(fake.spawner) };
 };
 
 // Lets the stream events that are already queued run.
@@ -230,19 +183,19 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 describe('execProcessWith', () => {
   it('starts the program with its arguments, directory and environment', async () => {
-    const child = new FakeChild();
-    const { spawned, exec } = fakeSpawner(child);
+    const child = new FakeExitChild();
+    const { spawned, exec } = fakeRunner(child);
     const done = exec('git', ['status'], { cwd: '/work/tree', env: { PATH: '/bin' } });
     child.close(0);
     await done;
     assert.deepEqual(spawned, [
-      { file: 'git', args: ['status'], cwd: '/work/tree', env: { PATH: '/bin' } },
+      { file: 'git', args: ['status'], cwd: '/work/tree', env: { PATH: '/bin' }, jobObject: false },
     ]);
   });
 
   it('asks the spawner to start the program below normal priority only when the caller does (ADR 0413)', async () => {
-    const child = new FakeChild();
-    const { spawned, exec } = fakeSpawner(child);
+    const child = new FakeExitChild();
+    const { spawned, exec } = fakeRunner(child);
     const low = exec('npm', ['test'], { cwd: '/work/tree', env: {}, belowNormal: true });
     const plain = exec('git', ['status'], { cwd: '/work/tree', env: {} });
     child.close(0);
@@ -257,8 +210,8 @@ describe('execProcessWith', () => {
   });
 
   it("uses this process's environment by default", async () => {
-    const child = new FakeChild();
-    const { spawned, exec } = fakeSpawner(child);
+    const child = new FakeExitChild();
+    const { spawned, exec } = fakeRunner(child);
     const done = exec('git', [], { cwd: '/work/tree' });
     child.close(0);
     await done;
@@ -266,8 +219,8 @@ describe('execProcessWith', () => {
   });
 
   it('answers with the exit code, stdout and stderr apart, and both in the order they came', async () => {
-    const child = new FakeChild();
-    const { exec } = fakeSpawner(child);
+    const child = new FakeExitChild();
+    const { exec } = fakeRunner(child);
     const done = exec('npm', ['test'], { cwd: '/work/tree' });
     child.stdout.write('one\n');
     await settle();
@@ -285,8 +238,8 @@ describe('execProcessWith', () => {
   });
 
   it('writes its input to stdin and closes it, asking for a pipe only then', async () => {
-    const child = new FakeChild();
-    const { spawned, exec } = fakeSpawner(child);
+    const child = new FakeExitChild();
+    const { spawned, exec } = fakeRunner(child);
     let input = '';
     child.stdin.setEncoding('utf8').on('data', (chunk: string) => {
       input += chunk;
@@ -302,8 +255,8 @@ describe('execProcessWith', () => {
     await settle();
     assert.equal(input, '{"body":"✓"}');
     assert.equal(ended, true);
-    const plain = new FakeChild();
-    const second = fakeSpawner(plain);
+    const plain = new FakeExitChild();
+    const second = fakeRunner(plain);
     const without = second.exec('git', [], { cwd: '/work' });
     plain.close(0);
     await without;
@@ -316,8 +269,8 @@ describe('execProcessWith', () => {
   // gh may exit before reading its stdin (a refused argument); the write then fails with EPIPE,
   // which must not crash the engine.
   it('answers from how the process ended when its stdin cannot be written', async () => {
-    const child = new FakeChild();
-    const { exec } = fakeSpawner(child);
+    const child = new FakeExitChild();
+    const { exec } = fakeRunner(child);
     const done = exec('gh', [], { cwd: '/work', stdin: 'body' });
     child.stdin.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
     child.stderr.write('unknown flag');
@@ -332,9 +285,9 @@ describe('execProcessWith', () => {
 
   // A program that runs without its input would answer something else (#128).
   it('answers as not started, and ends the tree, when stdin was given but has no pipe', async () => {
-    const child = new FakeChild(77);
+    const child = new FakeExitChild(77);
     Object.assign(child, { stdin: null });
-    const { killed, exec } = fakeSpawner(child);
+    const { killed, exec } = fakeRunner(child);
     const done = exec('gh', [], { cwd: '/work', stdin: 'body' });
     child.stdout.write('HTTP/1.1 200 OK\n');
     await settle();
@@ -348,11 +301,11 @@ describe('execProcessWith', () => {
 
   // bwrap's --info-fd and --block-fd, a network stack's --ready-fd (ADR 0218).
   it('gives the program its extra pipes as file descriptors 3 and up, handed over once it started', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const three = new PassThrough();
     const four = new PassThrough();
     Object.assign(child, { stdio: [child.stdin, child.stdout, child.stderr, three, four] });
-    const { spawned, exec } = fakeSpawner(child);
+    const { spawned, exec } = fakeRunner(child);
     const handed: (readonly unknown[])[] = [];
     const done = exec('bwrap', ['--info-fd', '3'], {
       cwd: '/work',
@@ -366,8 +319,8 @@ describe('execProcessWith', () => {
     assert.equal((await done).exitCode, 0);
     assert.equal(spawned[0]?.pipes, 2);
     // Without the option, none is asked for.
-    const other = new FakeChild();
-    const plain = fakeSpawner(other);
+    const other = new FakeExitChild();
+    const plain = fakeRunner(other);
     const without = plain.exec('git', [], { cwd: '/work' });
     other.close(0);
     await without;
@@ -377,13 +330,13 @@ describe('execProcessWith', () => {
   it('starts nothing, and says so, when pipes come with a command line or a Job Object on Windows', async () => {
     const pipes = { count: 1, onPipes: () => {} };
     // A child that ends, should one start.
-    const started = (child: FakeChild, running: Promise<ExecResult>) =>
+    const started = (child: FakeExitChild, running: Promise<ExecResult>) =>
       settle().then(() => {
         child.close(0);
         return running;
       });
-    const lineChild = new FakeChild();
-    const lined = fakeSpawner(lineChild);
+    const lineChild = new FakeExitChild();
+    const lined = fakeRunner(lineChild);
     const shell = await started(
       lineChild,
       lined.exec('npm test', [], { cwd: '/work', shell: true, pipes }),
@@ -391,7 +344,7 @@ describe('execProcessWith', () => {
     assert.equal(shell.exitCode, null);
     assert.match(shell.stderr, /npm test: extra pipes cannot go through/);
     assert.deepEqual(lined.spawned, []);
-    const jobChild = new FakeChild();
+    const jobChild = new FakeExitChild();
     const held = fakeSpawner(jobChild);
     held.spawner.jobObjects = true;
     const exec = execProcessWith(held.spawner);
@@ -405,8 +358,8 @@ describe('execProcessWith', () => {
   });
 
   it('answers as not started, and ends the tree, when the program has fewer pipes than asked', async () => {
-    const child = new FakeChild(78);
-    const { killed, exec } = fakeSpawner(child);
+    const child = new FakeExitChild(78);
+    const { killed, exec } = fakeRunner(child);
     let handed = false;
     const done = exec('bwrap', [], {
       cwd: '/work',
@@ -425,7 +378,7 @@ describe('execProcessWith', () => {
   it('starts nothing, and says so, when pipes come with a file that runs through the shell', async () => {
     const pipes = { count: 1, onPipes: () => {} };
     for (const resolved of ['C:\\tools\\stack.cmd', 'C:\\tools\\STACK.BAT']) {
-      const child = new FakeChild();
+      const child = new FakeExitChild();
       const held = fakeSpawner(child);
       held.spawner.resolve = () => resolved;
       const exec = execProcessWith(held.spawner);
@@ -438,7 +391,7 @@ describe('execProcessWith', () => {
       assert.deepEqual(held.spawned, [], resolved);
     }
     // A name that only starts like one is no batch file.
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     Object.assign(child, {
       stdio: [child.stdin, child.stdout, child.stderr, new PassThrough()],
     });
@@ -452,11 +405,11 @@ describe('execProcessWith', () => {
 
   // The deadline, the stop and the tree kill stay the runner's with extra pipes (ADR 0218).
   it('ends the tree and destroys the extra pipes when the signal aborts a run that has them', async () => {
-    const child = new FakeChild(79);
+    const child = new FakeExitChild(79);
     const three = new PassThrough();
     const four = new PassThrough();
     Object.assign(child, { stdio: [child.stdin, child.stdout, child.stderr, three, four] });
-    const { killed, exec } = fakeSpawner(child);
+    const { killed, exec } = fakeRunner(child);
     const stop = new AbortController();
     const done = exec('slirp4netns', [], {
       cwd: '/work',
@@ -471,8 +424,8 @@ describe('execProcessWith', () => {
   });
 
   it('keeps a character whose bytes arrive in two chunks', async () => {
-    const child = new FakeChild();
-    const { exec } = fakeSpawner(child);
+    const child = new FakeExitChild();
+    const { exec } = fakeRunner(child);
     const done = exec('npm', ['test'], { cwd: '/work/tree' });
     const bytes = Buffer.from('café', 'utf8');
     child.stdout.write(bytes.subarray(0, 4));
@@ -484,8 +437,8 @@ describe('execProcessWith', () => {
 
   // A crash or the OOM killer: the process ran, and something other than the runner ended it.
   it('answers with the signal that ended the process when the runner did not send it', async () => {
-    const child = new FakeChild();
-    const { exec } = fakeSpawner(child);
+    const child = new FakeExitChild();
+    const { exec } = fakeRunner(child);
     const done = exec('/bin/sh', ['-c', 'node --test'], { cwd: '/work/tree' });
     child.stdout.write('ok 1\n');
     await settle();
@@ -500,8 +453,8 @@ describe('execProcessWith', () => {
   });
 
   it('answers without an exit code, with the reason, when the program cannot start', async () => {
-    const child = new FakeChild('none');
-    const { exec } = fakeSpawner(child);
+    const child = new FakeExitChild('none');
+    const { exec } = fakeRunner(child);
     const done = exec('nope', [], { cwd: '/work/tree' });
     child.emit('error', new Error('spawn nope ENOENT'));
     const result = await done;
@@ -512,8 +465,8 @@ describe('execProcessWith', () => {
   });
 
   it('keeps what the process wrote and adds the reason when it fails afterwards', async () => {
-    const child = new FakeChild();
-    const { exec } = fakeSpawner(child);
+    const child = new FakeExitChild();
+    const { exec } = fakeRunner(child);
     const done = exec('git', ['fetch'], { cwd: '/work/tree' });
     child.stderr.write('remote: counting\n');
     await settle();
@@ -525,7 +478,7 @@ describe('execProcessWith', () => {
   });
 
   it('answers without an exit code, with the reason, when spawn itself throws', async () => {
-    const { exec } = fakeSpawner(new Error('spawn EINVAL'));
+    const { exec } = fakeRunner(new Error('spawn EINVAL'));
     const result = await exec('claude.cmd', [], { cwd: '/work/tree' });
     assert.equal(result.exitCode, null);
     assert.equal(result.output, 'spawn EINVAL');
@@ -534,7 +487,7 @@ describe('execProcessWith', () => {
   // On Windows a bare name would be looked up in the child's working directory first, where a
   // repository can plant its own git.exe (#12).
   it('starts the file the spawner resolves the name to, in its environment', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawned, spawner } = fakeSpawner(child);
     const resolved: [string, NodeJS.ProcessEnv][] = [];
     const exec = execProcessWith({
@@ -554,7 +507,7 @@ describe('execProcessWith', () => {
 
   // A check's command is a line for the platform shell, not a program to look up (ADR 0069).
   it('starts a command line through the shell as it is, without resolving it', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawned, spawner } = fakeSpawner(child);
     const resolved: string[] = [];
     const exec = execProcessWith({
@@ -569,13 +522,20 @@ describe('execProcessWith', () => {
     await done;
     assert.deepEqual(resolved, []);
     assert.deepEqual(spawned, [
-      { file: 'npm test', args: [], cwd: '/work/tree', env: { PATH: '/bin' }, shell: true },
+      {
+        file: 'npm test',
+        args: [],
+        cwd: '/work/tree',
+        env: { PATH: '/bin' },
+        jobObject: false,
+        shell: true,
+      },
     ]);
   });
 
   it('starts nothing, and says so, when a command line comes with arguments', async () => {
-    const child = new FakeChild();
-    const { spawned, exec } = fakeSpawner(child);
+    const child = new FakeExitChild();
+    const { spawned, exec } = fakeRunner(child);
     const done = exec('npm test', ['--watch'], { cwd: '/work/tree', shell: true });
     // Ends a child that was started all the same, so the test fails instead of waiting.
     await settle();
@@ -587,7 +547,7 @@ describe('execProcessWith', () => {
   });
 
   it('starts nothing, and says so, when the name resolves to no file', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawned, spawner } = fakeSpawner(child);
     const exec = execProcessWith({ ...spawner, resolve: () => undefined });
     const done = exec('git', ['status'], { cwd: '/work/tree' });
@@ -606,8 +566,8 @@ describe('execProcessWith', () => {
     afterEach(() => mock.timers.reset());
 
     it('kills the whole tree at the deadline and answers at once, as timed out', async () => {
-      const child = new FakeChild(77);
-      const { killed, exec } = fakeSpawner(child);
+      const child = new FakeExitChild(77);
+      const { killed, exec } = fakeRunner(child);
       let result: ExecResult | undefined;
       const done = exec('npm', ['test'], { cwd: '/work/tree', timeoutMs: 1000 }).then((r) => {
         result = r;
@@ -633,8 +593,8 @@ describe('execProcessWith', () => {
     });
 
     it('kills nothing once the process has ended', async () => {
-      const child = new FakeChild();
-      const { killed, exec } = fakeSpawner(child);
+      const child = new FakeExitChild();
+      const { killed, exec } = fakeRunner(child);
       const done = exec('npm', ['test'], { cwd: '/work/tree', timeoutMs: 1000 });
       child.close(0);
       assert.equal((await done).killed, undefined);
@@ -643,8 +603,8 @@ describe('execProcessWith', () => {
     });
 
     it('answers once, as timed out, when the process closes after being killed', async () => {
-      const child = new FakeChild();
-      const { killed, exec } = fakeSpawner(child);
+      const child = new FakeExitChild();
+      const { killed, exec } = fakeRunner(child);
       const done = exec('npm', ['test'], { cwd: '/work/tree', timeoutMs: 10 });
       mock.timers.tick(10);
       child.emit('close', null);
@@ -653,8 +613,8 @@ describe('execProcessWith', () => {
     });
 
     it('kills nothing at the deadline when the program never started', async () => {
-      const child = new FakeChild('none');
-      const { killed, exec } = fakeSpawner(child);
+      const child = new FakeExitChild('none');
+      const { killed, exec } = fakeRunner(child);
       const done = exec('npm', ['test'], { cwd: '/work/tree', timeoutMs: 10 });
       mock.timers.tick(10);
       assert.equal((await done).killed, 'timed-out');
@@ -663,8 +623,8 @@ describe('execProcessWith', () => {
   });
 
   it('kills the whole tree when the signal aborts and answers at once, as stopped', async () => {
-    const child = new FakeChild(78);
-    const { killed, exec } = fakeSpawner(child);
+    const child = new FakeExitChild(78);
+    const { killed, exec } = fakeRunner(child);
     const stop = new AbortController();
     const done = exec('npm', ['test'], { cwd: '/work/tree', signal: stop.signal });
     child.stderr.write('partial\n');
@@ -681,8 +641,8 @@ describe('execProcessWith', () => {
   // the memory that takes (#91).
   describe('with an output limit', () => {
     it('kills the whole tree when stdout and stderr together pass it, and answers at once', async () => {
-      const child = new FakeChild(79);
-      const { killed, exec } = fakeSpawner(child);
+      const child = new FakeExitChild(79);
+      const { killed, exec } = fakeRunner(child);
       const done = exec('git', ['log', '-p'], { cwd: '/work/tree', maxOutputBytes: 10 });
       child.stdout.write('12345');
       await settle();
@@ -706,8 +666,8 @@ describe('execProcessWith', () => {
     });
 
     it('counts bytes, not characters', async () => {
-      const child = new FakeChild();
-      const { exec } = fakeSpawner(child);
+      const child = new FakeExitChild();
+      const { exec } = fakeRunner(child);
       const done = exec('git', ['log'], { cwd: '/work/tree', maxOutputBytes: 7 });
       // Four characters, eight bytes.
       child.stdout.write('éééé');
@@ -717,8 +677,8 @@ describe('execProcessWith', () => {
     });
 
     it('lets a process that writes exactly the limit end by itself', async () => {
-      const child = new FakeChild();
-      const { killed, exec } = fakeSpawner(child);
+      const child = new FakeExitChild();
+      const { killed, exec } = fakeRunner(child);
       const done = exec('git', ['log'], { cwd: '/work/tree', maxOutputBytes: 4 });
       child.stdout.write('ab');
       child.stderr.write('é');
@@ -729,8 +689,8 @@ describe('execProcessWith', () => {
     });
 
     it('is 4 MiB when the caller gives none', async () => {
-      const child = new FakeChild(80);
-      const { killed, exec } = fakeSpawner(child);
+      const child = new FakeExitChild(80);
+      const { killed, exec } = fakeRunner(child);
       const done = exec('git', ['log', '-p'], { cwd: '/work/tree' });
       child.stdout.write('x'.repeat(DEFAULT_MAX_OUTPUT_BYTES));
       await settle();
@@ -747,7 +707,7 @@ describe('execProcessWith', () => {
 
   describe('in a Job Object', () => {
     // A spawner that holds processes in jobs, as the real one does on Windows (ADR 0039).
-    const jobSpawner = (child: FakeChild, jobObjects = true) => {
+    const jobSpawner = (child: FakeExitChild, jobObjects = true) => {
       const asked: (boolean | undefined)[] = [];
       const exec = execProcessWith({
         spawn: (_file, _args, { jobObject }) => {
@@ -763,7 +723,7 @@ describe('execProcessWith', () => {
     const refusal = 'foedrum job object: PowerShell runs in ConstrainedLanguage mode\r\n';
 
     it('asks the spawner for a job only when the caller does', async () => {
-      const child = new FakeChild();
+      const child = new FakeExitChild();
       const { asked, exec } = jobSpawner(child);
       const held = exec('claude', [], { cwd: '/work/tree', jobObject: true });
       const plain = exec('git', [], { cwd: '/work/tree' });
@@ -774,7 +734,7 @@ describe('execProcessWith', () => {
 
     // Fail closed: a program that cannot be held in a job must not run outside one.
     it('answers without an exit code, with the reason, when the helper could not start it', async () => {
-      const child = new FakeChild();
+      const child = new FakeExitChild();
       const { exec } = jobSpawner(child);
       const done = exec('C:\\tools\\claude.exe', ['-p'], { cwd: 'D:\\work', jobObject: true });
       child.stdout.write(refusal);
@@ -787,7 +747,7 @@ describe('execProcessWith', () => {
 
     // The program's own exit code 125 and output stay its own.
     it('keeps the answer of a program that ran, whatever its exit code', async () => {
-      const child = new FakeChild();
+      const child = new FakeExitChild();
       const { exec } = jobSpawner(child);
       const done = exec('C:\\tools\\tool.exe', [], { cwd: 'D:\\work', jobObject: true });
       child.stdout.write('done\n');
@@ -802,7 +762,7 @@ describe('execProcessWith', () => {
     });
 
     it('keeps the answer when the program also wrote to stderr', async () => {
-      const child = new FakeChild();
+      const child = new FakeExitChild();
       const { exec } = jobSpawner(child);
       const done = exec('C:\\tools\\tool.exe', [], { cwd: 'D:\\work', jobObject: true });
       child.stdout.write(refusal);
@@ -815,7 +775,7 @@ describe('execProcessWith', () => {
     // Windows PowerShell may start its stdout with a byte order mark (CLAUDE.md: parsers tolerate
     // a BOM).
     it('reads the refusal after a byte order mark', async () => {
-      const child = new FakeChild();
+      const child = new FakeExitChild();
       const { exec } = jobSpawner(child);
       const done = exec('C:\\tools\\claude.exe', [], { cwd: 'D:\\work', jobObject: true });
       child.stdout.write(`\uFEFF${refusal}`);
@@ -832,7 +792,7 @@ describe('execProcessWith', () => {
     // Only the helper's own exit code makes its line a refusal.
     it('keeps the answer of a program that wrote the refusal line itself and exited otherwise', async () => {
       for (const code of [0, 1]) {
-        const child = new FakeChild();
+        const child = new FakeExitChild();
         const { exec } = jobSpawner(child);
         const done = exec('C:\\tools\\tool.exe', [], { cwd: 'D:\\work', jobObject: true });
         child.stdout.write(refusal);
@@ -853,7 +813,7 @@ describe('execProcessWith', () => {
         [false, true],
         [true, false],
       ] as const) {
-        const child = new FakeChild();
+        const child = new FakeExitChild();
         const { exec } = jobSpawner(child, jobObjects);
         const done = exec('/usr/bin/tool', [], { cwd: '/work', jobObject });
         child.stdout.write(refusal);
@@ -865,7 +825,7 @@ describe('execProcessWith', () => {
   });
 
   it('starts nothing when the signal has already aborted', async () => {
-    const { spawned, exec } = fakeSpawner();
+    const { spawned, exec } = fakeRunner();
     const result = await exec('npm', ['test'], { cwd: '/work/tree', signal: AbortSignal.abort() });
     assert.deepEqual(spawned, []);
     assert.equal(result.killed, 'stopped');
@@ -873,8 +833,8 @@ describe('execProcessWith', () => {
   });
 
   it('kills nothing when the signal aborts after the process ended', async () => {
-    const child = new FakeChild();
-    const { killed, exec } = fakeSpawner(child);
+    const child = new FakeExitChild();
+    const { killed, exec } = fakeRunner(child);
     const stop = new AbortController();
     const done = exec('npm', ['test'], { cwd: '/work/tree', signal: stop.signal });
     child.close(0);
@@ -887,7 +847,7 @@ describe('execProcessWith', () => {
 // The brewer runner reads claude's stream-json as it comes: a long attempt writes far more than
 // 4 MiB in total, but each line is one event (ADR 0046).
 describe('streamProcessWith', () => {
-  const streamer = (child: FakeChild | Error = new FakeChild(), jobObjects = false) => {
+  const streamer = (child: FakeExitChild | Error = new FakeExitChild(), jobObjects = false) => {
     const spawned: { file: string; args: string[]; stdin: boolean | undefined }[] = [];
     const killed: number[] = [];
     const spawner: Spawner = {
@@ -908,7 +868,7 @@ describe('streamProcessWith', () => {
   };
 
   it('hands over each line of stdout as it comes, without its line ending', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { lines, stream, options } = streamer(child);
     const done = stream('claude', ['-p'], { ...options, maxLineBytes: 100 });
     child.stdout.write('{"type":"system"}\n{"type":');
@@ -923,7 +883,7 @@ describe('streamProcessWith', () => {
   });
 
   it('hands over a last line that has no line ending when the process closes', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { lines, stream, options } = streamer(child);
     const done = stream('claude', [], { ...options, maxLineBytes: 100 });
     child.stdout.write('one\ntwo');
@@ -934,7 +894,7 @@ describe('streamProcessWith', () => {
   });
 
   it('keeps a character whose bytes arrive in two chunks', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { lines, stream, options } = streamer(child);
     const done = stream('claude', [], { ...options, maxLineBytes: 100 });
     const bytes = Buffer.from('é\n');
@@ -947,7 +907,7 @@ describe('streamProcessWith', () => {
   });
 
   it('has no total limit: many lines may pass 4 MiB together', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { killed, stream } = streamer(child);
     let count = 0;
     const done = stream('claude', [], {
@@ -967,7 +927,7 @@ describe('streamProcessWith', () => {
   });
 
   it('writes its input to stdin and closes it, asking for a pipe only then', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { spawned, stream, options } = streamer(child);
     let input = '';
     child.stdin.setEncoding('utf8').on('data', (chunk: string) => {
@@ -979,7 +939,7 @@ describe('streamProcessWith', () => {
     child.close(0);
     await done;
     assert.equal(input, 'prompt ✓');
-    const plain = new FakeChild();
+    const plain = new FakeExitChild();
     const second = streamer(plain);
     const without = second.stream('git', [], { ...second.options, maxLineBytes: 100 });
     plain.close(0);
@@ -990,7 +950,7 @@ describe('streamProcessWith', () => {
   // claude may exit before reading its stdin (a refused argument); the write then fails with
   // EPIPE, which must not crash the engine.
   it('answers from how the process ended when its stdin cannot be written', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { stream, options } = streamer(child);
     const done = stream('claude', [], { ...options, maxLineBytes: 100, stdin: 'prompt' });
     child.stdin.emit('error', Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
@@ -1001,7 +961,7 @@ describe('streamProcessWith', () => {
 
   describe('with a line limit', () => {
     it('kills the whole tree when one line passes it, and hands over none of that line', async () => {
-      const child = new FakeChild(81);
+      const child = new FakeExitChild(81);
       const { killed, lines, stream, options } = streamer(child);
       const done = stream('claude', [], { ...options, maxLineBytes: 8 });
       child.stdout.write('12345678\n1234');
@@ -1019,7 +979,7 @@ describe('streamProcessWith', () => {
     });
 
     it('counts bytes, not characters, and not the line ending', async () => {
-      const child = new FakeChild();
+      const child = new FakeExitChild();
       const { lines, stream, options } = streamer(child);
       const done = stream('claude', [], { ...options, maxLineBytes: 4 });
       child.stdout.write('éé\r\nééé\n');
@@ -1031,7 +991,7 @@ describe('streamProcessWith', () => {
 
     // The process has closed, so there is no tree to kill: its pid may already belong to another.
     it('counts a last line without a line ending too, and kills nothing once it has closed', async () => {
-      const child = new FakeChild(82);
+      const child = new FakeExitChild(82);
       const { killed, stream, options } = streamer(child);
       const done = stream('claude', [], { ...options, maxLineBytes: 4 });
       child.stdout.write('12345');
@@ -1043,7 +1003,7 @@ describe('streamProcessWith', () => {
   });
 
   it('counts the bytes of stderr, not its characters', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { stream, options } = streamer(child);
     const done = stream('claude', [], { ...options, maxLineBytes: 100, maxStderrBytes: 4 });
     child.stderr.write('éé');
@@ -1055,7 +1015,7 @@ describe('streamProcessWith', () => {
   });
 
   it('kills the whole tree when stderr passes its limit, keeping what came within it', async () => {
-    const child = new FakeChild(83);
+    const child = new FakeExitChild(83);
     const { killed, stream, options } = streamer(child);
     const done = stream('claude', [], { ...options, maxLineBytes: 100, maxStderrBytes: 4 });
     child.stderr.write('abcd');
@@ -1069,7 +1029,7 @@ describe('streamProcessWith', () => {
   });
 
   it('kills the whole tree at the deadline and answers at once, as timed out', async () => {
-    const child = new FakeChild(84);
+    const child = new FakeExitChild(84);
     const { killed, stream, options } = streamer(child);
     const result = await stream('claude', [], { ...options, maxLineBytes: 100, timeoutMs: 5 });
     assert.deepEqual(result, { exitCode: null, stderr: '', killed: 'timed-out' });
@@ -1079,7 +1039,7 @@ describe('streamProcessWith', () => {
   // The brewer runner stops the attempt from a line (a mismatched init, maxDenials): the lines
   // after it in the same chunk must not be handed over.
   it('hands over no further line once the signal aborts, and answers as stopped', async () => {
-    const child = new FakeChild(85);
+    const child = new FakeExitChild(85);
     const { killed, stream } = streamer(child);
     const stop = new AbortController();
     const lines: string[] = [];
@@ -1101,7 +1061,7 @@ describe('streamProcessWith', () => {
 
   // The brewer runner relies on the job (ADR 0039): a stream must reach spawn as it was asked.
   it('starts the program with its arguments, directory, environment and Job Object', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const asked: unknown[] = [];
     const stream = streamProcessWith({
       spawn: (file, args, options) => {
@@ -1146,19 +1106,19 @@ describe('streamProcessWith', () => {
       },
     };
     const killed: number[] = [];
-    const spawnerOf = (child: FakeChild): Spawner => ({
+    const spawnerOf = (child: FakeExitChild): Spawner => ({
       spawn: () => child,
       killTree: (pid) => {
         killed.push(pid);
       },
     });
     const options = { cwd: '/work/tree', maxLineBytes: 100, timeoutMs: 60_000, onLine: () => {} };
-    const ending = new FakeChild(86);
+    const ending = new FakeExitChild(86);
     const ended = streamProcessWith(spawnerOf(ending), timers)('claude', [], options);
     ending.close(0);
     await ended;
     assert.equal(pending.size, 0);
-    const hanging = new FakeChild(87);
+    const hanging = new FakeExitChild(87);
     const hung = streamProcessWith(spawnerOf(hanging), timers)('claude', [], options);
     assert.deepEqual(killed, []);
     for (const fire of pending.values()) fire();
@@ -1167,7 +1127,7 @@ describe('streamProcessWith', () => {
   });
 
   it('kills a line without end while it is still being written, not only when the process closes', async () => {
-    const child = new FakeChild(88);
+    const child = new FakeExitChild(88);
     const { killed, stream, options } = streamer(child);
     const done = stream('claude', [], { ...options, maxLineBytes: 4 });
     child.stdout.write('123456');
@@ -1178,7 +1138,7 @@ describe('streamProcessWith', () => {
 
   // The CR of a CRLF may arrive in one chunk and its LF in the next.
   it('lets a line of exactly the limit through when its CR and LF arrive apart', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { killed, lines, stream, options } = streamer(child);
     const done = stream('claude', [], { ...options, maxLineBytes: 4 });
     child.stdout.write('abcd\r');
@@ -1196,7 +1156,7 @@ describe('streamProcessWith', () => {
   // The caller parses untrusted lines; a throw must not leave the tree running and the answer
   // unsettled, nor reach the engine as an uncaught exception.
   it('kills the whole tree and answers with the error when the caller throws on a line', async () => {
-    const child = new FakeChild(90);
+    const child = new FakeExitChild(90);
     const { killed, stream } = streamer(child);
     const lines: string[] = [];
     const done = stream('claude', [], {
@@ -1224,7 +1184,7 @@ describe('streamProcessWith', () => {
   });
 
   it('hands over no half-written line when the process closes after it was stopped', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { lines, stream, options } = streamer(child);
     const stop = new AbortController();
     const done = stream('claude', [], { ...options, maxLineBytes: 100, signal: stop.signal });
@@ -1254,7 +1214,7 @@ describe('streamProcessWith', () => {
   });
 
   it('starts the file the spawner resolves the name to, and nothing when there is none', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const started: string[] = [];
     const spawner: Spawner = {
       spawn: (file) => {
@@ -1278,7 +1238,7 @@ describe('streamProcessWith', () => {
 
   // A crash or the OOM killer on macOS and Linux: the runner did not send it, so it is no kill.
   it('answers with the signal that ended the process, when the runner did not end it', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { stream, options } = streamer(child);
     const done = stream('claude', [], { ...options, maxLineBytes: 100 });
     child.close(null, 'SIGKILL');
@@ -1286,7 +1246,7 @@ describe('streamProcessWith', () => {
   });
 
   it('answers without an exit code, with the reason, when the process fails', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { stream, options } = streamer(child);
     const done = stream('claude', [], { ...options, maxLineBytes: 100 });
     child.stderr.write('partial\n');
@@ -1297,7 +1257,7 @@ describe('streamProcessWith', () => {
 
   // A program that runs without its prompt would answer something else (#128).
   it('answers as not started, and ends the tree, when stdin was given but has no pipe', async () => {
-    const child = new FakeChild(77);
+    const child = new FakeExitChild(77);
     Object.assign(child, { stdin: null });
     const { killed, lines, stream, options } = streamer(child);
     const done = stream('claude', [], { ...options, maxLineBytes: 100, stdin: 'prompt' });
@@ -1318,7 +1278,7 @@ describe('streamProcessWith', () => {
     // Between the direct child's exit and the close of its pipes, a kill would use an exited pid,
     // which taskkill /T cannot follow to the grandchildren (#128).
     it('starts nothing where the spawner holds jobs and none was asked for', async () => {
-      const child = new FakeChild();
+      const child = new FakeExitChild();
       const { spawned, stream, options } = streamer(child, true);
       const done = stream('claude', [], { ...options, maxLineBytes: 1000 });
       await settle();
@@ -1332,7 +1292,7 @@ describe('streamProcessWith', () => {
 
     // Fail closed (ADR 0039): the helper's refusal is not a line of the program's.
     it('answers as not started, and hands over no line, when the helper could not start it', async () => {
-      const child = new FakeChild();
+      const child = new FakeExitChild();
       const { lines, stream, options } = streamer(child, true);
       const done = stream('C:\\tools\\claude.exe', [], {
         ...options,
@@ -1351,7 +1311,7 @@ describe('streamProcessWith', () => {
     });
 
     it("hands over a program's own first line that looks like the refusal once it ends otherwise", async () => {
-      const child = new FakeChild();
+      const child = new FakeExitChild();
       const { lines, stream, options } = streamer(child, true);
       const done = stream('claude', [], { ...options, maxLineBytes: 1000, jobObject: true });
       child.stdout.write(`${refusal}next\n`);
@@ -1362,7 +1322,7 @@ describe('streamProcessWith', () => {
     });
 
     it("hands over a program's only line that looks like the refusal when it ends otherwise", async () => {
-      const child = new FakeChild();
+      const child = new FakeExitChild();
       const { lines, stream, options } = streamer(child, true);
       const done = stream('claude', [], { ...options, maxLineBytes: 1000, jobObject: true });
       child.stdout.write(refusal);
@@ -1375,7 +1335,7 @@ describe('streamProcessWith', () => {
 
     // Outside Windows no helper exists to refuse anything (ADR 0039).
     it('hands over the first line at once when the spawner holds no job', async () => {
-      const child = new FakeChild();
+      const child = new FakeExitChild();
       const { lines, stream, options } = streamer(child, false);
       const done = stream('claude', [], { ...options, maxLineBytes: 1000, jobObject: true });
       child.stdout.write(refusal);
@@ -1386,7 +1346,7 @@ describe('streamProcessWith', () => {
     });
 
     it('hands over nothing after a held first line from which the caller stopped', async () => {
-      const child = new FakeChild(89);
+      const child = new FakeExitChild(89);
       const { killed, stream } = streamer(child, true);
       const stop = new AbortController();
       const lines: string[] = [];
@@ -1429,7 +1389,7 @@ describe('execProcessWith and its clock', () => {
   };
 
   it('sets the deadline on the given clock and clears it once the process has ended', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { pending, timers } = fakeTimers();
     const exec = execProcessWith(fakeSpawner(child).spawner, timers);
     const done = exec('git', ['fetch'], { cwd: '/work/tree', timeoutMs: 60_000 });
@@ -1440,7 +1400,7 @@ describe('execProcessWith and its clock', () => {
   });
 
   it('sets no deadline without a timeout', async () => {
-    const child = new FakeChild();
+    const child = new FakeExitChild();
     const { pending, timers } = fakeTimers();
     const done = execProcessWith(fakeSpawner(child).spawner, timers)('git', [], {
       cwd: '/work/tree',

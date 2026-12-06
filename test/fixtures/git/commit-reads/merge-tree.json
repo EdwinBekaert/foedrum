@@ -56,13 +56,6 @@
       "stderr": ""
     },
     {
-      "cwd": "/work/clone",
-      "args": ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-object-format"],
-      "code": 0,
-      "stdout": "/work/clone/.git\nsha1\n",
-      "stderr": ""
-    },
-    {
       "cwd": "/work/root",
       "args": [
         "--git-dir=/work/root/one.git",

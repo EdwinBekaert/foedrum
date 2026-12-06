@@ -101,6 +101,9 @@ The rows are grouped by the caller each stack named, and add up to the 515.
 A question is one argv in one repository.
 "Asks" counts the processes, "questions" the different argvs among them.
 A question that names only full shas (a `cat-file` of a blob, an `ls-tree` or `diff` of commits) has an answer that can never change.
+The clone's common git directory names no sha, so it has no such answer: it is kept for the life of one opened worktree manager, worktree merge, merge tree or branch push, never longer, because it is where git keeps the clone: a clone made again at the same path keeps its git directory in the same place, and a clone moved to another path is not the clone the opener was opened for.
+Only the directory is kept: the worktree records under it change with every `worktree add` or removal, so each call reads them again.
+A failed ask, or an answer that names no directory, is not kept.
 
 | Question | Asks | Questions | Callers | Where the repeats fall | Removed by |
 |---|---|---|---|---|---|
@@ -129,7 +132,7 @@ A read by branch name or short sha, and a read that failed, timed out or was sto
 
 ## What each planned fix takes away
 
-- `common-dir` remembers the common git directory per opened worktree manager, worktree merge, merge tree and branch push: the 23 asks of 2 questions above.
+- `common-dir` remembers the common git directory per opened worktree manager, worktree merge, merge tree and branch push (`asked` and `ownNamesOf` in `src/workspace/clone-git.ts`): the 23 asks of 2 questions above, each opener asking once.
 - `test-map-memo` remembers the test map at a full commit sha for the driver's life, shared by every reader serve wires: the 55 asks of 4 questions above; the 5 reads of a map by branch name (`ls-tree -z refs/heads/foedrum/<attempt> -- .foedrum/test-map.jsonc`) still ask.
 - `change-reads` remembers one range's change and house-yeast reads in `createAttemptPlans`: the 60 asks of 16 questions above, at least the four-in-one-pass of each taste round.
 - `more-repeats` is left with the attempt branch's commit, the state worktree's head, the fetch per attempt, the guard's repeated diff and test files, the partial-clone question and the ancestry checks, unless one of the three above takes it along.
