@@ -1,17 +1,17 @@
-// The owner of an interactive driver (ADR 0123): the name its lock and its leases carry, which
-// `foedrum brew` drives under and `foedrum takeover` hands a batch to (ADR 0124).
+// The owner of an interactive driver: the name its lock and its leases carry, which `foedrum brew`
+// drives under and `foedrum takeover` hands a batch to. The rules are docs/design/humans/brew.md's.
 
 import { PathSafeId } from '../schemas/ids.ts';
 
 /** The variable Claude Code sets to its session's id in its tools' processes. */
 const SESSION = 'CLAUDE_CODE_SESSION_ID';
 
-/** The owner of a driver run with neither `--as` nor a Claude Code session (ADR 0259). */
+/** The owner of a driver run with neither `--as` nor a Claude Code session. */
 const TERMINAL_OWNER = 'terminal';
 
 /**
- * The driver's owner (ADR 0123): `--as`, else `session-<id>` of the Claude Code session the command
- * runs in, which a resume by id keeps, else `terminal` (ADR 0259); refused for a session id that
+ * The driver's owner: `--as`, else `session-<id>` of the Claude Code session the command runs in,
+ * which a resume by id keeps, else `terminal`; refused for a session id that
  * names no driver.
  */
 export const brewOwner = (

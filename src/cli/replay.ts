@@ -76,7 +76,7 @@ export const formatReplay = (
   batch: Batch,
   events: readonly StoredEvent[],
   pause?: Pause,
-  /** How its lane's lines name its work (`calledAs`, ADR 0329). */
+  /** How its lane's lines name its work (`calledAs`). */
   called: string = calledAs(emptyState, batch),
 ): string => {
   const idWidth = Math.max(...events.map(({ id }) => String(id).length));
@@ -93,7 +93,6 @@ export const formatReplay = (
     'State',
     `  lane    ${lane}${detail === '' ? '' : `: ${detail}`}`,
   ];
-  // The pause that holds it now, with the surface it came from (ADR 0202).
   if (pause !== undefined) {
     lines.push(`  paused  ${pauseLine(pause, true)}`);
   }
@@ -102,7 +101,7 @@ export const formatReplay = (
     const chooser = recipe.source === 'human' ? `${recipe.by} via ${recipe.via}` : recipe.source;
     lines.push(`  recipe  ${recipe.name}, chosen by ${chooser}: ${recipe.reason}`);
   }
-  // The texts themselves are on the state branch, which keeps them past the worktrees (ADR 0103).
+  // The texts themselves are on the state branch, which keeps them past the worktrees.
   const finished = [...batch.steps.values()].some((step) =>
     [...step.attempts.values()].some((attempt) => attempt.phase === 'finished'),
   );
@@ -121,7 +120,6 @@ export const formatReplay = (
       ),
     );
   }
-  // Each Brett attempt's mutants and what the engine's runs found (ADR 0313).
   const mutants = [...batch.steps.values()].flatMap((step) =>
     [...step.attempts.values()].flatMap((attempt) =>
       attempt.phase === 'finished'
@@ -135,7 +133,6 @@ export const formatReplay = (
     ),
   );
   if (mutants.length > 0) lines.push('  mutants', ...mutants);
-  // The refused push a person let go, for its commit (ADR 0420).
   if (batch.pushAllowed !== undefined) {
     const { commit, stepId, by, via, why } = batch.pushAllowed;
     lines.push(`  allowed push ${commit.slice(0, 8)} at ${stepId} by ${by} via ${via}: ${why}`);

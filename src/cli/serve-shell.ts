@@ -1,4 +1,4 @@
-// `foedrum serve`'s shell on the real machine (ADR 0063): the lock, the store, the state branch,
+// `foedrum serve`'s shell on the real machine: the lock, the store, the state branch,
 // each repository's attempt worktrees (a local clone, or a managed clone made from GitHub), the
 // claude runner, and the signals that stop it. git comes in, so its use is tested with a fake.
 
@@ -47,13 +47,13 @@ export interface ServeShellOptions {
   /** The command whose lines the state branch's own start with; default `serve`. */
   command?: string;
   /**
-   * The sandbox check steps run in; default this machine's, through `execProcess` (ADR 0076). A
-   * repository's setup runs in the same sandbox with the network kept (ADR 0158).
+   * The sandbox check steps run in; default this machine's, through `execProcess`. A repository's
+   * setup runs in the same sandbox with the network kept.
    */
   checks?: Partial<SandboxedChecksOptions>;
   /**
-   * How this machine is kept awake while an attempt runs, and the process the helper watches
-   * (ADR 0195); absent, nothing holds it. The helper starts through `exec`, default `execProcess`.
+   * How this machine is kept awake while an attempt runs, and the process the helper watches;
+   * absent, nothing holds it. The helper starts through `exec`, default `execProcess`.
    */
   keepAwake?: { mechanism: AwakeMechanism; pid: number; exec?: ExecProcess };
   /**
@@ -100,7 +100,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
   } = options;
   const { workRoot } = setup;
   // A check reads the clone's objects only through a worktree of Foedrum's own git directories,
-  // which Foedrum alone writes (ADR 0203).
+  // which Foedrum alone writes.
   const sandbox = {
     ...checks,
     borrowsFrom: insideFolders(
@@ -108,10 +108,10 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
       realPath,
     ),
   };
-  // A repository's setup installs, so its sandbox keeps the network (ADR 0158).
+  // A repository's setup installs, so its sandbox keeps the network.
   const setupExec = sandboxedChecks({ exec: execProcess, ...sandbox, network: true });
-  // A check's command line runs in the OS sandbox (ADR 0076), a check step's and those before a
-  // brewer's end alike (ADR 0381).
+  // A check step's command lines and those before a brewer's end run in the same OS sandbox
+  // (ADR 0381).
   const checksExec = sandboxedChecks({ exec: execProcess, ...sandbox });
   return {
     out,
@@ -122,7 +122,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),
     lock: lockDriver,
     // In the checkout Foedrum's code runs from, not the Brewery's folder, whose origin is the Brewery's
-    // repository (ADR 1376).
+    // repository.
     behind: (stop) => fetchBehind(git, checkout(), stop),
     openStore: (path) => {
       mkdirSync(dirname(path), { recursive: true });
@@ -136,7 +136,7 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
         worktree: setup.stateWorktree,
         out: (line) => out(`foedrum ${command}: ${line}`),
         // A local repository whose clone is the Brewery's checkout deletes refs there outside the
-        // writer lock, so its packed-refs.lock is never stale for certain (ADR 0351). Compared by
+        // writer lock, so its packed-refs.lock is never stale for certain. Compared by
         // real path, so a link or another spelling of the checkout counts too.
         sharedWithTarget: setup.repositories.some(
           ({ source, clone }) =>
@@ -173,39 +173,39 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
         clone: worktreeClonePath(workRoot, repository),
         own: ownRemote(workRoot, repository.repo),
       }),
-    // In a git directory of its own with the clone's objects, as the base fetch (ADR 0198).
+    // In a git directory of its own with the clone's objects, as the base fetch.
     mergeTree: (repository) =>
       openMergeTree({
         git,
         clone: worktreeClonePath(workRoot, repository),
         own: ownRemote(workRoot, repository.repo),
       }),
-    // A worktree of the merged tree from such a directory, for the checks on it (ADR 0203).
+    // A worktree of the merged tree from such a directory, for the checks on it.
     mergedTree: (repository) =>
       openMergedTree({
         git,
         clone: worktreeClonePath(workRoot, repository),
         own: ownRemote(workRoot, repository.repo),
       }),
-    // A scratch worktree of a commit from such a directory, for Brett's mutants (ADR 0313).
+    // A scratch worktree of a commit from such a directory, for Brett's mutants.
     commitTree: (repository) =>
       openCommitTree({
         git,
         clone: worktreeClonePath(workRoot, repository),
         own: ownRemote(workRoot, repository.repo),
       }),
-    // In the worktree of the check attempt, git as the engine's calls in the clone (ADR 0137).
+    // In the worktree of the check attempt, git as the engine's calls in the clone.
     merge: (repository) =>
       openWorktreeMerge({ git, clone: worktreeClonePath(workRoot, repository) }),
-    // A brewer attempt's setup runs before claude, in the setup's sandbox (ADR 0163), and its
-    // checks before its end in the checks' (ADR 0381).
+    // A brewer attempt's setup runs before claude, in the setup's sandbox, and its checks before
+    // its end in the checks'.
     runner: (claude, plan) =>
       claudeBrewerRunner({ claude, plan, setup: setupExec, checks: checksExec }),
     exec: checksExec,
     setup: setupExec,
     gh: execProcess,
     git,
-    // The helper watches Foedrum's process, so a killed Foedrum lets the hold go (ADR 0195).
+    // The helper watches Foedrum's process, so a killed Foedrum lets the hold go.
     ...(awake === undefined
       ? {}
       : {

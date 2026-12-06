@@ -1,6 +1,7 @@
-// What `foedrum serve` needs to know (ADR 0063), the pure core: from the text of the Brewery's
-// files, this machine's environment and doctor's diagnosis, either everything serve sets up or one
-// line per problem. serve.ts runs it; main.ts reads the files.
+// What `foedrum serve` needs to know, the pure core: from the text of the Brewery's files, this
+// machine's environment and doctor's diagnosis, either everything serve sets up or one line per
+// problem. serve.ts runs it; main.ts reads the files. The rules are
+// docs/design/recipes/configuration.md's.
 
 import { join } from 'node:path';
 import type { RepositorySetup } from '../checks/check-runner.ts';
@@ -49,12 +50,12 @@ export interface ServeInputs {
     config: string | undefined;
     /** .foedrum/local.jsonc */
     local: string | undefined;
-    /** models.jsonc, which merges over Foedrum's own (ADR 0153) */
+    /** models.jsonc, which merges over Foedrum's own */
     models: string | undefined;
     brewery: BreweryFiles;
-    /** The Brewery's house-yeast rule files (`readHouseYeast`, ADR 0169). */
+    /** The Brewery's house-yeast rule files (`readHouseYeast`). */
     houseYeast?: readonly BreweryFile[];
-    /** The Brewery's test maps, `test-maps/<owner>/<name>.jsonc` (`readTestMaps`, ADR 0274). */
+    /** The Brewery's test maps, `test-maps/<owner>/<name>.jsonc` (`readTestMaps`). */
     testMaps?: readonly BreweryFile[];
   };
   diagnosis: Pick<Diagnosis, 'tools' | 'isolation' | 'problems'>;
@@ -63,36 +64,36 @@ export interface ServeInputs {
 /** A target repository the attempts write in. */
 export interface ServeRepository {
   repo: string;
-  /** Its alias, which names its checkout in a Brewery order's folder (ADR 0301). */
+  /** Its alias, which names its checkout in a Brewery order's folder. */
   alias?: string;
   source: RepositorySource;
   /** The revision new attempt worktrees start at: `origin/<base>`. */
   base: string;
   /** The user's clone: the worktrees' for `local`, the objects to borrow for `managed`. */
   clone?: string;
-  /** Its toolchain rules (ADR 0023). */
+  /** Its toolchain rules. */
   tools: readonly string[];
-  /** The command behind each of its checks, or null where it has none (ADR 0023, ADR 0069). */
+  /** The command behind each of its checks, or null where it has none. */
   checks: RepositoryChecks;
-  /** Where its test check writes its structured report, read for a test map's freshness (ADR 0282). */
+  /** Where its test check writes its structured report, read for a test map's freshness. */
   testReport?: TestReportConfig;
-  /** What runs before a brewer attempt and a check step's checks, with the network (ADR 0163). */
+  /** What runs before a brewer attempt and a check step's checks, with the network. */
   setup?: RepositorySetup;
-  /** Where its own house-yeast rules are kept (ADR 0018); default in the repository. */
+  /** Where its own house-yeast rules are kept; default in the repository. */
   houseYeast?: 'repo' | 'brewery';
   /**
-   * The Brewery's test map of it, for a repository whose map the Brewery keeps (ADR 0018, ADR
-   * 0274): its text, none when the Brewery has none; without it, the map is the repository's own.
+   * The Brewery's test map of it, for a repository whose map the Brewery keeps: its text, none
+   * when the Brewery has none; without it, the map is the repository's own.
    */
   testMap?: { text?: string };
-  /** The path globs a batch's pull request names when its change touches them (ADR 0201). */
+  /** The path globs a batch's pull request names when its change touches them. */
   sensitivePaths?: readonly string[];
-  /** What it is for, in a line, which the system map shows the planners (ADR 0317). */
+  /** What it is for, in a line, which the system map shows the planners. */
   description?: string;
 }
 
 /**
- * The Brewery's test map of `repo` (ADR 0274): its text, or none when the Brewery has none; a file
+ * The Brewery's test map of `repo`: its text, or none when the Brewery has none; a file
  * that cannot be read is a problem.
  */
 const breweryTestMap = (
@@ -114,16 +115,16 @@ const breweryTestMap = (
   return { text: file.text };
 };
 
-/** What the intake in serve's loop orders, and how often it polls (ADR 0068). */
+/** What the intake in serve's loop orders, and how often it polls. */
 export interface ServeIntake {
   /**
    * The Brewery's `users`: a Brewery issue one of them opened is ordered, and a target issue whose
-   * intake labels one of them added last is claimed (ADR 0359).
+   * intake labels one of them added last is claimed.
    */
   users: readonly string[];
   /** How many batches may be Ordered or Brewing at once: `concurrency`. */
   capacity: number;
-  /** How many orders may be open at once: `openOrders` (ADR 0217). */
+  /** How many orders may be open at once: `openOrders`. */
   openOrders: number;
   pollEveryMs: number;
   /** The target repositories with an intake filter, in the order foedrum.jsonc names them. */
@@ -142,41 +143,42 @@ export interface ServeSetup {
   repositories: readonly ServeRepository[];
   models: ModelsConfig;
   recipes: Recipes;
-  /** What `foedrum brew` runs for an issue with no recipe label: foedrum.jsonc's, else mash-in (ADR 0370). */
+  /** What `foedrum brew` runs for an issue with no recipe label: foedrum.jsonc's, else mash-in. */
   defaultRecipe: string;
   brewers: StepBrewers;
-  /** The Brewery's house-yeast rule files, for the brewers that ask for them (ADR 0169). */
+  /** The Brewery's house-yeast rule files, for the brewers that ask for them. */
   houseYeast?: readonly BreweryFile[];
-  /** The checks of the recipes' check steps (ADR 0069). */
+  /** The checks of the recipes' check steps. */
   checks: StepChecks;
-  /** The host gh reaches GitHub on, with its own login (ADR 0073). */
+  /** The host gh reaches GitHub on, with its own login. */
   github: { hostname: string };
   /** Where claude is, as doctor found it. */
   claude: string;
-  /** Whether the isolation level relies on Claude Code's sandbox (ADR 0010). */
+  /** Whether the isolation level relies on Claude Code's sandbox. */
   sandbox: boolean;
-  /** Whether check steps run without an OS sandbox: on native Windows only (ADR 0076). */
+  /** Whether check steps run without an OS sandbox: on native Windows only. */
   unsandboxedChecks: boolean;
-  /** The brewers' base environment and the runner's forced variables (ADR 0028). */
+  /** The brewers' base environment and the runner's forced variables. */
   brewerEnv: { base: Env; forced: Env };
-  /** Whether the machine is kept awake while an attempt runs (ADR 0195). */
+  /** Whether the machine is kept awake while an attempt runs. */
   keepAwake: boolean;
-  /** How many check steps may run at once across the Brewery; no cap without it (ADR 0526). */
+  /** How many check steps may run at once across the Brewery; no cap without it. */
   checkConcurrency?: number;
 }
 
 /** The Brewery's event store: `.foedrum/index.db` in its root. */
 export const storePath = (root: string): string => join(root, '.foedrum', 'index.db');
 
-/** The recipes the step `stepId` of `recipe` offers a person to choose from (ADR 0232). */
+/** The recipes the step `stepId` of `recipe` offers a person to choose from. */
 export const offered = (setup: Pick<ServeSetup, 'brewers'>, recipe: string, stepId: string) =>
   setup.brewers.find(recipe, stepId)?.choices ?? [];
 
 /**
- * Why the Brewery's default recipe cannot brew an issue with no recipe label (ADR 0370, ADR 0449),
- * or undefined: the Brewery has no recipe of its name, one that builds (a left-out default, whose
- * mash-in the Brewery replaced, which no configuration check sees), or its first step asks which
- * recipe brews the issue and has fewer than the two options a question needs (ADR 0006, ADR 0232).
+ * Why the Brewery's default recipe cannot brew an issue with no recipe label, or undefined: the
+ * Brewery has no recipe of its name, one that builds (a left-out default, whose mash-in the Brewery
+ * replaced, which no configuration check sees), or its first step asks which recipe brews the
+ * issue and has fewer than the two options a question needs. The rules are
+ * docs/design/intake/routing.md's.
  */
 export const defaultRefusal = (setup: ServeSetup): string | undefined => {
   const name = setup.defaultRecipe;
@@ -199,9 +201,7 @@ export type ServeSetupResult =
 
 const DEFAULT_API = 'https://api.github.com';
 const DEFAULT_BASE = 'main';
-/** One batch at a time (ADR 0068). */
 const DEFAULT_CONCURRENCY = 1;
-/** ADR 0052's interval. */
 const DEFAULT_POLL = '60s';
 
 /** A reason's lines joined with spaces, as doctor prints it; brew's `oneLine` escapes them. */
@@ -231,7 +231,7 @@ const read = <T>(
 };
 
 /**
- * The models, efforts and tasted list a step can resolve (ADR 0153, ADR 0397, ADR 0416): Foedrum's
+ * The models, efforts and tasted list a step can resolve: Foedrum's
  * default `claude` block with the Brewery's over it, entry by entry. Undefined, with the problems added,
  * when a file does not pass.
  */
@@ -241,7 +241,7 @@ export const mergedModels = (
   problems: string[],
 ): ModelsConfig | undefined => {
   const none: ModelsConfig = { claude: { models: {}, efforts: {}, tasted: [] } };
-  // A default that does not load is Foedrum's defect, named by its defaults/ path (ADR 0098).
+  // A default that does not load is Foedrum's defect, named by its defaults/ path.
   const readDefaults = (): ModelsConfig | undefined => {
     if (defaults === undefined) return none;
     if ('text' in defaults) {
@@ -258,7 +258,7 @@ export const mergedModels = (
     claude: {
       models: { ...fromDefaults.claude.models, ...fromBrewery.claude.models },
       efforts: { ...fromDefaults.claude.efforts, ...fromBrewery.claude.efforts },
-      // A Brewery's entry takes the place of the default of its combination (ADR 0416).
+      // A Brewery's entry takes the place of the default of its combination.
       tasted: [
         ...new Map(
           [...fromDefaults.claude.tasted, ...fromBrewery.claude.tasted].map((entry) => [
@@ -275,7 +275,7 @@ export const mergedModels = (
 export const NAME_THE_BREWERY =
   'foedrum.jsonc: name the Brewery with "brewery": "<owner>/<name>" (ADR 0063)';
 
-/** The host gh reaches GitHub on, with its own login, for `config`'s `githubApi` (ADR 0073). */
+/** The host gh reaches GitHub on, with its own login, for `config`'s `githubApi`. */
 export const githubHostname = (config: BreweryConfig): string =>
   githubHostOf(config.githubApi ?? DEFAULT_API) ?? 'github.com';
 
@@ -335,7 +335,7 @@ export const workRootOfFiles = (
 
 /**
  * The state branch's worktree, `<workRoot>/state`, from the text of foedrum.jsonc and
- * .foedrum/local.jsonc; undefined when they do not read (ADR 0383).
+ * .foedrum/local.jsonc; undefined when they do not read.
  */
 export const stateWorktreeOf = (
   files: { config: string | undefined; local: string | undefined },
@@ -347,7 +347,7 @@ export const stateWorktreeOf = (
 
 /**
  * The Brewery-file checks serve, brew and resume refuse by and `foedrum doctor` reports, with the
- * same line (ADR 0438), added to `problems` all at once: models.jsonc, what foedrum.jsonc must
+ * same line, added to `problems` all at once: models.jsonc, what foedrum.jsonc must
  * name, the default recipe and each step's level and effort. `config` is foedrum.jsonc as it was
  * read, undefined when it did not pass, which is its reader's problem to say. Returns the merged
  * models, undefined when a models file did not pass.
@@ -372,7 +372,7 @@ export const breweryFileProblems = (
       'foedrum.jsonc: list the GitHub users who may order work under "users" (ADR 0068)',
     );
   }
-  // A default that would build an issue nobody chose a recipe for stops the Brewery (ADR 0370).
+  // A default that would build an issue nobody chose a recipe for stops the Brewery.
   const defaulted = loaded.valid
     ? defaultRecipeProblem(config?.defaultRecipe, loaded.recipes)
     : undefined;
@@ -462,7 +462,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   for (const { required, what, fix } of diagnosis.problems) {
     if (required) problems.push(`${what}: ${fix}`);
   }
-  // Elsewhere a check runs in bwrap or sandbox-exec, or not at all (ADR 0076).
+  // Elsewhere a check runs in bwrap or sandbox-exec, or not at all.
   const unsandboxedChecks = checksRunUnsandboxed(platform);
   if (
     unsandboxedChecks &&
@@ -475,10 +475,9 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       `foedrum.jsonc requires the sandboxed isolation level, and check steps would run at ${level} (${why}) (ADR 0076)`,
     );
   }
-  // A setup runs before brewer attempts as well as before check steps (ADR 0163). On native
-  // Windows it has no sandbox, which the checks' line above already says when a recipe has a
-  // check step; elsewhere it runs in the check sandbox, on Linux and WSL2 in a network namespace
-  // of its own (ADR 0218).
+  // A setup runs before brewer attempts as well as before check steps. On native Windows it has
+  // no sandbox, which the checks' line above already says when a recipe has a check step;
+  // elsewhere it runs in the check sandbox.
   const checksRefused = unsandboxedChecks && loaded.valid && loaded.checks.any();
   if (config?.isolation?.minimum === 'sandboxed' && unsandboxedChecks && !checksRefused) {
     for (const { repo, setup } of repositories) {
@@ -530,7 +529,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
         base: brewerBaseEnv(env, platform),
         forced: brewerForcedEnv(),
       },
-      // This machine's word before the Brewery's (ADR 0195).
+      // This machine's word before the Brewery's.
       keepAwake: local?.keepAwake ?? config.keepAwake ?? true,
       ...(config.checkConcurrency === undefined
         ? {}

@@ -1,6 +1,6 @@
 // `foedrum stuck`: every Stuck batch with what happened and why, what the person decides, each
 // option it offers with its command and what it does, and the questions it asks, numbered in the
-// order `foedrum answer` takes their answers (ADR 0467).
+// order `foedrum answer` takes their answers. The rules are docs/design/humans/states.md's.
 
 import { calledAs, orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
@@ -27,7 +27,7 @@ import { columns } from './columns.ts';
 import { findingLines } from './finding-lines.ts';
 import { describeState, failingParts, issueOf, stuckOn, unreadable } from './status.ts';
 
-/** A Stuck batch's state (ADR 0385) and what it waits for; what happened is under it (ADR 0467). */
+/** A Stuck batch's state and what it waits for; what happened is under it. */
 const stuckHead = (state: State, batch: Batch): string => {
   const { state: now, short } = describeState(state, batch);
   return `${now}: ${short}`;
@@ -35,8 +35,8 @@ const stuckHead = (state: State, batch: Batch): string => {
 
 /**
  * The open findings a findings route that ran out of rounds left, one line each with secrets left
- * out, numbered when the stop offers answer (ADR 0469), and the recommendation to step back
- * (ADR 0192); nothing for any other reason.
+ * out, numbered when the stop offers answer, and the recommendation to step back; nothing for any
+ * other reason.
  */
 const openLines = (
   state: State,
@@ -65,7 +65,7 @@ export const formatStuck = (state: State): string => {
   const stuck = [...state.batches.values()].flatMap((batch) =>
     batch.lane.kind === 'stuck' ? [{ batch, lane: batch.lane }] : [],
   );
-  // A batch marked failing that is not Stuck: on tap, say, which no other line here shows (ADR 0335).
+  // A batch marked failing that is not Stuck: on tap, say, which no other line here shows.
   const marked = [...state.batches.values()].flatMap((batch) =>
     batch.lane.kind === 'stuck'
       ? []
@@ -75,7 +75,7 @@ export const formatStuck = (state: State): string => {
   );
   const also = marked.length === 0 ? [] : ['', ...marked];
   if (stuck.length === 0) return `${['No Stuck batches.', ...also].join('\n')}\n`;
-  // One whose rendering throws is still listed, with what it offers (ADR 0335).
+  // One whose rendering throws is still listed, with what it offers.
   const read = <T>(reading: () => T, instead: (error: unknown) => T): T => {
     try {
       return reading();
@@ -99,7 +99,7 @@ export const formatStuck = (state: State): string => {
   const lines = stuck.flatMap(({ batch, lane }, i) => {
     const called = calledAs(state, batch);
     const { reason } = lane;
-    // The options of one whose sentence cannot be rendered are still its own (ADR 0335).
+    // The options of one whose sentence cannot be rendered are still its own.
     const offered = [
       '  options:',
       ...stuckLines(reason, lane.options, called).map(
@@ -118,14 +118,14 @@ export const formatStuck = (state: State): string => {
                   `  ${n + 1}. ${q} (${options.join(', ')}; recommended: ${recommended})`,
               )
             : []),
-          // The issue that changed since its approval, and the one question (ADR 0368).
+          // The issue that changed since its approval, and the one question.
           ...(reason.kind === 'order_changed' && batch.repo !== undefined
             ? [
                 `  issue: ${issueUrl(batch.repo, batch.issue)}`,
                 `  1. ${ORDER_CHANGED_QUESTION} (continue, stop)`,
               ]
             : []),
-          // What the scan found, and the one question (ADR 0418, ADR 0420).
+          // What the scan found, and the one question.
           ...(reason.kind === 'push_refused'
             ? [
                 ...refusedLines(reason).map((line) => `    ${line}`),
@@ -136,7 +136,7 @@ export const formatStuck = (state: State): string => {
             () => openLines(state, batch, reason, lane.options),
             () => [],
           ),
-          // What to do with a plan that waits for its review (ADR 0275, ADR 0281).
+          // What to do with a plan that waits for its review.
           ...(reason.kind === 'plan_review'
             ? [
                 `  next: ${(atGate(batch, reason) ? gateNextStep : planNextStep)(called, (command) => command)}`,

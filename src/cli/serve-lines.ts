@@ -1,4 +1,4 @@
-// The lasting lines `foedrum serve` prints for what a person must know (ADR 0434): what a batch did
+// The lasting lines `foedrum serve` prints for what a person must know: what a batch did
 // between two ticks, the cleanup of a batch and a read of GitHub that failed, in a person's words.
 
 import { attemptKey } from '../engine/attempt-key.ts';
@@ -99,7 +99,7 @@ export const lastingLines = (
   });
 
 /**
- * The issues the intake holds, said on one line for each reason (ADR 1210, ADR 0068): `hold` takes
+ * The issues the intake holds, said on one line for each reason: `hold` takes
  * an issue into its reason's set, `release` takes one out, and `lines` gives the line of each
  * reason whose set or words changed since it last said them.
  */
@@ -141,7 +141,7 @@ export const heldIssues = () => {
 
 /**
  * The line that says which attempts the next ticks start again: the running ones whose lease the
- * driver's start expired, so the last serve cut them off (ADR 0529). Undefined when there are none.
+ * driver's start expired, so the last serve cut them off. Undefined when there are none.
  */
 export const cutOffLine = (state: State, expired: readonly string[]): string | undefined => {
   const cutOff = new Set(expired);
@@ -166,7 +166,7 @@ export const cleanedLine = (
   const batch = foldedBatch(state, notice.batchId);
   const { done, kept, failed } = notice.report;
   const copies = done.filter((line) => line.startsWith('removed worktree ')).length;
-  // The branch the cleanup keeps for a check that fails on an open pull request (ADR 0219).
+  // The branch the cleanup keeps for a check that fails on an open pull request.
   const lastBranch = kept.filter((line) => line.endsWith(`: ${openTaskTreeReason(batch.id)}`));
   const rest = [...kept.filter((line) => !lastBranch.includes(line)), ...failed];
   // The pull request is named as the reason there was something to clean: a cleanup that found no

@@ -1,5 +1,5 @@
 // `foedrum rewind <issue> <step> owner/name=<commit>`: each commit a person typed, short or full,
-// resolved to its full sha in that repository's clone before the rewind is recorded (ADR 0459).
+// resolved to its full sha in that repository's clone before the rewind is recorded.
 
 import { type Git, gitFailure } from '../workspace/git.ts';
 
