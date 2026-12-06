@@ -19,7 +19,7 @@ Its 18 tests checked what a line could do there: write outside its worktree, rea
 - CI's ubuntu leg installs bubblewrap only, for the demo's checks; slirp4netns and passt were there for the deleted file.
 
 ## Consequences
-- No test starts bwrap, sandbox-exec or a network stack; the check sandbox is tested on its arguments and profile.
+- No test of the check sandbox's own starts bwrap, sandbox-exec or a network stack; the check sandbox is tested on its arguments and profile, and the demo's checks still run in bwrap or sandbox-exec end to end.
 - A version of a tool that stops honouring an argument is no longer seen by CI; `foedrum doctor` still names bwrap and the setup's stack and whether it is isolated, and a check or a setup that cannot get its sandbox is unstarted, never run without it.
 - What the sandbox looks like to a line on a real machine is no longer a test's: the arguments' order and each path are, as before, the unit test's.
 - CI's integration suite loses a file that ran on Linux and macOS only (its times are in the pull request), and the unit suite gains two tests of a few milliseconds.
