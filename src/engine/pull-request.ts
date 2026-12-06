@@ -653,6 +653,11 @@ export interface PullRequestTextInput {
   isCommit?: IsCommit;
   /** The recipe the batch brewed with. */
   recipe?: string;
+  /**
+   * The brewer the batch's recipe has write How it works, as the line of a body without it names
+   * it after "the" (`Cellarman`, `Finer`); none when the recipe cannot tell.
+   */
+  writer?: string;
   /** What the batch took, for the one line of how it was brewed (ADR 0451). */
   brewed?: Brewed;
   /** The effect that writes the body, which its last line names with a marker (ADR 0227). */

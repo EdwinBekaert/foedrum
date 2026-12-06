@@ -173,6 +173,11 @@ export interface PullRequestActionsOptions {
   visibility: VisibilityOf;
   /** The GitHub login gh uses, which the body names for who answered; none says "a person". */
   login?: string;
+  /**
+   * The brewer a recipe has write How it works, as the body names it after "the"; none when the
+   * recipe cannot tell.
+   */
+  writerOf?: (recipe: string) => string | undefined;
 }
 
 /** What the pull request's body is rendered from, read when the effect applies (ADR 0167). */
