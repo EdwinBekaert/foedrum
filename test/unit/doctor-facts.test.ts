@@ -2,11 +2,14 @@
 // machine is in test/integration/doctor.test.ts.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { z } from 'zod';
 import { diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
 import { type DoctorShell, gatherDoctorFacts } from '../../src/cli/doctor-facts.ts';
 import type { ExecOptions, ExecProcess, ExecResult } from '../../src/platform/processes.ts';
+import { GH_LOGGED_IN_ANSWER, MADE_UP_HOST } from '../helpers/canned-gh.ts';
 
 const onPath: Record<string, string> = {
   npm: '/usr/bin/npm',
@@ -547,5 +550,101 @@ describe("gatherDoctorFacts: the address of brewers' model traffic (ADR 0063, AD
       if (before === undefined) delete process.env.ANTHROPIC_BASE_URL;
       else process.env.ANTHROPIC_BASE_URL = before;
     }
+  });
+});
+
+// What the real tools printed for doctor's calls, recorded once by hand in
+// test/fixtures/doctor/answers.json, which says with which version, on which platform and how to
+// record them again; gh's login is canned-gh.ts's capture. No tool starts (ADR 0021).
+const Recorded = z.object({
+  answers: z.array(
+    z.object({
+      tool: z.string(),
+      args: z.array(z.string()),
+      gitconfig: z.string().optional(),
+      exitCode: z.number(),
+      stdout: z.string(),
+      stderr: z.string(),
+    }),
+  ),
+});
+const recorded = Recorded.parse(
+  JSON.parse(
+    readFileSync(join(import.meta.dirname, '..', 'fixtures', 'doctor', 'answers.json'), 'utf8'),
+  ),
+).answers;
+
+describe('gatherDoctorFacts on what the real tools answered', () => {
+  const bin = '/usr/local/bin';
+  // git's credential listing for the global configuration that holds `helpers`, the only one git read.
+  const doctorWith = async (helpers: string) => {
+    const gitconfig = `[credential "https://${MADE_UP_HOST}"]\n${helpers}`;
+    const exec: ExecProcess = async (file, args) => {
+      const tool = file.slice(bin.length + 1);
+      if (tool === 'gh' && args[0] === 'auth') {
+        const said = GH_LOGGED_IN_ANSWER;
+        return { exitCode: 0, stdout: said, stderr: '', output: said };
+      }
+      const answer = recorded.find(
+        (each) =>
+          each.tool === tool &&
+          each.args.join(' ') === args.join(' ') &&
+          (each.gitconfig === undefined || each.gitconfig === gitconfig),
+      );
+      if (answer === undefined) throw new Error(`no recorded answer to ${tool} ${args.join(' ')}`);
+      const { exitCode, stdout, stderr } = answer;
+      return { exitCode, stdout, stderr, output: `${stdout}${stderr}` };
+    };
+    const onPath = ['npm', 'git', 'gh', 'claude', 'bwrap', 'socat'];
+    return diagnose(
+      await gatherDoctorFacts({
+        exec,
+        resolve: (name) => (onPath.includes(name) ? `${bin}/${name}` : undefined),
+        platform: 'linux',
+        kernelRelease: '6.8.0-45-generic',
+        node: '24.20.0',
+        execPath: '/usr/bin/node',
+        cwd: '/work/brewery',
+        githubHost: MADE_UP_HOST,
+        env: { PATH: bin },
+      }),
+    );
+  };
+  const ghHelper = '\thelper =\n\thelper = !gh auth git-credential\n';
+
+  it("reads each tool's version from what it printed, with its path, and is ok", async () => {
+    const diagnosis = await doctorWith(ghHelper);
+    assert.deepEqual(diagnosis.tools, [
+      { name: 'node', version: '24.20.0', path: undefined },
+      { name: 'npm', version: '11.19.0', path: '/usr/local/bin/npm' },
+      { name: 'git', version: '2.56.0', path: '/usr/local/bin/git' },
+      { name: 'gh', version: '2.102.0', path: '/usr/local/bin/gh' },
+      { name: 'claude', version: '2.1.310', path: '/usr/local/bin/claude' },
+      { name: 'bwrap', version: '0.9.0', path: '/usr/local/bin/bwrap' },
+      { name: 'socat', version: '1.7.4.4', path: '/usr/local/bin/socat' },
+      { name: 'slirp4netns', version: undefined, path: undefined },
+    ]);
+    // gh is logged in and git's helper for the host is gh's: only the network stack is missing.
+    assert.deepEqual(
+      diagnosis.problems.map(({ required, what }) => ({ required, what })),
+      [{ required: false, what: 'slirp4netns or pasta (passt) not found' }],
+    );
+    assert.equal(diagnosis.ok, true);
+  });
+
+  it('names the helper git listed first when it is not gh, and says when git listed none', async () => {
+    const credentialProblems = async (helpers: string) =>
+      (await doctorWith(helpers)).problems
+        .map(({ what }) => what)
+        .filter((what) => /credential/.test(what));
+    assert.deepEqual(
+      await credentialProblems('\thelper = store\n\thelper = !gh auth git-credential\n'),
+      [`git asks store for https://${MADE_UP_HOST} credentials, not gh`],
+    );
+    // git config exits 1 when no setting matches.
+    assert.deepEqual(await credentialProblems(''), [
+      `git has no credential helper for https://${MADE_UP_HOST}`,
+    ]);
+    assert.deepEqual(await credentialProblems(ghHelper), []);
   });
 });
