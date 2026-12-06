@@ -795,12 +795,7 @@ function run(draft: Draft, command: Command): Event[] {
       const why = mergedRefusal(draft.state, subOrders, pullRequest);
       if (why !== undefined) throw new Refusal(why);
       for (const issue of subOrders) {
-        // Under its order's latest batch, which rack archives it with.
-        const order = draft.state.subOrders.get(issue)?.order;
-        const batchId =
-          order === undefined ? undefined : draft.state.orders.get(order)?.batchIds.at(-1);
-        // The fold gives every sub-order an order with a batch: none would be a broken state.
-        if (batchId === undefined) throw new Error(`sub-order #${issue}'s order has no batch`);
+        const batchId = orderBatchOf(draft.state, issue);
         const at = draft.after(0);
         draft.push({ type: 'sub_order.merged', batchId, issue, pullRequest, by, via, at });
       }
@@ -811,10 +806,7 @@ function run(draft: Draft, command: Command): Event[] {
       const why = droppedRefusal(draft.state, subOrders, reason);
       if (why !== undefined) throw new Refusal(why);
       for (const issue of subOrders) {
-        const order = draft.state.subOrders.get(issue)?.order;
-        const batchId =
-          order === undefined ? undefined : draft.state.orders.get(order)?.batchIds.at(-1);
-        if (batchId === undefined) throw new Error(`sub-order #${issue}'s order has no batch`);
+        const batchId = orderBatchOf(draft.state, issue);
         const at = draft.after(0);
         draft.push({ type: 'sub_order.dropped', batchId, issue, reason, by, via, at });
       }
@@ -2561,6 +2553,15 @@ function close(draft: Draft, { limit, resets }: UsageLimit, reopensAt: Reopen) {
     reopensAt: reopensAt.at.toISOString(),
     read: reopensAt.read,
   });
+}
+
+/** The latest batch of sub-order `issue`'s order, which a person's record of it goes under and rack archives it with. */
+function orderBatchOf(state: State, issue: number): string {
+  const order = state.subOrders.get(issue)?.order;
+  const batchId = order === undefined ? undefined : state.orders.get(order)?.batchIds.at(-1);
+  // The fold gives every sub-order an order with a batch: none would be a broken state.
+  if (batchId === undefined) throw new Error(`sub-order #${issue}'s order has no batch`);
+  return batchId;
 }
 
 /**

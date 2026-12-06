@@ -75,6 +75,20 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
   return { issue, body: `Merged as ${namesOf(merged).join(', ')}; Foedrum closes this issue.` };
 };
 
+/** The comment and the close of sub-order `issue`'s Brewery issue on `batch`, keyed by what the person recorded. */
+const byHandClose = (
+  batch: Batch,
+  recorded: 'merged' | 'dropped',
+  issue: number,
+  body: string,
+): { keys: BatchEffectKey[]; close: DueClose } => ({
+  keys: ['comment', 'issue'].map((part) => ({
+    batchId: batch.id,
+    effect: `${recorded}.${issue}.${part}`,
+  })),
+  close: { issue, body },
+});
+
 /**
  * The closes due on `batch` for the sub-orders a person recorded merged while it was their order's
  * latest batch (ADR 1496): each one's Brewery issue, with a comment that names the pull request and
@@ -91,11 +105,7 @@ const mergedByHandCloses = (
     const [name] = namesOf([merged.pullRequest]);
     const who = `${answerer(login)} via ${merged.via}`;
     const body = `Merged as ${name}, recorded by ${who}; Foedrum closes this issue.`;
-    const keys = ['comment', 'issue'].map((part) => ({
-      batchId: batch.id,
-      effect: `merged.${issue}.${part}`,
-    }));
-    return [{ keys, close: { issue, body } }];
+    return [byHandClose(batch, 'merged', issue, body)];
   });
 
 /**
@@ -112,11 +122,7 @@ const droppedCloses = (
     if (dropped === undefined || dropped.closeOn !== batch.id) return [];
     const who = `${answerer(login)} via ${dropped.via}`;
     const body = `Dropped, not built: ${dropped.reason}; recorded by ${who}; Foedrum closes this issue.`;
-    const keys = ['comment', 'issue'].map((part) => ({
-      batchId: batch.id,
-      effect: `dropped.${issue}.${part}`,
-    }));
-    return [{ keys, close: { issue, body } }];
+    return [byHandClose(batch, 'dropped', issue, body)];
   });
 
 /**

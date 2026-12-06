@@ -379,6 +379,22 @@ const writeBrewery = async (
   }
 };
 
+// The close of the Brewery issues of the sub-orders a person recorded goes out before the command
+// returns, as recipe's effects do: `result` with what applying each order batch's effects said.
+const withSubOrderCloses = async (
+  result: CliResult,
+  closeOn: readonly string[],
+  context: CliContext,
+): Promise<CliResult> => {
+  const said: string[] = [];
+  for (const batchId of closeOn) {
+    said.push(
+      ...(await context.applyEffects(batchId, "the issue's close and the order's status comment")),
+    );
+  }
+  return { ...result, stdout: `${result.stdout}${said.map((line) => `${line}\n`).join('')}` };
+};
+
 /** What `foedrum order <alias>#<n>` claims in, from foedrum.jsonc, or why it cannot. */
 const claimOf = (
   alias: string,
@@ -1306,20 +1322,7 @@ export const commands: readonly RegisteredCommand[] = [
         closeOn = [...new Set(batches)];
         return done(subOrders.map((issue) => `#${issue} merged in ${pullRequest}\n`).join(''));
       });
-      // The close of their Brewery issues goes out before it returns, as recipe's effects do.
-      const said: string[] = [];
-      for (const batchId of closeOn) {
-        said.push(
-          ...(await context.applyEffects(
-            batchId,
-            "the issue's close and the order's status comment",
-          )),
-        );
-      }
-      return {
-        ...result,
-        stdout: `${result.stdout}${said.map((line) => `${line}\n`).join('')}`,
-      };
+      return withSubOrderCloses(result, closeOn, context);
     },
   }),
   define({
@@ -1345,19 +1348,7 @@ export const commands: readonly RegisteredCommand[] = [
         closeOn = [...new Set(batches.filter((batchId) => batchId !== undefined))];
         return done(subOrders.map((issue) => `#${issue} dropped: ${reason}\n`).join(''));
       });
-      const said: string[] = [];
-      for (const batchId of closeOn) {
-        said.push(
-          ...(await context.applyEffects(
-            batchId,
-            "the issue's close and the order's status comment",
-          )),
-        );
-      }
-      return {
-        ...result,
-        stdout: `${result.stdout}${said.map((line) => `${line}\n`).join('')}`,
-      };
+      return withSubOrderCloses(result, closeOn, context);
     },
   }),
   define({
