@@ -12,7 +12,7 @@ type Built<Type extends Event['type']> = Type extends 'batch.recipe_chosen'
   : Extract<Event, { type: Type }>;
 
 /** The fields of an event of a builder's type that a test sets itself. */
-export type EventOverrides<Shape> = Partial<Omit<Shape, 'type'>>;
+type EventOverrides<Shape> = Partial<Omit<Shape, 'type'>>;
 
 type EventBuilder<Type extends Event['type']> = (
   overrides?: EventOverrides<Built<Type>>,
