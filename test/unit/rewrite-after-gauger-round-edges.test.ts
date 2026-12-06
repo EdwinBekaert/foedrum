@@ -88,7 +88,7 @@ const files = {
             lens: 'diff/security',
             onFindings: { goto: 'implement', maxRounds: 3 },
           },
-          { id: 'fine', brewer: 'finer' },
+          { id: 'fine', brewer: 'finer-fine' },
           { action: 'openPullRequest' },
         ],
         { testFirst: true },

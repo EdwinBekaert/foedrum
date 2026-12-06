@@ -264,7 +264,7 @@ describe('createAttemptPlans: the checks before the end (ADR 0381)', () => {
     ]) {
       assert.ok(every.has(brewer), brewer);
     }
-    assert.deepEqual([...asking].sort(), ['cellarman', 'finer']);
+    assert.deepEqual([...asking].sort(), ['cellarman', 'finer-fine', 'finer-polish']);
   });
   it('holds no checks for a repository foedrum.jsonc gives none', async () => {
     const events = [...ordered, ...gauged, ...started('implement', 'c'.repeat(40))];

@@ -277,7 +277,7 @@ export const dryRunScript = (
     switch (brewer) {
       case 'cellarman':
         return { ...nothing, files: { ...order.solution }, message: order.title };
-      case 'finer':
+      case 'finer-fine':
         return { ...nothing, fining: { unchanged: 'The dry run simplifies nothing.' } };
       case 'taster':
         return { ...nothing, tasting: { verdict: 'approve', findings: [] } };
