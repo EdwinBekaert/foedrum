@@ -153,7 +153,7 @@ export interface CliContext {
    * `foedrum recipe` once its choice is recorded (ADR 0355); the lines to say, none when they all
    * went out.
    */
-  applyEffects: (batchId: string) => Promise<string[]>;
+  applyEffects: (batchId: string, waiting?: string) => Promise<string[]>;
   /**
    * Whether a driver, `foedrum serve` or a `foedrum brew <n>`, holds the Brewery's work root now
    * (ADR 0037); `recipe`, `retry`, `skip` and `answer` say on their last line that nothing runs the

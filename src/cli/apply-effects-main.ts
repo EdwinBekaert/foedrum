@@ -15,6 +15,7 @@ import { listenWhileServing, serveShell } from './serve-shell.ts';
 export const applyEffectsFromCheckout = async (
   cwd: string,
   batchId: string,
+  waiting: string | undefined,
   options?: StartOptions,
 ): Promise<string[]> => {
   try {
@@ -31,7 +32,11 @@ export const applyEffectsFromCheckout = async (
         listen: listening.listen,
         command: 'recipe',
       });
-      return await runApplyEffects(setup, shell, { batchId, owner: `recipe-${process.pid}` });
+      return await runApplyEffects(setup, shell, {
+        batchId,
+        owner: `recipe-${process.pid}`,
+        waiting,
+      });
     } finally {
       listening.stop();
     }

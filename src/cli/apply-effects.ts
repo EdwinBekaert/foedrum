@@ -13,6 +13,8 @@ import type { ServeSetup } from './serve-config.ts';
 interface EffectsRequest {
   batchId: string;
   owner: string;
+  /** What is waiting, as the command names it: the subject of the line that says when it goes up. */
+  waiting: string | undefined;
 }
 
 const SHOWN = 'the recipe label and status comment go up at';

@@ -244,8 +244,13 @@ export const cliFromCheckout = async (
       resume: async (input, issued) =>
         (await import('./resume-main.ts')).resumeFromCheckout(cwd, input, issued, options),
       // Loaded only for recipe, once its choice is recorded: serve's setup and shell (ADR 0355).
-      applyEffects: async (batchId) =>
-        (await import('./apply-effects-main.ts')).applyEffectsFromCheckout(cwd, batchId, options),
+      applyEffects: async (batchId, waiting) =>
+        (await import('./apply-effects-main.ts')).applyEffectsFromCheckout(
+          cwd,
+          batchId,
+          waiting,
+          options,
+        ),
       // The Brewery's work root, where serve and brew hold their locks (ADR 0037).
       driverRuns: (owner) => {
         const workRoot = workRootOfFiles(configFiles(), homedir());

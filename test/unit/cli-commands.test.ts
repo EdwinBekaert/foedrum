@@ -1914,6 +1914,16 @@ describe('foedrum: commands that change state', () => {
       assert.deepStrictEqual(applied, ['22-1']);
     });
 
+    it('names the recipe label and status comment as what its effects wait on (ADR 0355)', async () => {
+      const named: (string | undefined)[] = [];
+      const applyEffects = async (_batchId: string, waiting?: string) => {
+        named.push(waiting);
+        return [];
+      };
+      await run(['recipe', '22', 'stout', 'the plan needs an analysis'], { applyEffects });
+      assert.deepStrictEqual(named, ['the recipe label and status comment']);
+    });
+
     it('applies no effects for a choice it refused (ADR 0355)', async () => {
       const applyEffects = async () => assert.fail('nothing was chosen');
       assert.deepStrictEqual(
