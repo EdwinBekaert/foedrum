@@ -1,5 +1,5 @@
-// Keeping the machine awake while `brew` or `serve` has an attempt running (#476, ADR 0195): each
-// platform's built-in way, held by a helper process that watches Foedrum's process id, so a killed
+// Keeping the machine awake while `brew` or `serve` has an attempt running
+// (docs/design/platform/keep-awake.md): each platform's built-in way, held by a helper process that watches Foedrum's process id, so a killed
 // Foedrum lets the hold go. Only the idle timer is held off: the display may still turn off, and
 // a suspend the user asks for or a closed lid still sleeps.
 
@@ -35,7 +35,7 @@ export const awakeMechanism = ({
 }: AwakeMechanismInputs): AwakeMechanism => {
   switch (platform) {
     case 'win32': {
-      // By its full path, as the Job Object helper is (ADR 0039): never through PATH.
+      // By its full path, as the Job Object helper is: never through PATH.
       const root = environmentVariable(env, 'SYSTEMROOT', 'win32') ?? 'C:\\Windows';
       const program = win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
       return { kind: 'SetThreadExecutionState', program };
@@ -68,7 +68,7 @@ export interface AwakeCommand {
 
 // The Windows helper: SetThreadExecutionState through a P/Invoke method emitted in memory, as the
 // Job Object helper calls kernel32 (Add-Type would compile C# into the temp folder), with no
-// cmdlet, so no module loads (#177). The request lasts as long as this thread, which then waits
+// cmdlet, so no module loads. The request lasts as long as this thread, which then waits
 // on Foedrum's process; when that process is gone, or the helper is killed, the request ends.
 const windowsHelper = (pid: number): string =>
   [
@@ -150,7 +150,7 @@ const HELPER_OUTPUT_BYTES = 64 * 1024;
 
 /**
  * How long the hold outlasts the last attempt: the next step of a batch starts on a later tick, and
- * a machine idle past its timer could sleep in between (ADR 0195).
+ * a machine idle past its timer could sleep in between.
  */
 export const HOLD_GRACE_MS = 60_000;
 

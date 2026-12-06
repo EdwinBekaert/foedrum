@@ -1,5 +1,5 @@
-// The Brewery's rack issues on GitHub (ADR 0387): those labelled recipe:rack, open or closed,
-// through conditional reads (ADR 0052), and the opening of the next one with its label. Everything
+// The Brewery's rack issues on GitHub (docs/design/engine/drivers.md): those labelled recipe:rack,
+// open or closed, through conditional reads, and the opening of the next one with its label. Everything
 // it reads is untrusted input, checked field by field.
 
 import { RACK_LABEL, type RackIssues } from '../engine/rack-schedule.ts';

@@ -1,5 +1,5 @@
-// Who can read each target repository, as GitHub says (ADR 0300): a sibling section names a
-// repository only where the pull request's readers can read it too. Read once for each repository,
+// Who can read each target repository, as GitHub says (docs/design/recipes/open-pull-request.md):
+// a sibling section names a repository only where the pull request's readers can read it too. Read once for each repository,
 // and again after each tick for one whose answer was not read, so a failed read heals.
 
 import type { Visibility } from '../engine/sibling-pull-requests.ts';

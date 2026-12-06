@@ -1,6 +1,6 @@
-// A line coverage report as the uncovered-line check reads it (ADR 0274): each file's executable
-// lines with their hit counts, and their branches where the tool writes them. lcov.ts and
-// cobertura.ts read the formats, coverage-files.ts the files. Pure.
+// A line coverage report as the uncovered-line check reads it (docs/design/checks/red-proof.md):
+// each file's executable lines with their hit counts, and their branches where the tool writes
+// them. Pure.
 
 import { posix } from 'node:path';
 
@@ -37,7 +37,7 @@ const slashed = (path: string): string => posix.normalize(path.replaceAll('\\', 
  * change in the worktree can name. The root is compared in either case: on Windows and macOS a
  * tool run from a shell in another spelling of the worktree writes it so, and two folders that
  * differ only in case are never the worktree and a sibling of it. The part after the root keeps the
- * tool's case, which the comparison with git's paths decides on (ADR 0274).
+ * tool's case, which the comparison with git's paths decides on.
  */
 export function reportPath(path: string, root: string): string | undefined {
   const file = slashed(path);

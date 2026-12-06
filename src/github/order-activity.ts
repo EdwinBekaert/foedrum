@@ -1,6 +1,6 @@
-// What a claimed issue's history says of it since its approval (ADR 0368): when each label was
-// added and by whom, and each change of its title, from its events (REST, conditional, ADR 0052);
-// each edit of its body, which only GraphQL tells; and when each comment was made and last changed.
+// What a claimed issue's history says of it since its approval (docs/design/intake/target-issues.md):
+// when each label was added and by whom, and each change of its title, from its events (REST,
+// conditional); each edit of its body, which only GraphQL tells; and when each comment was made and last changed.
 
 import type { Batch } from '../engine/fold.ts';
 import {
@@ -60,8 +60,8 @@ export const githubOrderEvents =
   };
 
 /**
- * Reads when a claimed order's issue was last approved, from its label events (ADR 0368), whose
- * comments then reach its brewers (ADR 0373); undefined for a Brewery order, or one never approved.
+ * Reads when a claimed order's issue was last approved, from its label events, whose comments
+ * then reach its brewers; undefined for a Brewery order, or one never approved.
  */
 export const githubOrderApproval =
   (reads: GitHubReads, { users, filterOf }: Pick<OrderCheckOptions, 'users' | 'filterOf'>) =>

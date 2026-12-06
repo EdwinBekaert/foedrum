@@ -1,8 +1,9 @@
-// The merge-tree of an open pull request's head and its base's tip (ADR 0198), the shell: git in a
-// git directory of Foedrum's own with the clone's objects (ADR 0090), so no hook and no
-// configuration of the clone's takes part, and no merge driver a `.gitattributes` names runs. Git
-// runs only through the injected `Git`, so unit tests pass a fake one (ADR 0021). The checks on
-// the merged tree get a worktree of it from such a directory (ADR 0203).
+// The merge-tree of an open pull request's head and its base's tip
+// (docs/design/intake/open-pull-requests.md), the shell: git in a git directory of Foedrum's own
+// with the clone's objects, so no hook and no configuration of the clone's takes part, and no merge
+// driver a `.gitattributes` names runs. The checks on the merged tree, and Brett's scratch trees,
+// get a worktree from such a directory. Git runs only through the injected `Git`, so unit tests
+// pass a fake one.
 
 import { lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -35,7 +36,7 @@ export interface MergeTreeOptions {
 /** A merge of a large tree takes a while; the intake pass's deadline aborts it sooner. */
 const MERGE_TIMEOUT_MS = 120_000;
 
-/** The checkout of the merged tree, which in a blobless clone fetches its blobs (ADR 0203). */
+/** The checkout of the merged tree, which in a blobless clone fetches its blobs. */
 const CHECKOUT_TIMEOUT_MS = 300_000;
 
 /** Who makes the merged tree's commit: Foedrum, so the user's configuration need not name one. */
@@ -48,7 +49,7 @@ const FOEDRUM = {
 
 /** A ref of the clone's that the merged tree's directory gets: a tag or a remote-tracking ref. */
 const COPIED_REF = /^refs\/(?:tags|remotes)\/\S+$/;
-/** Whether a line of `for-each-ref` names a full commit sha (ADR 0254) and such a ref. */
+/** Whether a line of `for-each-ref` names a full commit sha and such a ref. */
 const isCopiedRef = (line: string): boolean => {
   const [sha = '', ref = '', ...rest] = line.split(' ');
   return isCommitSha(sha) && COPIED_REF.test(ref) && rest.length === 0;
@@ -97,7 +98,7 @@ export const openMergeTree = ({ git, clone, own }: MergeTreeOptions) => {
   };
 };
 
-/** A worktree of the merged tree of `head` and `tip` for `use`, removed after (ADR 0203). */
+/** A worktree of the merged tree of `head` and `tip` for `use`, removed after. */
 export type MergedTree = <T>(
   head: string,
   tip: string,
@@ -106,7 +107,7 @@ export type MergedTree = <T>(
 ) => Promise<T>;
 
 /**
- * Runs `use` with a worktree of the merged tree of `head` and `tip` (ADR 0203): a commit of it on
+ * Runs `use` with a worktree of the merged tree of `head` and `tip`: a commit of it on
  * both, checked out from a git directory of Foedrum's own that borrows the clone's objects and
  * holds a copy of its tags and remote-tracking refs. Both go when `use` ends, also when it fails.
  */
@@ -183,7 +184,7 @@ const checkedOut = async <T>(
 
 /**
  * Runs `use` with a scratch worktree of the tip of `branch`, an attempt's branch in the clone, and
- * commits the files it names on that branch, as Foedrum, with `message` (ADR 0412); the commit's
+ * commits the files it names on that branch, as Foedrum, with `message`; the commit's
  * sha, or none when `use` names no file.
  */
 export type BranchCommit = <T>(
@@ -261,8 +262,8 @@ export const openBranchCommit = ({ git, clone, own }: MergeTreeOptions): BranchC
 };
 
 /**
- * Writes `file` of the scratch tree `worktree` into the clone's objects as a commit of it would
- * (ADR 0412): git runs inside the tree, so the tree's `.gitattributes` take part, with the tree's
+ * Writes `file` of the scratch tree `worktree` into the clone's objects as a commit of it would:
+ * git runs inside the tree, so the tree's `.gitattributes` take part, with the tree's
  * git directory named by Foedrum, never read from the tree's `.git` file.
  */
 const hashInTree = (
@@ -287,7 +288,7 @@ const hashInTree = (
     { ...aborts(signal), env: { GIT_OBJECT_DIRECTORY: dir.objects } },
   );
 
-/** A file of a scratch tree rewritten after its checkout: a mutant's (ADR 0313). */
+/** A file of a scratch tree rewritten after its checkout: a mutant's. */
 export interface TreeEdit {
   /** A plain relative path, with forward slashes. */
   file: string;
@@ -295,9 +296,7 @@ export interface TreeEdit {
   rewrite: (checkedOut: string) => string;
 }
 
-/**
- * A worktree of `commit`, with `edit` written over its file, for `use`, removed after (ADR 0313).
- */
+/** A worktree of `commit`, with `edit` written over its file, for `use`, removed after. */
 export type CommitTree = <T>(
   commit: string,
   use: (worktree: string) => Promise<T>,
@@ -305,8 +304,8 @@ export type CommitTree = <T>(
 ) => Promise<T>;
 
 /**
- * Runs `use` with a scratch worktree of `commit` (ADR 0313), checked out from a git directory of
- * Foedrum's own as the merged tree is (ADR 0203). Both go when `use` ends, also when it fails.
+ * Runs `use` with a scratch worktree of `commit`, checked out from a git directory of Foedrum's
+ * own as the merged tree is. Both go when `use` ends, also when it fails.
  */
 export const openCommitTree = ({ git, clone, own }: MergeTreeOptions): CommitTree => {
   const names = ownNamesOf(git, clone);

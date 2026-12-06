@@ -1,7 +1,7 @@
-// The commits an attempt made (ADR 0074), the shell: git in the clone the attempt's worktree was
-// added to, asked whether the commit it started at is still an ancestor of the attempt's branch
-// and how many commits lie after it, and what the push's secret scan finds in them (ADR 0187). Git
-// runs only through the injected `Git`, so unit tests pass a fake one (ADR 0021).
+// The commits an attempt made (docs/design/recipes/how-a-brewer-runs.md), the shell: git in the
+// clone the attempt's worktree was added to, asked whether the commit it started at is still an
+// ancestor of the attempt's branch and how many commits lie after it, and what the push's secret
+// scan finds in them. Git runs only through the injected `Git`, so unit tests pass a fake one.
 
 import type { CommitsScanned, CommitsSeen } from '../engine/brewer-runner.ts';
 import { messageOf } from '../platform/errors.ts';
@@ -21,7 +21,7 @@ export type CountCommits = (
   signal?: AbortSignal,
 ) => Promise<CommitsSeen>;
 
-// An attempt's branch (`attemptBranch`), and a full sha (ADR 0254), so that nothing reaches git as
+// An attempt's branch (`attemptBranch`), and a full sha, so that nothing reaches git as
 // an option or a revision expression.
 const ATTEMPT_BRANCH = /^foedrum\/[A-Za-z0-9][A-Za-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._-]*\/\d+$/;
 
@@ -38,7 +38,6 @@ const unsafe = (since: string, branch: string): string | undefined => {
 export const countCommits =
   (shared: Git): CountCommits =>
   async (clone, branch, since, signal) => {
-    // No hook or fsmonitor of the clone's runs in the engine's git (ADR 0137).
     const git = inClone(shared);
     const refused = unsafe(since, branch);
     if (refused !== undefined) return { kind: 'uncounted', reason: refused };
@@ -66,8 +65,8 @@ export type PathsChanged =
   | { kind: 'unlisted'; reason: string };
 
 /**
- * Lists the paths the commits on `branch` in `clone` after `since` changed and did not delete
- * (ADR 0381); never throws, git's failure is `unlisted`.
+ * Lists the paths the commits on `branch` in `clone` after `since` changed and did not delete;
+ * never throws, git's failure is `unlisted`.
  */
 export type ChangedPaths = (
   clone: string,
@@ -79,7 +78,6 @@ export type ChangedPaths = (
 export const changedPaths =
   (shared: Git): ChangedPaths =>
   async (clone, branch, since, signal) => {
-    // No hook or fsmonitor of the clone's runs in the engine's git (ADR 0137).
     const git = inClone(shared);
     const refused = unsafe(since, branch);
     if (refused !== undefined) return { kind: 'unlisted', reason: refused };
@@ -95,7 +93,7 @@ export const changedPaths =
   };
 
 /**
- * Scans the commits on `branch` in `clone` after `since` as the push does (ADR 0079, ADR 0187);
+ * Scans the commits on `branch` in `clone` after `since` as the push does;
  * never throws, git's failure is `unscanned`.
  */
 export type ScanCommits = (
@@ -110,7 +108,7 @@ export const scanAttemptCommits =
   async (clone, branch, since, signal) => {
     const refused = unsafe(since, branch);
     if (refused !== undefined) return { kind: 'unscanned', reason: refused };
-    // The push's own scan, in the clone, with git reading the objects as committed (ADR 0079).
+    // The push's own scan, in the clone, with git reading the objects as committed.
     const push = openBranchPush({ git: shared, clone });
     try {
       const tip = await push.commit(`refs/heads/${branch}`, signal);

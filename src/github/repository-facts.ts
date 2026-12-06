@@ -1,5 +1,5 @@
-// What `foedrum init` reads of a target repository through gh's own login (ADR 0073, ADR 0199):
-// its default branch, and whether it is a Node repository with a lockfile.
+// What `foedrum init` reads of a target repository through gh's own login
+// (docs/design/humans/commands.md): its default branch, and whether it is a Node repository with a lockfile.
 
 import { GitHubFileContents, GitHubRepository } from '../schemas/github.ts';
 import { checked, refused, repoPath } from './answers.ts';

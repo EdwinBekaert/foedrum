@@ -1,4 +1,4 @@
-// LCOV as a coverage report (ADR 0274): `SF` starts a file, `DA` a line, `BRDA` a branch,
+// LCOV as a coverage report (docs/design/checks/red-proof.md): `SF` starts a file, `DA` a line, `BRDA` a branch,
 // `end_of_record` ends the file. Pure.
 
 import {
@@ -61,7 +61,7 @@ export function parseLcov(text: string, root: string): ReadCoverage {
     }
   }
   end();
-  // An empty text is the report of a run no test reached, which lists no file (ADR 0544).
+  // An empty text is the report of a run no test reached, which lists no file.
   if (records === 0 && text.trim() !== '')
     return { readable: false, reason: 'it has no SF record' };
   return { readable: true, report: files };

@@ -1,5 +1,5 @@
-// The reviews of an open pull request on GitHub (ADR 0382): the reviews, page after page, and the
-// comments of one review, through conditional reads (ADR 0052). Everything it reads is a person's
+// The reviews of an open pull request on GitHub (docs/design/intake/open-pull-requests.md): the
+// reviews, page after page, and the comments of one review, through conditional reads. Everything it reads is a person's
 // words, untrusted, checked field by field, read for secrets and cut as a record keeps it.
 
 import type { PullRequestReviewReader, ReadReview } from '../engine/pr-reviews.ts';
@@ -29,14 +29,14 @@ const startOf = (text: string, most: number): string => {
 
 /**
  * A full commit hash in a review: reviewers name the commits they read, and a hash is no key anyone
- * chooses, as in an out doc (ADR 0378). `findSecrets` asks this only of a 40-character hexadecimal
- * word, so a secret of exactly that shape passes (ADR 0382).
+ * chooses, as in an out doc. `findSecrets` asks this only of a 40-character hexadecimal word, so a
+ * secret of exactly that shape passes.
  */
 const namedCommit = (): boolean => true;
 
 /**
  * `text` as a record keeps it: its line ends as line feeds, each line that looks like a secret left
- * out for a fixed line (ADR 0088), read before the cut so the cut never hides half of one, and the
+ * out for a fixed line, read before the cut so the cut never hides half of one, and the
  * start of what is left.
  */
 const keptText = (text: string): string => {
@@ -54,7 +54,7 @@ const keptText = (text: string): string => {
 
 /**
  * A file path on one line: each line break a space and every other control character left out, so
- * a path a review comment names cannot write a line of the route input's own (ADR 0382).
+ * a path a review comment names cannot write a line of the route input's own.
  */
 const onOneLine = (path: string): string =>
   path.replace(/\r\n|[\n\r\u2028\u2029]/g, ' ').replace(CONTROLS, '');

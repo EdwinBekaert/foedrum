@@ -1,6 +1,6 @@
-// The Brewery's sub-issues and "blocked by" links on GitHub (#723), through the REST calls spike
-// #18 recorded (docs/design/intake/trackers.md): every call under the API version it tried them
-// with, and the other issue named by its REST id, never its number. An add is not idempotent: a
+// The Brewery's sub-issues and "blocked by" links on GitHub, through the REST calls
+// docs/design/intake/trackers.md records: every call under the API version they were tried with,
+// and the other issue named by its REST id, never its number. An add is not idempotent: a
 // repeat answers 422, which is a refusal here like any other; the caller reads the list.
 
 import { same } from '../engine/issue-claims.ts';
@@ -10,14 +10,14 @@ import { checked, refused, repoPath } from './answers.ts';
 import type { GitHubAnswer, GitHubClient } from './client.ts';
 import { createGitHubReads, pageSize } from './reads.ts';
 
-/** The API version spike #18 tried these calls under (trackers.md). */
+/** The API version these calls were tried under. */
 export const SUB_ISSUES_API_VERSION = '2026-03-10';
 
 export interface GitHubSubIssuesOptions {
   client: GitHubClient;
   /** The Brewery's repository, `owner/name`. */
   brewery: string;
-  /** The GitHub login gh uses (ADR 0073): only the issues it opened are found. */
+  /** The GitHub login gh uses: only the issues it opened are found. */
   login: string;
 }
 
@@ -34,7 +34,7 @@ const breweryIssue = (body: unknown, what: string): BreweryIssue => {
 
 export const githubSubIssues = (options: GitHubSubIssuesOptions): SubIssues => {
   const { brewery, login } = options;
-  // Every request under the version, reads too, with a conditional cache of their own (ADR 0052).
+  // Every request under the version, reads too, with a conditional cache of their own.
   const client: GitHubClient = {
     ...options.client,
     rest: (method, path, body, signal, headers) =>
