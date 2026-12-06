@@ -18,7 +18,7 @@
   "testFirst": false,
   "steps": [
     { "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },
-    { "id": "polish", "brewer": "finer-polish", "model": "strong", "effort": "larger" },
+    { "id": "polish", "brewer": "finer-polish", "model": "strong", "effort": "moderate" },
     {
       // A failure goes back to the Finer, twice at most.
       "id": "green",
