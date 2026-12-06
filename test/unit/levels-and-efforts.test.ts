@@ -97,7 +97,7 @@ const lineOf = (
 };
 
 describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => {
-  it('each default brewer step runs on the same claude --model and --effort as before the levels', () => {
+  it('each default brewer step runs on its pinned claude --model and --effort', () => {
     const setup = ready(defaultsBrewery(undefined));
     for (const [step, name, model, effort] of DEFAULT_STEPS) {
       const [recipeName = '', stepId = ''] = step.split('/');
