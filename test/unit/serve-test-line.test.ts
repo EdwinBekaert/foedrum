@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { runServe } from '../../src/cli/serve.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
+import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture } from '../helpers/serve-fixture.ts';
 
@@ -16,15 +17,11 @@ describe("foedrum serve: the Brewery's test line", () => {
       '"inputs": [{ "name": "order", "from": "order" }]',
       '"inputs": [{ "name": "order", "from": "order" }, { "name": "testLine", "from": "test-line" }]',
     );
-    const web = {
-      checks: {
-        build: null,
-        typecheck: null,
-        lint: null,
-        format: null,
+    const web = repositoryConfig({
+      checks: repositoryChecks({
         test: 'node --test --test-reporter=junit --test-reporter-destination=junit.xml',
-      },
-    };
+      }),
+    });
     const inputs = serveInputs();
     const result = serveSetup(
       serveInputs({
