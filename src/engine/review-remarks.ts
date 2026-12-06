@@ -105,9 +105,10 @@ const laterDispositions = (
 };
 
 /**
- * The review rounds of `batch` whose brewer succeeded, in the order they started: each remark with
- * its last disposition of the run, from a later findings round when it answered the remark again,
- * else the first at its place not already taken, or none, which reads as open (ADR 0508).
+ * The review rounds of `batch` whose brewer succeeded, in the order they started, and the rounds for
+ * failing checks that took reviews on (ADR 1485): each remark with its last disposition of the run,
+ * from a later findings round when it answered the remark again, else the first at its place not
+ * already taken, or none, which reads as open (ADR 0508).
  */
 export const reviewAnswers = (batch: Batch): ReviewAnswer[] => {
   const path = batch.path ?? [];
@@ -118,12 +119,23 @@ export const reviewAnswers = (batch: Batch): ReviewAnswer[] => {
       return [];
     }
     const route = roundRouteOf(step, attempt);
-    if (route?.why !== 'pull_request' || route.cause !== 'review') return [];
+    if (route?.why !== 'pull_request') return [];
+    if (route.cause !== 'review' && route.cause !== undefined) return [];
     // The reviews its retries and answers took on, and those the findings rounds after it did.
-    const joined = [...joinedUpTo(step, attempt), ...joinedAfter(batch, at)];
-    const { reviews } = reviewsOfRoute(batch, route, joined);
+    const took = joinedUpTo(step, attempt);
+    // A round for failing checks answers the reviews it took on, if any, apart from its check.
+    if (route.cause === undefined && took.length === 0) return [];
+    const { reviews } = reviewsOfRoute(batch, route, [...took, ...joinedAfter(batch, at)]);
     const found = remarksOf(reviews);
-    const first = withDispositions(found, dispositionsOf(ran.outcome.output));
+    const given = dispositionsOf(ran.outcome.output);
+    // The first no-file disposition of such a round answers its check, the first finding it asked
+    // for; a review's body has one only after it (ADR 1485, amending ADR 0534).
+    const check =
+      route.cause === undefined ? given.findIndex(({ file }) => file === undefined) : -1;
+    const first = withDispositions(
+      found,
+      given.filter((_, number) => number !== check),
+    );
     const { later, bodies } = laterDispositions(batch, path.slice(at + 1), route.pullRequest);
     const last = withDispositions(found, later);
     const remarks = first.map(({ finding, disposition }, number) => {

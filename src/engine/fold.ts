@@ -349,11 +349,15 @@ export const actedOn = (batch: Batch, url: string): ReadonlySet<number> => {
  * back for reviews; for a findings route, the nearest round sent back from the pull request before it
  * on the path of the latest run, when that was one sent back to the same step (ADR 0508): the round's
  * Taster sent its Cellarman back before the push. A findings round of another step, the Gauger's, takes
- * none on, and neither does one after a rewind or a recipe choice, which ran the change again.
+ * none on, and neither does one after a rewind or a recipe choice, which ran the change again. A
+ * round sent back for its failing checks (no cause) is one too, for its own retries and answers
+ * only: a findings round after it, or that round's retry, takes none on (ADR 1485, amending ADR 0534).
  */
 const reviewRoundOf = (batch: Batch, stepId: string, route: ScheduleRoute | undefined) => {
   const round = route?.why === 'findings' ? nearestPullRequestRound(batch, stepId) : route;
-  return round?.why === 'pull_request' && round.cause === 'review' ? round : undefined;
+  if (round?.why !== 'pull_request') return undefined;
+  const checks = route?.why === 'pull_request' && round.cause === undefined;
+  return round.cause === 'review' || checks ? round : undefined;
 };
 
 /**

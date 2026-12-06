@@ -1377,7 +1377,8 @@ export function findingsRouteOf(
  * The dispositions that answer a finding of attempt `ref`'s findings route with no commit (ADR
  * 0432): `not-this-changes` for the one finding of a round sent back for its failing checks, which
  * the engine then reruns, none when no rerun follows (ADR 0508); `dismissed` and `pre-existing` for
- * the findings of any other route, which act on nothing a rerun reaches.
+ * the findings of any other route, which act on nothing a rerun reaches, and for the remarks of a
+ * review that joined a round for failing checks, beside its check's (ADR 1485).
  */
 export function noCommitAnswersOf(
   batch: Batch,
@@ -1385,11 +1386,16 @@ export function noCommitAnswersOf(
 ): NonNullable<AttemptLimits['answers']> {
   const step = batch.steps.get(ref.stepId);
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
-  if (route?.why !== 'pull_request' || route.cause !== undefined)
+  if (step === undefined || route?.why !== 'pull_request' || route.cause !== undefined)
     return ['dismissed', 'pre-existing'];
   const { pullRequest, head } = route;
   const failed = failedOn(batch, pullRequest, head);
-  return noRerunWhy(batch, { pullRequest, head, failed }) === undefined ? ['not-this-changes'] : [];
+  const rerun = noRerunWhy(batch, { pullRequest, head, failed }) === undefined;
+  const remarks = joinedUpTo(step, ref.attempt).length > 0;
+  return [
+    ...(rerun ? ['not-this-changes' as const] : []),
+    ...(remarks ? ['dismissed' as const, 'pre-existing' as const] : []),
+  ];
 }
 
 /**
@@ -1459,10 +1465,10 @@ export function failedCheckRouteOf(batch: Batch, ref: AttemptRef): AttemptLimits
 /**
  * The findings of a round sent back from the open pull request (ADR 0432): each remark of its
  * reviews at its file and line, a review's body at the change as a whole; one finding about the
- * change as a whole for failing checks; none for a conflict or a merged-tree check, and none when
- * the record left a review's comments out or no longer holds a review, since the brewer cannot be
- * shown to have answered what it cannot read. A review `joined` to the round (ADR 0534) is one of
- * its reviews.
+ * change as a whole for failing checks, then the remarks of a review `joined` to it (ADR 1485); none
+ * for a conflict or a merged-tree check, and none when the record left a review's comments out or no
+ * longer holds a review, since the brewer cannot be shown to have answered what it cannot read. A
+ * review `joined` to the round (ADR 0534) is one of its reviews.
  */
 function pullRequestFindingsOf(
   batch: Batch,
@@ -1472,15 +1478,15 @@ function pullRequestFindingsOf(
   const { from } = route;
   switch (route.cause) {
     case undefined:
-      return { from, findings: [{}] };
     case 'review': {
       const { reviews, unrecorded } = reviewsOfRoute(batch, route, joined);
       if (unrecorded.length > 0 || reviews.some(({ more }) => more !== undefined)) return undefined;
-      const findings = remarksOf(reviews).map(({ file, line }) => ({
+      const remarks = remarksOf(reviews).map(({ file, line }) => ({
         ...(file === undefined ? {} : { file }),
         ...(line === undefined ? {} : { line }),
       }));
-      return { from, findings };
+      // The failed check's finding comes first: a body is a remark of its own, apart from it (ADR 1485).
+      return { from, findings: route.cause === undefined ? [{}, ...remarks] : remarks };
     }
     case 'conflict':
     case 'merged_check':
@@ -1661,6 +1667,14 @@ const JUDGING_REMARKS = [
 ];
 
 /**
+ * What a failing-check round's brewer is told of a review it took on (ADR 1485, amending ADR 0534):
+ * a review's body is a remark of its own, apart from the failed check, which has the first no-file
+ * disposition; a body left with none stays open.
+ */
+const WITH_CHECK =
+  'This round was also sent back for failing checks: give the failed check its disposition first, with no file, then a review’s body its own, with no file. A body you give none stays open, and Foedrum tells the reviewer so.';
+
+/**
  * What sent a step back from its open pull request's reviews (ADR 0382): each review the route
  * names, as the batch recorded it, its body and each comment at its file and line. A person's
  * words, untrusted, as every route input is (ADR 0128), read for secrets when they were recorded.
@@ -1734,6 +1748,8 @@ export function joinedRouteOf(
     `Pull request ${pullRequest} got more changes asked for in its reviews while this round ran:`,
     ...reviewLines(batch, pullRequest, reviews),
     ...JUDGING_REMARKS,
+    // A round for failing checks answers its check first, then each remark (ADR 1485).
+    ...(route.why === 'pull_request' && route.cause === undefined ? [WITH_CHECK] : []),
   ].join('\n');
   return { source, text };
 }
