@@ -19,6 +19,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { code, plain } from '../../src/engine/status-comment.ts';
+import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import {
@@ -380,9 +381,12 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       const files = serveInputs().files;
       const { defaults } = readBreweryFiles(dir.path);
       // acme/app has an alias, which names its checkout; acme/web has none.
-      const checks = { build: null, typecheck: null, lint: null, format: null, test: 'npm test' };
+      const checks = repositoryChecks({ test: 'npm test' });
       const two = {
-        repositories: { 'acme/web': { checks }, 'acme/app': { checks, alias: 'app' } },
+        repositories: {
+          'acme/web': repositoryConfig({ checks }),
+          'acme/app': repositoryConfig({ checks, alias: 'app' }),
+        },
       };
       const clones = { 'acme/web': join(dir.path, 'web'), 'acme/app': join(dir.path, 'app') };
       const result = serveSetup(

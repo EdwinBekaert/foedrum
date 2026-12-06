@@ -5,8 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { TestMap } from '../../src/schemas/test-map.ts';
-
-const checks = { build: null, typecheck: null, lint: null, format: null, test: 'npm test' };
+import { breweryConfig, repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 
 const mapWith = (kind: string) => ({
   derivedFrom: { globs: ['**/package.json'], paths: ['package.json'] },
@@ -28,9 +27,14 @@ const mapWith = (kind: string) => ({
   ],
 });
 
-const configWith = (kind: string) => ({
-  repositories: { 'acme/web': { checks: { ...checks, kinds: { [kind]: 'node --test {files}' } } } },
-});
+const configWith = (kind: string) =>
+  breweryConfig({
+    repositories: {
+      'acme/web': repositoryConfig({
+        checks: repositoryChecks({ test: 'npm test', kinds: { [kind]: 'node --test {files}' } }),
+      }),
+    },
+  });
 
 const goodNames = ['integration', 'e2e', 'E2E', '3d', 'slow.net', 'slow_net', 'slow-net'];
 const badNames = ['.it', '-it', '_it', 'in tegration', 'it\nx', 'it/x', ''];

@@ -126,11 +126,19 @@ export const recipeText = (): string =>
         },
         { id: 'fine', brewer: 'finer-fine', model: 'standard', effort: 'larger' },
         {
+          id: 'blend',
+          brewer: 'blender',
+          model: 'strong',
+          effort: 'moderate',
+          onlyWhenSent: true,
+        },
+        {
           id: 'green',
           check: ['build', 'typecheck', 'lint', 'format', 'test'],
           // As Nip's green (#1475).
           deadline: '60m',
           onFail: { goto: 'implement', maxRounds: 2 },
+          onConflict: { goto: 'blend', maxRounds: 3 },
         },
         {
           id: 'taste',
@@ -138,7 +146,11 @@ export const recipeText = (): string =>
           onFindings: { goto: 'implement', maxRounds: 1 },
         },
         { id: 'mutants', brewer: 'brett', model: 'standard', effort: 'moderate' },
-        { action: 'openPullRequest', onPullRequestFail: { goto: 'implement', maxRounds: 2 } },
+        {
+          action: 'openPullRequest',
+          onPullRequestFail: { goto: 'implement', maxRounds: 2 },
+          onConflict: { goto: 'blend', maxRounds: 3 },
+        },
       ],
     },
     null,

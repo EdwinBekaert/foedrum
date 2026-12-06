@@ -10,14 +10,22 @@ import { findSecrets, type IsCommit } from '../src/formats/secrets.ts';
 
 export { findSecrets, type IsCommit, type SecretMatch } from '../src/formats/secrets.ts';
 
-const isCommitHere: IsCommit = (sha) => {
-  try {
-    execFileSync('git', ['cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-};
+/**
+ * IsCommit through `exec`, which runs `git cat-file -e <sha>^{commit}` the way execFileSync does:
+ * a commit when it returns, not one when it throws.
+ */
+export const isCommitThrough =
+  (exec: (file: string, args: string[], options: { stdio: 'ignore' }) => unknown): IsCommit =>
+  (sha) => {
+    try {
+      exec('git', ['cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+const isCommitHere = isCommitThrough(execFileSync);
 
 export interface RunDeps {
   readFile: (file: string) => string;

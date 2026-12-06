@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Context } from '../../src/engine/decide.ts';
 import { fold, inFixRound } from '../../src/engine/fold.ts';
+import { ONLY_WHEN_SENT } from '../../src/engine/recipes.ts';
 import { Event } from '../../src/schemas/events.ts';
 import { answerFindings } from '../helpers/answer-findings.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -111,6 +112,30 @@ describe('an answer whose findings route goes back to a skipped step (ADR 0506)'
 
   it('is accepted when every fix is the Gauger’s, which the skipped step does not take', () => {
     const events = accepted(skipped(), answerFindings([1], [2], { gauger: [1] }), on);
+    assert.deepStrictEqual(
+      scheduledBy(events).map(({ stepId }) => stepId),
+      ['gauge'],
+    );
+  });
+
+  it('goes back to a step passed over because it runs only when sent, as the findings route itself does (ADR 1402)', () => {
+    const sentOnly = withGauger({ implement: ONLY_WHEN_SENT }, 5);
+    const events = accepted(skipped(), answerFindings([2], [1]), sentOnly);
+    assert.deepStrictEqual(
+      scheduledBy(events).map(({ stepId }) => stepId),
+      ['implement'],
+    );
+  });
+
+  it('sends the Gauger’s fixes to a Gauger step passed over because it runs only when sent (ADR 1402)', () => {
+    const stop = stopWithOpenFindings();
+    const gaugeSentOnly: Event[] = [
+      ...stop.slice(0, -1),
+      { type: 'step.skipped', batchId, stepId: 'gauge', when: ONLY_WHEN_SENT },
+      ...stop.slice(-1),
+    ];
+    const sentOnly = withGauger({ gauge: ONLY_WHEN_SENT }, 5);
+    const events = accepted(gaugeSentOnly, answerFindings([1], [2], { gauger: [1] }), sentOnly);
     assert.deepStrictEqual(
       scheduledBy(events).map(({ stepId }) => stepId),
       ['gauge'],

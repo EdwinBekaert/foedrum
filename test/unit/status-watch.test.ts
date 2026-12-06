@@ -22,6 +22,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { StatusCommand } from '../../src/schemas/commands.ts';
 import type { Event, Receipt, Usage } from '../../src/schemas/events.ts';
+import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 
@@ -981,7 +982,10 @@ describe('foedrum status --watch: the command layer', () => {
   it('prints the plain status byte for byte, without calling the watch', async () => {
     // Room for every order, so no limit line comes above the board (ADR 0217).
     const config = (): BreweryConfig =>
-      ({ ...BreweryConfig.parse({ repositories: {} }), openOrders: 20 }) as BreweryConfig;
+      ({
+        ...BreweryConfig.parse(breweryConfig({ repositories: {} })),
+        openOrders: 20,
+      }) as BreweryConfig;
     const result = await run(['status'], {
       openStore: () => storeWith([ordered(11), ordered(12)]),
       config,
@@ -1278,11 +1282,15 @@ describe('foedrum status --watch: the issue line and the pull request line under
   });
 
   it('reads the Brewery and the aliases of its repositories from foedrum.jsonc', () => {
-    const checks = { build: null, typecheck: null, lint: null, format: null, test: null };
-    const config = BreweryConfig.parse({
-      brewery: 'acme/brewery',
-      repositories: { 'Acme/App': { checks, alias: 'app' }, 'acme/lib': { checks } },
-    });
+    const config = BreweryConfig.parse(
+      breweryConfig({
+        brewery: 'acme/brewery',
+        repositories: {
+          'Acme/App': repositoryConfig({ alias: 'app' }),
+          'acme/lib': repositoryConfig(),
+        },
+      }),
+    );
     assert.deepEqual(boardNames(config), {
       brewery: 'acme/brewery',
       aliases: new Map([['acme/app', 'app']]),
@@ -1290,7 +1298,7 @@ describe('foedrum status --watch: the issue line and the pull request line under
   });
 
   it('gives no names when foedrum.jsonc names no Brewery', () => {
-    assert.equal(boardNames(BreweryConfig.parse({ repositories: {} })), undefined);
+    assert.equal(boardNames(BreweryConfig.parse(breweryConfig({ repositories: {} }))), undefined);
   });
 });
 

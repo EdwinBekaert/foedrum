@@ -16,8 +16,8 @@ import type { EffectTarget } from './effects.ts';
 import { type BaseCheck, type Batch, baseChecksOn, type State } from './fold.ts';
 import type { MergedCheckDue } from './merged-checks.ts';
 import { openOf } from './pull-request.ts';
-import { pullRequestRoute, sentBackFrom } from './pull-request-fix.ts';
-import type { Recipes } from './recipes.ts';
+import { pullRequestRoute, pullRequestWhy, sentBackFrom } from './pull-request-fix.ts';
+import { type Recipes, skippedByWhen } from './recipes.ts';
 import { checkOf, plain, readingText, roundsText } from './status-comment.ts';
 
 /** What a merge-tree of a pull request's head and its base's tip came to. */
@@ -280,18 +280,19 @@ export interface BaseConflictEffectsOptions {
 }
 
 /**
- * The rounds the recipe of `batch` gives a pull request that failed, when it has the route back
- * (ADR 0219); `undefined` when it stays On tap.
+ * The rounds the recipe of `batch` gives a pull request that failed, or that conflicts when
+ * `conflict`, when it has the route back; `undefined` when it stays On tap.
  */
-const fixRounds = (recipes: Recipes, batch: Batch): number | undefined => {
+const fixRounds = (recipes: Recipes, batch: Batch, conflict: boolean): number | undefined => {
   const name = batch.recipe?.name;
   const recipe = name === undefined ? undefined : recipes.find(name);
   const from = recipe === undefined ? undefined : pullRequestRoute(recipe);
   if (recipe === undefined || from === undefined) return undefined;
   // A step its when skipped runs no round: the batch goes Stuck instead (ADR 0219).
-  const goto = recipe.routesTo(from, 'pull_request');
-  if (goto === undefined || batch.skipped?.has(goto) === true) return undefined;
-  return recipe.maxRounds(from, 'pull_request');
+  const why = pullRequestWhy(recipe, from, conflict);
+  const goto = recipe.routesTo(from, why);
+  if (goto === undefined || skippedByWhen(recipe, batch, goto)) return undefined;
+  return recipe.maxRounds(from, why);
 };
 
 /**
@@ -338,20 +339,19 @@ export const baseConflictEffects = (options: BaseConflictEffectsOptions): Driver
           ? new Set([...sentBackFrom(batch), ...stuckOn])
           : undefined;
       if (kind !== 'on_tap' && sentBack === undefined) return [];
-      const rounds = fixRounds(recipes, batch);
-      const due = [];
       const posts = [
         ...conflictPosts(batch).map(({ n, check }) => ({
           check,
           key: conflictKey(batchId, n),
-          text: conflictText(batchId, check, rounds),
+          text: conflictText(batchId, check, fixRounds(recipes, batch, true)),
         })),
         ...failurePosts(batch).map(({ n, check }) => ({
           check,
           key: failureKey(batchId, n),
-          text: failureText(batchId, check, rounds),
+          text: failureText(batchId, check, fixRounds(recipes, batch, false)),
         })),
       ];
+      const due = [];
       for (const { check, key, text } of posts) {
         if (batch.pullRequestEnds?.[check.pullRequest] !== undefined) continue;
         if (sentBack !== undefined && !sentBack.has(check.pullRequest)) continue;

@@ -21,6 +21,7 @@ import {
 import type { ModelUsed } from '../../src/engine/tasting-suggestions.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { readDoc } from '../../src/schemas/read.ts';
+import { breweryConfig, repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
@@ -371,7 +372,9 @@ describe('credentialHelpersFor', () => {
 describe('githubHostOfConfig', () => {
   it("names the host of foedrum.jsonc's githubApi, else github.com", () => {
     const config = (githubApi?: string) =>
-      JSON.stringify({ repositories: {}, ...(githubApi === undefined ? {} : { githubApi }) });
+      JSON.stringify(
+        breweryConfig({ repositories: {}, ...(githubApi === undefined ? {} : { githubApi }) }),
+      );
     assert.equal(githubHostOfConfig(undefined), 'github.com');
     assert.equal(githubHostOfConfig(config()), 'github.com');
     assert.equal(githubHostOfConfig(config('https://ghe.example/api/v3')), 'ghe.example');
@@ -707,9 +710,17 @@ describe("diagnose: AppArmor's limit on user namespaces (ADR 0076)", () => {
 });
 
 describe('diagnose: the Brewery config (ADR 0043)', () => {
-  const checks = '{ "build": null, "typecheck": null, "lint": null, "format": null, "test": null }';
   const config = (web: string, api: string): string =>
-    `// foedrum.jsonc\n{ "brewery": "acme/brewery", "users": ["ann"], "repositories": { "acme/web": { "checks": ${checks}, "alias": "${web}" }, "acme/api": { "checks": ${checks}, "alias": "${api}" } } }\n`;
+    `// foedrum.jsonc\n${JSON.stringify(
+      breweryConfig({
+        brewery: 'acme/brewery',
+        users: ['ann'],
+        repositories: {
+          'acme/web': repositoryConfig({ alias: web }),
+          'acme/api': repositoryConfig({ alias: api }),
+        },
+      }),
+    )}\n`;
 
   it('is not ok when foedrum.jsonc gives two repositories one alias, and names both', () => {
     const diagnosis = diagnose({ ...linux(), config: config('app', 'app') });
@@ -1563,7 +1574,15 @@ describe("diagnose: whether a test-first recipe's test line saves a report (ADR 
     ),
   });
   const config = (test: unknown) =>
-    `{ "brewery": "acme/brewery", "users": ["ann"], "repositories": { "acme/web": { "alias": "web", "checks": { "build": null, "typecheck": null, "lint": null, "format": null, "test": ${JSON.stringify(test)} } } } }`;
+    JSON.stringify(
+      breweryConfig({
+        brewery: 'acme/brewery',
+        users: ['ann'],
+        repositories: {
+          'acme/web': repositoryConfig({ alias: 'web', checks: repositoryChecks({ test }) }),
+        },
+      }),
+    );
   // The recipes' steps are on standard at moderate, which the Brewery's models.jsonc maps.
   const models = JSON.stringify({
     claude: { models: { standard: 'sonnet' }, efforts: { moderate: 'medium' } },
@@ -1649,9 +1668,19 @@ describe("diagnose: whether a test-first recipe's test line saves a report (ADR 
 });
 
 describe('diagnose: which test the check step runs and what the full gate is (ADR 0242)', () => {
-  const checks = (test: string, more: Record<string, unknown> = {}) =>
-    JSON.stringify({ build: null, typecheck: null, lint: null, format: null, test, ...more });
-  const config = `{ "repositories": { "acme/web": { "checks": ${checks('npm test', { testChanged: 'vitest run --changed {base}' })} }, "acme/api": { "checks": ${checks('dotnet test')} } } }`;
+  const config = JSON.stringify(
+    breweryConfig({
+      repositories: {
+        'acme/web': repositoryConfig({
+          checks: repositoryChecks({
+            test: 'npm test',
+            testChanged: 'vitest run --changed {base}',
+          }),
+        }),
+        'acme/api': repositoryConfig({ checks: repositoryChecks({ test: 'dotnet test' }) }),
+      },
+    }),
+  );
 
   it('foedrum doctor lists, per repository, the test the check step runs and the full gate', () => {
     const diagnosis = diagnose({ ...linux(), config });

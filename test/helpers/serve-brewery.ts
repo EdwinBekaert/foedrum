@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { diagnose } from '../../src/cli/doctor.ts';
 import { type ServeInputs, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
 import { stateWorktreePath } from '../../src/workspace/attempt-worktrees.ts';
+import { breweryConfig, repositoryChecks, repositoryConfig } from './brewery-config.ts';
 import { testGuidance } from './brewery-files.ts';
 import { linux } from './doctor-facts.ts';
 import { brewerStep, checkStep } from './recipe-steps.ts';
@@ -19,14 +20,16 @@ export const config = (fields: Record<string, unknown> = {}, web: Record<string,
     brewery: 'Acme/Brewery',
     users: ['ann'],
     permissionCeiling: ['Bash(npm *)'],
-    repositories: {
-      'acme/web': {
-        checks: { build: null, typecheck: null, lint: null, format: null, test: 'npm test' },
-        tools: ['Bash(npm test*)'],
-        ...web,
+    ...breweryConfig({
+      repositories: {
+        'acme/web': repositoryConfig({
+          checks: repositoryChecks({ test: 'npm test' }),
+          tools: ['Bash(npm test*)'],
+          ...web,
+        }),
       },
-    },
-    ...fields,
+      ...fields,
+    }),
   });
 export const local = (fields: Record<string, unknown> = {}) =>
   JSON.stringify({ clones: { 'acme/web': clone }, ...fields });

@@ -1,4 +1,4 @@
-// Brewer frontmatter: a reusable agent role (brewers-and-recipes §1).
+// Brewer frontmatter: a reusable agent role. docs/design/recipes/brewers.md owns each field.
 
 import { LensName, PathSafeId } from './ids.ts';
 import { BrewerAllowedTool, BrewerDeniedTool, Duration, RelativePath } from './primitives.ts';
@@ -10,16 +10,7 @@ const Count = z.int().positive();
 /** A camelCase name: a `{variable}` in the prompt, or a named out-doc schema. */
 const Identifier = z.string().regex(/^[a-z][A-Za-z0-9]*$/, 'Must be a camelCase name');
 
-// `repositories`: the Brewery's repositories and their bases, which the engine fills (ADR 0234);
-// `recipes`: which the engine fills, on a step that chooses the recipe with the Brewery's recipes
-// but those that choose one (ADR 0232), on any other with those of type `brew` (ADR 0365);
-// `plan`: the batch's latest plan, on a step a person's choice schedules (ADR 0286);
-// `plan-entry`: a sub-order's entry of the approved plan it was ordered from (ADR 0290).
-// `release`: the releases a sub-order waited for, each tag as written (ADR 0291).
-// `checks`: the checks that ran on the commit the attempt starts at, how each ended (ADR 0308).
-// `earlier-sections`: the pull request's sections an earlier attempt of the step wrote (ADR 0353).
-// `test-line`: the test line foedrum.jsonc gives the attempt's repository (ADR 0376).
-// `test-changed`: its testChanged line from where the batch's change starts (ADR 0417).
+// What each source holds, and when it is left out, is on the brewers page.
 const source =
   /^(?:order|repositories|recipes|earlier-sections|plan|plan-entry|release|checks|test-line|test-changed|step:(.+)|file:(.+)|lens:(.+))$/;
 
@@ -37,8 +28,8 @@ const Input = z.strictObject({
       if (lens !== undefined) return LensName.safeParse(lens).success;
       return file === undefined || RelativePath.safeParse(file).success;
     }, 'Must name a path-safe step id, a lens as diff/<name> or plan/<name> (ADR 0143), or a relative path'),
-  // Untrusted input goes between per-prompt nonce tags, as data (ADR 0041). Every
-  // source is untrusted for now; a trusted one needs an ADR (brewers-and-recipes §1.1).
+  // Untrusted input goes between per-prompt nonce tags, as data (ADR 0041). Every source is
+  // untrusted for now: out docs of earlier steps read the order, so they carry its text.
   trusted: z
     .literal(false, 'Every input is untrusted for now (brewers-and-recipes §1.1)')
     .default(false),
@@ -50,7 +41,7 @@ const Input = z.strictObject({
 const reservedEnv =
   /^(?:(?:node|npm_config|anthropic|claude|git|ssh|ld|dyld)_.*|path|pathext|comspec|systemroot|home|userprofile|appdata|bash_env|env|.*_proxy)$/i;
 
-// The GitHub tokens, in any case: a push could carry one, and Foedrum never holds one (ADR 0109).
+// The GitHub tokens, in any case: a push could carry one, and Foedrum never holds one.
 const gitHubToken = /^(?:gh|github)(?:_enterprise)?_token$/i;
 
 const EnvName = z
@@ -69,11 +60,11 @@ const Guard = z.enum([
   'testsUnchanged',
   'scope',
   'diffLimits',
-  // The attempt's commits change the test map only: the Maltster's (ADR 0298).
+  // The attempt's commits change the test map only: the Maltster's.
   'testMapOnly',
 ]);
 
-// `setup` is not a brewer field: it depends on the repository, so it is in foedrum.jsonc (ADR 0023).
+// `setup` is not a brewer field: it depends on the repository, so it is in foedrum.jsonc.
 const shared = {
   name: PathSafeId,
   description: NonEmpty,
@@ -90,7 +81,7 @@ const shared = {
   toolbox: NonEmpty.optional(),
   output: z.strictObject({ doc: PathSafeId, schema: Identifier }),
   produces: z.enum(['commits', 'report', 'comment', 'none']),
-  // Role-level tools only; the repository adds its toolchain commands (ADR 0023).
+  // Role-level tools only; the repository adds its toolchain commands.
   tools: z.strictObject({
     allow: z.array(BrewerAllowedTool),
     deny: z.array(BrewerDeniedTool).default([]),
@@ -110,14 +101,14 @@ const shared = {
   deadline: Duration,
   maxTurns: Count.optional(),
   // A hung process: no line from claude's stream for `minutes`. Claude Code's own --max-turns is the
-  // only turn limit (ADR 0457).
+  // only turn limit.
   stall: z.strictObject({ minutes: Count }).optional(),
   maxAttempts: Count,
-  // What a retry after a failure does; an answer resumes the session that asked either way (ADR 0486).
+  // What a retry after a failure does; an answer resumes the session that asked either way.
   retryMode: z.enum(['resume', 'fresh']).default('fresh'),
   maxDenials: Count.optional(),
   // Once a session that committed ends done, the runner runs the repository's quick checks and
-  // sends a failure back to the same session once (ADR 0381).
+  // sends a failure back to the same session once.
   checksBeforeEnd: z.literal(true).optional(),
   guards: z
     .array(Guard)

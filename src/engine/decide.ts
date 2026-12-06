@@ -92,11 +92,12 @@ import {
   type PullRequestProblem,
   pullRequestProblem,
   pullRequestRoute,
+  pullRequestWhy,
   wentBackFor,
 } from './pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { rankRefusal } from './ranks.ts';
-import type { Recipe, Recipes } from './recipes.ts';
+import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
@@ -667,7 +668,11 @@ function run(draft: Draft, command: Command): Event[] {
       // Back along the route once more: a person's round past its rounds.
       if (reason.kind === 'pull_request_failed') {
         const { stepId, pullRequest, head, cause } = reason;
-        const goto = recipeOf(draft, draft.batch(batchId)).routesTo(stepId, 'pull_request');
+        const recipe = recipeOf(draft, draft.batch(batchId));
+        const goto = recipe.routesTo(
+          stepId,
+          pullRequestWhy(recipe, stepId, cause?.kind === 'conflict'),
+        );
         if (goto === undefined) {
           throw new Refusal(
             `step ${stepId} of batch ${batchId} has no onPullRequestFail route any more`,
@@ -1030,11 +1035,17 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         summary,
         ...(ending.rejected === undefined ? {} : { pushRejected: ending.rejected }),
       };
-      // A conflict at a check's base merge goes back along its onFail route, while the pass has a
-      // round left, for the step it goes back to to resolve; when the batch skipped that step, the
-      // batch is Stuck on the ending, which names the conflicting files.
-      const resolve = conflict === undefined ? undefined : recipe.loopBack(batch, stepId, 'failed');
-      if (conflict !== undefined && resolve !== undefined && !batch.skipped?.has(resolve)) {
+      // A conflict at a check's base merge goes back along its onConflict route, else its onFail
+      // route, for the step it goes back to to resolve; when the batch skipped that step, the batch
+      // is Stuck on the ending, which names the conflicting files.
+      const conflictWhy = recipe.routesTo(stepId, 'conflict') === undefined ? 'failed' : 'conflict';
+      const resolve =
+        conflict === undefined ? undefined : recipe.loopBack(batch, stepId, conflictWhy);
+      if (
+        conflict !== undefined &&
+        resolve !== undefined &&
+        !skippedByWhen(recipe, batch, resolve)
+      ) {
         goBack(draft, batchId, resolve, {
           from: stepId,
           why: 'failed',
@@ -1191,7 +1202,8 @@ function retryOrStick(
  * batch Stuck on a divergence when the batch skipped `back`.
  */
 function goBack(draft: Draft, batchId: string, back: string, route: ScheduleRoute): void {
-  if (draft.batch(batchId).skipped?.has(back)) {
+  const batch = draft.batch(batchId);
+  if (skippedByWhen(recipeOf(draft, batch), batch, back)) {
     const summary = `step ${route.from} routes back to step ${back}, which was skipped`;
     stick(draft, batchId, {
       kind: 'blocked',
@@ -1242,12 +1254,13 @@ function fixPullRequest(
   if (from === undefined) {
     throw new Refusal(`recipe ${batch.recipe?.name} has no onPullRequestFail route`);
   }
+  const why = pullRequestWhy(recipe, from, cause.kind === 'conflict');
   const stuck: Extract<StuckReason, { kind: 'pull_request_failed' }> = {
     kind: 'pull_request_failed',
     stepId: from,
     pullRequest,
     head,
-    rounds: recipe.rounds(batch, from, 'pull_request') ?? 0,
+    rounds: recipe.rounds(batch, from, why) ?? 0,
     ...stuckChecks(problem),
   };
   // Checks that never ran the tests never ran them on their rerun either: no round counted, however
@@ -1273,10 +1286,10 @@ function fixPullRequest(
     stick(draft, batchId, { ...stuck, cause: { kind: 'no_rerun' } });
     return;
   }
-  const back = recipe.loopBack(batch, from, 'pull_request');
+  const back = recipe.loopBack(batch, from, why);
   // A step its when skipped runs no round: the batch is Stuck on its pull request instead, which
   // the admission allows from on tap, where goBack's divergence is not.
-  if (back !== undefined && batch.skipped?.has(back) !== true) {
+  if (back !== undefined && !skippedByWhen(recipe, batch, back)) {
     goBack(draft, batchId, back, {
       from,
       why: 'pull_request',
@@ -1711,7 +1724,7 @@ function answerFindings(
       `recipe ${batch.recipe?.name} has no Gauger step to take the findings about a test file the Gauger committed: ${ways}`,
     );
   }
-  if (gaugerStep !== undefined && batch.skipped?.has(gaugerStep) === true) {
+  if (gaugerStep !== undefined && skippedByWhen(recipe, batch, gaugerStep)) {
     throw new Refusal(
       `findings about a test file the Gauger committed go to step ${gaugerStep}, which was skipped: ${ways}`,
     );
@@ -1724,7 +1737,7 @@ function answerFindings(
   if (
     back !== undefined &&
     (gaugerStep === undefined || split) &&
-    batch.skipped?.has(back) === true
+    skippedByWhen(recipe, batch, back)
   ) {
     throw new Refusal(
       `step ${stepId} sends its findings back to step ${back}, which was skipped: ${ways}`,
@@ -1910,10 +1923,10 @@ function schedule(
 
 /**
  * Schedules `stepId` as the batch reaches it, or, when the step's `when` is false, records it as
- * skipped and goes on to what follows. A human's retry, answer or rewind names its step
- * and schedules it without asking.
+ * skipped and goes on to what follows, carrying `unchanged` past it. A human's retry, answer or
+ * rewind names its step and schedules it without asking.
  */
-function enter(draft: Draft, batchId: string, stepId: string): void {
+function enter(draft: Draft, batchId: string, stepId: string, unchanged?: string): void {
   const batch = draft.batch(batchId);
   requireStep(draft, batch, stepId);
   const recipe = recipeOf(draft, batch);
@@ -1927,7 +1940,7 @@ function enter(draft: Draft, batchId: string, stepId: string): void {
     return;
   }
   draft.push({ type: 'step.skipped', batchId, stepId, when });
-  continueAfter(draft, batchId, stepId);
+  continueAfter(draft, batchId, stepId, unchanged);
 }
 
 /**
@@ -2013,7 +2026,7 @@ function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?
   }
   const next = recipe.after(batch, stepId);
   switch (next.kind) {
-    case 'step':
+    case 'step': {
       if (
         unchanged !== undefined &&
         recipe.check(next.stepId) &&
@@ -2022,8 +2035,9 @@ function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?
         continueAfter(draft, batchId, next.stepId);
         return;
       }
-      enter(draft, batchId, next.stepId);
+      enter(draft, batchId, next.stepId, unchanged);
       return;
+    }
     case 'done': {
       const pullRequests = [...next.pullRequests];
       // A recipe with the openPullRequest action goes on tap only with its pull request, unless

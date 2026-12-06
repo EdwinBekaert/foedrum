@@ -29,6 +29,7 @@ import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
+import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -1753,14 +1754,18 @@ describe('freeCapacity', () => {
 
 describe('intakeRepositories', () => {
   it('lists the repositories with an intake filter, with their alias, in config order', () => {
-    const checks = { build: null, typecheck: null, lint: null, format: null, test: null };
-    const config = BreweryConfig.parse({
-      repositories: {
-        'acme/web': { checks, alias: 'web', intake: { labels: ['foedrum'], milestone: 'v2' } },
-        'acme/docs': { checks, alias: 'docs' },
-        'acme/api': { checks, alias: 'api', intake: { labels: ['ready'] } },
-      },
-    });
+    const config = BreweryConfig.parse(
+      breweryConfig({
+        repositories: {
+          'acme/web': repositoryConfig({
+            alias: 'web',
+            intake: { labels: ['foedrum'], milestone: 'v2' },
+          }),
+          'acme/docs': repositoryConfig({ alias: 'docs' }),
+          'acme/api': repositoryConfig({ alias: 'api', intake: { labels: ['ready'] } }),
+        },
+      }),
+    );
     assert.deepStrictEqual(intakeRepositories(config), [
       { repo: 'acme/web', alias: 'web', filter: { labels: ['foedrum'], milestone: 'v2' } },
       { repo: 'acme/api', alias: 'api', filter: { labels: ['ready'] } },

@@ -88,6 +88,7 @@ import {
   MAX_CHANGE_INPUT_BYTES,
   MAX_ROUTE_INPUT_BYTES,
   mergeBranchOf,
+  metByRoute,
   noCommitAnswersOf,
   outDocCopyOf,
   type PlannedInput,
@@ -263,6 +264,16 @@ const heardIn = (inputs: readonly PromptInput[]): HeardComments[] | undefined =>
   return heard.size === 0 ? undefined : [...heard.values()];
 };
 
+/** How many ranges of full shas a driver's plans keep the git answers of (ADR 1390d). */
+const MAX_KEPT_RANGES = 8;
+
+/** The answers git gave about one range: the change's log and diff, its files, the rules at its start. */
+interface RangeReads {
+  change?: Promise<[string, string]>;
+  files?: Promise<string>;
+  rules?: Promise<RuleSource[]>;
+}
+
 /** What an attempt without a brewer is limited to: the plan then fails it, before it runs. */
 const noBrewer: AttemptLimits = { outDoc: { file: 'out.md', schema: OutDocFrontmatter } };
 
@@ -401,6 +412,37 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   };
 
   /**
+   * What git answered about a range of full shas, kept so a group's Tasters at one tip read it once
+   * (ADR 1390d): the answer of a question that names only full shas never changes, so no commit,
+   * ref or clone state can make a kept one stale. The ranges last used stay, up to the bound; a
+   * read that failed is not kept, so the next plan asks again. See docs/design/engine/git-use.md.
+   */
+  const reads = new Map<string, RangeReads>();
+  const remembered = <Q extends keyof RangeReads>(
+    repo: string,
+    shas: readonly string[],
+    question: Q,
+    read: () => Required<RangeReads>[Q],
+  ): Required<RangeReads>[Q] => {
+    // A repository is named in any case, as `sameRepo` reads it; a sha and a name never hold the separator.
+    const key = [repo.toLowerCase(), ...shas].join('\0');
+    const kept: RangeReads = reads.get(key) ?? {};
+    // Last used last, so the ranges the map drops are the first it holds.
+    reads.delete(key);
+    reads.set(key, kept);
+    for (const oldest of reads.keys()) {
+      if (reads.size <= MAX_KEPT_RANGES) break;
+      reads.delete(oldest);
+    }
+    const found = kept[question];
+    if (found !== undefined) return found as Required<RangeReads>[Q];
+    const asked = read();
+    kept[question] = asked;
+    asked.catch(() => delete kept[question]);
+    return asked;
+  };
+
+  /**
    * Each repository of the Brewery with the commit a plan's paths in it are checked at (ADR 0233):
    * the attempt's own at the commit its worktree started at, another at its base as its clone has
    * it. A base the clone has no ref of is fetched once, through its worktree manager; one that still
@@ -493,23 +535,30 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
   ): Promise<PromptInput> => {
     const read = gitIn(repo, `the change since commit ${since} was not read`);
     const cut = { maxOutputBytes: 2 * MAX_CHANGE_INPUT_BYTES, keepCut: true };
-    // The first parents only: never the commits a merge of the base brought in (ADR 0164).
-    const log = await read(
-      ['log', '--no-show-signature', '--first-parent', '--format=%h %s', `${since}..${head}`],
-      cut,
-    );
-    const diff = await read(
-      [
-        '-c',
-        'core.quotePath=false',
-        'diff',
-        '--no-color',
-        '--no-ext-diff',
-        '--no-textconv',
-        since,
-        head,
+    const [log, diff] = await remembered(
+      repo,
+      [since, head],
+      'change',
+      async (): Promise<[string, string]> => [
+        // The first parents only: never the commits a merge of the base brought in (ADR 0164).
+        await read(
+          ['log', '--no-show-signature', '--first-parent', '--format=%h %s', `${since}..${head}`],
+          cut,
+        ),
+        await read(
+          [
+            '-c',
+            'core.quotePath=false',
+            'diff',
+            '--no-color',
+            '--no-ext-diff',
+            '--no-textconv',
+            since,
+            head,
+          ],
+          cut,
+        ),
       ],
-      cut,
     );
     return changeInput(since, log, diff, regression);
   };
@@ -721,19 +770,23 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
     const changed =
       since === head
         ? ''
-        : await read([
-            '-c',
-            'core.quotePath=false',
-            'diff',
-            '--name-status',
-            '-z',
-            '--no-color',
-            '--no-ext-diff',
-            since,
-            head,
-          ]);
+        : await remembered(repo, [since, head], 'files', () =>
+            read([
+              '-c',
+              'core.quotePath=false',
+              'diff',
+              '--name-status',
+              '-z',
+              '--no-color',
+              '--no-ext-diff',
+              since,
+              head,
+            ]),
+          );
     const repository =
-      keptIn === 'brewery' ? fromBrewery.repository : await rulesAt(read, why, since);
+      keptIn === 'brewery'
+        ? fromBrewery.repository
+        : await remembered(repo, [since], 'rules', () => rulesAt(read, why, since));
     const change = { files: changedFilesZ(changed), ...lens };
     return pickRules({ brewery: fromBrewery.brewery, repository }, change);
   };
@@ -1053,7 +1106,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const kept =
         resumes === undefined || merging === undefined
           ? undefined
-          : keptMergeInput(startMergeOf(state(), ref), mergeBranchOf(batch, merging), stepId);
+          : keptMergeInput(
+              startMergeOf(state(), ref),
+              mergeBranchOf(batch, merging),
+              stepId,
+              metByRoute(batch, stepId),
+            );
       // A resumed session reads no inputs again, but hears the comments made since it last read
       // them, when any prompt reaches it and it reads the order at all (ADR 0338).
       const orderInput = found.brewer.inputs.find(({ from }) => from === 'order');

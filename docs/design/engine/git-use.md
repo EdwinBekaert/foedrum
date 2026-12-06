@@ -104,6 +104,7 @@ A question that names only full shas (a `cat-file` of a blob, an `ls-tree` or `d
 The clone's common git directory names no sha, so it has no such answer: it is kept for the life of one opened worktree manager, worktree merge, merge tree or branch push, never longer, because it is where git keeps the clone: a clone made again at the same path keeps its git directory in the same place, and a clone moved to another path is not the clone the opener was opened for.
 Only the directory is kept: the worktree records under it change with every `worktree add` or removal, so each call reads them again.
 A failed ask, or an answer that names no directory, is not kept.
+The change's `log` and `diff`, the house-yeast `diff --name-status` and the `ls-tree` and `cat-file` of `.foedrum/house-yeast/` name only the full shas a Taster's range starts and ends at: a sha names one commit and its tree for ever, so `createAttemptPlans` keeps their output for the last 8 ranges it planned, shared by the Tasters of a group at one tip ([ADR 1390d](../../adr/1390d-a-range-s-change-and-rule-reads-are-kept-for-the-last-8-ranges-planned.md)).
 
 | Question | Asks | Questions | Callers | Where the repeats fall | Removed by |
 |---|---|---|---|---|---|
@@ -134,5 +135,5 @@ A read by branch name or short sha, and a read that failed, timed out or was sto
 
 - `common-dir` remembers the common git directory per opened worktree manager, worktree merge, merge tree and branch push (`asked` and `ownNamesOf` in `src/workspace/clone-git.ts`): the 23 asks of 2 questions above, each opener asking once.
 - `test-map-memo` remembers the test map at a full commit sha for the driver's life, shared by every reader serve wires: the 55 asks of 4 questions above; the 5 reads of a map by branch name (`ls-tree -z refs/heads/foedrum/<attempt> -- .foedrum/test-map.jsonc`) still ask.
-- `change-reads` remembers one range's change and house-yeast reads in `createAttemptPlans`: the 60 asks of 16 questions above, at least the four-in-one-pass of each taste round.
+- `change-reads` remembers one range's change and house-yeast reads in `createAttemptPlans` (`remembered` in `src/brewers/attempt-plans.ts`), for the last 8 ranges and not after a failed read: the 60 asks of 16 questions above, at least the four-in-one-pass of each taste round.
 - `more-repeats` is left with the attempt branch's commit, the state worktree's head, the fetch per attempt, the guard's repeated diff and test files, the partial-clone question and the ancestry checks, unless one of the three above takes it along.

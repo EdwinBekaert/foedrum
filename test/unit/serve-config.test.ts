@@ -16,6 +16,7 @@ import {
 import { brewerForcedEnv } from '../../src/engine/brewer-env.ts';
 import type { BreweryFile } from '../../src/engine/recipe-files.ts';
 import type { ModelLevel } from '../../src/schemas/models.ts';
+import { breweryConfig } from '../helpers/brewery-config.ts';
 import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
@@ -295,7 +296,9 @@ describe('serveSetup', () => {
   });
 
   it('refuses a Brewery without a repository: no attempt could get a worktree', () => {
-    const empty = JSON.stringify({ brewery: 'acme/brewery', users: ['ann'], repositories: {} });
+    const empty = JSON.stringify(
+      breweryConfig({ brewery: 'acme/brewery', users: ['ann'], repositories: {} }),
+    );
     assert.deepStrictEqual(refused(inputs({ files: { ...inputs().files, config: empty } })), [
       'foedrum.jsonc: list at least one repository under "repositories" for foedrum serve',
     ]);

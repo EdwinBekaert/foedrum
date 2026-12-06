@@ -1,0 +1,21 @@
+{
+  "worktree": {
+    "src/cli/deep/format.ts": "export const format = 2;\n",
+    "src/cli/status.ts": "import { format } from './deep/format.ts';\nexport const status = format;\n",
+    "src/schemas/order.ts": "export const order = 2;\n",
+    "src/still.ts": "export const still = 1;\n",
+    "test/unit/cli/format.test.ts": "import { format } from '../../../src/cli/deep/format.ts';\n",
+    "test/unit/cli/status.test.ts": "import { status } from '../../../src/cli/status.ts';\n",
+    "test/unit/gone.test.ts": "import { gone } from '../../src/gone.ts';\n",
+    "test/unit/new.test.ts": "import assert from 'node:assert/strict';\n",
+    "test/unit/order.test.ts": "import { order } from '../../src/schemas/order.ts';\n",
+    "test/unit/still.test.ts": "import { still } from '../../src/still.ts';\n",
+    "test/unit/untouched.test.ts": "import assert from 'node:assert/strict';\n"
+  },
+  "answers": {
+    "diffSinceMergeBase": "src/cli/deep/format.ts\u0000src/gone.ts\u0000src/schemas/order.ts\u0000",
+    "diffSinceLastCommit": "src/gone.ts\u0000src/schemas/order.ts\u0000",
+    "untracked": "test/unit/new.test.ts\u0000",
+    "typescript": "test/unit/new.test.ts\u0000src/cli/deep/format.ts\u0000src/cli/status.ts\u0000src/gone.ts\u0000src/schemas/order.ts\u0000src/still.ts\u0000test/unit/cli/format.test.ts\u0000test/unit/cli/status.test.ts\u0000test/unit/gone.test.ts\u0000test/unit/order.test.ts\u0000test/unit/still.test.ts\u0000test/unit/untouched.test.ts\u0000"
+  }
+}

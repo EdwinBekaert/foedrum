@@ -1660,7 +1660,8 @@ describe('createAttemptPlans: plan', () => {
         result: kept,
       };
       const count = (text: string, part: string) => text.split(part).length - 1;
-      const conflict = `source="why step brew runs again: the conflict of pull request ${pullRequest} with main"`;
+      // The step has not run before: the pull request's conflict route schedules its first attempt.
+      const conflict = `source="why step brew runs: the conflict of pull request ${pullRequest} with main"`;
       const failure = 'source="why step brew runs again: the failure of brew#1"';
       const merging = 'source="the merge of main in progress in the worktree of step brew"';
       // A fresh retry, in a worktree of its own.

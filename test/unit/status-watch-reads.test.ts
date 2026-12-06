@@ -14,6 +14,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { breweryConfig } from '../helpers/brewery-config.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const ordered = (issue: number): Event => ({
@@ -169,12 +170,9 @@ describe('the check slots of the watch board (ADR 1523, ADR 1399)', () => {
     const reads = {
       config: () => {
         calls.config++;
-        return BreweryConfig.parse({
-          brewery: 'acme/brewery',
-          users: ['ada'],
-          repositories: {},
-          ...fields,
-        });
+        return BreweryConfig.parse(
+          breweryConfig({ brewery: 'acme/brewery', users: ['ada'], repositories: {}, ...fields }),
+        );
       },
       recipes: () => {
         calls.recipes++;
