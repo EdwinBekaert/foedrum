@@ -1,10 +1,9 @@
-// `npm run check`: starts the typecheck, the linter, the tests and the four guards at once, prints
-// each step's output in a fixed order with the failed steps last, and fails when any step fails. One after another they
-// took about twice as long, mostly npm start-ups on Windows (issue #70). The tests are the test
-// files the change reaches, without coverage; with --all, as in CI, every test file with
-// coverage, as npm test (ADR 0241). The npm scripts run
-// through npm's own CLI (npm_execpath, set by `npm run check`), so package.json stays the one
-// place for their commands and nothing starts a shell.
+// `npm run check`: starts the typecheck, the linter, the tests and the four guards at once, since
+// one after another they take about twice as long, mostly npm start-ups on Windows; prints each
+// step's output in a fixed order with the failed steps last, and fails when any step fails. The
+// npm scripts run through npm's own CLI (npm_execpath, set by `npm run check`), so package.json
+// stays the one place for their commands and nothing starts a shell. Which tests it runs and
+// when: .claude/rules/check-and-tests.md.
 
 import { parseArgs } from 'node:util';
 import { stopOnSignals, whyKilled } from '../src/platform/processes.ts';
@@ -21,7 +20,7 @@ export interface CheckStep {
 }
 
 // Which tests the check runs: every test file with coverage, as npm test (--all), the test
-// files a change reaches (ADR 0241), or none, at the push gate (--no-tests, ADR 0249).
+// files a change reaches, or none, at the push gate (--no-tests).
 export type TestRun = { kind: 'coverage' } | { kind: 'none' } | Affected;
 
 // npm test's command without coverage and without its glob: the files go after it. A unit test
@@ -31,7 +30,7 @@ export const TEST_COMMAND = [
   '--import',
   './scripts/test-cpu-time.ts',
   '--test',
-  // A test that has not settled in five minutes fails by name, inside CI's job limit (#1301).
+  // A test that has not settled in five minutes fails by name, inside CI's job limit.
   '--test-timeout=300000',
   '--test-reporter=./scripts/spec-reporter.ts',
   '--test-reporter-destination=stdout',
@@ -43,7 +42,7 @@ export const TEST_COMMAND = [
 export const TEST_GLOB = 'test/{unit,property,chaos}/**/*.test.ts';
 
 // node's coverage of the files run, as LCOV in lcov.info and without npm test's thresholds, which
-// a part of the suite cannot meet: what a check step's uncovered-line check reads (ADR 0242).
+// a part of the suite cannot meet: what a check step's uncovered-line check reads.
 const LCOV = [
   '--experimental-test-coverage',
   '--test-reporter=lcov',
@@ -145,14 +144,14 @@ export interface CheckOptions {
   /**
    * Finds the test files the change reaches, which the check runs without coverage; without it
    * and without `noTests`, every test file runs with coverage, as npm test (`npm run check --
-   * --all`, ADR 0241).
+   * --all`).
    */
   affected?: () => Promise<Affected>;
-  /** Runs no tests, finding no change: the push gate's check (`npm run check -- --no-tests`, ADR 0249). */
+  /** Runs no tests, finding no change: the push gate's check (`npm run check -- --no-tests`). */
   noTests?: boolean;
-  /** Writes the coverage of the test files run to lcov.info, without thresholds (ADR 0242). */
+  /** Writes the coverage of the test files run to lcov.info, without thresholds. */
   lcov?: boolean;
-  /** Lowers this process's priority before the steps start, which inherit it (#140). */
+  /** Lowers this process's priority before the steps start, which inherit it. */
   lowerPriority?: () => void;
 }
 
@@ -172,9 +171,9 @@ export const assertFullCommitId = (base: string): void => {
 
 /**
  * The check's options from its arguments: with --all, every test file with coverage, as CI runs
- * it; with --no-tests, no tests, as the push gate runs it (ADR 0249); with neither, the test
- * files the change reaches, found by `affected` (ADR 0241), the change since --base when given, a
- * full commit id, as a check step's testChanged runs it (ADR 0242).
+ * it; with --no-tests, no tests, as the push gate runs it; with neither, the test files the
+ * change reaches, found by `affected`, the change since --base when given, a full commit id, as a
+ * check step's testChanged runs it.
  */
 export const checkMode = (
   argv: string[],
@@ -223,7 +222,7 @@ export const runCheck = async ({
 }: CheckOptions): Promise<number> => {
   lowerPriority?.();
   // A worktree without node_modules of its own would run every step against the packages of the
-  // checkout above it (#86): say so in the gate's line before starting anything.
+  // checkout above it: say so in the gate's line before starting anything.
   const stale = await outOfDate(cwd, read);
   if (stale !== undefined) {
     write(`node_modules is out of date with package-lock.json (${stale.reason}); run npm ci\n`);
@@ -265,7 +264,7 @@ export const runCheck = async ({
 
 /**
  * The test files the change in the checkout at `cwd` reaches through the whole chain of imports,
- * since `base` or the merge base with origin/main: npm run check's reach (ADR 0540).
+ * since `base` or the merge base with origin/main: npm run check's reach.
  */
 export const checkTestsIn =
   (cwd: string) =>
@@ -288,7 +287,7 @@ if (import.meta.main) {
     cwd,
     write: (text) => process.stdout.write(text),
     signal: stopOnSignals(),
-    // Below normal outside CI, so the steps leave the desktop responsive (#140).
+    // Below normal outside CI, so the steps leave the desktop responsive.
     lowerPriority: () => lowerOwnPriority(process.env),
     ...checkMode(process.argv.slice(2), checkTestsIn(cwd)),
   });
