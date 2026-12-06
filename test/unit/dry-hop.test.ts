@@ -62,7 +62,7 @@ describe('the dry-hop recipe (ADR 1510)', () => {
     assert.deepEqual([...polish.guards].sort(), ['requiresCommits', 'requiresOutDoc']);
   });
 
-  it('leaves the polish free to change older test files: no tests guard to bind it, no red proof to keep', () => {
+  it('gives the polish neither of what the tests guard needs to bind an attempt: testsUnchanged, and a red proof', () => {
     // The tests guard binds an attempt only when its brewer names testsUnchanged and its recipe
     // has a red proof whose tests to keep (driver-wiring's `protects`).
     const result = loaded();
