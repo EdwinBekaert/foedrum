@@ -10,7 +10,7 @@ The maintainer's rule is that a `strong` step runs at `moderate`: today's `stron
 ## Decision
 - **A `strong` step of a default recipe runs at effort `moderate` (medium).**
   Mash's and Deep-mash's `plan` and `lauter` steps, the Brewmaster's, change from `larger` to `moderate`; no other default `strong` step changes.
-- The levels test pins every default brewer step's `claude` model and effort, so a default `strong` step at another effort fails it (`test/unit/levels-and-efforts.test.ts`).
+- The levels test pins every default brewer step's `claude` model and effort, and walks every step of every default recipe: a `strong` one at another effort than `moderate` fails it (`test/unit/levels-and-efforts.test.ts`).
 
 ## Consequences
 - A plan and a lauter session cost less per turn on the same model; ADR 0234's reason for `high`, that a plan read wrong costs every sub-order, is now left to the plan lenses that review it before a person signs it off.
