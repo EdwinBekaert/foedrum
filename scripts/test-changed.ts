@@ -1,9 +1,9 @@
 // `node scripts/test-changed.ts --base <commit>`: runs the test files closest to the change since
-// the commit, not the whole chain npm run check -- --base follows (ADR 0540), with a TAP report in
+// the commit, not the whole chain npm run check -- --base follows, with a TAP report in
 // .foedrum/tmp/test-report.tap and LCOV in .foedrum/tmp/coverage.lcov: a check step's testChanged
-// line (ADR 0513, ADR 0242).
-// The choice is planTestChanged's (scripts/test-changed/core.ts); this only wires it. After the run it
-// prints the changed lines no test ran (untestedReport, ADR 0541); the exit code is the run's.
+// line (docs/design/checks/check-steps.md).
+// The choice is planTestChanged's (scripts/test-changed/core.ts); this only wires it. After the run
+// it prints the changed lines no test ran (untestedReport); the exit code is the run's.
 
 import type { Affected, Reach } from './affected-tests/core.ts';
 
@@ -42,7 +42,7 @@ if (import.meta.main) {
       child.on('close', (code) => resolve(code ?? 1));
     });
   }
-  // The lines the change added that the run's LCOV shows no test ran (ADR 0541); the exit code stays
+  // The lines the change added that the run's LCOV shows no test ran; the exit code stays
   // the run's, and green is the gate.
   process.stdout.write(
     await untestedReport({

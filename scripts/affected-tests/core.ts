@@ -1,15 +1,15 @@
-// Which test files a change reaches (ADR 0241): the test files under test/{unit,property,chaos}/
-// whose relative imports lead to a changed file, through the whole chain for npm run check, or
-// only the files closest to the change for green (ADR 0540); read as text with no dependency and
-// no type checker. The shell (scripts/affected-tests.ts) finds the change with git and reads them.
-// It also lists the src/ files that reach finds no test file for (ADR 1385a).
+// Which test files a change reaches: the test files under test/{unit,property,chaos}/ whose
+// relative imports lead to a changed file, through the whole chain for npm run check, or only the
+// files closest to the change for green; read as text with no dependency and no type checker. The
+// shell (scripts/affected-tests.ts) finds the change with git and reads them. It also lists the
+// src/ files that reach finds no test file for. When each reach runs: docs/design/testing/README.md.
 
 import { posix } from 'node:path';
 import { parseArgs } from 'node:util';
 
 /**
  * How far a change reaches: through the whole chain of relative imports (`chain`, npm run check's)
- * or only to the files closest to it (`direct`, green's, ADR 0540).
+ * or only to the files closest to it (`direct`, green's).
  */
 export type Reach = 'chain' | 'direct';
 
@@ -25,14 +25,14 @@ const reachesEverything = (path: string): boolean =>
   ['package.json', 'package-lock.json', 'tsconfig.json'].includes(path) ||
   path.startsWith('scripts/');
 
-// A shared test helper, which a changed helper reaches the tests through (ADR 0515, ADR 0540).
+// A shared test helper, which a changed helper reaches the tests through.
 const isHelper = (path: string): boolean => path.startsWith('test/helpers/');
 
 const isDocs = (path: string): boolean =>
   path.startsWith('docs/') || (!path.includes('/') && path.endsWith('.md'));
 
 // The JSON schemas scripts/generate-schemas.ts writes from src/schemas/, whose test files import the
-// source; only a file that reads the generated ones by path is reached by them (ADR 0525).
+// source; only a file that reads the generated ones by path is reached by them.
 const isGeneratedSchema = (path: string): boolean => path.startsWith('schemas/');
 
 // A path that names the generated folder: a `'schemas'` path part, as join() takes it, or a
@@ -48,7 +48,7 @@ const importsOf = (path: string, text: string): string[] =>
   [...text.matchAll(SPECIFIER)].map((match) => posix.join(posix.dirname(path), match[2] as string));
 
 /**
- * Whether a file, by its path and text, is a test against the installed `claude` (ADR 0057): an
+ * Whether a file, by its path and text, is a test against the installed `claude`: an
  * integration test that imports the real-claude helper.
  */
 export const isRealClaudeTest = (path: string, text: string): boolean =>
@@ -98,7 +98,7 @@ const importersIn = (texts: ReadonlyMap<string, string>): Map<string, string[]> 
   return importers;
 };
 
-// Green's reach (ADR 0540): from a changed helper through the helpers that import it, then one
+// Green's reach: from a changed helper through the helpers that import it, then one
 // step to the files that import a reached file themselves, never through a module between.
 const directFrom = (importers: Map<string, string[]>, from: Iterable<string>): Set<string> => {
   const reached = new Set(from);
@@ -113,7 +113,7 @@ const directFrom = (importers: Map<string, string[]>, from: Iterable<string>): S
 };
 
 /**
- * The `src/` files, sorted, for which green's direct reach (ADR 0540) finds no test file: `texts`
+ * The `src/` files, sorted, for which green's direct reach finds no test file: `texts`
  * holds every TypeScript file of the working tree by its path relative to the checkout with `/`.
  * Green runs the whole chain of such a file instead.
  */
@@ -140,7 +140,7 @@ export const affectedTests = (
   const everything = changed.find(reachesEverything);
   if (everything !== undefined) return { kind: 'all', why: `${everything} changed` };
   // Tests read such files by path: fixtures, TypeScript ones too, and every other file outside docs
-  // and the generated schemas, which reach only the files that read them (ADR 0525).
+  // and the generated schemas, which reach only the files that read them.
   const byPath = changed.find(
     (path) =>
       path.startsWith('test/fixtures/') ||
@@ -169,7 +169,7 @@ export const affectedTests = (
       return text !== undefined && isTest(path, text);
     });
   const code = changed.filter((path) => path.endsWith('.ts'));
-  // The files that read the generated schemas reach their importers through the chain (ADR 0525).
+  // The files that read the generated schemas reach their importers through the chain.
   const readers = changed.some(isGeneratedSchema)
     ? [...texts].filter(([, text]) => READS_SCHEMAS.test(text)).map(([path]) => path)
     : [];
@@ -179,7 +179,7 @@ export const affectedTests = (
   } else {
     for (const file of testsIn(directFrom(importers, code))) files.add(file);
     // A changed code file no closest test reaches gets its whole chain, so green never passes a
-    // changed file on no test (ADR 0540).
+    // changed file on no test.
     for (const path of code) {
       if (testsIn(directFrom(importers, [path])).length === 0) {
         for (const file of testsIn(chainFrom([path]))) files.add(file);
