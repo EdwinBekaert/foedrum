@@ -3,7 +3,7 @@
 // foreground start of a program a person drives (ADR 0126) and the launch of a new terminal
 // window, which returns without waiting for the window (`launchProcess`, ADR 0222).
 
-import { execFile, spawn } from 'node:child_process';
+import { execFile, type SpawnOptions, spawn } from 'node:child_process';
 import { join, win32 } from 'node:path';
 import type { Duplex, Readable, Writable } from 'node:stream';
 import { errorCode, messageOf } from './errors.ts';
@@ -716,6 +716,20 @@ export const startCommand = (
   if (jobObjects && jobObject) return jobObjectCommand(command, cwd, { belowNormal });
   // On Windows only the Job Object's helper starts a program below normal (ADR 0413).
   return { ...(belowNormal && !jobObjects ? nicedCommand(command, findNice) : command), cwd };
+};
+
+/**
+ * The options the real spawner gives node's `spawn` for a started command on `platform`: its
+ * folder, environment and shell; the stdio asked for, or pipes (stdin only when asked, `pipes`
+ * more after the first three); `detached` as asked, else as `killableSpawnOptions` says; and the
+ * window hidden only for a program whose stdio is ours to pipe, never for a launch or the foreground.
+ */
+export const nodeSpawnOptions = (
+  _start: JobObjectSpawn,
+  _asked: Pick<Parameters<Spawner['spawn']>[2], 'stdin' | 'pipes' | 'stdio' | 'detached'>,
+  _platform: NodeJS.Platform,
+): SpawnOptions => {
+  throw new Error('not implemented');
 };
 
 /** The real spawner. Unit tests use a fake one instead (ADR 0021). */
