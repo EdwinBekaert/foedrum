@@ -350,6 +350,17 @@ describe('the fold of sub_order.merged (ADR 1496)', () => {
     assert.throws(() => fold([...split, subOrderMerged(999, byHand, '136-1')]), InvalidLogError);
   });
 
+  it('keeps the first position of a pull request recorded for a second sub-order (ADR 0216)', () => {
+    const first = fold([...split, subOrderMerged(144, byHand, '136-1')]);
+    const second = fold([
+      ...split,
+      subOrderMerged(144, byHand, '136-1'),
+      { type: 'release.observed', repo: web, package: 'web', version: 'v2.0.0' },
+      subOrderMerged(147, byHand, '136-1'),
+    ]);
+    assert.equal(second.merges.get(byHand), first.merges.get(byHand));
+  });
+
   it("refuses a record under a batch that is not its order's", () => {
     assert.throws(() => fold([...split, subOrderMerged(144, byHand, '144-1')]), InvalidLogError);
     assert.doesNotThrow(() => fold([...split, subOrderMerged(144, byHand, '136-1')]));

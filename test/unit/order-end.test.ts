@@ -152,8 +152,8 @@ const bothMerged: Event[] = [
   ended('3-1', webPull, 'merged'),
 ];
 
-/** The lines of the status comment the order's batch 1-1 gets for `state`. */
-const statusLines = async (state: State): Promise<string[]> => {
+/** The lines of the status comment the order's batch 1-1 gets for `state`, naming `login` as gh's. */
+const statusLines = async (state: State, login?: string): Promise<string[]> => {
   const created: string[] = [];
   const comments: StatusComments = {
     find: async () => undefined,
@@ -169,6 +169,7 @@ const statusLines = async (state: State): Promise<string[]> => {
     comments,
     recipes: fakeRecipes({}),
     clock: () => new Date('2026-11-01T12:00:00.000Z'),
+    ...(login === undefined ? {} : { login }),
   });
   const [key] = status.due(state, '1-1');
   assert.ok(key !== undefined, 'a status revision is due');
@@ -768,6 +769,35 @@ describe('a sub-order a person recorded merged (ADR 1496)', () => {
     assert.match(
       formatOrderStatus(state, [batch], new Map()),
       new RegExp(`#2 merged by hand: ${byHand.replace(/[./]/g, '\\$&')} \\(ada via terminal\\)`),
+    );
+  });
+
+  it("names only the merges by hand of the order whose batches it is given, never another order's", () => {
+    // Order #9, split into #10, whose work a person also merged by hand.
+    const other = 'https://github.com/acme/web/pull/77';
+    const state = fold([
+      ...split(),
+      ...recorded,
+      ordered('9-1', 9),
+      {
+        type: 'order.decomposed',
+        batchId: '9-1',
+        subOrders: [{ issue: 10, repo: web }],
+        dependencies: [],
+      },
+      subOrderMerged(10, other, '9-1'),
+    ]);
+    const batch = state.batches.get('1-1') ?? assert.fail('no batch 1-1');
+    const text = formatOrderStatus(state, [batch], new Map());
+    assert.match(text, /#2 merged by hand: /);
+    assert.doesNotMatch(text, /#10 merged by hand/);
+  });
+
+  it('names the login gh uses in the status comment row, given one (ADR 0509)', async () => {
+    const lines = await statusLines(fold([...split(), ...recorded]), 'alice');
+    assert.ok(
+      lines.includes(`- #2 in acme/lib: <${byHand}>, merged by hand (alice via terminal)`),
+      lines.join('\n'),
     );
   });
 });
