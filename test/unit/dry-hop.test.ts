@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { inputsOf } from '../../src/brewers/attempt-plan.ts';
+import { attemptLimits, inputsOf } from '../../src/brewers/attempt-plan.ts';
 import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { fold } from '../../src/engine/fold.ts';
@@ -304,6 +304,20 @@ describe('the polishing out doc (ADR 1510)', () => {
       blockerKind: 'findings',
     };
     assert.deepEqual(issuesOf(blocked), []);
+  });
+
+  it("is the schema a polish attempt's out doc is read with", () => {
+    const polish = loaded().brewers.find('dry-hop', 'polish')?.brewer;
+    assert.ok(polish !== undefined);
+    assert.equal(attemptLimits(polish).outDoc.schema, PolishingOutDoc);
+  });
+
+  it('refuses a removed check that is two lines, and a change whose file is', () => {
+    const doc = { ...done, changes: [deleted], removed: [{ ...held, check: 'a\nb' }] };
+    assert.deepEqual(issuesOf(doc), ['removed.0.check']);
+    assert.deepEqual(issuesOf({ ...done, changes: [{ ...moved, file: 'a\nb' }] }), [
+      'changes.0.file',
+    ]);
   });
 
   it('refuses a removed check whose holder is two lines', () => {
