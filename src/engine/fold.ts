@@ -1,4 +1,4 @@
-// The fold: current state from the event log (architecture §4.1, invariant I3).
+// The fold: current state from the event log (docs/design/engine/fold.md, invariant I3).
 // Pure: no clock, randomness or I/O, and neither the events nor the state passed in are changed.
 
 import { isDeepStrictEqual } from 'node:util';
@@ -49,7 +49,7 @@ import { scopeOf } from './usage-window.ts';
 
 /** Where a batch is: the board lanes (architecture §4.3), plus cancelled. */
 export type Lane =
-  /** `routeBy`: the routing deadline (ADR 0032). */
+  /** `routeBy`: the routing deadline. */
   | { kind: 'ordered'; routeBy: string }
   | { kind: 'brewing' }
   | { kind: 'conditioning'; on: WaitCondition; remindAt: string }
@@ -58,19 +58,19 @@ export type Lane =
       reason: StuckReason;
       options: readonly StuckOption[];
       remindAt: string;
-      /** A stop's: the attempts it abandoned, whose cancelled ends it records (ADR 0302). */
+      /** A stop's: the attempts it abandoned, whose cancelled ends it records. */
       stopped?: readonly StoppedAttempt[];
     }
   | { kind: 'on_tap'; pullRequests: readonly string[] }
   | { kind: 'cancelled'; by: string; via: Surface };
 
-/** An attempt a person's stop abandoned (ADR 0302). */
+/** An attempt a person's stop abandoned. */
 export interface StoppedAttempt {
   stepId: string;
   attempt: number;
 }
 
-/** A person's choice that scheduled an attempt (ADR 0286). */
+/** A person's choice that scheduled an attempt. */
 export interface Chosen {
   option: 'lauter';
   by: string;
@@ -78,7 +78,7 @@ export interface Chosen {
 }
 
 /**
- * An attempt that had not finished when its batch got Stuck is `abandoned` (ADR 0025): whatever
+ * An attempt that had not finished when its batch got Stuck is `abandoned`: whatever
  * the batch does next, it schedules new attempts, and the abandoned one never starts or finishes.
  */
 export type Attempt =
@@ -87,51 +87,51 @@ export type Attempt =
       attempt: number;
       deadlineAt: string;
       route?: ScheduleRoute;
-      /** Scheduled because the attempt before it failed (ADR 0117). */
+      /** Scheduled because the attempt before it failed. */
       retry?: true;
-      /** Scheduled because a human answered the questions of the attempt before it (ADR 0118). */
+      /** Scheduled because a human answered the questions of the attempt before it. */
       answered?: true;
-      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it (ADR 0481, ADR 0491). */
+      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it (ADR 0491). */
       rewound?: true;
-      /** The recipe its batch brewed when it was scheduled (#657); absent without one. */
+      /** The recipe its batch brewed when it was scheduled; absent without one. */
       recipe?: string;
-      /** That recipe's type, when its choice recorded one (ADR 0365). */
+      /** That recipe's type, when its choice recorded one. */
       recipeType?: RecipeType;
-      /** Scheduled by a person's lauter, who chose it and from where (ADR 0286). */
+      /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       abandoned?: true;
-      /** Abandoned by a person's stop (ADR 0302): it counts against no retry. */
+      /** Abandoned by a person's stop: it counts against no retry. */
       stopped?: true;
     }
   | {
       phase: 'started';
       attempt: number;
       deadlineAt: string;
-      /** When the engine started it, as its step.started said (ADR 0436). */
+      /** When the engine started it, as its step.started said. */
       startedAt: string;
       route?: ScheduleRoute;
-      /** Scheduled because the attempt before it failed (ADR 0117). */
+      /** Scheduled because the attempt before it failed. */
       retry?: true;
-      /** Scheduled because a human answered the questions of the attempt before it (ADR 0118). */
+      /** Scheduled because a human answered the questions of the attempt before it. */
       answered?: true;
-      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it (ADR 0481, ADR 0491). */
+      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it (ADR 0491). */
       rewound?: true;
-      /** The recipe its batch brewed when it was scheduled (#657); absent without one. */
+      /** The recipe its batch brewed when it was scheduled; absent without one. */
       recipe?: string;
-      /** That recipe's type, when its choice recorded one (ADR 0365). */
+      /** That recipe's type, when its choice recorded one. */
       recipeType?: RecipeType;
-      /** Scheduled by a person's lauter, who chose it and from where (ADR 0286). */
+      /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       session?: SessionRef;
       worktree?: WorktreeRef;
-      /** A Brewery order's read-only attempt's, in place of a worktree (ADR 0301). */
+      /** A Brewery order's read-only attempt's, in place of a worktree. */
       checkouts?: readonly CheckoutRef[];
-      /** An interactive step's: when its session opened, a person's wait (ADR 0222). */
+      /** An interactive step's: when its session opened, a person's wait. */
       interactiveSince?: string;
       abandoned?: true;
       /** When the Stuck that abandoned it was recorded: where its brewed time ends (ADR 1210). */
       abandonedAt?: string;
-      /** Abandoned by a person's stop (ADR 0302): it counts against no retry. */
+      /** Abandoned by a person's stop: it counts against no retry. */
       stopped?: true;
       /** Abandoned because it passed its deadline or stalled: a retry resumes its session (ADR 0457). */
       limitStopped?: true;
@@ -140,59 +140,59 @@ export type Attempt =
       phase: 'finished';
       attempt: number;
       deadlineAt: string;
-      /** When the engine started and ended it, as its two events said (ADR 0436). */
+      /** When the engine started and ended it, as its two events said. */
       startedAt: string;
       finishedAt: string;
       route?: ScheduleRoute;
-      /** Scheduled because the attempt before it failed (ADR 0117). */
+      /** Scheduled because the attempt before it failed. */
       retry?: true;
-      /** Scheduled because a human answered the questions of the attempt before it (ADR 0118). */
+      /** Scheduled because a human answered the questions of the attempt before it. */
       answered?: true;
-      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it (ADR 0481, ADR 0491). */
+      /** Scheduled by a resume in place of an attempt of a rewind's or a fix answer's round, so in it (ADR 0491). */
       rewound?: true;
-      /** The recipe its batch brewed when it was scheduled (#657); absent without one. */
+      /** The recipe its batch brewed when it was scheduled; absent without one. */
       recipe?: string;
-      /** That recipe's type, when its choice recorded one (ADR 0365). */
+      /** That recipe's type, when its choice recorded one. */
       recipeType?: RecipeType;
-      /** Scheduled by a person's lauter, who chose it and from where (ADR 0286). */
+      /** Scheduled by a person's lauter, who chose it and from where. */
       chosen?: Chosen;
       session?: SessionRef;
       worktree?: WorktreeRef;
-      /** A Brewery order's read-only attempt's, in place of a worktree (ADR 0301). */
+      /** A Brewery order's read-only attempt's, in place of a worktree. */
       checkouts?: readonly CheckoutRef[];
-      /** An interactive step's: when its session opened (ADR 0222), kept from its start. */
+      /** An interactive step's: when its session opened, kept from its start. */
       interactiveSince?: string;
       outcome: StepOutcome;
       /** Its runner read an out doc, kept on the state branch: a failed attempt's line links it. */
       outDoc?: true;
-      /** The tip of the branch it succeeded on, where its step's commits end (ADR 0478). */
+      /** The tip of the branch it succeeded on, where its step's commits end. */
       tip?: string;
       usage?: Usage;
-      /** A check step's gravity readings (ADR 0069), or a brewer's setup's (ADR 0163). */
+      /** A check step's gravity readings, or a brewer's setup's. */
       readings?: readonly GravityReading[];
-      /** What a check step's uncovered-line check did not measure (ADR 0274). */
+      /** What a check step's uncovered-line check did not measure. */
       coverage?: CoverageListing;
-      /** What claude reported in its init event, when it came (ADR 0116). */
+      /** What claude reported in its init event, when it came. */
       claude?: ClaudeReport;
-      /** What a brewer's attempt took, once its stream was read (ADR 0172). */
+      /** What a brewer's attempt took, once its stream was read. */
       receipt?: Receipt;
-      /** The highest comment id per issue its prompt told it (ADR 0338). */
+      /** The highest comment id per issue its prompt told it. */
       commentsHeard?: readonly HeardComments[];
       /** What its out doc handed over: proposals a person reads, in no later prompt (ADR 0340). */
       handover?: readonly string[];
-      /** Stopped when its batch's pause reached its stopAt: it counts against no retry (ADR 0202). */
+      /** Stopped when its batch's pause reached its stopAt: it counts against no retry. */
       paused?: true;
-      /** Stopped by a person: it counts against no retry, and a retry resumes it (ADR 0302). */
+      /** Stopped by a person: it counts against no retry, and a retry resumes it. */
       stopped?: true;
-      /** Ended as claude hit a usage limit: it counts against no retry (ADR 0206). */
+      /** Ended as claude hit a usage limit: it counts against no retry. */
       usageLimited?: true;
-      /** A routed Taster's findings, whatever its verdict (ADR 0221, ADR 0354). */
+      /** A routed Taster's findings, whatever its verdict. */
       findings?: RecordedFindings;
-      /** A check step's: the test map it found stale without failing for it (ADR 0282). */
+      /** A check step's: the test map it found stale without failing for it. */
       staleMap?: StaleMap;
-      /** A check step's: the tests the Gauger named that its run's reports hold under no name (ADR 0342). */
+      /** A check step's: the tests the Gauger named that its run's reports hold under no name. */
       unreported?: UnreportedTests;
-      /** A Brett attempt's mutants, with what the engine's runs found (ADR 0313). */
+      /** A Brett attempt's mutants, with what the engine's runs found. */
       mutants?: readonly MutantRecord[];
     };
 
@@ -200,7 +200,7 @@ export interface Input {
   by: string;
   via: Surface;
   answers: readonly Answer[];
-  /** The attempt whose questions it answers: the step's latest when it came (#656). */
+  /** The attempt whose questions it answers: the step's latest when it came. */
   attempt: number;
 }
 
@@ -211,7 +211,7 @@ export interface Step {
   inputs: readonly Input[];
   /**
    * The reviews the retry, the answered attempt or the findings round `n` of a review round took on,
-   * by `n`: recorded while the round brewed and not acted on yet (ADR 0534). Absent for an attempt
+   * by `n`: recorded while the round brewed and not acted on yet. Absent for an attempt
    * that took none.
    */
   joined?: ReadonlyMap<number, { pullRequest: string; reviews: readonly number[] }>;
@@ -220,17 +220,17 @@ export interface Step {
 /** How a blocked out doc's failure reason starts, by its blocker kind. */
 export const blockedBy = (kind: BlockerKind): string => `blocked (${kind}): `;
 
-/** How a routed Taster's blocked summary starts (ADR 0161, ADR 0354, ADR 1434). */
+/** How a routed Taster's blocked summary starts (ADR 1434). */
 export const ASKS_CHANGES = 'the Taster asks for changes';
 
-/** Whether `outcome` is a blocked out doc's on findings: a routed Taster's (ADR 0161, ADR 0354). */
+/** Whether `outcome` is a blocked out doc's on findings: a routed Taster's (ADR 0354). */
 export const onFindings = (outcome: StepOutcome): boolean =>
   outcome.kind === 'failed' &&
   !outcome.retryable &&
   outcome.reason.startsWith(blockedBy('findings'));
 
 /**
- * Whether `batch` is done (ADR 0345): cancelled, or on tap with pull requests that all ended. A split
+ * Whether `batch` is done: cancelled, or on tap with pull requests that all ended. A split
  * order on tap has none, and its rows change as its sub-orders merge. Nothing moves a batch out of
  * this: `admit` refuses a check, a send back or a stop of an ended pull request.
  */
@@ -251,8 +251,7 @@ export const latestAttempt = (step: Step): Attempt | undefined =>
   step.attempts.get(Math.max(...step.attempts.keys()));
 
 /**
- * The latest attempt of `step` when it runs: neither finished nor abandoned by Stuck (I2,
- * ADR 0025, ADR 0055).
+ * The latest attempt of `step` when it runs: neither finished nor abandoned by Stuck (I2).
  */
 export const runningAttempt = (step: Step): Exclude<Attempt, { phase: 'finished' }> | undefined => {
   const latest = latestAttempt(step);
@@ -267,14 +266,14 @@ export const attemptBefore = (step: Step, n: number): Attempt | undefined =>
 
 /**
  * The route that scheduled the round attempt `n` of `step` is in: its own, or for a retry, or an
- * answer, that of the attempt it retries or answers, which it starts as (ADR 0117, ADR 0118).
+ * answer, that of the attempt it retries or answers, which it starts as.
  */
 export const roundRouteOf = (step: Step, n: number): ScheduleRoute | undefined =>
   step.attempts.get(roundStartOf(step, n))?.route;
 
 /**
  * The number of the attempt that started the round attempt `n` of `step` is in: `n` itself, or
- * for a retry, or an answer, that of the attempt it retries or answers (ADR 0117, ADR 0118).
+ * for a retry, or an answer, that of the attempt it retries or answers.
  */
 export const roundStartOf = (step: Step, n: number): number => {
   let start = n;
@@ -296,22 +295,22 @@ const joinedOf = (step: Step, start: number, last: number) =>
 const joinedIn = (step: Step, start: number, last: number): number[] =>
   joinedOf(step, start, last).flatMap(({ reviews }) => reviews);
 
-/** The reviews the round attempt `n` of `step` is in took on, up to attempt `n` (ADR 0534). */
+/** The reviews the round attempt `n` of `step` is in took on, up to attempt `n`. */
 export const joinedUpTo = (step: Step, n: number): number[] =>
   joinedIn(step, roundStartOf(step, n), n);
 
-/** The reviews every attempt of the round that began at attempt `start` of `step` took on (ADR 0534). */
+/** The reviews every attempt of the round that began at attempt `start` of `step` took on. */
 export const joinedOfRound = (step: Step, start: number): number[] =>
   joinedIn(step, start, Number.POSITIVE_INFINITY);
 
-/** The pull request of the reviews the round attempt `n` of `step` is in took on, up to `n` (ADR 0534). */
+/** The pull request of the reviews the round attempt `n` of `step` is in took on, up to `n`. */
 export const joinedPullRequestOf = (step: Step, n: number): string | undefined =>
   joinedOf(step, roundStartOf(step, n), n)[0]?.pullRequest;
 
 /**
  * The reviews the findings rounds took on that came after the attempt at place `at` on the path of
  * `batch`, up to the next round sent back from the pull request: those of a review round that a
- * Taster's findings sent back before its push (ADR 0534, ADR 0508). The attempts of the round
+ * Taster's findings sent back before its push. The attempts of the round
  * at `at` itself, its retries and answers, are not another round.
  */
 export const joinedAfter = (batch: Batch, at: number): number[] => {
@@ -327,8 +326,8 @@ export const joinedAfter = (batch: Batch, at: number): number[] => {
 };
 
 /**
- * The ids of the reviews that have sent `batch` back from its pull request `url` (ADR 0382), or
- * that a retry, an answer or a findings round of a review round took on (ADR 0534).
+ * The ids of the reviews that have sent `batch` back from its pull request `url`, or that a retry,
+ * an answer or a findings round of a review round took on (ADR 0534).
  */
 export const actedOn = (batch: Batch, url: string): ReadonlySet<number> => {
   const ids = new Set<number>();
@@ -345,9 +344,9 @@ export const actedOn = (batch: Batch, url: string): ReadonlySet<number> => {
 };
 
 /**
- * The route of the review round `route` of `stepId` belongs to (ADR 0534): its own, when it was sent
+ * The route of the review round `route` of `stepId` belongs to: its own, when it was sent
  * back for reviews; for a findings route, the nearest round sent back from the pull request before it
- * on the path of the latest run, when that was one sent back to the same step (ADR 0508): the round's
+ * on the path of the latest run, when that was one sent back to the same step: the round's
  * Taster sent its Cellarman back before the push. A findings round of another step, the Gauger's, takes
  * none on, and neither does one after a rewind or a recipe choice, which ran the change again.
  */
@@ -370,8 +369,8 @@ const nearestPullRequestRound = (batch: Batch, stepId: string): ScheduleRoute | 
 };
 
 /**
- * The reviews a retry, or an answered attempt, or a findings round, scheduled on `step` takes on
- * (ADR 0534): when the round it belongs to was sent back for reviews, the latest record's reviews no
+ * The reviews a retry, or an answered attempt, or a findings round, scheduled on `step` takes on:
+ * when the round it belongs to was sent back for reviews, the latest record's reviews no
  * round has acted on, which the intake recorded while the round brewed.
  */
 const joinedBy = (
@@ -398,7 +397,7 @@ const joinedBy = (
 
 /**
  * Whether the round attempt `n` of `stepId` is the round that `scheduled` started, where an attempt
- * a resume scheduled in place of another counts as that one (ADR 0481, ADR 0491).
+ * a resume scheduled in place of another counts as that one (ADR 0491).
  */
 const inRoundOf = (
   batch: Batch,
@@ -414,21 +413,21 @@ const inRoundOf = (
 };
 
 /**
- * Whether the round attempt `n` of `stepId` is in is the one the latest rewind scheduled (ADR 0470):
- * a resume's attempt in its place counts as part of it (ADR 0481).
+ * Whether the round attempt `n` of `stepId` is in is the one the latest rewind scheduled: a
+ * resume's attempt in its place counts as part of it.
  */
 export const inRewindRound = (batch: Batch, stepId: string, n: number): boolean =>
   inRoundOf(batch, stepId, n, batch.rewindAttempt);
 
 /**
- * Whether the round attempt `n` of `stepId` is in is the one a person's fix answer scheduled
- * (ADR 0469): a resume's attempt in its place counts as part of it, as in a rewind's (ADR 0491).
+ * Whether the round attempt `n` of `stepId` is in is the one a person's fix answer scheduled: a
+ * resume's attempt in its place counts as part of it, as in a rewind's.
  */
 export const inFixRound = (batch: Batch, stepId: string, n: number): boolean =>
   inRoundOf(batch, stepId, n, batch.fixing?.scheduled);
 
 /**
- * The recipe an attempt was scheduled under, which its batch may have left since (ADR 0260); its
+ * The recipe an attempt was scheduled under, which its batch may have left since; its
  * batch's recipe for an attempt that recorded none, undefined without either.
  */
 export const attemptRecipeOf = (state: State, ref: AttemptRef): string | undefined => {
@@ -437,8 +436,8 @@ export const attemptRecipeOf = (state: State, ref: AttemptRef): string | undefin
 };
 
 /**
- * The type of the recipe `attemptRecipeOf` names, as its choice recorded it (ADR 0365); undefined
- * when that choice is from before types.
+ * The type of the recipe `attemptRecipeOf` names, as its choice recorded it; undefined when that
+ * choice recorded no type.
  */
 export const attemptRecipeTypeOf = (state: State, ref: AttemptRef): RecipeType | undefined => {
   const batch = state.batches.get(ref.batchId);
@@ -449,8 +448,8 @@ export const attemptRecipeTypeOf = (state: State, ref: AttemptRef): RecipeType |
 /**
  * The findings a person's answer to a findings stop marked fix (ADR 0469), the step that stopped,
  * what the person wants from the round they send back, and the attempt that round scheduled.
- * `later`: the code findings that wait for the Gauger's round, which `findings` holds, to succeed
- * (ADR 0506); the code round they then go to is the next one scheduled.
+ * `later`: the code findings that wait for the Gauger's round, which `findings` holds, to succeed;
+ * the code round they then go to is the next one scheduled.
  */
 export interface Fixing {
   stepId: string;
@@ -460,7 +459,7 @@ export interface Fixing {
   scheduled?: { stepId: string; attempt: number };
 }
 
-/** A finding a person's answer to a findings stop marked ignore, at the step that stopped (ADR 0469). */
+/** A finding a person's answer to a findings stop marked ignore, at the step that stopped. */
 export interface Ignored {
   stepId: string;
   by: string;
@@ -472,7 +471,7 @@ export interface Rewind {
   by: string;
   via: Surface;
   shas: Readonly<Record<string, string>>;
-  /** What the person wants from the step, when the rewind gave a note (ADR 0470). */
+  /** What the person wants from the step, when the rewind gave a note. */
   note?: string;
 }
 
@@ -483,7 +482,7 @@ export interface Failing {
   since: string;
 }
 
-/** Whether a lane is Stuck on failing, whose reason says the batch's mark itself (ADR 0335). */
+/** Whether a lane is Stuck on failing, whose reason says the batch's mark itself. */
 export const stuckOnFailing = (lane: Lane | undefined): boolean =>
   lane?.kind === 'stuck' && lane.reason.kind === 'failing';
 
@@ -495,12 +494,12 @@ export interface Takeover {
   to: string;
   /** When `from`'s lease would have expired: no effect of the batch is applied before it. */
   until: string;
-  /** The step whose session `to` resumes, whose run `from` stops (ADR 0127). */
+  /** The step whose session `to` resumes, whose run `from` stops. */
   resumes?: string;
 }
 
 /**
- * Where a batch's task tree is (ADR 0066): the branch of its latest attempt that succeeded with a
+ * Where a batch's task tree is: the branch of its latest attempt that succeeded with a
  * worktree, or the commits of its latest rewind, whichever was recorded last.
  */
 export type TaskTree =
@@ -521,32 +520,32 @@ export interface Batch {
   id: string;
   /** The issue this batch brews: an order or a sub-order. */
   issue: number;
-  /** The target repository of a claimed issue (ADR 0043); absent for a Brewery issue. */
+  /** The target repository of a claimed issue; absent for a Brewery issue. */
   repo?: string;
   parentBatchId?: string;
-  /** The plan entry a sub-order's batch was ordered from (ADR 0285). */
+  /** The plan entry a sub-order's batch was ordered from. */
   plan?: PlanOrigin;
   /**
    * The reason of that entry's `"testFirst": false`, which the approval signed: the batch skips its
-   * recipe's test-first steps (ADR 0371). Read from the recorded plan, never from an event of its own.
+   * recipe's test-first steps. Read from the recorded plan, never from an event of its own.
    */
   testFirstOff?: string;
-  /** It recorded its order's breakdown: an approved plan it applied (ADR 0285). */
+  /** It recorded its order's breakdown: an approved plan it applied. */
   decomposed?: true;
-  /** When it was ordered (ADR 0179); absent for an order that did not record it. */
+  /** When it was ordered; absent for an order that did not record it. */
   orderedAt?: string;
   /**
-   * When it last went Stuck, was reminded of it or was cancelled (ADR 0436): an attempt it stopped
-   * never finishes.
+   * When it last went Stuck, was reminded of it or was cancelled: an attempt it stopped never
+   * finishes.
    */
   stoppedAt?: string;
-  /** Who ordered it by hand (ADR 0105), which approves its issue as it was then (ADR 0368). */
+  /** Who ordered it by hand, which approves its issue as it was then (ADR 0368). */
   orderedBy?: string;
-  /** Up to when a person's "continue" approved its claimed issue (ADR 0368); absent before one. */
+  /** Up to when a person's "continue" approved its claimed issue; absent before one. */
   approvedUpTo?: string;
-  /** The latest refused push a person let go, for its exact commit (ADR 0420); absent before one. */
+  /** The latest refused push a person let go, for its exact commit; absent before one. */
   pushAllowed?: { stepId: string; commit: string; why: string; by: string; via: Surface };
-  /** How many times a person's retry pushed a push the remote refused once more (ADR 0543); absent before one. */
+  /** How many times a person's retry pushed a push the remote refused once more; absent before one. */
   pushRetries?: number;
   /** What chose the recipe; a human's choice also records who issued it and from where. */
   recipe?: { name: string; reason: string; type?: RecipeType } & (
@@ -555,35 +554,35 @@ export interface Batch {
   );
   /**
    * How many times a person chose each recipe in it, by name, so a choice back to an earlier recipe
-   * labels the issue again (ADR 0374); absent while no person chose one.
+   * labels the issue again; absent while no person chose one.
    */
   humanChoices?: ReadonlyMap<string, number>;
   lane: Lane;
   steps: ReadonlyMap<string, Step>;
-  /** The steps whose latest record is a skip (ADR 0064); absent while none is. */
+  /** The steps whose latest record is a skip; absent while none is. */
   skipped?: ReadonlySet<string>;
   /**
    * The steps a person's skip went past that had not passed, with the latest attempt each had then,
-   * none when it never ran (ADR 0345); absent while there were none.
+   * none when it never ran; absent while there were none.
    */
   skips?: ReadonlyMap<string, number | undefined>;
   /** Its status comment showed it ended, and a text that differs later is no reason to edit it (ADR 0345). */
   endShown?: true;
   rewinds: readonly Rewind[];
-  /** What its latest answer to a findings stop sent back for a fix (ADR 0469); absent before one. */
+  /** What its latest answer to a findings stop sent back for a fix; absent before one. */
   fixing?: Fixing;
-  /** Every finding a person ignored in an answer to a findings stop (ADR 0469); absent while none was. */
+  /** Every finding a person ignored in an answer to a findings stop; absent while none was. */
   ignored?: readonly Ignored[];
   /**
-   * The latest attempt of each step blocked by its findings when a person answered a findings stop
-   * (ADR 0469), which a later skip does not go past: its findings were answered. Absent before one.
+   * The latest attempt of each step blocked by its findings when a person answered a findings stop,
+   * which a later skip does not go past: its findings were answered. Absent before one.
    */
   answered?: ReadonlyMap<string, number>;
-  /** Its latest handover from one driver to another (ADR 0124); absent while it had none. */
+  /** Its latest handover from one driver to another; absent while it had none. */
   takeover?: Takeover;
-  /** A driver's passes failed on it for an hour and have not since gone clean (ADR 0335). */
+  /** A driver's passes failed on it for an hour and have not since gone clean. */
   failing?: Failing;
-  /** Its task tree; absent while it is the repository's base (ADR 0066). */
+  /** Its task tree; absent while it is the repository's base. */
   taskTree?: TaskTree;
   /**
    * Where it started, by repository in lower case (GitHub names are case-insensitive); absent
@@ -598,28 +597,28 @@ export interface Batch {
   /**
    * How many attempts of its path started before its latest recipe choice or rewind, which ran it
    * again from a step: a group's round back before it leaves no child out, and a round before it
-   * counts in no kept Taster's round (ADR 0357); absent while none had started then.
+   * counts in no kept Taster's round; absent while none had started then.
    */
   runFrom?: number;
   /**
    * The first attempt number of each step that had attempts at its latest recipe choice or rewind,
    * in the run that began there: one above its highest then, so an attempt abandoned before it
-   * started, which is on no path, still falls in its own run (ADR 0369); absent while neither was.
+   * started, which is on no path, still falls in its own run; absent while neither was.
    */
   runStarts?: Readonly<Record<string, number>>;
   /**
-   * The attempt its latest rewind scheduled, which the rewind's note is for (ADR 0470): a recipe
+   * The attempt its latest rewind scheduled, which the rewind's note is for: a recipe
    * choice after it resets `runStarts`, not this; absent while it has not been rewound.
    */
   rewindAttempt?: { stepId: string; attempt: number };
   /**
-   * How its open pull requests merged with their base, each check in the order it was recorded
-   * (ADR 0198); absent while none was.
+   * How its open pull requests merged with their base, each check in the order it was recorded;
+   * absent while none was.
    */
   baseChecks?: readonly BaseCheck[];
   /**
-   * The check of an open pull request's merged tree that waits for a check slot or holds one
-   * (ADR 0539); absent while none does. A run that stopped releases the slot it held (ADR 1448).
+   * The check of an open pull request's merged tree that waits for a check slot or holds one;
+   * absent while none does. A run that stopped releases the slot it held (ADR 1448).
    */
   baseCheckSlot?: {
     pullRequest: string;
@@ -628,13 +627,13 @@ export interface Batch {
     lapsesAt?: string;
   };
   /**
-   * The latest record of the checks on each open pull request's head, by URL (ADR 0213); absent
+   * The latest record of the checks on each open pull request's head, by URL; absent
    * while none was. A record names its head: it says nothing of another.
    */
   pullRequestChecks?: Readonly<Record<string, HeadChecks>>;
   /**
    * The latest record of the reviews of each open pull request that ask for changes and had not
-   * sent the batch back when it was read, by URL (ADR 0382), and how many more; absent while none was.
+   * sent the batch back when it was read, by URL, and how many more; absent while none was.
    */
   pullRequestReviews?: Readonly<Record<string, { reviews: readonly AskedReview[]; more?: number }>>;
   /**
@@ -644,12 +643,12 @@ export interface Batch {
    */
   reviewsKept?: Readonly<Record<string, readonly AskedReview[]>>;
   /**
-   * The head whose failed checks of each open pull request were run again, by URL (ADR 0432), and
+   * The head whose failed checks of each open pull request were run again, by URL, and
    * whether a record of them running (`pending`) came since: the checks recorded finished after that
    * ran again; absent while none was. A head's checks run again once for a round's judgment
    * (`judged`), and any number of times when they never ran the tests: `never` names those of the
    * latest rerun, which runs again with no round counted, and `reruns` counts the head's reruns, so
-   * that each has its own effect (ADR 0530).
+   * that each has its own effect.
    */
   pullRequestRerun?: Readonly<
     Record<
@@ -659,20 +658,20 @@ export interface Batch {
   >;
   /**
    * The latest merge-tree of its open pull request's head with each other open pull request's
-   * head of the Brewery's in its repository, by the other's URL (ADR 0230); absent while none was.
+   * head of the Brewery's in its repository, by the other's URL; absent while none was.
    */
   pairChecks?: Readonly<Record<string, PairCheck>>;
   /**
    * The failed head of a pull request that a person's skip of a batch Stuck on its checks left as
-   * it is (ADR 0219): nothing sends the batch back for it again. Absent while no skip did.
+   * it is: nothing sends the batch back for it again. Absent while no skip did.
    */
   pullRequestLeft?: { pullRequest: string; head: string };
   /**
    * A person's lauter whose attempt is not scheduled yet: the next `step.scheduled` of the batch
-   * carries it and clears it (ADR 0286).
+   * carries it and clears it.
    */
   choosing?: Chosen;
-  /** The person's sign-off of its plan (ADR 0281); absent while none was given. */
+  /** The person's sign-off of its plan; absent while none was given. */
   approval?: Approval;
 }
 
@@ -701,13 +700,13 @@ export const headChecksText = ({
     more ?? 0,
   ]);
 
-/** Whether two finished records of a head's checks say the same, in whatever order (ADR 0213). */
+/** Whether two finished records of a head's checks say the same, in whatever order. */
 export const sameHeadChecks = (
   a: { checks: readonly HeadCheck[]; more?: number | undefined },
   b: { checks: readonly HeadCheck[]; more?: number | undefined },
 ): boolean => headChecksText(a) === headChecksText(b);
 
-/** One merge-tree of an open pull request's head with another open pull request's (ADR 0230). */
+/** One merge-tree of an open pull request's head with another open pull request's. */
 export interface PairCheck {
   /** The batch's own pull request, and the head of it that was merged. */
   pullRequest: string;
@@ -718,13 +717,13 @@ export interface PairCheck {
   conflicts?: readonly string[];
 }
 
-/** The checks on a pull request's head (ADR 0213): still running since a pass saw it, or finished. */
+/** The checks on a pull request's head: still running since a pass saw it, or finished. */
 export type HeadChecks =
   | { kind: 'pending'; head: string; since: string }
   | { kind: 'finished'; head: string; checks: readonly HeadCheck[]; more?: number };
 
 /**
- * The base checks of the pull request `url` of `batch` on `head` (ADR 0226): a check without a
+ * The base checks of the pull request `url` of `batch` on `head`: a check without a
  * head, an older log's, counts as one of any head; with no `head`, every check of `url`.
  */
 export const baseChecksOn = (batch: Batch, url: string, head?: string): BaseCheck[] =>
@@ -734,21 +733,21 @@ export const baseChecksOn = (batch: Batch, url: string, head?: string): BaseChec
       (head === undefined || check.head === undefined || check.head === head),
   );
 
-/** One merge-tree check of an open pull request against its base's tip (ADR 0198). */
+/** One merge-tree check of an open pull request against its base's tip. */
 export interface BaseCheck {
   pullRequest: string;
   /** The base branch, as the remote names it. */
   branch: string;
   tip: string;
-  /** The head merged with the tip (ADR 0226); absent in a log written before it. */
+  /** The head merged with the tip; absent in an older log, which did not record it. */
   head?: string;
   /** The files it conflicts in; absent when it merges cleanly. */
   conflicts?: readonly string[];
   /** The bottle branch's tip, when someone else pushed to it: not checked, then or after. */
   branchMoved?: string;
-  /** The first reading of the checks on the merged tree that did not pass (ADR 0203). */
+  /** The first reading of the checks on the merged tree that did not pass. */
   failed?: GravityReading;
-  /** Why the checks did not run on the merged tree (ADR 0203). */
+  /** Why the checks did not run on the merged tree. */
   unchecked?: string;
 }
 
@@ -760,7 +759,7 @@ export interface PathAttempt {
 
 /**
  * An order of a Brewery issue with batches that is not a sub-order. A claimed target-repository
- * issue is an order too, but its batches keep their repository instead (`Batch.repo`, ADR 0050).
+ * issue is an order too, but its batches keep their repository instead (`Batch.repo`).
  */
 export interface Order {
   issue: number;
@@ -781,9 +780,9 @@ export interface SubOrder {
   batchIds: readonly string[];
   /** Left out of the order's latest breakdown; a later breakdown that lists it again un-cancels it. */
   cancelled: boolean;
-  /** The approved plan's entry it was opened from (ADR 0285). */
+  /** The approved plan's entry it was opened from. */
   plan?: PlanOrigin;
-  /** A person's record that its work merged in a pull request no batch of it opened (ADR 1496). */
+  /** A person's record that its work merged in a pull request no batch of it opened. */
   merged?: MergedByHand;
 }
 
@@ -809,17 +808,17 @@ export interface Bottle {
 export interface Release {
   repo: string;
   package: string;
-  /** Its tag as the code host has it (ADR 0291). */
+  /** Its tag as the code host has it. */
   version: string;
-  /** Its web page and its notes, when it is a release and not a bare tag (ADR 0291). */
+  /** Its web page and its notes, when it is a release and not a bare tag. */
   url?: string;
   notes?: string;
-  /** Its position among the merges and releases the fold recorded (`State.merges`, ADR 0216). */
+  /** Its position among the merges and releases the fold recorded (`State.merges`). */
   seq: number;
 }
 
 /**
- * A closed usage window (ADR 0206): which limit claude hit, its reset as claude wrote it, and when
+ * A closed usage window (docs/design/engine/usage-window.md): which limit claude hit, its reset as claude wrote it, and when
  * the window reopens, which is an hour on when the reset could not be `read`.
  */
 export interface UsageWindow {
@@ -829,10 +828,10 @@ export interface UsageWindow {
   read: boolean;
 }
 
-/** The usage windows closed now, by the scope whose brewers each holds (ADR 0215). */
+/** The usage windows closed now, by the scope whose brewers each holds. */
 export type UsageWindows = Readonly<Partial<Record<UsageScope, UsageWindow>>>;
 
-/** A person's pause of an order or of the whole Brewery (ADR 0202). */
+/** A person's pause of an order or of the whole Brewery. */
 export interface Pause {
   by: string;
   via: Surface;
@@ -848,7 +847,7 @@ export interface WindDown {
 }
 
 /**
- * A person's rank of an order of the intake's queue (ADR 0208): its place, and `seq`, which says
+ * A person's rank of an order of the intake's queue: its place, and `seq`, which says
  * which of the ranks in force came later.
  */
 export interface Rank {
@@ -867,7 +866,7 @@ export interface Pauses {
   /**
    * The orders (by `orderKey`) a continue lifted the pause of while nothing of them ran, and of
    * which no attempt has started since, in the order they continued: each waits for a slot of the
-   * open-order limit, or takes one at once (ADR 0464). Absent while none does.
+   * open-order limit, or takes one at once. Absent while none does.
    */
   continued?: readonly string[];
 }
@@ -880,17 +879,17 @@ export interface State {
   releases: readonly Release[];
   /**
    * The position of each pull request's first recorded merge, by URL, counted with the releases'
-   * `seq`: which release came after which merge (ADR 0216).
+   * `seq`: which release came after which merge.
    */
   merges: ReadonlyMap<string, number>;
   /** The idempotency ledger: result by effect key (invariant I4). */
   effects: ReadonlyMap<string, unknown>;
   pauses: Pauses;
-  /** A person's wind-down of the Brewery in force, until serve ends it (ADR 0472). */
+  /** A person's wind-down of the Brewery in force, until serve ends it. */
   windDown?: WindDown;
-  /** The ranks in force, by `orderKey` (ADR 0208). */
+  /** The ranks in force, by `orderKey`. */
   ranks: ReadonlyMap<string, Rank>;
-  /** The usage windows closed now, by scope: no brewer attempt they hold starts (ADR 0206, ADR 0215). */
+  /** The usage windows closed now, by scope: no brewer attempt they hold starts. */
   usageWindows: UsageWindows;
   /** Each repository's latest system map entry, by lower-case `owner/name`, and its base commit (ADR 0317). */
   systemMap: ReadonlyMap<string, { commit: string; entry: SystemMapEntry }>;
@@ -916,7 +915,7 @@ export const orderKey = ({ issue, repo }: OrderRef): string =>
 
 /**
  * The order a batch of `issue` in `repo` brews for: its own issue, or for a sub-order's batch its
- * order's, a claimed target issue when the order is that one's Brewery issue (ADR 0545).
+ * order's, a claimed target issue when the order is that one's Brewery issue.
  */
 export const orderOfBatch = (
   state: State,
@@ -988,7 +987,7 @@ export const foldedBatch = (state: State, batchId: string): Batch => {
 
 /**
  * The position of the next merge or release: each one recorded adds one entry to `merges` or
- * `releases`, so their sizes count them in the order of the log (ADR 0216).
+ * `releases`, so their sizes count them in the order of the log.
  */
 const nextPosition = (state: State): number => state.merges.size + state.releases.length + 1;
 
@@ -1059,12 +1058,12 @@ function apply(state: State, event: Event): State {
         steps: new Map(),
         rewinds: [],
       });
-      // A new batch of an order ends the wait of a continue of its earlier batches (ADR 0464).
+      // A new batch of an order ends the wait of a continue of its earlier batches.
       const fresh = unwaiting(state, orderKey(orderOfBatch(state, { issue: order.issue, repo })));
-      // A claimed target issue, whose order is a Brewery issue the driver opens (ADR 0144), stays
-      // out of `orders` and `subOrders`: they hold the Brewery's own issues by number, which its
-      // number would collide with (ADR 0050). Its breakdown enters them under its Brewery issue's
-      // number, once `order.decomposed` records it (ADR 0545).
+      // A claimed target issue, whose order is a Brewery issue the driver opens, stays out of
+      // `orders` and `subOrders`: they hold the Brewery's own issues by number, which its number
+      // would collide with. Its breakdown enters them under its Brewery issue's number, once
+      // `order.decomposed` records it (ADR 0545).
       if (repo !== undefined) return { ...fresh, batches };
       const subOrder = state.subOrders.get(order.issue);
       if (subOrder !== undefined) {
@@ -1089,18 +1088,18 @@ function apply(state: State, event: Event): State {
     }
     case 'batch.recipe_chosen': {
       const { recipe: name, recipeType: type } = event;
-      // Its type, when the choice recorded one (ADR 0365).
+      // Its type, when the choice recorded one.
       const chose = { name, reason: event.reason, ...(type === undefined ? {} : { type }) };
       // A later choice of a person, with no question of its own, keeps the step that chose the
-      // recipe before it, so the status comment still lists that step first (ADR 0542).
+      // recipe before it, so the status comment still lists that step first.
       const own = event.source === 'human' ? event.askedBy : undefined;
       const asking = (before: Batch['recipe']): { askedBy?: string } => {
         const askedBy = own ?? (before?.source === 'human' ? before.askedBy : undefined);
         return askedBy === undefined ? {} : { askedBy };
       };
-      // The skips belonged to the run of the recipe before (ADR 0064), and so did the marks of its
-      // answered findings stops (ADR 0469). The findings a person ignored and the fix list stay, as
-      // they do after a rewind: the commits of every run are on the head (ADR 0491).
+      // The skips belonged to the run of the recipe before, and so did the marks of its answered
+      // findings stops. The findings a person ignored and the fix list stay, as they do after a
+      // rewind: the commits of every run are on the head (ADR 0491).
       return updateBatch(
         state,
         event.batchId,
@@ -1143,14 +1142,13 @@ function apply(state: State, event: Event): State {
         const recipe = batch.recipe?.name;
         const recipeType = batch.recipe?.type;
         const { choosing, ...rest } = skipping(batch, stepId, false);
-        // A retry of an attempt a person's choice scheduled, a session reopened, is theirs too
-        // (ADR 0286).
+        // A retry of an attempt a person's choice scheduled, a session reopened, is theirs too.
         const before = step.attempts.get(Math.max(0, ...step.attempts.keys()));
         const chosen = choosing ?? (retry === true ? before?.chosen : undefined);
-        // The round a person's fix answer sends back is this one (ADR 0469).
+        // The round a person's fix answer sends back is this one.
         const { fixing } = rest;
         // A retry, an answer or a findings round of a review round takes on the reviews recorded while
-        // it brewed (ADR 0534).
+        // it brewed.
         const joined = joinedBy(batch, step, retry === true || answered === true, route);
         return {
           ...rest,
@@ -1213,7 +1211,7 @@ function apply(state: State, event: Event): State {
         const onPath = { ...batch, path: [...(batch.path ?? []), { stepId, attempt }] };
         return worktree === undefined ? onPath : startAt(onPath, worktree, false);
       });
-      // An attempt that starts ends its order's wait for a slot: the order holds one (ADR 0464).
+      // An attempt that starts ends its order's wait for a slot: the order holds one.
       return unwaiting(
         started,
         orderKey(orderOfBatch(started, foldedBatch(started, event.batchId))),
@@ -1221,13 +1219,13 @@ function apply(state: State, event: Event): State {
     }
     case 'step.finished': {
       // The worktree it ran in, and the attempt that made it: its own, or for a resumed attempt
-      // the one whose session it continues (ADR 0117).
+      // the one whose session it continues.
       let ran: { attempt: number; worktree: WorktreeRef } | undefined;
       const next = updateAttempt(state, event, (current, step) => {
         if (current.phase === 'scheduled') throw attemptError(event, 'was never started');
         if (current.phase === 'finished') throw attemptError(event, 'was already finished');
         ran = ranIn(step, current);
-        // The end of an attempt a stop abandoned finishes it (ADR 0302).
+        // The end of an attempt a stop abandoned finishes it.
         const { abandoned: _, ...unfinished } = current;
         return {
           ...unfinished,
@@ -1253,7 +1251,7 @@ function apply(state: State, event: Event): State {
         };
       });
       if (event.outcome.kind !== 'succeeded' || ran === undefined) return next;
-      // The next attempt continues from the branch this one committed on (ADR 0066).
+      // The next attempt continues from the branch this one committed on.
       const { stepId } = event;
       const { attempt, worktree } = ran;
       const taskTree = { kind: 'attempt', stepId, attempt, repo: worktree.repo } as const;
@@ -1305,7 +1303,7 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'batch.resumed': {
-      // A retry of a batch Stuck on routing waits to be routed again (ADR 0032).
+      // A retry of a batch Stuck on routing waits to be routed again.
       const resumed = setLane(
         withoutItsFailingMark(state, event.batchId),
         event.batchId,
@@ -1313,7 +1311,7 @@ function apply(state: State, event: Event): State {
           ? { kind: 'brewing' }
           : { kind: 'ordered', routeBy: event.routeBy },
       );
-      // A lauter's attempt is scheduled next, and carries who chose it (ADR 0286).
+      // A lauter's attempt is scheduled next, and carries who chose it.
       if (event.action === 'lauter') {
         const { by, via } = event;
         return updateBatch(resumed, event.batchId, (batch) => ({
@@ -1322,7 +1320,6 @@ function apply(state: State, event: Event): State {
         }));
       }
       const lane = state.batches.get(event.batchId)?.lane;
-      // An answer to the open findings of a findings stop (ADR 0469).
       const { findings, note } = event;
       if (
         findings !== undefined &&
@@ -1335,7 +1332,7 @@ function apply(state: State, event: Event): State {
           withFindingsAnswer(batch, stepId, roundsOut.open, findings, note, event.by),
         );
       }
-      // A retry of a push the remote refused pushes it once more, under a key of its own (ADR 0543).
+      // A retry of a push the remote refused pushes it once more, under a key of its own.
       if (
         event.action === 'retry' &&
         lane?.kind === 'stuck' &&
@@ -1347,7 +1344,7 @@ function apply(state: State, event: Event): State {
           pushRetries: (batch.pushRetries ?? 0) + 1,
         }));
       }
-      // A skip of a batch Stuck on its pull request's checks leaves that head as it is (ADR 0219).
+      // A skip of a batch Stuck on its pull request's checks leaves that head as it is.
       if (event.action !== 'skip' || lane?.kind !== 'stuck') return resumed;
       if (lane.reason.kind !== 'pull_request_failed') {
         const { reason } = lane;
@@ -1361,7 +1358,7 @@ function apply(state: State, event: Event): State {
     }
     case 'order.decomposed': {
       const { id, issue: brewed, repo } = batchOf(state, event.batchId);
-      // Sub-orders are Brewery issues, split from a Brewery order (ADR 0043); a claimed target issue's
+      // Sub-orders are Brewery issues, split from a Brewery order; a claimed target issue's
       // breakdown is kept under its order's Brewery issue, never its own number (ADR 0545).
       const issue = repo === undefined ? brewed : claimOrderOf(state, id).issue;
       if (issue === undefined) {
@@ -1369,13 +1366,13 @@ function apply(state: State, event: Event): State {
           `batch ${id} brews issue ${brewed} of ${repo}; only a Brewery order can be decomposed`,
         );
       }
-      // One level of breakdown (architecture §3.2, ADR 0013).
+      // One level of breakdown (architecture §3.2).
       if (state.subOrders.has(issue)) {
         throw reject(`batch ${id} brews sub-order ${issue}; only an order can be decomposed`);
       }
       const listed = new Set(event.subOrders.map((subOrder) => subOrder.issue));
       const subOrders = new Map(state.subOrders);
-      // Sub-orders the new breakdown leaves out are cancelled, never deleted (ADR 0014); they
+      // Sub-orders the new breakdown leaves out are cancelled, never deleted; they
       // keep their batches.
       for (const [subIssue, subOrder] of state.subOrders) {
         if (subOrder.order === issue && !listed.has(subIssue)) {
@@ -1397,7 +1394,7 @@ function apply(state: State, event: Event): State {
           order: issue,
           batchIds: earlier?.batchIds ?? [],
           cancelled: false,
-          // A person's record of its merge outlives a later breakdown (ADR 1496).
+          // A person's record of its merge outlives a later breakdown.
           ...(earlier?.merged === undefined ? {} : { merged: earlier.merged }),
           ...(entry === undefined || event.plan === undefined
             ? {}
@@ -1425,7 +1422,7 @@ function apply(state: State, event: Event): State {
       const { order, place, by, via, why } = event;
       const seq = 1 + Math.max(0, ...[...state.ranks.values()].map((rank) => rank.seq));
       const rank: Rank = { order, place, seq, by, via, ...(why === undefined ? {} : { why }) };
-      // A later rank of the same order replaces the earlier one (ADR 0208).
+      // A later rank of the same order replaces the earlier one.
       return { ...state, ranks: put(state.ranks, orderKey(order), rank) };
     }
     case 'batch.waiting': {
@@ -1465,7 +1462,7 @@ function apply(state: State, event: Event): State {
             { toStepId, by, via, shas, ...(note === undefined ? {} : { note }) },
           ],
           taskTree: { kind: 'rewound', shas },
-          // A rewind runs the change again from its step, as a recipe choice does (ADR 0357).
+          // A rewind runs the change again from its step, as a recipe choice does.
           ...(batch.path === undefined ? {} : { runFrom: batch.path.length }),
           runStarts: runStartsOf(batch),
           rewindAttempt: { stepId: toStepId, attempt },
@@ -1474,14 +1471,14 @@ function apply(state: State, event: Event): State {
     }
     case 'batch.approved': {
       const { batchId, stepId, attempt, plan, by, via, at } = event;
-      // The decider puts it on tap in the same decision (ADR 0281).
+      // The decider puts it on tap in the same decision.
       return updateBatch(setLane(state, batchId, { kind: 'brewing' }), batchId, (batch) => ({
         ...batch,
         approval: { stepId, attempt, plan, by, via, at },
       }));
     }
     case 'batch.on_tap':
-      // A slot record of an earlier stay on tap is not this one's (ADR 0539).
+      // A slot record of an earlier stay on tap is not this one's.
       return updateBatch(
         setLane(state, event.batchId, { kind: 'on_tap', pullRequests: event.pullRequests }),
         event.batchId,
@@ -1489,7 +1486,7 @@ function apply(state: State, event: Event): State {
       );
     case 'batch.failing': {
       const { batchId, pass, summary, since } = event;
-      // The mark and its recovery reach an ended batch's comment too (ADR 0335, ADR 0345).
+      // The mark and its recovery reach an ended batch's comment too.
       return updateBatch(state, batchId, ({ endShown: _, ...batch }) => ({
         ...batch,
         failing: { pass, summary, since },
@@ -1541,7 +1538,7 @@ function apply(state: State, event: Event): State {
       };
       // A conflict or a moved branch is the intake's record: the run that holds the slot still
       // runs, and frees it with a record of its own (ADR 1448). Any other record ends the check
-      // of the merged tree and frees its slot (ADR 0539).
+      // of the merged tree and frees its slot.
       const intake = conflicts !== undefined || branchMoved !== undefined;
       return updateBatch(state, batchId, ({ baseCheckSlot, ...batch }) => ({
         ...batch,
@@ -1553,7 +1550,7 @@ function apply(state: State, event: Event): State {
       const { batchId, pullRequest, phase, deadlineAt, lapsesAt } = event;
       return updateBatch(state, batchId, ({ baseCheckSlot, ...batch }) => ({
         ...batch,
-        // The run released the slot it held (ADR 1448); the slot of another pull request stays.
+        // The run released the slot it held; the slot of another pull request stays.
         ...(phase === 'released'
           ? slotAfter(baseCheckSlot, pullRequest, false)
           : {
@@ -1626,7 +1623,7 @@ function apply(state: State, event: Event): State {
           },
         },
         // A pass records a finished record only when it differs from the latest: a rerun that
-        // ended between two passes shows as this one (ADR 0432).
+        // ended between two passes shows as this one.
         ...checksRan(batch, pullRequest, head),
       }));
     }
@@ -1639,8 +1636,8 @@ function apply(state: State, event: Event): State {
         ...(stopAt === undefined || zone === undefined ? {} : { stopAt: { at: stopAt, zone } }),
       };
       const { pauses } = state;
-      // A later pause of the same order, or a later --all, replaces the earlier one (ADR 0202). It
-      // ends the wait of the orders it holds for a slot: they hold none while nothing runs (ADR 0464).
+      // A later pause of the same order, or a later --all, replaces the earlier one. It ends the
+      // wait of the orders it holds for a slot: they hold none while nothing runs.
       if (order === undefined) return { ...state, pauses: { all: pause, orders: pauses.orders } };
       const key = orderKey(order);
       const { pauses: paused } = unwaiting(state, key);
@@ -1653,7 +1650,7 @@ function apply(state: State, event: Event): State {
       // The batches a pause holds from starting their next attempt, Ordered, Brewing or
       // Conditioning (a Stuck one has none waiting): the orders they are for wait for a slot once
       // the pause lifts, in the order their batches were ordered, behind those that continued
-      // before (ADR 0464). So do the orders a pause holds whose sub-orders have no batch yet, by
+      // before. So do the orders a pause holds whose sub-orders have no batch yet, by
       // their latest batch.
       const held = [...state.batches.values()].filter(
         (batch) =>
@@ -1666,7 +1663,6 @@ function apply(state: State, event: Event): State {
               (issue) => state.subOrders.get(issue)?.batchIds.length === 0,
             )),
       );
-      // --all lifts every pause (ADR 0202).
       if (order === undefined) {
         if (pauses.all === undefined && pauses.orders.size === 0) throw reject('nothing is paused');
         const waits = idleOrders(state, held);
@@ -1706,15 +1702,15 @@ function apply(state: State, event: Event): State {
       });
     }
     case 'usage.window_closed': {
-      // A later limit replaces the window of its scope: decide keeps the later reopen (ADR 0206).
-      // The limit names the scope, also in a log written before scopes (ADR 0215).
+      // A later limit replaces the window of its scope: decide keeps the later reopen. The limit
+      // names the scope, also in an older log whose event has no scope of its own.
       const { limit, resets, reopensAt, read } = event;
       const window = { limit, resets, reopensAt, read };
       return { ...state, usageWindows: { ...state.usageWindows, [scopeOf(limit)]: window } };
     }
     case 'usage.window_opened': {
       const { scope } = event;
-      // Without a scope, as #543 wrote it, every closed window opened (ADR 0215).
+      // Without a scope, as an older log writes it, every closed window opened.
       if (scope === undefined) {
         if (Object.keys(state.usageWindows).length === 0) {
           throw reject('the usage window is not closed');
@@ -1728,7 +1724,7 @@ function apply(state: State, event: Event): State {
       return { ...state, usageWindows: closed };
     }
     case 'effect.applied': {
-      // Invariant I4: an effect is keyed by a batch or an attempt of the log (ADR 0043), and
+      // Invariant I4: an effect is keyed by a batch or an attempt of the log, and
       // applied at most once.
       const key = effectKey.decode(event.key);
       const batch = batchOf(state, key.batchId);
@@ -1786,7 +1782,7 @@ function apply(state: State, event: Event): State {
         ...subOrder,
         merged: { pullRequest, by, via, closeOn },
       });
-      // Counted with the merges batches record, for the releases after it (ADR 0216).
+      // Counted with the merges batches record, for the releases after it.
       if (state.merges.has(pullRequest)) return { ...state, subOrders: merged };
       return {
         ...state,
@@ -1817,7 +1813,7 @@ const orderOf = (state: State, issue: number): Order =>
 
 /**
  * A person's way out of a batch's Stuck on failing takes its mark off, and its driver's hour starts
- * again (ADR 0335); a resume from any other Stuck leaves the mark to a clean pass.
+ * again; a resume from any other Stuck leaves the mark to a clean pass.
  */
 const withoutItsFailingMark = (state: State, batchId: string): State =>
   stuckOnFailing(state.batches.get(batchId)?.lane)
@@ -1839,8 +1835,8 @@ function stepOf(batch: Batch, stepId: string): Step {
 }
 
 /**
- * Whether the effect `key` with its `result` is a status comment's revision that shows `batch` ended
- * (ADR 0345): one rendered before the end says so, as the intake may record the end while it is on
+ * Whether the effect `key` with its `result` is a status comment's revision that shows `batch`
+ * ended: one rendered before the end says so, as the intake may record the end while it is on
  * its way. A revision recorded before this field counts by when it was applied, so an older batch's
  * comment stays as it is.
  */
@@ -1852,7 +1848,7 @@ const showsEnd = (batch: Batch, key: EffectKey, result: unknown): boolean => {
 
 /**
  * `batch` with what a skip from Stuck on `reason` went past: no step that passed, and none of a recipe
- * it left, whose attempts it keeps (ADR 0345).
+ * it left, whose attempts it keeps.
  */
 const withSkipsPast = (batch: Batch, reason: StuckReason): Batch => {
   const skips = new Map(batch.skips);
@@ -1860,7 +1856,7 @@ const withSkipsPast = (batch: Batch, reason: StuckReason): Batch => {
     const latest = latestAttempt(step);
     const passed = latest?.phase === 'finished' && latest.outcome.kind === 'succeeded';
     const left = latest?.recipe !== undefined && latest.recipe !== batch.recipe?.name;
-    // A findings stop a person answered went on by the answer, not by this skip (ADR 0469).
+    // A findings stop a person answered went on by the answer, not by this skip.
     const answered = batch.answered?.get(step.id) === latest?.attempt;
     if (latest !== undefined && !passed && !left && !answered) skips.set(step.id, latest.attempt);
   }
@@ -1869,7 +1865,7 @@ const withSkipsPast = (batch: Batch, reason: StuckReason): Batch => {
 };
 
 /**
- * The plan's reason when the entry `origin` names turned test-first off (ADR 0371), read from the
+ * The plan's reason when the entry `origin` names turned test-first off, read from the
  * attempt that wrote the plan; nothing for a batch ordered from no plan, or from one it cannot read.
  */
 function offOf(state: State, origin: PlanOrigin | undefined): { testFirstOff?: string } {
@@ -1886,7 +1882,7 @@ function offOf(state: State, origin: PlanOrigin | undefined): { testFirstOff?: s
 type ScheduledEvent = Extract<Event, { type: 'step.scheduled' }>;
 
 /**
- * `fixing` as the attempt `attempt` of `stepId` schedules it (ADR 0469, ADR 0506): the round a
+ * `fixing` as the attempt `attempt` of `stepId` schedules it: the round a
  * person's fix answer sends back is the first one its route schedules. The code findings waiting for
  * the Gauger's round go to the next round that route schedules, and stay for an attempt in place of
  * the Gauger's (a retry, an answered attempt, a resume's); any other schedule drops them.
@@ -1918,7 +1914,7 @@ const fixingScheduled = (
  * (ADR 0469): those marked fix wait for the round they send back, with the person's note, and those
  * marked ignore are kept with who ignored them. Both lists hold numbers of `open`, counted from 1.
  * `gauger`: the numbers among `fix` that go to the Gauger's round first, the others waiting for the
- * round after it (ADR 0506).
+ * round after it.
  */
 const withFindingsAnswer = (
   batch: Batch,
@@ -1942,7 +1938,7 @@ const withFindingsAnswer = (
     return latest?.phase === 'finished' && onFindings(latest.outcome) ? [{ step, latest }] : [];
   });
   // A parallel group's stop lists the findings of every blocked child: each finding goes with the
-  // child whose attempt recorded it, and with the stop's step when none did (ADR 0491).
+  // child whose attempt recorded it, and with the stop's step when none did.
   const raised = blocked.flatMap(({ step, latest }) =>
     (latest.findings?.kept ?? []).map((finding) => ({ stepId: step.id, finding })),
   );
@@ -1985,7 +1981,7 @@ function updateBatch(state: State, batchId: string, update: (batch: Batch) => Ba
 
 /**
  * The slot of a batch's merged-tree check after a record of `pullRequest`: the slot of another
- * pull request stays, and its own does when `keeps` (ADR 0539, ADR 1448).
+ * pull request stays, and its own does when `keeps` (ADR 1448).
  */
 function slotAfter(
   slot: Batch['baseCheckSlot'],
@@ -1999,7 +1995,7 @@ function slotAfter(
 
 /**
  * The rerun of the checks of `head` marked as run, once a record of that head follows it: what
- * the checks say next is their rerun's (ADR 0432). Nothing when no rerun of this head waits.
+ * the checks say next is their rerun's. Nothing when no rerun of this head waits.
  */
 function checksRan(batch: Batch, pullRequest: string, head: string): Partial<Batch> {
   const rerun = batch.pullRequestRerun?.[pullRequest];
@@ -2015,7 +2011,7 @@ function setLane(state: State, batchId: string, lane: Lane): State {
 
 /**
  * `batch` started at `commit` in `repo` unless it has a start there already: its first attempt
- * there, until the first that succeeded replaces it (ADR 0084).
+ * there, until the first that succeeded replaces it.
  */
 const startAt = (
   batch: Batch,
@@ -2060,7 +2056,7 @@ function unfinished(steps: ReadonlyMap<string, Step>): StoppedAttempt[] {
   );
 }
 
-/** The first attempt number of each of `batch`'s steps in a run that begins now (ADR 0369). */
+/** The first attempt number of each of `batch`'s steps in a run that begins now. */
 const runStartsOf = (batch: Batch): Record<string, number> =>
   Object.fromEntries([...batch.steps].map(([id, step]) => [id, nextAttemptOf(step)]));
 
@@ -2069,9 +2065,9 @@ const nextAttemptOf = (step: Step): number => Math.max(0, ...step.attempts.keys(
 
 /**
  * Marks every attempt that has not finished as abandoned, and as `stopped` when a person's stop
- * abandons it (ADR 0302); one an earlier Stuck abandoned keeps how it was abandoned. A started
- * attempt of `limitedStep`, the step a deadline or a stall stopped, is marked `limitStopped`
- * (ADR 0457). A started attempt it abandons records `at`, when its brewed time ends (ADR 1210).
+ * abandons it; one an earlier Stuck abandoned keeps how it was abandoned. A started attempt of
+ * `limitedStep`, the step a deadline or a stall stopped, is marked `limitStopped` (ADR 0457). A
+ * started attempt it abandons records `at`, when its brewed time ends.
  */
 function abandon(
   steps: ReadonlyMap<string, Step>,
