@@ -1,5 +1,5 @@
-// A fake spawner and a started program for the tests of a launch and a foreground run: no program
-// starts (ADR 0021, #1419).
+// A fake spawner and a started program for the tests of the process runner, a launch and a
+// foreground run: no program starts (ADR 0021, #1419).
 
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
@@ -7,11 +7,12 @@ import type { ChildHandle, Spawner, Timers } from '../../src/platform/processes.
 import { cuedTimers } from './load.ts';
 
 /**
- * A started program that does what the test tells it to. A launch or a foreground program has no
- * pipes of ours; the streams only satisfy the handle's type. 'none' is a program that did not
- * start, which has no pid.
+ * A started program that does what the test tells it to. A launch or a foreground program ends with
+ * `exit`; a program the runner reads ends with `close`, after its output streams. 'none' is a
+ * program that did not start, which has no pid.
  */
 export class FakeExitChild extends EventEmitter implements ChildHandle {
+  readonly stdin = new PassThrough();
   readonly stdout = new PassThrough();
   readonly stderr = new PassThrough();
   readonly pid: number | undefined;
@@ -21,6 +22,11 @@ export class FakeExitChild extends EventEmitter implements ChildHandle {
   }
   exit(code: number | null, signal: NodeJS.Signals | null = null): void {
     this.emit('exit', code, signal);
+  }
+  close(code: number | null, signal: NodeJS.Signals | null = null): void {
+    this.stdout.end();
+    this.stderr.end();
+    this.emit('close', code, signal);
   }
 }
 
