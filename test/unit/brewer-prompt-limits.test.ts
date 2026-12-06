@@ -101,6 +101,13 @@ const handover: readonly Limit[] = [
 
 /** Every default brewer, by its file's name. */
 const brewers: Record<string, Expected> = {
+  // The Blender writes the contract's out doc, with no limit beyond the handover's.
+  blender: {
+    name: 'blend',
+    schema: OutDocFrontmatter,
+    stated: handover,
+    unstated: noDispositions,
+  },
   brett: {
     name: MUTANTS,
     schema: MutantsOutDoc,

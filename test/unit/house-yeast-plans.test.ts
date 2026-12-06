@@ -50,8 +50,8 @@ assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
 
 const base = 'a'.repeat(40);
 const head = 'b'.repeat(40);
-const worktree = (name: string, commit: string) => ({
-  repo: 'acme/api',
+const worktree = (name: string, commit: string, repo = 'acme/api') => ({
+  repo,
   path: join('/work', name),
   branch: `foedrum/12-1/${name}`,
   commit,
@@ -63,14 +63,14 @@ const scheduled = (stepId: string, attempt = 1): Event => ({
   attempt,
   deadlineAt: '2026-10-24T13:00:00.000Z',
 });
-const startedAt = (stepId: string, commit: string): Event => ({
+const startedAt = (stepId: string, commit: string, repo?: string): Event => ({
   type: 'step.started',
   at: '2026-10-15T12:00:00.000Z',
   batchId: '12-1',
   stepId,
   attempt: 1,
   session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: join('/work', stepId) },
-  worktree: worktree(stepId, commit),
+  worktree: worktree(stepId, commit, repo),
 });
 const ordered: Event[] = [
   {
@@ -162,12 +162,11 @@ const repository = (changed: string, rules: Record<string, string> = { waits: WA
   };
 };
 
-const planOf = (
+/** The attempt plans of one driver, and every git call they make. */
+const plansOf = (
   git: Git,
-  stepId = 'correctness',
   events = tasting,
   houseYeast: AttemptPlansOptions['houseYeast'] = { files: [], keptIn: () => 'repo' },
-  attempt = 1,
   brewers = loaded.valid ? loaded.brewers : assert.fail(),
 ) => {
   const calls: { cwd: string; args: readonly string[]; options?: GitOptions }[] = [];
@@ -191,6 +190,18 @@ const planOf = (
     files: { read: () => ({ kind: 'text', text: 'out' }), makeFolder: () => {} },
     random: () => Buffer.from('0123456789abcdef0123456789abcdef', 'hex'),
   });
+  return { plans, calls };
+};
+
+const planOf = (
+  git: Git,
+  stepId = 'correctness',
+  events = tasting,
+  houseYeast: AttemptPlansOptions['houseYeast'] = { files: [], keptIn: () => 'repo' },
+  attempt = 1,
+  brewers = loaded.valid ? loaded.brewers : assert.fail(),
+) => {
+  const { plans, calls } = plansOf(git, events, houseYeast, brewers);
   const ref = { batchId: '12-1', stepId, attempt };
   return { plan: plans.plan({ ref, limits: plans.limits(ref) }), calls };
 };
@@ -511,6 +522,254 @@ describe('createAttemptPlans: house yeast of the brewers that write the change (
     const git = repository('A\ttest/unit/limit.test.ts\n', { 'near-miss': NEAR_MISS, plain });
     const { plan } = planOf(git, 'correctness', tasting, undefined, 1, brewers);
     assert.deepEqual((await plan).houseYeast, { selected: ['plain'], cut: [] });
+  });
+});
+
+describe("createAttemptPlans: the git reads of a parallel group's Tasters at one tip (ADR 0285)", () => {
+  const grouped = loadRecipes({
+    ...readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')),
+    recipes: [
+      {
+        path: 'recipes/amber.jsonc',
+        text: recipeText(
+          'amber',
+          [
+            { id: 'implement', brewer: 'cellarman' },
+            {
+              id: 'taste',
+              parallel: [
+                { id: 'correctness', brewer: 'taster', lens: 'diff/correctness' },
+                { id: 'security', brewer: 'taster', lens: 'diff/security' },
+              ],
+              onFindings: { goto: 'implement', maxRounds: 1 },
+            },
+            { action: 'openPullRequest' },
+          ],
+          { testFirst: false },
+        ),
+      },
+    ],
+  });
+  assert.ok(grouped.valid, grouped.valid ? '' : grouped.problems.join('\n'));
+  const brewers = grouped.valid ? grouped.brewers : assert.fail();
+  const EVERYWHERE = rule('everywhere', { globs: ['src/**'] }, 'Name things plainly.');
+  const finished: Event = {
+    type: 'step.finished',
+    at: '2026-10-15T12:00:00.000Z',
+    batchId: '12-1',
+    stepId: 'implement',
+    attempt: 1,
+    outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', assumptions: [] } },
+  };
+  /** Cellarman's commits from `base`, then the group's Tasters, each started at the commit given. */
+  const groupAt = (correctness: string, security = correctness): Event[] => [
+    ...ordered,
+    scheduled('implement'),
+    startedAt('implement', base),
+    finished,
+    scheduled('correctness'),
+    startedAt('correctness', correctness),
+    scheduled('security'),
+    startedAt('security', security),
+  ];
+  const planGroup = (git: Git, events: Event[], houseYeast?: AttemptPlansOptions['houseYeast']) => {
+    const { plans, calls } = plansOf(git, events, houseYeast, brewers);
+    const plan = (stepId: string) => {
+      const ref = { batchId: '12-1', stepId, attempt: 1 };
+      return plans.plan({ ref, limits: plans.limits(ref) });
+    };
+    return { plan, calls };
+  };
+  const rules = { waits: WAITS, everywhere: EVERYWHERE };
+  const changed = 'M\tsrc/wait.ts\n';
+  const askedFor = (calls: { args: readonly string[] }[]) => ({
+    log: calls.filter(({ args }) => args[0] === 'log').length,
+    diff: calls.filter(({ args }) => args.includes('--no-textconv')).length,
+    changedFiles: calls.filter(({ args }) => args.includes('--name-status')).length,
+    lsTree: calls.filter(({ args }) => args[0] === 'ls-tree').length,
+    catFile: calls.filter(({ args }) => args[0] === 'cat-file').length,
+  });
+  const ONCE = { log: 1, diff: 1, changedFiles: 1, lsTree: 1, catFile: 1 };
+
+  it("reads the change's log and diff once for the Tasters of a group planned one after the other, and gives each the change", async () => {
+    const { plan, calls } = planGroup(repository(changed, rules), groupAt(head));
+    const first = await plan('correctness');
+    const second = await plan('security');
+    for (const { prompt } of [first, second]) {
+      assert.ok(prompt.includes('name="change"'), prompt);
+      assert.ok(prompt.includes('f00dfee Wait'), prompt);
+      assert.ok(prompt.includes('diff --git a/src/wait.ts b/src/wait.ts'), prompt);
+    }
+    assert.deepEqual({ log: askedFor(calls).log, diff: askedFor(calls).diff }, { log: 1, diff: 1 });
+  });
+
+  it("reads the rules' diff, ls-tree and cat-file once for the Tasters of a group planned one after the other, and gives each its rules", async () => {
+    const { plan, calls } = planGroup(repository(changed, rules), groupAt(head));
+    const first = await plan('correctness');
+    const second = await plan('security');
+    // The rules are read once; each Taster picks its own by its lens.
+    assert.deepEqual(first.houseYeast?.selected.toSorted(), ['everywhere', 'waits']);
+    assert.deepEqual(second.houseYeast?.selected, ['everywhere']);
+    assert.deepEqual(askedFor(calls), ONCE);
+  });
+
+  it('reads the change and the rules once for the Tasters of a group planned together', async () => {
+    const { plan, calls } = planGroup(repository(changed, rules), groupAt(head));
+    const [first, second] = await Promise.all([plan('correctness'), plan('security')]);
+    assert.deepEqual(first?.houseYeast?.selected.toSorted(), ['everywhere', 'waits']);
+    assert.deepEqual(second?.houseYeast?.selected, ['everywhere']);
+    for (const { prompt } of [first, second]) {
+      assert.ok(prompt.includes('diff --git a/src/wait.ts b/src/wait.ts'), prompt);
+    }
+    assert.deepEqual(askedFor(calls), ONCE);
+  });
+
+  it('gives each Taster the rules git printed exactly at the input limit, read once for the group', async () => {
+    const bare = Buffer.byteLength(rule('edge', {}, ''));
+    const edge = rule('edge', {}, 'x'.repeat(MAX_INPUT_BYTES - 55 - bare));
+    const { plan, calls } = planGroup(repository(changed, { edge }), groupAt(head));
+    const first = await plan('correctness');
+    const second = await plan('security');
+    assert.deepEqual(first.houseYeast, { selected: [], cut: ['edge'] });
+    assert.deepEqual(second.houseYeast, { selected: [], cut: ['edge'] });
+    assert.equal(askedFor(calls).catFile, 1);
+  });
+
+  it('reads the range of each tip for Tasters that started at different commits (regression test)', async () => {
+    const other = 'd'.repeat(40);
+    const { plan, calls } = planGroup(repository(changed, rules), groupAt(head, other));
+    await plan('correctness');
+    await plan('security');
+    const ranges = calls.filter(({ args }) => args[0] === 'log').map(({ args }) => args.at(-1));
+    assert.deepEqual(ranges, [`${base}..${head}`, `${base}..${other}`]);
+    const diffs = calls
+      .filter(({ args }) => args.includes('--no-textconv'))
+      .map(({ args }) => args.slice(-2));
+    assert.deepEqual(diffs, [
+      [base, head],
+      [base, other],
+    ]);
+  });
+
+  it('reads the change again for a Taster after a read of it failed (regression test)', async () => {
+    let failing = true;
+    const git: Git = async (cwd, args, options) => {
+      if (args[0] === 'log' && failing) {
+        failing = false;
+        return { code: 128, stdout: '', stderr: 'fatal: Unable to create index.lock\n' };
+      }
+      return repository(changed, rules)(cwd, args, options);
+    };
+    const { plan, calls } = planGroup(git, groupAt(head));
+    await assert.rejects(
+      plan('correctness'),
+      /the change since commit a{40} was not read: git log .* exited with code 128: fatal: Unable to create index\.lock/,
+    );
+    const { prompt } = await plan('security');
+    assert.ok(prompt.includes('diff --git a/src/wait.ts b/src/wait.ts'), prompt);
+    assert.equal(askedFor(calls).log, 2);
+  });
+
+  it('keeps the tips planned last and reads the oldest tip again once 9 tips were planned (the memo keeps 8 ranges)', async () => {
+    const tips = Array.from({ length: 9 }, (_, i) => String(i + 1).repeat(40));
+    const events: Event[] = [];
+    const { plans, calls } = plansOf(repository(changed, rules), events, undefined, brewers);
+    const planAt = (tip: string) => {
+      events.splice(0, events.length, ...groupAt(tip));
+      const ref = { batchId: '12-1', stepId: 'correctness', attempt: 1 };
+      return plans.plan({ ref, limits: plans.limits(ref) });
+    };
+    for (const tip of tips) {
+      await planAt(tip);
+    }
+    assert.deepEqual({ log: askedFor(calls).log, diff: askedFor(calls).diff }, { log: 9, diff: 9 });
+
+    // The tips planned last are kept, so planning them again reads nothing.
+    for (const tip of tips.slice(5).toReversed()) {
+      const { prompt } = await planAt(tip);
+      assert.ok(prompt.includes('diff --git a/src/wait.ts b/src/wait.ts'), prompt);
+    }
+    assert.deepEqual({ log: askedFor(calls).log, diff: askedFor(calls).diff }, { log: 9, diff: 9 });
+
+    // The first tip was dropped for the ninth, so it is read again.
+    await planAt(tips[0] ?? assert.fail());
+    assert.deepEqual(
+      { log: askedFor(calls).log, diff: askedFor(calls).diff },
+      { log: 10, diff: 10 },
+    );
+  });
+
+  it('keeps the 8 tips planned last, and no more, when the rules are kept in the Brewery and only the change is read', async () => {
+    const tips = Array.from({ length: 9 }, (_, i) => String(i + 1).repeat(40));
+    const events: Event[] = [];
+    const inBrewery = { files: [], keptIn: () => 'brewery' as const };
+    const { plans, calls } = plansOf(repository(changed, rules), events, inBrewery, brewers);
+    const planAt = (tip: string) => {
+      events.splice(0, events.length, ...groupAt(tip));
+      const ref = { batchId: '12-1', stepId: 'correctness', attempt: 1 };
+      return plans.plan({ ref, limits: plans.limits(ref) });
+    };
+    for (const tip of tips) {
+      await planAt(tip);
+    }
+    assert.deepEqual({ log: askedFor(calls).log, diff: askedFor(calls).diff }, { log: 9, diff: 9 });
+
+    // With no rules read, each tip is one range: the 8 planned last are all kept.
+    for (const tip of tips.slice(1)) {
+      const { prompt } = await planAt(tip);
+      assert.ok(prompt.includes('diff --git a/src/wait.ts b/src/wait.ts'), prompt);
+    }
+    assert.deepEqual({ log: askedFor(calls).log, diff: askedFor(calls).diff }, { log: 9, diff: 9 });
+
+    // The ninth tip pushed the first out, and no other.
+    await planAt(tips[0] ?? assert.fail());
+    assert.deepEqual(
+      { log: askedFor(calls).log, diff: askedFor(calls).diff },
+      { log: 10, diff: 10 },
+    );
+  });
+
+  it('drops the tip planned least recently, not the one planned first, when a ninth tip comes after the first was planned again', async () => {
+    const tips = Array.from({ length: 9 }, (_, i) => String(i + 1).repeat(40));
+    const events: Event[] = [];
+    const inBrewery = { files: [], keptIn: () => 'brewery' as const };
+    const { plans, calls } = plansOf(repository(changed, rules), events, inBrewery, brewers);
+    const planAt = (tip: string) => {
+      events.splice(0, events.length, ...groupAt(tip));
+      const ref = { batchId: '12-1', stepId: 'correctness', attempt: 1 };
+      return plans.plan({ ref, limits: plans.limits(ref) });
+    };
+    const reads = () => askedFor(calls).log;
+    for (const tip of tips.slice(0, 8)) {
+      await planAt(tip);
+    }
+    assert.equal(reads(), 8);
+
+    // The first tip is used again, so the second is now the one used longest ago.
+    await planAt(tips[0] ?? assert.fail());
+    assert.equal(reads(), 8);
+
+    // The ninth tip pushes out the second, and the first stays.
+    await planAt(tips[8] ?? assert.fail());
+    assert.equal(reads(), 9);
+    await planAt(tips[0] ?? assert.fail());
+    assert.equal(reads(), 9, 'the first tip was read again: the memo dropped it, used last');
+    await planAt(tips[1] ?? assert.fail());
+    assert.equal(reads(), 10, 'the second tip was not read again: the memo kept it');
+  });
+
+  it('reads the change once for Tasters whose worktrees name the repository in different letter cases', async () => {
+    const events: Event[] = [
+      ...groupAt(head).slice(0, -1),
+      startedAt('security', head, 'ACME/Api'),
+    ];
+    const { plan, calls } = planGroup(repository(changed, rules), events);
+    const first = await plan('correctness');
+    const second = await plan('security');
+    for (const { prompt } of [first, second]) {
+      assert.ok(prompt.includes('diff --git a/src/wait.ts b/src/wait.ts'), prompt);
+    }
+    assert.deepEqual({ log: askedFor(calls).log, diff: askedFor(calls).diff }, { log: 1, diff: 1 });
   });
 });
 

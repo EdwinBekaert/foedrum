@@ -23,8 +23,8 @@ const defaults = new Map(
     }),
 );
 
+const writers = ['gauger', 'cellarman', 'finer-fine', 'finer-polish', 'brewmaster', 'blender'];
 // A turn count each of the others' maxTurns is at least twice, so it stays a far backstop.
-const writers = ['gauger', 'cellarman', 'finer-fine', 'finer-polish', 'brewmaster'];
 const others = {
   brett: 60,
   innkeeper: 30,
