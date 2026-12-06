@@ -6,8 +6,17 @@ import type { ScheduleRoute } from '../schemas/events.ts';
 import type { ChosenBy, RecipeType } from '../schemas/recipe.ts';
 import type { Batch } from './fold.ts';
 
-/** Why a route sends a batch back: a failed check, findings, or its pull request (ADR 0219). */
-export type RouteWhy = ScheduleRoute['why'];
+/**
+ * Why a route sends a batch back: a failed check, findings, or its pull request (ADR 0219), or a
+ * conflict with the base, which a recipe's `onConflict` route sends to its own step (ADR 1402).
+ */
+export type RouteWhy = ScheduleRoute['why'] | 'conflict';
+
+/**
+ * What `skip` answers for a step that runs only when a route sends the batch to it, as the Blender's
+ * does (ADR 1402): the batch passes it over in the normal order, and a route may still go to it.
+ */
+export const ONLY_WHEN_SENT = 'it runs only when a route sends the batch to it';
 
 /** A person's choice that schedules a step of its own (ADR 0286). */
 export type ChosenOption = ChosenBy;
@@ -138,5 +147,10 @@ export interface Recipes {
   find(name: string): Recipe | undefined;
 }
 
-/** The skip reason of a step that runs only when a route sends the batch to it (ADR 1402). */
-export const ONLY_WHEN_SENT = 'it runs only when a route sends the batch to it';
+/**
+ * Whether `batch` skipped `stepId` by its `when`, so a route back to it has nothing to run. A step
+ * that runs only when sent is passed over in the normal order and is no such step: a route goes to
+ * it all the same (ADR 1402).
+ */
+export const skippedByWhen = (recipe: Recipe, batch: Batch, stepId: string): boolean =>
+  batch.skipped?.has(stepId) === true && recipe.skip(batch, stepId) !== ONLY_WHEN_SENT;

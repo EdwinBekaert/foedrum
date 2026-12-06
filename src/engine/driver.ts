@@ -25,6 +25,7 @@ import {
   type BaseMerge,
   baseMergeKey,
   baseMergeTarget,
+  measuredOwnChange,
   mergeEnding,
   mergeRouteOf,
   startMergeOf,
@@ -56,8 +57,9 @@ import { waitsForOpenSlot } from './limits.ts';
 import { lostLeaseOwner } from './lost-reason.ts';
 import type { OrderCheck } from './order-changes.ts';
 import { withoutSecrets } from './out-doc-text.ts';
+import { withOwnChange } from './own-change.ts';
 import { stopsNow } from './pauses.ts';
-import { GATE_OUTPUT, type RecipeAction, type Recipes } from './recipes.ts';
+import { GATE_OUTPUT, ONLY_WHEN_SENT, type RecipeAction, type Recipes } from './recipes.ts';
 import {
   afterAnswer,
   afterDriverStop,
@@ -65,6 +67,7 @@ import {
   afterOverrun,
   madeBy,
   type Resumption,
+  ranIn,
   resumeOf,
 } from './session-resume.ts';
 import type { StateBranch } from './state-branch-git.ts';
@@ -1005,28 +1008,48 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
 
   /**
    * How `ref` ended, with a `done` failed retryably while the conflict its start merge kept is
-   * unconcluded in its worktree (ADR 0244). Never throws: git that cannot answer fails it the same.
+   * unconcluded in its worktree (ADR 0244). A `done` of a step that runs only when sent, the
+   * Blender's, holds in its output whether its merge left the batch's own change the same (ADR
+   * 1402). Never throws: git that cannot answer fails it the same.
    */
   const concluded = async (ref: AttemptRef, end: AttemptEnd): Promise<AttemptEnd> => {
     if (end.ending.kind !== 'succeeded' || worktrees.length === 0) return end;
     try {
       const state = log.state();
       const result = startMergeOf(state, ref);
-      if (result?.kept === undefined) return end;
-      const { merge } = repositoryOf(state, ref.batchId, worktrees);
-      const attempt = state.batches
-        .get(ref.batchId)
-        ?.steps.get(ref.stepId)
-        ?.attempts.get(ref.attempt);
+      const batch = state.batches.get(ref.batchId);
+      const step = batch?.steps.get(ref.stepId);
+      const attempt = step?.attempts.get(ref.attempt);
       const path =
         attempt?.phase === 'started'
           ? (attempt.worktree?.path ?? attempt.session?.worktree)
           : undefined;
-      if (merge === undefined || path === undefined) return end;
+      const merge =
+        result?.kept === undefined ? undefined : repositoryOf(state, ref.batchId, worktrees).merge;
+      if (
+        result === undefined ||
+        merge === undefined ||
+        path === undefined ||
+        step === undefined ||
+        attempt === undefined
+      ) {
+        return end;
+      }
       const reason = await unconcludedMerge(merge, path, result);
-      return reason === undefined
-        ? end
-        : { ...end, ending: { kind: 'failed', retryable: true, reason } };
+      if (reason !== undefined) {
+        return { ...end, ending: { kind: 'failed', retryable: true, reason } };
+      }
+      const name = attemptRecipeOf(state, ref);
+      const sentOnly =
+        name !== undefined &&
+        batch !== undefined &&
+        recipes.find(name)?.skip(batch, ref.stepId) === ONLY_WHEN_SENT;
+      const start = ranIn(step, attempt)?.worktree.commit;
+      if (!sentOnly || start === undefined) return end;
+      const measured = await measuredOwnChange(merge, path, start, result.base);
+      if (measured === undefined) return end;
+      const { output } = end.ending;
+      return { ...end, ending: { kind: 'succeeded', output: withOwnChange(output, measured) } };
     } catch (error) {
       const reason = `the merge of the base could not be read: ${messageOf(error)}`;
       return { ...end, ending: { kind: 'failed', retryable: true, reason } };

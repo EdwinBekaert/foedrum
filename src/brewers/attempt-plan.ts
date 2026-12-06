@@ -1199,7 +1199,18 @@ export function routeOf(
     }
   }
   const { from, why } = route;
-  const source = { kind: 'route', step: ref.stepId, from, why } as const;
+  // The heading of a step the batch first met along a conflict route names the conflict: no check
+  // failed for it, and it has not run before (ADR 1402).
+  const first = metByRoute(batch, ref.stepId);
+  const conflict = first && route.why === 'failed' && route.cause !== undefined;
+  const source: PlannedRoute['source'] = {
+    kind: 'route',
+    step: ref.stepId,
+    from,
+    why,
+    ...(first ? { first: true as const } : {}),
+    ...(conflict ? { cause: 'conflict' as const } : {}),
+  };
   const routing = routingAttempt(batch, from);
   if (routing === undefined) return { source, text: `Step ${from} sent this step back.` };
   // A round a person's fix answer sent back reads only the findings it marked fix (ADR 0469).
@@ -1279,7 +1290,7 @@ export function routeOf(
           ].join('\n'),
         ]),
     ...(merge?.kept !== undefined
-      ? [keptLines(merge.kept), RESOLVE]
+      ? [keptLines(merge.kept), metByRoute(batch, ref.stepId) ? BLEND : RESOLVE]
       : checkFailed
         ? [`At this step's start, ${baseMergeOf(merge)}.`]
         : []),
@@ -1819,8 +1830,19 @@ export const mergeBranchOf = (batch: Batch, route: ScheduleRoute): string =>
  * What a brewer does with a merge its start kept in progress (ADR 0244): a test file's conflict
  * is resolved in the merge commit too, which the tests guard does not read (ADR 0485).
  */
-const RESOLVE =
-  "Resolve each file, git add it, and git commit to conclude the merge; never abort it. Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves; only a test the batch's own change breaks goes to the Gauger. The recipe's own checks run on your change after this step.";
+const CONCLUDE =
+  'Resolve each file, git add it, and git commit to conclude the merge; never abort it. Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves';
+const CHECKS_AFTER = "The recipe's own checks run on your change after this step.";
+const RESOLVE = `${CONCLUDE}; only a test the batch's own change breaks goes to the Gauger. ${CHECKS_AFTER}`;
+/** What the Blender, which has no Gauger to hand a test to, does with the merge (ADR 1402). */
+const BLEND = `${CONCLUDE}. ${CHECKS_AFTER}`;
+
+/**
+ * Whether the batch first met `stepId` along a route: a step that runs only when sent, the
+ * Blender's, is passed over in the normal order, so its first attempt is a routed one (ADR 1402).
+ */
+export const metByRoute = (batch: Batch, stepId: string): boolean =>
+  batch.steps.get(stepId)?.attempts.get(1)?.route !== undefined;
 
 /** A file a kept merge left unmerged, on one line: a name may hold a line break. */
 const keptLine = ({ path, status, unmarked }: KeptFile): string => {
@@ -1867,12 +1889,13 @@ function conflictRouteOf(
     pullRequest,
     cause: 'conflict',
     branch,
+    ...(metByRoute(batch, step) ? { first: true as const } : {}),
   } as const;
   if (merge?.kept !== undefined) {
     const text = [
       `Pull request ${pullRequest} no longer merges cleanly with ${branch} at ${merge.base}.`,
       keptLines(merge.kept),
-      RESOLVE,
+      metByRoute(batch, step) ? BLEND : RESOLVE,
     ].join('\n\n');
     return { source, text };
   }
@@ -1891,6 +1914,7 @@ export function keptMergeInput(
   merge: MergeResult | undefined,
   branch: string,
   step: string,
+  blends = false,
 ): PromptInput | undefined {
   if (merge?.kept === undefined) return undefined;
   const { files, more } = merge.kept;
@@ -1903,7 +1927,7 @@ export function keptMergeInput(
     source: { kind: 'merge', step, branch },
     text: [
       `The merge of ${branch} at ${merge.base} is still in progress in this worktree. ${left}`,
-      RESOLVE,
+      blends ? BLEND : RESOLVE,
     ].join('\n\n'),
   };
 }
@@ -2374,8 +2398,3 @@ export function planAttempt(facts: PlanFacts): ClaudeAttemptPlan {
         }),
   };
 }
-
-/** Whether the batch first met `stepId` along a route (ADR 1402). */
-export const metByRoute = (_batch: Batch, _stepId: string): boolean => {
-  throw new Error('not implemented');
-};

@@ -79,6 +79,7 @@ import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './gu
 import { same } from './issue-claims.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
+import { ownChangeOf } from './own-change.ts';
 import { latestPlan } from './plan-comment.ts';
 import { openedPullRequest } from './pull-request.ts';
 import {
@@ -92,11 +93,12 @@ import {
   type PullRequestProblem,
   pullRequestProblem,
   pullRequestRoute,
+  pullRequestWhy,
   wentBackFor,
 } from './pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { rankRefusal } from './ranks.ts';
-import type { Recipe, Recipes } from './recipes.ts';
+import { ONLY_WHEN_SENT, type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
@@ -666,7 +668,11 @@ function run(draft: Draft, command: Command): Event[] {
       // Back along the route once more: a person's round past its rounds (ADR 0219).
       if (reason.kind === 'pull_request_failed') {
         const { stepId, pullRequest, head, cause } = reason;
-        const goto = recipeOf(draft, draft.batch(batchId)).routesTo(stepId, 'pull_request');
+        const recipe = recipeOf(draft, draft.batch(batchId));
+        const goto = recipe.routesTo(
+          stepId,
+          pullRequestWhy(recipe, stepId, cause?.kind === 'conflict'),
+        );
         if (goto === undefined) {
           throw new Refusal(
             `step ${stepId} of batch ${batchId} has no onPullRequestFail route any more`,
@@ -1029,11 +1035,18 @@ function finish(draft: Draft, command: Extract<Command, { kind: 'finish' }>): vo
         summary,
         ...(ending.rejected === undefined ? {} : { pushRejected: ending.rejected }),
       };
-      // A conflict at a check's base merge goes back along its onFail route, while the pass has a
-      // round left, for the step it goes back to to resolve (ADR 0461); when the batch skipped that
-      // step, the batch is Stuck on the ending, which names the conflicting files (ADR 0480).
-      const resolve = conflict === undefined ? undefined : recipe.loopBack(batch, stepId, 'failed');
-      if (conflict !== undefined && resolve !== undefined && !batch.skipped?.has(resolve)) {
+      // A conflict at a check's base merge goes back along its onConflict route, the Blender's, and
+      // without one along its onFail route, while the pass has a round left, for the step it goes
+      // back to to resolve (ADR 0461, ADR 1402); when the batch skipped that step, the batch is
+      // Stuck on the ending, which names the conflicting files (ADR 0480).
+      const conflictWhy = recipe.routesTo(stepId, 'conflict') === undefined ? 'failed' : 'conflict';
+      const resolve =
+        conflict === undefined ? undefined : recipe.loopBack(batch, stepId, conflictWhy);
+      if (
+        conflict !== undefined &&
+        resolve !== undefined &&
+        !skippedByWhen(recipe, batch, resolve)
+      ) {
         goBack(draft, batchId, resolve, {
           from: stepId,
           why: 'failed',
@@ -1192,7 +1205,8 @@ function retryOrStick(
  * batch Stuck on a divergence when the batch skipped `back` (ADR 0064).
  */
 function goBack(draft: Draft, batchId: string, back: string, route: ScheduleRoute): void {
-  if (draft.batch(batchId).skipped?.has(back)) {
+  const batch = draft.batch(batchId);
+  if (skippedByWhen(recipeOf(draft, batch), batch, back)) {
     const summary = `step ${route.from} routes back to step ${back}, which was skipped`;
     stick(draft, batchId, {
       kind: 'blocked',
@@ -1243,12 +1257,15 @@ function fixPullRequest(
   if (from === undefined) {
     throw new Refusal(`recipe ${batch.recipe?.name} has no onPullRequestFail route`);
   }
+  // A conflict goes back along the recipe's onConflict route when it has one, with rounds of its
+  // own (ADR 1402).
+  const why = pullRequestWhy(recipe, from, cause.kind === 'conflict');
   const stuck: Extract<StuckReason, { kind: 'pull_request_failed' }> = {
     kind: 'pull_request_failed',
     stepId: from,
     pullRequest,
     head,
-    rounds: recipe.rounds(batch, from, 'pull_request') ?? 0,
+    rounds: recipe.rounds(batch, from, why) ?? 0,
     ...stuckChecks(problem),
   };
   // Checks that never ran the tests never ran them on their rerun either: no round counted, however
@@ -1274,10 +1291,10 @@ function fixPullRequest(
     stick(draft, batchId, { ...stuck, cause: { kind: 'no_rerun' } });
     return;
   }
-  const back = recipe.loopBack(batch, from, 'pull_request');
+  const back = recipe.loopBack(batch, from, why);
   // A step its when skipped runs no round: the batch is Stuck on its pull request instead, which
   // the admission allows from on tap, where goBack's divergence is not (ADR 0219).
-  if (back !== undefined && batch.skipped?.has(back) !== true) {
+  if (back !== undefined && !skippedByWhen(recipe, batch, back)) {
     goBack(draft, batchId, back, {
       from,
       why: 'pull_request',
@@ -1911,10 +1928,11 @@ function schedule(
 
 /**
  * Schedules `stepId` as the batch reaches it, or, when the step's `when` is false, records it as
- * skipped and goes on to what follows (ADR 0064). A human's retry, answer or rewind names its step
- * and schedules it without asking.
+ * skipped and goes on to what follows (ADR 0064), past a step passed over as well as the commit that
+ * left `unchanged` (ADR 0514, ADR 1402). A human's retry, answer or rewind names its step and
+ * schedules it without asking.
  */
-function enter(draft: Draft, batchId: string, stepId: string): void {
+function enter(draft: Draft, batchId: string, stepId: string, unchanged?: string): void {
   const batch = draft.batch(batchId);
   requireStep(draft, batch, stepId);
   const recipe = recipeOf(draft, batch);
@@ -1928,7 +1946,7 @@ function enter(draft: Draft, batchId: string, stepId: string): void {
     return;
   }
   draft.push({ type: 'step.skipped', batchId, stepId, when });
-  continueAfter(draft, batchId, stepId);
+  continueAfter(draft, batchId, stepId, unchanged);
 }
 
 /**
@@ -1997,6 +2015,60 @@ function planStep(draft: Draft, batchId: string, stepId: string): string {
   return planned.stepId;
 }
 
+/** The place in the batch's path of the latest attempt of `stepId`, or -1 when none started. */
+function latestRunAt(batch: Batch, stepId: string): number {
+  const step = batch.steps.get(stepId);
+  const latest = step === undefined ? undefined : latestAttempt(step);
+  return (batch.path ?? []).findLastIndex(
+    (ref) => ref.stepId === stepId && ref.attempt === latest?.attempt,
+  );
+}
+
+/**
+ * Whether the latest attempt of `stepId`, the check that merges the base, started right after a
+ * step that runs only when sent, the Blender's, whose success measured the merge as leaving the
+ * batch's own change the same, and every step between `stepId` and the pull request that its `when`
+ * leaves in has read the batch's tree: it ran after the last run of a step before `stepId` (the
+ * Blender aside), or it is a child of a group that approved with no finding while a sibling ran
+ * after, as a round back for findings keeps it (ADR 0357, ADR 1402). A merge that measured nothing
+ * is a change not known to be the same.
+ */
+function followsSameBlend(batch: Batch, recipe: Recipe, stepId: string, opens: string): boolean {
+  // A step that does not merge the base may sit between the Blender and green: no check has run on
+  // the merged tree yet.
+  if (!recipe.mergesBase(stepId)) return false;
+  const before = (batch.path ?? [])[latestRunAt(batch, stepId) - 1];
+  if (before === undefined || !recipe.has(before.stepId)) return false;
+  if (recipe.skip(batch, before.stepId) !== ONLY_WHEN_SENT) return false;
+  const sent = batch.steps.get(before.stepId)?.attempts.get(before.attempt);
+  if (
+    sent?.phase !== 'finished' ||
+    sent.outcome.kind !== 'succeeded' ||
+    ownChangeOf(sent.outcome.output) !== 'same'
+  ) {
+    return false;
+  }
+  const { steps } = recipe;
+  const fixedAt = Math.max(
+    ...steps
+      .slice(0, steps.indexOf(stepId))
+      .filter((id) => recipe.skip(batch, id) !== ONLY_WHEN_SENT)
+      .map((id) => latestRunAt(batch, id)),
+  );
+  const readAfter = (id: string) => latestRunAt(batch, id) > fixedAt;
+  const kept = (id: string) => {
+    const group = recipe.group(id);
+    return (
+      group !== undefined &&
+      foundNothing(batch, id) &&
+      (recipe.children(group) ?? []).some(readAfter)
+    );
+  };
+  return steps
+    .slice(steps.indexOf(stepId) + 1, steps.indexOf(opens))
+    .every((id) => recipe.skip(batch, id) !== undefined || readAfter(id) || kept(id));
+}
+
 /**
  * Enters the step that follows `stepId` in the batch's recipe, or puts the batch on tap. A check
  * step that follows is passed over when it already passed on `unchanged`, the commit `stepId`
@@ -2014,7 +2086,14 @@ function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?
   }
   const next = recipe.after(batch, stepId);
   switch (next.kind) {
-    case 'step':
+    case 'step': {
+      // The merge of the Blender left the batch's own change as it was, which the steps after
+      // green already checked: the batch goes on to its pull request (ADR 1402).
+      const opens = recipe.steps.find((id) => recipe.action(id) === 'openPullRequest');
+      if (opens !== undefined && followsSameBlend(batch, recipe, stepId, opens)) {
+        enter(draft, batchId, opens);
+        return;
+      }
       if (
         unchanged !== undefined &&
         recipe.check(next.stepId) &&
@@ -2023,8 +2102,9 @@ function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?
         continueAfter(draft, batchId, next.stepId);
         return;
       }
-      enter(draft, batchId, next.stepId);
+      enter(draft, batchId, next.stepId, unchanged);
       return;
+    }
     case 'done': {
       const pullRequests = [...next.pullRequests];
       // A recipe with the openPullRequest action goes on tap only with its pull request, unless

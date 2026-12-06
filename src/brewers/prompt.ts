@@ -59,10 +59,13 @@ export type InputSource =
       pullRequest?: string;
       /**
        * Sent back by a failing check on the pull request's merged tree (ADR 0226), by its
-       * conflict with the base `branch` (ADR 0244), or by reviews that ask for changes (ADR 0382).
+       * conflict with the base `branch` (ADR 0244), or by reviews that ask for changes (ADR 0382);
+       * on a check's route, by the conflict of its base merge (ADR 1402).
        */
       cause?: 'merged_check' | 'conflict' | 'review';
       branch?: string;
+      /** The batch first met `step` along this route, so it has not run before (ADR 1402). */
+      first?: true;
     }
   /** The merge of the base `branch` a resumed session continues in its worktree (ADR 0244). */
   | { kind: 'merge'; step: string; branch: string }
@@ -149,15 +152,19 @@ function describeSource(source: InputSource): string {
     case 'answers':
       return `answers to the questions of step ${source.step}`;
     case 'route': {
+      const runs = source.first === true ? 'runs' : 'runs again';
       if (source.why === 'pull_request') {
         if (source.cause === 'conflict') {
-          return `why step ${source.step} runs again: the conflict of pull request ${source.pullRequest} with ${source.branch}`;
+          return `why step ${source.step} ${runs}: the conflict of pull request ${source.pullRequest} with ${source.branch}`;
         }
         if (source.cause === 'review') {
           return `why step ${source.step} runs again: the changes asked for in the reviews of pull request ${source.pullRequest}`;
         }
         const what = source.cause === 'merged_check' ? 'merged-tree check' : 'checks';
         return `why step ${source.step} runs again: the failed ${what} of pull request ${source.pullRequest}`;
+      }
+      if (source.cause === 'conflict') {
+        return `why step ${source.step} ${runs}: the conflict of step ${source.from}'s base merge`;
       }
       const what = source.why === 'failed' ? 'the failed checks' : 'the findings';
       return `why step ${source.step} runs again: ${what} of step ${source.from}`;

@@ -77,13 +77,25 @@
     },
     { "id": "fine", "brewer": "finer-fine", "model": "standard", "effort": "larger" },
     {
-      // A failure goes back to Cellarman, whichever step broke it; the Finer then runs again.
+      // Passed over in the normal order: only a conflict with the base sends the batch here, from
+      // green's base merge or from the open pull request, and the Blender concludes the merge,
+      // with the fewest changed lines, instead of the Cellarman (ADR 1402).
+      "id": "blend",
+      "brewer": "blender",
+      "model": "strong",
+      "effort": "moderate",
+      "onlyWhenSent": true
+    },
+    {
+      // A failure goes back to Cellarman, whichever step broke it; the Finer then runs again. A
+      // conflict at its base merge goes to the Blender, three rounds in each pass of its own (ADR 1402).
       "id": "green",
       "check": ["build", "typecheck", "lint", "format", "test"],
       // A change to a core engine file reaches most of the suite, which runs past 30 minutes while
       // checks share the machine; a killed check starts again from zero (ADR 0511, #1475).
       "deadline": "60m",
-      "onFail": { "goto": "implement", "maxRounds": 2 }
+      "onFail": { "goto": "implement", "maxRounds": 2 },
+      "onConflict": { "goto": "blend", "maxRounds": 3 }
     },
     {
       // Each mutant the tests let survive is a finding that goes back to the Gauger, whose round
@@ -121,7 +133,13 @@
       "onFindings": { "goto": "implement", "maxRounds": 3 }
     },
     // A check that fails on the pull request's head sends the batch back to Cellarman, twice at most,
-    // and the fix is pushed to the same pull request (ADR 0219).
-    { "action": "openPullRequest", "onPullRequestFail": { "goto": "implement", "maxRounds": 2 } }
+    // and the fix is pushed to the same pull request (ADR 0219). A conflict with the base that moved
+    // goes to the Blender, three rounds in all, whose merge the batch pushes to the same pull request
+    // after green, and Brett and the Taster read again only when the merge changed the batch's own lines (ADR 1402).
+    {
+      "action": "openPullRequest",
+      "onPullRequestFail": { "goto": "implement", "maxRounds": 2 },
+      "onConflict": { "goto": "blend", "maxRounds": 3 }
+    }
   ]
 }

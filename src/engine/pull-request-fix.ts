@@ -265,18 +265,27 @@ export const fixHeld = (state: State, batch: Batch): boolean =>
   state.windDown !== undefined ||
   state.pauses.orders.has(orderKey(orderOfBatch(state, batch)));
 
-/** The step of `recipe` that opens the pull request, when it has an onPullRequestFail route. */
+/**
+ * The step of `recipe` that opens the pull request, when it has an onPullRequestFail or an
+ * onConflict route (ADR 1402).
+ */
 export const pullRequestRoute = (recipe: Recipe): string | undefined => {
   const from = recipe.steps.find((stepId) => recipe.action(stepId) === 'openPullRequest');
   if (from === undefined) return undefined;
-  return recipe.routesTo(from, 'pull_request') === undefined ? undefined : from;
+  const routed =
+    recipe.routesTo(from, 'pull_request') !== undefined ||
+    recipe.routesTo(from, 'conflict') !== undefined;
+  return routed ? from : undefined;
 };
 
-/** Why the pull request's route sends the batch back: its conflict, when the recipe routes one (ADR 1402). */
+/**
+ * The route of the step `from` that sends the batch back for a problem of its pull request: its
+ * onConflict route for a conflict when it has one, counted apart from its failing checks, else its
+ * onPullRequestFail route (ADR 1402).
+ */
 export const pullRequestWhy = (
-  _recipe: Recipe,
-  _from: string,
-  _conflict: boolean,
-): 'pull_request' | 'conflict' => {
-  throw new Error('not implemented');
-};
+  recipe: Recipe,
+  from: string,
+  conflict: boolean,
+): 'pull_request' | 'conflict' =>
+  conflict && recipe.routesTo(from, 'conflict') !== undefined ? 'conflict' : 'pull_request';

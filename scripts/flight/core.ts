@@ -106,6 +106,8 @@ interface BrewerStep {
   brewer: string;
   model: ModelLevel;
   effort: Effort;
+  /** Runs only when a route sends the batch to it, which no order of a Flight does (ADR 1402). */
+  onlyWhenSent?: true;
 }
 
 /** A recipe's text, read and checked as the engine reads a recipe. */
@@ -125,14 +127,15 @@ export const brewerSteps = (recipe: Recipe): BrewerStep[] => {
 /**
  * The level a swapped brewer's steps name: the level `--model` is, or for a model id the first level
  * no other step of the recipe names, which models.jsonc maps to it alone, since a level is shared
- * Brewery-wide (ADR 0409); undefined when every level is taken.
+ * Brewery-wide (ADR 0409); undefined when every level is taken. A step that runs only when sent,
+ * which no order of a Flight sends the batch to, names no level in use (ADR 1402).
  */
 export const swapLevelOf = (swap: Swap, recipe: Recipe): ModelLevel | undefined => {
   const level = ModelLevel.safeParse(swap.model);
   if (level.success) return level.data;
   const named = new Set(
     brewerSteps(recipe)
-      .filter(({ brewer }) => brewer !== swap.brewer)
+      .filter(({ brewer, onlyWhenSent }) => brewer !== swap.brewer && onlyWhenSent !== true)
       .map(({ model }) => model),
   );
   return ModelLevel.options.find((each) => !named.has(each));
@@ -266,7 +269,8 @@ export const askedModels = ({ swap }: FlightSettings, recipeText: string): Map<s
 
 /**
  * What the dry run's scripted brewers play for `order`, by step id of the recipe: Cellarman commits
- * the whole solution, since a dry run skips the test-first steps, and every other brewer nothing.
+ * the whole solution, since a dry run skips the test-first steps, and every other brewer nothing; a
+ * step that runs only when sent has no turn, since the dry run's batch never conflicts (ADR 1402).
  */
 export const dryRunScript = (
   order: FlightOrder,
@@ -286,7 +290,9 @@ export const dryRunScript = (
     }
   };
   const script: Record<string, readonly Scripted[]> = {};
-  for (const step of brewerSteps(recipeOf(recipeText))) script[step.id] = [turnOf(step)];
+  for (const step of brewerSteps(recipeOf(recipeText))) {
+    if (step.onlyWhenSent !== true) script[step.id] = [turnOf(step)];
+  }
   return script;
 };
 

@@ -16,6 +16,7 @@ import type { Ending } from './decide.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import { type Attempt, type Batch, roundRouteOf, type State, type Step } from './fold.ts';
+import { sameOwnChange } from './own-change.ts';
 import type { BranchPush } from './pull-request-actions.ts';
 import { ranIn } from './session-resume.ts';
 
@@ -56,6 +57,12 @@ export interface WorktreeMerge {
     signal?: AbortSignal,
     keep?: boolean,
   ): Promise<WorktreeMerged>;
+  /**
+   * The diff of `to` against its merge base with `base`, `git diff base...to`: what a batch at `to`
+   * changed since it left the base, never what the base added (ADR 1402). Left out by a merge that
+   * reads no diff, whose Blender's change is then not measured.
+   */
+  diff?(path: string, base: string, to: string, signal?: AbortSignal): Promise<string>;
 }
 
 /** How a repository's check attempts merge its base. */
@@ -210,6 +217,29 @@ export const unconcludedMerge = async (
   const head = await worktree.head(path, signal);
   if (await push.isAncestor(result.base, head, signal)) return undefined;
   return `${merging} is not in the worktree's HEAD: conclude it with git commit, never abort it`;
+};
+
+/**
+ * Whether the merge of the base at `tip` that the brewer concluded in the worktree at `path` left
+ * the batch's own change as it was at `start`, where the worktree began (ADR 1402): the diff of the
+ * batch against its base, before the merge and at HEAD. `undefined` when it was not measured: the
+ * merge reads no diff, or git could not give one, and a change not known to be the same differs.
+ */
+export const measuredOwnChange = async (
+  { worktree }: BaseMerge,
+  path: string,
+  start: string,
+  tip: string,
+  signal?: AbortSignal,
+): Promise<'same' | 'differs' | undefined> => {
+  if (worktree.diff === undefined) return undefined;
+  try {
+    const before = await worktree.diff(path, tip, start, signal);
+    const after = await worktree.diff(path, tip, await worktree.head(path, signal), signal);
+    return sameOwnChange(before, after) ? 'same' : 'differs';
+  } catch {
+    return undefined;
+  }
 };
 
 /**
