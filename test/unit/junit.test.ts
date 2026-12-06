@@ -140,7 +140,7 @@ describe('parseJunit', () => {
   });
 
   it('junit.ts reads every existing fixture the same after its XML reader moves', () => {
-    // Every report this file reads, with the whole reading pinned as it was before the move.
+    // Every report this file reads, with the whole reading pinned.
     const fixtures = [
       pytest,
       `<!-- surefire -->
