@@ -18,6 +18,7 @@ import {
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { checksFinished, firstHead, openedOnTap } from '../helpers/open-pull-request.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const loaded = loadRecipes({
   recipes: [
@@ -25,7 +26,7 @@ const loaded = loadRecipes({
       path: 'recipes/ale.jsonc',
       text: recipeText(
         'ale',
-        [{ id: 'plan', brewer: 'brewmaster' }, { action: 'openPullRequest' }],
+        [brewerStep('plan', 'brewmaster'), { action: 'openPullRequest' }],
         { testFirst: false },
       ),
     },

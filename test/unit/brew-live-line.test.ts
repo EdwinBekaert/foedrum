@@ -16,6 +16,7 @@ import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { aborted, fakeScreen, withoutTime } from '../helpers/fake-screen.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, local, serveInputs } from '../helpers/serve-brewery.ts';
 
 describe('runBrew', () => {
@@ -387,24 +388,20 @@ describe('runBrew', () => {
         guidance: testGuidance,
         testFirst: false,
         steps: [
-          { id: 'note', brewer: 'scribe', model: 'light', effort: 'small' },
+          brewerStep('note', 'scribe', { model: 'light', effort: 'small' }),
           {
             id: 'tasting',
             parallel: [
-              {
-                id: 'security',
-                brewer: 'taster',
+              brewerStep('security', 'taster', {
                 model: 'light',
                 effort: 'small',
                 lens: 'plan/security',
-              },
-              {
-                id: 'correctness',
-                brewer: 'taster',
+              }),
+              brewerStep('correctness', 'taster', {
                 model: 'light',
                 effort: 'small',
                 lens: 'plan/correctness',
-              },
+              }),
             ],
             onFindings: { goto: 'note', maxRounds: 1 },
           },

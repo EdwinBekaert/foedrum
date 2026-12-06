@@ -14,6 +14,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { roundRef } from '../helpers/commit-round-events.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const deadlineAt = '2026-10-17T13:00:00.000Z';
@@ -88,12 +89,10 @@ const promptWith = async (guards: readonly string[]): Promise<string> => {
         text: recipeText(
           'pale',
           [
-            { id: 'brew', brewer: 'kettle' },
-            {
-              id: 'taste',
-              brewer: 'brewmaster',
+            brewerStep('brew', 'kettle'),
+            brewerStep('taste', 'brewmaster', {
               onBlocked: { findings: { goto: 'brew', maxRounds: 1 } },
-            },
+            }),
             { action: 'openPullRequest' },
           ],
           { testFirst: false },

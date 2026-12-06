@@ -15,6 +15,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
 const files = {
@@ -25,14 +26,12 @@ const files = {
       text: recipeText(
         'amber',
         [
-          { id: 'implement', brewer: 'cellarman' },
-          { id: 'mutate', brewer: 'brett' },
-          {
-            id: 'tasting',
-            brewer: 'taster',
+          brewerStep('implement', 'cellarman'),
+          brewerStep('mutate', 'brett'),
+          brewerStep('tasting', 'taster', {
             lens: 'diff/correctness',
             onFindings: { goto: 'implement', maxRounds: 2 },
-          },
+          }),
           { action: 'openPullRequest' },
         ],
         { testFirst: false },
