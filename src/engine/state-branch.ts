@@ -84,6 +84,8 @@ export const batchOf = (event: Event): string | undefined => {
     case 'step.rescheduled':
     case 'order.approved':
     case 'push.allowed':
+    // A sub-order's merge by hand goes with its order's batch (ADR 1496).
+    case 'sub_order.merged':
       return event.batchId;
     default: {
       const unhandled: never = event;

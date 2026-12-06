@@ -4,6 +4,7 @@
 // Pure; mapped-proof.ts and failing-names.ts read the reports.
 
 import type { TestReport } from '../formats/test-report.ts';
+import type { DiffFile } from '../formats/unified-diff.ts';
 import { MOST_FAILING_TESTS, type UnreportedTests } from '../schemas/events.ts';
 import type { GaugeReport } from '../schemas/out-doc.ts';
 import { keptName } from './gravity.ts';
@@ -60,6 +61,25 @@ export function unreportedNames(
     if (compared > MOST_COMPARED) return undefined;
   }
   return missing;
+}
+
+/**
+ * The names of `named` that an added line of a file of `diff` holds, among the files in `ran` (their
+ * paths, lower-cased when `foldCase`): the tests a run of those files can report. A name no added
+ * line holds, such as a suite's name before it, lives in no file this reads.
+ */
+export function namedInFiles(
+  named: GaugeReport,
+  diff: readonly DiffFile[],
+  ran: ReadonlySet<string>,
+  foldCase: boolean,
+): string[] {
+  const lines = diff.flatMap(({ newPath, added }) =>
+    newPath !== undefined && ran.has(foldCase ? newPath.toLowerCase() : newPath) ? added : [],
+  );
+  return [...named.tests, ...named.regressionTests].filter((name) =>
+    lines.some((line) => line.includes(oneLine(name))),
+  );
 }
 
 /**

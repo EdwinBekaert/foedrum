@@ -73,6 +73,7 @@ import {
   LauterCommand,
   LensesCommand,
   MashCommand,
+  MergedCommand,
   OrderCommand,
   type OrderTarget,
   PauseCommand,
@@ -101,7 +102,7 @@ import { formatLensModels, formatLensReport, lensModels, lensReport } from './le
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import type { CliContext, CliResult } from './run.ts';
-import { NAME_THE_BREWERY, storePath } from './serve-config.ts';
+import { githubHostname, NAME_THE_BREWERY, storePath } from './serve-config.ts';
 import { behindOrNothing, notRunningLine } from './serve-seen.ts';
 import { describeLane, formatOrderStatus, formatStatus, orderBatches } from './status.ts';
 import { formatStuck } from './stuck.ts';
@@ -121,6 +122,8 @@ export interface RegisteredCommand {
   optional?: readonly string[];
   /** The field that takes the positional arguments after those, one or more, as a list. */
   rest?: string;
+  /** The positional arguments after `rest`'s list, in order: the last ones given (ADR 1496). */
+  after?: readonly string[];
   /** The options it takes, each with a value and a field of its own: the value's name, by option. */
   options?: Readonly<Record<string, string>>;
   /** The options that may be given more than once, their field a list of the values in order. */
@@ -142,6 +145,7 @@ interface CommandDefinition<S extends z.ZodType> {
   positionals: readonly string[];
   optional?: readonly string[];
   rest?: string;
+  after?: readonly string[];
   options?: Readonly<Record<string, string>>;
   repeated?: readonly string[];
   flags?: readonly string[];
@@ -1256,6 +1260,62 @@ export const commands: readonly RegisteredCommand[] = [
         kind: 'cancel',
         ...issued(batch),
       })),
+  }),
+  define({
+    name: 'merged',
+    summary: "Record that sub-orders' work merged in a pull request none of their batches opened",
+    changesState: true,
+    positionals: [],
+    rest: 'issue',
+    after: ['pull-request'],
+    terminalOnly:
+      "A person's record of work done outside Foedrum, which the terminal checks on the code host",
+    schema: MergedCommand,
+    handler: async ({ issue: subOrders, 'pull-request': pullRequest }, context) => {
+      // Read as serve reads a pull request's end, before anything is recorded (ADR 1496), on gh's
+      // host only: the tracker reads the repository's pull request there, whatever host was typed.
+      const config = context.config();
+      const host = githubHostname(config);
+      const typed = new URL(pullRequest).hostname;
+      if (typed.toLowerCase() !== host.toLowerCase()) {
+        return failed('merged', `${pullRequest} is on ${typed}, not on ${host}, which gh reads`);
+      }
+      const { tracker } = context.queue(config);
+      let state: Awaited<ReturnType<typeof tracker.pullRequest>>;
+      try {
+        state = await tracker.pullRequest(pullRequest);
+      } catch (error) {
+        return failed('merged', `cannot read ${pullRequest}: ${messageOf(error)}`);
+      }
+      if (state !== 'merged') return failed('merged', `${pullRequest} is ${state}, not merged`);
+      // The order batches whose effects close the sub-orders' Brewery issues, once each.
+      let closeOn: string[] = [];
+      const result = await writeBrewery('merged', context, async (log) => {
+        const { user, surface, now } = context;
+        const command = {
+          kind: 'merged',
+          subOrders,
+          pullRequest,
+          by: user(),
+          via: surface,
+        } as const;
+        const decision = log.issue(command, now());
+        if (decision.kind === 'refused') return failed('merged', decision.reason);
+        const batches = subOrders.flatMap((issue) => {
+          const merged = log.state().subOrders.get(issue)?.merged;
+          return merged === undefined ? [] : [merged.closeOn];
+        });
+        closeOn = [...new Set(batches)];
+        return done(subOrders.map((issue) => `#${issue} merged in ${pullRequest}\n`).join(''));
+      });
+      // The close of their Brewery issues goes out before it returns, as recipe's effects do.
+      const said: string[] = [];
+      for (const batchId of closeOn) said.push(...(await context.applyEffects(batchId)));
+      return {
+        ...result,
+        stdout: `${result.stdout}${said.map((line) => `${line}\n`).join('')}`,
+      };
+    },
   }),
   define({
     name: 'pause',

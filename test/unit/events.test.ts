@@ -18,6 +18,7 @@ import {
 } from '../../src/schemas/events.ts';
 import { MAX_CONFLICTS } from '../../src/schemas/store.ts';
 import { notCovered } from '../helpers/not-covered.ts';
+import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
 
 const sha = 'a'.repeat(40);
@@ -297,6 +298,7 @@ const valid: Record<Event['type'], Event> = {
     zone: 'Europe/Brussels',
   },
   'order.continued': { type: 'order.continued', by: 'ada', via: 'plugin' },
+  'sub_order.merged': subOrderMerged(144, 'https://github.com/acme/web/pull/1489', '136-1'),
   'wind_down.started': windDownStarted(),
   'wind_down.ended': windDownEnded(),
   'order.ranked': {

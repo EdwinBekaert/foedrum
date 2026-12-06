@@ -783,6 +783,20 @@ export interface SubOrder {
   cancelled: boolean;
   /** The approved plan's entry it was opened from (ADR 0285). */
   plan?: PlanOrigin;
+  /** A person's record that its work merged in a pull request no batch of it opened (ADR 1496). */
+  merged?: MergedByHand;
+}
+
+/**
+ * The pull request a person recorded a sub-order's work merged in (`foedrum merged`, ADR 1496),
+ * who and from where; `closeOn`: the order's latest batch when it was recorded, whose effects close
+ * the sub-order's Brewery issue.
+ */
+export interface MergedByHand {
+  pullRequest: string;
+  by: string;
+  via: Surface;
+  closeOn: string;
 }
 
 export interface Bottle {
@@ -1383,6 +1397,8 @@ function apply(state: State, event: Event): State {
           order: issue,
           batchIds: earlier?.batchIds ?? [],
           cancelled: false,
+          // A person's record of its merge outlives a later breakdown (ADR 1496).
+          ...(earlier?.merged === undefined ? {} : { merged: earlier.merged }),
           ...(entry === undefined || event.plan === undefined
             ? {}
             : { plan: { batchId: event.batchId, ...event.plan, entry } }),
@@ -1754,6 +1770,29 @@ function apply(state: State, event: Event): State {
           ],
         },
       }));
+    }
+    case 'sub_order.merged': {
+      const { batchId: closeOn, issue, pullRequest, by, via } = event;
+      const subOrder = state.subOrders.get(issue);
+      if (subOrder === undefined) throw reject(`issue ${issue} is no sub-order`);
+      if (subOrder.merged !== undefined) {
+        throw reject(`sub-order ${issue} was recorded merged already`);
+      }
+      // Its Brewery issue's close goes on the batch it names, one of its order's, never a later one.
+      if (!(state.orders.get(subOrder.order)?.batchIds.includes(closeOn) ?? false)) {
+        throw reject(`batch ${closeOn} is no batch of sub-order ${issue}'s order`);
+      }
+      const merged = put(state.subOrders, issue, {
+        ...subOrder,
+        merged: { pullRequest, by, via, closeOn },
+      });
+      // Counted with the merges batches record, for the releases after it (ADR 0216).
+      if (state.merges.has(pullRequest)) return { ...state, subOrders: merged };
+      return {
+        ...state,
+        subOrders: merged,
+        merges: put(state.merges, pullRequest, nextPosition(state)),
+      };
     }
     default:
       return unreachable(event);
