@@ -4,10 +4,11 @@
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Attempt, Batch } from '../../src/engine/fold.ts';
+import { type Attempt, type Batch, fold } from '../../src/engine/fold.ts';
 import { type BreweryFiles, loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Recipe } from '../../src/engine/recipes.ts';
 import type { ScheduleRoute } from '../../src/schemas/events.ts';
+import { attemptEvents } from '../helpers/attempt-events.ts';
 import { recipeText, writerFile } from '../helpers/brewery-files.ts';
 
 const implement = { id: 'implement', brewer: 'cellarman' };
@@ -173,6 +174,36 @@ describe('loadRecipes: the conflict routes of green and of the open pull request
     assert.equal(pint.rounds(conflicted, OPEN, 'conflict'), 2);
     assert.equal(pint.rounds(conflicted, OPEN, 'pull_request'), 0);
     assert.equal(pint.loopBack(conflicted, OPEN, 'pull_request'), 'implement');
+  });
+
+  it("gives green's conflict route its rounds again in each pass, once the pull request's fix brought the batch back (ADR 0461)", () => {
+    const pint = pintOf(withBlender());
+    // All three conflict rounds used in the first pass through green, then the pull request's
+    // failing checks sent the batch back to implement and through green again.
+    const batch = fold([
+      { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: D },
+      {
+        type: 'batch.recipe_chosen',
+        batchId: '12-1',
+        recipe: 'pint',
+        reason: 'label',
+        source: 'label',
+      },
+      ...attemptEvents('implement', 1),
+      ...attemptEvents('green', 1),
+      ...attemptEvents('blend', 1, ofGreen),
+      ...attemptEvents('green', 2),
+      ...attemptEvents('blend', 2, ofGreen),
+      ...attemptEvents('green', 3),
+      ...attemptEvents('blend', 3, ofGreen),
+      ...attemptEvents('green', 4),
+      ...attemptEvents(OPEN, 1),
+      ...attemptEvents('implement', 2, ofOpenChecks),
+      ...attemptEvents('green', 5),
+    ]).batches.get('12-1');
+    assert.ok(batch !== undefined);
+    assert.equal(pint.rounds(batch, 'green', 'conflict'), 0);
+    assert.equal(pint.loopBack(batch, 'green', 'conflict'), 'blend');
   });
 
   it('stops the pull request conflict rounds at their own maxRounds', () => {
