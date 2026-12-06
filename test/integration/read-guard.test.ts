@@ -1,8 +1,9 @@
-// The read guard with real processes and a real file system: the hook command from the read-only
-// agents' frontmatter run through bash the way Claude Code runs it, a real junction or link,
-// Windows short names, and the installed `claude` with the guard as a hook in the runner's
-// settings file (opt-in, FOEDRUM_REAL_CLAUDE=1). That one test runs our script inside claude, not
-// how claude itself treats hooks (docs/design/testing/integration.md). The guard's decisions are unit tests in test/unit/read-guard.test.ts, and realPath's reading of the
+// The read guard with real processes and a real file system (ADR 0049): the hook command from the
+// read-only agents' frontmatter run through bash the way Claude Code runs it, a real junction or
+// link, Windows short names, and the installed `claude` with the guard as a hook in the runner's
+// settings file (opt-in, FOEDRUM_REAL_CLAUDE=1). That one test runs our script inside claude; the
+// tests of how claude itself treats hooks, scoped rules and links were dropped (ADR 0057). The
+// guard's decisions are unit tests in test/unit/read-guard.test.ts, and realPath's reading of the
 // case on the disk in test/unit/real-path.test.ts.
 
 import assert from 'node:assert/strict';
@@ -159,9 +160,10 @@ interface StreamEvent {
   message?: { content?: { type: string; content?: unknown; is_error?: boolean }[] };
 }
 
-// Our read guard as a hook in the settings file of the runner's command line, inside the installed
-// `claude` (opt-in). `--safe-mode` turns hooks off, so it is left out: brewers get the rule from
-// scoped allow rules instead. The fake model reads a file next to the worktree.
+// Our read guard as a hook in the settings file of the runner's command line (ADR 0046), inside
+// the installed `claude` (ADR 0057: opt-in). `--safe-mode` turns hooks off, so it is left out:
+// brewers get the rule from scoped allow rules instead (ADR 0049). The fake model reads a file
+// next to the worktree.
 describe('claude with the read guard as a hook', {
   skip: real.kind === 'skip' && real.reason,
 }, () => {
