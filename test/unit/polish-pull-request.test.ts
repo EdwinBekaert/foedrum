@@ -167,6 +167,23 @@ describe("a dry-hop batch's pull request body (#1564)", () => {
     assert.doesNotMatch(body, /@bob/);
   });
 
+  it("shows the latest round's removed checks, which list the whole change, not an earlier round's", () => {
+    const body = pullRequestText({
+      title: 'Move the doctor checks to unit tests',
+      closes,
+      reports: stepReports(
+        batchOf(
+          polished(1, { changes: [moved, deleted], removed: [held(1)] }),
+          polished(2, { changes: [moved, deleted], removed: [held(2)] }),
+        ),
+      ),
+      recipe: 'dry-hop',
+      writer: 'Finer',
+    }).body;
+    assert.match(body, /reports tool 2 \|/);
+    assert.doesNotMatch(body, /reports tool 1 \|/);
+  });
+
   it('shows no removed checks of a polish that ended without being done', () => {
     const body = bodyOf({
       status: 'blocked',
