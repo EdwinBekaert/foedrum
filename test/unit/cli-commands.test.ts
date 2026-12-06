@@ -872,6 +872,127 @@ describe('foedrum: commands that change state', () => {
       assert.match(result.stdout, /92-1 .*green #1 waits for a check slot \(1 of 1 running\)/);
     });
 
+    describe('the check slots as the driver counts them (ADR 0526)', () => {
+      const later = '2026-10-15T13:00:00.000Z';
+      const earlier = '2026-10-15T12:30:00.000Z';
+      const started = t0.toISOString();
+      const slotConfig = (checkConcurrency: number) => config({ checkConcurrency, openOrders: 20 });
+      /** `count` check batches from 81-1 whose green runs. */
+      const running = (count: number): void => {
+        store.withTransaction((tx) => {
+          for (let n = 0; n < count; n++) {
+            for (const event of stepBatch(`${81 + n}-1`, {
+              deadlineAt: later,
+              startedAt: started,
+            })) {
+              tx.append(event);
+            }
+          }
+        });
+      };
+      const scheduled = (batchId: string, deadlineAt: string): void => {
+        store.withTransaction((tx) => {
+          for (const event of stepBatch(batchId, { deadlineAt })) tx.append(event);
+        });
+      };
+      const lease = (batchId: string): void => {
+        store.withTransaction((tx) =>
+          tx.putBatchLease({ batchId, owner: 'cellar', expiresAt: new Date(iso(30)) }),
+        );
+      };
+      const mutating = (batchId: string): void => {
+        store.withTransaction((tx) => {
+          for (const event of stepBatch(batchId, {
+            recipe: 'planned',
+            deadlineAt: later,
+            startedAt: started,
+          })) {
+            tx.append(event);
+          }
+        });
+      };
+      const board = async (overrides: Partial<CliContext>): Promise<string> => {
+        const result = await run(['status'], { recipes: () => checkRecipes, ...overrides });
+        assert.equal(result.exitCode, 0, result.stderr);
+        return result.stdout;
+      };
+
+      it("counts a running attempt that the driver's takesCheckSlot names toward the cap", async () => {
+        mutating('91-1');
+        scheduled('92-1', later);
+        const stdout = await board({
+          config: slotConfig(1),
+          takesCheckSlot: () => (ref) => ref.batchId === '91-1' && ref.stepId === 'plan',
+        });
+        assert.match(stdout, /92-1 .*green #1 waits for a check slot \(1 of 1 running\)/);
+      });
+
+      it('counts no brewer step toward the cap when no step takes a slot besides the checks: regression test', async () => {
+        mutating('91-1');
+        scheduled('92-1', later);
+        const stdout = await board({ config: slotConfig(1), takesCheckSlot: () => () => false });
+        assert.match(stdout, /92-1 .*ready /);
+        assert.doesNotMatch(stdout, /waits for a check slot/);
+      });
+
+      it('counts the slots under the cap serve runs with and says foedrum.jsonc names another', async () => {
+        running(2);
+        scheduled('93-1', later);
+        const stdout = await board({
+          config: slotConfig(4),
+          servedCheckConcurrency: () => 2,
+        });
+        assert.match(
+          stdout,
+          /93-1 .*green #1 waits for a check slot \(2 of 2 running; checkConcurrency 4 takes effect at the next serve start\)/,
+        );
+      });
+
+      it('names the cap foedrum.jsonc sets when it is lower than the cap serve runs with', async () => {
+        running(4);
+        scheduled('93-1', later);
+        const stdout = await board({
+          config: slotConfig(2),
+          servedCheckConcurrency: () => 4,
+        });
+        assert.match(
+          stdout,
+          /93-1 .*green #1 waits for a check slot \(4 of 4 running; checkConcurrency 2 takes effect at the next serve start\)/,
+        );
+      });
+
+      it('says nothing of a cap that takes effect at the next serve start when serve runs with the cap foedrum.jsonc sets: regression test', async () => {
+        running(2);
+        scheduled('93-1', later);
+        const stdout = await board({
+          config: slotConfig(2),
+          servedCheckConcurrency: () => 2,
+        });
+        assert.match(stdout, /93-1 .*green #1 waits for a check slot \(2 of 2 running\)/);
+        assert.doesNotMatch(stdout, /takes effect/);
+      });
+
+      it('holds a check back only behind the checks a driver would start: a batch no driver holds takes no place', async () => {
+        running(1);
+        scheduled('92-1', earlier);
+        scheduled('93-1', later);
+        lease('93-1');
+        const stdout = await board({ config: slotConfig(2) });
+        assert.match(stdout, /93-1 .*ready /);
+        assert.doesNotMatch(stdout, /waits for a check slot/);
+      });
+
+      it('holds a check back behind an earlier check whose batch a driver holds: regression test', async () => {
+        running(1);
+        scheduled('92-1', earlier);
+        scheduled('93-1', later);
+        lease('92-1');
+        lease('93-1');
+        const stdout = await board({ config: slotConfig(2) });
+        assert.match(stdout, /93-1 .*green #1 waits for a check slot \(1 of 2 running\)/);
+      });
+    });
+
     it('holds at 3 open orders when foedrum.jsonc names no openOrders', async () => {
       const result = await run(['status'], { config: config(), recipes: () => recipes });
       assert.match(
