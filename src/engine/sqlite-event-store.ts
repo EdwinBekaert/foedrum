@@ -385,9 +385,8 @@ export const openSqliteEventStore = (
       case 'order.approved':
       case 'push.allowed':
       case 'sub_order.merged':
-        return;
       case 'sub_order.dropped':
-        throw new Error('not implemented');
+        return;
       default: {
         const unhandled: never = event;
         throw new Error(`Unhandled event ${JSON.stringify(unhandled)}`);

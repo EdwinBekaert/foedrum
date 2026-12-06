@@ -101,6 +101,7 @@ import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
+import { droppedRefusal } from './sub-order-dropped.ts';
 import { mergedRefusal } from './sub-order-merged.ts';
 import { type Reopen, scopeOf } from './usage-window.ts';
 
@@ -805,8 +806,20 @@ function run(draft: Draft, command: Command): Event[] {
       }
       break;
     }
-    case 'drop':
-      throw new Error('not implemented');
+    case 'drop': {
+      const { subOrders, reason, by, via } = command;
+      const why = droppedRefusal(draft.state, subOrders, reason);
+      if (why !== undefined) throw new Refusal(why);
+      for (const issue of subOrders) {
+        const order = draft.state.subOrders.get(issue)?.order;
+        const batchId =
+          order === undefined ? undefined : draft.state.orders.get(order)?.batchIds.at(-1);
+        if (batchId === undefined) throw new Error(`sub-order #${issue}'s order has no batch`);
+        const at = draft.after(0);
+        draft.push({ type: 'sub_order.dropped', batchId, issue, reason, by, via, at });
+      }
+      break;
+    }
     default: {
       const unhandled: never = command;
       throw new Error(`Unhandled command ${JSON.stringify(unhandled)}`);

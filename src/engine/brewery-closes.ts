@@ -3,8 +3,9 @@
 // ledger, once every pull request of the issue's batch merged. What is due comes from the recorded
 // events alone (`pull_request.ended`); each effect is found by its key before it is applied
 // (ADR 0033). A claimed batch's Brewery issue closes with its claim's release (ADR 0144). A split
-// order's issue closes once every sub-order its latest breakdown keeps merged (ADR 0293). A rack
-// batch's issue closes once rack ran to its end, with no pull request (ADR 0387).
+// order's issue closes once every sub-order its latest breakdown keeps merged or was dropped
+// (ADR 0293, ADR 1570). A rack batch's issue closes once rack ran to its end, with no pull request
+// (ADR 0387).
 
 import { pullRequestOf } from '../schemas/events.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
@@ -98,15 +99,40 @@ const mergedByHandCloses = (
   });
 
 /**
- * Whether the close of `batch`'s Brewery issue, or of a sub-order merged by hand it carries, is due
- * and not all applied (ADR 0336, ADR 1496): rack keeps the batch until it is.
+ * The closes due on `batch` for the sub-orders a person dropped while it was their order's latest
+ * batch (ADR 1570): each one's Brewery issue, with a comment that says why and who recorded it, as
+ * `mergedByHandCloses` does.
+ */
+const droppedCloses = (
+  state: State,
+  batch: Batch,
+  login: string | undefined,
+): { keys: BatchEffectKey[]; close: DueClose }[] =>
+  [...state.subOrders.values()].flatMap(({ issue, dropped }) => {
+    if (dropped === undefined || dropped.closeOn !== batch.id) return [];
+    const who = `${answerer(login)} via ${dropped.via}`;
+    const body = `Dropped, not built: ${dropped.reason}; recorded by ${who}; Foedrum closes this issue.`;
+    const keys = ['comment', 'issue'].map((part) => ({
+      batchId: batch.id,
+      effect: `dropped.${issue}.${part}`,
+    }));
+    return [{ keys, close: { issue, body } }];
+  });
+
+/**
+ * Whether the close of `batch`'s Brewery issue, or of a sub-order merged or dropped by hand it
+ * carries, is due and not all applied (ADR 0336, ADR 1496, ADR 1570): rack keeps the batch until
+ * it is.
  */
 export const closeStillDue = (state: State, batch: Batch): boolean => {
   const applied = (effect: string) =>
     state.effects.has(effectKey.encode({ batchId: batch.id, effect }));
   const own = dueClose(state, batch) !== undefined && !Object.values(closeEffects).every(applied);
   // Who the comment names does not change which keys are due.
-  const byHand = mergedByHandCloses(state, batch, undefined).flatMap(({ keys }) => keys);
+  const byHand = [
+    ...mergedByHandCloses(state, batch, undefined),
+    ...droppedCloses(state, batch, undefined),
+  ].flatMap(({ keys }) => keys);
   return own || !byHand.every(({ effect }) => applied(effect));
 };
 
@@ -150,7 +176,7 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
       return null;
     },
   };
-  // Every close's comment, its own issue's or a sub-order's merged by hand, ends in `.comment`.
+  // Every close's comment, its own issue's or a sub-order's merged or dropped by hand, ends in `.comment`.
   const targetOf = (key: string): EffectTarget =>
     effectKey.decode(key).effect.endsWith('.comment') ? comment : close;
   return {
@@ -171,6 +197,7 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
               },
             ]),
         ...mergedByHandCloses(state, batch, login),
+        ...droppedCloses(state, batch, login),
       ];
       for (const { keys, close } of closes) {
         for (const key of keys) due.set(effectKey.encode(key), close);

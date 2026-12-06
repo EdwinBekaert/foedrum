@@ -1162,19 +1162,15 @@ export const Event = z.discriminatedUnion('type', [
   // A person's record that a sub-order is not built (`foedrum drop`, ADR 1570): it no longer keeps
   // its order open, and its dependants stay held. `batchId`: its order's latest batch when it was
   // recorded, as `sub_order.merged`'s is.
-  z
-    .strictObject({
-      type: z.literal('sub_order.dropped'),
-      batchId: BatchId,
-      issue: IssueNumber,
-      reason: NonEmpty,
-      by: NonEmpty,
-      via: Surface,
-      at: Timestamp,
-    })
-    .refine(() => {
-      throw new Error('not implemented');
-    }),
+  z.strictObject({
+    type: z.literal('sub_order.dropped'),
+    batchId: BatchId,
+    issue: IssueNumber,
+    reason: NonEmpty,
+    by: NonEmpty,
+    via: Surface,
+    at: Timestamp,
+  }),
   // A pull request of the batch was merged or closed, as the intake saw it; recorded once.
   z.strictObject({
     type: z.literal('pull_request.ended'),

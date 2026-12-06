@@ -1408,8 +1408,9 @@ function apply(state: State, event: Event): State {
           order: issue,
           batchIds: earlier?.batchIds ?? [],
           cancelled: false,
-          // A person's record of its merge outlives a later breakdown.
+          // A person's record of its merge or drop outlives a later breakdown.
           ...(earlier?.merged === undefined ? {} : { merged: earlier.merged }),
+          ...(earlier?.dropped === undefined ? {} : { dropped: earlier.dropped }),
           ...(entry === undefined || event.plan === undefined
             ? {}
             : { plan: { batchId: event.batchId, ...event.plan, entry } }),
@@ -1804,8 +1805,24 @@ function apply(state: State, event: Event): State {
         merges: put(state.merges, pullRequest, nextPosition(state)),
       };
     }
-    case 'sub_order.dropped':
-      throw new Error('not implemented');
+    case 'sub_order.dropped': {
+      const { batchId: closeOn, issue, reason, by, via } = event;
+      const subOrder = state.subOrders.get(issue);
+      if (subOrder === undefined) throw reject(`issue ${issue} is no sub-order`);
+      if (subOrder.dropped !== undefined || subOrder.merged !== undefined) {
+        throw reject(`sub-order ${issue} was recorded dropped or merged already`);
+      }
+      if (!(state.orders.get(subOrder.order)?.batchIds.includes(closeOn) ?? false)) {
+        throw reject(`batch ${closeOn} is no batch of sub-order ${issue}'s order`);
+      }
+      return {
+        ...state,
+        subOrders: put(state.subOrders, issue, {
+          ...subOrder,
+          dropped: { reason, by, via, closeOn },
+        }),
+      };
+    }
     default:
       return unreachable(event);
   }

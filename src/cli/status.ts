@@ -553,7 +553,7 @@ const usageText = (usage: Usage): string => {
 };
 
 /**
- * The sub-orders a person recorded merged, of each order one of `batches` brews, one
+ * The sub-orders a person recorded merged or dropped, of each order one of `batches` brews, one
  * line each: a sub-order with no batch of its own has no row on the board to say it.
  */
 const mergedByHandLines = (state: State, batches: readonly Batch[]): string[] => {
@@ -563,6 +563,10 @@ const mergedByHandLines = (state: State, batches: readonly Batch[]): string[] =>
   );
   return orders.flatMap(({ subOrders }) =>
     subOrders.flatMap((issue) => {
+      const dropped = state.subOrders.get(issue)?.dropped;
+      if (dropped !== undefined) {
+        return [`#${issue} dropped: ${dropped.reason} (${byHandText(dropped)})`];
+      }
       const merged = state.subOrders.get(issue)?.merged;
       if (merged === undefined) return [];
       return [`#${issue} merged by hand: ${merged.pullRequest} (${byHandText(merged)})`];

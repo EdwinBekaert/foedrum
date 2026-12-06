@@ -38,9 +38,9 @@ const notReady = (state: State, { plan }: SubOrder): boolean => {
   return entry?.ready === false;
 };
 
-/** Why `row`'s sub-order keeps the order open, or undefined: merged, or only waiting. */
+/** Why `row`'s sub-order keeps the order open, or undefined: merged, dropped, or only waiting. */
 const leftWhy = (state: State, row: SubOrderPullRequest): LeftWhy | undefined => {
-  if (row.state === 'merged') return undefined;
+  if (row.state === 'merged' || row.state === 'dropped') return undefined;
   const subOrder = state.subOrders.get(row.subOrder);
   if (subOrder === undefined) return undefined;
   const latest = subOrder.batchIds.at(-1);
@@ -89,19 +89,26 @@ export const batchRows = (state: State, batch: Batch): SubOrderRow[] =>
 export const splitMerged = (state: State, batch: Batch): boolean | undefined => {
   if (batch.decomposed !== true) return approvedPlan(batch) === undefined ? undefined : false;
   const rows = batchRows(state, batch);
-  return rows.length > 0 && rows.every(({ subOrder }) => mergedOf(state, subOrder).length > 0);
+  return (
+    rows.length > 0 &&
+    rows.every(
+      ({ subOrder, state: where }) => where === 'dropped' || mergedOf(state, subOrder).length > 0,
+    )
+  );
 };
 
 /**
  * The end of an order with `rows`, or undefined for one with none. Done needs every pull request
- * merged and no release: a release a sub-order waited for is behind its merge already.
+ * merged, or its sub-order dropped (ADR 1570), and no release: a release a sub-order waited for is
+ * behind its merge already.
  */
 export const orderEnd = (rows: readonly SubOrderRow[]): OrderEnd | undefined => {
   if (rows.length === 0) return undefined;
   const pullRequests = rows.flatMap(({ state, pullRequest }) =>
     state === 'merged' && pullRequest !== undefined ? [pullRequest] : [],
   );
-  if (pullRequests.length === rows.length) return { kind: 'done', pullRequests };
+  const dropped = rows.filter(({ state }) => state === 'dropped').length;
+  if (pullRequests.length + dropped === rows.length) return { kind: 'done', pullRequests };
   return {
     kind: 'open',
     left: rows.flatMap(({ subOrder, left }) =>

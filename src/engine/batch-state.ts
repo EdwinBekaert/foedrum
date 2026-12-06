@@ -90,7 +90,8 @@ export const batchState = (batch: Batch, rows: readonly SubOrderRow[] = []): Bat
         const subOrders = end.left.map(({ subOrder }) => subOrder);
         return { kind: 'waiting', for: { kind: 'open_order', subOrders } };
       }
-      return { kind: 'running', subOrders: rows.map(({ subOrder }) => subOrder) };
+      const brewing = rows.filter(({ state }) => state !== 'dropped');
+      return { kind: 'running', subOrders: brewing.map(({ subOrder }) => subOrder) };
     }
     case 'cancelled':
       return { kind: 'done', how: { kind: 'cancelled', by: lane.by, via: lane.via } };

@@ -8,7 +8,7 @@ import type { Batch, State } from './fold.ts';
 import { mergedOf } from './ready-set.ts';
 
 /** Whether `batch` can still end in a merge of its own: not cancelled, and not on tap with every pull request ended. */
-const live = (batch: Batch): boolean => {
+export const live = (batch: Batch): boolean => {
   const { lane } = batch;
   if (lane.kind === 'cancelled') return false;
   if (lane.kind !== 'on_tap') return true;
@@ -23,6 +23,7 @@ const refusalOf = (state: State, issue: number, pullRequest: string): string | u
   if (subOrder.cancelled) return `#${issue} was left out of its order's latest breakdown`;
   // A person's entry is no part of the order's merge or end (ADR 1266).
   if (forAPerson(subOrder.touches)) return `#${issue} is a person's entry, with no pull request`;
+  if (subOrder.dropped !== undefined) return `#${issue} was dropped: ${subOrder.dropped.reason}`;
   const [merged] = mergedOf(state, issue);
   if (merged !== undefined) return `#${issue} already merged in ${merged}`;
   const latest = state.batches.get(subOrder.batchIds.at(-1) ?? '');

@@ -34,8 +34,11 @@ export type Visibility = 'public' | 'internal' | 'private' | 'unknown';
 /** The visibility of a target repository, `owner/name`. */
 export type VisibilityOf = (repo: string) => Visibility;
 
-/** Where a sub-order's pull request is: not opened yet, open, or how it ended. */
-export type SubOrderPullRequestState = 'none' | 'open' | 'merged' | 'closed';
+/**
+ * Where a sub-order's pull request is: not opened yet, open, or how it ended; `dropped`: a person
+ * decided it is not built, so it has none (ADR 1570).
+ */
+export type SubOrderPullRequestState = 'none' | 'open' | 'merged' | 'closed' | 'dropped';
 
 /** A sub-order of an order, in merge order, with its latest batch's pull request. */
 export interface SubOrderPullRequest {
@@ -46,6 +49,8 @@ export interface SubOrderPullRequest {
   state: SubOrderPullRequestState;
   /** Who recorded that its work merged in `pullRequest`, and from where, when a person did (ADR 1496). */
   byHand?: { by: string; via: Surface };
+  /** Why, who and from where, when a person dropped it (ADR 1570). */
+  dropped?: { reason: string; by: string; via: Surface };
 }
 
 /**
@@ -78,11 +83,15 @@ export const subOrderPullRequests = (state: State, order: number): SubOrderPullR
     placed.add(next.issue);
     sorted.push(next);
   }
-  return sorted.map(({ issue, repo, batchIds, merged }) => {
+  return sorted.map(({ issue, repo, batchIds, merged, dropped }) => {
     // A person's record of its merge stands for its batches' pull requests (ADR 1496).
     if (merged !== undefined) {
       const { pullRequest, by, via } = merged;
       return { subOrder: issue, repo, pullRequest, state: 'merged', byHand: { by, via } };
+    }
+    if (dropped !== undefined) {
+      const { reason, by, via } = dropped;
+      return { subOrder: issue, repo, state: 'dropped', dropped: { reason, by, via } };
     }
     // The latest of its batches that opened a pull request.
     for (const batchId of [...batchIds].reverse()) {
@@ -128,6 +137,7 @@ export const stateText: Record<SubOrderPullRequestState, string> = {
   open: 'open',
   merged: 'merged',
   closed: 'closed without merging',
+  dropped: 'not built',
 };
 
 /**

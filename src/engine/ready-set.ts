@@ -102,6 +102,8 @@ export const readySubOrders = (state: State): ReadySubOrder[] => {
       if ((state.subOrders.get(issue)?.batchIds.length ?? 0) > 0) continue;
       // Its work merged by hand: nothing is left to brew (ADR 1496).
       if (state.subOrders.get(issue)?.merged !== undefined) continue;
+      // A person decided it is not built (ADR 1570).
+      if (state.subOrders.get(issue)?.dropped !== undefined) continue;
       // A person's entry is never brewed (ADR 1266).
       if (forAPerson(state.subOrders.get(issue)?.touches)) continue;
       const blockers = dependencies.filter((dependency) => dependency.subOrder === issue);
