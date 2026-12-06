@@ -316,7 +316,7 @@ export const wireDriver = async (
   // Each sub-order pull request's section naming its order's others, as they open and end (ADR 0292).
   const siblings = siblingEffects({ host: pullRequests, visibility: visibilities.of });
   // A Brewery issue whose batch's pull requests merged, closed with a comment (ADR 0296).
-  const closes = breweryCloseEffects({ marks, brewery: setup.brewery });
+  const closes = breweryCloseEffects({ marks, brewery: setup.brewery, login });
   // Who approves a claimed order's issue, and by which labels (ADR 0359, ADR 0368).
   const approvers = {
     users: setup.intake.users,

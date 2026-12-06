@@ -100,6 +100,7 @@ import type { Recipe, Recipes } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
+import { mergedRefusal } from './sub-order-merged.ts';
 import { type Reopen, scopeOf } from './usage-window.ts';
 
 /** Who issued a human command, and from where (ADR 0019). */
@@ -375,7 +376,26 @@ export interface RankOrder {
  */
 export type WindDown = { kind: 'wind-down'; by: string; via: Surface } | { kind: 'end-wind-down' };
 
-export type Command = HumanCommand | PauseOrContinue | Stop | WindDown | RankOrder | EngineCommand;
+/**
+ * A person's record that the work of `subOrders` merged in `pullRequest`, which no batch of theirs
+ * opened (`foedrum merged`, ADR 1496): one event each, or none when one is refused.
+ */
+export interface RecordMerged {
+  kind: 'merged';
+  subOrders: readonly number[];
+  pullRequest: string;
+  by: string;
+  via: Surface;
+}
+
+export type Command =
+  | HumanCommand
+  | PauseOrContinue
+  | Stop
+  | WindDown
+  | RankOrder
+  | RecordMerged
+  | EngineCommand;
 
 export interface Context {
   now: Date;
@@ -750,6 +770,22 @@ function run(draft: Draft, command: Command): Event[] {
     case 'check_slot':
       rescheduleCheck(draft, command);
       break;
+    case 'merged': {
+      const { subOrders, pullRequest, by, via } = command;
+      const why = mergedRefusal(draft.state, subOrders, pullRequest);
+      if (why !== undefined) throw new Refusal(why);
+      for (const issue of subOrders) {
+        // Under its order's latest batch, which rack archives it with (ADR 1496, ADR 0383).
+        const order = draft.state.subOrders.get(issue)?.order;
+        const batchId =
+          order === undefined ? undefined : draft.state.orders.get(order)?.batchIds.at(-1);
+        // The fold gives every sub-order an order with a batch: none would be a broken state.
+        if (batchId === undefined) throw new Error(`sub-order #${issue}'s order has no batch`);
+        const at = draft.after(0);
+        draft.push({ type: 'sub_order.merged', batchId, issue, pullRequest, by, via, at });
+      }
+      break;
+    }
     default: {
       const unhandled: never = command;
       throw new Error(`Unhandled command ${JSON.stringify(unhandled)}`);

@@ -34,6 +34,28 @@ export interface FailingNamesOptions extends Pick<CheckRunnerOptions, 'checks' |
   testReportsOf: ModuleReports;
 }
 
+/**
+ * The step whose tests the Gauger named, those it named, and the effective map's modules, when the
+ * test run of `end` passed and the map was read: a failing run may have stopped before a report
+ * (ADR 0280).
+ */
+export const namedOfPassing = (
+  checks: CheckRunnerOptions['checks'],
+  batch: Batch,
+  end: AttemptEnd,
+  { before, after }: StepMaps,
+) => {
+  const proven = checks.redProof(batch.recipe?.name ?? '')?.of;
+  const named = proven === undefined ? undefined : stepTests(batch, proven);
+  const passing = end.readings?.some(
+    (reading) => reading.check === 'test' && reading.result === 'exited' && reading.exitCode === 0,
+  );
+  if (proven === undefined || named === undefined || passing !== true || after.kind !== 'map') {
+    return undefined;
+  }
+  return { proven, named, modules: stepModules(before, after.map) };
+};
+
 export function createFailingNames(options: FailingNamesOptions): FailingNames {
   const { checks, testReportsOf } = options;
 
@@ -64,31 +86,25 @@ export function createFailingNames(options: FailingNamesOptions): FailingNames {
 
   /**
    * `end` of a check step with what its passing test run's reports say of the tests the Gauger named
-   * (ADR 0342), when every module's reports were read: a failing run may have stopped before one
-   * (ADR 0280), and a module with a report that is unread, or none, says nothing of a name.
+   * (ADR 0342), when every module's reports were read: a module with a report that is unread, or
+   * none, says nothing of a name.
    */
   const namedTestsRead = (
     batch: Batch,
     end: AttemptEnd,
     worktree: TreeIn,
-    { before, after }: StepMaps,
+    maps: StepMaps,
   ): AttemptEnd => {
-    const proven = checks.redProof(batch.recipe?.name ?? '')?.of;
-    const named = proven === undefined ? undefined : stepTests(batch, proven);
-    const passing = end.readings?.some(
-      (reading) =>
-        reading.check === 'test' && reading.result === 'exited' && reading.exitCode === 0,
-    );
-    if (named === undefined || passing !== true || after.kind !== 'map') return end;
-    const modules = stepModules(before, after.map);
+    const found = namedOfPassing(checks, batch, end, maps);
+    if (found === undefined) return end;
     const read: MappedReport[] = [];
-    for (const { module } of modules) {
+    for (const { module } of found.modules) {
       if (module.testReport.format === 'trx') return end;
       const wrote = testReportsOf(module, worktree);
       if (!('reports' in wrote) || wrote.reports.length === 0) return end;
       read.push(...wrote.reports);
     }
-    const missing = unreportedNames(named, read);
+    const missing = unreportedNames(found.named, read);
     return missing === undefined ? end : { ...end, unreported: unreportedRecord(missing) };
   };
 
