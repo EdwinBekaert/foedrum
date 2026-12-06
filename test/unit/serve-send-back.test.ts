@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { runServe } from '../../src/cli/serve.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
+import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture } from '../helpers/serve-fixture.ts';
 
@@ -17,15 +18,9 @@ describe('foedrum serve: the checks before a brewer’s end', () => {
       '"maxAttempts": 1,\n  "checksBeforeEnd": true',
     );
     assert.notEqual(asking, brewer);
-    const web = {
-      checks: {
-        build: null,
-        typecheck: 'tsc',
-        lint: { run: 'biome lint', files: true },
-        format: null,
-        test: null,
-      },
-    };
+    const web = repositoryConfig({
+      checks: repositoryChecks({ typecheck: 'tsc', lint: { run: 'biome lint', files: true } }),
+    });
     const inputs = serveInputs();
     const result = serveSetup(
       serveInputs({

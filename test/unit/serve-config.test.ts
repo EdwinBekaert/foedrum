@@ -15,8 +15,10 @@ import {
 } from '../../src/cli/serve-config.ts';
 import { brewerForcedEnv } from '../../src/engine/brewer-env.ts';
 import type { BreweryFile } from '../../src/engine/recipe-files.ts';
+import type { ModelLevel } from '../../src/schemas/models.ts';
 import { breweryConfig } from '../helpers/brewery-config.ts';
 import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
   brewer as cellarman,
   clone,
@@ -599,11 +601,11 @@ describe("serveSetup: Foedrum's default models (ADR 0153)", () => {
   // A default Gauger that names `model`, brewing the one step of a Brewery recipe.
   const gauger = cellarman.replace('"name": "cellarman"', '"name": "gauger"');
   // Recipe stout's one step, the Gauger's on `model`.
-  const gaugerRecipe = (model: string) =>
+  const gaugerRecipe = (model: ModelLevel) =>
     JSON.stringify({
       ...JSON.parse(recipe),
       steps: [
-        { id: 'brew', brewer: 'gauger', model, effort: 'small' },
+        brewerStep('brew', 'gauger', { model, effort: 'small' }),
         { action: 'openPullRequest' },
       ],
     });
@@ -623,7 +625,7 @@ describe("serveSetup: Foedrum's default models (ADR 0153)", () => {
   /** serve's inputs for a Brewery with the default Gauger, `own` as its models.jsonc. */
   const withGauger = (
     own: string | undefined,
-    defaults: { model?: string; models?: BreweryFile } = {},
+    defaults: { model?: ModelLevel; models?: BreweryFile } = {},
   ) => {
     const { model = 'standard', models: defaultFile = defaultModels() } = defaults;
     return inputs({

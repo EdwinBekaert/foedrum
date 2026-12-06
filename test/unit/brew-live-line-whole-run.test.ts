@@ -20,6 +20,7 @@ import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeScreen } from '../helpers/fake-screen.ts';
 import { FAKE_COMMIT, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { virtualTimeline } from '../helpers/virtual-timeline.ts';
 
@@ -345,16 +346,12 @@ describe('runBrew', () => {
           guidance: testGuidance,
           testFirst: false,
           steps: [
-            { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+            brewerStep('brew', 'cellarman', { model: 'light', effort: 'small' }),
             {
               id: 'taste',
-              parallel: TASTERS.map((id) => ({
-                id,
-                brewer: 'taster',
-                model: 'light',
-                effort: 'small',
-                lens: `diff/${id}`,
-              })),
+              parallel: TASTERS.map((id) =>
+                brewerStep(id, 'taster', { model: 'light', effort: 'small', lens: `diff/${id}` }),
+              ),
               onFindings: { goto: 'brew', maxRounds: 1 },
             },
             { action: 'openPullRequest' },

@@ -26,6 +26,7 @@ import { ghOver } from '../helpers/fake-gh.ts';
 import { type FakeGitHubApi, fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { local, serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -138,15 +139,13 @@ describe('the default recipes that plan (ADR 0321)', () => {
   it('gives a step of several plan lenses together the recipes too: regression test', () => {
     const files = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
     const steps = [
-      { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
-      {
-        id: 'read',
-        brewer: 'taster',
+      brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
+      brewerStep('read', 'taster', {
         model: 'standard',
         effort: 'moderate',
         lenses: ['plan/naive-reader', 'plan/sizing'],
         onFindings: { goto: 'plan', maxRounds: 1 },
-      },
+      }),
     ];
     const text = recipeText('kettle', steps, { testFirst: false });
     const loaded = loadRecipes({
@@ -652,15 +651,13 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const files = serveInputs().files;
     const brewery = readBreweryFiles(dir.path);
     const steps = [
-      { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
-      {
-        id: 'naive',
-        brewer: 'taster',
+      brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
+      brewerStep('naive', 'taster', {
         model: 'standard',
         effort: 'moderate',
         lens: 'plan/naive-reader',
         onFindings: { goto: 'plan', maxRounds: 1 },
-      },
+      }),
     ];
     const kettle = recipeText('kettle', steps, { testFirst: false });
     const result = serveSetup(
@@ -692,17 +689,15 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const text = recipeText(
       'kettle',
       [
-        { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
+        brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
         {
           id: 'taste',
           parallel: [
-            {
-              id: 'naive',
-              brewer: 'taster',
+            brewerStep('naive', 'taster', {
               effort: 'moderate',
               lens: 'plan/naive-reader',
               model: 'strong',
-            },
+            }),
           ],
           onFindings: { goto: 'plan', maxRounds: 1 },
         },
@@ -738,7 +733,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const text = recipeText(
       'kettle',
       [
-        { id: 'plan', brewer: 'cellarman', effort: 'larger', model: 'strong' },
+        brewerStep('plan', 'cellarman', { effort: 'larger', model: 'strong' }),
         { action: 'openPullRequest' },
       ],
       { testFirst: false },

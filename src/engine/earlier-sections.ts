@@ -1,5 +1,6 @@
-// What a Cellarman's fix round reads of the pull request's sections its earlier attempts wrote
-// (ADR 0167, ADR 0227, ADR 0353), so that it returns them updated for the batch's whole change.
+// What a fix round of a brewer that writes the pull request's sections, the Cellarman or Dry-hop's
+// polish, reads of the sections its earlier attempts wrote, so that it returns them updated for the
+// batch's whole change (ADR 0353).
 
 import { type PullRequestSections, pullRequestSectionsOf } from '../schemas/out-doc.ts';
 import type { Batch } from './fold.ts';

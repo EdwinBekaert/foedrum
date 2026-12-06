@@ -31,6 +31,7 @@ import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const nonce = '0123456789abcdef0123456789abcdef';
 const sessionId = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -43,7 +44,7 @@ const loadedWith = (retryMode: 'fresh' | 'resume', input = 'order') => {
       {
         path: 'recipes/pale.jsonc',
         text: recipeText('pale', [
-          { id: 'brew', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
+          brewerStep('brew', 'brewmaster', { model: 'strong', effort: 'larger' }),
         ]),
       },
     ],
@@ -810,7 +811,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
         {
           path: 'recipes/pale.jsonc',
           text: recipeText('pale', [
-            { id: 'brew', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
+            brewerStep('brew', 'brewmaster', { model: 'strong', effort: 'larger' }),
           ]),
         },
       ],
@@ -860,7 +861,7 @@ describe('a resumed session hears the comments made since (ADR 0338)', () => {
         {
           path: 'recipes/mash.jsonc',
           text: recipeText('mash', [
-            { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
+            brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
           ]),
         },
       ],

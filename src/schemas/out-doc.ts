@@ -309,22 +309,25 @@ export interface PullRequestSections {
 }
 
 /**
- * The out doc of a brewer whose schema is `pullRequest`: the contract's, with the sections. They
- * are optional, since a retry for a missing one would redo the whole run; the limits keep the body
- * within GitHub's without cutting its Markdown.
+ * The pull request's sections as out doc fields, which the Cellarman's and the polish's out docs
+ * share. They are optional, since a retry for a missing one would redo the whole run; the limits
+ * keep the body within GitHub's without cutting its Markdown.
  */
-export const PullRequestOutDoc = outDocFrontmatter({
+const pullRequestSections = {
   howItWorks: NonEmpty.max(MAX_HOW_IT_WORKS).optional(),
   seeIt: lineOf(MAX_SEE_IT).optional(),
   beforeAfter: z.array(BeforeAfterRow).max(MOST_BEFORE_AFTER).default([]),
-});
+};
+
+/** The out doc of a brewer whose schema is `pullRequest`: the contract's, with the sections. */
+export const PullRequestOutDoc = outDocFrontmatter(pullRequestSections);
 
 /**
- * The sections of an attempt's `output` when a `pullRequest` brewer wrote any and was done;
- * undefined for any other out doc.
+ * The sections of an attempt's `output` when a brewer that writes them (`pullRequest`, `polishing`)
+ * wrote any and was done; undefined for any other out doc.
  */
 export const pullRequestSectionsOf = (output: unknown): PullRequestSections | undefined => {
-  const read = PullRequestOutDoc.safeParse(output);
+  const read = PullRequestOutDoc.or(PolishingOutDoc).safeParse(output);
   if (!read.success || read.data.status !== 'done') return undefined;
   const { howItWorks, seeIt, beforeAfter } = read.data;
   if (howItWorks === undefined && seeIt === undefined && beforeAfter.length === 0) return undefined;
@@ -359,16 +362,19 @@ const RemovedCheck = z.strictObject({
   heldBy: lineOf(MAX_POLISHING_LINE),
   why: NonEmpty.optional(),
 });
+export type RemovedCheck = z.infer<typeof RemovedCheck>;
 
 /**
- * The out doc of a brewer whose schema is `polishing`: the contract's, with its changes and the
- * checks it took away. A `done` lists at least one change, and a done whose change took away a
- * check lists every check it took away with the test that holds it now, which the test-design
- * Taster reads.
+ * The out doc of a brewer whose schema is `polishing`: the contract's, with its changes, the
+ * checks it took away and the pull request's sections, since no Cellarman writes them in its
+ * recipe. A `done` lists at least one change, and a done whose change took away a check lists
+ * every check it took away with the test that holds it now, which the test-design Taster and the
+ * pull request read.
  */
 export const PolishingOutDoc = outDocFrontmatter({
   changes: z.array(PolishingChange).max(MOST_POLISHING_LINES).default([]),
   removed: z.array(RemovedCheck).max(MOST_POLISHING_LINES).default([]),
+  ...pullRequestSections,
 }).superRefine((doc, ctx) => {
   if (doc.status !== 'done') return;
   if (doc.changes.length === 0) {
@@ -387,6 +393,12 @@ export const PolishingOutDoc = outDocFrontmatter({
     });
   }
 });
+
+/** The checks a done polish took away, each with the test that holds it now; empty for any other out doc. */
+export const removedChecksOf = (output: unknown): readonly RemovedCheck[] => {
+  const read = PolishingOutDoc.safeParse(output);
+  return read.success && read.data.status === 'done' ? read.data.removed : [];
+};
 
 /**
  * The name of the out doc schema of a brewer that simplifies a batch's change (`output.schema`,

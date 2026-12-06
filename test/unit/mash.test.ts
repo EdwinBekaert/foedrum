@@ -31,6 +31,7 @@ import { ghOver } from '../helpers/fake-gh.ts';
 import { type FakeGitHubApi, fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktreeMerge, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -105,16 +106,14 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
     const mash = recipeText(
       'mash',
       [
-        { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
-        {
-          id: 'lauter',
-          brewer: 'brewmaster',
+        brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
+        brewerStep('lauter', 'brewmaster', {
           model: 'strong',
           effort: 'larger',
           interactive: true,
           chosenBy: 'lauter',
           prompt: 'The person in this session reviews the plan in {plan} and chose to correct it.',
-        },
+        }),
       ],
       { testFirst: false },
     );
@@ -475,15 +474,13 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       const kettle = recipeText(
         'kettle',
         [
-          { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
-          {
-            id: 'naive',
-            brewer: 'taster',
+          brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
+          brewerStep('naive', 'taster', {
             model: 'standard',
             effort: 'moderate',
             lens: 'plan/naive-reader',
             onFindings: { goto: 'plan', maxRounds: 1 },
-          },
+          }),
         ],
         { testFirst: false },
       );
@@ -571,15 +568,13 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       const kettle = recipeText(
         'kettle',
         [
-          { id: 'plan', brewer: 'brewmaster', model: 'strong', effort: 'larger' },
-          {
-            id: 'naive',
-            brewer: 'taster',
+          brewerStep('plan', 'brewmaster', { model: 'strong', effort: 'larger' }),
+          brewerStep('naive', 'taster', {
             model: 'standard',
             effort: 'moderate',
             lens: 'plan/naive-reader',
             onFindings: { goto: 'plan', maxRounds: 2 },
-          },
+          }),
         ],
         { testFirst: false },
       );

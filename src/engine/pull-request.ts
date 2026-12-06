@@ -24,6 +24,8 @@ import {
   PullRequestOutDoc,
   type PullRequestSections,
   placeOf,
+  type RemovedCheck,
+  removedChecksOf,
   StoredTastingOutDoc,
   type TastingFinding,
   type TastingReport,
@@ -324,6 +326,8 @@ export interface StepReport {
   sections?: PullRequestSections;
   /** A Finer's changes, or why there was nothing to simplify. */
   fining?: FiningReport;
+  /** The checks a polish took away, each with the test that holds it now. */
+  removed?: readonly RemovedCheck[];
   /** The new tests and the regression tests a Gauger named. */
   gauge?: GaugeReport;
   /** The findings its attempts marked pre-existing, for a person to file. */
@@ -479,7 +483,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
     if (latest?.phase !== 'finished' || latest.outcome.kind !== 'succeeded') return none;
     // A check's success has no out doc; a Taster's has its verdict and findings too, a
     // pullRequest brewer's the pull request's sections, a Finer's its changes, a polish's its
-    // changes and removed checks, a Gauger's its tests, and Brett's its mutants.
+    // changes, removed checks and the sections, a Gauger's its tests, and Brett's its mutants.
     const { output } = latest.outcome;
     const { mutants = [] } = latest;
     const doc = OutDocFrontmatter.or(StoredTastingOutDoc)
@@ -500,6 +504,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
     // A round that wrote no sections leaves those of the latest one that wrote some.
     const sections = latestSections(batch, step.id)?.sections;
     const fining = finingOf(output);
+    const removed = removedChecksOf(output);
     const gauge = gaugeOf(output);
     const toFile = keptDispositions(step, 'pre-existing');
     const dismissed = keptDispositions(step, 'dismissed');
@@ -513,6 +518,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
         ...(round === undefined ? {} : { round }),
         ...(sections === undefined ? {} : { sections }),
         ...(fining === undefined ? {} : { fining }),
+        ...(removed.length === 0 ? {} : { removed }),
         ...(gauge === undefined ? {} : { gauge }),
         ...(toFile.length === 0 ? {} : { toFile }),
         ...(dismissed.length === 0 ? {} : { dismissed }),
@@ -1012,6 +1018,25 @@ const fenceAround = (text: string): string => {
   return '`'.repeat(Math.max(3, longest + 1));
 };
 
+/**
+ * A table cell of model text. Made one line, escaped and cut before `unlinked`, which then pairs
+ * the spans GitHub reads, so no cut leaves a kept `@` in a span it opened. `unlinked` can make it
+ * longer (`&amp;`), so it is cut shorter until it fits: 20 rows of grown cells would pass GitHub's
+ * limit.
+ */
+const cellOf = (text: string, stepId: string, isCommit: IsCommit): string => {
+  const flat = withoutSecrets(text, stepId, isCommit)
+    .replace(/\s+/g, ' ')
+    .replaceAll('\\', '\\\\')
+    .replaceAll('|', '\\|');
+  for (let max = MAX_CELL; ; ) {
+    const safe = unlinked(flat.slice(0, max));
+    if (safe.length <= MAX_CELL) return safe;
+    // Shorter by the share it grew, and by one at least, so it ends at the empty text.
+    max = Math.min(max - 1, Math.floor((max * MAX_CELL) / safe.length));
+  }
+};
+
 /** The model's sections, without secrets and with nothing GitHub would act on. */
 const howItWorks = (stepId: string, sections: PullRequestSections, isCommit: IsCommit): string => {
   const shown = (text: string) => unlinked(withoutSecrets(text, stepId, isCommit));
@@ -1028,21 +1053,7 @@ const howItWorks = (stepId: string, sections: PullRequestSections, isCommit: IsC
       ? `[left out: a text of step ${stepId} with a fence Foedrum cannot check outside its top level]`
       : quotedDiagrams(closed);
   };
-  // Made one line, escaped and cut before `unlinked`, which then pairs the spans GitHub reads, so
-  // no cut leaves a kept `@` in a span it opened. `unlinked` can make it longer
-  // (`&amp;`), so it is cut shorter until it fits: 20 rows of grown cells would pass GitHub's limit.
-  const cell = (text: string) => {
-    const flat = withoutSecrets(text, stepId, isCommit)
-      .replace(/\s+/g, ' ')
-      .replaceAll('\\', '\\\\')
-      .replaceAll('|', '\\|');
-    for (let max = MAX_CELL; ; ) {
-      const safe = unlinked(flat.slice(0, max));
-      if (safe.length <= MAX_CELL) return safe;
-      // Shorter by the share it grew, and by one at least, so it ends at the empty text.
-      max = Math.min(max - 1, Math.floor((max * MAX_CELL) / safe.length));
-    }
-  };
+  const cell = (text: string) => cellOf(text, stepId, isCommit);
   const table = sections.beforeAfter.map(
     (row) => `| ${cell(row.case)} | ${cell(row.before)} | ${cell(row.after)} |`,
   );
@@ -1057,6 +1068,27 @@ const howItWorks = (stepId: string, sections: PullRequestSections, isCommit: IsC
         [
           `**See it:** ${within(unlinked(withoutSecrets(seeIt, stepId, isCommit).replace(/\s+/g, ' ')), MAX_SHOWN_SEE)}`,
         ]),
+  ].join('\n\n');
+};
+
+/** The most removed checks a body shows: 100 rows of two cells could pass GitHub's limit. */
+const MOST_SHOWN_REMOVED = 20;
+
+/** The checks a polish took away, each beside the test that holds it now. */
+const removedChecks = (
+  stepId: string,
+  removed: readonly RemovedCheck[],
+  isCommit: IsCommit,
+): string => {
+  const cell = (text: string) => cellOf(text, stepId, isCommit);
+  const rows = removed
+    .slice(0, MOST_SHOWN_REMOVED)
+    .map(({ check, heldBy }) => `| ${cell(check)} | ${cell(heldBy)} |`);
+  const more = removed.length - rows.length;
+  return [
+    '## Removed checks',
+    ['| Removed check | Held by now |', '|---|---|', ...rows].join('\n'),
+    ...(more === 0 ? [] : [`and ${more} more removed checks: the polish's out doc lists them`]),
   ].join('\n\n');
 };
 
@@ -1114,12 +1146,16 @@ export const pullRequestText = ({
   const order = closes === undefined ? undefined : `${closes.repo}#${closes.issue}`;
   const oneLine = title.replace(/\s+/g, ' ').trim();
   const written = reports.findLast(({ sections }) => sections !== undefined);
+  const polish = reports.findLast(({ removed }) => removed !== undefined);
   const head = [
     // First, so a revision of it later finds and replaces it whole.
     ...(siblings === undefined ? [] : [siblings]),
     ...(written?.sections === undefined
       ? []
       : [howItWorks(written.stepId, written.sections, isCommit)]),
+    ...(polish?.removed === undefined
+      ? []
+      : [removedChecks(polish.stepId, polish.removed, isCommit)]),
     '## How this was brewed',
     // One line: the rest of how it was brewed stays on the Brewery issue's status comment.
     `Brewed by Foedrum${order === undefined ? '' : ` from ${order}`}${recipe === undefined ? '' : ` with the recipe ${recipe}`}${brewed === undefined ? '' : `: ${brewedText(brewed)}`}.`,

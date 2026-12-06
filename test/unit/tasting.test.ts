@@ -30,6 +30,7 @@ import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { onTheLineTo } from '../helpers/on-the-line-to.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 // A Brewery with no files of its own but one recipe: the Taster, Cellarman and the default lenses
 // come from Foedrum's defaults.
@@ -158,13 +159,13 @@ const startedSteps = (events: readonly Event[]): string[] =>
 
 describe('the tasting room: one lens step per lens, one after another (#26)', () => {
   const room = withRecipe('tasting-room', [
-    { id: 'implement', brewer: 'cellarman' },
-    ...LENSES.map((lens) => ({
-      id: lens,
-      brewer: 'taster',
-      lens: `diff/${lens}`,
-      onFindings: { goto: 'implement', maxRounds: 1 },
-    })),
+    brewerStep('implement', 'cellarman'),
+    ...LENSES.map((lens) =>
+      brewerStep(lens, 'taster', {
+        lens: `diff/${lens}`,
+        onFindings: { goto: 'implement', maxRounds: 1 },
+      }),
+    ),
     { action: 'openPullRequest' },
   ]);
 
@@ -207,13 +208,11 @@ describe('the tasting room: one lens step per lens, one after another (#26)', ()
 
 describe('a lens step whose findings go back (#26, ADR 0161, ADR 0354)', () => {
   const blocking = withRecipe('stout', [
-    { id: 'implement', brewer: 'cellarman' },
-    {
-      id: 'correctness',
-      brewer: 'taster',
+    brewerStep('implement', 'cellarman'),
+    brewerStep('correctness', 'taster', {
       lens: 'diff/correctness',
       onFindings: { goto: 'implement', maxRounds: 1 },
-    },
+    }),
     { action: 'openPullRequest' },
   ]);
 
@@ -267,13 +266,11 @@ describe('a lens step whose findings go back (#26, ADR 0161, ADR 0354)', () => {
 
 describe('the default Taster (defaults/brewers/taster.md)', () => {
   const room = withRecipe('amber', [
-    { id: 'implement', brewer: 'cellarman' },
-    {
-      id: 'correctness',
-      brewer: 'taster',
+    brewerStep('implement', 'cellarman'),
+    brewerStep('correctness', 'taster', {
       lens: 'diff/correctness',
       onFindings: { goto: 'implement', maxRounds: 1 },
-    },
+    }),
     { action: 'openPullRequest' },
   ]);
 
@@ -528,13 +525,11 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     it('a plan Taster still reads the instructions only when its lens asks, and its body says what it read: regression test', () => {
       const planned: BreweryFiles = {
         ...withRecipe('amber', [
-          { id: 'plan', brewer: 'brewmaster' },
-          {
-            id: 'coverage',
-            brewer: 'taster',
+          brewerStep('plan', 'brewmaster'),
+          brewerStep('coverage', 'taster', {
             lens: 'plan/coverage',
             onFindings: { goto: 'plan', maxRounds: 1 },
-          },
+          }),
         ]),
         lenses: [{ path: 'lenses/plan/coverage.md', text: 'Look at what the plan covers.' }],
       };
@@ -858,13 +853,11 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
 
   describe('a step of several lenses together (#560, ADR 0220)', () => {
     const together = withRecipe('amber', [
-      { id: 'implement', brewer: 'cellarman' },
-      {
-        id: 'correctness',
-        brewer: 'taster',
+      brewerStep('implement', 'cellarman'),
+      brewerStep('correctness', 'taster', {
         lenses: ['diff/acceptance', 'diff/correctness'],
         onFindings: { goto: 'implement', maxRounds: 1 },
-      },
+      }),
       { action: 'openPullRequest' },
     ]);
     const lensText = (name: string) =>
@@ -1004,10 +997,10 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
 
 describe('the tasting room in one parallel group (#428, ADR 0168)', () => {
   const room = withRecipe('tasting-room', [
-    { id: 'implement', brewer: 'cellarman' },
+    brewerStep('implement', 'cellarman'),
     {
       id: 'tasting',
-      parallel: LENSES.map((lens) => ({ id: lens, brewer: 'taster', lens: `diff/${lens}` })),
+      parallel: LENSES.map((lens) => brewerStep(lens, 'taster', { lens: `diff/${lens}` })),
       onFindings: { goto: 'implement', maxRounds: 1 },
     },
     { action: 'openPullRequest' },
@@ -1130,15 +1123,13 @@ describe('the tasting room in one parallel group (#428, ADR 0168)', () => {
 });
 
 describe('a step of several lenses together, brewed (#560, ADR 0220)', () => {
-  const step = {
-    id: 'taste',
-    brewer: 'taster',
+  const step = brewerStep('taste', 'taster', {
     lenses: ['diff/correctness', 'diff/security'],
     onFindings: { goto: 'implement', maxRounds: 1 },
-  };
+  });
   const porter = (fields: Record<string, unknown> = {}) =>
     withRecipe('porter', [
-      { id: 'implement', brewer: 'cellarman' },
+      brewerStep('implement', 'cellarman'),
       { ...step, ...fields },
       { action: 'openPullRequest' },
     ]);
@@ -1300,13 +1291,11 @@ describe('a step of several lenses together, brewed (#560, ADR 0220)', () => {
 
   it('shows ten findings of a one-lens step in all, also when some name its lens (review of #571)', async () => {
     const files = withRecipe('porter', [
-      { id: 'implement', brewer: 'cellarman' },
-      {
-        id: 'taste',
-        brewer: 'taster',
+      brewerStep('implement', 'cellarman'),
+      brewerStep('taste', 'taster', {
         lens: 'diff/correctness',
         onFindings: { goto: 'implement', maxRounds: 1 },
-      },
+      }),
       { action: 'openPullRequest' },
     ]);
     const unnamed = { ...PLANTED.correctness, severity: 'minor' };
