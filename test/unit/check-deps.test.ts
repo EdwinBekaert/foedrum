@@ -505,7 +505,7 @@ describe('checkPublishDates', () => {
 });
 
 // The command without the process: arguments, files read from cwd, injected registry and output.
-// No test starts the script itself (#1530): its entry only passes process.argv and the working folder.
+// No test starts the script itself: its entry only passes process.argv and the working folder.
 describe('run', () => {
   let dir: TempDir;
   const md =

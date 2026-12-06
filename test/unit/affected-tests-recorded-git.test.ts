@@ -1,6 +1,6 @@
-// The affected tests' shell on git's answers for one change, in place of the real git of the removed
-// test/integration/affected-tests.test.ts (#1530): a commit, an unstaged edit, a deleted file and an
-// untracked one. The answers are test/fixtures/git/affected-tests/change.json (see its README).
+// The affected tests' shell on git's answers for one change: a commit, an unstaged edit, a deleted
+// file and an untracked one. The answers are test/fixtures/git/affected-tests/change.json (see its
+// README).
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

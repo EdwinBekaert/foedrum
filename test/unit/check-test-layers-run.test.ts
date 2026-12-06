@@ -1,19 +1,13 @@
-// The test-layer guard's command without the process (#1530), in place of the removed
-// test/integration/check-test-layers.test.ts: a clean test/ passes silently, and a probe in a test/
-// of the test's own fails naming its file, with its line where there is one. A probe in the tracked
-// tree would fail an `npm run check` running beside this test. The matching is tested in
-// check-test-layers.test.ts.
+// The test-layer guard's command without the process: a clean test/ passes silently, and a probe in
+// a test/ of the test's own fails naming its file, with its line where there is one. A probe in the
+// tracked tree would fail an `npm run check` running beside this test. The matching is tested in
+// check-test-layers.test.ts, and the real test/ is scanned by the guard step of `npm run check`.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import {
-  EXCEPTIONS,
-  type GuardExceptions,
-  REAL_GH_EXCEPTIONS,
-  runLayerGuard,
-} from '../../scripts/check-test-layers.ts';
+import { type GuardExceptions, runLayerGuard } from '../../scripts/check-test-layers.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const noExceptions: GuardExceptions = { layers: new Map(), realGh: new Map() };
@@ -38,9 +32,9 @@ describe('runLayerGuard', () => {
     writeFileSync(join(dir.path, path), text);
   };
 
-  const guard = (exceptions: GuardExceptions = noExceptions, testDir = dir.path) => {
+  const guard = (exceptions: GuardExceptions = noExceptions) => {
     const written: string[] = [];
-    const code = runLayerGuard(testDir, exceptions, (text) => written.push(text));
+    const code = runLayerGuard(dir.path, exceptions, (text) => written.push(text));
     return { code, written };
   };
 
@@ -111,13 +105,5 @@ describe('runLayerGuard', () => {
     });
     assert.equal(code, 1);
     assert.match(written.join(''), /^test\/unit\/gone\.test\.ts is on the exception list[^\n]*\n$/);
-  });
-
-  it("exits 0 and writes nothing for this repository's own test/, with its exception lists", () => {
-    const testDir = join(import.meta.dirname, '..');
-    assert.deepEqual(guard({ layers: EXCEPTIONS, realGh: REAL_GH_EXCEPTIONS }, testDir), {
-      code: 0,
-      written: [],
-    });
   });
 });

@@ -1,7 +1,8 @@
-// The checkout's session rule check (#1530, ADR 1380), in place of the removed
-// test/integration/check-house-yeast-rules.test.ts: the rules folder is the one beside the scripts
+// The checkout's session rule check (ADR 1380): the rules folder is the one beside the scripts
 // folder it is given, whatever the working folder, and the committed session files of this
-// repository are current. The compare is tested in house-yeast-session-rules-check.test.ts.
+// repository are current. The compare is tested in house-yeast-session-rules-check.test.ts. The
+// second test reads this repository's real folders on purpose: it holds that the path joins reach
+// the real rule files, which the fake reads of the first test cannot.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

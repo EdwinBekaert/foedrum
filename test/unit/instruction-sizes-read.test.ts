@@ -1,6 +1,5 @@
-// The file read of `node scripts/instruction-sizes.ts` (#1530), in place of the removed
-// test/integration/instruction-sizes.test.ts: a file git lists but the working tree no longer has
-// is gone, not empty; any other read error is a failure. The report is tested in
+// The file read of `node scripts/instruction-sizes.ts`: a file git lists but the working tree no
+// longer has is gone, not empty; any other read error is a failure. The report is tested in
 // instruction-sizes-shell.test.ts.
 
 import assert from 'node:assert/strict';

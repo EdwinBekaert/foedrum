@@ -1,5 +1,5 @@
-// The last lines of the scripts that #1530 moved into functions a test calls: a script runs its
-// command only when it is the file run.
+// The last lines of the scripts that keep their command in a function a test calls: a script runs
+// its command only when it is the file run.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';

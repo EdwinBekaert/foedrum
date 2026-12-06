@@ -1,6 +1,5 @@
-// The secret scan's commit lookup (#1530), in place of the removed test/integration/secret-scan.test.ts:
-// the git command it sends, answered here by an exec that returns for a commit and throws for a
-// hash git does not know. The matching and the exit codes are tested in secret-scan.test.ts.
+// The secret scan's commit lookup: the git command it sends, answered here by an exec that returns
+// for a commit and throws for a hash git does not know. The matching and the exit codes are tested in secret-scan.test.ts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

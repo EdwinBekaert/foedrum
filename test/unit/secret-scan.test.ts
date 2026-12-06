@@ -1,5 +1,5 @@
 // The secret scan's matching and its exit codes, with file reading and the commit lookup
-// injected. The git command of the commit lookup is tested in secret-scan-commit.test.ts (#1530).
+// injected. The git command of the commit lookup is tested in secret-scan-commit.test.ts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
