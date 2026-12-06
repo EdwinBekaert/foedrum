@@ -1187,7 +1187,7 @@ export function routeOf(
   if (route.why === 'pull_request') {
     switch (route.cause) {
       case 'conflict':
-        return conflictRouteOf(batch, ref.stepId, route, mergeOf(ref));
+        return conflictRouteOf(batch, ref, route, mergeOf(ref));
       case 'merged_check':
         return mergedCheckRouteOf(batch, ref.stepId, route, mergeOf(ref));
       case undefined:
@@ -1199,10 +1199,11 @@ export function routeOf(
     }
   }
   const { from, why } = route;
-  // The heading of a step the batch first met along a conflict route names the conflict: no check
-  // failed for it, and it has not run before (ADR 1402).
-  const first = metByRoute(batch, ref.stepId);
-  const conflict = first && route.why === 'failed' && route.cause !== undefined;
+  // The heading of a step the batch first met along a conflict route names the conflict, since no
+  // check failed for it, and says it runs again only after its first round (ADR 1402).
+  const blends = metByRoute(batch, ref.stepId);
+  const first = blends && firstRound(batch, ref);
+  const conflict = blends && route.why === 'failed' && route.cause !== undefined;
   const source: PlannedRoute['source'] = {
     kind: 'route',
     step: ref.stepId,
@@ -1290,7 +1291,7 @@ export function routeOf(
           ].join('\n'),
         ]),
     ...(merge?.kept !== undefined
-      ? [keptLines(merge.kept), first ? BLEND : RESOLVE]
+      ? [keptLines(merge.kept), blends ? BLEND : RESOLVE]
       : checkFailed
         ? [`At this step's start, ${baseMergeOf(merge)}.`]
         : []),
@@ -1844,6 +1845,13 @@ const BLEND = `${CONCLUDE}. ${CHECKS_AFTER}`;
 export const metByRoute = (batch: Batch, stepId: string): boolean =>
   batch.steps.get(stepId)?.attempts.get(1)?.route !== undefined;
 
+/** Whether `ref` is in its step's first round: no attempt after the first, up to it, was routed. */
+const firstRound = (batch: Batch, { stepId, attempt }: AttemptRef): boolean => {
+  const attempts = batch.steps.get(stepId)?.attempts;
+  for (let n = 2; n <= attempt; n += 1) if (attempts?.get(n)?.route !== undefined) return false;
+  return true;
+};
+
 /** A file a kept merge left unmerged, on one line: a name may hold a line break. */
 const keptLine = ({ path, status, unmarked }: KeptFile): string => {
   const name = path.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, '?');
@@ -1875,13 +1883,14 @@ const baseMergeOf = (merge: MergeResult | undefined): string =>
  */
 function conflictRouteOf(
   batch: Batch,
-  step: string,
+  { stepId: step, attempt }: AttemptRef,
   route: Extract<ScheduleRoute, { why: 'pull_request' }>,
   merge: MergeResult | undefined,
 ): PlannedRoute {
   const { from, why, pullRequest, tip } = route;
   const branch = baseBranchOf(batch, pullRequest);
-  const first = metByRoute(batch, step);
+  const blends = metByRoute(batch, step);
+  const first = blends && firstRound(batch, { batchId: batch.id, stepId: step, attempt });
   const source = {
     kind: 'route',
     step,
@@ -1896,7 +1905,7 @@ function conflictRouteOf(
     const text = [
       `Pull request ${pullRequest} no longer merges cleanly with ${branch} at ${merge.base}.`,
       keptLines(merge.kept),
-      first ? BLEND : RESOLVE,
+      blends ? BLEND : RESOLVE,
     ].join('\n\n');
     return { source, text };
   }
