@@ -52,7 +52,7 @@ const waitsOf = ({ dependencies }: PlannedSubOrder, told: Told): string =>
     ? 'none'
     : dependencies.map(({ on, kind }) => `${code(told(on))} (${kind})`).join(', ');
 
-/** A row of the summary table (#658): what to take in at a glance, the rest in its section. */
+/** A row of the summary table: what to take in at a glance, the rest in its section. */
 const row = (subOrder: PlannedSubOrder, told: Told): string => {
   const { repo, size, recipe, ready } = subOrder;
   const cells = [
@@ -304,7 +304,7 @@ export const renderPlan = (
 ): string => {
   const told: Told = (text) => withoutSecrets(text, stepId, isCommit);
   const { subOrders, alternatives } = plan;
-  // First, and kept by a cut: the full plan, its assumptions among it, each whole (#658).
+  // First, and kept by a cut: the full plan, its assumptions among it, each whole.
   const top = [
     `${PLAN_HEADING} ${code(batchId)}`,
     ...(fullPlan === undefined ? [] : ['', `Full plan: ${labelled(fullPlan.place, fullPlan.url)}`]),
@@ -322,7 +322,7 @@ export const renderPlan = (
     '| --- | --- | --- | --- | --- | --- |',
     ...subOrders.map((subOrder) => row(subOrder, told)),
   ];
-  // A graph of one node says nothing the table does not (#658).
+  // A graph of one node says nothing the table does not.
   const order = subOrders.length < 2 ? [] : [['**Order**', '', ...graph(subOrders, told)]];
   const sections = subOrders.map((subOrder) => section(subOrder, told));
   const others = alternatives === undefined ? [] : [alternativesOf(alternatives, told)];

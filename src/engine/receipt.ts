@@ -201,7 +201,7 @@ const tokensIn = (usages: readonly Usage[]): number =>
 const attemptsIn = (lines: readonly ReceiptLine[]): number =>
   new Set(lines.map(({ stepId, attempt }) => `${stepId} #${attempt}`)).size;
 
-/** What the pull request's one-line "How this was brewed" counts of a batch (#1200). */
+/** What the pull request's one-line "How this was brewed" counts of a batch. */
 export interface Brewed {
   /** The attempts with a receipt line, as `totalParts` counts them. */
   attempts: number;
@@ -211,7 +211,7 @@ export interface Brewed {
   tokens?: number;
 }
 
-/** What `batch` took, for the pull request's one line (#1200); none when no attempt has a receipt line. */
+/** What `batch` took, for the pull request's one line; none when no attempt has a receipt line. */
 export function brewedOf(batch: Batch): Brewed | undefined {
   const lines = receiptLinesOf(batch);
   if (lines.length === 0) return undefined;

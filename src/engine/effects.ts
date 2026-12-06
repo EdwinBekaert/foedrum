@@ -38,7 +38,7 @@ export type Applied = { result: unknown; via: 'ledger' | 'found' | 'applied' };
  * target's when a run before applied it and was killed before recording it, else the result of
  * applying it now. Whatever the target answered is recorded; nothing is recorded when it fails.
  * Calls for one key must not overlap: both would find nothing and apply it. `signal` goes to the
- * target; once it aborts, nothing more is asked or recorded (#130).
+ * target; once it aborts, nothing more is asked or recorded.
  */
 export const applyEffect = async (
   ledger: Ledger,

@@ -1,4 +1,4 @@
-// The environment of a brewer's process (#81, brewers-and-recipes §1.1): a minimal base, the
+// The environment of a brewer's process (brewers-and-recipes §1.1): a minimal base, the
 // brewer's own `env` on top, and the runner's forced variables last, so a brewer cannot undo them.
 
 import { envNameKey } from '../platform/env.ts';

@@ -1,4 +1,5 @@
-// What the engine's state claims of the attempt worktrees (ADR 0029): which batches may still
+// What the engine's state claims of the attempt worktrees (docs/design/engine/worktrees.md): which
+// batches may still
 // brew, and which attempts hold a live lease. The worktree manager removes nothing they claim.
 
 import { type AttemptRef, attemptBranch, type Claims } from '../workspace/attempt-worktrees.ts';
@@ -32,9 +33,8 @@ export const laneStatus = (lane: Lane): 'live' | 'ended' => {
 /** The out doc of an attempt's brewer, or undefined when it has none or it cannot be found. */
 export type OutDocOf = (attempt: AttemptRef) => string | undefined;
 
-// The out doc of every attempt of an ended batch whose brewer names one (ADR 0081): a step run
-// again under another recipe may have another brewer (#657). A live batch keeps its worktrees
-// anyway.
+// The out doc of every attempt of an ended batch whose brewer names one: a step run again under
+// another recipe may have another brewer. A live batch keeps its worktrees anyway.
 const outDocsOf = (state: State, outDoc: OutDocOf): Map<string, string> => {
   const outDocs = new Map<string, string>();
   for (const batch of state.batches.values()) {
@@ -50,7 +50,7 @@ const outDocsOf = (state: State, outDoc: OutDocOf): Map<string, string> => {
 };
 
 // The worktree of every attempt of a batch that recorded one, in the order of its steps, with
-// its branch, built from the attempt (ADR 0037).
+// its branch, built from the attempt.
 const worktreesOf = (batch: Batch) =>
   [...batch.steps.values()].flatMap((step) =>
     [...step.attempts.values()].flatMap((attempt) =>
@@ -73,7 +73,7 @@ const worktreesOf = (batch: Batch) =>
 // The branches that hold a batch's task tree in a repository, with its revision: the task tree's
 // attempt's branch, or for a rewind the branch of the last attempt made at its commit. When none
 // was (the tip of a step an action step came after, or a failed attempt's work), only git can tell
-// which branch holds the commit, so every attempt branch of the repository is named (ADR 0101).
+// which branch holds the commit, so every attempt branch of the repository is named.
 const taskTreeBranchesOf = (
   batch: Batch,
   taskTree: TaskTree,
@@ -104,9 +104,9 @@ const taskTreeBranchesOf = (
 };
 
 // The branch of every ended batch's task tree that no push recorded, with the commit the batch
-// started from (`Batch.starts`): the worktree of its first attempt that succeeded was made there
-// (ADR 0066). An attempt that failed before it may have started at a base that moved since. A
-// rewound task tree is a commit, held by attempt branches (ADR 0101).
+// started from (`Batch.starts`): the worktree of its first attempt that succeeded was made there.
+// An attempt that failed before it may have started at a base that moved since. A rewound task
+// tree is a commit, held by attempt branches.
 const unpushedOf = (state: State): Map<string, string> => {
   const unpushed = new Map<string, string>();
   for (const batch of state.batches.values()) {
@@ -115,10 +115,9 @@ const unpushedOf = (state: State): Map<string, string> => {
     const held = taskTreeBranchesOf(batch, taskTree);
     if (held === undefined) continue;
     const pushed = latestPush(state, batch.id);
-    // The revision the latest push of the openPullRequest action records (ADR 0071, ADR 0219). A
-    // push the secret scan refused left nothing on the remote (ADR 0079), nor did a round that
-    // found the branch moved or gone (ADR 0219); nor did one that found the branch another's, or
-    // that the remote refused (ADR 0507).
+    // The revision the latest push of the openPullRequest action records. A push the secret scan
+    // refused left nothing on the remote, nor did a round that found the branch moved or gone, nor
+    // one that found the branch another's, or that the remote refused.
     if (
       pushed?.from === held.revision &&
       pushed.refused === undefined &&
@@ -129,7 +128,7 @@ const unpushedOf = (state: State): Map<string, string> => {
     ) {
       continue;
     }
-    // In the order of the events, which the steps do not follow after a recipe change (#309).
+    // In the order of the events, which the steps do not follow after a recipe change.
     const startedAt = batch.starts?.[held.repo.toLowerCase()];
     // A rewind to the batch's start holds no commit past it. With no attempt that succeeded, the
     // start is its first attempt's, which a base that moved since can only make keep more.
@@ -145,7 +144,7 @@ const unpushedOf = (state: State): Map<string, string> => {
 
 // A leased attempt and every attempt of the sessions it continues, back through `session.resumes`:
 // a resumed attempt runs in the worktree of the attempt that started its session, and has none of
-// its own (ADR 0029). A lease covers its attempt's session (ADR 0019), so a session that kept its
+// its own. A lease covers its attempt's session, so a session that kept its
 // id when resumed claims every attempt it ran in, later ones too: they all run in one worktree.
 const continuedBy = (state: State, ref: AttemptRef): AttemptRef[] => {
   const batch = state.batches.get(ref.batchId);
@@ -174,7 +173,7 @@ const continuedBy = (state: State, ref: AttemptRef): AttemptRef[] => {
 };
 
 // The branch of the task tree of every batch on tap whose pull request is open: a fix round of
-// it starts from there (ADR 0219).
+// it starts from there.
 const openOfState = (state: State): Set<string> => {
   const open = new Set<string>();
   for (const batch of state.batches.values()) {
@@ -192,7 +191,7 @@ export const worktreeClaims = (
   outDoc?: OutDocOf,
 ): Claims => ({
   batches: new Map([...state.batches].map(([id, batch]) => [id, laneStatus(batch.lane)])),
-  // A lease under any other key holds no attempt the engine knows (ADR 0027).
+  // A lease under any other key holds no attempt the engine knows.
   leased: leases.flatMap((lease): AttemptRef[] => {
     const ref = attemptKey.decode(lease.attemptKey);
     return ref === undefined ? [] : continuedBy(state, ref);

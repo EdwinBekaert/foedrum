@@ -106,7 +106,7 @@ const isOpenOnTap = (batch: Batch | undefined, pullRequest: string): batch is Ba
 
 /**
  * Whether `due` is still to run, or to record: its pull request open on tap, and no check recorded
- * since it was handed on, so a newer tip's check or a moved branch stands (review of #528).
+ * since it was handed on, so a newer tip's check or a moved branch stands.
  */
 const stillDue = (log: CommandLog, due: MergedCheckDue): boolean => {
   const batch = log.state().batches.get(due.batchId);

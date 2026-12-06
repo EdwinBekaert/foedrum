@@ -19,7 +19,7 @@ export const lostLeaseOwner = (reason: string): string | undefined => LOST_REASO
 
 /**
  * Why an attempt was lost, in a person's words: the driver that ran it stopped, named by what it
- * is rather than its owner, and no UTC time a reader would take as local (#277). Undefined for any
+ * is rather than its owner, and no UTC time a reader would take as local. Undefined for any
  * other reason, which reads as it was recorded.
  */
 export const lostBecause = (reason: string): string | undefined => {

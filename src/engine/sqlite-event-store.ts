@@ -1,4 +1,5 @@
-// The EventStore on the built-in `node:sqlite` (ADR 0002). The only module that imports it.
+// The EventStore on the built-in `node:sqlite` (docs/design/engine/event-store.md). The only module
+// that imports it.
 
 import {
   DatabaseSync,
@@ -25,7 +26,7 @@ export interface SqliteEventStoreOptions {
   /** How long a write waits for another connection's lock before failing; default 5000 ms. */
   busyTimeoutMs?: number;
   /**
-   * Opens an existing store for reading only (ADR 0030): no journal mode change, no migration, and
+   * Opens an existing store for reading only: no journal mode change, no migration, and
    * every write fails. A store at another schema version is refused.
    */
   readOnly?: boolean;
@@ -127,10 +128,10 @@ const migrations = [
   `,
 ];
 
-// node:sqlite reports the extended result code in `errcode` (ADR 0002 verification).
+// node:sqlite reports the extended result code in `errcode`.
 const SQLITE_CONSTRAINT_UNIQUE = 2067;
 // The deadlines row of a batch rather than a step: its routing deadline while Ordered, or its
-// Conditioning or Stuck reminder (ADR 0032). Step ids are never empty.
+// Conditioning or Stuck reminder. Step ids are never empty.
 const BATCH = '';
 
 const timeOf = (date: Date, name: string): number => {
@@ -267,7 +268,7 @@ export const openSqliteEventStore = (
   const deleteEvent = db.prepare('DELETE FROM events WHERE id = ?');
   const deleteEffectOf = db.prepare('DELETE FROM effects WHERE event_id = ?');
   const deleteOutDocsOf = db.prepare('DELETE FROM out_docs WHERE batch_id = ?');
-  // How many forgets this connection made, which a fold of its events reads (ADR 0383).
+  // How many forgets this connection made, which a fold of its events reads.
   let forgets = 0;
   // The earliest due deadline of a batch is its earliest pending deadline.
   const selectDue = db.prepare(
@@ -329,19 +330,19 @@ export const openSqliteEventStore = (
         setDeadline.run(event.batchId, BATCH, 0, Date.parse(event.remindAt));
         return;
       case 'batch.resumed':
-        // A retry of a batch Stuck on routing: Ordered again, with a new routing deadline (ADR 0032).
+        // A retry of a batch Stuck on routing: Ordered again, with a new routing deadline.
         if (event.routeBy !== undefined) {
           setDeadline.run(event.batchId, BATCH, 0, Date.parse(event.routeBy));
         }
         return;
-      // The on tap that follows it clears the batch's deadlines (ADR 0281).
+      // The on tap that follows it clears the batch's deadlines.
       case 'batch.approved':
         return;
       case 'step.finished':
         clearDeadline.run(event.batchId, event.stepId, event.attempt);
         return;
       case 'batch.stuck':
-        // A Stuck batch waits for a human: its reminder replaces its steps' deadlines (ADR 0025).
+        // A Stuck batch waits for a human: its reminder replaces its steps' deadlines.
         clearDeadlines.run(event.batchId);
         setDeadline.run(event.batchId, BATCH, 0, Date.parse(event.remindAt));
         return;
@@ -372,7 +373,7 @@ export const openSqliteEventStore = (
       case 'pull_request.checks_rerun':
         return;
       case 'step.rescheduled':
-        // A paused attempt's new deadline as its pause is lifted (ADR 0202).
+        // A paused attempt's new deadline as its pause is lifted.
         setDeadline.run(event.batchId, event.stepId, event.attempt, Date.parse(event.deadlineAt));
         return;
       case 'order.paused':

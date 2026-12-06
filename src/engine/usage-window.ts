@@ -1,5 +1,6 @@
-// The usage windows (ADR 0206, ADR 0215): when claude hits a usage limit, no brewer attempt that
-// limit's window holds starts until the reset it named, read in the machine's time zone.
+// The usage windows: when claude hits a usage limit, no brewer attempt that limit's window holds
+// starts until the reset it named, read in the machine's time zone
+// (docs/design/engine/usage-window.md).
 
 import { type UsageLimitName, UsageScope } from '../schemas/events.ts';
 import type { UsageWindow, UsageWindows } from './fold.ts';
@@ -15,12 +16,12 @@ export const unreadRetryMs = 60 * 60_000;
  */
 export const passedWithinMs = 60 * 60_000;
 
-/** A model family whose own usage limit claude names: an Opus or a Sonnet window (ADR 0215). */
+/** A model family whose own usage limit claude names: an Opus or a Sonnet window. */
 export type ModelFamily = Exclude<UsageScope, 'all'>;
 
 /**
  * The family of a model id or family as `claude --model` takes it, by its words (`opus` or
- * `sonnet`); undefined when it cannot be told, and every limit holds it (ADR 0215).
+ * `sonnet`); undefined when it cannot be told, and every limit holds it.
  */
 export const familyOf = (model: string): ModelFamily | undefined => {
   const words = new Set(model.toLowerCase().split(/[^a-z0-9]+/));
@@ -35,7 +36,7 @@ export const scopeOf = (limit: UsageLimitName): UsageScope =>
 
 /**
  * Whether `windows` hold a brewer attempt on `family`: the window of every brewer, its family's,
- * or any window when its family cannot be told (ADR 0215).
+ * or any window when its family cannot be told.
  */
 export const windowHolds = (windows: UsageWindows, family: ModelFamily | undefined): boolean =>
   windows.all !== undefined ||
@@ -48,7 +49,7 @@ export interface Reopen {
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-/** The documented forms only (ADR 0091): `3:45pm`, or a weekday before it, `Mon 12:00am`. */
+/** The documented forms only: `3:45pm`, or a weekday before it, `Mon 12:00am`. */
 const RESET = /^(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat) )?(1[0-2]|[1-9]):([0-5]\d)(am|pm)$/;
 
 /** The instant `resets` names at `now` in `zone`: the next moment that matches, if it can tell. */
@@ -116,7 +117,7 @@ const utc = (instant: Date): string => {
 /** The line the status comment and `foedrum status` show while the window is closed. */
 export const usageWindowText = ({ limit, resets, reopensAt, read }: UsageWindow): string => {
   const scope = scopeOf(limit);
-  // A family's window names the family, and the brewers it holds (ADR 0215).
+  // A family's window names the family, and the brewers it holds.
   const [window, brewers] =
     scope === 'all'
       ? ['Usage window', 'brewers']
@@ -124,7 +125,7 @@ export const usageWindowText = ({ limit, resets, reopensAt, read }: UsageWindow)
   return `${window} closed: claude hit its ${limit} limit, which resets ${resets}; ${brewers} ${read ? 'wait until' : 'try again at'} ${utc(new Date(reopensAt))}`;
 };
 
-/** A line for each closed window: every brewer's first, then Opus's, then Sonnet's (ADR 0215). */
+/** A line for each closed window: every brewer's first, then Opus's, then Sonnet's. */
 export const usageWindowsText = (windows: UsageWindows): string[] =>
   UsageScope.options.flatMap((scope) => {
     const window = windows[scope];
