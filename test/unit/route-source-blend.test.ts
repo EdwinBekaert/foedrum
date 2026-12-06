@@ -104,6 +104,23 @@ describe("a green conflict's route input heading (#1402)", () => {
     );
   });
 
+  it("says the Blender runs again at its second round of green's conflicts, and still names the conflict", () => {
+    const blended = attempt(
+      'blend',
+      1,
+      { kind: 'succeeded', output: null },
+      {
+        from: 'green',
+        why: 'failed',
+        cause: { kind: 'conflict', tip },
+      },
+    );
+    assert.equal(
+      headingOf(greenConflicted('blend', 2, blended), 'blend', 2),
+      "why step blend runs again: the conflict of step green's base merge",
+    );
+  });
+
   it('keeps the failed checks of green for a fix step that ran before the conflict: regression test', () => {
     assert.equal(
       headingOf(greenConflicted('implement', 2, ran), 'implement', 2),
@@ -117,6 +134,26 @@ describe("an open pull request's conflict route input heading (#1402)", () => {
     assert.equal(
       headingOf(pullRequestConflicted('blend', 1, []), 'blend', 1),
       `why step blend runs: the conflict of pull request ${pullRequest} with its base`,
+    );
+  });
+
+  it("says the Blender runs again at its second round of the pull request's conflicts", () => {
+    const blended = attempt(
+      'blend',
+      1,
+      { kind: 'succeeded', output: null },
+      {
+        from: 'open-pull-request',
+        why: 'pull_request',
+        pullRequest,
+        head: 'd'.repeat(40),
+        cause: 'conflict',
+        tip,
+      },
+    );
+    assert.equal(
+      headingOf(pullRequestConflicted('blend', 2, blended), 'blend', 2),
+      `why step blend runs again: the conflict of pull request ${pullRequest} with its base`,
     );
   });
 
