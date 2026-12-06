@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { serveFromCheckout } from '../../src/cli/serve-main.ts';
 import type { ExecProcess, ExecResult } from '../../src/platform/processes.ts';
+import { breweryConfig } from '../helpers/brewery-config.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const answer = (stdout: string, exitCode = 0, stderr = ''): ExecResult => ({
@@ -48,7 +49,7 @@ describe('serveFromCheckout', () => {
   it('asks gh about the host its own foedrum.jsonc names', async () => {
     writeFileSync(
       join(ghe.path, 'foedrum.jsonc'),
-      '{ "repositories": {}, "githubApi": "https://ghe.example/api/v3" }',
+      JSON.stringify(breweryConfig({ repositories: {}, githubApi: 'https://ghe.example/api/v3' })),
     );
     const { exec, calls } = fakeRunner();
     const result = await serveFromCheckout(ghe.path, {

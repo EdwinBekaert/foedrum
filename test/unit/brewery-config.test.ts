@@ -4,22 +4,18 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { BreweryConfig, githubHostOf } from '../../src/schemas/brewery-config.ts';
 import { readJsonc } from '../../src/schemas/read.ts';
+import { breweryConfig, repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 
 const fixture = join(import.meta.dirname, '..', 'fixtures', 'config', 'foedrum.jsonc');
 
-const checks = {
-  build: null,
-  typecheck: null,
-  lint: 'npm run lint',
-  format: null,
-  test: 'npm test',
-};
+const checks = repositoryChecks({ lint: 'npm run lint', test: 'npm test' });
 
-const config = (repository: Record<string, unknown>, fields: Record<string, unknown> = {}) => ({
-  permissionCeiling: ['Bash(npm *)'],
-  repositories: { 'acme/web': { checks, ...repository } },
-  ...fields,
-});
+const config = (repository: Record<string, unknown>, fields: Record<string, unknown> = {}) =>
+  breweryConfig({
+    permissionCeiling: ['Bash(npm *)'],
+    repositories: { 'acme/web': repositoryConfig({ checks, ...repository }) },
+    ...fields,
+  });
 
 const accepted = (value: unknown): boolean => BreweryConfig.safeParse(value).success;
 
@@ -30,10 +26,15 @@ describe('BreweryConfig', () => {
   });
 
   it('fills in the defaults of a repository and the ceiling', () => {
-    assert.deepEqual(BreweryConfig.parse({ repositories: { 'acme/web': { checks } } }), {
-      permissionCeiling: [],
-      repositories: { 'acme/web': { checks, tools: [], houseYeast: 'repo', testMap: 'repo' } },
-    });
+    assert.deepEqual(
+      BreweryConfig.parse(
+        breweryConfig({ repositories: { 'acme/web': repositoryConfig({ checks }) } }),
+      ),
+      {
+        permissionCeiling: [],
+        repositories: { 'acme/web': { checks, tools: [], houseYeast: 'repo', testMap: 'repo' } },
+      },
+    );
   });
 
   it('accepts a Brewery without repositories', () => {

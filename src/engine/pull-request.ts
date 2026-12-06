@@ -652,6 +652,11 @@ export interface PullRequestTextInput {
   isCommit?: IsCommit;
   /** The recipe the batch brewed with. */
   recipe?: string;
+  /**
+   * The brewer the batch's recipe has write How it works, as the line of a body without it names
+   * it after "the" (`Cellarman`, `Finer`); none when the recipe cannot tell.
+   */
+  writer?: string;
   /** What the batch took, for the one line of how it was brewed. */
   brewed?: Brewed;
   /** The effect that writes the body, which its last line names with a marker. */
@@ -1055,8 +1060,9 @@ const howItWorks = (stepId: string, sections: PullRequestSections, isCommit: IsC
   ].join('\n\n');
 };
 
-/** The line of a body without how it works. */
-const NO_HOW = 'No How it works: the Cellarman wrote none.';
+/** The line of a body without how it works, naming the brewer that writes it when it is known. */
+const noHow = (writer: string | undefined): string =>
+  writer === undefined ? 'No How it works.' : `No How it works: the ${writer} wrote none.`;
 
 /** Why the pull request is a draft: Foedrum marks it ready with its merge brief. */
 const DRAFT = 'Opens as a draft: Foedrum marks it ready for review once its merge brief is posted.';
@@ -1098,6 +1104,7 @@ export const pullRequestText = ({
   reports,
   isCommit = () => false,
   recipe,
+  writer,
   brewed,
   key,
   siblings,
@@ -1119,7 +1126,7 @@ export const pullRequestText = ({
     ...(partOf === undefined ? [] : [`Part of ${partOf.repo}#${partOf.issue}.`]),
     ...(testFirstOff === undefined ? [] : [testFirstOffLine(testFirstOff, isCommit)]),
     // Without how it works, a person reads the change first, whatever the Tasters say.
-    ...(written?.sections?.howItWorks === undefined ? [NO_HOW] : []),
+    ...(written?.sections?.howItWorks === undefined ? [noHow(writer)] : []),
     draftLine(reports),
   ].join('\n\n');
   // A Brewery issue is closed by the engine once its pull requests merged.

@@ -6,19 +6,31 @@
 // it prints the changed lines no test ran (untestedReport); the exit code is the run's.
 
 import type { Affected, Reach } from './affected-tests/core.ts';
+import type { ChangeOptions } from './affected-tests.ts';
+import { affectedOrAll, realCheckout } from './check.ts';
 
 /**
  * The test files the change since a commit reaches in the checkout at `cwd`, at the reach
  * planTestChanged asks for; a change that cannot be read runs every test file, as npm run check
- * does.
+ * does. `checkout` gives the git and file reads, so a test can answer them.
  */
+export const changedTestsFrom = async (
+  checkout: (cwd: string) => Promise<ChangeOptions>,
+  cwd: string,
+  base: string,
+  reach: Reach,
+): Promise<Affected> => {
+  const { affectedByChange } = await import('./affected-tests.ts');
+  return affectedOrAll(async () =>
+    affectedByChange({ ...(await checkout(cwd)), base }, undefined, reach),
+  );
+};
+
+/** `changedTestsFrom` for the checkout at `cwd`, in the shape planTestChanged takes. */
 export const changedTestsIn =
-  (cwd: string) =>
-  async (base: string, reach: Reach): Promise<Affected> => {
-    const { affectedInCheckout } = await import('./affected-tests.ts');
-    const { affectedOrAll } = await import('./check.ts');
-    return affectedOrAll(() => affectedInCheckout(cwd, base, reach));
-  };
+  (cwd: string, checkout = realCheckout) =>
+  (base: string, reach: Reach): Promise<Affected> =>
+    changedTestsFrom(checkout, cwd, base, reach);
 
 if (import.meta.main) {
   const { spawn } = await import('node:child_process');

@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, posix } from 'node:path';
+import { dirname, join, posix, sep } from 'node:path';
 import {
   changedFiles,
   defaultBudget,
@@ -289,6 +289,16 @@ export const checkSessionRules = (
   );
   return 1;
 };
+
+/**
+ * checkSessionRules for the checkout whose scripts/ folder is `scriptsDir`: its rules are in
+ * `<scriptsDir>/../.foedrum/house-yeast`, whatever the working folder.
+ */
+export const checkCheckoutSessionRules = (
+  scriptsDir: string,
+  deps: Pick<RunDeps, 'readFile' | 'readDir' | 'out'>,
+): number =>
+  checkSessionRules(join(scriptsDir, '..', '.foedrum', 'house-yeast').split(sep).join('/'), deps);
 
 // The command without the process: the exit code for these arguments.
 export const run = (args: string[], deps: RunDeps): number => {
