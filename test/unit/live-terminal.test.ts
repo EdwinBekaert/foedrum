@@ -1,7 +1,7 @@
-// The terminal `foedrum brew` keeps a live line on (ADR 0174): when it is given, and what it does to
+// The terminal `foedrum brew` keeps a live line on: when it is given, and what it does to
 // the stream, which is Node's `tty.WriteStream` (cursorTo, clearLine, write; no escape written by hand).
 // A fake stream records the calls: no terminal is touched. The board `foedrum status --watch` draws
-// (ADR 0188) is on the same stream, with moveCursor and clearScreenDown besides.
+// is on the same stream, with moveCursor and clearScreenDown besides.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

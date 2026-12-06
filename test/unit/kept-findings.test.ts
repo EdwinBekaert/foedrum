@@ -1,4 +1,4 @@
-// The findings of a Taster that name a place the Gauger's tests guard keeps (ADR 0528): they go
+// The findings of a Taster that name a place the Gauger's tests guard keeps: they go
 // back to the Gauger, by their file and line.
 
 import assert from 'node:assert/strict';

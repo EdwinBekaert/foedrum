@@ -1,5 +1,5 @@
 // The retry of an attempt a limit stopped resumes its session only once the run has stopped, also in
-// the process that started it (#1214, ADR 0457): a run that has not ended still goes on in its
+// the process that started it: a run that has not ended still goes on in its
 // worktree, so that retry starts fresh and says why.
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// The CLA check on plain data (ADR 0391, ADR 0021): the author, the repository owner and the
+// The CLA check on plain data: the author, the repository owner and the
 // signatures file's text. The shell is in cla-check-shell.test.ts.
 
 import assert from 'node:assert/strict';

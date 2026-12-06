@@ -1,6 +1,6 @@
-// `foedrum mash` through runBrew (ADR 0232): it brews an order's planning steps as a driver of its
+// `foedrum mash` through runBrew: it brews an order's planning steps as a driver of its
 // own. serve's shell with an in-memory store, fake worktrees, a fake GitHub and the scripted runner;
-// no process starts (ADR 0021).
+// no process starts.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -130,7 +130,7 @@ describe('runBrew', () => {
       it(`routes ${stuck ? 'a batch Stuck on routing' : 'an Ordered batch'}, ordering it not again: exit 4`, async () => {
         const id = `${issue}-1`;
         log().issue({ kind: 'order', batchId: id, order: { issue } }, t0);
-        // Past its routing deadline (ADR 0032).
+        // Past its routing deadline.
         const late = new Date(t0.getTime() + 24 * 3_600_000);
         if (stuck) log().issue({ kind: 'unrouted', batchId: id }, late);
         assert.equal(log().state().batches.get(id)?.lane.kind, stuck ? 'stuck' : 'ordered');
@@ -246,7 +246,7 @@ describe('runBrew', () => {
       };
       const plans = behave.succeedWith({ assumptions: ['Kept the flag.'], subOrders: [subOrder] });
       const target = { ...request, target: { issue: 40 } };
-      // The default mash's Tasters approve the plan (ADR 0321).
+      // The default mash's Tasters approve the plan.
       const approves = behave.succeedWith({ verdict: 'approve', findings: [] });
       const runner = () =>
         fakeBrewerRunner(({ ref }) => (ref.stepId === 'plan' ? plans : approves));
@@ -811,8 +811,8 @@ describe('runBrew', () => {
       it('foedrum mash --override plans an order again whose live sub-order a later plan left out', async () => {
         planned([30, 31], (tx) => {
           subOrdered(tx, 31);
-          // A later breakdown of the same plan leaves #31 out: it is marked cancelled (ADR 0211), and
-          // the order's sub-orders are the latest breakdown's, which no longer lists it.
+          // A later breakdown of the same plan leaves #31 out: it is marked cancelled, and the
+          // order's sub-orders are the latest breakdown's.
           tx.append({
             type: 'order.decomposed',
             batchId: '12-1',

@@ -1,6 +1,6 @@
-// What `foedrum status` reads on the real machine for the check slots (ADR 1399): the Brett steps
+// What `foedrum status` reads on the real machine for the check slots: the Brett steps
 // of the Brewery's brewers and the cap the running serve recorded in its holder file. Real files
-// and the default recipes; no process starts (ADR 0086).
+// and the default recipes; no process starts.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';

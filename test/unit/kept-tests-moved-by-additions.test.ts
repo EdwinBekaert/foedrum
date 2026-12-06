@@ -1,5 +1,5 @@
-// Where a line the red step added to a test file is after a later step added lines to the file
-// (ADR 0528): moved down by the lines added before it, by their line after the change, as it is
+// Where a line the red step added to a test file is after a later step added lines to the file:
+// moved down by the lines added before it, by their line after the change, as it is
 // moved up by the lines removed before it (kept-tests-read.test.ts).
 
 import assert from 'node:assert/strict';

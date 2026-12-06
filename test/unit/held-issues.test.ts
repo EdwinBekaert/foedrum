@@ -1,4 +1,4 @@
-// The line serve says for the issues the intake holds, one for each reason (ADR 1210, ADR 0068).
+// The line serve says for the issues the intake holds, one for each reason.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

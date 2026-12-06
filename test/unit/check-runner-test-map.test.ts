@@ -1,6 +1,6 @@
-// A module the batch's test map adds that no confirmed line reaches (ADR 0274): after a check step's
+// A module the batch's test map adds that no confirmed line reaches: after a check step's
 // test check ran, a module only the batch's map lists whose report path holds no report sticks the
-// batch on its environment, through injected maps, report paths and process runner (ADR 0021).
+// batch on its environment, through injected maps, report paths and process runner.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -115,7 +115,7 @@ const mapOf = (...modules: TestMapModule[]): MapRead => ({
 
 // Before the test check runs, the coverage report paths of both maps' modules are looked for, to
 // be cleared, and neither holds a report here; then the test report paths but TRX's, which no
-// reader reads (#727). The batch's change adds no test line, so no test report is read after it.
+// reader reads. The batch's change adds no test line, so no test report is read after it.
 const clearing = [
   `reports web/coverage/lcov.info in ${worktree}`,
   `reports svc/coverage/* in ${worktree}`,
@@ -143,7 +143,7 @@ const setup = ({
   testExit = 0 as number | null,
   /** The typecheck check's exit code. */
   typecheckExit = 0,
-  /** Where the map is kept (ADR 0018). */
+  /** Where the map is kept. */
   keptIn = 'repo' as 'repo' | 'brewery',
   /** The tip map's manifests against the worktree's files. */
   manifests = { kind: 'fresh' } as ManifestFreshness,
@@ -159,7 +159,7 @@ const setup = ({
   real = worktree,
   /** The platform the runner reads paths for. */
   platform = 'linux' as NodeJS.Platform,
-  /** The commit each attempt branch's head is at, else the tip: it holds a base merge (ADR 0452). */
+  /** The commit each attempt branch's head is at, else the tip: it holds a base merge. */
   heads = {} as Record<string, string>,
   /** The repository's checks in foedrum.jsonc. */
   checksOf = repository,
@@ -173,7 +173,7 @@ const setup = ({
   const commitOf = (rev: string) => (rev.startsWith('refs/heads/') ? (heads[rev] ?? tip) : rev);
   const exec: ExecProcess = (line, _args, options) => {
     spawned.push({ line, env: options.env });
-    // testChanged's line runs as the test check's does (ADR 0242).
+    // testChanged's line runs as the test check's does.
     const file = line.startsWith('npm test') ? 'npm test' : line;
     const output = file === 'npm test' ? `Build FAILED.\n${compileError}\n` : '';
     if (file === 'npm test' && testExit === null) {
@@ -198,7 +198,7 @@ const setup = ({
     exec,
     // The batch's change is empty: the uncovered-line check has no line to judge. Every commit is
     // on the line to the attempt's branch, and to no other head, such as the commit the attempt
-    // started at (ADR 0452).
+    // started at.
     git: async (_cwd, args) => {
       if (args[0] === 'merge-base') {
         mergeBases.push(args.join(' '));
@@ -273,7 +273,7 @@ describe('createCheckRunner: a module no confirmed line reaches (ADR 0274)', () 
         ['test', 'exited'],
       ],
     );
-    // The tip's map is read once, for its manifests before the run (ADR 0282).
+    // The tip's map is read once, for its manifests before the run.
     assert.deepEqual(asked, [
       `map of acme/api at ${tip}`,
       `manifests **/*.csproj in ${worktree}`,
@@ -318,7 +318,7 @@ describe('createCheckRunner: a module no confirmed line reaches (ADR 0274)', () 
       ['failed', false],
     );
     // The manifests before the run, and after it only the test reports that name its failing
-    // tests (#779): TRX's are left unread (#727).
+    // tests: TRX's are left unread.
     assert.deepEqual(asked, [
       `map of acme/api at ${tip}`,
       `manifests **/*.csproj in ${worktree}`,
@@ -507,7 +507,7 @@ describe('createCheckRunner: a module no confirmed line reaches (ADR 0274)', () 
       ...clearing,
       `reports web/test-results.xml in ${worktree}`,
       `reports svc/test/*/TestResults in ${worktree}`,
-      // Its tests' locations, read for staleness (ADR 0282).
+      // Its tests' locations, read for staleness.
       `reports web/test-results.xml in ${worktree}`,
     ]);
   });
@@ -532,7 +532,7 @@ describe('createCheckRunner: a module no confirmed line reaches (ADR 0274)', () 
       ...clearing,
       `reports web/test-results.xml in ${worktree}`,
       `reports svc/test/*/TestResults in ${worktree}`,
-      // Its tests' locations, read for staleness (ADR 0282).
+      // Its tests' locations, read for staleness.
       `reports web/test-results.xml in ${worktree}`,
     ]);
   });
@@ -1248,7 +1248,7 @@ describe('createCheckRunner: a stale test map (ADR 0274, ADR 0282)', () => {
   });
 
   it('names no module whose report path cannot be looked for after a passing run: regression test', async () => {
-    // A TRX module's: the green check clears and reads a JUnit or TAP report path too (#727).
+    // A TRX module's: the green check clears and reads a JUnit or TAP report path too.
     const { run } = setup({
       maps: { [base]: mapOf(web, billing), [tip]: mapOf(web, billing) },
       refused: { 'svc/test/*/TestResults': 'svc/test/*/TestResults leads out of the worktree' },

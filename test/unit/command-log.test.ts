@@ -1,5 +1,5 @@
 // The command layer's one way to append: decided against every committed event, in the transaction
-// that appends (ADR 0019, ADR 0025). Two logs on one store stand for two writers, such as a driver
+// that appends. Two logs on one store stand for two writers, such as a driver
 // and a terminal command.
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// The attempt settings files go with their batch's worktrees (ADR 0063): the cleanup of an ended
+// The attempt settings files go with their batch's worktrees: the cleanup of an ended
 // batch removes `<workRoot>/attempt-settings/<batch>/`, and the repair at a driver's start those of
 // ended and unknown batches.
 

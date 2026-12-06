@@ -1,5 +1,5 @@
 // The tests' fake GitHub API (test/helpers/fake-github-api.ts) answers a pull request it opened as
-// GitHub would a fresh one, through the readers serve uses (#721).
+// GitHub would a fresh one, through the readers serve uses.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

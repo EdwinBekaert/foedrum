@@ -1,6 +1,6 @@
-// The checks GitHub runs on an open pull request's head (ADR 0213): its head, then the check runs
+// The checks GitHub runs on an open pull request's head: its head, then the check runs
 // and the commit statuses on it, from synthetic answers in the shape GitHub's REST API gives,
-// through a fake `fetch`; no network (ADR 0021).
+// through a fake `fetch`; no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1,4 +1,4 @@
-// What Foedrum reads of GitHub's answers (ADR 0033): a regression test of what each schema of
+// What Foedrum reads of GitHub's answers: a regression test of what each schema of
 // src/schemas/github.ts accepts and refuses, parsed from synthetic answers. Each schema has the
 // answers GitHub gives and, beside them, near misses: the answer with one field gone, one of the
 // wrong kind, or one past a limit, each refused at the path of that field. GitHub adds fields

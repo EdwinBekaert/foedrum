@@ -1,4 +1,4 @@
-// The terminal while `foedrum resume` hands it to claude (ADR 0127): lines wait for claude to give
+// The terminal while `foedrum resume` hands it to claude: lines wait for claude to give
 // it back, and only the console's own signals are claude's meanwhile.
 
 import assert from 'node:assert/strict';

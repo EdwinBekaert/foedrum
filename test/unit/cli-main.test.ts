@@ -1,8 +1,7 @@
 // `foedrum status`, `replay`, `cancel`, `retry`, `brewers`, `order` and `doctor` through the
 // wiring main.ts runs (cliFromCheckout), against real store files and recipe files, which a unit
-// test may hold (ADR 0021). gh answers from captured output over a runner that starts nothing, and
-// the PATH lookup is made up, so no command here starts a process or reads this machine's tools
-// (ADR 0086, ADR 0362). The output itself is in cli.test.ts; listing a kept branch, which asks
+// test may hold. gh answers from captured output over a runner that starts nothing, and the PATH
+// lookup is made up, so no command here starts a process or reads this machine's tools. The output itself is in cli.test.ts; listing a kept branch, which asks
 // git, is in cli-main-wiring.test.ts, over a fake exec.
 
 import assert from 'node:assert/strict';
@@ -51,7 +50,7 @@ describe('foedrum doctor and serve through cliFromCheckout', () => {
   afterEach(() => removeTree(dir.path));
 
   // The programs the injected runner was asked to start: gh among them means its login check went
-  // through the runner and the PATH lookup the test gave, never the real ones (ADR 0086).
+  // through the runner and the PATH lookup the test gave, never the real ones.
   const started = async (args: string[]): Promise<string[]> => {
     const files: string[] = [];
     const canned = cannedGhLogin(startsNothing);
@@ -168,7 +167,7 @@ describe('foedrum status and replay on store files', () => {
       by: userInfo().username,
       via: 'terminal',
     });
-    // Stamped by the command's own clock, the wall clock: only a lower bound reads it (ADR 0075).
+    // Stamped by the command's own clock, the wall clock: only a lower bound reads it.
     assert.ok(Date.parse(at) >= before, at);
     reader.close();
   });
@@ -186,7 +185,7 @@ describe('foedrum status and replay on store files', () => {
       }),
     );
     writer.close();
-    // A name no machine's account has, as npm run demo gives its own user (#663).
+    // A name no machine's account has, as npm run demo gives its own user.
     const user = 'demo-user-663';
     const { exitCode, stdout, stderr } = await cliFromCheckout(['cancel', '12'], brewery.path, {
       ...startingNothing,
@@ -205,7 +204,7 @@ describe('foedrum status and replay on store files', () => {
       by: user,
       via: 'terminal',
     });
-    // Stamped by the command's own clock, the wall clock: only a lower bound reads it (ADR 0075).
+    // Stamped by the command's own clock, the wall clock: only a lower bound reads it.
     assert.ok(Date.parse(at) >= before, at);
     reader.close();
   });
@@ -268,7 +267,7 @@ describe('foedrum status --watch through cliFromCheckout (ADR 0188)', () => {
         order: { issue: 12 },
         routeBy: '2026-12-31T00:00:00.000Z',
       });
-      // A serve that is running: the board starts with no line about serve (#1376).
+      // A serve that is running: the board starts with no line about serve.
       tx.putServeSeen(new Date());
     });
     writer.close();
@@ -297,7 +296,7 @@ describe('foedrum status --watch through cliFromCheckout (ADR 0188)', () => {
       board: { stream, env: { TERM: 'xterm' } },
     });
     assert.deepEqual(result, { exitCode: 0, stdout: '', stderr: '' });
-    // No store holds no heartbeat of a serve, so the board says so above its empty line (#1376).
+    // No store holds no heartbeat of a serve, so the board says so above its empty line.
     assert.equal(writes[0], 'serve is not running');
     assert.match(writes.join(''), /^serve is not running\nNo live batches\./);
     assert.equal(existsSync(store), false);
@@ -394,7 +393,7 @@ describe("foedrum with the Brewery's recipe files (ADR 0053)", () => {
       stdout.includes('roaster  brewers/roaster.md\n  no attempts\n  Stuck: 12-1\n'),
       stdout,
     );
-    // Foedrum's default brewers are in use too (ADR 0098).
+    // Foedrum's default brewers are in use too.
     assert.ok(stdout.includes('gauger  defaults/brewers/gauger.md\n  no attempts\n'), stdout);
     const reader = openSqliteEventStore(store, { readOnly: true });
     assert.equal(reader.lastEventId(), 3);
@@ -412,7 +411,7 @@ describe("foedrum with the Brewery's recipe files (ADR 0053)", () => {
     const reader = openSqliteEventStore(store, { readOnly: true });
     assert.equal(reader.lastEventId(), 3);
     reader.close();
-    // doctor's own shell, with a canned answer for gh's login check (ADR 0073).
+    // doctor's own shell, with a canned answer for gh's login check.
     const doctor = await doctorHere(brewery.path, cannedGhLogin(startsNothing), madeUpPath);
     assert.equal(doctor.exitCode, 1);
     assert.ok(
@@ -431,7 +430,7 @@ describe('foedrum order through cliFromCheckout (ADR 0105)', () => {
   });
   afterEach(() => removeTree(brewery.path));
 
-  // Managed, so the Brewery's files name no clone that a check of them would miss (#1174).
+  // Managed, so the Brewery's files name no clone that a check of them would miss.
   const intake = { alias: 'web', intake: { labels: ['foedrum'] }, source: 'managed' };
   const order = (exec: ExecProcess) =>
     cliFromCheckout(['order', 'web#7'], brewery.path, { exec, resolve: madeUpPath });

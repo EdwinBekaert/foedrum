@@ -1,4 +1,4 @@
-// Cobertura XML as the uncovered-line check reads it (ADR 0274): each class's file under its
+// Cobertura XML as the uncovered-line check reads it: each class's file under its
 // `<source>`, with its lines' hits and condition coverage, paths relative to the worktree's root.
 
 import assert from 'node:assert/strict';

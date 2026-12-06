@@ -1,4 +1,4 @@
-// What is under `.claude/` (ADR 1266): the folder of the people's own agent setup, whose files no
+// What is under `.claude/`: the folder of the people's own agent setup, whose files no
 // brewer may change. Pure.
 
 import assert from 'node:assert/strict';

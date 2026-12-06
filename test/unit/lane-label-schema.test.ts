@@ -1,4 +1,4 @@
-// LaneLabelName, RetiredLaneLabel and LaneLabelRevision (ADR 0154, ADR 0316): a regression test of
+// LaneLabelName, RetiredLaneLabel and LaneLabelRevision: a regression test of
 // what each accepts and refuses, parsed from synthetic revisions.
 
 import assert from 'node:assert/strict';

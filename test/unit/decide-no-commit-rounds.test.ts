@@ -1,8 +1,8 @@
-// The step after a Cellarman or a Finer that committed nothing (ADR 0514, amending ADR 0435), played
+// The step after a Cellarman or a Finer that committed nothing, played
 // through `decide` on the default deep-brew recipe: a findings round the Cellarman answered with
 // dispositions alone goes straight back to the Tasters, whose tree it is, and a Finer that changed
 // nothing skips a green that already passed on its tree. No attempt committed when its tip is the
-// commit its worktree started at (ADR 0478).
+// commit its worktree started at.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

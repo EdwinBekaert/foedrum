@@ -1,6 +1,6 @@
 // The Cellarman's and the Gauger's key-literal rule names the scan's credential-assignment hit and its
-// remedy: a variable or key called password, passwd, token or secret gets another name (#1265,
-// ADR 0482). The Gauger's tests pin the rule's other phrases.
+// remedy: a variable or key called password, passwd, token or secret gets another name. The
+// Gauger's tests pin the rule's other phrases.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

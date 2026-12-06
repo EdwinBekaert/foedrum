@@ -1,7 +1,7 @@
-// The repository of an issue another issue is "blocked by" (ADR 0433): GitHub names it only by the
+// The repository of an issue another issue is "blocked by": GitHub names it only by the
 // blocker's `repository_url`, which is untrusted input, so a URL that is no repository of the API is
 // refused, naming the issue whose links were read. Synthetic answers through a fake `fetch`; no
-// network (ADR 0021).
+// network.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

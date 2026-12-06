@@ -1,4 +1,4 @@
-// `foedrum lenses` by model (ADR 0847), for what a lens's own steps leave out: the lenses a Taster
+// `foedrum lenses` by model, for what a lens's own steps leave out: the lenses a Taster
 // runs together, what no event recorded, and attempts that did nothing to count.
 
 import assert from 'node:assert/strict';

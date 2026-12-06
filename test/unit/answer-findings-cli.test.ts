@@ -1,4 +1,4 @@
-// `foedrum answer` on a findings stop whose words are not the form `fix 1,3 ignore 2` (ADR 0469),
+// `foedrum answer` on a findings stop whose words are not the form `fix 1,3 ignore 2`,
 // through runCli with an in-memory event store: refused with the line to type, appending nothing.
 
 import assert from 'node:assert/strict';

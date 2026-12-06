@@ -1,4 +1,4 @@
-// The commit an attempt's branch is at, read in the clone (ADR 0478), on a fake git (ADR 0021).
+// The commit an attempt's branch is at, read in the clone, on a fake git.
 
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';

@@ -1,6 +1,6 @@
-// A repository's setup in a check step (ADR 0140): the check runner runs it once in the attempt's
+// A repository's setup in a check step: the check runner runs it once in the attempt's
 // worktree before the step's checks, through a process runner of its own with the network, and a
-// setup that does not pass ends the attempt on its environment (ADR 0021: fake process runners).
+// setup that does not pass ends the attempt on its environment. Fake process runners.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -151,7 +151,7 @@ describe('createCheckRunner: the repository setup (ADR 0140)', () => {
     });
   });
 
-  // ADR 0436: the setup is the engine's own work in the step, and has its time as a check has.
+  // The setup is the engine's own work in the step, and has its time as a check has.
   it('records how long the setup and then the check took, each from the clock around its run', async () => {
     const took = [45_000, 240_000];
     const seen: { calls?: readonly string[] } = {};
@@ -206,7 +206,7 @@ describe('createCheckRunner: the repository setup (ADR 0140)', () => {
     assert.deepEqual(calls, ['setup npm.cmd ci', 'check npm test']);
   });
 
-  // Elsewhere the setup runs in the check sandbox with the network kept (ADR 0158).
+  // Elsewhere the setup runs in the check sandbox with the network kept.
   it('says the setup ran unsandboxed on native Windows only, as a check', async () => {
     const onWindows = await run({ platform: 'win32' }).started.ended;
     assert.deepEqual(

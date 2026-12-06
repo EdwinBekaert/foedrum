@@ -2,7 +2,10 @@
 {
   "id": "comment-says-why-once",
   "scope": {
-    "language": "typescript",
+    "globs": [
+      "**/*.ts",
+      "**/*.jsonc"
+    ],
     "lens": "design-conformance"
   },
   "kind": "semantic",

@@ -1,5 +1,5 @@
 // A red proof of a repository that foedrum.jsonc gives no checks at all is blocked on the
-// environment, running nothing (ADR 0512, ADR 0242).
+// environment, running nothing.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

@@ -1,7 +1,7 @@
-// `foedrum recipe`'s effects (ADR 0355): runApplyEffects on serve's shell with an in-memory store,
+// `foedrum recipe`'s effects: runApplyEffects on serve's shell with an in-memory store,
 // fake worktrees and a fake GitHub. A person chose the recipe of an ordered batch; the batch's
 // due effects go out at once, its recipe label and its status comment among them, and no attempt
-// starts. No process starts (ADR 0021).
+// starts. No process starts.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

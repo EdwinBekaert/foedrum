@@ -1,6 +1,6 @@
-// A wind-down that comes while an intake pass is underway (ADR 0472): the pass ordered a batch and
+// A wind-down that comes while an intake pass is underway: the pass ordered a batch and
 // waits for the tick, a person winds the Brewery down, and the pass routes nothing when it goes on.
-// A fake tracker and an in-memory store, no network (ADR 0021).
+// A fake tracker and an in-memory store, no network.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

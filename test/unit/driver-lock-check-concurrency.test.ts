@@ -1,5 +1,5 @@
 // The cap on check steps a driver records in its holder file, and the read of it `foedrum status`
-// makes (ADR 1399). Two locks in one process stand for two Foedrum processes, as in
+// makes. Two locks in one process stand for two Foedrum processes, as in
 // driver-lock.test.ts.
 
 import assert from 'node:assert/strict';

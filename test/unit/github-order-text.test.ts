@@ -1,5 +1,5 @@
-// The order's text (ADR 0063): the body of the batch's issue, through the conditional GitHub reads
-// (ADR 0052), from synthetic answers through a fake `fetch`; no network (ADR 0021).
+// The order's text: the body of the batch's issue, through the conditional GitHub reads, from
+// synthetic answers through a fake `fetch`; no network.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
