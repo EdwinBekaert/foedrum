@@ -1,5 +1,5 @@
 // The settings file the brewer runner writes for each attempt and passes as `claude --settings`
-// (ADR 0042, ADR 0046). claude drops a file that fails its own validation silently, deny rules
+// (ADR 0046). claude drops a file that fails its own validation silently, deny rules
 // included, so only the keys the runner uses exist here, strictly.
 
 import {
@@ -11,10 +11,10 @@ import {
 } from './primitives.ts';
 import { z } from './zod.ts';
 
-/** The shells whose `git push` every attempt denies (brewers-and-recipes §1.1). */
+/** The shells whose `git push` every attempt denies. */
 const SHELL_TOOLS = ['Bash', 'PowerShell'] as const;
 
-/** The git subcommands a committing brewer is granted that take `--pathspec-from-file` (ADR 0487). */
+/** The git subcommands a committing brewer is granted that take `--pathspec-from-file`. */
 const PATHSPEC_FILE_SUBCOMMANDS = ['add', 'rm', 'commit', 'restore'] as const;
 
 /** The short options of `git commit` that take no value, so a cluster may put `-F` or `-t` after one. */
@@ -22,7 +22,7 @@ const COMMIT_FLAG_LETTERS = ['a', 'e', 'i', 'n', 'o', 'p', 'q', 's', 'v', 'z'] a
 
 /**
  * The patterns, after the shell's `(`, that deny the options of `git commit` that read a file the
- * brewer names: `-F`/`--file` for the message and `-t`/`--template` for a template (ADR 0498).
+ * brewer names: `-F`/`--file` for the message and `-t`/`--template` for a template.
  * `--fi` is a prefix of `--fixup` too, so it is denied with the `=` or the space that follows it,
  * and so is `--fil`, which `--filter` in a message starts too; `--te` likewise, with `--tem` and
  * longer denied as they stand. `-F` and `-t` need the space before them, or they would match
@@ -50,9 +50,9 @@ const COMMIT_MESSAGE_FILE_DENIES = [
  * `git add`, `git rm`, `git commit` or `git restore` (in any spelling of the rule), its
  * `--pathspec-from-file`, which reads a file the brewer names, in any spelling git reads:
  * `--pathspec-f` is ambiguous with `--pathspec-file-nul`, so `--pathspec-fr` is its shortest. And in
- * each shell that may start `git commit`, its `--file` and `--template` (ADR 0498). The deny starts
- * with a star, since claude matches it against the command as written and the allow rule's program
- * word may carry a folder or an extension (`/usr/bin/git`, `git.exe`) (ADR 0487).
+ * each shell that may start `git commit`, its `--file` and `--template`. The deny starts with a
+ * star, since claude matches it against the command as written and the allow rule's program word
+ * may carry a folder or an extension (`/usr/bin/git`, `git.exe`).
  */
 export const alwaysDenied = (allow: readonly string[]): string[] => {
   const tools = new Set(allow.map((rule) => parseRule(rule).tool));
@@ -103,14 +103,14 @@ export const AttemptSettings = z
     permissions: z.strictObject({
       allow: z.array(ScopedAllowedTool),
       deny: z.array(BrewerDeniedTool),
-      // ADR 0160: sandboxed commands lose the home directory and the other user roots. Needs
-      // Claude Code v2.1.257.
+      // Sandboxed commands lose the home directory and the other user roots. Needs Claude Code
+      // v2.1.257.
       blockReadsOutsideWorkingDirectories: z.literal(true).optional(),
     }),
     // Only where the isolation level relies on Claude Code's sandbox: it must run, or nothing does,
-    // and the allow rules decide for sandboxed commands too (ADR 0087). It names no login place: the
-    // sandbox keeps the person's logins from a brewer's commands; it hides only the agent keys the
-    // driver passes to claude, which a sandboxed command would inherit, by name (ADR 0414).
+    // and the allow rules decide for sandboxed commands too. It names no login place: the sandbox
+    // keeps the person's logins from a brewer's commands; it hides only the agent keys the driver
+    // passes to claude, which a sandboxed command would inherit, by name.
     sandbox: z
       .strictObject({
         enabled: z.literal(true),
@@ -123,7 +123,7 @@ export const AttemptSettings = z
             envVars: z.array(z.strictObject({ name: z.string(), mode: z.literal('deny') })).min(1),
           })
           .optional(),
-        // ADR 0162: the toolchain's folders under the home, re-opened to reads under the block,
+        // The toolchain's folders under the home, re-opened to reads under the block,
         // with the npm configuration files inside them denied.
         filesystem: z
           .strictObject({
@@ -133,7 +133,7 @@ export const AttemptSettings = z
           .optional(),
       })
       .optional(),
-    // ADR 0151: a brewer's commits and pull requests carry no attribution, and its session no URL.
+    // A brewer's commits and pull requests carry no attribution, and its session no URL.
     // Not `attribution: false`: it needs Claude Code v2.1.281, and older ones skip the file.
     attribution: z
       .strictObject({
