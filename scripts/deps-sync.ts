@@ -76,6 +76,8 @@ export const syncDeps = async (
   return [`${what}; npm ci failed (${code}), run it yourself:\n${tail}`];
 };
 
+const failedLine = (error: unknown): string => `deps:sync failed: ${String(error)}`;
+
 // What `npm run deps:sync` prints, one line each: syncDeps's lines under the `deps:sync: ` prefix,
 // or the one `deps:sync failed: ` line when syncDeps throws. It never rejects.
 export const syncReport = async (
@@ -83,14 +85,14 @@ export const syncReport = async (
   env: NodeJS.ProcessEnv,
   execPath: string,
   runProcess: RunProcess,
-  read: ReadText = readText,
+  read: ReadText,
   stop?: AbortSignal,
 ): Promise<string[]> => {
   try {
     const lines = await syncDeps(cwd, env, execPath, runProcess, read, stop);
     return lines.map((line) => `deps:sync: ${line}`);
   } catch (error) {
-    return [`deps:sync failed: ${String(error)}`];
+    return [failedLine(error)];
   }
 };
 
@@ -113,7 +115,7 @@ export const printSyncWhenMain = async (
   try {
     for (const line of await syncReport(cwd, env, execPath, runProcess, read, stop())) print(line);
   } catch (error) {
-    print(`deps:sync failed: ${String(error)}`);
+    print(failedLine(error));
   }
 };
 
