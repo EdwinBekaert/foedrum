@@ -1729,7 +1729,7 @@ function answerFindings(
       `recipe ${batch.recipe?.name} has no Gauger step to take the findings about a test file the Gauger committed: ${ways}`,
     );
   }
-  if (gaugerStep !== undefined && batch.skipped?.has(gaugerStep) === true) {
+  if (gaugerStep !== undefined && skippedByWhen(recipe, batch, gaugerStep)) {
     throw new Refusal(
       `findings about a test file the Gauger committed go to step ${gaugerStep}, which was skipped: ${ways}`,
     );
@@ -1742,7 +1742,7 @@ function answerFindings(
   if (
     back !== undefined &&
     (gaugerStep === undefined || split) &&
-    batch.skipped?.has(back) === true
+    skippedByWhen(recipe, batch, back)
   ) {
     throw new Refusal(
       `step ${stepId} sends its findings back to step ${back}, which was skipped: ${ways}`,
