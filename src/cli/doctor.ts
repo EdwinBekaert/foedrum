@@ -208,7 +208,7 @@ const MIN_GH = [2, 97, 0] as const;
 const GH_INSTALL =
   'install the GitHub CLI 2.97.0 or later, https://cli.github.com, then run gh auth login';
 // The helper `gh auth setup-git` writes: `!gh auth git-credential`, with gh's path.
-// gh's token line, masked or not, and anything that looks like a token: never quoted in a report.
+// gh's token line, masked or not, and anything that looks like a token, never quoted in a report.
 const TOKEN_LINE = /token:|\b(?:gh[opsu]_|github_pat_)/i;
 const GH_HELPER = /(?:^|[\s!'"\\/])gh(?:\.exe)?['"]?\s+auth\s+git-credential(?:\s|$)/i;
 
