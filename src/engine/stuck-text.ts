@@ -12,7 +12,7 @@ import { plainReason } from './supervisor.ts';
 
 /**
  * What a person types after `foedrum answer <n>` to answer the open findings of a findings stop,
- * each finding by its number in exactly one of the two lists (ADR 0469).
+ * each finding by its number in exactly one of the two lists.
  */
 export const FINDINGS_ANSWER = 'fix <numbers> ignore <numbers>';
 
@@ -22,13 +22,13 @@ export const FINDINGS_ANSWER = 'fix <numbers> ignore <numbers>';
  */
 export const FOR_A_PERSON = 'Left for a person: no brewer can change a file under .claude/';
 
-/** Whether a findings stop lists only findings under `.claude/` (ADR 1266). */
+/** Whether a findings stop lists only findings under `.claude/`. */
 export const leftForPerson = ({ open, more }: RoundsOut): boolean =>
   more === 0 && allInClaudeFolder(open);
 
 type Moving = Exclude<StuckOption, 'answer'>;
 
-/** What each option that is not an answer does (ADR 0428). */
+/** What each option that is not an answer does. */
 export const OPTION_DOES: Readonly<Record<Moving, string>> = {
   approve: 'sign off the plan, or give your go at a gate',
   lauter: 'correct the plan in a session',
@@ -39,13 +39,13 @@ export const OPTION_DOES: Readonly<Record<Moving, string>> = {
   cancel: 'end the batch',
 };
 
-/** What `retry` and `recipe` do for a batch no recipe was chosen for: it has no step and no recipe yet (ADR 0032). */
+/** What `retry` and `recipe` do for a batch no recipe was chosen for: it has no step and no recipe yet. */
 export const ROUTING_DOES = {
   retry: 'route it again, by a new deadline',
   recipe: 'brew it with this recipe, from the first step',
 } as const;
 
-/** What `retry` does at a stop on a push the remote refused (ADR 0543). */
+/** What `retry` does at a stop on a push the remote refused. */
 export const PUSH_AGAIN = 'push the branch once more';
 
 /** What an option does in a stop where it does not do what it does in the others. */
@@ -149,7 +149,7 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
 
 /**
  * Why `batch` takes no answer, when it is at a findings stop that lists only some of its open
- * findings, and the commands to type instead (ADR 0491); undefined at any other stop.
+ * findings, and the commands to type instead; undefined at any other stop.
  */
 export const whyNoAnswer = (batch: Batch, called: string): string | undefined => {
   const { lane } = batch;
@@ -194,7 +194,7 @@ export const latestFirst = (batch: Batch, stepId: string): Attempt[] =>
 
 /**
  * How an attempt of a step failed, when it finished failed; undefined for any other attempt, and for
- * one its outcome marks as killed at the step's deadline (`timedOut`, ADR 0511): its reason reads the
+ * one its outcome marks as killed at the step's deadline (`timedOut`): its reason reads the
  * same each time, though a retry with a new deadline can pass.
  */
 const failedFor = (attempt: Attempt | undefined): string | undefined => {
@@ -204,7 +204,7 @@ const failedFor = (attempt: Attempt | undefined): string | undefined => {
 
 /**
  * The reason the last two attempts of the step an exhausted stop is at both failed for, in the run
- * since its latest rewind or recipe choice (`runStarts`, ADR 0369); undefined when they did not fail
+ * since its latest rewind or recipe choice (`runStarts`); undefined when they did not fail
  * for one reason, a kill at the step's deadline excepted. A parallel group's children each have
  * their own attempts, so each counts alone.
  */
@@ -217,7 +217,7 @@ const repeatedReason = (batch: Batch, reason: Exhausted): string | undefined => 
 
 /**
  * What Foedrum recommends from the facts it recorded, by a fixed list of rules that never asks a
- * model (ADR 0494), or that it cannot tell which option is right, and what to read: `command` writes
+ * model, or that it cannot tell which option is right, and what to read: `command` writes
  * a command or a link as the reader shows it, and `told` writes a failure reason as the reader
  * shows one. The one rule: retry is not recommended when the step's last two attempts failed for the
  * same reason, since it runs the same step on the same code.

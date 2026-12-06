@@ -39,7 +39,7 @@ export interface StateBranchOptions {
   git: Git;
   /** The Brewery clone. */
   clone: string;
-  /** The state branch's own worktree, in the work root outside the clone (ADR 0012). */
+  /** The state branch's own worktree, in the work root outside the clone. */
   worktree: string;
   /** Default `origin`. */
   remote?: string;
@@ -55,8 +55,8 @@ export interface StateBranchOptions {
   rename?: Rename;
   /**
    * Whether a local target repository's attempt worktrees use the clone too: their fetches and
-   * branch deletes take its packed-refs.lock outside the writer lock, so it is never removed
-   * (ADR 0351). Default false.
+   * branch deletes take its packed-refs.lock outside the writer lock, so it is never removed.
+   * Default false.
    */
   sharedWithTarget?: boolean;
 }
@@ -74,7 +74,7 @@ export interface StartResult {
 }
 
 export interface StateBranch extends ArchiveShelf {
-  /** The batch ids the archive's folders hold, by folder name only (ADR 0383). */
+  /** The batch ids the archive's folders hold, by folder name only. */
   archived(): ReadonlySet<string>;
   /**
    * Opens the state worktree, checks that a commit can be made (and signed, when the clone
@@ -84,9 +84,10 @@ export interface StateBranch extends ArchiveShelf {
   start(): Promise<StartResult>;
   /**
    * Commits and pushes every event after the pushed-through marker, with the out docs the store
-   * kept; call it at every step boundary. Throws `StateBranchStopError` when the push is rejected: another engine wrote.
-   * A `failed` flush leaves events only in the local store, so the caller retries it on its own
-   * deadline (the supervisor tick), not only at the next boundary, which may never come.
+   * kept; call it at every step boundary. Throws `StateBranchStopError` when the push is
+   * rejected: another engine wrote. A `failed` flush leaves events only in the local store, so the
+   * caller retries it on its own deadline (the supervisor tick), not only at the next boundary,
+   * which may never come.
    */
   flush(): Promise<FlushResult>;
 }
@@ -109,7 +110,7 @@ const foldersIn = (folder: string): string[] => {
 /**
  * The batch ids the folders of the state worktree `worktree` hold, by their names only: the
  * archive's, and those in `batches/`, where a forget leaves one until its move. A new batch takes
- * none of them while its folder is there (ADR 0383).
+ * none of them while its folder is there.
  */
 export const archivedIds = (worktree: string): Set<string> =>
   new Set([
@@ -411,7 +412,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
       ]);
       if (committed.code !== 0) return { kind: 'failed', reason: gitFailure(committed) };
       // A user's pack-refs whose ref lock was removed as stale can set the branch back to its
-      // packed value after the commit (ADR 0115): then the events are not on it.
+      // packed value after the commit: then the events are not on it.
       commit = await head();
       if (commit === before) {
         return { kind: 'failed', reason: `git commit left ${ref} at ${before ?? 'no commit'}` };
@@ -499,7 +500,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
   };
 
   // One start or flush at a time in this process: a second flush waits and then pushes what is
-  // left. The writer lock keeps out the other processes of the work root (ADR 0107).
+  // left. The writer lock keeps out the other processes of the work root.
   let queue: Promise<unknown> = Promise.resolve();
   const serialized = <T>(run: () => Promise<T>): Promise<T> => {
     const next = queue.then(run);
@@ -549,7 +550,7 @@ export const openStateBranch = (options: StateBranchOptions): StateBranch => {
         });
       }),
 
-    // The next flush commits what these change, with the rack attempt's events (ADR 0383).
+    // The next flush commits what these change, with the rack attempt's events.
     shelve: (batchIds, date, known) =>
       asTheWriter(async () => {
         const named = new Set(batchIds);

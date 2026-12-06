@@ -26,7 +26,7 @@ export const siblingKey = (batchId: string, revision: number): BatchEffectKey =>
 });
 
 /**
- * Who can read a target repository, as the code host last said (ADR 0300): `internal` is every
+ * Who can read a target repository, as the code host last said: `internal` is every
  * member of its enterprise; `unknown` when its answer could not be read.
  */
 export type Visibility = 'public' | 'internal' | 'private' | 'unknown';
@@ -41,22 +41,22 @@ export type SubOrderPullRequestState = 'none' | 'open' | 'merged' | 'closed';
 export interface SubOrderPullRequest {
   subOrder: number;
   repo: string;
-  /** The pull request's URL, when one of its batches opened one, or a person recorded it (ADR 1496). */
+  /** The pull request's URL, when one of its batches opened one, or a person recorded it. */
   pullRequest?: string;
   state: SubOrderPullRequestState;
-  /** Who recorded that its work merged in `pullRequest`, and from where, when a person did (ADR 1496). */
+  /** Who recorded that its work merged in `pullRequest`, and from where, when a person did. */
   byHand?: { by: string; via: Surface };
 }
 
 /**
  * The sub-orders of order `order` its latest breakdown keeps, in the order their pull requests
- * merge: after every sub-order each waits for, else in the plan's order (ADR 0292).
+ * merge: after every sub-order each waits for, else in the plan's order.
  */
 export const subOrderPullRequests = (state: State, order: number): SubOrderPullRequest[] => {
   const split = state.orders.get(order);
   if (split === undefined) return [];
   // The latest breakdown lists no sub-order it cancelled (`order.decomposed`). A person's entry
-  // never gets a batch or a pull request, so it is no part of the order's merge or end (ADR 1266).
+  // never gets a batch or a pull request, so it is no part of the order's merge or end.
   const listed = split.subOrders.flatMap((issue) => {
     const subOrder = state.subOrders.get(issue);
     return subOrder === undefined || forAPerson(subOrder.touches) ? [] : [subOrder];
@@ -79,7 +79,7 @@ export const subOrderPullRequests = (state: State, order: number): SubOrderPullR
     sorted.push(next);
   }
   return sorted.map(({ issue, repo, batchIds, merged }) => {
-    // A person's record of its merge stands for its batches' pull requests (ADR 1496).
+    // A person's record of its merge stands for its batches' pull requests.
     if (merged !== undefined) {
       const { pullRequest, by, via } = merged;
       return { subOrder: issue, repo, pullRequest, state: 'merged', byHand: { by, via } };
@@ -95,7 +95,7 @@ export const subOrderPullRequests = (state: State, order: number): SubOrderPullR
   });
 };
 
-/** How wide a repository's readers are, `unknown` counted as `as` (ADR 0300). */
+/** How wide a repository's readers are, `unknown` counted as `as`. */
 const audience = (visibility: Visibility, as: 'public' | 'private'): number =>
   ({ private: 0, internal: 1, public: 2 })[visibility === 'unknown' ? as : visibility];
 
@@ -119,7 +119,7 @@ const named = (items: readonly string[], joiner: string): string => {
   return [...shown, ...(more > 0 ? [`${more} more`] : [])].join(joiner);
 };
 
-/** Who recorded a sub-order's merge by hand and from where, as `ada via terminal` (ADR 1496). */
+/** Who recorded a sub-order's merge by hand and from where, as `ada via terminal`. */
 export const byHandText = ({ by, via }: { by: string; via: Surface }): string => `${by} via ${via}`;
 
 /** How a sub-order's pull request stands, in words. */
@@ -135,7 +135,7 @@ export const stateText: Record<SubOrderPullRequestState, string> = {
  * sub-order of an order with two or more. It names the target repositories' pull
  * requests only, never the Brewery's issues: a target repository may be public, the Brewery not.
  * It names a sibling by its repository only where everyone who reads this pull request can read
- * that repository too, and any other by its place in the merge order (ADR 0300).
+ * that repository too, and any other by its place in the merge order.
  */
 export const siblingSection = (
   state: State,
@@ -235,7 +235,7 @@ const withSection = (text: string, section: string): string => {
 
 export interface SiblingEffectsOptions {
   host: Pick<PullRequestHost, 'body' | 'update'>;
-  /** Which target repositories the section may name in a public pull request (ADR 0300). */
+  /** Which target repositories the section may name in a public pull request. */
   visibility: VisibilityOf;
 }
 

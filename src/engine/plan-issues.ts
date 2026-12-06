@@ -26,12 +26,12 @@ import type { SubIssues } from './sub-issues.ts';
 
 export { openedSubIssues } from './plan-applied.ts';
 
-/** The label of a sub-order the plan marked not ready: the intake leaves it to a person (ADR 0285). */
+/** The label of a sub-order the plan marked not ready: the intake leaves it to a person. */
 export const NEEDS_REFINEMENT = 'needs-refinement';
 
 /**
  * The label every sub-issue opens with, so the intake never reads it as an order of its own, also
- * before `order.decomposed` names it (ADR 0285).
+ * before `order.decomposed` names it.
  */
 export const SUB_ORDER = 'foedrum:sub-order';
 
@@ -44,15 +44,14 @@ export interface PlanIssueEffectsOptions {
 
 /**
  * What an approved, not yet decomposed order's batch applies, or undefined: the Brewery issue the
- * sub-issues open under is the batch's own, or a claimed batch's once the ledger records it
- * (ADR 0545).
+ * sub-issues open under is the batch's own, or a claimed batch's once the ledger records it.
  */
 const applying = (state: State, batchId: string) => {
   const batch = state.batches.get(batchId);
   // One breakdown per approval.
   if (batch === undefined || batch.decomposed === true) return;
   const order = breweryIssueOf(state, batch);
-  // Sub-orders are Brewery issues of a Brewery order (ADR 0043).
+  // Sub-orders are Brewery issues of a Brewery order.
   if (order === undefined || state.subOrders.has(order)) return;
   const approved = approvedPlan(batch);
   return approved === undefined ? undefined : { batch, order, ...approved };
@@ -127,7 +126,7 @@ const listedTarget = (
 /**
  * The effects that apply the plan an approval signed off, for the driver, in their order: each
  * sub-order's issue, then its place under the order once that issue is in the ledger, then each
- * "blocked by" link once both its issues are; and `order.decomposed` once all are (ADR 0285).
+ * "blocked by" link once both its issues are; and `order.decomposed` once all are.
  */
 export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffects => {
   const { subIssues, deadlineMs } = options;
@@ -145,7 +144,7 @@ export const planIssueEffects = (options: PlanIssueEffectsOptions): DriverEffect
     },
     apply: async (key, signal) => {
       const recipe = `recipe:${subOrder.recipe}`;
-      // A person's entry opens with no label, so the intake never reads it (ADR 1266).
+      // A person's entry opens with no label, so the intake never reads it.
       const labels = isPersons(subOrder)
         ? []
         : [SUB_ORDER, recipe, ...(subOrder.ready ? [] : [NEEDS_REFINEMENT])];

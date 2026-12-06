@@ -21,7 +21,7 @@ import { ranIn } from './session-resume.ts';
 
 /**
  * What a merge in a worktree came to: its commit, or the files it conflicts in, aborted, or kept
- * in progress with the files it left unmerged (ADR 0244).
+ * in progress with the files it left unmerged.
  */
 export type WorktreeMerged =
   | { kind: 'merged'; commit: string }
@@ -47,7 +47,7 @@ export interface WorktreeMerge {
   /**
    * Merges `commit` into HEAD as a commit of its own with `message`; on a conflict, the files it
    * conflicts in, with the merge aborted, or with `keep` the merge left in progress with the
-   * files it left unmerged (ADR 0244).
+   * files it left unmerged.
    */
   merge(
     path: string,
@@ -62,12 +62,12 @@ export interface WorktreeMerge {
 export interface BaseMerge {
   /** The branch the pull request goes into, as the remote names it (`main`). */
   base: string;
-  /** The push's fetch of the base and its ancestor check (ADR 0090). */
+  /** The push's fetch of the base and its ancestor check. */
   push: Pick<BranchPush, 'baseTip' | 'isAncestor'>;
   worktree: WorktreeMerge;
 }
 
-/** The ledger's effect name of the merge before a check attempt (ADR 0164). */
+/** The ledger's effect name of the merge before a check attempt. */
 const MERGE_BASE = 'merge_base';
 
 export const baseMergeKey = (ref: AttemptRef): AttemptEffectKey => ({ ...ref, effect: MERGE_BASE });
@@ -185,7 +185,7 @@ export const startMergeOf = (state: State, ref: AttemptRef): MergeResult | undef
 };
 
 /**
- * Why a `done` of an attempt whose start merge kept a conflict (`result`) fails (ADR 0244): the
+ * Why a `done` of an attempt whose start merge kept a conflict (`result`) fails: the
  * merge is still in progress in the worktree at `path`, or its HEAD does not hold the tip, the
  * merge aborted; `undefined` once the brewer concluded it, or when the merge kept none.
  */
@@ -214,7 +214,7 @@ export const unconcludedMerge = async (
 /**
  * How the attempt ends when its merge's `result` stops it: blocked on a divergence when it
  * conflicts, naming the tip it conflicts at, which the step's onFail route may send back for its
- * fixer to resolve (ADR 0461); `undefined` when the attempt runs.
+ * fixer to resolve; `undefined` when the attempt runs.
  */
 export const mergeEnding = (result: unknown, base: string): Ending | undefined => {
   const parsed = MergeResult.safeParse(result);
@@ -233,8 +233,8 @@ export const mergeEnding = (result: unknown, base: string): Ending | undefined =
 
 /**
  * Whether a success in the worktree attempt `number` of `step` ran in concluded what it did there:
- * of that attempt, or of any that resumed its session in that worktree (ADR 0244). A
- * worktree is named by the attempt that made it, which every resume of its session runs in.
+ * of that attempt, or of any that resumed its session in that worktree. A worktree is named by
+ * the attempt that made it, which every resume of its session runs in.
  */
 const concludedIn = (step: Step | undefined, number: number): boolean => {
   const recorded = step?.attempts.get(number);
@@ -251,7 +251,7 @@ const concludedIn = (step: Step | undefined, number: number): boolean => {
 /**
  * The base the latest merge of `batchId` brought in, when one made a commit: where the batch's own
  * change starts once its task tree holds that merge, so a review of the change never reads what
- * the base added while the batch brewed (ADR 0164). `undefined` when nothing was merged.
+ * the base added while the batch brewed. `undefined` when nothing was merged.
  */
 export const mergedBase = (state: State, batchId: string): string | undefined =>
   countedMerges(state, batchId).at(-1)?.base;
@@ -261,7 +261,7 @@ const countedMerges = (state: State, batchId: string): { base: string; commit: s
   mergeResults(state, batchId).flatMap(({ stepId, attempt, merge }) =>
     merge.merged !== undefined
       ? [{ base: merge.base, commit: merge.merged }]
-      : // A kept merge counts once a success in its worktree concluded it (ADR 0244): the head
+      : // A kept merge counts once a success in its worktree concluded it: the head
         // holds the base through its merge commit, which the record does not name.
         merge.kept !== undefined &&
           concludedIn(state.batches.get(batchId)?.steps.get(stepId), attempt)
@@ -269,7 +269,7 @@ const countedMerges = (state: State, batchId: string): { base: string; commit: s
         : [],
   );
 
-/** The head a change is read up to, and git's answer whether a commit is on the line to it (ADR 0452). */
+/** The head a change is read up to, and git's answer whether a commit is on the line to it. */
 export interface MergeLine {
   head: string;
   isAncestor(commit: string, of: string): Promise<boolean>;

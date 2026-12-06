@@ -12,13 +12,13 @@ export interface ReadySubOrder {
   order: number;
   issue: number;
   parentBatchId: string;
-  /** The approved plan's entry it was opened from (ADR 0285). */
+  /** The approved plan's entry it was opened from. */
   plan?: PlanOrigin;
 }
 
 /**
  * The merged pull requests of `issue`, by URL: of one of its batches, or of a bottle it is in,
- * which its bottled batches record as theirs, or the one a person recorded (ADR 1496).
+ * which its bottled batches record as theirs, or the one a person recorded.
  */
 export const mergedOf = (state: State, issue: number): string[] =>
   [
@@ -41,7 +41,7 @@ export const mergedBefore = (state: State, issue: number, seq: number): string[]
     return merged !== undefined && merged < seq;
   });
 
-/** Where the fold recorded the merges of `issue`'s pull requests (ADR 0216). */
+/** Where the fold recorded the merges of `issue`'s pull requests. */
 const mergesOf = (state: State, issue: number): number[] =>
   mergedOf(state, issue).flatMap((url) => state.merges.get(url) ?? []);
 
@@ -60,7 +60,7 @@ export const releaseAfterMerge = (state: State, blockedBy: number): Release | un
 
 /**
  * Whether the sub-order a dependency is blocked by is done: its pull request merged, and for
- * `release`, its repository released after that merge, in any case (ADR 0216).
+ * `release`, its repository released after that merge, in any case.
  */
 const isDone = (state: State, { blockedBy, kind }: Dependency): boolean => {
   switch (kind) {
@@ -73,7 +73,7 @@ const isDone = (state: State, { blockedBy, kind }: Dependency): boolean => {
   }
 };
 
-/** The orders a person stopped that still have a batch Stuck for it, by `orderKey` (ADR 0205). */
+/** The orders a person stopped that still have a batch Stuck for it, by `orderKey`. */
 const stoppedOrders = (state: State): Set<string> => {
   const stopped = new Set<string>();
   for (const batch of state.batches.values()) {
@@ -99,7 +99,7 @@ export const readySubOrders = (state: State): ReadySubOrder[] => {
       if ((state.subOrders.get(issue)?.batchIds.length ?? 0) > 0) continue;
       // Its work merged by hand: nothing is left to brew.
       if (state.subOrders.get(issue)?.merged !== undefined) continue;
-      // A person's entry is never brewed (ADR 1266).
+      // A person's entry is never brewed.
       if (forAPerson(state.subOrders.get(issue)?.touches)) continue;
       const blockers = dependencies.filter((dependency) => dependency.subOrder === issue);
       if (blockers.every((blocker) => isDone(state, blocker))) {
@@ -129,7 +129,7 @@ export const releaseWaits = (state: State): ReleaseWait[] => {
   const orders = [...state.orders.values()].sort((one, other) => one.issue - other.issue);
   for (const { batchIds, dependencies } of orders) {
     const parentBatchId = batchIds.at(-1);
-    // A paused or stopped order is read: its sub-order starts once the hold lifts (ADR 0223).
+    // A paused or stopped order is read: its sub-order starts once the hold lifts.
     if (parentBatchId === undefined) continue;
     if (state.batches.get(parentBatchId)?.lane.kind === 'cancelled') continue;
     for (const dependency of dependencies) {

@@ -12,7 +12,7 @@ import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { type Attempt, type Batch, onFindings } from './fold.ts';
 
 /**
- * An outcome of a review (ADR 0196): a success with a Taster's verdict, or blocked by findings
+ * An outcome of a review: a success with a Taster's verdict, or blocked by findings
  * (`onFindings`).
  */
 export const reviewed = (outcome: StepOutcome): boolean => {
@@ -51,7 +51,7 @@ export interface LensRound {
  * each attempt of it that reviewed (`reviewed`), with the dispositions of the attempt a findings
  * route brought back, or of a retry or an answered attempt that continued that one, that are its
  * own: those that name `stepId`, and those that name no step when the route was `stepId`'s. A
- * route of another step of its group carries its findings too (ADR 0349).
+ * route of another step of its group carries its findings too.
  */
 export function lensRounds(batch: Batch, stepId: string, before?: number): LensRound[] {
   const rounds: LensRound[] = [];
@@ -90,8 +90,7 @@ export function lensRounds(batch: Batch, stepId: string, before?: number): LensR
         (found) => (found.step ?? from) === stepId,
       );
       // Another step's route answers only a round of this step that tasted since the brewer it
-      // brought back last ran, one of its group's in that round, and only where it names it
-      // (ADR 0349).
+      // brought back last ran, one of its group's in that round, and only where it names it.
       if (from === stepId || (since && own.length > 0)) {
         round.dispositions = own;
         round.by = on;
@@ -131,7 +130,7 @@ export function keptRound(batch: Batch, stepId: string): number | undefined {
 
 /**
  * The findings a round of a Taster's step left: a success's from its out doc, a blocked round's
- * as `step.finished` recorded them (ADR 0221).
+ * as `step.finished` recorded them.
  */
 export const roundFindings = (ran: LensRound['ran']): readonly TastingFinding[] =>
   ran.outcome.kind === 'succeeded'
@@ -139,8 +138,8 @@ export const roundFindings = (ran: LensRound['ran']): readonly TastingFinding[] 
     : (ran.findings?.kept ?? []);
 
 /**
- * Each of `findings` with the first of `dispositions` at its place not already taken, or none
- * (ADR 0191), as the merge brief pairs a disposition with its finding.
+ * Each of `findings` with the first of `dispositions` at its place not already taken, or none, as
+ * the merge brief pairs a disposition with its finding.
  */
 export const withDispositions = <
   F extends { file?: string | undefined; line?: number | undefined },
@@ -158,7 +157,7 @@ export const withDispositions = <
 
 /**
  * The places among the findings of `round` that a disposition answered, as the merge brief pairs a
- * disposition with its finding (ADR 0191).
+ * disposition with its finding.
  */
 export const answeredAt = ({ ran, dispositions }: LensRound): number[] =>
   withDispositions(roundFindings(ran), dispositions).flatMap(({ disposition }, at) =>
@@ -168,7 +167,7 @@ export const answeredAt = ({ ran, dispositions }: LensRound): number[] =>
 /**
  * For each finding of `round`, whether only the Taster's own mark leaves it as there before the
  * change: the round is an approval, so it sent no round, the finding has `introduced: false`, and
- * no disposition answered it, since a disposition wins over the mark (ADR 1434).
+ * no disposition answered it, since a disposition wins over the mark.
  */
 export const leftByMark = (round: LensRound): boolean[] => {
   const { outcome } = round.ran;
