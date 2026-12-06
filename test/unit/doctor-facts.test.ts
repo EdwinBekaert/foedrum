@@ -1,5 +1,5 @@
-// `foedrum doctor`'s shell with a fake PATH and a fake process runner (ADR 0021). The real
-// machine is in test/integration/doctor.test.ts.
+// `foedrum doctor`'s shell with a fake PATH and a fake process runner (ADR 0021), which answers
+// with plain data and, at the end, with what the real tools printed, recorded once (ADR 1494).
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
