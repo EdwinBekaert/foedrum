@@ -195,6 +195,60 @@ describe('namedTestFiles: a test area marks a test file by its folder (ADR 1345)
     );
   });
 
+  describe('a file of code of another language than the module’s (ADR 1487)', () => {
+    // The module's own language is the extension of a test glob: `tests/**/*.py`.
+    const python = [folderModule('py', { paths: ['tests/**', 'tests/**/*.py'] })];
+
+    it('names only tests/add.py when tests/run.sh sits beside it in a Python module', () => {
+      assert.deepEqual(
+        [...namedTestFiles(python, ['tests/run.sh', 'tests/add.py'], false)],
+        [['py', ['tests/add.py']]],
+      );
+    });
+
+    it('leaves out a C fixture of a Python module: tests/x.h', () => {
+      assert.equal(namedTestFiles(python, ['tests/x.h'], false).size, 0);
+    });
+
+    it('leaves out a file of another language in a folder below the test area', () => {
+      assert.equal(namedTestFiles(python, ['tests/tools/build.sh'], false).size, 0);
+    });
+
+    it('names the files of every language the test globs name', () => {
+      const both = [
+        folderModule('mixed', { paths: ['tests/**', 'tests/**/*.py', 'tests/**/*.rb'] }),
+      ];
+      assert.deepEqual(
+        [...namedTestFiles(both, ['tests/run.sh', 'tests/add.py', 'tests/add.rb'], false)],
+        [['mixed', ['tests/add.py', 'tests/add.rb']]],
+      );
+    });
+
+    it('names a file of the module’s language in either case where the file system does not tell case apart', () => {
+      assert.deepEqual(
+        [...namedTestFiles(python, ['tests/run.sh', 'Tests/Add.PY'], true)],
+        [['py', ['Tests/Add.PY']]],
+      );
+    });
+
+    it('names a file whose name marks a test whatever its language, as before: regression test', () => {
+      assert.deepEqual(
+        [...namedTestFiles(python, ['tests/test_run.sh'], false)],
+        [['py', ['tests/test_run.sh']]],
+      );
+    });
+
+    it('names a file of the module’s language beside a file of another module’s language: regression test', () => {
+      assert.deepEqual(
+        [...namedTestFiles([...python, ...js], ['__tests__/add.js', 'tests/add.py'], false)],
+        [
+          ['js', ['__tests__/add.js']],
+          ['py', ['tests/add.py']],
+        ],
+      );
+    });
+  });
+
   it('leaves out a helper of the test area: regression test', () => {
     for (const path of [
       'tests/helper.py',
