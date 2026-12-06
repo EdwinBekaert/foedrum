@@ -1,5 +1,6 @@
-// Runs git for Foedrum: non-interactive, with a timeout, through an argument array (architecture
-// §13). Code that drives git takes a `Git` so unit tests can pass a fake one (ADR 0021).
+// Runs git for Foedrum: non-interactive, with a timeout, through an argument array
+// (docs/design/engine/git-use.md). Code that drives git takes a `Git` so unit tests can pass a
+// fake one.
 
 import { withoutGitHubTokens } from '../platform/env.ts';
 import { type ExecProcess, execProcess, type Killed, whyKilled } from '../platform/processes.ts';
@@ -28,7 +29,7 @@ export interface GitOptions {
   config?: Readonly<Record<string, string>>;
   /** Kills git and every process it started when it aborts. */
   signal?: AbortSignal;
-  /** Kills git when its output passes this many bytes; default the runner's 4 MiB (ADR 0035). */
+  /** Kills git when its output passes this many bytes; default the runner's 4 MiB. */
   maxOutputBytes?: number;
   /** Environment for this call only, after git's own: it never turns a prompt back on. */
   env?: Readonly<Record<string, string>>;
@@ -46,7 +47,7 @@ export type Git = (
  * The environment git runs in: it never prompts, in the terminal or through Git Credential
  * Manager's window; a missing credential makes the command fail instead. The user's ssh choice
  * (GIT_SSH, core.sshCommand) stays: without a terminal, ssh cannot prompt either. The GitHub token
- * variables go, so gh as git's credential helper answers with its own login (ADR 0073).
+ * variables go, so gh as git's credential helper answers with its own login.
  */
 export const gitEnv = (
   env: NodeJS.ProcessEnv,
@@ -54,8 +55,7 @@ export const gitEnv = (
   platform: NodeJS.Platform = process.platform,
 ): NodeJS.ProcessEnv => {
   // core.longpaths, then the call's own configuration, after any configuration the environment
-  // already gives git: out docs on the state branch can be deeper than Windows' 260 characters
-  // (ADR 0024).
+  // already gives git: out docs on the state branch can be deeper than Windows' 260 characters.
   const count = Number.parseInt(env.GIT_CONFIG_COUNT ?? '0', 10) || 0;
   const entries = [['core.longpaths', 'true'], ...Object.entries(config)];
   const added: NodeJS.ProcessEnv = {};
@@ -93,7 +93,7 @@ const whyGitKilled = (
   }
 };
 
-/** git through the given process runner, or the real one; unit tests pass a fake (ADR 0021). */
+/** git through the given process runner, or the real one. */
 export const runGitWith =
   (exec: ExecProcess = execProcess): Git =>
   async (cwd, args, { timeoutMs = 60_000, config, signal, maxOutputBytes, env, stdin } = {}) => {

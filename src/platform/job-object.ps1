@@ -1,4 +1,4 @@
-# The Job Object helper (#92, ADR 0039). job-object.ts starts it with Windows PowerShell by its
+# The Job Object helper (docs/design/platform/cross-platform.md). job-object.ts starts it with Windows PowerShell by its
 # full path as an encoded command, with $file, $line, $cwd and $flags put in at the inputs line
 # below, and the program's environment block in its own environment (FOEDRUM_JOB_ENVIRONMENT).
 #
@@ -17,7 +17,7 @@
 # forbids the .NET calls below, and even writing to a stream directly, so the check comes first
 # and its line goes out as the script's output.
 #
-# It calls no cmdlet and loads no module (#177): with autoloading on, the first cmdlet of a module
+# It calls no cmdlet and loads no module: with autoloading on, the first cmdlet of a module
 # such as New-Object looks through every module on the module path, which on a machine with many
 # installed and no analysis cache in the caller's environment (a brewer's or a check's minimal
 # one) takes seconds on every start, and a module there could run its own code in the helper.

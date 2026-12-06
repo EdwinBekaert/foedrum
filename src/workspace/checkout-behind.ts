@@ -1,7 +1,6 @@
 // How far the checkout Foedrum's code runs from is behind origin's main (ADR 1376): serve fetches
 // origin's main into the checkout's remote ref at its start and says it; `foedrum status` reads the
-// same ref afterwards, with no fetch of its own. git comes in, so its use is tested with a fake
-// (ADR 0021).
+// same ref afterwards, with no fetch of its own. git comes in, so its use is tested with a fake.
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,7 +20,7 @@ export const behindLine = (commits: number): string | undefined =>
 
 /**
  * The checkout Foedrum's own code runs from: the folder two up from this module, as from `src/cli/`
- * and the emitted `dist/cli/` (ADR 0377), when it holds a `.git`; none for an installed package.
+ * and the emitted `dist/cli/`, when it holds a `.git`; none for an installed package.
  * `moduleUrl` is the URL of the module whose place is read, this one by default.
  */
 export const codeCheckout = (moduleUrl: string = import.meta.url): string | undefined => {

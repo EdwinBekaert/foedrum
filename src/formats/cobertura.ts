@@ -1,5 +1,5 @@
-// Cobertura XML as a coverage report (ADR 0274): each class's file under a `<source>`, and its
-// `line` elements with their hits and `condition-coverage`. Pure.
+// Cobertura XML as a coverage report (docs/design/checks/red-proof.md): each class's file under a
+// `<source>`, and its `line` elements with their hits and `condition-coverage`. Pure.
 
 import {
   addLine,

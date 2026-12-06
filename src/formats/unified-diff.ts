@@ -1,15 +1,15 @@
-// git's unified diff, as the red proof and the testsUnchanged guard read it (ADR 0078): the lines
-// each file gained and lost. Pure.
+// git's unified diff, as the red proof and the testsUnchanged guard read it: the lines each file
+// gained and lost. Pure.
 
 /** One file of a diff: its path before and after (absent when it was added or deleted). */
 export interface DiffFile {
   oldPath?: string;
   newPath?: string;
   added: readonly string[];
-  /** The line at the tip of each of `added`, in its order: parseDiff always gives them (ADR 0274). */
+  /** The line at the tip of each of `added`, in its order: parseDiff always gives them. */
   addedAt?: readonly number[];
   removed: readonly string[];
-  /** The line before the change of each of `removed`, in its order: only when `parseDiff` is asked (ADR 0488). */
+  /** The line before the change of each of `removed`, in its order: only when `parseDiff` is asked. */
   removedAt?: readonly number[];
 }
 

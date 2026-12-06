@@ -1,6 +1,6 @@
-// Go's manifest for the system map (ADR 0320): `go.mod`'s `module` is the module a repository
-// publishes, each `require` what it depends on by version, and each `replace` where a module comes
-// from instead: another module with its version, or a folder.
+// Go's manifest for the system map (docs/design/intake/system-map.md): `go.mod`'s `module` is
+// the module a repository publishes, each `require` what it depends on by version, and each
+// `replace` where a module comes from instead: another module with its version, or a folder.
 
 import {
   type DependencyVia,

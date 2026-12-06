@@ -1,16 +1,15 @@
-// A small GitHub client over `gh api` (ADR 0073): REST and GraphQL calls with gh's own login,
-// each given up after its timeout, a read after a second try (ADR 0336), or when the caller's signal
-// aborts. Foedrum never holds a token.
-// It returns what GitHub answered, parsed but unchecked: every caller checks it, since it comes
-// from outside. On GitHub's rate limit it pauses, and fails every request until the pause ends
-// (ADR 0052).
+// A small GitHub client over `gh api`: REST and GraphQL calls with gh's own login, since Foedrum
+// never holds a token (docs/design/security.md). Each call is given up after its timeout, a read after a second
+// try, or when the caller's signal aborts. It returns what GitHub answered, parsed but unchecked:
+// every caller checks it, since it comes from outside. On GitHub's rate limit it pauses, and fails
+// every request until the pause ends.
 
 import { envNameKey, withoutGitHubTokens } from '../platform/env.ts';
 import { type ExecProcess, execProcess } from '../platform/processes.ts';
 import { GitHubError } from '../schemas/github.ts';
 
 export interface GitHubClientOptions {
-  /** The process runner gh runs through; default the real one. Unit tests pass a fake (ADR 0021). */
+  /** The process runner gh runs through; default the real one. Unit tests pass a fake. */
   exec?: ExecProcess;
   /** gh's `--hostname`: `github.com` (the default), a GitHub Enterprise host or `github.localhost`. */
   hostname?: string;
@@ -22,7 +21,7 @@ export interface GitHubClientOptions {
   cwd?: string;
   /** How long one try of a request may take; default 30 s. */
   timeoutMs?: number;
-  /** How long an answer may be; default 4 MiB, the process runner's output limit (ADR 0035). */
+  /** How long an answer may be; default 4 MiB, the process runner's output limit. */
   maxResponseBytes?: number;
   /** The time in milliseconds, for the rate limit's pause; default `Date.now`. */
   now?: () => number;
@@ -33,7 +32,7 @@ export interface GitHubAnswer {
   status: number;
   body: unknown;
   headers: Headers;
-  /** How long the answer was, in bytes: what the reads count against their cache (ADR 0068). */
+  /** How long the answer was, in bytes: what the reads count against their cache. */
   bytes: number;
 }
 
@@ -45,7 +44,7 @@ export interface GitHubTextAnswer {
 }
 
 /**
- * GitHub's rate limit holds requests until `until` (ADR 0052): the request that met it, and every
+ * GitHub's rate limit holds requests until `until`: the request that met it, and every
  * request of this client before then, fails with it without reaching GitHub.
  */
 export class GitHubRateLimited extends Error {
@@ -73,7 +72,7 @@ export interface GitHubClient {
   ): Promise<GitHubAnswer>;
   /**
    * `GET path` with its answer kept as text, never parsed, escape sequences and all, up to
-   * `maxBytes`, which also bounds gh's output: a job's log (ADR 0228).
+   * `maxBytes`, which also bounds gh's output: a job's log.
    */
   text(path: string, maxBytes: number, signal?: AbortSignal): Promise<GitHubTextAnswer>;
   /** A GraphQL request; an answer that is not 200 fails. */
@@ -116,8 +115,8 @@ const messagesOf = (errors: unknown): { message: string }[] =>
     : [];
 
 /**
- * The API root gh asks on `hostname`, without a trailing `/`: where a next page's link must point
- * (ADR 0052). `github.localhost` is gh's development host, served over http.
+ * The API root gh asks on `hostname`, without a trailing `/`: where a next page's link must
+ * point. `github.localhost` is gh's development host, served over http.
  */
 const apiRootOf = (hostname: string): string => {
   switch (hostname) {
@@ -163,7 +162,7 @@ const parseInclude = (
   return { status: Number(status[1]), headers, body: lines.slice(at + 1).join('\n') };
 };
 
-// gh's environment: no token variable, which gh would prefer to its own login (ADR 0073), and no
+// gh's environment: no token variable, which gh would prefer to its own login, and no
 // debug output; it never prompts or looks for updates, and prints no colours.
 const ghEnvironment = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform): NodeJS.ProcessEnv => {
   const key = envNameKey(platform);
@@ -241,9 +240,8 @@ export const createGitHubClient = (options: GitHubClientOptions = {}): GitHubCli
 
   // One request through `gh api --include`, with an argument array and no shell; a body goes on
   // stdin. gh exits 1 on a status of 300 or more after printing the answer, so a 304 or a 404 is
-  // an answer like a 200; without a status line, gh failed before GitHub answered (ADR 0073).
-  // `limit` bounds the answer; `escapes` lets gh print one with terminal escape sequences, which
-  // it refuses since 2.97.0 (ADR 0228).
+  // an answer like a 200; without a status line, gh failed before GitHub answered. `escapes` lets
+  // gh print an answer with terminal escape sequences, which it refuses otherwise.
   const exchange = async (
     method: string,
     endpoint: string,
@@ -263,7 +261,7 @@ export const createGitHubClient = (options: GitHubClientOptions = {}): GitHubCli
       ...headers,
       accept: 'application/vnd.github+json',
       'user-agent': 'foedrum',
-      // A caller's own wins: the sub-issue calls were tried under 2026-03-10 only (#723).
+      // A caller's own wins: the sub-issue calls were tried under 2026-03-10 only.
       'x-github-api-version': headers['x-github-api-version'] ?? '2022-11-28',
     };
     const args = [
@@ -290,7 +288,7 @@ export const createGitHubClient = (options: GitHubClientOptions = {}): GitHubCli
       });
     let ran = await asked();
     // A read that timed out is tried once more, unless its caller gave it up or a pause began; a
-    // write may have landed, and a refusal or a 5xx is an answer (ADR 0336).
+    // write may have landed, and a refusal or a 5xx is an answer.
     const again = ran.killed === 'timed-out' && method === 'GET' && signal?.aborted !== true;
     if (again) {
       if (now() < pausedUntil) throw new GitHubRateLimited(new Date(pausedUntil));

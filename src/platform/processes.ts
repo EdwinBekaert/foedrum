@@ -1,7 +1,7 @@
 // Starting, checking and killing processes, which differs between operating systems
-// (architecture §13). The one process runner of Foedrum and its scripts lives here, with the
-// foreground start of a program a person drives (ADR 0126) and the launch of a new terminal
-// window, which returns without waiting for the window (`launchProcess`, ADR 0222).
+// (docs/design/platform/cross-platform.md). The one process runner of Foedrum and its scripts
+// lives here, with the foreground start of a program a person drives and the launch of a new
+// terminal window. Unit tests pass a fake spawner and clock to the `…With` functions.
 
 import { execFile, type SpawnOptions, spawn } from 'node:child_process';
 import { join, win32 } from 'node:path';
@@ -47,7 +47,7 @@ export interface SpawnCommand {
   env: NodeJS.ProcessEnv;
 }
 
-/** Whether a file is a .cmd or .bat file, which Windows runs through cmd.exe (ADR 0031). */
+/** Whether a file is a .cmd or .bat file, which Windows runs through cmd.exe. */
 const isBatchFile = (file: string): boolean => /\.(?:cmd|bat)$/i.test(file);
 
 /**
@@ -55,7 +55,7 @@ const isBatchFile = (file: string): boolean => /\.(?:cmd|bat)$/i.test(file);
  * start without cmd.exe, so it becomes a command line for the shell, every part checked and quoted
  * (windowsCommandLine; throws on a part cmd.exe could read as syntax). cmd.exe is named by its full
  * path, never through ComSpec or a lookup, and runs with NoDefaultCurrentDirectoryInExePath set,
- * so the bare `node` in npm's shims is never one planted in the working directory (#12). Anything
+ * so the bare `node` in npm's shims is never one planted in the working directory. Anything
  * else starts directly, without a shell.
  */
 export const spawnCommand = (
@@ -81,8 +81,8 @@ const throughCmd = (line: string, env: NodeJS.ProcessEnv): SpawnCommand => ({
 });
 
 /**
- * How to start a command line through the platform shell (architecture §13): a check's command,
- * from foedrum.jsonc or a Brewery's recipe (ADR 0069). `/bin/sh -c` outside Windows; on Windows
+ * How to start a command line through the platform shell: a check's command, from foedrum.jsonc
+ * or a Brewery's recipe. `/bin/sh -c` outside Windows; on Windows
  * cmd.exe by its full path with `/d /s /c`, and NoDefaultCurrentDirectoryInExePath set, so a bare
  * name is never a file in the working directory. Throws on a line break.
  */
@@ -100,7 +100,7 @@ export const shellCommand = (
 };
 
 /**
- * How to start a command below normal priority outside Windows (ADR 0413): through `nice -n 10`
+ * How to start a command below normal priority outside Windows: through `nice -n 10`
  * at the path `nice`, so the program, and a shell's line, start niced, with no moment at normal.
  */
 export const belowNormalCommand = (
@@ -174,7 +174,7 @@ export const isPidAlive = (pid: number, kill: Kill = process.kill): boolean => {
  */
 export type Killed = 'timed-out' | 'stopped' | 'too-much-output';
 
-/** The output limit when the caller gives none (ADR 0035). */
+/** The output limit when the caller gives none. */
 export const DEFAULT_MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 
 export interface ExecOptions {
@@ -192,13 +192,13 @@ export interface ExecOptions {
   maxOutputBytes?: number | undefined;
   /**
    * On Windows, starts the process inside a kill-on-close Job Object, so a kill also ends the
-   * processes whose parent has already exited (ADR 0039). Costs about 0.4 s per call; a process
+   * processes whose parent has already exited. Costs about 0.4 s per call; a process
    * that cannot be held in a job does not start. Ignored elsewhere, where the runner kills the
    * process group.
    */
   jobObject?: boolean | undefined;
   /**
-   * Starts the process below normal priority, which every process it starts inherits (ADR 0413):
+   * Starts the process below normal priority, which every process it starts inherits:
    * through `nice -n 10` outside Windows; on Windows only inside a Job Object (`jobObject`), whose
    * helper creates the program below normal, and without one it does nothing.
    */
@@ -213,7 +213,7 @@ export interface ExecOptions {
   /**
    * Pipes the program gets beyond stdin, stdout and stderr, as file descriptors 3, 4, … in order,
    * each handed to `onPipes` as a stream once it has started: bwrap's `--info-fd` and
-   * `--block-fd`, for instance (ADR 0218). Not with `shell`, nor in a Job Object on Windows.
+   * `--block-fd`, for instance. Not with `shell`, nor in a Job Object on Windows.
    */
   pipes?: ExtraPipes | undefined;
 }
@@ -243,14 +243,14 @@ export type ExecProcess = (
   options: ExecOptions,
 ) => Promise<ExecResult>;
 
-/** The part of a started process the runner uses; a fake one in unit tests (ADR 0021). */
+/** The part of a started process the runner uses; a fake one in unit tests. */
 export interface ChildHandle {
   readonly pid?: number | undefined;
   /** Set when the runner asked for a pipe to the program's stdin. */
   readonly stdin?: Writable | null | undefined;
   readonly stdout: Readable;
   readonly stderr: Readable;
-  /** The program's file descriptors as streams: the extra pipes from index 3 (ADR 0218). */
+  /** The program's file descriptors as streams: the extra pipes from index 3. */
   readonly stdio?: readonly unknown[];
   on(event: 'error', listener: (error: Error) => void): unknown;
   on(
@@ -286,13 +286,13 @@ export interface Spawner {
       /** Below normal priority (ExecOptions.belowNormal). */
       belowNormal?: boolean;
       stdin?: boolean;
-      /** How many extra pipes the program gets, as file descriptors 3 and up (ADR 0218). */
+      /** How many extra pipes the program gets, as file descriptors 3 and up. */
       pipes?: number;
       /** `file` is a command line for the platform shell. */
       shell?: boolean;
       /** What the program's stdio is: ignored (a launch) or this process's own (the foreground). */
       stdio?: 'ignore' | 'inherit';
-      /** Out of this process's group, and on Windows out of the kill-on-close job (ADR 0222). */
+      /** Out of this process's group, and on Windows out of the kill-on-close job. */
       detached?: boolean;
     },
   ) => ChildHandle;
@@ -417,7 +417,7 @@ export const execProcessWith =
       const timer =
         timeoutMs === undefined ? undefined : timers.set(() => kill('timed-out'), timeoutMs);
       signal?.addEventListener('abort', stop, { once: true });
-      // Whether the chunk fits within the limit; the one that passes it is dropped (ADR 0035).
+      // Whether the chunk fits within the limit; the one that passes it is dropped.
       const fits = (chunk: string): boolean => {
         outputBytes += Buffer.byteLength(chunk);
         if (outputBytes <= maxOutputBytes) return true;
@@ -437,7 +437,7 @@ export const execProcessWith =
       });
       child.on('error', (error) => finish(failed(error)));
       // A program that exits before reading its input makes the write fail (EPIPE); how it ended
-      // says more than that. Without a pipe it would run without its input (#128).
+      // says more than that. Without a pipe it would run without its input.
       if (stdin !== undefined) {
         if (!child.stdin) {
           if (child.pid !== undefined) killTree(child.pid);
@@ -461,7 +461,7 @@ export const execProcessWith =
         pipes.onPipes(extra);
       }
       child.on('close', (code, endedBy) => {
-        // Fail closed: a program the helper could not hold in a job did not start (ADR 0039).
+        // Fail closed: a program the helper could not hold in a job did not start.
         const refused =
           jobObject && jobObjects ? jobObjectRefusal(code, stdout, stderr) : undefined;
         if (refused === undefined) {
@@ -485,8 +485,8 @@ export interface StreamOptions {
   /** Kills the process and every process it started when it aborts. */
   signal?: AbortSignal | undefined;
   /**
-   * As ExecOptions.jobObject (ADR 0039), but required on Windows: without it nothing starts and
-   * the answer is "not started" (ADR 0047). Ignored elsewhere.
+   * As ExecOptions.jobObject, but required on Windows: without it nothing starts and the answer
+   * is "not started". Ignored elsewhere.
    */
   jobObject?: boolean | undefined;
   /** Written to the program's stdin, which is then closed; without it, stdin is empty. */
@@ -521,7 +521,7 @@ export type StreamProcess = (
 
 /**
  * A runner that hands a program's stdout to the caller line by line and keeps none of it, so a
- * long stream has no total limit, only one per line (ADR 0046).
+ * long stream has no total limit, only one per line.
  */
 export const streamProcessWith =
   (
@@ -555,7 +555,7 @@ export const streamProcessWith =
         return;
       }
       // Between the direct child's exit and the close of its pipes, a kill would use an exited
-      // pid, which taskkill /T cannot follow to the grandchildren (#128).
+      // pid, which taskkill /T cannot follow to the grandchildren.
       if (jobObjects && !jobObject) {
         done(failed(`${file}: streamProcess runs a program only in a Job Object here (ADR 0039)`));
         return;
@@ -604,7 +604,7 @@ export const streamProcessWith =
         timeoutMs === undefined ? undefined : timers.set(() => kill('timed-out'), timeoutMs);
       signal?.addEventListener('abort', stop, { once: true });
       // A program that exits before reading its input makes the write fail (EPIPE); how it ended
-      // says more than that. Without a pipe it would run without its input (#128).
+      // says more than that. Without a pipe it would run without its input.
       if (stdin !== undefined) {
         if (!child.stdin) {
           end(failed(`${file}: no pipe to its stdin`));
@@ -613,7 +613,7 @@ export const streamProcessWith =
         child.stdin.on('error', () => {});
         child.stdin.end(stdin);
       }
-      // The helper's refusal comes alone, first, before the program exists (ADR 0039): a first
+      // The helper's refusal comes alone, first, before the program exists: a first
       // line that looks like it waits until the process ends or writes more.
       let mayBeRefusal = jobObject && jobObjects;
       let held: string | undefined;
@@ -672,7 +672,7 @@ export const streamProcessWith =
         // A process the runner killed or stopped may close with a line it had only begun.
         if (!finished && pendingBytes > 0) endLine(pending, pendingBytes);
         if (finished) return;
-        // Fail closed: a program the helper could not hold in a job did not start (ADR 0039).
+        // Fail closed: a program the helper could not hold in a job did not start.
         const refused = held === undefined ? undefined : jobObjectRefusal(code, held, stderr);
         if (refused !== undefined) {
           finish({ exitCode: null, stderr: `${program}: cannot run in a Job Object: ${refused}` });
@@ -689,7 +689,7 @@ export const streamProcessWith =
 const jobObjectsHere = process.platform === 'win32';
 
 /**
- * The command through nice, found by `findNice` in the command's environment (ADR 0413): on PATH,
+ * The command through nice, found by `findNice` in the command's environment: on PATH,
  * as bwrap is. A run that cannot have it does not start.
  */
 export const nicedCommand = (
@@ -704,7 +704,7 @@ export const nicedCommand = (
 /**
  * What the real spawner starts for a command on `platform`: on Windows inside a Job Object when
  * asked, through its helper, which also creates the program below normal; elsewhere through nice
- * when below normal is asked (ADR 0413).
+ * when below normal is asked.
  */
 export const startCommand = (
   command: SpawnCommand,
@@ -718,7 +718,7 @@ export const startCommand = (
 ): JobObjectSpawn => {
   const jobObjects = platform === 'win32';
   if (jobObjects && jobObject) return jobObjectCommand(command, cwd, { belowNormal });
-  // On Windows only the Job Object's helper starts a program below normal (ADR 0413).
+  // On Windows only the Job Object's helper starts a program below normal.
   return { ...(belowNormal && !jobObjects ? nicedCommand(command, findNice) : command), cwd };
 };
 
@@ -745,7 +745,7 @@ export const nodeSpawnOptions = (
   };
 };
 
-/** The real spawner. Unit tests use a fake one instead (ADR 0021). */
+/** The real spawner. */
 export const processSpawner: Spawner = {
   spawn: (file, args, asked) => {
     const { env, shell = false } = asked;
@@ -762,17 +762,17 @@ export const processSpawner: Spawner = {
   killTree: killProcessTree,
   jobObjects: jobObjectsHere,
   // Never the working directory or a relative PATH folder, where a repository could plant its
-  // own git.exe (#12).
+  // own git.exe.
   resolve: (file, env) => resolveExecutable(file, { env }),
 };
 
-/** The real runner. Unit tests use execProcessWith with a fake spawner instead (ADR 0021). */
+/** The real runner. */
 export const execProcess: ExecProcess = execProcessWith(processSpawner);
 
-/** The real line-by-line runner. Unit tests use streamProcessWith with a fake spawner. */
+/** The real line-by-line runner. */
 export const streamProcess: StreamProcess = streamProcessWith(processSpawner);
 
-// The narrower runner the scripts' shells inject (ADR 0021): the exit code and the output
+// The narrower runner the scripts' shells inject: the exit code and the output
 // together. Unit tests pass a fake one.
 export interface ProcessOutcome {
   /** The exit code; `null` when the process could not start or was killed. */
@@ -802,7 +802,7 @@ export const spawnProcess: RunProcess = runProcessThrough(execProcess);
 
 /**
  * Runs `file` in the foreground in `cwd` with this process's stdin, stdout and stderr, for a
- * program a person drives, such as a resumed claude session (ADR 0126). In this process's group,
+ * program a person drives, such as a resumed claude session. In this process's group,
  * so the terminal's Ctrl+C reaches it; no deadline, since the person ends it. It gets `env`, not
  * this process's environment. Its exit code, 1 when a signal ended it; rejects when it cannot start.
  */
@@ -813,7 +813,7 @@ export type ForegroundProcess = (
   env: NodeJS.ProcessEnv,
 ) => Promise<number>;
 
-/** `foregroundProcess` through the given spawner. Unit tests pass a fake spawner (ADR 0021). */
+/** `foregroundProcess` through the given spawner. */
 export const foregroundProcessWith =
   ({ spawn }: Spawner): ForegroundProcess =>
   (file, args, cwd, env) =>
@@ -828,7 +828,7 @@ export const foregroundProcess: ForegroundProcess = foregroundProcessWith(proces
 
 /**
  * Starts a launcher that hands a program to another process and returns, such as a new terminal
- * window (ADR 0222): stdio ignored, so what it starts holds none of this process's pipes, and its
+ * window: stdio ignored, so what it starts holds none of this process's pipes, and its
  * exit code once it exits, or killed at its deadline.
  */
 export type LaunchProcess = (
@@ -838,7 +838,7 @@ export type LaunchProcess = (
   options: { cwd: string; env?: NodeJS.ProcessEnv | undefined; timeoutMs: number },
 ) => Promise<Pick<ExecResult, 'exitCode' | 'stderr' | 'killed'>>;
 
-/** `launchProcess` through the given spawner and clock. Unit tests pass a fake spawner (ADR 0021). */
+/** `launchProcess` through the given spawner and clock. */
 export const launchProcessWith =
   ({ spawn, killTree }: Spawner, timers: Timers = realTimers): LaunchProcess =>
   (file, args, { cwd, env = process.env, timeoutMs }) =>
