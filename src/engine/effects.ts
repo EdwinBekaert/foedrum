@@ -9,7 +9,7 @@ import type { EffectKey } from './event-store.ts';
  * Where an effect lands (a pull request, a comment, a label on the code host). Its results are
  * checked against the effect's schema before it returns them: they come from outside the process,
  * and the ledger keeps them for good. Both calls stop what they do on the code host when `signal`
- * aborts: the driver aborts an effect at its deadline, below the batch lease (ADR 0044, #130).
+ * aborts: the driver aborts an effect at its deadline, below the batch lease (ADR 0044).
  */
 export interface EffectTarget {
   /**
@@ -37,7 +37,7 @@ export type Applied = { result: unknown; via: 'ledger' | 'found' | 'applied' };
  * target's when a run before applied it and was killed before recording it, else the result of
  * applying it now. Whatever the target answered is recorded; nothing is recorded when it fails.
  * Calls for one key must not overlap: both would find nothing and apply it. `signal` goes to the
- * target; once it aborts, nothing more is asked or recorded (#130).
+ * target; once it aborts, nothing more is asked or recorded.
  */
 export const applyEffect = async (
   ledger: Ledger,
@@ -84,8 +84,8 @@ const textOf = (error: unknown): string => {
 };
 
 /**
- * The effects of every source together (ADR 0072): the keys each gives, and each key applied by
- * the source that gave it. A source that throws stops none of the others (ADR 0335). The shortest
+ * The effects of every source together: the keys each gives, and each key applied by the source
+ * that gave it. A source that throws stops none of the others (ADR 0335). The shortest
  * deadline of theirs holds for all, the driver's when none sets one.
  */
 export const combineEffects = (...sources: readonly DriverEffects[]): DriverEffects => {

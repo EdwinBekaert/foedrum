@@ -1,4 +1,5 @@
-// What a driver does when it starts on a store, before it takes new work (ADR 0033, ADR 0037).
+// What a driver does when it starts on a store, before it takes new work
+// (docs/design/engine/drivers.md).
 
 import type { CleanReport } from '../workspace/attempt-worktrees-git.ts';
 import type { DriverLock } from './driver-lock.ts';

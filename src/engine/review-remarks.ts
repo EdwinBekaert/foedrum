@@ -64,7 +64,7 @@ export interface ReviewAnswer {
  * The dispositions at a file that the findings rounds of the path `after` a review round gave, up to
  * the next round sent back from the pull request, the newest round first so the last answer to a
  * remark is the one found first: a Taster's finding contested a disposition, and the round that
- * answered it again changed it (ADR 0508). A disposition with no file is the change as a whole's,
+ * answered it again changed it. A disposition with no file is the change as a whole's,
  * never a remark's, except in a round that took reviews on (ADR 0534): its last no-file dispositions,
  * as many as the bodies of those reviews, are their answers, in order, returned by the review's id.
  */

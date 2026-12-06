@@ -180,7 +180,7 @@ export const changesSince = (
  * The check the driver runs before each attempt of a claimed order that reads its issue, a
  * brewer's or an action's (ADR 0368): it reads the issue's activity and gives what changed since
  * its approval. A Brewery order is never checked: no label approves it, and the Brewery is its
- * users' own repository (ADR 0359).
+ * users' own repository.
  */
 export const createOrderCheck =
   ({ activity, users, login, filterOf }: OrderCheckOptions): OrderCheck =>

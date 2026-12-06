@@ -1,6 +1,6 @@
 // What a driver said of the batches that threw in its passes (ADR 0328): one line per batch and pass
 // until its message changes or a pass goes over it clean, and which recovered. This only decides
-// what is printed, so it stays in the driver's memory, as the flush watch does (ADR 0027): a restart
+// what is printed, so it stays in the driver's memory, as the flush watch does: a restart
 // says each failure once more.
 
 export interface FailureLines {

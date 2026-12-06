@@ -1,8 +1,8 @@
-// When a brewed pull request is ready to merge (ADR 0225): the latest record of the checks on the
-// head the batch pushed finished with none failed, its latest base check of that head (ADR 0226)
-// found no conflict and no failing check on the merged tree, and the batch is On tap. And the
-// merge briefs the ledger recorded, one per ready record, and those outdated, to be hidden (ADR
-// 0229). Pure: the brief's effects and the status comment read it.
+// When a brewed pull request is ready to merge: the latest record of the checks on the head the
+// batch pushed finished with none failed, its latest base check of that head found no conflict and
+// no failing check on the merged tree, and the batch is On tap. And the merge briefs the ledger
+// recorded, one per ready record, and those outdated, to be hidden (docs/design/humans/github.md).
+// Pure: the brief's effects and the status comment read it.
 
 import { createHash } from 'node:crypto';
 import type { HeadCheck } from '../schemas/events.ts';
@@ -103,7 +103,7 @@ export const briefNow = (state: State, batch: Batch): MergeBrief | undefined => 
 };
 
 /**
- * What the status comment says of the open pull request of `batch` (ADR 0229): its current brief;
+ * What the status comment says of the open pull request of `batch`: its current brief;
  * else its latest brief shown on its head that no longer holds, while a re-run or a base check of
  * that head says otherwise (ADR 0350); else that it has none; nothing once no pull request of it
  * is open.

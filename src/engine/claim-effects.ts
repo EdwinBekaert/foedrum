@@ -1,9 +1,8 @@
 // The claim marks and the release of a claimed target-repository issue as the driver's effects
-// (ADR 0043, #103). What is due comes from the recorded events alone: the batch's lane, and the end
-// of each of its pull requests that the intake recorded (`pull_request.ended`). Nothing here asks
-// the code host whether a pull request merged. Each effect is found by its key before it is
-// applied (ADR 0033), and the driver holds it to its deadline (#130). The Brewery issue that is the
-// claimed issue's order is opened, and closed with a merge, the same way (ADR 0144).
+// (docs/design/intake/target-issues.md). What is due comes from the recorded events alone: the
+// batch's lane, and the end of each of its pull requests that the intake recorded
+// (`pull_request.ended`). Nothing here asks the code host whether a pull request merged. The
+// Brewery issue that is the claimed issue's order is opened, and closed with a merge, the same way.
 
 import { cancelReleased, claimOrderOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
@@ -186,8 +185,8 @@ export const claimEffectTarget = (
           const number = await marks.findIssue(effect.brewery, effectMarker(key), signal);
           return number === undefined ? undefined : { result: issueNumber(number) };
         },
-        // Only the title is copied: the target issue's text stays where it is (ADR 0144). So is
-        // its one `recipe:<name>` label, in the same call; with two, none is, and the body says why
+        // Only the title is copied: the target issue's text stays where it is. So is its one
+        // `recipe:<name>` label, in the same call; with two, none is, and the body says why
         // (ADR 1381).
         apply: async (key, signal) => {
           const title = await marks.title(repo, issue, signal);

@@ -1,6 +1,6 @@
 // An approved plan as Brewery sub-issues (ADR 0285): the driver's effects that open each sub-order's
-// issue, add it under its order and link it to what blocks it, each through the ledger and found
-// before it is applied (ADR 0033), and the `order.decomposed` that follows the last of them.
+// issue, add it under its order and link it to what blocks it, each through the ledger, and the
+// `order.decomposed` that follows the last of them.
 
 import type { Event } from '../schemas/events.ts';
 import { isPersons, type PlannedSubOrder } from '../schemas/plan.ts';

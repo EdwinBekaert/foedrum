@@ -1,6 +1,6 @@
 // Rack, the cleanup recipe's actions (ADR 0383): archive the finished batches, delete old archive
 // folders and old temporary files. The engine runs them itself, through the ledger, as it runs the
-// openPullRequest action (ADR 0071); no brewer, no model.
+// openPullRequest action; no brewer, no model.
 
 import { AttemptEffectKey } from '../schemas/store.ts';
 import { z } from '../schemas/zod.ts';

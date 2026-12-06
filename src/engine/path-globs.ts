@@ -1,5 +1,5 @@
 // Path globs matched against paths as git names them, relative to the repository with `/` between
-// folders (ADR 0201, ADR 0274).
+// folders, as foedrum.jsonc and the test maps write them.
 
 import { posix } from 'node:path';
 

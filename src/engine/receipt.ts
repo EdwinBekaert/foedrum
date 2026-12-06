@@ -1,6 +1,6 @@
-// An attempt's receipt as a person reads it (ADR 0172): one line per attempt where a batch is
+// An attempt's receipt as a person reads it (ADR 0436): one line per attempt where a batch is
 // shown, a line beside it for each part of the engine's own work in the attempt, and a batch's
-// total (ADR 0436). Never a cost: claude reports list prices, not what a user pays (ADR 0181).
+// total. Never a cost: claude reports list prices, not what a user pays.
 
 import type { Receipt, Usage } from '../schemas/events.ts';
 import type { Attempt, Batch } from './fold.ts';
@@ -105,7 +105,7 @@ const engineLines = (
 };
 
 /**
- * The lines of `batch`'s receipts in the order its attempts ran (ADR 0172, ADR 0436): each
+ * The lines of `batch`'s receipts in the order its attempts ran: each
  * attempt's setup, then its model session, then its checks and Brett's mutant runs.
  */
 export function receiptLinesOf(batch: Batch): ReceiptLine[] {
@@ -200,7 +200,7 @@ const tokensIn = (usages: readonly Usage[]): number =>
 const attemptsIn = (lines: readonly ReceiptLine[]): number =>
   new Set(lines.map(({ stepId, attempt }) => `${stepId} #${attempt}`)).size;
 
-/** What the pull request's one-line "How this was brewed" counts of a batch (#1200). */
+/** What the pull request's one-line "How this was brewed" counts of a batch. */
 export interface Brewed {
   /** The attempts with a receipt line, as `totalParts` counts them. */
   attempts: number;
@@ -210,7 +210,7 @@ export interface Brewed {
   tokens?: number;
 }
 
-/** What `batch` took, for the pull request's one line (#1200); none when no attempt has a receipt line. */
+/** What `batch` took, for the pull request's one line; none when no attempt has a receipt line. */
 export function brewedOf(batch: Batch): Brewed | undefined {
   const lines = receiptLinesOf(batch);
   if (lines.length === 0) return undefined;

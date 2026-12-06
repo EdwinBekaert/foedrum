@@ -1,8 +1,8 @@
-// The lane label of a batch of a Brewery issue (#406, ADR 0154): one `foedrum:<…>` label at a
-// time on its issue, naming the person's action while the batch waits on them (ADR 0316), or on the Brewery issue that is a claimed batch's order (ADR 0155), set
-// through the ledger as the driver's effects, `[batchId, "label.<n>"]`, as the status comment's
-// revisions are (ADR 0072): due when the lane's label is not the one the latest revision left,
-// found on the issue before it is applied (ADR 0033).
+// The lane label of a batch of a Brewery issue: one `foedrum:<…>` label at a time on its issue, or
+// on the Brewery issue that is a claimed batch's order, naming the person's action while the batch
+// waits on them (docs/design/humans/github.md). Set through the ledger as the driver's effects, as
+// the status comment's revisions are: due when the lane's label is not the one the latest revision
+// left.
 
 import { LaneLabelName, LaneLabelRevision, RetiredLaneLabel } from '../schemas/lane-label.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
@@ -28,13 +28,13 @@ export interface LaneLabelHost extends Pick<IssueMarks, 'labels' | 'addLabel' | 
 }
 
 /**
- * The label of `batch`'s lane: the person's action while it waits on them (ADR 0316). None for a
+ * The label of `batch`'s lane: the person's action while it waits on them. None for a
  * cancelled batch, nor for one on tap that waits on nobody: its pull requests ended, its order's
  * sub-orders all merged, or it has none and no approved plan.
  */
 export const laneLabel = (
   batch: Batch,
-  /** Its order's sub-orders, in merge order, once it is split (ADR 0293). */
+  /** Its order's sub-orders, in merge order, once it is split. */
   subOrders: readonly SubOrderRow[] = [],
 ): LaneLabelName | undefined => {
   const { lane } = batch;
@@ -50,9 +50,9 @@ export const laneLabel = (
         case 'plan_review':
           return 'foedrum:awaiting-approval';
         case 'needs_input':
-        // An issue that changed since its approval waits for continue or stop (ADR 0368).
+        // An issue that changed since its approval waits for continue or stop.
         case 'order_changed':
-        // A refused push waits for stop (ADR 0418).
+        // A refused push waits for stop.
         case 'push_refused':
           return 'foedrum:awaiting-answer';
         default:
@@ -62,7 +62,7 @@ export const laneLabel = (
       if (lane.pullRequests.some((url) => batch.pullRequestEnds?.[url] === undefined)) {
         return 'foedrum:awaiting-merge';
       }
-      // A plan a person approved: its sub-orders brew until every one merged (ADR 0281, ADR 0293).
+      // A plan a person approved: its sub-orders brew until every one merged.
       return lane.pullRequests.length === 0 &&
         planApproval(batch) !== undefined &&
         orderEnd(subOrders)?.kind !== 'done'

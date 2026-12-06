@@ -1,5 +1,5 @@
 // The end of a split order (ADR 0293): each sub-order its latest breakdown keeps, with its latest
-// batch's state (ADR 0385) and the release that followed its merge, and whether every one of them merged, or
+// batch's state and the release that followed its merge, and whether every one of them merged, or
 // which keep the order open and why. The order's status comment shows it, and the close of the
 // order's Brewery issue waits for it (`brewery-closes.ts`).
 

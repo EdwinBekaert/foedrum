@@ -1,6 +1,6 @@
 // The round a Brett attempt after a Taster's round tests (ADR 0441): the change since the commit the
 // Brett attempt before it tested, and the verdicts that attempt recorded, which a line the round
-// left keeps; none when the base was merged in since (ADR 0488).
+// left keeps; none when the base was merged in since.
 
 import type { MutantRecord, MutantVerdict } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
@@ -77,7 +77,7 @@ export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | 
 /**
  * `round`, unless the base `merged` was merged in since it: the range from the commit it tested
  * then holds the lines the base brought in, which are not the batch's, so the attempt tests the
- * whole change and keeps no verdict (ADR 0488), as a Taster's round does (ADR 0164). `isAncestor`
+ * whole change and keeps no verdict, as a Taster's round does (ADR 0488). `isAncestor`
  * asks git whether a commit is on the line to another.
  */
 export async function mutantRoundSinceMerge(

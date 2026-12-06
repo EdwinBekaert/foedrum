@@ -105,7 +105,8 @@ export function lensRounds(batch: Batch, stepId: string, before?: number): LensR
  * The round of the latest review of `stepId`, when it approved and the batch went back for findings
  * after it with no review of the step since: a child of a parallel group that found nothing and
  * did not run again (ADR 0357). Such a child ran in every round of the batch's latest run until it
- * approved, so its reviews since that run began are its group's rounds. `undefined` for a step whose latest review is of the latest round.
+ * approved, so its reviews since that run began are its group's rounds. `undefined` for a step
+ * whose latest review is of the latest round.
  */
 export function keptRound(batch: Batch, stepId: string): number | undefined {
   const rounds = lensRounds(batch, stepId);

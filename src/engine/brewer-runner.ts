@@ -100,7 +100,7 @@ export interface AttemptStart {
 export interface AttemptEnd {
   ending: Ending;
   usage?: Usage;
-  /** What the attempt took, when the runner read its stream (ADR 0172). */
+  /** What the attempt took, when the runner read its stream: its receipt (`receipt.ts`). */
   receipt?: Receipt;
   /** What a check step read, one per check; a brewer's attempt, its repository's setup's when it has one. */
   readings?: readonly GravityReading[];

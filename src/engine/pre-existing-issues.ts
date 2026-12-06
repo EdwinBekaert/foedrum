@@ -1,8 +1,7 @@
 // A pre-existing finding as a Brewery issue once its batch's pull requests merged (ADR 0356): one
 // issue per finding a Taster raised and the step its findings route went back to left as there
-// before the change (ADR 0191), or a Taster's approval marked so (ADR 1434), each through the
-// ledger and found by its key before it is applied (ADR 0033), with the label that marks it and no
-// recipe.
+// before the change, or a Taster's approval marked so, each through the ledger, with the label that
+// marks it and no recipe.
 
 import { pullRequestOf } from '../schemas/events.ts';
 import { type Disposition, lensFirst, placeOf, type TastingFinding } from '../schemas/out-doc.ts';
@@ -79,7 +78,7 @@ const endShownIn = (state: State, batchId: string): boolean =>
 
 /**
  * The findings of `batch` the step a findings route went back to left as pre-existing, each paired
- * with its disposition as the merge brief pairs them (ADR 0191), and those a Taster's approval
+ * with its disposition as the merge brief pairs them, and those a Taster's approval
  * marked as there before the change, which sent no round and which no disposition answered
  * (ADR 1434), keyed by its step, its round and its place among the round's findings: none until
  * every pull request of it merged. Only the step's latest attempt is marked so: the leftovers of

@@ -1,6 +1,5 @@
-// The Brewery's recipe files as the engine's Recipes (ADR 0053), the shell: reads
-// `recipes/*.jsonc`, `brewers/*.md` and the lenses of `lenses/diff/` and `lenses/plan/` (ADR 0143)
-// from the Brewery's root, and the same folders of Foedrum's own `defaults/` (ADR 0098).
+// The Brewery's recipe files as the engine's Recipes, the shell: reads the Brewery's recipes,
+// brewers and lenses and those of Foedrum's own `defaults/` (docs/design/recipes/configuration.md).
 // recipe-files.ts decides.
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -105,8 +104,8 @@ export function breweryRecipes(root: string): Recipes {
 
 /**
  * The Brewery's house-yeast rule files (ADR 0169): the `.md` files directly in `house-yeast/`, and
- * those in `house-yeast/<owner>/<name>/` for the repositories whose rules the Brewery keeps (ADR
- * 0018), by their path from the Brewery's root.
+ * those in `house-yeast/<owner>/<name>/` for the repositories whose rules the Brewery keeps, by
+ * their path from the Brewery's root.
  */
 export function readHouseYeast(root: string): BreweryFile[] {
   /** The folders directly in `folder` of `root`, by name; none when it cannot be listed. */

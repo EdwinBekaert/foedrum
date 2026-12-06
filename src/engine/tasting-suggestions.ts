@@ -1,6 +1,6 @@
 // What a Brewery could taste next (ADR 0419): the models its brewers ran on that no tasted entry
 // covers, and the steps a cheaper level might do for. A pure core: `foedrum doctor` shows one line
-// of it, `foedrum taste` (#1143) the whole list.
+// of it, `foedrum taste` the whole list.
 
 import type { Event } from '../schemas/events.ts';
 import { type Effort, ModelLevel, type TastedEntry } from '../schemas/models.ts';

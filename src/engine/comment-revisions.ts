@@ -1,6 +1,7 @@
 // The comments Foedrum keeps on a Brewery issue as revisions in the ledger, `[batchId,
-// "<prefix>.<n>"]`, each found by its marker on the Brewery's own comment before it is applied
-// (ADR 0033, ADR 0072): the status comment's and the plan comment's (ADR 0233).
+// "<prefix>.<n>"]`, each found by its marker on the Brewery's own comment before it is applied, so
+// a kill never posts twice: the status comment's and the plan comment's
+// (docs/design/humans/github.md).
 
 import { StatusRevision } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';

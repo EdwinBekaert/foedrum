@@ -1,8 +1,7 @@
-// The checks GitHub runs on an open pull request's head (ADR 0213): each intake pass reads the head
-// of every open pull request of a batch on tap that its ledger opened, and every check on it, and
-// records when it began to wait for them and, once they have all finished, how each one finished.
-// There is no deadline: the engine waits as long as they run, and the status comment says so.
-// A record with failed checks keeps the end of each failed Actions job's log (ADR 0228).
+// The checks GitHub runs on an open pull request's head: each intake pass reads the head of every
+// open pull request of a batch on tap that its ledger opened, and every check on it, and records
+// what it found (docs/design/intake/open-pull-requests.md). There is no deadline: the engine waits
+// as long as they run, and the status comment says so.
 
 import {
   type CheckConclusion,

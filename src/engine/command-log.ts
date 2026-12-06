@@ -1,4 +1,4 @@
-// The one way the command layer appends (ADR 0019, ADR 0025): a command is decided against every
+// The one way the command layer appends (ADR 0019): a command is decided against every
 // event committed so far, inside the write transaction that appends its events, so a second writer
 // on the same store (another driver, a terminal command) can never make it decide on a stale state.
 
@@ -8,9 +8,9 @@ import type { EventStore, EventStoreTransaction } from './event-store.ts';
 import { emptyState, fold, type State } from './fold.ts';
 import type { Recipes } from './recipes.ts';
 
-/** Time between Conditioning and Stuck reminders: 2 days (architecture §4.3). */
+/** Time between Conditioning and Stuck reminders: 2 days. */
 export const defaultReminderMs = 2 * 24 * 3_600_000;
-/** How long an Ordered batch may wait to be routed: 1 hour (ADR 0032). */
+/** How long an Ordered batch may wait to be routed: 1 hour. */
 export const defaultRoutingMs = 3_600_000;
 
 export interface CommandLogOptions {

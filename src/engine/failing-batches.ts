@@ -1,6 +1,6 @@
 // Since when a driver's passes fail on each batch (ADR 0335): one clock per batch across its passes,
 // and one for its readings, which can hide a deadline, where an effect that fails cannot. It decides
-// when a batch is marked, so it stays in the driver's memory, as the flush watch does (ADR 0027): a
+// when a batch is marked, so it stays in the driver's memory, as the flush watch does: a
 // restart makes a mark later, never sooner.
 
 import type { FailingPass } from '../schemas/events.ts';

@@ -1,6 +1,6 @@
-// The event store: the append-only event log, leases and the idempotency ledger (ADR 0002,
-// architecture §4.1). Callers depend on this interface only, so the storage behind it can change
-// (ADR 0002: `better-sqlite3` is the fallback for `node:sqlite`).
+// The event store: the append-only event log, leases and the idempotency ledger
+// (docs/design/engine/event-store.md). Callers depend on this interface only, so the storage
+// behind it can change: `better-sqlite3` is the fallback for `node:sqlite`.
 
 import type { Event } from '../schemas/events.ts';
 import type { BatchLease, EffectKey, KeptOutDoc, Lease, PushedThrough } from '../schemas/store.ts';

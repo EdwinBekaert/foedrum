@@ -1,4 +1,4 @@
-// The reply Foedrum posts on a pull request once a review round is done (#1177, ADR 0432): each
+// The reply Foedrum posts on a pull request once a review round is done (ADR 0432): each
 // remark of the reviews that sent the batch back, with the disposition its brewer gave it and why.
 // One comment through the ledger per round, `[batch, step, attempt, "reply"]`.
 

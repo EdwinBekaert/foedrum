@@ -1,5 +1,5 @@
 // The steps a person's skip went past that did not pass (ADR 0345), which the pull request's body and
-// the status comment say by these words, as the merge brief does (ADR 0225).
+// the status comment say by these words, as the merge brief does.
 
 import { type Attempt, type Batch, latestAttempt, onFindings } from './fold.ts';
 

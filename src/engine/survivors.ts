@@ -53,7 +53,7 @@ export const leftOutOf = (output: unknown): string | undefined => {
 
 type Told = (text: string) => string;
 
-/** A survivor's edit as a one-line diff, and the bug it plants; a record from before ADR 0319 has no edit. */
+/** A survivor's edit as a one-line diff, and the bug it plants; a record with no `original` has no edit. */
 const plantedText = (
   { original, replacement, description }: MutantRecord,
   told: Told = (text) => text,

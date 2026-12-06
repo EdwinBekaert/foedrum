@@ -7,8 +7,8 @@ import { waitsForOpenSlot } from './limits.ts';
 /**
  * Whether `batch` brews: it is in the lane a wind-down lets go on to its next step, and a person's
  * pause holds none of it that is not already running. A paused batch with no attempt started waits
- * for a person's continue (ADR 0202), as a Stuck one does, and a continued order's waits for a slot
- * of the open-order limit `openOrders` (ADR 0464).
+ * for a person's continue, as a Stuck one does, and a continued order's waits for a slot of the
+ * open-order limit `openOrders`.
  */
 const brews = (state: State, batch: Batch, openOrders: number): boolean =>
   batch.lane.kind === 'brewing' &&

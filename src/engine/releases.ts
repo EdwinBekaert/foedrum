@@ -1,4 +1,4 @@
-// The releases of the repositories a `release` blocker waits on (ADR 0216, ADR 0223): each intake
+// The releases of the repositories a `release` blocker waits on (ADR 0223): each intake
 // pass reads the latest release of every repository with a merged, unreleased `release` blocker,
 // and records it once it holds a merge of every blocker that waits on it, so the sub-orders they
 // block start.

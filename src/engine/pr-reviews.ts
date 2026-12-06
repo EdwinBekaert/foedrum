@@ -1,10 +1,8 @@
-// The reviews of an open pull request that send its batch back (ADR 0382, ADR 0432): each intake
-// pass reads the reviews of the pull request a batch on tap follows, or brews a round for (ADR
-// 0534), and records those of someone in the Brewery's `users`, its own login included, that were
-// submitted with "Comment", or ask for changes as the person's latest review that approves, asks
-// for changes or was dismissed, and have not sent the batch back yet, with their comments. A
-// pending review, which holds the person's line comments until they submit it, and a review by
-// anyone else are never recorded.
+// The reviews of an open pull request that send its batch back: each intake pass reads the reviews
+// of the pull request a batch on tap follows, or brews a round for, and records those of someone in
+// the Brewery's `users` that ask for changes and have not sent the batch back yet, with their
+// comments (docs/design/intake/open-pull-requests.md). A pending review and a review by anyone else
+// are never recorded.
 
 import { type AskedReview, MOST_REVIEWS, type ReviewComment } from '../schemas/events.ts';
 import type { CommandLog } from './command-log.ts';
@@ -41,7 +39,7 @@ export interface ReviewReadOptions {
   log: CommandLog;
   reader: PullRequestReviewReader;
   clock: () => Date;
-  /** The Brewery's `users`: only their reviews count (ADR 0359, ADR 0382). */
+  /** The Brewery's `users`: only their reviews count. */
   users: readonly string[];
   /** The Brewery's own login, whose review counts as any login's in `users` does (ADR 0432). */
   self: string;

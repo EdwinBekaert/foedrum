@@ -23,8 +23,8 @@ export interface QueuedOrder {
 type Ranks = ReadonlyMap<string, Rank>;
 
 /**
- * Whether a sub-order of the latest breakdown of `order` has no batch yet (ADR 0211). A person's
- * entry never gets one, so it is none that is left (ADR 1266).
+ * Whether a sub-order of the latest breakdown of `order` has no batch yet. A person's entry never
+ * gets one, so it is none that is left (ADR 1266).
  */
 export const hasSubOrdersLeft = (state: State, order: OrderRef): boolean => {
   // A claimed order's breakdown is kept under its Brewery issue's number (ADR 0545).
@@ -126,7 +126,7 @@ export const placeAt = (
 /**
  * Why `order` cannot be ranked, from the folded state alone, or undefined: it is a sub-order, which
  * its plan ranks, or it has a batch, so it left the queue, and no sub-order of its latest breakdown
- * is left to start (ADR 0211); the command layer reads a claimed order's number first (ADR 0329).
+ * is left to start; the command layer reads a claimed order's number first (ADR 0329).
  */
 export const rankRefusal = (state: State, order: OrderRef): string | undefined => {
   const name = orderSaid(state, order);

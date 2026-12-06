@@ -1,11 +1,8 @@
-// The recipe label of a batch whose recipe a person chose, by answering a step that chooses it
-// (ADR 0232) or by foedrum recipe (ADR 0240): `recipe:<name>` on its Brewery issue, or on the
-// Brewery issue that is a claimed batch's order (ADR 0156), set once per choice through the ledger
-// as the driver's effect `[batchId, "recipe-label:<name>"]`, `#<n>` added for a recipe's n-th
-// choice in the batch (ADR 0374), found on the issue before it is applied
-// (ADR 0033), as the lane labels are (ADR 0154): the issue's other recipe labels come off, so its
-// next order has one to route by. A label added after routing routes only the issue's next batch
-// (ADR 0068).
+// The recipe label of a batch whose recipe a person chose, by answering a step that chooses it or
+// by foedrum recipe: `recipe:<name>` on its Brewery issue, or on the Brewery issue that is a
+// claimed batch's order, set once per choice through the ledger as the lane labels are
+// (docs/design/intake/routing.md). The issue's other recipe labels come off, so its next order has
+// one to route by. A label added after routing routes only the issue's next batch.
 
 import type { BatchEffectKey } from '../schemas/store.ts';
 import { breweryIssueOf, latestOf } from './claim-orders.ts';
@@ -24,9 +21,8 @@ export interface RecipeLabelEffectsOptions {
 export const MASH_IN = 'mash-in';
 
 /**
- * The key of the `choice`-th time a person chose `recipe` in the batch: the first keeps the key it
- * always had, and a later one is a key of its own, so a choice back to it labels the issue again
- * (ADR 0374).
+ * The key of the `choice`-th time a person chose `recipe` in the batch: the first has the plain
+ * key, and a later one a key of its own, so a choice back to it labels the issue again (ADR 0374).
  */
 const keyOf = (batchId: string, recipe: string, choice: number): BatchEffectKey => ({
   batchId,
@@ -74,7 +70,7 @@ export const recipeLabelEffects = ({ brewery, host }: RecipeLabelEffectsOptions)
       const key = keyOf(batchId, recipe.name, choice);
       const encoded = effectKey.encode(key);
       // Once per choice: a later choice in the batch, of another recipe or back to this one,
-      // labels the issue again (ADR 0240, ADR 0374).
+      // labels the issue again.
       if (state.effects.has(encoded)) return [];
       // An older Foedrum labelled the batch once, under `recipe-label`, with the label it recorded:
       // a first choice of that recipe.
