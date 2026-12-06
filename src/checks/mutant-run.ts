@@ -1,14 +1,6 @@
-// Brett's mutants run around the brewer runner: once a Brett attempt's session succeeded, the
-// engine checks each mutant against the batch's change, and runs each valid mutant in a fresh
-// scratch tree with the mutant's edit, on the test files Brett names for it and the test files the
-// batch added or changed. Each set of files runs once unmutated in a scratch tree of the attempt's
-// commit first, which the mutant's run is compared with and which sets its time limit; a mutant
-// that survives its files gets one run of the whole test check to confirm it; a mutant with no
-// file to run is not covered. Each mutant's verdict is recorded on the attempt's end. The attempt
-// succeeds whatever the verdicts, unless its step blocks: then a survivor blocks it by findings.
-// After a Taster's round only the lines the round changed are tested, and the other lines keep the
-// verdicts of the Brett attempt before, unless the base was merged in since: then the whole change
-// is tested. The rules are docs/design/recipes/tasting.md's.
+// Brett's mutants run around the brewer runner: once a Brett attempt's session succeeded, each
+// mutant is run in a scratch tree and its verdict recorded on the attempt's end. The rules are
+// docs/design/recipes/tasting.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine } from '../engine/base-merge.ts';

@@ -1,12 +1,7 @@
 // Whether a mutant's test run killed it, from the test reports of the baseline and of the run with
-// the mutant: only a test that fails because of the mutant kills it, a test of the mutant's module
-// that passed at the baseline and fails or no longer reports, or a failure the baseline did not
-// have. A test that fails in both runs does not. The engine's mutant runs compare a run of some test
-// files with the unmutated run of the same files, by the tests' names, since a passing test in a
-// TAP report has no location; `ran`, which keeps only the tests a report places in those files, is
-// for a baseline of a wider run. The review's own runs judge the same way
-// (scripts/mutant-verdict/core.ts), from node's runner instead of the test map's reports. The rules
-// are docs/design/recipes/tasting.md's.
+// the mutant. Tests are compared by name, since a passing test in a TAP report has no location;
+// scripts/mutant-verdict/core.ts judges the review's own runs the same way. The rules are
+// docs/design/recipes/tasting.md's.
 
 import type { MappedReport } from './red-proof.ts';
 
