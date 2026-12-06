@@ -11,7 +11,7 @@ import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { routedMerge } from '../../src/engine/base-merge.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
-import type { Batch } from '../../src/engine/fold.ts';
+import { actedOn, type Batch } from '../../src/engine/fold.ts';
 import {
   type PullRequestReviewReader,
   type ReadReview,
@@ -932,7 +932,7 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
       ]);
     });
 
-    it('a review read while a failing-check round brews stays out of that round: its retry reads the checks alone, and the next round takes the review', async () => {
+    it('a review read while a failing-check round brews is taken on by its retry, which reads the checks alone in its route; no next round takes the review (#1485, amends ADR 0534)', async () => {
       const checkRound = {
         from: OPEN,
         why: 'pull_request' as const,
@@ -957,19 +957,12 @@ describe('a review that asks for changes sends the batch back (ADR 0382)', () =>
         [],
         route.text,
       );
-      // The round ends without it: the review, not joined, is acted on once, in the next round.
+      // The retry took the review on, so the round answers it and no later round takes it on.
+      assert.deepStrictEqual([...actedOn(batch(log), fixPullRequest)], [81]);
       append(finishing);
       assert.equal(batch(log).lane.kind, 'on_tap');
       await pass(log, fakeReader([asks(81, 'ada', 'Name it.')]).reader);
-      assert.deepStrictEqual(tick(log), [
-        {
-          kind: 'fix_pull_request',
-          batchId: 'b1',
-          pullRequest: fixPullRequest,
-          head: secondHead,
-          cause: { kind: 'review', reviews: [81] },
-        },
-      ]);
+      assert.deepStrictEqual(tick(log), []);
     });
 
     describe('the record of a review while the round brews (admission)', () => {
