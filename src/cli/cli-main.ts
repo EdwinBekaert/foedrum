@@ -23,7 +23,7 @@ import { stopOnSignals } from '../platform/processes.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { z } from '../schemas/zod.ts';
 import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
-import { runGit, runGitWith } from '../workspace/git.ts';
+import { runGitWith } from '../workspace/git.ts';
 import { mutatesIn } from './attempt-brewers.ts';
 import { brewerSource } from './brewer-report.ts';
 import { breweryCheckSlots } from './commands.ts';
@@ -122,7 +122,7 @@ export const cliFromCheckout = async (
       // Through the engine's git, in each repository's clone as serve finds it (ADR 0092).
       readKeptBranches: (state, unpushed) => {
         const cloneOf = (repo: string) => attemptClone(configFiles(), homedir(), repo);
-        return readKeptBranches(state, unpushed, { git: runGit, cloneOf });
+        return readKeptBranches(state, unpushed, { git: runGitWith(options?.exec), cloneOf });
       },
       // A rewind's commits, in the clone of each repository as serve finds it (ADR 0459).
       resolveRewindCommits: (commits) =>
