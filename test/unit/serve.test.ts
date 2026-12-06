@@ -216,6 +216,8 @@ describe('runServe', () => {
     });
   });
 
+  const PUSHED_COMMIT = 'c'.repeat(40);
+
   /**
    * Brews 12-1 with the porter recipe until its pull request is open, for a repository with
    * `repository`'s fields in foedrum.jsonc and the Brewery's `testMaps`, a push whose change touches
@@ -273,6 +275,8 @@ describe('runServe', () => {
     });
     const push = () =>
       fakeBranchPush({
+        // A commit other than the batch's start, which the fake worktrees put at FAKE_COMMIT.
+        commit: async () => PUSHED_COMMIT,
         touchedFiles: async () => ['README.md', '.foedrum/test-map.jsonc'],
       });
     assert.equal(await runServe(f.setup, shell({ fetch: github.fetch, push, git })), 0);
@@ -296,12 +300,13 @@ describe('runServe', () => {
 
   it('records the test map as a sensitive file of the push, with the modules its change adds unmeasured: regression test', async () => {
     const blob = 'e'.repeat(40);
-    // The change starts and ends at one commit here: the first read is the base's, with no map.
+    // The change starts at FAKE_COMMIT, which has no map, and ends at the pushed commit, which has one.
     let lists = 0;
     const git: Git = async (_cwd, args) => {
       if (args[0] === 'ls-tree') {
         lists += 1;
-        const stdout = lists === 1 ? '' : `100644 blob ${blob}\t.foedrum/test-map.jsonc\0`;
+        const stdout =
+          args[2] === PUSHED_COMMIT ? `100644 blob ${blob}\t.foedrum/test-map.jsonc\0` : '';
         return { code: 0, stdout, stderr: '' };
       }
       if (args[0] === 'cat-file' && args[2] === blob) {
