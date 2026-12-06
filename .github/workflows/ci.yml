@@ -76,13 +76,10 @@ jobs:
           echo "npm run check took $(( $(date +%s) - start )) s" | tee "$RUNNER_TEMP/check-time.txt"
           exit "$status"
 
-      # The sandbox check steps run in on Linux (ADR 0076), so its integration test runs against
-      # the real bwrap here instead of skipping; and slirp4netns and pasta (passt), the user-mode
-      # network stacks a setup's network namespace gets the network from, whose cases fail on CI
-      # without them (ADR 0218), what each can see of the host's files among them (ADR 0400).
-      - name: Install bubblewrap, slirp4netns and passt
+      # The sandbox check steps run in on Linux (ADR 0076): the demo's checks run in it here.
+      - name: Install bubblewrap
         if: ${{ matrix.os == 'ubuntu-latest' }}
-        run: sudo apt-get install -y bubblewrap slirp4netns passt
+        run: sudo apt-get install -y bubblewrap
 
       # Ubuntu 24.04 and later restrict unprivileged user namespaces, which bwrap needs; the
       # profile below is the one Claude Code's sandbox docs give for it ("Ubuntu 24.04 and later:
