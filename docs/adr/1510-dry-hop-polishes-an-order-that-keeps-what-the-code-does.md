@@ -15,11 +15,12 @@ The Finer's promise, "simplifies the change without changing what it does", is t
 - **`defaults/brewers/finer-polish.md`** does an order that keeps what the code does: it reads the order and the Maltster's map, does the order's list, and may change, move and delete tests, their helpers and fixtures, comments and docs, test files the base holds included.
   It changes no behaviour, error message, output format or public interface; an item that needs one ends the attempt `blocked`, and so does an order with nothing to do.
   It has the guards `requiresOutDoc` and `requiresCommits` and `checksBeforeEnd`, as the fine has, and no `testsUnchanged`: the tests guard binds an attempt only when its brewer names it and its recipe has a red proof, and Dry-hop has neither.
-- **Its out doc schema is `polishing`**: `changes`, at least one and at most 100 of `{ file, line, why, removed }`, `removed` marking a change that deleted a test or a test file, and `removed`, at most 100 of `{ check, heldBy, why }`, each check the change took away with the test that holds it now, as #1495's table did.
+- **Its out doc schema is `polishing`**: `changes`, at least one and at most 100 of `{ file, line, why, removed }`, `removed` marking a change that took away a check, by deleting or rewriting a test, and `removed`, at most 100 of `{ check, heldBy, why }`, each check the change took away with the test that holds it now, as #1495's table did.
   A `done` with no change, or with a change marked `removed` and no row in `removed`, is refused.
 - **`defaults/recipes/dry-hop.jsonc`**, of type `brew`, `testFirst: false`: `map` (the Maltster's map, `light`), `polish` (`finer-polish`, `strong`, `larger`), `green` (`build`, `typecheck`, `lint`, `format`, `test`, back to `polish` twice at most), a parallel `taste` through `diff/acceptance`, `diff/test-design` (every round) and `diff/design-conformance`, every finding back to `polish` three times at most in each run (ADR 0354), and the pull request, a failed one back to `polish` twice at most.
   No survey, Gauger, red proof, test-design Taster of the Gauger's tests, fine or Brett.
   Its guidance, which the Innkeeper, the Brewmaster and `plan/recipe-fit` read (ADR 0375): choose it when no test can fail before the change, because the order moves, rewrites or shares tests or cleans up comments or docs and changes nothing the code does; not when it fixes a bug, adds or changes behaviour, adds a seam to the code, or refactors `src`.
+- **The polish reads the batch's whole change** (the input `change`, as the fine does): on a round back, after a check, a review or the pull request sent the batch to it again, its out doc still lists every round's changes and removed checks, since the Tasters read only its latest out doc.
 - **The Taster asks for the input `polish`** (`step:polish`): the polish's out doc, which a recipe with no `polish` step leaves out.
   The test-design lens checks each removed check against its holder: a removed check with no holder, a holder that asserts less, and a deleted test the table leaves out are each a finding.
 
@@ -27,6 +28,8 @@ The Finer's promise, "simplifies the change without changing what it does", is t
 - An order that keeps what the code does can be brewed: the Innkeeper offers Dry-hop beside Nip and Deep-brew, and a plan's sub-order may name it.
 - In Dry-hop the polish changes older test files, which ADR 0358 kept to the Gauger's red commit; the test-design Taster, which runs every round, is what reads whether a removed check is still held.
 - The Finer's name changes from `finer` to `finer-fine`: a Brewery whose recipe names `finer` names a brewer that is no longer there, which loading the recipes refuses with its line. Foedrum has no users yet, so nothing keeps the old name (#977).
+
+- Dry-hop has no correctness or security Taster: the order names its three lenses, and its changes are to tests, comments and docs. A polish that changed what the code does anyway is a finding of acceptance and design conformance, the sensitive paths still mark the pull request, and a person merges it.
 
 ## Existing Brewery
 Nothing by hand: serve loads the defaults at its start, so Dry-hop is offered after the next start.

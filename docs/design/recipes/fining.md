@@ -17,8 +17,9 @@ A Finer that commits nothing skips the green after it when green already passed 
 
 The Finer has a second file, as the Maltster has: `defaults/brewers/finer-polish.md`, which Dry-hop's `polish` step runs on `strong` at `larger` effort ([ADR 1510](../../adr/1510-dry-hop-polishes-an-order-that-keeps-what-the-code-does.md)).
 It does the order itself, an order that keeps what the code does: it moves, rewrites, shares or deletes tests, their helpers and fixtures, older test files included, and rewrites comments and docs; it changes no behaviour, error message, output format or public interface.
+It gets the input `change` as the fine does, the batch's whole change so far, so on a round back its out doc lists the changes and removed checks of every round, since the reviews read only its latest out doc.
 It has the guards `requiresOutDoc` and `requiresCommits` and checks before it ends, as the fine does, but no `testsUnchanged` guard, and Dry-hop has no red proof whose tests it would keep.
 An order with nothing to do is not done: it ends `blocked`.
-Its out doc schema is `polishing`: `changes`, at least one and at most 100 of `{ file, line, why, removed }`, `removed` marking a change that deleted a test or a test file, and `removed`, at most 100 of `{ check, heldBy, why }`, each check it took away with the test that holds it now; a `done` with a change marked `removed` and no such row is refused.
+Its out doc schema is `polishing`: `changes`, at least one and at most 100 of `{ file, line, why, removed }`, `removed` marking a change that took away a check, by deleting a test or by rewriting one, and `removed`, at most 100 of `{ check, heldBy, why }`, each check it took away with the test that holds it now; a `done` with a change marked `removed` and no such row is refused.
 Every Taster reads that out doc as the input `polish` (`step:polish`), which a recipe with no `polish` step leaves out; the test-design lens checks each removed check against its holder.
 No engine guard compares the table with the files the attempt deleted: the test-design Taster reads both.
