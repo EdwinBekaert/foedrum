@@ -120,30 +120,100 @@ export interface OwnGitDir {
   read(args: readonly string[], options?: GitOptions): Promise<GitResult>;
 }
 
+/** `promise`, or the reason of `signal` as soon as it aborts first. */
+const until = <T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> => {
+  if (signal === undefined) return promise;
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    signal.addEventListener('abort', stop, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+};
+
+/**
+ * `ask`'s answer, kept for the opener it is made for: one ask serves every call, also calls that
+ * start together. A failed ask is not kept, so the next call asks again. Only a clone's common git
+ * directory is kept this way: it cannot change while the clone is in use (docs/design/engine/git-use.md).
+ * The ask runs under the signal of the call that starts it; a call that joins it stops waiting on
+ * its own signal, and asks again under it when the starter's abort ended the ask.
+ */
+export const asked = <T>(ask: (signal?: AbortSignal) => Promise<T>) => {
+  interface Ask {
+    promise: Promise<T>;
+    signal: AbortSignal | undefined;
+  }
+  let current: Ask | undefined;
+  const start = (signal: AbortSignal | undefined): Ask => {
+    const started: Ask = {
+      signal,
+      promise: ask(signal).catch((error: unknown) => {
+        if (current === started) current = undefined;
+        throw error;
+      }),
+    };
+    return started;
+  };
+  return async (signal?: AbortSignal): Promise<T> => {
+    for (;;) {
+      signal?.throwIfAborted();
+      current ??= start(signal);
+      const started = current;
+      try {
+        return await until(started.promise, signal);
+      } catch (error) {
+        const handedOver =
+          started.signal !== signal && started.signal?.aborted === true && signal?.aborted !== true;
+        if (!handedOver) throw error;
+      }
+    }
+  };
+};
+
+const noGitDir = (clone: string) =>
+  new Error(`git rev-parse did not name the git directory of ${clone}`);
+
+/** The clone's common git directory, asked once for the opener that holds it. */
+export const commonDirOf = (git: Git, clone: string) =>
+  asked(async (signal) => {
+    const args = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
+    const common = (await gitOutput(inClone(git), clone, args, aborts(signal))).trim();
+    if (common === '') throw noGitDir(clone);
+    return common;
+  });
+
+/** The clone's common git directory and object format, asked once for the opener that holds it. */
+export const ownNamesOf = (git: Git, clone: string) =>
+  asked(async (signal) => {
+    const named = await gitOutput(
+      inClone(git),
+      clone,
+      ['rev-parse', '--path-format=absolute', '--git-common-dir', '--show-object-format'],
+      aborts(signal),
+    );
+    const [common, format] = named.split(/\r?\n/);
+    if (common === undefined || format === undefined || common === '' || format === '') {
+      throw noGitDir(clone);
+    }
+    return { common, format };
+  });
+
 /**
  * Runs `use` with a git directory of its own, made for it in the remote's root and removed after,
  * also when it fails (ADR 0090): git there reads that directory's configuration and hooks, never
  * the clone's, and writes into the clone's object store (`<git-common-dir>/objects`, so the
  * clone's alternates still count). Nothing a call killed at its deadline left is read again.
+ * `names` is the clone's `ownNamesOf`, made once for the opener.
  */
 export const withOwnGitDir = async <T>(
   git: Git,
   clone: string,
   own: OwnRemote,
+  names: ReturnType<typeof ownNamesOf>,
   signal: AbortSignal | undefined,
   use: (dir: OwnGitDir) => Promise<T>,
 ): Promise<T> => {
   const signalled = aborts(signal);
-  const named = await gitOutput(
-    inClone(git),
-    clone,
-    ['rev-parse', '--path-format=absolute', '--git-common-dir', '--show-object-format'],
-    signalled,
-  );
-  const [common, format] = named.split(/\r?\n/);
-  if (common === undefined || format === undefined || common === '' || format === '') {
-    throw new Error(`git rev-parse did not name the git directory of ${clone}`);
-  }
+  const { common, format } = await names(signal);
   const { url, root, id = randomUUID } = own;
   const gitDir = join(root, `${id()}.git`);
   const prefix = [`--git-dir=${gitDir}`];
