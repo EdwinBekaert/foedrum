@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { answerFindings } from '../helpers/answer-findings.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import {
   accepted,
   at,
@@ -48,7 +49,11 @@ describe('a fix on a finding about a test file the batch’s Gauger committed (A
     assert.ok(gauger !== undefined, 'the answer schedules the Gauger');
     const { batchId, attempt } = gauger;
     const events = accepted(
-      [...stopped, ...answer, { type: 'step.started', at, batchId, stepId: 'gauge', attempt }],
+      [
+        ...stopped,
+        ...answer,
+        eventBuilders['step.started']({ at, batchId, stepId: 'gauge', attempt }),
+      ],
       {
         kind: 'finish',
         batchId,
