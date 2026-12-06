@@ -1,7 +1,7 @@
-// What cliFromCheckout wires into `foedrum status` for #1376: the heartbeat a serve left in the
+// What cliFromCheckout wires into `foedrum status` (ADR 1376): the heartbeat a serve left in the
 // Brewery's own store, and the count of commits the checkout of Foedrum's code is behind
-// origin/main, read from the last fetch with git through the process runner a test gives. Real files and no process: git
-// answers from a fake runner that records each call (ADR 0021, ADR 0362).
+// origin/main, read from the last fetch with git through the process runner a test gives. Real
+// files and no process: git answers from a fake runner that records each call.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';

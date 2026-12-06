@@ -1,4 +1,4 @@
-// Permission rules that make Claude Code warn at startup fail npm run check (#42). The patterns
+// Permission rules that make Claude Code warn at startup fail npm run check. The patterns
 // come from the Claude Code docs linked in scripts/startup-warnings.ts; update both when the
 // docs change.
 

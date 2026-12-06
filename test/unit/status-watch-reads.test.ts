@@ -1,6 +1,6 @@
 // What the watch board keeps from one board to the next (ADR 1523): the state it folded, read in
 // the events after the last, and the Brewery's files, read once. A store that counts what it is
-// asked, over the real store; real files for the loaders, which a unit test may hold (ADR 0021).
+// asked, over the real store; real files for the loaders, which a unit test may hold.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

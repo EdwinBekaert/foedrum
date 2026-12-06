@@ -1,6 +1,6 @@
 // What `foedrum status` starts with when no serve drives the Brewery, or the checkout is behind
-// origin/main (#1376): through runCli over an in-memory store whose heartbeat the test sets, and a
-// `behind` the test gives. No process starts (ADR 0021).
+// origin/main (ADR 1376): through runCli over an in-memory store whose heartbeat the test sets, and
+// a `behind` the test gives.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -17,7 +17,7 @@ const BEHIND_41 =
   'this checkout is 41 commits behind origin/main: pull and restart serve to run them';
 const NOT_RUNNING = 'serve is not running (last seen 2026-10-14 08:15 UTC)';
 
-/** A foedrum.jsonc with room for every order, so no limit line comes above the board (ADR 0217). */
+/** A foedrum.jsonc with room for every order, so no limit line comes above the board. */
 const roomy = (): BreweryConfig =>
   ({ ...BreweryConfig.parse({ repositories: {} }), openOrders: 20 }) as BreweryConfig;
 

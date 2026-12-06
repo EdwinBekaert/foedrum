@@ -1,4 +1,4 @@
-// stop (#518, ADR 0205): a person's stop of an order makes each of its brewing batches Stuck with
+// stop (ADR 0205): a person's stop of an order makes each of its brewing batches Stuck with
 // reason `stopped`, recorded with who, from where and why; its unfinished attempts are abandoned,
 // so the driver stops their runs at its next tick, and `retry` schedules the step again.
 
@@ -180,7 +180,7 @@ describe('stop (ADR 0205)', () => {
     order(12);
     decompose();
     refuse({ kind: 'stop', order: { issue: 30 }, ...who }, /^#30 is a sub-order of #12; stop #12$/);
-    // web-7-1's Brewery issue, the order its driver opened, is #40 (ADR 0144).
+    // web-7-1's Brewery issue, the order its driver opened, is #40.
     const batchId = order(7, 'pint', 'acme/web');
     accept({
       kind: 'record',
