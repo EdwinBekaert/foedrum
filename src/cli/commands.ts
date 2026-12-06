@@ -1,9 +1,6 @@
-// The command registry (ADR 0019): one schema and one handler per command. Surfaces turn their
-// input into a command's input and run it; run.ts is the terminal's. doctor, status, stuck,
-// brewers, lenses and replay only read, and init writes only the Brewery's files, so they append nothing
-// (ADR 0030, ADR 0199). The others turn their input into one of the engine's human commands and
-// append its events through the command log, recorded with who issued it and from where
-// (ADR 0025).
+// The command registry: one schema and one handler per command, which every surface runs. A
+// command that changes state appends its events through the command log, with who issued it and
+// from where; the others append nothing. The rules are docs/design/humans/commands.md's.
 
 import { nextBatchId, targetBatchId } from '../engine/batch-id.ts';
 import { defaultLeaseMs, takeOver } from '../engine/batch-leases.ts';
@@ -112,7 +109,7 @@ export interface RegisteredCommand {
   name: string;
   summary: string;
   /**
-   * Whether it may append events (ADR 0030): such a command opens the store for writing, and its
+   * Whether it may append events: such a command opens the store for writing, and its
    * events record who issued it and from where. A read-only one never writes.
    */
   changesState: boolean;
@@ -122,7 +119,7 @@ export interface RegisteredCommand {
   optional?: readonly string[];
   /** The field that takes the positional arguments after those, one or more, as a list. */
   rest?: string;
-  /** The positional arguments after `rest`'s list, in order: the last ones given (ADR 1496). */
+  /** The positional arguments after `rest`'s list, in order: the last ones given. */
   after?: readonly string[];
   /** The options it takes, each with a value and a field of its own: the value's name, by option. */
   options?: Readonly<Record<string, string>>;
@@ -132,7 +129,7 @@ export interface RegisteredCommand {
   flags?: readonly string[];
   /** What `--help`'s row shows for its options and flags, which it then lists below the table. */
   synopsis?: string;
-  /** Why the plugin does not carry it, when it does not (ADR 0125); the parity test reads it. */
+  /** Why the plugin does not carry it, when it does not; the parity test reads it. */
   terminalOnly?: string;
   /** Validates the input against the command's schema, then runs its handler. */
   run: (input: unknown, context: CliContext) => Promise<CliResult | { invalid: z.ZodError }>;
@@ -176,7 +173,7 @@ const failed = (command: string, message: string): CliResult => ({
 });
 
 /**
- * The lines of the limits that hold now (ADR 0217), from foedrum.jsonc and the recipes, read only
+ * The lines of the limits that hold now, from foedrum.jsonc and the recipes, read only
  * while a limit can hold; one line when they do not load.
  */
 const limitsHeld = (state: State, { config, recipes }: CliContext): string[] => {
@@ -191,7 +188,7 @@ const limitsHeld = (state: State, { config, recipes }: CliContext): string[] => 
   return limitLines(state, limits);
 };
 
-/** The open-order limit foedrum.jsonc gives (ADR 0217), or undefined while it cannot be read. */
+/** The open-order limit foedrum.jsonc gives, or undefined while it cannot be read. */
 const openOrdersLimit = ({ config }: CliContext): number | undefined => {
   try {
     return config().openOrders ?? DEFAULT_OPEN_ORDERS;
@@ -201,10 +198,10 @@ const openOrdersLimit = ({ config }: CliContext): number | undefined => {
 };
 
 /**
- * The Brewery's cap on check steps, from foedrum.jsonc and its recipes (ADR 0526); none when it
+ * The Brewery's cap on check steps, from foedrum.jsonc and its recipes; none when it
  * sets none or they cannot be read, which the limits' line above the board already says. Given
  * `reads`, the folded state and the batches a driver holds with a live lease, the slots count as
- * the driver does (ADR 1399): Brett's runs take a slot, a waiting check queues only behind the
+ * the driver does: Brett's runs take a slot, a waiting check queues only behind the
  * checks of leased batches, a merged tree's record lapses by the clock, and the cap is the one the
  * running serve read, when it recorded one. Status and the watch board both read them here.
  */
@@ -258,8 +255,8 @@ export const formatHandovers = (batchId: string, handovers: readonly Handover[])
 };
 
 // Reads every event of the Brewery's store and folds them; one line when there is no store (or
-// `none`, for a command that has an answer without one) or the fold refuses the log. Never writes
-// (ADR 0030). The store closes once `show` is done.
+// `none`, for a command that has an answer without one) or the fold refuses the log. Never writes.
+// The store closes once `show` is done.
 const readBrewery = async (
   command: string,
   { cwd, openStore }: CliContext,
@@ -288,7 +285,7 @@ const readBrewery = async (
   }
 };
 
-/** Who issues a human command about `batchId`, and from where (ADR 0019). */
+/** Who issues a human command about `batchId`, and from where. */
 type Issued = (batchId: string) => { batchId: string; by: string; via: Surface };
 
 /** The command's user and surface, as the issuer of a human command. */
@@ -297,9 +294,8 @@ const issuedBy =
   (batchId) => ({ batchId, by: user(), via: surface });
 
 // Issues the human command `build` makes from the folded state (or the reason it makes none)
-// through the command log, so it is decided against the latest events (ADR 0025), and says where
-// the batch is now, and with `saysIdle` that nothing runs it when no driver holds the Brewery
-// (ADR 0429). `state` folds the latest events each time, for a build that waits on the code host.
+// through the command log, so it is decided against the latest events, and says where the batch
+// is now, and with `saysIdle` that nothing runs it when no driver holds the Brewery. `state` folds the latest events each time, for a build that waits on the code host.
 // Never creates a store.
 const changeBrewery = async (
   command: string,
@@ -318,7 +314,7 @@ const changeBrewery = async (
       decision = log.issue(human, context.now());
     } catch (error) {
       if (error instanceof InvalidLogError) throw error;
-      // Its recipe, or the store: what it says cannot tell (ADR 0335). What still works reads no recipe.
+      // Its recipe, or the store: what it says cannot tell. What still works reads no recipe.
       const why = `batch ${human.batchId} could not be changed: ${firstLineOf(messageOf(error))}`;
       return failed(
         command,
@@ -337,8 +333,7 @@ const calledOf = (state: State, batchId: string): string =>
 
 /**
  * Whether no driver holds the Brewery. It only decides a line of text, after the command recorded
- * its change, so a check that fails says no driver is known to be missing and leaves the line out
- * (ADR 0429).
+ * its change, so a check that fails says no driver is known to be missing and leaves the line out.
  */
 const noDriverRuns = (context: CliContext): boolean => {
   try {
@@ -350,7 +345,7 @@ const noDriverRuns = (context: CliContext): boolean => {
 
 /**
  * The last line of a command that left the batch `called` to a driver that does not run: nothing
- * runs it until serve or brew does (ADR 0429).
+ * runs it until serve or brew does.
  */
 const nothingRuns = (called: string): string =>
   `nothing runs it until foedrum serve or foedrum brew ${called}\n`;
@@ -402,7 +397,7 @@ const claimOf = (
       refused: `${repo} has no intake in foedrum.jsonc; order only issues of a repository with one`,
     };
   }
-  // The claim records the Brewery that holds it (ADR 0043).
+  // The claim records the Brewery that holds it.
   if (config.brewery === undefined) return { refused: NAME_THE_BREWERY };
   return { repo, alias, brewery: config.brewery, config };
 };
@@ -426,9 +421,9 @@ const aliasedOrdering = (
 };
 
 /**
- * What `order` and `recipe` act on for the Brewery issue `#<issue>` (ADR 0240): its own batches,
- * which need no claim from foedrum.jsonc (the setup check before it still reads the file, ADR 0429),
- * or, when it is the Brewery issue of a claimed order, that claimed issue (ADR 0144).
+ * What `order` and `recipe` act on for the Brewery issue `#<issue>`: its own batches, which need
+ * no claim from foedrum.jsonc (the setup check before it still reads the file), or, when it is the
+ * Brewery issue of a claimed order, that claimed issue.
  */
 const breweryOrdering = (
   issue: number,
@@ -458,7 +453,7 @@ const repoOfAlias =
 
 /**
  * The ordering of `target` from the folded state: `<alias>#<n>` refused once its Brewery issue is
- * alive, and a number read as `breweryOrdering` does (ADR 0329).
+ * alive, and a number read as `breweryOrdering` does.
  */
 const orderingOf = (
   state: State,
@@ -473,8 +468,8 @@ const orderingOf = (
 };
 
 /**
- * The batch a command names by `target` (ADR 0329): an issue's latest batch. A batch id is refused
- * with the number to use (ADR 0450).
+ * The batch a command names by `target`: an issue's latest batch. A batch id is refused with the
+ * number to use.
  */
 const batchNamed = (
   state: State,
@@ -538,9 +533,9 @@ const aliasedTarget = (
 const givenName = ({ alias, issue }: OrderTarget): string => `${alias ?? ''}#${issue}`;
 
 /**
- * The order `target` names for `command`, as the pauses and ranks key it (ADR 0202): a Brewery
- * issue, a target repository's by its alias in foedrum.jsonc, and the claimed issue a Brewery issue
- * is the order of (ADR 0329).
+ * The order `target` names for `command`, as the pauses and ranks key it: a Brewery issue, a
+ * target repository's by its alias in foedrum.jsonc, and the claimed issue a Brewery issue is the
+ * order of.
  */
 const orderNamed = (
   state: State,
@@ -552,7 +547,7 @@ const orderNamed = (
   return 'refused' in work ? work : work.order;
 };
 
-/** The batches an interactive driver holds now, by its owner (ADR 0123). */
+/** The batches an interactive driver holds now, by its owner. */
 const interactiveOwners = (store: EventStore, { now }: CliContext): Map<string, string> =>
   new Map(
     store
@@ -563,7 +558,7 @@ const interactiveOwners = (store: EventStore, { now }: CliContext): Map<string, 
 
 /**
  * What `foedrum status <order>` prints: the order's batches and its sub-orders', and what its
- * planning and its brewing took (ADR 0295).
+ * planning and its brewing took.
  */
 const orderStatus = async (target: OrderTarget, context: CliContext): Promise<CliResult> => {
   const none = failed('status', `no batch brews ${givenName(target)}`);
@@ -586,10 +581,10 @@ const orderStatus = async (target: OrderTarget, context: CliContext): Promise<Cl
 };
 
 /**
- * The intake's queue as a pass would read it now, in rank order (ADR 0208): the Brewery's open
- * issues and every intake repository's, through gh's login, with who added each candidate's labels
- * (ADR 0359); or what could not be read. `placed`, the order being ranked, is in it while
- * sub-orders of it are left, ready or not (ADR 0211). `why`: why an order is not in it. `unread`:
+ * The intake's queue as a pass would read it now, in rank order: the Brewery's open issues and
+ * every intake repository's, through gh's login, with who added each candidate's labels; or what
+ * could not be read. `placed`, the order being ranked, is in it while sub-orders of it are left,
+ * ready or not. `why`: why an order is not in it. `unread`:
  * why the labels of an order could not be read; the queue leaves it out, as a pass does.
  */
 const readQueue = async (
@@ -646,7 +641,7 @@ const readQueue = async (
 
 /**
  * Why `order` is not in the queue read from `repositories`: who added the labels of a target issue
- * that passes every other check (ADR 0359), or what else keeps an issue out.
+ * that passes every other check, or what else keeps an issue out.
  */
 const notQueued = (
   repositories: readonly Listing[],
@@ -681,7 +676,7 @@ const rankText = (rank: Rank | undefined): string => {
 
 /**
  * Where `order` stands in `queue`: `place <n> of <all> in the queue`, or undefined. An order's
- * ready sub-orders hold one place (ADR 0211).
+ * ready sub-orders hold one place.
  */
 const placeIn = (queue: readonly QueuedIssue[], order: OrderRef): string | undefined => {
   const key = orderKey(order);
@@ -692,7 +687,7 @@ const placeIn = (queue: readonly QueuedIssue[], order: OrderRef): string | undef
 
 /**
  * The questions `batch` asks while Stuck on `needs_input`, in order, or the one a batch whose issue
- * changed asks (ADR 0368); none otherwise.
+ * changed asks; none otherwise.
  */
 const questionsOf = (state: State, batchId: string): readonly string[] => {
   const lane = state.batches.get(batchId)?.lane;
@@ -703,7 +698,7 @@ const questionsOf = (state: State, batchId: string): readonly string[] => {
 };
 
 /**
- * The open findings of `batch`'s findings stop when it offers the answer to them (ADR 0469); none
+ * The open findings of `batch`'s findings stop when it offers the answer to them; none
  * for a batch that is not Stuck at one.
  */
 const answerableFindings = (state: State, batchId: string): readonly OpenFinding[] | undefined => {
@@ -721,7 +716,7 @@ export interface OrderClaim {
 }
 
 /**
- * The human command that orders `order` again (ADR 0105), or why it cannot: refused while
+ * The human command that orders `order` again, or why it cannot: refused while
  * `orderRefusal` says so, then a target issue is claimed first, and the batch takes the issue's
  * next id. `foedrum order` and `foedrum brew` order through it.
  */
@@ -738,7 +733,7 @@ export const orderIssue = async (
     claims: () => ClaimHost;
     now: Date;
     issued: Issued;
-    /** The batch ids the archive holds, which no new batch takes (ADR 0383). */
+    /** The batch ids the archive holds, which no new batch takes. */
     archived?: ReadonlySet<string>;
   },
 ): Promise<HumanCommand | { refused: string }> => {
@@ -761,7 +756,7 @@ export const orderIssue = async (
   };
 };
 
-/** Why a decision on a Stuck batch is the terminal's (ADR 0125). */
+/** Why a decision on a Stuck batch is the terminal's. */
 const STUCK_DECISION =
   "A person's decision among the options /foedrum:stuck lists, run as foedrum <option> <issue>";
 
@@ -784,7 +779,7 @@ export const commands: readonly RegisteredCommand[] = [
       'Set up a Brewery from a few questions, each answerable by its option, then run doctor',
     changesState: false,
     positionals: [],
-    // Each the answer to one question, as typed (ADR 0212).
+    // Each the answer to one question, as typed.
     options: {
       create: 'y|n',
       folder: 'path',
@@ -805,7 +800,7 @@ export const commands: readonly RegisteredCommand[] = [
     flags: ['no-input'],
     synopsis: '[--<question> <answer>]... [--no-input]',
     schema: InitCommand,
-    // Questions and lines on the terminal, run by it as brew is (ADR 0199).
+    // Questions and lines on the terminal, run by it as brew is.
     handler: async (input, context) => context.init(input),
   }),
   define({
@@ -823,19 +818,18 @@ export const commands: readonly RegisteredCommand[] = [
         }
         return orderStatus(input.order, context);
       }
-      // A board on the terminal, run by it as brew's live line is (ADR 0188).
+      // A board on the terminal, run by it as brew's live line is.
       if (input.watch === true) return context.watch();
       return readBrewery(
         'status',
         context,
         async (_events, state, store) => {
-          // The task-tree branches the cleanup keeps (ADR 0084), read only when there are any.
+          // The task-tree branches the cleanup keeps, read only when there are any.
           const unpushed = worktreeClaims(state, []).unpushed ?? new Map<string, string>();
           const readings =
             unpushed.size === 0 ? new Map() : await context.readKeptBranches(state, unpushed);
           const kept = keptBranchLines(unpushed, readings);
           const interactive = interactiveOwners(store, context);
-          // The lines about serve and its checkout start the text (ADR 1376).
           const above = [
             notRunningLine(store.serveSeen(), context.now()),
             await behindOrNothing(context.behind),
@@ -946,7 +940,7 @@ export const commands: readonly RegisteredCommand[] = [
         const batch = state.batches.get(id);
         if (batch === undefined) return failed('replay', `no batch ${id} in the event store`);
         // Beside its own events, the pauses and continues of its order or of all, which name no
-        // batch (ADR 0202): since the last continue before it was ordered, so a pause that
+        // batch: since the last continue before it was ordered, so a pause that
         // held it from its order shows too.
         const ordered = events.find(({ event }) => batchOf(event) === id)?.id ?? 0;
         const order = orderKey(orderOfBatch(state, batch));
@@ -960,11 +954,11 @@ export const commands: readonly RegisteredCommand[] = [
                 at < ordered && event.type === 'order.continued' && held(event),
             )
             .at(-1)?.id ?? 0;
-        // And the ranks of its order, which it had in the intake's queue (ADR 0208).
+        // And the ranks of its order, which it had in the intake's queue.
         const ranked = (event: Event): boolean =>
           event.type === 'order.ranked' && orderKey(event.order) === order;
         // And the usage windows, which hold the brewers of every batch, since every one was last
-        // open before the batch was ordered (ADR 0206, ADR 0215).
+        // open before the batch was ordered.
         const windowed = (event: Event): boolean =>
           event.type === 'usage.window_closed' || event.type === 'usage.window_opened';
         const closed = new Set<UsageScope>();
@@ -973,7 +967,7 @@ export const commands: readonly RegisteredCommand[] = [
           if (at >= ordered) break;
           if (event.type === 'usage.window_closed') closed.add(scopeOf(event.limit));
           if (event.type !== 'usage.window_opened') continue;
-          // Without a scope, as #543 wrote it, every closed window opened.
+          // An opened window without a scope opens every closed one.
           if (event.scope === undefined) closed.clear();
           else closed.delete(event.scope);
           if (closed.size === 0) opened = at;
@@ -998,7 +992,7 @@ export const commands: readonly RegisteredCommand[] = [
     name: 'resume',
     summary:
       "Open a brewer attempt's Claude Code session in its worktree; take a running batch over",
-    // On a running batch it drives the batch, through serve's wiring as brew (ADR 0127).
+    // On a running batch it drives the batch, through serve's wiring as brew.
     changesState: true,
     positionals: ['issue'],
     optional: ['step'],
@@ -1061,17 +1055,17 @@ export const commands: readonly RegisteredCommand[] = [
         context,
         async (batch, issued, state) => {
           const asked = questionsOf(state(), batch);
-          // The words after allow are its reason, which the engine checks (ADR 0420).
+          // The words after allow are its reason, which the engine checks.
           const [first, ...reason] = answers;
           const open = answerableFindings(state(), batch);
           // A findings stop asks no question: its open findings are answered by their numbers, and
-          // the engine checks each is in exactly one list (ADR 0469). At a stop that offers the
+          // the engine checks each is in exactly one list. At a stop that offers the
           // answer, other words are refused with the line to type.
           if (asked.length === 0 && (first === 'fix' || first === 'ignore' || open !== undefined)) {
             const findings = findingsWords(answers, calledOf(state(), batch));
             if ('refused' in findings) return findings;
-            // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger
-            // (ADR 0506): git says which, and the engine runs none.
+            // A fix on a finding about a test file the batch's Gauger committed goes to the Gauger:
+            // git says which, and the engine runs none.
             const fixed =
               findings.fix === 'all' ? (open ?? []).map((_, at) => at + 1) : findings.fix;
             const gauger = (await context.gaugerFixes?.(state(), batch, open ?? [], fixed)) ?? [];
@@ -1083,7 +1077,7 @@ export const commands: readonly RegisteredCommand[] = [
               ...(note === undefined ? {} : { note }),
             };
           }
-          // No other answer reads a note, so it is refused rather than lost (ADR 0469).
+          // No other answer reads a note, so it is refused rather than lost.
           if (note !== undefined) {
             return {
               refused: 'answer --note is for the fix round of a findings answer (ADR 0469)',
@@ -1140,7 +1134,7 @@ export const commands: readonly RegisteredCommand[] = [
     positionals: ['issue'],
     options: { as: 'name' },
     schema: LauterCommand,
-    // brew's driver, the lauter recorded at its start, until the session's plan waits (ADR 0286).
+    // brew's driver, the lauter recorded at its start, until the session's plan waits.
     handler: async (input, context) =>
       context.brew(input, { by: context.user(), via: context.surface }),
   }),
@@ -1153,7 +1147,7 @@ export const commands: readonly RegisteredCommand[] = [
     schema: RecipeCommand,
     handler: async ({ target, recipe, reason }, context) => {
       // The batch a person chose the recipe of: its effects are applied once the store is closed,
-      // so its recipe label and its status comment show before the command returns (ADR 0355).
+      // so its recipe label and its status comment show before the command returns.
       let chosen: { batchId: string; called: string } | undefined;
       const choose = async (): Promise<CliResult> => {
         if (typeof target === 'string') {
@@ -1163,7 +1157,7 @@ export const commands: readonly RegisteredCommand[] = [
         }
         const aliased = aliasedTarget(target, context);
         if (aliased !== undefined && 'refused' in aliased) return failed('recipe', aliased.refused);
-        // Before anything is ordered, claimed or recorded (ADR 0429).
+        // Before anything is ordered, claimed or recorded.
         const unready = await setupRefusal('recipe', context);
         if (unready !== undefined) return unready;
         return writeBrewery('recipe', context, async (log) => {
@@ -1177,7 +1171,7 @@ export const commands: readonly RegisteredCommand[] = [
           if ('refused' in ordering) return failed('recipe', ordering.refused);
           const { order, name, claim } = ordering;
           const latest = latestBatch(log.state().batches.values(), order.issue, order.repo);
-          // Killing a running attempt stays a person's explicit stop (ADR 0205).
+          // Killing a running attempt stays a person's explicit stop.
           if (latest?.lane.kind === 'brewing') {
             return failed(
               'recipe',
@@ -1224,7 +1218,7 @@ export const commands: readonly RegisteredCommand[] = [
         'the recipe label and status comment',
       );
       const more = said.map((line) => `${line}\n`).join('');
-      // Its effects are applied first, so the line that nothing runs the batch comes last (ADR 0429).
+      // Its effects are applied first, so the line that nothing runs the batch comes last.
       const idle = noDriverRuns(context) ? nothingRuns(chosen.called) : '';
       return { ...result, stdout: `${result.stdout}${more}${idle}` };
     },
@@ -1239,7 +1233,7 @@ export const commands: readonly RegisteredCommand[] = [
     terminalOnly: STUCK_DECISION,
     schema: RewindCommand,
     handler: async ({ issue, step, commits, note }, context) => {
-      // Before the store opens, so a commit git cannot resolve records nothing (ADR 0459).
+      // Before the store opens, so a commit git cannot resolve records nothing.
       const resolved = await context.resolveRewindCommits(commits);
       if ('refused' in resolved) return failed('rewind', resolved.refused);
       return changeBatch('rewind', issue, context, (batch, issued) => ({
@@ -1275,7 +1269,7 @@ export const commands: readonly RegisteredCommand[] = [
       "A person's record of work done outside Foedrum, which the terminal checks on the code host",
     schema: MergedCommand,
     handler: async ({ issue: subOrders, 'pull-request': pullRequest }, context) => {
-      // Read as serve reads a pull request's end, before anything is recorded (ADR 1496), on gh's
+      // Read as serve reads a pull request's end, before anything is recorded, on gh's
       // host only: the tracker reads the repository's pull request there, whatever host was typed.
       const config = context.config();
       const host = githubHostname(config);
@@ -1397,7 +1391,7 @@ export const commands: readonly RegisteredCommand[] = [
         if (decision.kind === 'refused') return failed('continue', decision.reason);
         const said =
           target === undefined ? 'The Brewery continues' : `${givenName(target)} continues`;
-        // An order that finds the open orders at the limit waits for a slot (ADR 0464). Without a
+        // An order that finds the open orders at the limit waits for a slot. Without a
         // limit to read, `foedrum status` says why, and the continue says nothing of it.
         const limit = openOrdersLimit(context);
         if (limit === undefined) return done(`${said}\n`);
@@ -1453,7 +1447,7 @@ export const commands: readonly RegisteredCommand[] = [
     positionals: [],
     schema: WindDownCommand,
     handler: async (_input, context) => {
-      // Serve's own lock: an interactive brew is a driver too, but it ends no wind-down (ADR 0472).
+      // Serve's own lock: an interactive brew is a driver too, but it ends no wind-down.
       if (!context.driverRuns(CELLAR_OWNER)) {
         return failed(
           'wind-down',
@@ -1482,12 +1476,12 @@ export const commands: readonly RegisteredCommand[] = [
     handler: async ({ issue: target }, context) => {
       const aliased = aliasedTarget(target, context);
       if (aliased !== undefined && 'refused' in aliased) return failed('order', aliased.refused);
-      // Before anything is claimed or recorded (ADR 0429).
+      // Before anything is claimed or recorded.
       const unready = await setupRefusal('order', context);
       if (unready !== undefined) return unready;
       return changeBrewery('order', context, (state, issued) => {
         // A Brewery issue's own batches need no claim and no GitHub; the setup check above has read
-        // the Brewery's files (ADR 0429).
+        // the Brewery's files.
         const ordering = orderingOf(state(), target, aliased, 'order', context);
         if ('refused' in ordering) return ordering;
         const { order, claim } = ordering;
@@ -1509,7 +1503,7 @@ export const commands: readonly RegisteredCommand[] = [
     options: { as: 'name' },
     flags: ['take', 'new-window'],
     schema: BrewCommand,
-    // A driver of its own on the machine, run by the terminal (ADR 0123).
+    // A driver of its own on the machine, run by the terminal.
     handler: async (input, context) =>
       context.brew(input, { by: context.user(), via: context.surface }),
   }),
@@ -1521,8 +1515,8 @@ export const commands: readonly RegisteredCommand[] = [
     options: { as: 'name' },
     flags: ['take', 'override'],
     schema: MashCommand,
-    // brew's driver, routed to mash-in first, until the Innkeeper's question (ADR 0232); with
-    // --override also a batch that has a recipe (ADR 0374).
+    // brew's driver, routed to mash-in first, until the Innkeeper's question; with --override
+    // also a batch that has a recipe.
     handler: async (input, context) =>
       context.brew(input, { by: context.user(), via: context.surface }),
   }),
@@ -1596,7 +1590,7 @@ export const commands: readonly RegisteredCommand[] = [
     terminalOnly:
       "/foedrum:brew --take takes a batch for the session; handing one to another is the terminal's",
     schema: TakeoverCommand,
-    // The lease goes to the new owner at once; its driver renews it from its next tick (ADR 0124).
+    // The lease goes to the new owner at once; its driver renews it from its next tick.
     handler: async ({ issue, as }, context) => {
       const owner = brewOwner(as, context.env);
       if ('refused' in owner) {

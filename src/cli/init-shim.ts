@@ -27,8 +27,8 @@ export interface ShimPorts {
 
 export interface ShimTerminal {
   /**
-   * Asks `question` until an answer passes `parse`, or takes the answer its option gives (ADR
-   * 0212); throws when standard input has ended, or when the option's answer does not pass.
+   * Asks `question` until an answer passes `parse`, or takes the answer its option gives; throws
+   * when standard input has ended, or when the option's answer does not pass.
    */
   ask: <T>(question: string, option: 'shim', parse: (answer: string) => Parsed<T>) => Promise<T>;
   /** A yes or no, `byDefault` for an empty answer, or the one its option gives. */

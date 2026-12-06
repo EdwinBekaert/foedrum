@@ -5,8 +5,8 @@
 import { utcMinute } from '../engine/wall-clock.ts';
 
 /**
- * How long a heartbeat counts as a serve that runs: serve renews it at each tick, 5 s apart (ADR
- * 0250), so a tick that takes long, as a slow git does, still reads as a serve that runs.
+ * How long a heartbeat counts as a serve that runs: serve renews it at each tick, 5 s apart, so a
+ * tick that takes long, as a slow git does, still reads as a serve that runs.
  */
 const SEEN_FRESH_MS = 120_000;
 

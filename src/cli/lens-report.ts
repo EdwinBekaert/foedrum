@@ -1,4 +1,4 @@
-// `foedrum lenses` (ADR 0221): per lens, the findings of its steps' rounds by severity and by how
+// `foedrum lenses`: per lens, the findings of its steps' rounds by severity and by how
 // they ended, the rounds its steps took to pass, and the tokens of its steps' attempts, from
 // the folded events. A step's lens comes from the recipe its batch chose, as the files are now; a
 // step they no longer have, or no longer give a lens, is listed apart when a round of it shows a

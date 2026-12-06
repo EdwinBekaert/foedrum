@@ -1,4 +1,4 @@
-// `foedrum status --watch` (ADR 0188): a board of the live batches, redrawn in place about once a
+// `foedrum status --watch`: a board of the live batches, redrawn in place about once a
 // second on a terminal, read from the Brewery's store as `foedrum status` reads it.
 
 import { aliasOf } from '../engine/batch-id.ts';

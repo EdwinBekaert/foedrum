@@ -1,14 +1,7 @@
-// `foedrum brew`, the interactive driver of one batch (ADR 0123): under an owner of its own (`--as`,
-// or the Claude Code session it runs in, else `terminal`), it takes that owner's lock, opens the
-// driver on the wiring it shares with `foedrum serve` (driver-wiring.ts) with `takes` that batch
-// alone, orders and routes the issue first when it has no batch (a claimed one only by its Brewery
-// issue, ADR 0156; with no label, to the Brewery's default recipe, ADR 0370), and ticks until the
-// batch is on tap, cancelled or Stuck. Its exit code says which, so the plugin's session can ask
-// the engineer and brew again.
-// `foedrum mash` routes the batch to mash-in first (ADR 0232), and `foedrum lauter` records a
-// person's lauter of the plan its batch waits with first, so its session opens (ADR 0286).
-// On a terminal (the shell gives one) it keeps a live line, from the command's first second to its
-// last, of what the command does and of what the running attempts do (ADR 0174, ADR 0346).
+// `foedrum brew`, `foedrum mash` and `foedrum lauter`: the interactive driver of one batch, under an
+// owner of its own, on the wiring it shares with `foedrum serve` (driver-wiring.ts). It ticks until
+// the batch is on tap, cancelled or Stuck, and its exit code says which, so the plugin's session
+// can ask the engineer and brew again. The rules are docs/design/humans/brew.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { defaultLeaseMs as leaseMs, releaseBatch, takeOver } from '../engine/batch-leases.ts';
@@ -62,21 +55,21 @@ import { describeLane } from './status.ts';
 /** What `foedrum brew` brews, as whom, and who asked. */
 export interface BrewRequest {
   target: OrderTarget;
-  /** The driver's owner: its lock's and its leases' (ADR 0037). */
+  /** The driver's owner: its lock's and its leases'. */
   owner: string;
-  /** Who runs it, recorded on an order it makes (ADR 0105) and on a takeover (ADR 0124). */
+  /** Who runs it, recorded on an order it makes and on a takeover. */
   by: string;
   via: Surface;
   /** `--take`: take the batch over from the driver that holds it, instead of refusing it. */
   take?: true;
-  /** `foedrum mash`: route the batch to mash-in and drive it to its question (ADR 0232). */
+  /** `foedrum mash`: route the batch to mash-in and drive it to its question. */
   mash?: true;
-  /** `foedrum mash --override`: ask the Innkeeper again for a batch with a recipe (ADR 0374). */
+  /** `foedrum mash --override`: ask the Innkeeper again for a batch with a recipe. */
   override?: true;
-  /** `foedrum lauter <issue>`: the batch whose plan a session corrects, taking it over (ADR 0286). */
+  /** `foedrum lauter <issue>`: the batch whose plan a session corrects, taking it over. */
   lauter?: string;
   /**
-   * Why it opens no interactive step's session, when it does not (ADR 0222): it runs inside Claude
+   * Why it opens no interactive step's session, when it does not: it runs inside Claude
    * Code, or its stdin is no terminal. Its driver then parks such a step's attempt.
    */
   noSessions?: 'claude-code' | 'no-terminal';
@@ -88,7 +81,7 @@ const commandOf = (request: BrewRequest): string => {
   return request.lauter !== undefined ? 'lauter' : 'brew';
 };
 
-/** How `foedrum brew` ends (ADR 0123); 2, a wrong command line, is the terminal's. */
+/** How `foedrum brew` ends; 2, a wrong command line, is the terminal's. */
 export const BREW_EXIT = {
   onTap: 0,
   failed: 1,
@@ -114,8 +107,8 @@ const questionLines = (state: State, stepId: string, batch: Batch): string[] => 
 };
 
 /**
- * Why `foedrum mash` cannot route the issue's batch to mash-in (ADR 0232), or undefined: the batch
- * already started a recipe, unless `--override` asks again (ADR 0374), the Brewery has no mash-in,
+ * Why `foedrum mash` cannot route the issue's batch to mash-in, or undefined: the batch already
+ * started a recipe, unless `--override` asks again, the Brewery has no mash-in,
  * or fewer than two recipes for it to offer.
  */
 const mashRefusal = (
@@ -131,7 +124,7 @@ const mashRefusal = (
   const mashIn = setup.recipes.find(MASH_IN);
   if (mashIn === undefined) return `the Brewery has no recipe ${MASH_IN}`;
   const choices = offered(setup, MASH_IN, mashIn.firstStep);
-  // A question needs two options (ADR 0006).
+  // A question needs two options.
   if (choices.length >= 2) return undefined;
   const [only] = choices;
   return only === undefined
@@ -140,7 +133,7 @@ const mashRefusal = (
 };
 
 /**
- * The sub-orders of `order`'s approved plan that a new plan would leave with no order (ADR 0374):
+ * The sub-orders of `order`'s approved plan that a new plan would leave with no order:
  * those its latest breakdown keeps, which are never the cancelled ones, whose batch has not ended,
  * or is on tap with a pull request with no recorded end. One with no batch yet has no work to leave.
  */
@@ -171,12 +164,12 @@ export const oneLine = (text: string): string =>
 
 /**
  * Who drives a batch another driver holds, until when, and `wayOn`, what a person can do about it.
- * It never says that driver stopped, which Foedrum cannot tell (ADR 0336).
+ * It never says that driver stopped, which Foedrum cannot tell.
  */
 export const drivenBy = (state: State, lease: BatchLease, wayOn: string): string =>
   `${saidAs(state, foldedBatch(state, lease.batchId))} is driven by ${lease.owner} until ${lease.expiresAt.toISOString()}, when its lease ends by itself; ${wayOn}`;
 
-/** What brewing an on-tap batch did once its pull requests ended and its effects applied (ADR 0336). */
+/** What brewing an on-tap batch did once its pull requests ended and its effects applied. */
 const endedLine = (
   said: string,
   batch: Batch,
@@ -217,7 +210,7 @@ const doingWords = (what: Doing): string => {
   return `applying ${effect}`;
 };
 
-/** Brews the batch of `request.target` until it stops; the exit code of ADR 0123. */
+/** Brews the batch of `request.target` until it stops; the exit code is a `BREW_EXIT`. */
 export const runBrew = async (
   setup: ServeSetup,
   shell: ServeShell,
@@ -225,9 +218,8 @@ export const runBrew = async (
 ): Promise<number> => {
   const { out, signal, clock, wait, intervalMs = INTERVAL_MS, terminal } = shell;
   const { target, owner, by, via } = request;
-  // The live line (ADR 0174), drawn only with a terminal, from this command's first second (ADR 0346):
-  // what leads the batch (the number it was asked to brew until the batch says its own, and the time
-  // its attempts brewed, ADR 1210), the attempts that run, and what the driver reports of one.
+  // The live line, drawn only with a terminal, from this command's first second: the number it was
+  // asked to brew until the batch says its own, and the time its attempts brewed.
   let lead = {
     number: `${target.alias ?? ''}#${target.issue}`,
     brewedMs: (_at: number): number => 0,
@@ -249,7 +241,7 @@ export const runBrew = async (
     batches: () => [{ ...lead, running: brewingNow(), progressOf }],
   });
   // Notices and questions may carry text a model wrote: never a control character on the
-  // terminal, and never a line break, which would forge a line the session acts on (ADR 0123).
+  // terminal, and never a line break, which would forge a line the session acts on.
   // A lasting line goes over the live line: it clears it, prints, and draws it again.
   const say = (line: string): void => {
     drawing.over(() => out(oneLine(printable(`foedrum ${commandOf(request)}: ${line}`))));
@@ -258,7 +250,7 @@ export const runBrew = async (
     say(reason);
     return BREW_EXIT.refused;
   };
-  // The issue's repository: a target issue's by its alias, which needs an intake (ADR 0105).
+  // The issue's repository: a target issue's by its alias, which needs an intake.
   const { alias, issue } = target;
   const repository =
     alias === undefined
@@ -268,7 +260,7 @@ export const runBrew = async (
     return refuse(`foedrum.jsonc names no repository with the alias ${alias} and an intake`);
   }
   let order: OrderIssue = repository === undefined ? { issue } : { issue, repo: repository.repo };
-  // As it was given: its number, or the target issue until that is alive (ADR 0329).
+  // As it was given: its number, or the target issue until that is alive.
   const named = `${alias ?? ''}#${issue}`;
   // The lock first: a second brew under this owner is refused before it touches anything.
   let lock: Opened['lock'];
@@ -295,11 +287,10 @@ export const runBrew = async (
     drawing.start();
     const { store, driver, reads, claims } = await lively('starting', () =>
       wireDriver(setup, shell, opened, {
-        // This batch alone, once it is known (ADR 0044).
         takes: (id) => id === batchId,
-        // None of the batches this owner left earlier: they lapse within a lease (ADR 0123).
+        // None of the batches this owner left earlier: they lapse within a lease.
         drivesOn: () => false,
-        // An interactive step's session opens on a terminal outside Claude Code (ADR 0222).
+        // An interactive step's session opens on a terminal outside Claude Code.
         sessions: request.noSessions === undefined,
         say,
         report,
@@ -311,8 +302,8 @@ export const runBrew = async (
     const heldElsewhere = (id: string): BatchLease | undefined =>
       store.batchLeases(clock()).find((lease) => lease.batchId === id && lease.owner !== owner);
 
-    // A claimed issue is brewed and mashed by its Brewery issue, its order (ADR 0232, ADR 0240),
-    // and by that number alone once it is alive (ADR 0329).
+    // A claimed issue is brewed and mashed by its Brewery issue, its order, and by that number
+    // alone once it is alive.
     const work = namedWork(log.state(), target, () => repository?.repo, commandOf(request));
     if ('refused' in work) return refuse(work.refused);
     order = work.order;
@@ -323,7 +314,7 @@ export const runBrew = async (
       const alive = liveOrderOf(state, { issue, repo: repository.repo });
       return alive === undefined ? named : String(alive);
     };
-    // A batch that ended cannot be taken over (ADR 0124): its lease ends, and brew tries again.
+    // A batch that ended cannot be taken over: its lease ends, and brew tries again.
     const wayOn = (state: State, held: Batch): string =>
       held.lane.kind === 'on_tap' || held.lane.kind === 'cancelled'
         ? `foedrum brew ${called(state)} tries again then`
@@ -340,9 +331,9 @@ export const runBrew = async (
       (knew.issue !== undefined || knew.earlier !== undefined);
     const latest = deleted ? undefined : last;
     // Brewing an on-tap batch records the ends of its pull requests and applies what follows, for a
-    // person with no Cellar (ADR 0336); a mash or a lauter of one keeps its own refusal.
+    // person with no Cellar; a mash or a lauter of one keeps its own refusal.
     // A Brewery issue's batch has no claim to hold, but its open pull request refuses a new order
-    // all the same (ADR 0339).
+    // all the same.
     const openLine = (state: State, batch: Batch): string => {
       // Only its decomposition orders a sub-order, so closing it opens no order to a person.
       const close = state.subOrders.has(batch.issue)
@@ -363,7 +354,7 @@ export const runBrew = async (
         ? latest
         : undefined;
     // A re-mash plans the order again, which would leave its plan's unfinished sub-orders with no
-    // order (ADR 0374).
+    // order.
     const override = request.override === true;
     if (override) {
       const unfinished = unfinishedSubOrders(log.state(), order);
@@ -374,7 +365,7 @@ export const runBrew = async (
         );
       }
     }
-    // A lauter names a batch, whose lane its refusal names (ADR 0286).
+    // A lauter names a batch, whose lane its refusal names.
     if (request.lauter !== undefined && latest === undefined) {
       return refuse(`${named} has no batch to correct a plan of`);
     }
@@ -393,21 +384,21 @@ export const runBrew = async (
           `${named} is ${lane}; its release is still due, and foedrum brew ${called(log.state())} finishes it`,
         );
       }
-      // What an order would say, when it would be refused, in place of offering it (ADR 0339).
+      // What an order would say, when it would be refused, in place of offering it.
       const refused = orderRefusal(log.state(), order);
-      // A re-mash orders an ended issue again, as foedrum recipe does (ADR 0240, ADR 0374).
+      // A re-mash orders an ended issue again, as foedrum recipe does.
       if (refused !== undefined || !override) {
         return refuse(refused ?? orderAgainLine(log.state(), latest));
       }
     }
-    // A paused order would wait with nothing to do: it is continued first (ADR 0202).
+    // A paused order would wait with nothing to do: it is continued first.
     // A sub-order's batch waits for its order's pause, which is the one to continue.
     const pausedLine = (state: State, batch: Batch | undefined): string => {
       if (state.pauses.all !== undefined) {
         return 'the Brewery is paused; foedrum continue --all lets it brew';
       }
       const held = batch === undefined ? undefined : orderOfBatch(state, batch);
-      // A claimed batch's order is its target issue, which its number names (ADR 0329).
+      // A claimed batch's order is its target issue, which its number names.
       if (held === undefined || held.repo !== undefined || held.issue === issue) {
         return `${named} is paused; foedrum continue ${called(state)} lets it brew`;
       }
@@ -420,17 +411,17 @@ export const runBrew = async (
       return refuse(pausedLine(log.state(), latest));
     }
     // A continued order waits for a slot of the open-order limit: its driver starts nothing of it
-    // until one frees, so brew would only wait with no word (ADR 0464).
+    // until one frees, so brew would only wait with no word.
     const { openOrders } = setup.intake;
     if (latest !== undefined && waitsForOpenSlot(log.state(), latest, openOrders)) {
       return refuse(`${named} waits for a slot: ${slotWaitText(openOrders)}`);
     }
-    // The batch it drives on: none when a re-mash orders an ended issue again (ADR 0374).
+    // The batch it drives on: none when a re-mash orders an ended issue again.
     const live =
       override && (latest?.lane.kind === 'on_tap' || latest?.lane.kind === 'cancelled')
         ? undefined
         : latest;
-    // Killing a running attempt stays a person's explicit stop (ADR 0205), before any takeover.
+    // Killing a running attempt stays a person's explicit stop, before any takeover.
     if (override && live?.lane.kind === 'brewing') {
       const number = called(log.state());
       return refuse(
@@ -442,7 +433,7 @@ export const runBrew = async (
       return refuse(drivenBy(log.state(), leased, wayOn(log.state(), live)));
     }
     // The person's lauter first, so a refused one takes nothing over; its session opens below as
-    // every interactive step's does (ADR 0286, ADR 0222).
+    // every interactive step's does.
     // It names its batch, never the issue's later one, whose lane the refusal names.
     if (request.lauter !== undefined && latest !== undefined) {
       const decision = log.issue({ kind: 'lauter', batchId: request.lauter, by, via }, clock());
@@ -451,15 +442,14 @@ export const runBrew = async (
         `${saidAs(log.state(), foldedBatch(log.state(), request.lauter))} goes to a session on its plan`,
       );
     }
-    // An issue with no batch, or an Ordered one, is routed by its one recipe label (ADR 0068), or
-    // with none to the Brewery's default recipe (ADR 0370); a claimed batch by its Brewery
-    // issue's, and it waits for that issue until the ledger records it, never reading the target
-    // issue's (ADR 0156).
+    // An issue with no batch, or an Ordered one, is routed by its one recipe label, or with none to
+    // the Brewery's default recipe; a claimed batch by its Brewery issue's, and it waits
+    // for that issue until the ledger records it, never reading the target issue's.
     const labelled = latest === undefined ? undefined : breweryIssueOf(log.state(), latest);
     const waitsForOrder =
       request.mash !== true && order.repo !== undefined && labelled === undefined;
     let recipe: string | undefined;
-    // Whether the batch is routed to the Brewery's default recipe, for want of a label (ADR 0370).
+    // Whether the batch is routed to the Brewery's default recipe, for want of a label.
     let byDefault = false;
     if (request.mash === true) {
       const refused = mashRefusal(setup, live, override, named, called(log.state()));
@@ -470,7 +460,7 @@ export const runBrew = async (
         labels(labelled === undefined ? order : { issue: labelled }, signal),
       );
       const names = recipeLabels(on);
-      // No label: the Brewery's default recipe brews it, once it can (ADR 0370).
+      // No label: the Brewery's default recipe brews it, once it can.
       if (names.length === 0) {
         const why = defaultRefusal(setup);
         if (why !== undefined) {
@@ -491,7 +481,7 @@ export const runBrew = async (
       }
     }
     // --take, once nothing else refuses the brew: the batch is this driver's at once, and the one
-    // that held it stops (ADR 0124). A lease that lapsed meanwhile leaves nothing to take over.
+    // that held it stops. A lease that lapsed meanwhile leaves nothing to take over.
     if (leased !== undefined) {
       const handover = { batchId: leased.batchId, owner, by, via, now: clock(), leaseMs };
       const decision = takeOver(log, handover);
@@ -549,11 +539,11 @@ export const runBrew = async (
       }
     }
     if (waitsForOrder && batch.lane.kind === 'ordered') {
-      // One tick applies the claim's effects, the Brewery issue among them (ADR 0144); one with no
-      // recipe label is brewed by the Brewery's default recipe (ADR 0370).
+      // One tick applies the claim's effects, the Brewery issue among them; one with no recipe
+      // label is brewed by the Brewery's default recipe.
       await lively(undefined, () => tick(driver, report));
-      // A batch that may wait for a person is not Stuck: it keeps no lease while it is unrouted
-      // (ADR 0123); routed to the default below, the next tick leases it again (ADR 0370).
+      // A batch that may wait for a person is not Stuck: it keeps no lease while it is unrouted;
+      // routed to the default below, the next tick leases it again.
       store.withTransaction((tx) => releaseBatch(tx, batch.id, owner));
       const opened = breweryIssueOf(driver.state(), batch);
       // A tick that did not open it (a failed or a put-off effect) said why first.
@@ -562,7 +552,7 @@ export const runBrew = async (
         return BREW_EXIT.failed;
       }
       // The one recipe label of the target issue was copied onto the fresh Brewery issue when it
-      // opened, and routes the batch (ADR 1381).
+      // opened, and routes the batch.
       const labelsOf = githubOrderLabels(reads, setup.brewery);
       const copied = await lively('reading its labels', () =>
         labelsOf({ issue: opened }, signal).then(recipeLabels),
@@ -570,12 +560,11 @@ export const runBrew = async (
       if (copied.length === 1) {
         recipe = copied[0];
       } else {
-        // Otherwise the Brewery's default recipe brews it (ADR 0370).
+        // Otherwise the Brewery's default recipe brews it.
         const why = defaultRefusal(setup);
         // Two recipe labels on the target issue copy none, and a person who put them there would
         // wait for one: the line says so, one conditional read on this line alone, and is left
-        // out when that read fails (ADR 0336). With the default routed below, the line names
-        // foedrum recipe (ADR 0370).
+        // out when that read fails. With the default routed below, the line names foedrum recipe.
         const carried = await lively('reading its labels', () =>
           labelsOf(order, signal).then(recipeLabels, () => []),
         );
@@ -598,7 +587,7 @@ export const runBrew = async (
       }
     }
     // A re-mash restarts a batch that has a recipe on mash-in's first step, a Stuck one resumed,
-    // as foedrum recipe does (ADR 0240, ADR 0374).
+    // as foedrum recipe does.
     if (request.mash === true && (batch.recipe === undefined || override)) {
       const mashIn = {
         kind: 'recipe',
@@ -615,7 +604,7 @@ export const runBrew = async (
       say(`routed ${saidAs(log.state(), batch)} to the recipe ${MASH_IN}`);
     }
     if (recipe !== undefined && batch.lane.kind === 'ordered') {
-      // The default is the router's choice, which labels nothing (ADR 0370).
+      // The default is the router's choice, which labels nothing.
       const route = byDefault
         ? ({ kind: 'route', batchId, recipe, reason: DEFAULT_REASON, source: 'router' } as const)
         : ({
@@ -629,7 +618,7 @@ export const runBrew = async (
       if (decision.kind === 'refused') return refuse(decision.reason);
       say(`routed ${saidAs(log.state(), batch)} to the recipe ${recipe}`);
     }
-    // What opens the session a batch waits for, as this brew can or cannot (ADR 0222).
+    // What opens the session a batch waits for, as this brew can or cannot.
     const sessionLine = (why: BrewRequest['noSessions'], state: State): string => {
       const brew = `foedrum brew ${called(state)}`;
       switch (why) {
@@ -646,8 +635,8 @@ export const runBrew = async (
       }
     };
     // A batch that waits for a session when a brew that opens one starts: the person runs it now,
-    // once; within the run the batch never retries by itself (ADR 0222). Read after a re-mash's
-    // choice, which resumes a Stuck batch on mash-in (ADR 0374).
+    // once; within the run the batch never retries by itself. Read after a re-mash's choice, which
+    // resumes a Stuck batch on mash-in.
     const { lane: found } = foldedBatch(log.state(), batchId);
     if (
       request.noSessions === undefined &&
@@ -666,19 +655,19 @@ export const runBrew = async (
         : `applying what the end of ${saidAs(log.state(), batch)} leaves due as ${owner}`,
     );
 
-    /** Until the next tick (ADR 0174). */
+    /** Until the next tick. */
     const pause = (): Promise<void> => drawing.pause(intervalMs);
 
     /**
      * After a takeover from this driver that resumes a step, the ends of the runs it stopped there,
      * recorded at the step boundary before brew lets its driver go, within a lease: the new holder
-     * waits for their leases before it continues the session (ADR 0127). A closed driver records
+     * waits for their leases before it continues the session. A closed driver records
      * no end, and its runs' leases would hold the step for a whole lease.
      */
     const endStoppedRuns = async (id: string, holder: BatchLease): Promise<void> => {
       const takeover = driver.state().batches.get(id)?.takeover;
       if (takeover?.from !== owner || takeover.resumes === undefined) return;
-      // A takeover whose owner let the batch go since resumes nothing now (ADR 0127).
+      // A takeover whose owner let the batch go since resumes nothing now.
       if (holder.owner !== takeover.to) return;
       const until = clock().getTime() + leaseMs;
       const running = () =>
@@ -695,12 +684,12 @@ export const runBrew = async (
 
     let shown = '';
     // When the last line was said, and the attempts a line need not name as started: those that
-    // started before this run began, which it saw none of (ADR 0346).
+    // started before this run began, which it saw none of.
     let saidAt = clock().getTime();
     const lined = new Set(startedLabels(foldedBatch(log.state(), batchId)));
     let linked = false;
     // The Stuck lane brew last ticked once more after: a person may move the batch on in that tick,
-    // and it may stick again before brew reads another lane (ADR 0275, ADR 0330).
+    // and it may stick again before brew reads another lane.
     let settled: string | undefined;
     for (;;) {
       await lively(undefined, () => tick(driver, report));
@@ -714,7 +703,7 @@ export const runBrew = async (
       const { lane, detail } = describeLane(now, calledAs(driver.state(), now));
       const said = saidAs(driver.state(), now);
       // An attempt that started and ended since the last pass is named, though the lane no longer
-      // says it ran: a group's Tasters all started, on a terminal or not (ADR 0346).
+      // says it ran: a group's Tasters all started, on a terminal or not.
       const running = runningAttempts(now);
       const started = startedLabels(now);
       const lapsed = started.filter(
@@ -724,8 +713,7 @@ export const runBrew = async (
       if (lapsed.length > 0) {
         say(`${said} brewing: ${lapsed.map((label) => `${label} started`).join(', ')}`);
       }
-      // The status comment, on the batch's Brewery issue, once its first revision is recorded
-      // (ADR 0072, ADR 0155).
+      // The status comment, on the batch's Brewery issue, once its first revision is recorded.
       const comment = linked ? undefined : statusCommentOf(driver.state(), batchId);
       const shownOn = breweryIssueOf(driver.state(), now);
       const commentUrl = (id: number): string =>
@@ -734,7 +722,7 @@ export const runBrew = async (
         linked = true;
         say(`status comment: ${commentUrl(comment)}`);
       }
-      // Let go: every effect of the ended batch is applied (ADR 0044).
+      // Let go: every effect of the ended batch is applied.
       const released = !driver.held().includes(batchId);
       switch (now.lane.kind) {
         case 'on_tap': {
@@ -746,7 +734,7 @@ export const runBrew = async (
           }
           if (pullRequests.length > 0) {
             // Only a read of their ends closes the order's issue, and the last line stays the
-            // pull requests' (ADR 0261, ADR 0336).
+            // pull requests'.
             if (shownOn !== undefined) {
               const claim = now.repo === undefined ? '' : ' and releases its claim';
               say(
@@ -756,7 +744,7 @@ export const runBrew = async (
             say(`${said} is on tap: ${pullRequests.join(' ')}`);
             return BREW_EXIT.onTap;
           }
-          // With none, what it left instead: a plan's comment (#656).
+          // With none, what it left instead: a plan's comment.
           const plan = planCommentOf(driver.state(), batchId);
           const shown =
             plan === undefined || shownOn === undefined ? '' : `; the plan: ${commentUrl(plan)}`;
@@ -765,7 +753,7 @@ export const runBrew = async (
         }
         case 'cancelled':
           if (!released) break;
-          // Its release, which this brew came to finish (ADR 0336), and the exit that says cancelled.
+          // Its release, which this brew came to finish, and the exit that says cancelled.
           if (ending !== undefined) {
             const issue = shownOn === undefined ? '' : `Brewery issue #${shownOn} closed, `;
             say(
@@ -783,14 +771,14 @@ export const runBrew = async (
           // The tick that sticks a batch may have decided its revision before: a plan's names no
           // plan comment yet, and a Stuck an action's end records comes after its pass asked what
           // is due. One tick more applies it, and this switch reads what that tick left, so a
-          // person's retry meanwhile goes on brewing (ADR 0275, ADR 0330). Questions come only
+          // person's retry meanwhile goes on brewing. Questions come only
           // from an attempt's end, which the tick records before it asks.
           const stuck = JSON.stringify(now.lane);
           if (settled !== stuck) {
             settled = stuck;
             continue;
           }
-          // A plan to review names its comment, as on tap did before (#656, ADR 0275).
+          // A plan to review names its comment, as a plan on tap does.
           const plan =
             reason.kind === 'plan_review' ? planCommentOf(driver.state(), batchId) : undefined;
           const shown =
@@ -803,7 +791,7 @@ export const runBrew = async (
         }
         case 'brewing':
           // A pause that came while it brews: once nothing of the batch runs, nothing will
-          // until a person continues it (ADR 0202).
+          // until a person continues it.
           if (pauseOf(driver.state(), now) !== undefined && runningAttempts(now).length === 0) {
             return refuse(pausedLine(driver.state(), now));
           }
@@ -823,10 +811,10 @@ export const runBrew = async (
       if (line !== shown) {
         shown = line;
         saidAt = at;
-        // On tap, the last line says it once its effects are applied (#662).
+        // On tap, the last line says it once its effects are applied.
         if (now.lane.kind !== 'on_tap') say(line);
       } else if (terminal === undefined && running.length > 0 && at - saidAt >= PROGRESS_MS) {
-        // A step can run for many minutes in silence: say it still runs (#406).
+        // A step can run for many minutes in silence: say it still runs.
         saidAt = at;
         const runs = running.map(
           (attempt) =>
