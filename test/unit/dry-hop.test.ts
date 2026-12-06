@@ -26,11 +26,12 @@ const loaded = (): Extract<LoadedRecipes, { valid: true }> => {
 };
 
 describe('the dry-hop recipe (ADR 1510)', () => {
-  it('maps, polishes, checks, tastes through three lenses and opens its pull request', () => {
+  it('maps, polishes, blends when sent, checks, tastes through three lenses and opens its pull request', () => {
     const { recipes } = loaded();
     assert.deepEqual(recipes.find('dry-hop')?.steps, [
       'map',
       'polish',
+      'blend',
       'green',
       'acceptance',
       'test-design',
@@ -81,6 +82,16 @@ describe('the dry-hop recipe (ADR 1510)', () => {
     }
     assert.equal(dryHop.routesTo('open-pull-request', 'pull_request'), 'polish');
     assert.equal(dryHop.maxRounds('open-pull-request', 'pull_request'), 2);
+  });
+
+  it('sends a conflict at green and on the open pull request to the Blender, three rounds each (ADR 1565)', () => {
+    const result = loaded();
+    const dryHop = result.recipes.find('dry-hop');
+    assert.equal(dryHop?.routesTo('green', 'conflict'), 'blend');
+    assert.equal(dryHop.maxRounds('green', 'conflict'), 3);
+    assert.equal(dryHop.routesTo('open-pull-request', 'conflict'), 'blend');
+    assert.equal(dryHop.maxRounds('open-pull-request', 'conflict'), 3);
+    assert.equal(result.brewers.find('dry-hop', 'blend')?.brewer.name, 'blender');
   });
 
   it('has the test-design Taster, and only it, read the whole change again after every round back', () => {
