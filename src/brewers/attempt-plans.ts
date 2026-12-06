@@ -88,6 +88,7 @@ import {
   MAX_CHANGE_INPUT_BYTES,
   MAX_ROUTE_INPUT_BYTES,
   mergeBranchOf,
+  metByRoute,
   noCommitAnswersOf,
   outDocCopyOf,
   type PlannedInput,
@@ -1053,7 +1054,12 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
       const kept =
         resumes === undefined || merging === undefined
           ? undefined
-          : keptMergeInput(startMergeOf(state(), ref), mergeBranchOf(batch, merging), stepId);
+          : keptMergeInput(
+              startMergeOf(state(), ref),
+              mergeBranchOf(batch, merging),
+              stepId,
+              metByRoute(batch, stepId),
+            );
       // A resumed session reads no inputs again, but hears the comments made since it last read
       // them, when any prompt reaches it and it reads the order at all (ADR 0338).
       const orderInput = found.brewer.inputs.find(({ from }) => from === 'order');

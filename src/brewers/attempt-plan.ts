@@ -1187,7 +1187,7 @@ export function routeOf(
   if (route.why === 'pull_request') {
     switch (route.cause) {
       case 'conflict':
-        return conflictRouteOf(batch, ref.stepId, route, mergeOf(ref));
+        return conflictRouteOf(batch, ref, route, mergeOf(ref));
       case 'merged_check':
         return mergedCheckRouteOf(batch, ref.stepId, route, mergeOf(ref));
       case undefined:
@@ -1199,7 +1199,18 @@ export function routeOf(
     }
   }
   const { from, why } = route;
-  const source = { kind: 'route', step: ref.stepId, from, why } as const;
+  // No check failed for the Blender, so its heading names the conflict.
+  const blends = metByRoute(batch, ref.stepId);
+  const first = blends && firstRound(batch, ref);
+  const conflict = blends && route.why === 'failed' && route.cause !== undefined;
+  const source: PlannedRoute['source'] = {
+    kind: 'route',
+    step: ref.stepId,
+    from,
+    why,
+    ...(first ? { first: true as const } : {}),
+    ...(conflict ? { cause: 'conflict' as const } : {}),
+  };
   const routing = routingAttempt(batch, from);
   if (routing === undefined) return { source, text: `Step ${from} sent this step back.` };
   // A round a person's fix answer sent back reads only the findings it marked fix (ADR 0469).
@@ -1279,7 +1290,7 @@ export function routeOf(
           ].join('\n'),
         ]),
     ...(merge?.kept !== undefined
-      ? [keptLines(merge.kept), RESOLVE]
+      ? [keptLines(merge.kept), blends ? BLEND : RESOLVE]
       : checkFailed
         ? [`At this step's start, ${baseMergeOf(merge)}.`]
         : []),
@@ -1819,8 +1830,23 @@ export const mergeBranchOf = (batch: Batch, route: ScheduleRoute): string =>
  * What a brewer does with a merge its start kept in progress (ADR 0244): a test file's conflict
  * is resolved in the merge commit too, which the tests guard does not read (ADR 0485).
  */
-const RESOLVE =
-  "Resolve each file, git add it, and git commit to conclude the merge; never abort it. Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves; only a test the batch's own change breaks goes to the Gauger. The recipe's own checks run on your change after this step.";
+const CONCLUDE =
+  'Resolve each file, git add it, and git commit to conclude the merge; never abort it. Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves';
+const CHECKS_AFTER = "The recipe's own checks run on your change after this step.";
+const RESOLVE = `${CONCLUDE}; only a test the batch's own change breaks goes to the Gauger. ${CHECKS_AFTER}`;
+/** RESOLVE without the Gauger, which the Blender has no route to. */
+const BLEND = `${CONCLUDE}. ${CHECKS_AFTER}`;
+
+/** Whether `stepId` runs only when sent (ADR 1402): its first attempt was a routed one. */
+export const metByRoute = (batch: Batch, stepId: string): boolean =>
+  batch.steps.get(stepId)?.attempts.get(1)?.route !== undefined;
+
+/** Whether no attempt after the first, up to `ref`, was routed. */
+const firstRound = (batch: Batch, { stepId, attempt }: AttemptRef): boolean => {
+  const attempts = batch.steps.get(stepId)?.attempts;
+  for (let n = 2; n <= attempt; n += 1) if (attempts?.get(n)?.route !== undefined) return false;
+  return true;
+};
 
 /** A file a kept merge left unmerged, on one line: a name may hold a line break. */
 const keptLine = ({ path, status, unmarked }: KeptFile): string => {
@@ -1853,12 +1879,14 @@ const baseMergeOf = (merge: MergeResult | undefined): string =>
  */
 function conflictRouteOf(
   batch: Batch,
-  step: string,
+  { stepId: step, attempt }: AttemptRef,
   route: Extract<ScheduleRoute, { why: 'pull_request' }>,
   merge: MergeResult | undefined,
 ): PlannedRoute {
   const { from, why, pullRequest, tip } = route;
   const branch = baseBranchOf(batch, pullRequest);
+  const blends = metByRoute(batch, step);
+  const first = blends && firstRound(batch, { batchId: batch.id, stepId: step, attempt });
   const source = {
     kind: 'route',
     step,
@@ -1867,18 +1895,19 @@ function conflictRouteOf(
     pullRequest,
     cause: 'conflict',
     branch,
+    ...(first ? { first: true as const } : {}),
   } as const;
   if (merge?.kept !== undefined) {
     const text = [
       `Pull request ${pullRequest} no longer merges cleanly with ${branch} at ${merge.base}.`,
       keptLines(merge.kept),
-      RESOLVE,
+      blends ? BLEND : RESOLVE,
     ].join('\n\n');
     return { source, text };
   }
   const text = [
     `Pull request ${pullRequest} conflicted with ${branch} at ${tip}; ${baseMergeOf(merge)}.`,
-    "The recipe's own checks run on your change after this step.",
+    CHECKS_AFTER,
   ].join('\n\n');
   return { source, text };
 }
@@ -1891,6 +1920,7 @@ export function keptMergeInput(
   merge: MergeResult | undefined,
   branch: string,
   step: string,
+  blends = false,
 ): PromptInput | undefined {
   if (merge?.kept === undefined) return undefined;
   const { files, more } = merge.kept;
@@ -1903,7 +1933,7 @@ export function keptMergeInput(
     source: { kind: 'merge', step, branch },
     text: [
       `The merge of ${branch} at ${merge.base} is still in progress in this worktree. ${left}`,
-      RESOLVE,
+      blends ? BLEND : RESOLVE,
     ].join('\n\n'),
   };
 }
