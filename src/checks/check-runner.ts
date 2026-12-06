@@ -440,8 +440,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       return { ending: { kind: 'succeeded', output: null } };
     }
     // The test map matters to a step that runs the tests: a red proof, or a step with a test check.
-    // Without maps and without a merge nothing is awaited (ADR 0452), so the first check starts at
-    // once, before the engine could stop the attempt.
+    // Without maps, without a merge and without a passing green's tree to ask git of, nothing is
+    // awaited (ADR 0452, ADR 1477), so the first check starts at once, before the engine could stop
+    // the attempt.
     const reads = options.testMap !== undefined && (of !== undefined || refs.includes('test'));
     // The merged base, asked of git once for the attempt, by whichever reader needs it first.
     let merged: Promise<string | undefined> | undefined;
@@ -484,9 +485,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       }
     }
     // A survey's check reads every module's report: the full test (ADR 0242).
-    // Git is asked only where a merge was recorded, so a batch that merged nothing awaits nothing.
-    // A later green after a passing one reads the change from the tree that one passed, whatever
-    // the batch merged since (ADR 1477).
+    // A later green after a passing one asks git whether that tree is on the line, and reads the
+    // change from it, whatever the batch merged since (ADR 1477). Otherwise git is asked only where
+    // a merge was recorded, so a batch that merged nothing awaits nothing.
     const passing =
       of !== undefined || survey !== undefined ? undefined : passedTree(batch, ref, worktree);
     const since = passing === undefined ? undefined : await passing;
@@ -513,7 +514,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     );
     if (survey !== undefined) return agreed(batch, ref, worktree, survey, judged);
     // A kind's run names no tests, so a step that ran one says nothing of the tests named (ADR 0430).
-    return maps === undefined || kinds.runs.length > 0
+    // Nor does a run narrowed to the change since the passing green's tree: the earlier green's
+    // record of them stands (ADR 1477).
+    return maps === undefined || kinds.runs.length > 0 || (since !== undefined && ranChanged(end))
       ? judged
       : namedTestsRead(batch, judged, worktree, maps);
   };

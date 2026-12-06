@@ -19,7 +19,8 @@ const head = `refs/heads/${attemptBranch('green', 2)}`;
 const passed = { kind: 'succeeded', output: null } as const;
 const now = new Date('2026-12-06T12:00:00.000Z');
 
-const events: Event[] = [
+/** The batch's events; its Gauger's out doc names `tests` when given. */
+const eventsOf = (tests?: string[]): Event[] => [
   {
     type: 'batch.ordered',
     batchId: '12-1',
@@ -27,7 +28,14 @@ const events: Event[] = [
     routeBy: '2026-12-06T12:30:00.000Z',
   },
   { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'pale', reason: 'l', source: 'label' },
-  ...worktreeAttempt('gauge', 1, start, passed),
+  ...worktreeAttempt(
+    'gauge',
+    1,
+    start,
+    tests === undefined
+      ? passed
+      : { kind: 'succeeded', output: { status: 'done', summary: 'Gauged', tests } },
+  ),
   ...worktreeAttempt('green', 1, passedTree, passed),
   ...worktreeAttempt('green', 2, 'd'.repeat(40)),
 ];
@@ -58,10 +66,13 @@ const adding = (file: string, ...at: number[]): string =>
     '',
   ].join('\n');
 
-/** The attempt 2 of green: its tests are `testChanged` when the repository names one. */
+/**
+ * The attempt 2 of green: its tests are `testChanged` when the repository names one; its test
+ * report holds `report` when given, and the Gauger named `tests` when given.
+ */
 const laterGreen = (
   diffs: Record<string, string>,
-  { testChanged }: { testChanged?: string } = {},
+  { testChanged, report, tests }: { testChanged?: string; report?: string; tests?: string[] } = {},
 ) => {
   const git: Git = async (_cwd, args) => {
     if (args.includes('diff')) {
@@ -77,11 +88,11 @@ const laterGreen = (
     find: () => ['test'],
     any: () => true,
     proves: () => undefined,
-    redProof: () => undefined,
+    redProof: () => (tests === undefined ? undefined : { id: 'red', of: 'gauge' }),
   };
   const lines = { 1: 0, 2: 0, 5: 3 };
   const runner = createCheckRunner({
-    state: () => fold(events),
+    state: () => fold(eventsOf(tests)),
     checks: stepChecks,
     repositoryChecks: () => ({
       build: null,
@@ -95,7 +106,10 @@ const laterGreen = (
     exec: () => Promise.resolve({ exitCode: 0, stdout: '', stderr: '', output: '' }),
     git,
     clone: () => '/clones/acme.api',
-    reports: { clear: () => undefined, read: () => ({ kind: 'missing' }) },
+    reports: {
+      clear: () => undefined,
+      read: () => (report === undefined ? { kind: 'missing' } : { kind: 'text', text: report }),
+    },
     env: { base: {}, forced: {} },
     clock: () => now,
     platform: 'linux',
@@ -133,6 +147,32 @@ describe('createCheckRunner: the uncovered-line check of a green after one that 
       kind: 'failed',
       retryable: false,
       reason: '2 changed lines no test runs, all in src/calc.ts: lines 1–2',
+    });
+  });
+
+  describe('the tests the Gauger named', () => {
+    const named = ['adds two numbers'];
+    const report = ['TAP version 13', 'ok 1 - subtracts', '1..1', ''].join('\n');
+    // Line 5 is covered, so the uncovered-line check passes and the green reaches the names.
+    const diffs = {
+      [`${start}..${head}`]: adding('src/calc.ts', 5),
+      [`${passedTree}..${head}`]: adding('src/calc.ts', 5),
+    };
+
+    it('leaves them unread when the green ran only the tests since the passing tree', async () => {
+      const end = await laterGreen(diffs, {
+        testChanged: 'npm test --since {base}',
+        report,
+        tests: named,
+      });
+      assert.deepEqual(end.ending, passed);
+      assert.equal(end.unreported, undefined);
+    });
+
+    it('reads them when the green ran the repository full test', async () => {
+      const end = await laterGreen(diffs, { report, tests: named });
+      assert.deepEqual(end.ending, passed);
+      assert.deepEqual(end.unreported, { tests: named, more: 0 });
     });
   });
 
