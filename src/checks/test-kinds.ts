@@ -13,7 +13,7 @@ import {
   testFilesLine,
   unlistable,
 } from './gravity.ts';
-import { programOfLine } from './test-line.ts';
+import { programOfLine, readTestLine } from './test-line.ts';
 import {
   areaOf,
   belowTestArea,
@@ -26,13 +26,17 @@ import {
 /** The extension a test glob ends with: a glob ending in `/*.py` gives `py`. */
 const GLOB_EXTENSION = /\.(\w+)$/;
 
-/** The programs of a `testFiles` command that is a Python test runner. */
-const PYTHON_PROGRAMS = new Set(['pytest', 'python', 'python3']);
+/** The program of a `testFiles` command that runs Python itself: `python`, `python3`, `python3.12`. */
+const PYTHON_PROGRAM = /^python3?(?:\.\d+)?$/;
+
+/** Whether `line` runs pytest, as any of its words or through python, which a launcher or a wrapper may precede. */
+const runsPython = (line: string): boolean =>
+  readTestLine(line).runner === 'pytest' || PYTHON_PROGRAM.test(programOfLine(line) ?? '');
 
 /**
  * The extensions of a module's own languages: those its test globs end with, else `py` when the
- * runner of the `testFiles` command is Python's, which tells a language only of a map of one
- * module; none when neither tells (ADR 1507).
+ * runner of the `testFiles` command is Python's and `pythonRunner` says it serves the module; none
+ * when neither tells (ADR 1507).
  */
 const ownExtensions = (module: TestMapModule, pythonRunner: boolean): string[] | undefined => {
   const globbed = testGlobs(module).flatMap((glob) => GLOB_EXTENSION.exec(glob)?.[1] ?? []);
@@ -54,21 +58,32 @@ export const namedTestFiles = (
   testFiles?: string,
 ): Map<string, string[]> => {
   const byModule = new Map<string, string[]>();
-  const program = programOfLine(testFiles ?? '');
-  const pythonRunner =
-    modules.length === 1 && program !== undefined && PYTHON_PROGRAMS.has(program);
-  const languages = new Map(
-    modules.map(({ module }) => [module.name, ownExtensions(module, pythonRunner)]),
-  );
-  for (const path of paths) {
+  const inTests = paths.flatMap((path) => {
     const area = areaOf(modules, path, foldCase);
-    if (area?.area !== 'tests') continue;
-    const own = languages.get(area.module);
+    return area?.area === 'tests' ? [{ path, module: area.module }] : [];
+  });
+  // The one command serves every module, so it tells a module's language only in a map of one
+  // module, or when the module has a Python file in the change.
+  const pythonModules = new Set(
+    inTests.filter(({ path }) => path.toLowerCase().endsWith('.py')).map(({ module }) => module),
+  );
+  const pythonRunner = runsPython(testFiles ?? '');
+  const languages = new Map(
+    modules.map(({ module }) => [
+      module.name,
+      ownExtensions(
+        module,
+        pythonRunner && (modules.length === 1 || pythonModules.has(module.name)),
+      ),
+    ]),
+  );
+  for (const { path, module } of inTests) {
+    const own = languages.get(module);
     if (!namesTestFile(path) && isTestSupportFile(belowTestArea(modules, path, foldCase), own)) {
       continue;
     }
     if (kindFiles(modules, [path], foldCase).some(({ files }) => files.length > 0)) continue;
-    byModule.set(area.module, [...(byModule.get(area.module) ?? []), path]);
+    byModule.set(module, [...(byModule.get(module) ?? []), path]);
   }
   return byModule;
 };
