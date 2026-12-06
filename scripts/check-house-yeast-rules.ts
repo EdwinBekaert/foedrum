@@ -2,6 +2,12 @@
 // what `npm run house-yeast:rules` would write (#1380, ADR 1380). It writes nothing. It reads the rules
 // folder of this checkout, not of the working folder, as the generator does.
 
-import { checkCheckoutSessionRules, processDeps } from './house-yeast.ts';
+import { join, sep } from 'node:path';
+import { checkSessionRules, processDeps } from './house-yeast.ts';
 
-process.exitCode = checkCheckoutSessionRules(import.meta.dirname, processDeps);
+process.exitCode = checkSessionRules(
+  join(import.meta.dirname, '..', '.foedrum', 'house-yeast')
+    .split(sep)
+    .join('/'),
+  processDeps,
+);

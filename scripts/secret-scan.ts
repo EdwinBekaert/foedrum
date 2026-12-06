@@ -14,16 +14,11 @@ export { findSecrets, type IsCommit, type SecretMatch } from '../src/formats/sec
  * IsCommit through `exec`, which runs `git cat-file -e <sha>^{commit}` the way execFileSync does:
  * a commit when it returns, not one when it throws.
  */
-export const isCommitThrough =
-  (exec: (file: string, args: string[], options: { stdio: 'ignore' }) => unknown): IsCommit =>
-  (sha) => {
-    try {
-      exec('git', ['cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' });
-      return true;
-    } catch {
-      return false;
-    }
-  };
+export const isCommitThrough = (
+  _exec: (file: string, args: string[], options: { stdio: 'ignore' }) => unknown,
+): IsCommit => {
+  throw new Error('not implemented');
+};
 
 export interface RunDeps {
   readFile: (file: string) => string;
@@ -50,12 +45,17 @@ export const run = ([file]: string[], deps: RunDeps): number => {
   return found.length > 0 ? 1 : 0;
 };
 
-const isCommitHere = isCommitThrough(execFileSync);
-
 if (import.meta.main) {
   process.exitCode = run(process.argv.slice(2), {
     readFile: (file) => readFileSync(file, 'utf8'),
-    isCommit: isCommitHere,
+    isCommit: (sha) => {
+      try {
+        execFileSync('git', ['cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' });
+        return true;
+      } catch {
+        return false;
+      }
+    },
     out: (text) => process.stdout.write(text),
     err: (text) => process.stderr.write(text),
   });

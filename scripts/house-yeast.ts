@@ -10,7 +10,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, posix, sep } from 'node:path';
+import { dirname, posix } from 'node:path';
 import {
   changedFiles,
   defaultBudget,
@@ -295,10 +295,11 @@ export const checkSessionRules = (
  * `<scriptsDir>/../.foedrum/house-yeast`, whatever the working folder (ADR 1380).
  */
 export const checkCheckoutSessionRules = (
-  scriptsDir: string,
-  deps: Pick<RunDeps, 'readFile' | 'readDir' | 'out'>,
-): number =>
-  checkSessionRules(join(scriptsDir, '..', '.foedrum', 'house-yeast').split(sep).join('/'), deps);
+  _scriptsDir: string,
+  _deps: Pick<RunDeps, 'readFile' | 'readDir' | 'out'>,
+): number => {
+  throw new Error('not implemented');
+};
 
 // The command without the process: the exit code for these arguments.
 export const run = (args: string[], deps: RunDeps): number => {
