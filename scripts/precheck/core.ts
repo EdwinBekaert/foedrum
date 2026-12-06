@@ -67,7 +67,8 @@ export const resolvePlace = (
 
 // Whether `dir` is inside the project at `root` (CLAUDE_PROJECT_DIR) by real path, and not in a
 // review's scratch folder under .foedrum/tmp/. On Windows a network, device or drive-less path,
-// or one on another drive, is refused before anything resolves it.
+// or one on another drive, is refused before anything resolves it. Without a root the gate cannot
+// tell, so it holds nothing and the gate fails closed.
 export const projectHolds = async (
   root: string | undefined,
   dir: string,

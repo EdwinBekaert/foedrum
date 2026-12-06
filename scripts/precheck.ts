@@ -329,8 +329,6 @@ if (import.meta.main) {
         );
       return lockfileBinary(read, exists)(cwd, name);
     },
-    // Inside CLAUDE_PROJECT_DIR by real path, as the read guard tells; without it the
-    // gate cannot tell, and fails closed.
     async (dir) => {
       const [{ realPath }, { projectHolds }] = await Promise.all([
         import('../src/platform/real-path.ts'),
@@ -340,7 +338,6 @@ if (import.meta.main) {
         realPath(path),
       );
     },
-    // The personal denylist, FOEDRUM_DENYLIST or ~/.config/foedrum/denylist.txt.
     async (dir, remotes, destinations) => {
       const [{ pushRefusal }, { readDenylist }, { execProcess }, { homedir }, { readFileSync }] =
         await Promise.all([
@@ -354,7 +351,6 @@ if (import.meta.main) {
         readDenylist(process.env, homedir(), (path) => readFileSync(path, 'utf8'));
       return pushRefusal(readList, execProcess, destinations)(dir, ...remotes);
     },
-    // The same list for what gh posts, its files read where gh runs.
     async () => {
       const [
         { ghFileReader, textRefusal },

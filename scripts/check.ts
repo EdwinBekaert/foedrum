@@ -287,7 +287,6 @@ if (import.meta.main) {
     cwd,
     write: (text) => process.stdout.write(text),
     signal: stopOnSignals(),
-    // Below normal outside CI, so the steps leave the desktop responsive.
     lowerPriority: () => lowerOwnPriority(process.env),
     ...checkMode(process.argv.slice(2), checkTestsIn(cwd)),
   });
