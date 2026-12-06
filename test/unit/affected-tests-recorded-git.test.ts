@@ -91,6 +91,15 @@ describe('the affected tests on git’s answers for a committed, an unstaged, a 
     });
   });
 
+  it('reaches only the test files closest to the change since the base it is given, whatever base the checkout carries', async () => {
+    // A checkout that names its own base (the merge base) must not win over the one given.
+    const carrying = async (where: string) => ({ ...(await checkout(where)), base: BASE });
+    assert.deepEqual(await changedTestsFrom(carrying, WHERE, LAST_COMMIT, 'direct'), {
+      kind: 'some',
+      files: ['test/unit/gone.test.ts', 'test/unit/new.test.ts', 'test/unit/order.test.ts'],
+    });
+  });
+
   it("reaches the whole chain through npm run check's reader, from the merge base with origin/main (ADR 0540)", async () => {
     // cli/status.test.ts reaches the changed deep/format.ts only through status.ts.
     assert.deepEqual(await checkTestsFrom(checkout, WHERE), {
