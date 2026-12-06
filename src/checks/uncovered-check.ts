@@ -5,6 +5,7 @@
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import { readCoverage } from '../formats/coverage-files.ts';
 import { type CoverageReport, mergeReports } from '../formats/coverage-report.ts';
+import { commonChange } from '../formats/unified-diff.ts';
 import { foldsCase } from '../platform/paths.ts';
 import { realPath } from '../platform/real-path.ts';
 import {
@@ -65,6 +66,8 @@ export type UncoveredCheck = (
   worktree: WorktreeRef,
   maps: { base: string; before: MapRead; after: TestMap },
   signal: AbortSignal,
+  /** The tree an earlier green passed, when this run's tests were chosen from it (ADR 1477). */
+  since?: string,
 ) => Promise<AttemptEnd>;
 
 /** What the uncovered-line check uses of the check runner. */
@@ -87,8 +90,12 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
     worktree: WorktreeRef,
     maps: { base: string; before: MapRead; after: TestMap },
     signal: AbortSignal,
+    since?: string,
   ): Promise<AttemptEnd> => {
     const { repo } = worktree;
+    // A run of testChanged may leave an untouched module's tests unrun, and its report unwritten
+    // (ADR 0242).
+    const changedOnly = ranChanged(end);
     // The readings stay as they ran, whatever ends the step.
     const failed = (reason: string): AttemptEnd => ({
       ...end,
@@ -120,7 +127,25 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
       { atBase, deleted },
       foldCase,
     );
-    const changed = diff.files.flatMap(({ newPath, addedAt = [] }) =>
+    // A later green ran the tests closest to the files changed since the tree an earlier green
+    // passed: the lines an earlier round added are that green's, and a line the base gained since
+    // is never the batch's, so only the lines both changes added are judged (ADR 1477).
+    let files = diff.files;
+    if (changedOnly && since !== undefined) {
+      const round = await readDiff(
+        git,
+        clone(repo),
+        { from: since, to: checkedTip(worktree) },
+        { signal },
+      );
+      if ('error' in round) {
+        return stuck(
+          `the change since the tree an earlier green passed cannot be read: ${round.error}`,
+        );
+      }
+      files = commonChange(files, round.files);
+    }
+    const changed = files.flatMap(({ newPath, addedAt = [] }) =>
       newPath === undefined || addedAt.length === 0 ? [] : [{ path: newPath, addedAt }],
     );
     // The check sandbox runs in the worktree's real path, so a report may name its files by either.
@@ -172,9 +197,6 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
         return area?.area === 'code' ? [area.module] : [];
       }),
     );
-    // A run of testChanged may leave an untouched module's tests unrun, and its report unwritten
-    // (ADR 0242).
-    const changedOnly = ranChanged(end);
     const reportsRead: CoverageReport[] = [];
     for (const { module } of measured ? modules : []) {
       if (module.coverage === 'none') continue;

@@ -841,7 +841,8 @@ export function createAttemptPlans(options: AttemptPlansOptions): AttemptPlans {
             isAncestor: isAncestor(own.repo),
           });
     const start = own === undefined ? undefined : (merged ?? changeStart(batch, own.repo));
-    // The testChanged line from where the change starts, as a check step runs it (ADR 0417).
+    // The testChanged line from where the change starts, as a check step's first green runs it
+    // (ADR 0417); a later green reads from the tree an earlier green passed (ADR 1477).
     const asksChanged = found.brewer.inputs.some(({ from }) => from === 'test-changed');
     const changed = asksChanged && own !== undefined ? options.repoChecks?.(own.repo) : undefined;
     const testChanged =

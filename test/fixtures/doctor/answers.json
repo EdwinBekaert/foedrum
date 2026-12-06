@@ -1,0 +1,104 @@
+{
+  "howToRecordAgain": [
+    "Record in bash only: Git Bash on Windows (from PowerShell, open Git Bash), the shell elsewhere. PowerShell shows output as text, hides NUL bytes and mixes stdout with stderr.",
+    "Run each command with stdout and stderr going to separate files in a folder <dir> under .foedrum/tmp/, and the exit code printed: <command> > <dir>/out.bin 2> <dir>/err.bin; echo \"exit $?\". Then read each file byte for byte with od -c <dir>/out.bin (and err.bin), and copy them here with each NUL byte as \\u0000.",
+    "The version commands: npm --version, git --version, gh --version, claude --version, and on Linux bwrap --version and socat -V.",
+    "git's credential listing: write the entry's gitconfig to a file, and run in an empty folder under .foedrum/tmp/, with that file's absolute path for <file> and the folder's parent for <parent>, so git reads no other configuration: GIT_CONFIG_GLOBAL=<file> GIT_CONFIG_NOSYSTEM=1 GIT_CEILING_DIRECTORIES=<parent> git config --null --get-regexp '^credential\\.' > <dir>/out.bin 2> <dir>/err.bin; echo \"exit $?\"",
+    "Then set each entry's version, platform and source to the tool and machine that answered."
+  ],
+  "answers": [
+    {
+      "tool": "npm",
+      "version": "11.19.0",
+      "platform": "win32",
+      "source": "recorded on Windows 11 for #1494",
+      "args": ["--version"],
+      "exitCode": 0,
+      "stdout": "11.19.0\n",
+      "stderr": ""
+    },
+    {
+      "tool": "git",
+      "version": "2.56.0.windows.2",
+      "platform": "win32",
+      "source": "recorded on Windows 11 for #1494",
+      "args": ["--version"],
+      "exitCode": 0,
+      "stdout": "git version 2.56.0.windows.2\n",
+      "stderr": ""
+    },
+    {
+      "tool": "gh",
+      "version": "2.102.0",
+      "platform": "win32",
+      "source": "recorded on Windows 11 for #1494",
+      "args": ["--version"],
+      "exitCode": 0,
+      "stdout": "gh version 2.102.0 (2026-09-30)\nhttps://github.com/cli/cli/releases/tag/v2.102.0\n",
+      "stderr": ""
+    },
+    {
+      "tool": "claude",
+      "version": "2.1.310",
+      "platform": "win32",
+      "source": "recorded on Windows 11 for #1494",
+      "args": ["--version"],
+      "exitCode": 0,
+      "stdout": "2.1.310 (Claude Code)\n",
+      "stderr": ""
+    },
+    {
+      "tool": "bwrap",
+      "version": "0.9.0",
+      "platform": "linux",
+      "source": "captured on Linux before #1494, kept from test/integration/doctor.test.ts",
+      "args": ["--version"],
+      "exitCode": 0,
+      "stdout": "bubblewrap 0.9.0\n",
+      "stderr": ""
+    },
+    {
+      "tool": "socat",
+      "version": "1.7.4.4",
+      "platform": "linux",
+      "source": "captured on Linux before #1494, kept from test/integration/doctor.test.ts",
+      "args": ["-V"],
+      "exitCode": 0,
+      "stdout": "socat by Gerhard Rieger and contributors - see www.dest-unreach.org\nsocat version 1.7.4.4 on 06 Nov 2022 08:15:51\n",
+      "stderr": ""
+    },
+    {
+      "tool": "git",
+      "version": "2.56.0.windows.2",
+      "platform": "win32",
+      "source": "recorded on Windows 11 for #1494",
+      "gitconfig": "[credential \"https://ghe.example\"]\n\thelper =\n\thelper = !gh auth git-credential\n",
+      "args": ["config", "--null", "--get-regexp", "^credential\\."],
+      "exitCode": 0,
+      "stdout": "credential.https://ghe.example.helper\n\u0000credential.https://ghe.example.helper\n!gh auth git-credential\u0000",
+      "stderr": ""
+    },
+    {
+      "tool": "git",
+      "version": "2.56.0.windows.2",
+      "platform": "win32",
+      "source": "recorded on Windows 11 for #1494",
+      "gitconfig": "[credential \"https://ghe.example\"]\n\thelper = store\n\thelper = !gh auth git-credential\n",
+      "args": ["config", "--null", "--get-regexp", "^credential\\."],
+      "exitCode": 0,
+      "stdout": "credential.https://ghe.example.helper\nstore\u0000credential.https://ghe.example.helper\n!gh auth git-credential\u0000",
+      "stderr": ""
+    },
+    {
+      "tool": "git",
+      "version": "2.56.0.windows.2",
+      "platform": "win32",
+      "source": "recorded on Windows 11 for #1494",
+      "gitconfig": "[credential \"https://ghe.example\"]\n",
+      "args": ["config", "--null", "--get-regexp", "^credential\\."],
+      "exitCode": 1,
+      "stdout": "",
+      "stderr": ""
+    }
+  ]
+}

@@ -10,4 +10,4 @@
   "status": "active"
 }
 ---
-A change that redefines a glossary term also rewrites the code comments and schema docs that use the old meaning, not only the design pages, since a reader of the source takes the term from there.
+A change that redefines a glossary term also rewrites the code comments and schema docs that use the old meaning, not only the design pages, since a reader of the source takes the term from there; the reworded comment replaces the old meaning, never adds to it.

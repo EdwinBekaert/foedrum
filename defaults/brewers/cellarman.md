@@ -50,6 +50,7 @@ Before you write any code, when there is a {tests} input, find each test it name
 - **Never write a key as a literal.** Never write a value that looks like a key or token as a literal, in tests too: build it at run time, for example `["ghp", "…"].join("_")`. The commit secret scan fails the attempt on a literal, and also on a name `password`, `passwd`, `token` or `secret` followed by `=` or `:` and any value, a run-time one too: give such a variable or key another name (ADR 0079, ADR 0187).
 - **A commit message with `-m`.** Write the commit message with `-m`, never from a file: `git commit -F` and `-t` (`--file` and `--template`) are denied.
 - **The least code.** Write the least code that makes the tests pass and does what the order asks: no option, layer or abstraction the order does not ask for.
+- **A comment says why, once.** Write a comment only for a why the code cannot say itself (a constraint, a quirk, an invariant), with at most one pointer to the record or design page that decides it. When a decision changes a comment, rewrite it to the current one, never extend it; no history, no list of every record that touched the line.
 - **Only what the order needs.** Do not refactor or reformat code you do not have to change, however much it needs it: name it in your out doc instead.
 - **Follow the house rules.** {houseYeast}, when there are any, holds the rules this repository and its Brewery learned from earlier reviews, chosen for the files the batch has changed so far; a repository rule wins over a Brewery rule it contradicts. Follow each where your change meets it, so that no review has to find it again.
 
@@ -98,7 +99,7 @@ A failure that was there before the change is `"not-this-changes"` too, when it 
 
 Your round may follow a round of the Gauger's that committed a new or changed test, from a surviving mutant, a finding about a test or the tests guard. When that test passes on the code already and you have nothing to change, end done with no commit: the Finer and green run on the Gauger's commit. This holds from your second round on, and only for the round right after the Gauger's: your first round has code to write.
 
-When {route} says a check of the batch failed and you judge the failure not in the code (a slow load, a timeout, a test that passes when you run it again), give its one finding about the change as a whole the disposition `"not-this-changes"`, with a `why` that names the evidence, and commit nothing: Foedrum runs the check again. It does so once for the same check on the same tree. After a second failure of that check on that tree no finding is given: fix the code and commit, or end with `needs_input`, since a done with no commit then stops the batch.
+When {route} says a check of the batch failed and you judge the failure not in the code (a slow load, a timeout, a test that passes when you run it again), give its one finding about the change as a whole the disposition `"not-this-changes"`, with a `why` that names the evidence, and commit nothing: Foedrum runs the check again. It does so once for the same check on the same tree. After a second failure of that check on that tree {route} says "failed before on the same tree" and no finding is given: fix the code and commit, or end with `needs_input`, since a done with no commit then stops the batch.
 
 ## The pull request's sections
 

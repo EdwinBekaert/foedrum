@@ -118,6 +118,13 @@ const migrations = [
     WHEN NOT EXISTS (SELECT 1 FROM forgetting)
     BEGIN SELECT RAISE(ABORT, 'effects are append-only'); END;
   `,
+  `
+  -- When a serve last recorded that it was alive (ADR 1376): one row, mutable like the leases, no event.
+  CREATE TABLE serve_seen (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    seen_at INTEGER NOT NULL
+  ) STRICT;
+  `,
 ];
 
 // node:sqlite reports the extended result code in `errcode` (ADR 0002 verification).
@@ -219,6 +226,11 @@ export const openSqliteEventStore = (
   const insertEventWithId = db.prepare('INSERT INTO events (id, type, body) VALUES (?, ?, ?)');
   const selectLastId = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM events');
   const selectPushed = db.prepare('SELECT event_id, commit_sha FROM pushed');
+  const selectServeSeen = db.prepare('SELECT seen_at FROM serve_seen');
+  const putServeSeen = db.prepare(
+    'INSERT INTO serve_seen (singleton, seen_at) VALUES (1, ?) ' +
+      'ON CONFLICT (singleton) DO UPDATE SET seen_at = excluded.seen_at',
+  );
   const putPushed = db.prepare(
     'INSERT INTO pushed (singleton, event_id, commit_sha) VALUES (1, ?, ?) ' +
       'ON CONFLICT (singleton) DO UPDATE SET event_id = excluded.event_id, commit_sha = excluded.commit_sha',
@@ -461,6 +473,10 @@ export const openSqliteEventStore = (
         ensureLive();
         releaseBatchLease.run(batchId);
       },
+      putServeSeen: (at) => {
+        ensureLive();
+        putServeSeen.run(timeOf(at, 'Serve seen'));
+      },
       recordEffect: (key, result) => {
         ensureLive();
         append({ type: 'effect.applied', key: effectKey.encode(key), result: result ?? null }, key);
@@ -531,6 +547,11 @@ export const openSqliteEventStore = (
 
     batchLeases: (now) =>
       rows<BatchLeaseRow>(selectBatchLeases, timeOf(now, 'now')).map(batchLeaseOf),
+
+    serveSeen: () => {
+      const row = selectServeSeen.get() as { seen_at: number } | undefined;
+      return row === undefined ? undefined : new Date(row.seen_at);
+    },
 
     replay: (log) =>
       withTransaction(() => {

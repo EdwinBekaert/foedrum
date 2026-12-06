@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import { beforeEach, describe, it } from 'node:test';
 import { assembleBrewerPrompt } from '../../src/brewers/prompt.ts';
 import { type ServeRepository, type ServeSetup, serveSetup } from '../../src/cli/serve-config.ts';
@@ -310,6 +310,113 @@ describe('serveShell', () => {
     assert.throws(() => shell.push(cloneless), { message });
     await assert.rejects(shell.worktrees(cloneless), { message });
     assert.deepStrictEqual(calls, []);
+  });
+
+  describe("how far the checkout of Foedrum's code is behind origin/main (#1376)", () => {
+    const counting = (stdout: string) =>
+      fakeGit((_cwd, args) =>
+        args.includes('rev-list') ? { code: 0, stdout, stderr: '' } : undefined,
+      );
+    // Where Foedrum's code runs from: never the Brewery's folder, whose origin is the Brewery's repository.
+    const CODE = '/code/foedrum';
+
+    it("fetches origin's main in the checkout of the code, not the Brewery's folder, and says how far it is behind", async () => {
+      const { calls, git } = counting('41\n');
+      const shell = serveShell(setup, {
+        root: 'brewery',
+        git,
+        out: () => {},
+        listen: () => {},
+        checkout: () => CODE,
+      });
+      assert.ok(shell.behind, 'the shell of serve can tell');
+      assert.equal(
+        await shell.behind(),
+        'this checkout is 41 commits behind origin/main: pull and restart serve to run them',
+      );
+      const fetches = calls.filter((call) => call.includes('fetch'));
+      assert.deepEqual(
+        fetches.map((call) => call[0]),
+        [CODE],
+      );
+      assert.ok(fetches[0]?.includes('origin') && fetches[0].includes('main'), String(fetches[0]));
+      // The count is made where the fetch was, and nothing runs in the Brewery's folder.
+      assert.deepEqual(
+        calls.filter((call) => call.includes('rev-list')).map((call) => call[0]),
+        [CODE],
+      );
+      assert.equal(
+        calls.some((call) => call[0] === 'brewery'),
+        false,
+        JSON.stringify(calls),
+      );
+    });
+
+    it('says nothing, and runs no git, where the code has no checkout', async () => {
+      const { calls, git } = counting('41\n');
+      const shell = serveShell(setup, {
+        root: 'brewery',
+        git,
+        out: () => {},
+        listen: () => {},
+        checkout: () => undefined,
+      });
+      assert.ok(shell.behind, 'the shell of serve can tell');
+      assert.equal(await shell.behind(), undefined);
+      assert.deepEqual(calls, []);
+    });
+
+    it("fetches in the checkout this code lies in when it is given no other, never the Brewery's folder", async () => {
+      const { calls, git } = counting('41\n');
+      const shell = serveShell(setup, { root: 'brewery', git, out: () => {}, listen: () => {} });
+      assert.ok(shell.behind, 'the shell of serve can tell');
+      await shell.behind();
+      // From the test's own place: a copy of the tree with no .git is no checkout, and runs no git.
+      const own = resolve(import.meta.dirname, '..', '..');
+      assert.deepEqual(
+        calls.filter((call) => call.includes('fetch')).map((call) => resolve(call[0] ?? '')),
+        existsSync(join(own, '.git')) ? [own] : [],
+      );
+    });
+
+    it('says nothing from the shell of serve when the checkout is not behind', async () => {
+      const { git } = counting('0\n');
+      const shell = serveShell(setup, {
+        root: 'brewery',
+        git,
+        out: () => {},
+        listen: () => {},
+        checkout: () => CODE,
+      });
+      assert.ok(shell.behind, 'the shell of serve can tell');
+      assert.equal(await shell.behind(), undefined);
+    });
+
+    it('says a failed fetch in one line, and rejects nothing', async () => {
+      const { git } = fakeGit((_cwd, args) =>
+        args.includes('fetch')
+          ? { code: 128, stdout: '', stderr: 'fatal: could not read from remote repository\n' }
+          : undefined,
+      );
+      const shell = serveShell(setup, {
+        root: 'brewery',
+        git,
+        out: () => {},
+        listen: () => {},
+        checkout: () => CODE,
+      });
+      assert.ok(shell.behind, 'the shell of serve can tell');
+      const line = await shell.behind();
+      assert.ok(line !== undefined, 'a failed fetch says so');
+      assert.ok(line.includes('could not read from remote repository'), line);
+      assert.equal(line.includes('\n'), false, line);
+    });
+
+    it('runs no git until it is asked: regression test', () => {
+      const { calls, git } = counting('41\n');
+      serveShell(setup, { root: 'brewery', git, out: () => {}, listen: () => {} });
+      assert.deepStrictEqual(calls, []);
+    });
   });
 
   /** A git whose `clone` makes the folder it clones into, as git would. */

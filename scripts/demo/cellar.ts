@@ -101,6 +101,8 @@ const machine = serveShell(setup, {
   git: runGit,
   out,
   listen: listening.listen,
+  // The demo reaches no network: no checkout to fetch and count (ADR 1376).
+  checkout: () => undefined,
   ...(life === 'brew' ? { command: 'brew' as const } : {}),
 });
 const shell: ServeShell = {

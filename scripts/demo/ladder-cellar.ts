@@ -80,7 +80,14 @@ let seen = -1;
 const listening = listenWhileServing(process);
 const ended = new AbortController();
 let failed = false;
-const machine = serveShell(setup, { root, git: runGit, out, listen: listening.listen });
+// The demo reaches no network: no checkout to fetch and count (ADR 1376).
+const machine = serveShell(setup, {
+  root,
+  git: runGit,
+  out,
+  listen: listening.listen,
+  checkout: () => undefined,
+});
 const shell: ServeShell = {
   ...machine,
   signal: AbortSignal.any([machine.signal, ended.signal]),

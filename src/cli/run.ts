@@ -162,6 +162,12 @@ export interface CliContext {
    */
   driverRuns: (owner?: string) => boolean;
   /**
+   * The line that says how far the checkout of Foedrum's code is behind origin's main, read from the last
+   * fetch serve made and never fetching (ADR 1376); none when it is not behind or nothing says. Absent
+   * where no checkout is known.
+   */
+  behind?: () => Promise<string | undefined>;
+  /**
    * The problems of the Brewery's own files, as serve's setup finds them but for gh's login, one
    * line each, none when they pass; `recipe` and `order` refuse with them before they record
    * anything.
