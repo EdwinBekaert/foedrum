@@ -22,6 +22,7 @@ import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
+import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
@@ -321,7 +322,9 @@ describe('foedrum: commands that change state', () => {
     // rank reads the intake's queue: one labelled Brewery issue, #98 (ADR 0208).
     const queued: Partial<CliContext> = {
       config: () =>
-        BreweryConfig.parse({ brewery: 'acme/brewery', users: ['ada'], repositories: {} }),
+        BreweryConfig.parse(
+          breweryConfig({ brewery: 'acme/brewery', users: ['ada'], repositories: {} }),
+        ),
       queue: () => ({
         tracker: {
           issues: async () => [
@@ -347,7 +350,9 @@ describe('foedrum: commands that change state', () => {
     // merged reads the pull request's state through the same tracker (ADR 1496).
     const merged: Partial<CliContext> = {
       config: () =>
-        BreweryConfig.parse({ brewery: 'acme/brewery', users: ['ada'], repositories: {} }),
+        BreweryConfig.parse(
+          breweryConfig({ brewery: 'acme/brewery', users: ['ada'], repositories: {} }),
+        ),
       queue: () => ({
         tracker: {
           issues: async () => [],
@@ -863,12 +868,9 @@ describe('foedrum: commands that change state', () => {
     const config =
       (fields = {}) =>
       () =>
-        BreweryConfig.parse({
-          brewery: 'acme/brewery',
-          users: ['ada'],
-          repositories: {},
-          ...fields,
-        });
+        BreweryConfig.parse(
+          breweryConfig({ brewery: 'acme/brewery', users: ['ada'], repositories: {}, ...fields }),
+        );
     const limited = () =>
       fakeRecipes({ pint: { ...fakeRecipe({ steps: ['plan', 'implement'] }), concurrency: 1 } });
 
@@ -1059,12 +1061,9 @@ describe('foedrum: commands that change state', () => {
 
   describe('a paused order and a continue at the open-order limit (ADR 0464)', () => {
     const config = (openOrders: number) => () =>
-      BreweryConfig.parse({
-        brewery: 'acme/brewery',
-        users: ['ada'],
-        repositories: {},
-        openOrders,
-      });
+      BreweryConfig.parse(
+        breweryConfig({ brewery: 'acme/brewery', users: ['ada'], repositories: {}, openOrders }),
+      );
     /** The six orders of the fixture hold their slots; 28-1 brews on top of them. */
     const brewing28 = (): void => {
       const log = createCommandLog({ store, recipes });
@@ -1153,7 +1152,9 @@ describe('foedrum: commands that change state', () => {
       // Room for every order, so no limit holds above the board (ADR 0217).
       const config = () =>
         ({
-          ...BreweryConfig.parse({ brewery: 'acme/brewery', users: ['ada'], repositories: {} }),
+          ...BreweryConfig.parse(
+            breweryConfig({ brewery: 'acme/brewery', users: ['ada'], repositories: {} }),
+          ),
           openOrders: 20,
         }) as BreweryConfig;
       assert.match(
@@ -1490,16 +1491,13 @@ describe('foedrum: commands that change state', () => {
       }
       // Its Brewery issue is not open, so the order goes by its target issue.
       const config = () =>
-        BreweryConfig.parse({
-          brewery: 'acme/brewery',
-          users: ['ada'],
-          repositories: {
-            'acme/app': {
-              checks: { build: null, typecheck: null, lint: null, format: null, test: null },
-              alias: 'app',
-            },
-          },
-        });
+        BreweryConfig.parse(
+          breweryConfig({
+            brewery: 'acme/brewery',
+            users: ['ada'],
+            repositories: { 'acme/app': repositoryConfig({ alias: 'app' }) },
+          }),
+        );
       assert.equal((await run(['answer', 'app#31', 'continue'], { config })).exitCode, 0);
       assert.deepStrictEqual(appended(3)[0], {
         type: 'order.approved',
@@ -3044,14 +3042,15 @@ describe('foedrum lenses (ADR 0221)', () => {
 describe('foedrum order: order an issue again (ADR 0105)', () => {
   let store: EventStore;
   let github: FakeGitHub;
-  const checks = { build: null, typecheck: null, lint: null, format: null, test: null };
-  const config = BreweryConfig.parse({
-    brewery: 'acme/brewery',
-    repositories: {
-      'acme/web': { checks, alias: 'web', intake: { labels: ['foedrum'] } },
-      'acme/docs': { checks, alias: 'docs' },
-    },
-  });
+  const config = BreweryConfig.parse(
+    breweryConfig({
+      brewery: 'acme/brewery',
+      repositories: {
+        'acme/web': repositoryConfig({ alias: 'web', intake: { labels: ['foedrum'] } }),
+        'acme/docs': repositoryConfig({ alias: 'docs' }),
+      },
+    }),
+  );
   const record = (brewery: string, issue: number): string =>
     JSON.stringify({ brewery, issue, claimedAt: iso(-60) });
 

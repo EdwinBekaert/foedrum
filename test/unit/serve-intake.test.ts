@@ -16,6 +16,7 @@ import { GATE_OUTPUT } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { clone, config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -1147,14 +1148,14 @@ describe('runServe', () => {
         }
       });
       // Both repositories listed, so the driver reads whether each is public (ADR 0300).
-      const checks = { build: null, typecheck: null, lint: null, format: null, test: 'npm test' };
+      const repository = repositoryConfig({ checks: repositoryChecks({ test: 'npm test' }) });
       const listed = serveSetup(
         serveInputs({
           files: {
             ...serveInputs().files,
             config: config({
               concurrency: 2,
-              repositories: { 'acme/web': { checks }, 'acme/lib-core': { checks } },
+              repositories: { 'acme/web': repository, 'acme/lib-core': repository },
             }),
             local: local({
               workRoot: f.dir.path,
