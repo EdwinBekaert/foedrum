@@ -19,6 +19,7 @@ import {
   scheduled as scheduledOf,
   step as stepOf,
 } from '../helpers/open-pull-request.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 /** The batch on tap with its pull request, the Blender passed over, and the record `checked`. */
 const onTap = (checked: Event, passedOver = true): Event[] =>
@@ -75,14 +76,12 @@ describe('baseConflictEffects: the rounds a post names, with a Blender (#1402)',
     // A step its when skipped runs no round: the post says the batch stays On tap.
     const conflict = baseChecked('b1', firstHead, baseTip, { conflicts: ['src/a.ts'] });
     const recipes = blenderRecipes([
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'blend', brewer: 'blender', when: 'recipe.testFirst' },
-      {
-        id: 'green',
-        check: 'test',
+      brewerStep('implement', 'cellarman'),
+      brewerStep('blend', 'blender', { when: 'recipe.testFirst' }),
+      checkStep('green', 'test', {
         onFail: { goto: 'implement', maxRounds: 2 },
         onConflict: { goto: 'blend', maxRounds: 3 },
-      },
+      }),
       {
         action: 'openPullRequest',
         onConflict: { goto: 'blend', maxRounds: 3 },

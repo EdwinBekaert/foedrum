@@ -28,6 +28,7 @@ import type { AttemptRef } from '../../src/workspace/attempt-worktrees.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const cwd = join(sep, 'brewery');
 const workRoot = join(sep, 'work-root');
@@ -52,15 +53,15 @@ const loaded = loadRecipes({
     {
       path: 'recipes/pint.jsonc',
       text: recipeText('pint', [
-        { id: 'plan', brewer: 'planner' },
-        { id: 'implement', brewer: 'coder', effort: 'larger' },
+        brewerStep('plan', 'planner'),
+        brewerStep('implement', 'coder', { effort: 'larger' }),
       ]),
     },
     {
       path: 'recipes/sip.jsonc',
       text: recipeText('sip', [
-        { id: 'plan', brewer: 'planner' },
-        { id: 'talk', brewer: 'planner', interactive: true, prompt: 'Talk it through.' },
+        brewerStep('plan', 'planner'),
+        brewerStep('talk', 'planner', { interactive: true, prompt: 'Talk it through.' }),
       ]),
     },
   ],
@@ -907,11 +908,11 @@ describe('foedrum resume (ADR 0126)', () => {
       recipes: [
         {
           path: 'recipes/mash.jsonc',
-          text: recipeText('mash', [{ id: 'innkeep', brewer: 'innkeeper', effort: 'small' }]),
+          text: recipeText('mash', [brewerStep('innkeep', 'innkeeper', { effort: 'small' })]),
         },
         {
           path: 'recipes/pale.jsonc',
-          text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster', effort: 'full' }]),
+          text: recipeText('pale', [brewerStep('brew', 'brewmaster', { effort: 'full' })]),
         },
       ],
       brewers: [
@@ -1011,11 +1012,11 @@ describe('foedrum resume (ADR 0126)', () => {
         recipes: [
           {
             path: 'recipes/mash.jsonc',
-            text: recipeText('mash', [{ id: 'innkeep', brewer: 'innkeeper', effort: 'full' }]),
+            text: recipeText('mash', [brewerStep('innkeep', 'innkeeper', { effort: 'full' })]),
           },
           {
             path: 'recipes/pale.jsonc',
-            text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster', effort: 'full' }]),
+            text: recipeText('pale', [brewerStep('brew', 'brewmaster', { effort: 'full' })]),
           },
         ],
         brewers: [

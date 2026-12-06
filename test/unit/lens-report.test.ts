@@ -21,6 +21,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event, RecordedFindings, Usage } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const deadlineAt = '2026-10-26T10:00:00.000Z';
 const usage = (input: number, output: number, read: number, write: number): Usage => ({
@@ -1318,13 +1319,11 @@ describe('lensSource', () => {
         text: recipeText(
           'amber',
           [
-            { id: 'implement', brewer: 'gauger' },
-            {
-              id: 'taste',
-              brewer: 'taster',
+            brewerStep('implement', 'gauger'),
+            brewerStep('taste', 'taster', {
               lens: 'diff/security',
               onFindings: { goto: 'implement', maxRounds: 1 },
-            },
+            }),
             { action: 'openPullRequest' },
           ],
           { testFirst: false },
@@ -1372,13 +1371,11 @@ describe('lensSource', () => {
           text: recipeText(
             'amber',
             [
-              { id: 'implement', brewer: 'gauger' },
-              {
-                id: 'taste',
-                brewer: 'taster',
+              brewerStep('implement', 'gauger'),
+              brewerStep('taste', 'taster', {
                 lenses: ['diff/security', 'diff/unused'],
                 onFindings: { goto: 'implement', maxRounds: 1 },
-              },
+              }),
               { action: 'openPullRequest' },
             ],
             { testFirst: false },

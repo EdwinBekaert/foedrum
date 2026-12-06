@@ -29,6 +29,7 @@ import { PLAN_HEADING } from '../../src/engine/plan-comment.ts';
 import type { BreweryFile, BreweryFiles } from '../../src/engine/recipe-files.ts';
 import { parseJsonc } from '../../src/formats/jsonc.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const root = resolve('/repo/.claude/worktrees/193-demo');
 const tmp = join(root, '.foedrum', 'tmp');
@@ -168,41 +169,14 @@ describe('the demo Brewery', () => {
     assert.equal(recipe.name, 'nip-parallel');
     const group = {
       id: 'taste',
-      parallel: [
-        {
-          id: 'correctness',
-          brewer: 'taster',
-          model: 'standard',
-          effort: 'moderate',
-          lens: 'diff/correctness',
-        },
-        {
-          id: 'security',
-          brewer: 'taster',
-          model: 'standard',
-          effort: 'moderate',
-          lens: 'diff/security',
-        },
-        {
-          id: 'test-design',
-          brewer: 'taster',
-          model: 'standard',
-          effort: 'moderate',
-          lens: 'diff/test-design',
-        },
-        {
-          id: 'design-conformance',
-          brewer: 'taster',
-          model: 'standard',
-          effort: 'moderate',
-          lens: 'diff/design-conformance',
-        },
-      ],
+      parallel: ['correctness', 'security', 'test-design', 'design-conformance'].map((lens) =>
+        brewerStep(lens, 'taster', { model: 'standard', effort: 'moderate', lens: `diff/${lens}` }),
+      ),
       // Every lens's findings send the batch back to implement once.
       onFindings: { goto: 'implement', maxRounds: 1 },
     };
     // Brett mutates the change after the group, advisory.
-    const mutants = { id: 'mutants', brewer: 'brett', model: 'standard', effort: 'moderate' };
+    const mutants = brewerStep('mutants', 'brett', { model: 'standard', effort: 'moderate' });
     assert.deepStrictEqual(
       recipe.steps,
       nip.steps.flatMap((step) => (step.id === 'taste' ? [group, mutants] : [step])),

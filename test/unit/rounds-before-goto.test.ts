@@ -9,6 +9,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const loaded = loadRecipes({
   ...readBreweryFiles(join(import.meta.dirname, '..', '..', 'no-brewery')),
@@ -18,8 +19,8 @@ const loaded = loadRecipes({
       text: recipeText(
         'checked',
         [
-          { id: 'implement', brewer: 'cellarman' },
-          { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
+          brewerStep('implement', 'cellarman'),
+          checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
           { id: 'open', action: 'openPullRequest' },
         ],
         { testFirst: false },

@@ -1,0 +1,340 @@
+// One builder per event type: a valid event with defaults for the required fields, and typed
+// overrides for the rest.
+
+import type { Event } from '../../src/schemas/events.ts';
+
+type ChosenByHuman = Extract<Event, { type: 'batch.recipe_chosen'; source: 'human' }>;
+type ChosenByMachine = Exclude<Extract<Event, { type: 'batch.recipe_chosen' }>, ChosenByHuman>;
+
+/** The event a builder of `type` builds: `batch.recipe_chosen` builds the label's and the router's. */
+type Built<Type extends Event['type']> = Type extends 'batch.recipe_chosen'
+  ? ChosenByMachine
+  : Extract<Event, { type: Type }>;
+
+/** The fields of an event of a builder's type that a test sets itself. */
+type EventOverrides<Shape> = Partial<Omit<Shape, 'type'>>;
+
+type EventBuilder<Type extends Event['type']> = (
+  overrides?: EventOverrides<Built<Type>>,
+) => Built<Type>;
+
+/** A builder for every event type: a type with no builder fails the typecheck. */
+export type EventBuilders = { [Type in Event['type']]: EventBuilder<Type> };
+
+const at = '2026-10-15T12:00:00.000Z';
+// The default of a deadline, a reminder or a reopening: after every shared test clock (all in
+// October 2026), so a default event leaves nothing due until a test says so.
+const later = '2026-12-31T00:00:00.000Z';
+const sha = 'a'.repeat(40);
+const pullRequest = 'https://github.com/acme/web/pull/1';
+const who = { by: 'ada', via: 'terminal' } as const;
+
+// Each builder makes its objects and arrays anew, so a test that changes one leaves the next.
+export const eventBuilders: EventBuilders = {
+  'batch.ordered': (overrides) => ({
+    type: 'batch.ordered',
+    batchId: 'b1',
+    order: { issue: 1 },
+    routeBy: later,
+    ...overrides,
+  }),
+  'batch.recipe_chosen': (overrides) => recipeChosenBy.label(overrides),
+  'step.scheduled': (overrides) => ({
+    type: 'step.scheduled',
+    batchId: 'b1',
+    stepId: 'brew',
+    attempt: 1,
+    deadlineAt: later,
+    ...overrides,
+  }),
+  'step.skipped': (overrides) => ({
+    type: 'step.skipped',
+    batchId: 'b1',
+    stepId: 'brew',
+    when: 'recipe.fast',
+    ...overrides,
+  }),
+  'step.started': (overrides) => ({
+    type: 'step.started',
+    batchId: 'b1',
+    stepId: 'brew',
+    attempt: 1,
+    at,
+    ...overrides,
+  }),
+  'step.finished': (overrides) => ({
+    type: 'step.finished',
+    batchId: 'b1',
+    stepId: 'brew',
+    attempt: 1,
+    at,
+    outcome: {
+      kind: 'succeeded',
+      output: { status: 'done', summary: 'Done', assumptions: [] },
+    },
+    ...overrides,
+  }),
+  'input.received': (overrides) => ({
+    type: 'input.received',
+    batchId: 'b1',
+    stepId: 'brew',
+    ...who,
+    answers: [{ q: 'Ship it?', answer: 'yes' }],
+    ...overrides,
+  }),
+  'batch.stuck': (overrides) => ({
+    type: 'batch.stuck',
+    batchId: 'b1',
+    reason: { kind: 'routing', deadlineAt: later },
+    options: ['retry'],
+    remindAt: later,
+    at,
+    ...overrides,
+  }),
+  'batch.resumed': (overrides) => ({
+    type: 'batch.resumed',
+    batchId: 'b1',
+    ...who,
+    action: 'retry',
+    ...overrides,
+  }),
+  'batch.approved': (overrides) => ({
+    type: 'batch.approved',
+    batchId: 'b1',
+    stepId: 'plan',
+    attempt: 1,
+    plan: '0123456789abcdef',
+    ...who,
+    at,
+    ...overrides,
+  }),
+  'order.decomposed': (overrides) => ({
+    type: 'order.decomposed',
+    batchId: 'b1',
+    subOrders: [{ issue: 2, repo: 'acme/web' }],
+    dependencies: [],
+    ...overrides,
+  }),
+  'order.ranked': (overrides) => ({
+    type: 'order.ranked',
+    order: { issue: 1 },
+    place: { kind: 'first' },
+    ...who,
+    ...overrides,
+  }),
+  'batch.waiting': (overrides) => ({
+    type: 'batch.waiting',
+    batchId: 'b1',
+    on: { kind: 'sibling', batchId: 'b2' },
+    remindAt: later,
+    ...overrides,
+  }),
+  'bottle.opened': (overrides) => ({
+    type: 'bottle.opened',
+    bottleId: 'bottle1',
+    repo: 'acme/web',
+    subOrders: [2],
+    pullRequest,
+    ...overrides,
+  }),
+  'release.observed': (overrides) => ({
+    type: 'release.observed',
+    repo: 'acme/web',
+    package: 'web',
+    version: 'v1.0.0',
+    ...overrides,
+  }),
+  'system.mapped': (overrides) => ({
+    type: 'system.mapped',
+    repo: 'acme/web',
+    commit: sha,
+    entry: { publishes: [], dependsOn: [], modules: [], unreadable: [] },
+    ...overrides,
+  }),
+  'batch.rewound': (overrides) => ({
+    type: 'batch.rewound',
+    batchId: 'b1',
+    toStepId: 'brew',
+    ...who,
+    shas: {},
+    ...overrides,
+  }),
+  'batch.on_tap': (overrides) => ({
+    type: 'batch.on_tap',
+    batchId: 'b1',
+    pullRequests: [],
+    ...overrides,
+  }),
+  'batch.cancelled': (overrides) => ({
+    type: 'batch.cancelled',
+    batchId: 'b1',
+    ...who,
+    at,
+    ...overrides,
+  }),
+  'order.approved': (overrides) => ({
+    type: 'order.approved',
+    batchId: 'b1',
+    upTo: at,
+    ...who,
+    ...overrides,
+  }),
+  'push.allowed': (overrides) => ({
+    type: 'push.allowed',
+    batchId: 'b1',
+    stepId: 'open-pull-request',
+    commit: sha,
+    why: 'a build output the scan flagged',
+    ...who,
+    ...overrides,
+  }),
+  'batch.failing': (overrides) => ({
+    type: 'batch.failing',
+    batchId: 'b1',
+    pass: 'drive',
+    summary: 'A pass failed',
+    since: at,
+    ...overrides,
+  }),
+  'batch.recovered': (overrides) => ({ type: 'batch.recovered', batchId: 'b1', ...overrides }),
+  'batch.taken_over': (overrides) => ({
+    type: 'batch.taken_over',
+    batchId: 'b1',
+    ...who,
+    from: 'cellar-1',
+    to: 'cellar-2',
+    until: later,
+    ...overrides,
+  }),
+  'sub_order.merged': (overrides) => ({
+    type: 'sub_order.merged',
+    batchId: 'b1',
+    issue: 2,
+    pullRequest,
+    ...who,
+    at,
+    ...overrides,
+  }),
+  'pull_request.ended': (overrides) => ({
+    type: 'pull_request.ended',
+    batchId: 'b1',
+    pullRequest,
+    state: 'merged',
+    ...overrides,
+  }),
+  'pull_request.base_checked': (overrides) => ({
+    type: 'pull_request.base_checked',
+    batchId: 'b1',
+    pullRequest,
+    branch: 'main',
+    tip: sha,
+    ...overrides,
+  }),
+  'pull_request.base_check_slot': (overrides) => ({
+    type: 'pull_request.base_check_slot',
+    batchId: 'b1',
+    pullRequest,
+    phase: 'waits',
+    deadlineAt: later,
+    ...overrides,
+  }),
+  'pull_request.pair_checked': (overrides) => ({
+    type: 'pull_request.pair_checked',
+    batchId: 'b1',
+    pullRequest,
+    head: sha,
+    other: 'https://github.com/acme/web/pull/2',
+    otherHead: 'b'.repeat(40),
+    ...overrides,
+  }),
+  'pull_request.checks_pending': (overrides) => ({
+    type: 'pull_request.checks_pending',
+    batchId: 'b1',
+    pullRequest,
+    head: sha,
+    since: at,
+    ...overrides,
+  }),
+  'pull_request.checks_finished': (overrides) => ({
+    type: 'pull_request.checks_finished',
+    batchId: 'b1',
+    pullRequest,
+    head: sha,
+    checks: [],
+    ...overrides,
+  }),
+  'pull_request.reviews_read': (overrides) => ({
+    type: 'pull_request.reviews_read',
+    batchId: 'b1',
+    pullRequest,
+    reviews: [],
+    ...overrides,
+  }),
+  'pull_request.checks_rerun': (overrides) => ({
+    type: 'pull_request.checks_rerun',
+    batchId: 'b1',
+    pullRequest,
+    head: sha,
+    ...overrides,
+  }),
+  'effect.applied': (overrides) => ({
+    type: 'effect.applied',
+    key: '["b1","brew",1,"pull_request"]',
+    result: null,
+    ...overrides,
+  }),
+  'order.paused': (overrides) => ({ type: 'order.paused', ...who, ...overrides }),
+  'order.continued': (overrides) => ({ type: 'order.continued', ...who, ...overrides }),
+  'wind_down.started': (overrides) => ({ type: 'wind_down.started', ...who, ...overrides }),
+  'wind_down.ended': (overrides) => ({ type: 'wind_down.ended', ...overrides }),
+  'step.rescheduled': (overrides) => ({
+    type: 'step.rescheduled',
+    batchId: 'b1',
+    stepId: 'brew',
+    attempt: 1,
+    deadlineAt: later,
+    ...overrides,
+  }),
+  'usage.window_closed': (overrides) => ({
+    type: 'usage.window_closed',
+    limit: 'session',
+    resets: '3am',
+    reopensAt: later,
+    read: true,
+    ...overrides,
+  }),
+  'usage.window_opened': (overrides) => ({ type: 'usage.window_opened', at, ...overrides }),
+};
+
+/** `batch.recipe_chosen` by its source: a label's and the router's take no `by` or `via`, a human's does. */
+export const recipeChosenBy: {
+  label: (overrides?: EventOverrides<ChosenByMachine>) => ChosenByMachine;
+  router: (overrides?: EventOverrides<ChosenByMachine>) => ChosenByMachine;
+  human: (overrides?: EventOverrides<ChosenByHuman>) => ChosenByHuman;
+} = {
+  label: (overrides) => ({
+    type: 'batch.recipe_chosen',
+    batchId: 'b1',
+    recipe: 'nip',
+    reason: 'the label named it',
+    source: 'label',
+    ...overrides,
+  }),
+  router: (overrides) => ({
+    type: 'batch.recipe_chosen',
+    batchId: 'b1',
+    recipe: 'nip',
+    reason: 'the router chose it',
+    source: 'router',
+    ...overrides,
+  }),
+  human: (overrides) => ({
+    type: 'batch.recipe_chosen',
+    batchId: 'b1',
+    recipe: 'nip',
+    reason: 'a person chose it',
+    source: 'human',
+    ...who,
+    ...overrides,
+  }),
+};

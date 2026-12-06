@@ -33,6 +33,7 @@ import { parseJsonc } from '../../src/formats/jsonc.ts';
 import type { ExecOptions, ExecResult } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const DEFAULTS = join(import.meta.dirname, '..', '..', 'defaults', 'recipes');
 const recipeText = (name: string): string | undefined => {
@@ -55,13 +56,10 @@ const EVERY_LEVEL = JSON.stringify({
   type: 'brew',
   description: 'Names every level',
   steps: [
-    { id: 'implement', brewer: 'cellarman', model: 'standard', effort: 'moderate' },
-    ...['light', 'standard', 'strong', 'extreme'].map((model) => ({
-      id: `taste-${model}`,
-      brewer: 'taster',
-      model,
-      effort: 'moderate',
-    })),
+    brewerStep('implement', 'cellarman', { model: 'standard', effort: 'moderate' }),
+    ...(['light', 'standard', 'strong', 'extreme'] as const).map((model) =>
+      brewerStep(`taste-${model}`, 'taster', { model, effort: 'moderate' }),
+    ),
     { action: 'openPullRequest' },
   ],
 });

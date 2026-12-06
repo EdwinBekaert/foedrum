@@ -30,6 +30,7 @@ import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
 import { waitUntil } from '../helpers/load.ts';
 import { recordedTap, tapRanIn } from '../helpers/node-test-tap.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { snapshotGit } from '../helpers/snapshot-git.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -185,23 +186,19 @@ describe('a test-first recipe through openDriver, on fake worktrees and an in-me
         {
           path: 'recipes/nip.jsonc',
           text: recipeText('nip', [
-            {
-              id: 'gauge',
-              brewer: 'gauger',
+            brewerStep('gauge', 'gauger', {
               model: 'standard',
               effort: 'larger',
               when: 'recipe.testFirst',
-            },
-            {
-              id: 'red',
-              check: 'test',
+            }),
+            checkStep('red', 'test', {
               expect: 'fail',
               of: 'gauge',
               when: 'recipe.testFirst',
               onFail: { goto: 'gauge', maxRounds: 1 },
-            },
-            { id: 'implement', brewer: 'cellarman', model: 'standard', effort: 'larger' },
-            { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
+            }),
+            brewerStep('implement', 'cellarman', { model: 'standard', effort: 'larger' }),
+            checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
             // This driver has no code host, so the batch goes Stuck here.
             { action: 'openPullRequest' },
           ]),

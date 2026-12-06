@@ -15,6 +15,7 @@ import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { ModelsConfig } from '../../src/schemas/models.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
 import { brewerText, testGuidance } from '../helpers/brewery-files.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { brewer as cellarman, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 
 /**
@@ -147,7 +148,7 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
 
   it("a step whose effort has no translation refuses the start with a line naming the step's brewer", () => {
     const steps = [
-      { id: 'brew', brewer: 'gauger', model: 'standard', effort: 'full' },
+      brewerStep('brew', 'gauger', { model: 'standard', effort: 'full' }),
       { action: 'openPullRequest' },
     ];
     const problems = refused(gaugerBrewery({}, steps));
@@ -158,7 +159,7 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
 
   it('a step whose level and effort both have no translation refuses the start with a line for each', () => {
     const steps = [
-      { id: 'brew', brewer: 'gauger', model: 'strong', effort: 'full' },
+      brewerStep('brew', 'gauger', { model: 'strong', effort: 'full' }),
       { action: 'openPullRequest' },
     ];
     const problems = refused(gaugerBrewery({ models: { standard: 'sonnet' } }, steps));
@@ -170,7 +171,7 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
 
   it("a step's level with no model refuses the start, as an alias with no model did", () => {
     const steps = [
-      { id: 'brew', brewer: 'gauger', model: 'strong', effort: 'moderate' },
+      brewerStep('brew', 'gauger', { model: 'strong', effort: 'moderate' }),
       { action: 'openPullRequest' },
     ];
     const problems = refused(gaugerBrewery({ models: { light: 'haiku' } }, steps));
@@ -187,7 +188,8 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
       guidance: testGuidance,
       testFirst: false,
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'standard', effort },
+        // The effort is any string, so it goes on top of the step the helper builds.
+        { ...brewerStep('brew', 'cellarman', { model: 'standard' }), effort },
         { action: 'openPullRequest' },
       ],
     });
@@ -229,29 +231,27 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
     const loaded = loadRecipes({
       recipes: [
         recipeOf('stout', [
-          { id: 'brew', brewer: 'cellarman', effort: 'moderate' },
+          brewerStep('brew', 'cellarman', { effort: 'moderate' }),
           { action: 'openPullRequest' },
         ]),
         recipeOf('porter', [
-          { id: 'brew', brewer: 'cellarman', model: 'standard', effort: 'moderate' },
+          brewerStep('brew', 'cellarman', { model: 'standard', effort: 'moderate' }),
           {
             id: 'taste',
             parallel: [
-              { id: 'one', brewer: 'taster', lens: 'diff/correctness', model: 'standard' },
-              {
-                id: 'two',
-                brewer: 'taster',
+              brewerStep('one', 'taster', { lens: 'diff/correctness', model: 'standard' }),
+              brewerStep('two', 'taster', {
                 lens: 'diff/security',
                 model: 'standard',
                 effort: 'moderate',
-              },
+              }),
             ],
             onFindings: { goto: 'brew', maxRounds: 1 },
           },
           { action: 'openPullRequest' },
         ]),
         recipeOf('ale', [
-          { id: 'talk', brewer: 'cellarman', interactive: true, prompt: 'Talk it over.' },
+          brewerStep('talk', 'cellarman', { interactive: true, prompt: 'Talk it over.' }),
           { action: 'openPullRequest' },
         ]),
       ],

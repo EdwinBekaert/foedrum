@@ -14,6 +14,7 @@ import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const done = behave.succeed();
 const approves = behave.succeedWith({ verdict: 'approve', findings: [] });
@@ -33,15 +34,13 @@ const kettle = JSON.stringify({
   description: 'Brews an order, then has a blocking Brett mutate its change.',
   guidance: testGuidance,
   steps: [
-    { id: 'implement', brewer: 'cellarman', model: 'standard', effort: 'larger' },
-    {
-      id: 'mutate',
-      brewer: 'brett',
+    brewerStep('implement', 'cellarman', { model: 'standard', effort: 'larger' }),
+    brewerStep('mutate', 'brett', {
       model: 'standard',
       effort: 'moderate',
       blocking: true,
       onBlocked: { findings: { goto: 'implement', maxRounds: 1 } },
-    },
+    }),
     { action: 'openPullRequest' },
   ],
   testFirst: false,
