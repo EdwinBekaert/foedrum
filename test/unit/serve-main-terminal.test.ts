@@ -1,6 +1,6 @@
 // `foedrum serve`'s wiring of the terminal (ADR 0427): a live line where standard output is a
-// terminal that takes it (ADR 0174's rule), every lasting line over it, and plain lines elsewhere.
-// A fake host and a fake `run` stand for the process and the Cellar: nothing starts (ADR 0021).
+// terminal that takes it, every lasting line over it, and plain lines elsewhere. A fake host and a
+// fake `run` stand for the process and the Cellar: nothing starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

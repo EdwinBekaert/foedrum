@@ -1,6 +1,6 @@
 // Test-first recipes through `foedrum serve` (ADR 0078): the Gauger's tests, the red proof that
 // reads them, and the guards on the brewer after it. An in-memory store, fake worktrees, a fake
-// GitHub and a fake test command; no process starts (ADR 0021).
+// GitHub and a fake test command.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';

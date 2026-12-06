@@ -1,7 +1,7 @@
 // `foedrum serve`'s shell (ADR 0063): it takes the Cellar's lock, opens the store and the state
 // branch, each repository's attempt worktrees and the driver, ticks it until Ctrl+C, and closes it
 // all again. An in-memory store, fake worktrees, a fake GitHub and a runner that asks for the plan
-// and ends each attempt itself; no process starts (ADR 0021).
+// and ends each attempt itself.
 
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';

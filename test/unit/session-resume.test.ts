@@ -102,8 +102,7 @@ describe('resumeOf', () => {
   });
 
   // An attempt scheduled and never started (abandoned when its batch got Stuck) ran no session:
-  // an answer's attempt looks past it to the attempt that asked (ADR 0118, ADR 0486), and a
-  // retry does not (ADR 0117).
+  // an answer's attempt looks past it to the attempt that asked, and a retry does not.
   it('resumes the session of the attempt that asked, for an answered attempt that follows an attempt never started (ADR 0486)', () => {
     const asked: StepOutcome = {
       kind: 'needs_input',
@@ -136,7 +135,7 @@ describe('resumeOf', () => {
     assert.equal(resumeOf(batchOf(events), plan(3)), undefined);
   });
 
-  // ADR 0457 amends ADR 0027 and ADR 0175: a limit never throws the work done away. The attempt
+  // A limit never throws the work done away. The attempt
   // the supervisor stopped at its deadline or for a hung process ran a session in a worktree, and
   // the retry continues it, whatever the brewer's retryMode.
   describe('after an attempt that a limit stopped (ADR 0457)', () => {
