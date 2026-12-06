@@ -1,6 +1,6 @@
 # 1494. doctor's facts are tested on recorded tool answers through its exec, with no stub tools
 
-Date: 2026-12-06 · Status: Accepted · Amends [0075](0075-only-a-lower-bound-reads-the-wall-clock-and-doctor-runs-against-stub-tools.md) (doctor's integration tests against stub tools and the real git, and `hangGuardTimers` for their probes), [0082](0082-brewers-never-allow-gh.md) (the report against stub tools in `test/integration/doctor.test.ts`) and [0414](0414-attempt-settings-name-no-login-places-the-agent-s-sandbox-hides-the-person-s-logins.md) (`test/integration/doctor.test.ts` holding the report's lines)
+Date: 2026-12-06 · Status: Accepted · Amends [0073](0073-github-only-through-gh-s-own-login.md) (the integration tests that run doctor through the real runner), [0075](0075-only-a-lower-bound-reads-the-wall-clock-and-doctor-runs-against-stub-tools.md) (doctor's integration tests against stub tools and the real git, and `hangGuardTimers` for their probes), [0082](0082-brewers-never-allow-gh.md) (the report against stub tools in `test/integration/doctor.test.ts`) and [0414](0414-attempt-settings-name-no-login-places-the-agent-s-sandbox-hides-the-person-s-logins.md) (`test/integration/doctor.test.ts` holding the report's lines)
 
 ## Context
 `test/integration/doctor.test.ts` ran `foedrum doctor`'s real shell with stub programs on a `PATH` of their own (`test/integration/stub-tools.ts`, which wrote a `.cmd` or shell file per tool that started node on `test/fixtures/doctor/tool.ts`), and with the real git, as ADR 0075 decided.
