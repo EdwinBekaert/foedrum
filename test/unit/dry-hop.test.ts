@@ -212,13 +212,26 @@ describe("the polish's change input (ADR 1510)", () => {
           output: { status: 'done', summary: 'Mapped', assumptions: [] },
         },
       },
-      ...step('polish', 1, start).map((event) =>
+      // The first polish committed and a review sent the batch back: the second starts at its tip.
+      ...step('polish', 1, start),
+      {
+        type: 'step.finished',
+        at: '2026-12-06T12:20:00.000Z',
+        batchId: '40-1',
+        stepId: 'polish',
+        attempt: 1,
+        outcome: {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Moved', assumptions: [] },
+        },
+      },
+      ...step('polish', 2, 'd'.repeat(40)).map((event) =>
         event.type === 'step.started'
           ? {
               ...event,
               session: {
                 id: '0f8fad5b-d9cb-469f-a165-70867728950e',
-                worktree: join('/work', 'polish-1'),
+                worktree: join('/work', 'polish-2'),
               },
             }
           : event,
@@ -257,12 +270,13 @@ describe("the polish's change input (ADR 1510)", () => {
       },
       random: () => Buffer.from('0123456789abcdef0123456789abcdef', 'hex'),
     });
-    const ref = { batchId: '40-1', stepId: 'polish', attempt: 1 };
+    const ref = { batchId: '40-1', stepId: 'polish', attempt: 2 };
     const { prompt } = await plans.plan({ ref, limits: plans.limits(ref) });
     assert.ok(
       prompt.includes(`source="the change since commit ${start}" name="change">`),
-      'the prompt does not hold the change as an input',
+      'the prompt does not hold the change since the batch started as an input',
     );
+    assert.ok(!prompt.includes(`the change since commit ${'d'.repeat(40)}`), 'only this round');
   });
 });
 
@@ -304,6 +318,8 @@ describe('the polishing out doc (ADR 1510)', () => {
       blockerKind: 'findings',
     };
     assert.deepEqual(issuesOf(blocked), []);
+    // Nor with a change that took away a check and no removed row: the rows are a done's.
+    assert.deepEqual(issuesOf({ ...blocked, changes: [deleted] }), []);
   });
 
   it("is the schema a polish attempt's out doc is read with", () => {
