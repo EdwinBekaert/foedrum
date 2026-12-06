@@ -669,6 +669,35 @@ describe("createAttemptPlans: the git reads of a parallel group's Tasters at one
     assert.ok(prompt.includes('diff --git a/src/wait.ts b/src/wait.ts'), prompt);
     assert.equal(askedFor(calls).log, 2);
   });
+
+  it('keeps the tips planned last and reads the oldest tip again once 9 tips were planned (the memo keeps 8 ranges)', async () => {
+    const tips = Array.from({ length: 9 }, (_, i) => String(i + 1).repeat(40));
+    const events: Event[] = [];
+    const { plans, calls } = plansOf(repository(changed, rules), events, undefined, brewers);
+    const planAt = (tip: string) => {
+      events.splice(0, events.length, ...groupAt(tip));
+      const ref = { batchId: '12-1', stepId: 'correctness', attempt: 1 };
+      return plans.plan({ ref, limits: plans.limits(ref) });
+    };
+    for (const tip of tips) {
+      await planAt(tip);
+    }
+    assert.deepEqual({ log: askedFor(calls).log, diff: askedFor(calls).diff }, { log: 9, diff: 9 });
+
+    // The tips planned last are kept, so planning them again reads nothing.
+    for (const tip of tips.slice(5).toReversed()) {
+      const { prompt } = await planAt(tip);
+      assert.ok(prompt.includes('diff --git a/src/wait.ts b/src/wait.ts'), prompt);
+    }
+    assert.deepEqual({ log: askedFor(calls).log, diff: askedFor(calls).diff }, { log: 9, diff: 9 });
+
+    // The first tip was dropped for the ninth, so it is read again.
+    await planAt(tips[0] ?? assert.fail());
+    assert.deepEqual(
+      { log: askedFor(calls).log, diff: askedFor(calls).diff },
+      { log: 10, diff: 10 },
+    );
+  });
 });
 
 describe("createAttemptPlans: a repository's house-yeast rules on git's recorded answers (ADR 1472)", () => {
