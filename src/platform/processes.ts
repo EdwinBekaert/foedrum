@@ -8,7 +8,12 @@ import { join, win32 } from 'node:path';
 import type { Duplex, Readable, Writable } from 'node:stream';
 import { errorCode, messageOf } from './errors.ts';
 import { environmentVariable, resolveExecutable } from './executables.ts';
-import { JOB_OBJECT_FAILED, jobObjectCommand, jobObjectRefusal } from './job-object.ts';
+import {
+  JOB_OBJECT_FAILED,
+  type JobObjectSpawn,
+  jobObjectCommand,
+  jobObjectRefusal,
+} from './job-object.ts';
 import { windowsCommandLine } from './shell.ts';
 
 export type Kill = (pid: number, signal: 0) => void;
@@ -688,24 +693,37 @@ export const nicedCommand = (
   return belowNormalCommand(command, nice);
 };
 
+/**
+ * What the real spawner starts for a command on `platform`: on Windows inside a Job Object when
+ * asked, through its helper, which also creates the program below normal; elsewhere through nice
+ * when below normal is asked (ADR 0413).
+ */
+export const startCommand = (
+  command: SpawnCommand,
+  {
+    cwd,
+    jobObject = false,
+    belowNormal = false,
+  }: { cwd: string; jobObject?: boolean | undefined; belowNormal?: boolean | undefined },
+  platform: NodeJS.Platform,
+  findNice: (env: NodeJS.ProcessEnv) => string | undefined,
+): JobObjectSpawn => {
+  const jobObjects = platform === 'win32';
+  if (jobObjects && jobObject) return jobObjectCommand(command, cwd, { belowNormal });
+  // On Windows only the Job Object's helper starts a program below normal (ADR 0413).
+  return { ...(belowNormal && !jobObjects ? nicedCommand(command, findNice) : command), cwd };
+};
+
 /** The real spawner. Unit tests use a fake one instead (ADR 0021). */
 export const processSpawner: Spawner = {
   spawn: (file, args, asked) => {
-    const { cwd, env, jobObject = false, belowNormal = false } = asked;
-    const { stdin = false, shell = false, pipes = 0 } = asked;
+    const { env, stdin = false, shell = false, pipes = 0 } = asked;
     const command = shell
       ? shellCommand(file, process.platform, env)
       : spawnCommand(file, args, process.platform, env);
-    const start =
-      jobObjectsHere && jobObject
-        ? jobObjectCommand(command, cwd, { belowNormal })
-        : {
-            // On Windows only the Job Object's helper starts a program below normal (ADR 0413).
-            ...(belowNormal && !jobObjectsHere
-              ? nicedCommand(command, (found) => resolveExecutable('nice', { env: found }))
-              : command),
-            cwd,
-          };
+    const start = startCommand(command, asked, process.platform, (found) =>
+      resolveExecutable('nice', { env: found }),
+    );
     const options = {
       cwd: start.cwd,
       env: start.env,

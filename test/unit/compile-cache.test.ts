@@ -1,5 +1,5 @@
-// useCompileCache with module.enableCompileCache injected; test/integration/compile-cache.test.ts
-// checks it in the real test processes and that it leaves node's coverage as it was.
+// useCompileCache with module.enableCompileCache injected; test/unit/test-preloads.test.ts checks
+// that both test preloads run it (ADR 1486).
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
