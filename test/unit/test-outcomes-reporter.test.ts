@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { type OutcomeEvent, outcomesReporter } from '../../scripts/test-outcomes-reporter.ts';
+import { recordedEvents } from '../helpers/node-test-events.ts';
 
 const cwd = join(import.meta.dirname, 'repo');
 const fileA = join(cwd, 'test', 'unit', 'a.test.ts');
@@ -113,5 +114,30 @@ describe('outcomesReporter', () => {
       { type: 'test:summary', data: { file: fileA, duration_ms: 3 } },
     ]);
     assert.deepEqual(outcomes, []);
+  });
+});
+
+// The events the real runner sent, recorded once (ADR 1528): the tests above write them by hand,
+// so these check that the runner still emits what they assume: the file on every event, suites
+// marked as suites, nesting per file, and a file that fails to load as a failed test named after
+// the file.
+describe('outcomesReporter on recorded node --test events', () => {
+  const sorted = (outcomes: unknown[]) =>
+    outcomes.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+
+  it('writes a suite whose after hook throws as a failure, though its tests pass', async () => {
+    assert.deepEqual(sorted(await report(recordedEvents('hook-failed', cwd))), [
+      { file: 'c.test.ts', test: ['cleanup', 'passes'], ok: true },
+      { file: 'c.test.ts', test: ['cleanup'], ok: false },
+    ]);
+  });
+
+  it('writes one line per test that ran, with its file, suites and outcome', async () => {
+    assert.deepEqual(sorted(await report(recordedEvents('outcomes', cwd))), [
+      { file: 'a.test.ts', test: ['suite', 'inner', 'fails'], ok: false },
+      { file: 'a.test.ts', test: ['suite', 'inner', 'passes'], ok: true },
+      { file: 'a.test.ts', test: ['top level'], ok: true },
+      { file: 'b.test.ts', test: ['b.test.ts'], ok: false },
+    ]);
   });
 });
