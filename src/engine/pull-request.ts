@@ -20,6 +20,7 @@ import {
   MutantsOutDoc,
   missingNote,
   OutDocFrontmatter,
+  PolishingOutDoc,
   PullRequestOutDoc,
   type PullRequestSections,
   placeOf,
@@ -478,12 +479,14 @@ export const stepReports = (batch: Batch): StepReport[] => {
     if (latest?.phase !== 'finished' || latest.outcome.kind !== 'succeeded') return none;
     // A check's success has no out doc; a Taster's has its verdict and findings too (ADR 0161),
     // a pullRequest brewer's the pull request's sections (ADR 0167), a Finer's its changes
-    // (ADR 0166), a Gauger's its tests (ADR 0170), and Brett's its mutants (ADR 0319).
+    // (ADR 0166), a polish's its changes and removed checks (ADR 1510), a Gauger's its tests
+    // (ADR 0170), and Brett's its mutants (ADR 0319).
     const { output } = latest.outcome;
     const { mutants = [] } = latest;
     const doc = OutDocFrontmatter.or(StoredTastingOutDoc)
       .or(PullRequestOutDoc)
       .or(FiningOutDoc)
+      .or(PolishingOutDoc)
       .or(GaugeOutDoc)
       .or(MutantsOutDoc)
       .safeParse(output);
