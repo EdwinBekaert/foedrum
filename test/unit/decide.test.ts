@@ -25,6 +25,7 @@ import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { findingsStopEvents, findingsStopReason } from '../helpers/findings-stop.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
   baseChecked,
   baseTip,
@@ -2188,7 +2189,7 @@ describe('decide order_again: a person orders an issue again (ADR 0105)', () => 
 describe('decide: a step its recipe file no longer has (review of #151)', () => {
   // The step was renamed in the file under the running batch: the real Recipe has no "plan".
   const loaded = loadRecipes({
-    recipes: [{ path: 'recipes/pint.jsonc', text: recipeText('pint', [{ brewer: 'malt' }]) }],
+    recipes: [{ path: 'recipes/pint.jsonc', text: recipeText('pint', [brewerStep(undefined, 'malt')]) }],
     brewers: [{ path: 'brewers/malt.md', text: brewerText('malt') }],
   });
   assert.ok(loaded.valid);
@@ -2249,7 +2250,7 @@ describe('decide: a step its recipe file no longer has (review of #151)', () => 
 describe('decide: the recipe files are done with no pull request (ADR 0053, #148)', () => {
   const loaded = loadRecipes({
     recipes: [
-      { path: 'recipes/pint.jsonc', text: recipeText('pint', [{ id: 'plan', brewer: 'malt' }]) },
+      { path: 'recipes/pint.jsonc', text: recipeText('pint', [brewerStep('plan', 'malt')]) },
     ],
     brewers: [{ path: 'brewers/malt.md', text: brewerText('malt') }],
   });
@@ -2470,12 +2471,10 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
           text: recipeText(
             'pale',
             [
-              { id: 'gauge', brewer: 'malt', ...(when === undefined ? {} : { when }) },
-              {
-                id: 'implement',
-                brewer: 'malt',
+              brewerStep('gauge', 'malt', when === undefined ? {} : { when }),
+              brewerStep('implement', 'malt', {
                 onBlocked: { findings: { goto: 'gauge', maxRounds } },
-              },
+              }),
             ],
             { testFirst: false },
           ),
@@ -2791,14 +2790,14 @@ describe('decide: a when that is false skips its step (ADR 0064)', () => {
         {
           path: 'recipes/pale.jsonc',
           text: recipeText('pale', [
-            { id: 'gauge', brewer: 'malt', when: 'recipe.testFirst' },
-            { id: 'plan', brewer: 'malt' },
-            { id: 'tidy', brewer: 'malt', when: 'recipe.testFirst' },
+            brewerStep('gauge', 'malt', { when: 'recipe.testFirst' }),
+            brewerStep('plan', 'malt'),
+            brewerStep('tidy', 'malt', { when: 'recipe.testFirst' }),
           ]),
         },
         {
           path: 'recipes/mild.jsonc',
-          text: recipeText('mild', [{ id: 'gauge', brewer: 'malt', when: 'recipe.testFirst' }]),
+          text: recipeText('mild', [brewerStep('gauge', 'malt', { when: 'recipe.testFirst' })]),
         },
       ],
       brewers: [{ path: 'brewers/malt.md', text: brewerText('malt') }],
@@ -3655,7 +3654,7 @@ describe('decide: a plan step planned again from review counts each round (ADR 0
   // The planner writes a plan (ADR 0233) and has two attempts.
   const loaded = loadRecipes({
     recipes: [
-      { path: 'recipes/mash.jsonc', text: recipeText('mash', [{ id: 'plan', brewer: 'planner' }]) },
+      { path: 'recipes/mash.jsonc', text: recipeText('mash', [brewerStep('plan', 'planner')]) },
     ],
     brewers: [
       {

@@ -23,6 +23,7 @@ import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { readDoc } from '../../src/schemas/read.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { config, models, serveInputs } from '../helpers/serve-brewery.ts';
 
 const required = (facts: DoctorFacts) =>
@@ -908,7 +909,7 @@ describe("diagnose: the Brewery's recipes (ADR 0053)", () => {
   const brewer = { path: 'brewers/maltster.md', text: brewerText('maltster') };
   const pale = {
     path: 'recipes/pale.jsonc',
-    text: recipeText('pale', [{ brewer: 'maltster' }, { id: 'split', fanOut: {} }]),
+    text: recipeText('pale', [brewerStep(undefined, 'maltster'), { id: 'split', fanOut: {} }]),
   };
 
   it('is not ok on a lens directly in lenses/, with the line that says where it belongs (ADR 0143)', () => {
@@ -934,7 +935,7 @@ describe("diagnose: the Brewery's recipes (ADR 0053)", () => {
     assert.deepEqual(problem, { required: true, what: INVALID_RECIPES, fix: line });
     assert.equal(`${problem?.what}: ${problem?.fix}`, invalidRecipes([line]));
     // Valid recipe files, none, or none read: no problem.
-    const valid = { ...pale, text: recipeText('pale', [{ brewer: 'maltster' }]) };
+    const valid = { ...pale, text: recipeText('pale', [brewerStep(undefined, 'maltster')]) };
     for (const brewery of [
       { recipes: [valid], brewers: [brewer] },
       { recipes: [], brewers: [] },
@@ -1100,7 +1101,6 @@ describe("diagnose: notices about the Brewery's files (ADR 0141)", () => {
     assert.ok(doc.valid);
     return doc.body;
   };
-  const brewerStep = (brewer: string) => ({ brewer });
   const style = { path: 'lenses/diff/style.md', text: '# Style\n\nLook at the names.\n' };
   const taster = {
     path: 'brewers/taster.md',
@@ -1114,7 +1114,7 @@ describe("diagnose: notices about the Brewery's files (ADR 0141)", () => {
   const maltster = { path: 'brewers/maltster.md', text: brewerText('maltster') };
   const pale = {
     path: 'recipes/pale.jsonc',
-    text: recipeText('pale', [brewerStep('maltster'), brewerStep('taster')]),
+    text: recipeText('pale', [brewerStep(undefined, 'maltster'), brewerStep(undefined, 'taster')]),
   };
 
   it("measures each brewer's prompt, built from its instructions and lens inputs, in bytes and tokens", () => {
@@ -1175,7 +1175,7 @@ describe("diagnose: notices about the Brewery's files (ADR 0141)", () => {
         recipes: [
           {
             path: 'recipes/big.jsonc',
-            text: recipeText('big', [brewerStep('brewer-at'), brewerStep('brewer-above')]),
+            text: recipeText('big', [brewerStep(undefined, 'brewer-at'), brewerStep(undefined, 'brewer-above')]),
           },
         ],
         brewers: [at, above],
@@ -1413,7 +1413,7 @@ describe('diagnose: notices when the files load (ADR 0141)', () => {
     const diagnosis = diagnose({
       ...linux(),
       brewery: {
-        recipes: [{ path: 'recipes/read.jsonc', text: recipeText('read', [{ brewer: 'reader' }]) }],
+        recipes: [{ path: 'recipes/read.jsonc', text: recipeText('read', [brewerStep(undefined, 'reader')]) }],
         brewers: [{ path: 'brewers/spare.md', text: brewerText('spare') }],
         lenses: [{ path: 'lenses/diff/style.md', text: '# Style\n' }],
         defaults: {
@@ -1547,8 +1547,8 @@ describe("diagnose: whether a test-first recipe's test line saves a report (ADR 
     text: recipeText(
       name,
       [
-        { id: 'gauge', brewer: 'gauger' },
-        { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
+        brewerStep('gauge', 'gauger'),
+        checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
         { action: 'openPullRequest' },
       ],
       fields,
@@ -1790,9 +1790,9 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
   const nip = {
     path: 'recipes/nip.jsonc',
     text: recipeText('nip', [
-      { brewer: 'maltster' },
-      { brewer: 'gauger', model: 'strong', effort: 'larger' },
-      { brewer: 'cellarman' },
+      brewerStep(undefined, 'maltster'),
+      brewerStep(undefined, 'gauger', { model: 'strong', effort: 'larger' }),
+      brewerStep(undefined, 'cellarman'),
     ]),
   };
   const brewery: BreweryFiles = { recipes: [nip], brewers };
