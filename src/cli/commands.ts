@@ -1219,7 +1219,10 @@ export const commands: readonly RegisteredCommand[] = [
       };
       const result = await choose();
       if (chosen === undefined) return result;
-      const said = await context.applyEffects(chosen.batchId);
+      const said = await context.applyEffects(
+        chosen.batchId,
+        'the recipe label and status comment',
+      );
       const more = said.map((line) => `${line}\n`).join('');
       // Its effects are applied first, so the line that nothing runs the batch comes last (ADR 0429).
       const idle = noDriverRuns(context) ? nothingRuns(chosen.called) : '';
@@ -1310,7 +1313,14 @@ export const commands: readonly RegisteredCommand[] = [
       });
       // The close of their Brewery issues goes out before it returns, as recipe's effects do.
       const said: string[] = [];
-      for (const batchId of closeOn) said.push(...(await context.applyEffects(batchId)));
+      for (const batchId of closeOn) {
+        said.push(
+          ...(await context.applyEffects(
+            batchId,
+            "the issue's close and the order's status comment",
+          )),
+        );
+      }
       return {
         ...result,
         stdout: `${result.stdout}${said.map((line) => `${line}\n`).join('')}`,

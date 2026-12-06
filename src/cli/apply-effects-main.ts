@@ -1,6 +1,7 @@
-// `foedrum recipe`'s effects on the real machine (ADR 0355): serve's setup of the Brewery in the
-// working directory and serve's shell, under an owner of its own. cli-main.ts runs it once the
-// choice is recorded; the logic is apply-effects.ts's, tested with fakes.
+// The effects of `foedrum recipe` (ADR 0355) and `foedrum merged` (ADR 1496) on the real machine:
+// serve's setup of the Brewery in the working directory and serve's shell, under an owner of its
+// own. cli-main.ts runs it once the command's record is made; the logic is apply-effects.ts's,
+// tested with fakes.
 
 import { messageOf } from '../platform/errors.ts';
 import { runGit } from '../workspace/git.ts';
@@ -15,11 +16,12 @@ import { listenWhileServing, serveShell } from './serve-shell.ts';
 export const applyEffectsFromCheckout = async (
   cwd: string,
   batchId: string,
+  waiting: string,
   options?: StartOptions,
 ): Promise<string[]> => {
   try {
     const ready = await serveSetupIn(cwd, options);
-    if (ready.kind === 'refused') return ready.problems.map(later);
+    if (ready.kind === 'refused') return ready.problems.map((problem) => later(waiting, problem));
     const { setup } = ready;
     // The stop signals are listened for while the effects go out, and no longer once they did.
     const listening = listenWhileServing(process);
@@ -31,11 +33,15 @@ export const applyEffectsFromCheckout = async (
         listen: listening.listen,
         command: 'recipe',
       });
-      return await runApplyEffects(setup, shell, { batchId, owner: `recipe-${process.pid}` });
+      return await runApplyEffects(setup, shell, {
+        batchId,
+        owner: `recipe-${process.pid}`,
+        waiting,
+      });
     } finally {
       listening.stop();
     }
   } catch (error) {
-    return [later(messageOf(error))];
+    return [later(waiting, messageOf(error))];
   }
 };
