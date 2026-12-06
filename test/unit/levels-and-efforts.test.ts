@@ -37,9 +37,9 @@ const BEFORE: readonly (readonly [string, string, string, string])[] = [
   ['deep-mash/recipe-fit', 'taster', 'sonnet', 'medium'],
   ['deep-mash/security', 'taster', 'opus', 'medium'],
   ['deep-mash/lauter', 'brewmaster', 'opus', 'high'],
-  // Dry-hop came after the levels: its polish runs on opus at high (ADR 1510).
+  // Dry-hop came after the levels: its polish runs on opus at medium (ADR 1510).
   ['dry-hop/map', 'maltster-map', 'haiku', 'medium'],
-  ['dry-hop/polish', 'finer-polish', 'opus', 'high'],
+  ['dry-hop/polish', 'finer-polish', 'opus', 'medium'],
   ['dry-hop/acceptance', 'taster', 'sonnet', 'high'],
   ['dry-hop/test-design', 'taster', 'sonnet', 'high'],
   ['dry-hop/design-conformance', 'taster', 'sonnet', 'medium'],
