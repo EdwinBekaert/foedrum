@@ -225,6 +225,7 @@ export const openSqliteEventStore = (
   // An id from the state branch; AUTOINCREMENT continues after it.
   const insertEventWithId = db.prepare('INSERT INTO events (id, type, body) VALUES (?, ?, ?)');
   const selectLastId = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM events');
+  const selectCountUpTo = db.prepare('SELECT COUNT(*) AS n FROM events WHERE id <= ?');
   const selectPushed = db.prepare('SELECT event_id, commit_sha FROM pushed');
   const selectServeSeen = db.prepare('SELECT seen_at FROM serve_seen');
   const putServeSeen = db.prepare(
@@ -564,6 +565,9 @@ export const openSqliteEventStore = (
           }
         });
       }),
+
+    // One row, whatever the count.
+    eventCount: (upTo) => rows<{ n: number }>(selectCountUpTo, upTo).reduce((_, { n }) => n, 0),
 
     lastEventId,
 

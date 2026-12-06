@@ -446,6 +446,7 @@ const killableStore = (inner: EventStore, life: Life, watch: StoreWatch): EventS
     batchLeases: reading(inner.batchLeases),
     serveSeen: reading(inner.serveSeen),
     replay: reading(inner.replay),
+    eventCount: reading(inner.eventCount),
     lastEventId: reading(inner.lastEventId),
     pushedThrough: reading(inner.pushedThrough),
     keptOutDocs: reading(inner.keptOutDocs),
