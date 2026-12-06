@@ -54,10 +54,7 @@ export interface MutantRunOptions {
 /** How long before the step's deadline the last run must end, so the attempt ends in time. */
 const DEADLINE_MARGIN_MS = 60_000;
 
-/**
- * A mutant's run may take this many times the unmutated run of its files, and never less than
- * `LEAST_RUN_MS`.
- */
+/** A mutant's run may take this many times the unmutated run of its files, at least `LEAST_RUN_MS`. */
 const RUN_FACTOR = 3;
 const LEAST_RUN_MS = 60_000;
 
@@ -74,10 +71,7 @@ const MAX_LEFT_OUT_NAME = 100;
 /** A test file's name as the step's summary and a mutant's reason say it: cut, and quoted. */
 const nameOf = (file: string): string => quoted(keptName(file, MAX_LEFT_OUT_NAME));
 
-/**
- * Whether `file` can be named to a test run: a plain path from the root that goes on a command
- * line as one word.
- */
+/** Whether `file` can be named to a test run, as a plain path and one word of a command line. */
 const nameable = (file: string): boolean => isPlainPath(file) && listable(file);
 
 const notJudged = (why: string): MutantVerdict => ({
@@ -86,9 +80,8 @@ const notJudged = (why: string): MutantVerdict => ({
 });
 
 /**
- * A mutant as the event keeps it: its texts on one line, cut, a secret left out, and the edit of a
- * survivor, which the pull request shows, and of a mutant left unjudged, which the status comment
- * and the merge brief show.
+ * A mutant as the event keeps it, its texts kept as a test's name is; the edit only of a survivor
+ * or an unjudged mutant, the ones the pull request, the status comment and the merge brief show.
  */
 const recordOf = (
   mutant: MutantEdit,
@@ -109,11 +102,7 @@ const recordOf = (
   durationMs,
 });
 
-/**
- * `end` of a blocking step's attempt that succeeded: blocked by findings when a mutant survived,
- * each survivor a finding its findings route sends back to the fix step, as a blocking Taster's
- * are; else as it was.
- */
+/** `end` of a blocking step's attempt, blocked with a finding per survivor, as a Taster's are. */
 const blockedBySurvivors = (end: AttemptEnd): AttemptEnd => {
   const survivors = survivorsOf(end.mutants);
   if (survivors.length === 0) return end;
@@ -129,10 +118,7 @@ const gitFailed = (stderr: string, code: number | null): string =>
 
 /**
  * The line of the new text that line `line` of the old text is, or undefined when the round removed
- * it. The lines the round did not add are the old lines it left, in their order: each is matched,
- * by its trimmed text, to the next old line of that text that the round did not remove, by the
- * hunks' line numbers, so a line the round deleted does not take the place of an identical one
- * elsewhere.
+ * it. A removed line is skipped by its number, so it never takes the place of an identical one.
  */
 const lineNow = (
   line: number,
@@ -188,9 +174,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   };
 
   /**
-   * The change in `repo` to `commit`, or why it cannot be read: the batch's, from where it started,
-   * or a later round's, from `since`, the commit the round before tested, and always the batch's
-   * too, for its test files.
+   * The change to `commit`, or why it cannot be read: a later round's from `since`, else the
+   * batch's, and the batch's always, for its test files.
    */
   const changeOf = async (
     batchId: string,
@@ -256,10 +241,8 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
   };
 
   /**
-   * The verdicts of the round before that a later round keeps: each of a file the round left, or
-   * of a line of a file it changed whose text the round did not change, found by its text, on the
-   * line it is on now, with the round that decided it; and the places of those it dropped, for the
-   * step's summary. Or why git could not read a file the round changed.
+   * The verdicts of the round before that a later round keeps, each on the line it is on now, and
+   * the places of those it dropped; or why git could not read a file the round changed.
    */
   const keptOf = async (
     round: MutantRound,
@@ -384,10 +367,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     const at = (path: string): TreeIn => ({ repo, path });
     const scratch = tree(repo);
 
-    /**
-     * A run of the tests of `files` (the whole test check when none are given) in a fresh scratch
-     * tree, the mutant's edit in it when one is given.
-     */
+    /** A run of `files`, else the whole test check, in a fresh scratch tree with `edit` in it. */
     const runIn = async (
       until: number,
       edit?: TreeEdit,
@@ -412,14 +392,12 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       }
     };
 
-    // The test files the batch added or changed run with every mutant: those in a test area of the
-    // effective map, that a run can name.
+    // The test files the batch added or changed run with every mutant.
     const inTests = (path: string) => areaOf(change.modules, path, foldCase)?.area === 'tests';
     const batchTests = change.batch.flatMap(({ newPath }) =>
       newPath !== undefined && nameable(newPath) && inTests(newPath) ? [newPath] : [],
     );
-    // The files Brett names that no run uses, by why, for the step's summary, and the files it
-    // named that a run may use, known once each.
+    // The files Brett names that no run uses, with why, for the step's summary.
     const leftOut = new Set<string>();
     const usable = new Map<string, boolean>();
     // Of those, the files git could not tell about, by its reason: nobody checked them, so a mutant
@@ -447,8 +425,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
       return why === undefined;
     };
 
-    // The unmutated run of each set of files, once, before the first mutant that uses it: what the
-    // mutant's run is compared with, and three times its time the mutant's time limit.
+    // Each set of files runs unmutated once: the mutant's run is compared with it, and timed by it.
     const unmutated = new Map<string, { run: TestRunEnd | undefined; budget: number }>();
     const unmutatedOf = async (files: readonly string[]) => {
       const key = files.join(' ');
@@ -464,10 +441,9 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
     };
 
     /**
-     * What a mutant's `run` says against the reports of the unmutated run: its own deadline `until`
-     * kills it, the step's says nothing of it, and a test that fails or no longer reports because
-     * of it kills it, by its name; in a survivor's `confirming` run of
-     * the whole test check, only a test that fails does, as that run may leave out its files.
+     * What a mutant's `run` says against the unmutated run: its own deadline kills it, the step's
+     * says nothing. A survivor's `confirming` run of the whole check may leave out its files, so
+     * there a test that no longer reports does not kill it.
      */
     const verdictOf = (
       run: TestRunEnd,
@@ -512,8 +488,7 @@ export function mutated(options: MutantRunOptions): BrewerRunner {
         records.push(recordOf(mutant, mutant.line, { kind: 'invalid', reason }));
         continue;
       }
-      // Its place among the mutants, one record each: its run's time goes there, none for a mutant
-      // never run.
+      // Its place among the records, where its run's time goes.
       const place = records.length;
       const record = (judged: MutantVerdict) =>
         records.push(recordOf(mutant, verdict.line, judged, ranFor[place]));

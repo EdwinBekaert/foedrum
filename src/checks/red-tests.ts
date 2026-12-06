@@ -1,7 +1,6 @@
-// The red step's test files, for the checks before a brewer's end: the files the proven step's
-// commits added or changed in a test area of the test map, read in the clone as the testsUnchanged
-// guard reads them. None when the batch has no red step, or git or a map cannot say: those checks
-// then run no test, and green is still the gate. The rules are docs/design/checks/check-steps.md's.
+// The red step's test files, as the testsUnchanged guard reads them, for the checks before a
+// brewer's end. None when git or a map cannot say: green is still the gate. The rules are
+// docs/design/checks/check-steps.md's.
 
 import { mergedBaseOnLine } from '../engine/base-merge.ts';
 import type { Batch, State } from '../engine/fold.ts';
@@ -35,8 +34,7 @@ export async function redTestFiles(read: RedTestsRead): Promise<string[]> {
   if (proven === undefined) return [];
   const diff = await readDiff(inClone(read.git), read.clone, proven);
   if ('error' in diff) return [];
-  // The base's map and the map the red step committed, as the guard keeps them; the base is the
-  // one merged on the line to the brewer's head, else the batch's start.
+  // The base's map and the red step's, as the guard keeps them.
   const base =
     (await mergedBaseOnLine(read.state, batch.id, {
       head: read.head,

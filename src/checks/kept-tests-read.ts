@@ -1,6 +1,6 @@
-// Where a line the Gauger's red step added to a test file is after a later step changed the file,
-// so a finding at a line of the tip is read against the lines the guard keeps; and the read of what
-// the guard keeps of the Gauger's tests, from git. The rules are docs/design/checks/red-proof.md's.
+// What the tests guard keeps of the Gauger's tests, read from git, with each kept line moved to
+// where it is at the tip, so a finding there is read against it. The rules are
+// docs/design/checks/red-proof.md's.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine } from '../engine/base-merge.ts';
@@ -15,12 +15,7 @@ import { type KeptTests, keptTestsOf } from './kept-findings.ts';
 import { readDiff, readFilesAt, stepCommits } from './step-commits.ts';
 import { areaOf, effectiveMap, type ReadTestMapAt } from './test-map.ts';
 
-/**
- * The line `line` of a test file as the red step left it, as it is after a later step's change of
- * the file: moved up by each line the step removed before it, by the line it had before the change
- * (`removedAt`), and then down past each line the step added at or before the place it has by then,
- * by the line it has after the change (`addedAt`). A line removed at `line` itself is not before it.
- */
+/** The line `line` of a test file as the red step left it, after a later step's change of the file. */
 export function movedLine(
   line: number,
   { removedAt = [], addedAt = [] }: Pick<DiffFile, 'removedAt' | 'addedAt'>,
@@ -44,10 +39,8 @@ export interface KeptTestsSources {
 }
 
 /**
- * What the tests guard keeps of the Gauger's tests, as attempt `ref` sees them at its worktree's
- * start: the test files of the map the batch's base holds, and the lines the proven step
- * added, moved through what changed since its tip. Undefined when `ref` has no proven step to go
- * back to, or git or a map cannot be read: its findings then keep to the step's own route.
+ * What the tests guard keeps of the Gauger's tests, as attempt `ref` sees them. Undefined when it
+ * cannot tell, so the findings keep to the step's own route.
  */
 export function keptTestsReader(
   sources: KeptTestsSources,
@@ -63,8 +56,7 @@ export function keptTestsReader(
     if (ran === undefined || proven === undefined) return undefined;
     const { repo } = ran.worktree;
     const cwd = clone(repo);
-    // The base the batch has on the line to the attempt's tree, whose test files are the Gauger's to
-    // change, as the guard reads it: the one it merged, else where it started.
+    // The base as the guard reads it, whose test files are the Gauger's to change.
     let base: string | undefined;
     try {
       base =

@@ -1,7 +1,6 @@
-// A repository's setup and the command lines of check steps: how one line runs in a worktree
-// through a process runner, killed before the attempt's deadline, in the brewers' environment
-// without claude's login. The check runner runs the setup before a check step's checks, and the
-// brewer runners before claude. The sandbox is docs/design/checks/sandbox.md's.
+// How a repository's setup and a check's command line run: killed before the attempt's deadline,
+// in the brewers' environment without claude's login. The sandbox is
+// docs/design/checks/sandbox.md's.
 
 import { buildBrewerEnv, type Env } from '../engine/brewer-env.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
@@ -20,9 +19,7 @@ const KILL_MARGIN_MS = 10_000;
 
 /**
  * A path a shell line names in double quotes alike in `/bin/sh` and cmd.exe: no character either
- * expands or ends the quote on (`$`, a backquote, `"`, `%`, `!`, `^`, `\`), and a first one no tool
- * reads as an option or a response file (`-`, `@`, `+`). A brewer names the files the checks before its
- * end name, and the project the lockfile refresh restores.
+ * expands or ends the quote on, and a first one no tool reads as an option or a response file.
  */
 export const SAFE_PATH = /^[A-Za-z0-9_.][A-Za-z0-9_.@+ /-]*$/;
 
@@ -75,9 +72,7 @@ export async function runLine(
   run: LineRun,
 ): Promise<TimedRun> {
   const { cwd, env, deadlineAt, now, signal, timeoutMs = Infinity, maxOutputBytes } = run;
-  // The process runner kills the tree before the step's deadline, also when no tick comes:
-  // early enough that the kill's grace ends and the reading is recorded before a tick expires
-  // the attempt and loses it.
+  // Killed early enough that the reading is recorded before a tick expires the attempt and loses it.
   const start = now().getTime();
   const left = Date.parse(deadlineAt) - start;
   const result = await through(command, [], {
@@ -113,10 +108,7 @@ export function setupRunOf(found: RepositorySetup, platform: NodeJS.Platform): S
   };
 }
 
-/**
- * What one run of `check` read; when no sandbox held it, it says so: a check or a setup on native
- * Windows.
- */
+/** What one run of `check` read, saying so when no sandbox held it. */
 export function readingOn(
   check: Extract<PlannedCheck, { kind: 'run' }>,
   result: TimedRun,

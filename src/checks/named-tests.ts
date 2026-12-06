@@ -1,7 +1,5 @@
-// The tests a Gauger named against what a test run's reports hold, the core: a name the reports
-// hold in none of the forms runners write reads as unreported. A name says less than a report's
-// place, and a template name matches nothing, so this judges no step: it says so.
-// Pure; mapped-proof.ts and failing-names.ts read the reports. The rules are
+// The tests a Gauger named that a run's reports hold under no name. A name says less than a
+// report's place, so this judges no step: it only says so. Pure. The rules are
 // docs/design/checks/red-proof.md's.
 
 import type { TestReport } from '../formats/test-report.ts';
@@ -30,10 +28,8 @@ const endsWhole = (text: string, part: string): boolean =>
   text.endsWith(part) && !inWord(text[text.length - part.length - 1]);
 
 /**
- * The names of `named` that `reports` hold under no name of theirs: each compared on one line, and
- * held in a report's name, or ending with one, as whole words. Any test counts, whatever its result,
- * since this asks whether the run reported it. Undefined past `MOST_COMPARED`: then it says nothing,
- * as of a report it could not read.
+ * The names of `named` that `reports` hold under no name of theirs, whatever its result, as whole
+ * words. Undefined past `MOST_COMPARED`: then it says nothing, as of a report it could not read.
  */
 export function unreportedNames(
   named: GaugeReport,
@@ -65,9 +61,8 @@ export function unreportedNames(
 }
 
 /**
- * The names of `named` that an added line of a file of `diff` holds, among the files in `ran` (their
- * paths, lower-cased when `foldCase`): the tests a run of those files can report. A name no added
- * line holds, such as a suite's name before it, lives in no file this reads.
+ * The names of `named` that a line `diff` added to a file in `ran` holds: the tests a run of those
+ * files can report.
  */
 export function namedInFiles(
   named: GaugeReport,
@@ -83,11 +78,7 @@ export function namedInFiles(
   );
 }
 
-/**
- * `names` as a step's record keeps them, as a failing test's name is kept: each once, on
- * one line, left out when it looks like a secret, cut, and the most a reading names with a count of
- * the rest. A brewer wrote them.
- */
+/** `names`, which a brewer wrote, as a step's record keeps them: as a failing test's name is kept. */
 export function unreportedRecord(names: readonly string[]): UnreportedTests {
   const kept = [...new Set(names.map((name) => keptName(name)))];
   const tests = kept.slice(0, MOST_FAILING_TESTS);

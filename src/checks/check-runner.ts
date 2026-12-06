@@ -1,9 +1,5 @@
-// The check runner: runs the attempts of check steps, the gravity readings. For an attempt the
-// driver started, it runs the step's checks one after another in the attempt's worktree through
-// the platform shell and the process runner, which kills the whole tree at the step's deadline or
-// when the engine stops the attempt; the first check that does not pass ends the step. No model.
-// A red proof judges the test map's reports, never the exit code (`mapped-proof.ts`).
-// The rules are docs/design/checks/check-steps.md's.
+// The check runner: runs a check step's checks in its worktree until one does not pass, and a red
+// proof through mapped-proof.ts. No model. The rules are docs/design/checks/check-steps.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBase, mergedBaseOnLine } from '../engine/base-merge.ts';
@@ -81,22 +77,14 @@ export interface CheckRunnerOptions {
   checks: StepChecks;
   /** The commands of a repository's checks (`foedrum.jsonc`), or undefined when it lists none. */
   repositoryChecks: (repo: string) => RepositoryChecks | undefined;
-  /**
-   * The test report a repository's test check writes (`foedrum.jsonc`): where a run's tests
-   * outside the test map are found; the red proof reads the map's reports instead.
-   */
+  /** The test report `foedrum.jsonc` names: where a run's tests outside the test map are found. */
   testReport: (repo: string) => TestReportConfig | undefined;
   exec: ExecProcess;
-  /**
-   * A repository's setup, run before a check step's checks, and the process runner it runs
-   * through: the checks' sandbox with the network kept.
-   */
+  /** A repository's setup and its process runner: the checks' sandbox with the network kept. */
   setup?: { of: (repo: string) => RepositorySetup | undefined; exec: ExecProcess };
   /**
-   * Whether step `stepId` of recipe `recipe` is the Cellarman's: its brewer keeps the red proof's
-   * tests (the testsUnchanged guard). A red proof proves a Gauger round a findings route sent back,
-   * or the failed route of such a step, the guard's hand-over, by passing, when it updated test
-   * files the base holds or the batch added, and no test; without it, none.
+   * Whether a step is the Cellarman's, whose failed route hands a Gauger round back as a findings
+   * route does: a red proof may prove such a round by passing. Without it, no failed route does.
    */
   cellarman?: (recipe: string, stepId: string) => boolean;
   /** git, for the commits of the step a red proof proves. */
@@ -113,11 +101,7 @@ export interface CheckRunnerOptions {
   clock: () => Date;
   /** Default this process's. */
   platform?: NodeJS.Platform;
-  /**
-   * The test maps of a repository by commit, and the files a report path names in a worktree:
-   * after a test check ran, a module only the batch's map lists that wrote no report sticks the
-   * batch.
-   */
+  /** The test maps of a repository by commit, and the readers of a worktree's reports. */
   testMap?: {
     at: ReadTestMapAt;
     /** Default the file system's. */
@@ -250,14 +234,12 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     const found = options.setup?.of(worktree.repo);
     if (options.setup === undefined || found === undefined) return undefined;
     const run = { cwd: worktree.path, env, deadlineAt, now: clock, signal, belowNormal };
-    // Once the step needs nothing else before its checks.
     return runSetup(options.setup.exec, setupRunOf(found, platform), run).then((read) => [read]);
   };
 
   /**
-   * Where the batch's change in the worktree's repository starts: the base it merged on the line to
-   * the worktree's branch, else its start. The branch, not the commit the
-   * attempt started at, since the merge before this check is made after that commit.
+   * Where the batch's change starts: the base merged on the line to the worktree's branch, which
+   * holds the merge made after the attempt's start commit, else the batch's start.
    */
   const baseOf = async (batch: Batch, worktree: WorktreeRef): Promise<string | undefined> =>
     (await mergedBaseOnLine(state(), batch.id, {
@@ -268,10 +250,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     })) ?? startOf(batch, worktree);
 
   /**
-   * The tree the attempt just before `ref` passed, when git says it is on the line to the
-   * worktree's branch: where the test line's change starts for a later green, in place of
-   * `baseOf`. Git is asked only when such a tree exists, and nothing is awaited
-   * otherwise, so the first check starts at once, before the engine could stop the attempt.
+   * The tree the attempt before `ref` passed, when it is on the line to the worktree's branch: where
+   * a later green's change starts. Without such a tree nothing is awaited, so the first check
+   * starts before the engine could stop the attempt.
    */
   const passedTree = (
     batch: Batch,
@@ -308,12 +289,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   };
 
   /**
-   * The checks `refs` of the tree in `worktree`, as `checkTree` runs them, before any naming: with
-   * the batch's `base`, a plain check step's, the repository's testChanged in place of its test;
-   * `belowNormal` for a scratch tree's test run, below normal priority;
-   * `testLine` for a scratch tree's test run, the line it runs in place of the repository's;
-   * `kinds` for a check step's, the runs of the test kinds its change added test files of, each
-   * right after the test check.
+   * The checks `refs` of the tree, before any naming. A check step's `base` runs testChanged in
+   * place of the test, and its `kinds` right after it; a scratch tree's run is `belowNormal` and may
+   * run its own `testLine`.
    */
   const checksOf = async (
     refs: readonly CheckRef[],
@@ -351,8 +329,6 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
         ...kinds.map((kind) => kind.check),
       ];
     });
-    // The repository's setup once nothing else blocks the step and a check will run, so the
-    // checks find what it installed.
     const preparing = planned.some((check) => check.kind === 'run')
       ? prepare(worktree, deadlineAt, signal, belowNormal)
       : undefined;
@@ -373,11 +349,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   };
 
   /**
-   * The test check in a scratch tree: every report path of `modules` cleared, since a report the
-   * commit holds must never stand for the run's, the setup and the test check run below normal
-   * priority, and each module's reports read where the map says. A TRX report is left unread,
-   * since Foedrum has no TRX reader. A repository that names `testFiles` runs the test files of the
-   * `scope` with it; one that names none runs the whole check.
+   * The test check in a scratch tree, below normal priority. Every report path is cleared first, so
+   * a report the commit holds never stands for the run's; a TRX report is left unread, since
+   * Foedrum has no TRX reader.
    */
   const testRun: TestRun = async (tree, modules, deadlineAt, signal, scope) => {
     const read = modules.filter(({ module }) => module.testReport.format !== 'trx');
@@ -438,9 +412,8 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     if (survey !== undefined && surveyNeedsNoRun(batch, survey.of)) {
       return { ending: { kind: 'succeeded', output: null } };
     }
-    // The test map matters to a step that runs the tests: a red proof, or a step with a test check.
-    // Without maps, without a merge and without a passing green's tree to ask git of, nothing is
-    // awaited, so the first check starts at once, before the engine could stop the attempt.
+    // Without maps, a merge or a passing green's tree, nothing is awaited, so the first check
+    // starts before the engine could stop the attempt.
     const reads = options.testMap !== undefined && (of !== undefined || refs.includes('test'));
     // The merged base, asked of git once for the attempt, by whichever reader needs it first.
     let merged: Promise<string | undefined> | undefined;
@@ -449,9 +422,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     if ('end' in fresh) {
       return survey === undefined ? fresh.end : agreed(batch, ref, worktree, survey, fresh.end);
     }
-    // A check step's test reading also reads the coverage of the change and the skips its tests
-    // report: the reports an earlier run left are cleared first, so none stands for this run's or
-    // adds its hits to it.
+    // Reports an earlier run left are cleared, so none stands for this run's or adds its hits.
     const maps =
       of === undefined && options.testMap !== undefined && refs.includes('test')
         ? await stepMapsOf(worktree, signal, baseOnce, fresh.tip)
@@ -481,10 +452,8 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
         }
       }
     }
-    // A survey's check reads every module's report, so it runs the full test.
-    // A later green after a passing one asks git whether that tree is on the line, and reads the
-    // change from it, whatever the batch merged since. Otherwise git is asked only where a merge was
-    // recorded, so a batch that merged nothing awaits nothing.
+    // A survey's check reads every module's report, so it runs the full test. Git is asked only
+    // for a passing green's tree or a recorded merge, so a batch that merged nothing awaits nothing.
     const passing =
       of !== undefined || survey !== undefined ? undefined : passedTree(batch, ref, worktree);
     const since = passing === undefined ? undefined : await passing;
@@ -573,9 +542,8 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   };
 
   /**
-   * The runs of the test kinds the change from the base to the checked tip added test files of, or
-   * why the step ends. A repository whose map lists no kind and whose foedrum.jsonc gives no
-   * command has none, and the change is not read for it.
+   * The runs of the test kinds the batch's change added test files of, or why the step ends; the
+   * change is read only when the map or foedrum.jsonc names a kind.
    */
   const plannedKinds = async (
     worktree: WorktreeRef,
@@ -596,11 +564,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
   };
 
   /**
-   * `end`, or once the test check passed: Stuck on the environment for a module only the batch's
-   * test map lists whose report path holds no report, since no confirmed line reaches it, or for a
-   * check step, failed on a changed line no test ran. A module the base's map lists is taken as
-   * reached, as the base is taken as green. Once every module is reached, `reached` gets the
-   * effective map's modules, for freshness by the run.
+   * `end` judged once the test check passed: Stuck for a module only the batch's map lists that
+   * wrote no report, then a check step's uncovered-line check. A module the base's map lists counts
+   * as reached, as the base counts as green.
    */
   const afterTest = async (
     worktree: WorktreeRef,
@@ -667,8 +633,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       return stuck(why);
     }
     reached?.(modules);
-    // A red proof reads no coverage: the uncovered-line check is a check step's.
-    // A step another check already failed or blocked keeps that ending.
+    // A red proof reads no coverage, and a step another check failed or blocked keeps its ending.
     if (read === undefined || base === undefined || end.ending.kind !== 'succeeded') return end;
     return uncovered(end, worktree, { base, before, after: after.map }, signal, since);
   };

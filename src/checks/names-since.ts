@@ -1,6 +1,5 @@
-// The tests the Gauger named, compared with the reports of a test run narrowed to the change since
-// the tree an earlier green passed: only the names that live in the test files the run ran, the
-// batch's earlier record standing for the others. No model. The rules are
+// The tests the Gauger named against a run narrowed to the change since an earlier green: the
+// earlier record stands for the names in files the run did not run. No model. The rules are
 // docs/design/checks/red-proof.md's.
 
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
@@ -35,11 +34,7 @@ export interface NamesSinceOptions
 export function createNamesSince(options: NamesSinceOptions): NamesSince {
   const { checks, git, clone, platform, testReportsOf } = options;
 
-  /**
-   * A name lives in the files of the Gauger's commits that add a line holding it, and a run's files
-   * are those its reports place a test in. A report, the Gauger's commits or a name's place that is
-   * unread leaves the earlier record standing whole.
-   */
+  /** Anything unread leaves the earlier record standing whole. */
   return async (batch, end, worktree, maps, signal) => {
     const found = namedOfPassing(checks, batch, end, maps);
     const commits = found === undefined ? undefined : stepCommits(batch, found.proven);

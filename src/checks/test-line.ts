@@ -1,7 +1,5 @@
-// What a Brewery's test line saves, read from the line alone and never run (ADR 0376): the test
-// runners Foedrum knows, whether the line saves a test report, the line with the flags that save
-// one, and what a runner needs a package for. `foedrum init` writes the line with it and
-// `foedrum doctor` warns with it.
+// What a Brewery's test line saves, read from the line alone and never run (ADR 0376), for
+// `foedrum init` to write the line and `foedrum doctor` to warn.
 
 import { win32 } from 'node:path';
 
@@ -198,7 +196,6 @@ export const readTestLine = (line: string): TestLine => {
       if (words.some(({ text }) => text.startsWith('--test-reporter'))) {
         return { runner, saves: false, advice: [NODE_PAIRING] };
       }
-      // The flags go right after `--test`, before the files.
       const end = words.find(({ text }) => text === '--test')?.end ?? line.length;
       const withReport = `${line.slice(0, end)} ${NODE_REPORTS}${line.slice(end)}`;
       return { runner, saves: false, withReport, advice: [] };
@@ -218,10 +215,8 @@ export const readTestLine = (line: string): TestLine => {
 };
 
 /**
- * The test line `foedrum init` writes for a Node repository whose `test` script is `script`: the
- * script itself with node's flags, which `npm test --` would hand to the tests, unless npm runs it
- * with `hooks`, a `pretest` or `posttest` script the line would skip; `npm test` with vitest's; and
- * `npm test` for any other runner.
+ * The test line `foedrum init` writes for a Node repository's `test` script: for node, the script
+ * itself, since `npm test --` would hand node's flags to the tests, unless npm `hooks` run with it.
  */
 export const npmTestLine = (script: string, hooks = false): string => {
   const read = readTestLine(script);

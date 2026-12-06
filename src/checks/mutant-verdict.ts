@@ -26,9 +26,8 @@ const isRan = (file: string, ran: readonly string[]): boolean => {
 };
 
 /**
- * How many times each leaf test of `module` passed and failed, by name, in report order, only those
- * of the test files `ran` when it is given. A location may be an absolute path, which differs
- * between scratch trees, so tests that share a name are counted together.
+ * How many times each leaf test of `module` passed and failed, by name: a location may be an
+ * absolute path, which differs between scratch trees, so tests that share a name count together.
  */
 const tally = (
   reports: readonly MappedReport[],
@@ -59,11 +58,7 @@ export const judgeRun = (
   module: string,
   /** Whether the run's test check failed: with no report, the mutant broke the build. */
   failed: boolean,
-  /**
-   * The test files a scoped run ran, by their paths in the tree: only the tests of these files,
-   * the baseline's and the run's, are compared, and one a report places in no file is left out.
-   * Absent for a run of the whole test check.
-   */
+  /** The test files a scoped run ran, the only ones compared; absent for the whole test check. */
   ran?: readonly string[],
   /**
    * Whether a test of the baseline the run no longer reports kills: false for a survivor's run of

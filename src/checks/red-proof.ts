@@ -1,6 +1,5 @@
-// The red proof's verdict, the core: whether the run shows the behaviour a step's tests describe
-// missing, by checks that read no test name and a test map (judgeMapped). Pure; mapped-proof.ts
-// runs the tests and reads the reports and the step's diff. The rules are
+// The red proof's verdict: whether a run shows the behaviour a step's tests describe missing, by
+// checks that read no test name. Pure; mapped-proof.ts runs the tests. The rules are
 // docs/design/checks/red-proof.md's.
 
 import { posix } from 'node:path';
@@ -16,11 +15,8 @@ import {
 } from './test-map.ts';
 
 /**
- * What a run says when a test did not load, compile, import or get collected, in the languages
- * and runners a Brewery is likely to use. A test that fails with one of these never reached the
- * behaviour it tests, so it does not prove the behaviour is missing, even when the code under test
- * threw it. A failed assertion that only quotes one is no load error: a Gauger that tests such an
- * error asserts on it.
+ * What a run says when a test did not load, compile, import or get collected: such a test never
+ * reached the behaviour it tests, so it proves nothing missing, even when the code under test threw.
  */
 const LOAD_ERRORS: readonly RegExp[] = [
   /\bSyntaxError\b/,
@@ -127,10 +123,8 @@ const shownFile = (test: ReportedTest, roots: readonly string[]): string =>
   testFileOf(test, roots) ?? posix.normalize((test.location?.file ?? '').replaceAll('\\', '/'));
 
 /**
- * The key in `files` (paths by their key) of the file a test's location names: by its path from the
- * root, or, for a relative path a runner may write from a module's folder (pytest from its
- * rootdir), a file of `ofModule` (the report's module, when known) whose path ends with it;
- * undefined when it names none of them.
+ * The key in `files` of the file a test's location names, by its path from the root, or by the end
+ * of a path of `ofModule`'s, as a runner such as pytest may write a location from a module's folder.
  */
 const placedIn = (
   test: ReportedTest,
@@ -154,14 +148,9 @@ const inModuleOf =
     module === undefined || moduleOf === undefined || moduleOf(key) === module;
 
 /**
- * Whether `run` proves the step red, reading no test's name: checked in this order, the first that
- * fails names why. The run did not bail out; it shows no load error, and every module
- * the base's map lists wrote its reports; the step changed a file in a test area, or in a module
- * whose tests are inline; a test fails, and where the report places every failing test, one lies
- * in such a file; and no skip lies in a line the step added. The base is green, so a failing test
- * is the step's doing, and a passing one is just a passing test. A round a findings route or the
- * guard's hand-over sent back that only changed test files the base holds or the batch added, and
- * added no test, needs no failing test.
+ * Whether `run` proves the step red, reading no test's name; the first check that fails names why.
+ * The base is green, so a failing test is the step's doing. A sent-back round that only updated
+ * older tests, and added none, needs no failing test.
  */
 export function judgeMapped(
   run: MappedRun,
@@ -268,12 +257,9 @@ export interface AddedSkip {
 }
 
 /**
- * The first skip in `reports` the report places in a line `added` holds, by the path relative to
- * `root` (or `realRoot`, the root's real path) with `/` between folders, or by a relative path an
- * added file's path ends with, in the report's module by `moduleOf` when both are known; undefined
- * when none is. By line: a change's skip sits on a declaration it adds or edits, and a
- * skip the base had is not the change's. A skip the report places on no line is the test-design
- * lens's to find.
+ * The first skip the reports place in a line `added` holds: a change's skip sits on a declaration
+ * it adds or edits, and one the base had is not the change's. A skip placed on no line is the
+ * test-design lens's to find.
  */
 export function skipInAddedLines(
   reports: readonly MappedReport[],
@@ -320,10 +306,8 @@ function testsInAddedLines(
 const QUOTES = ["'", '"', '`'];
 
 /**
- * Whether a Gauger round's `diff`, run as `reports`, added a test: a test the reports
- * place on no line may be new, and so may one they place in a line the round added, unless a line
- * the round removed from that file holds its name as a string literal, which makes it an older test
- * whose declaration the round edited. A name no removed line quotes whole counts as new.
+ * Whether a Gauger round's `diff`, run as `reports`, added a test. A test in an added line whose
+ * name a removed line of that file quotes is an older test whose declaration the round edited.
  */
 export function roundAddsTest(
   reports: readonly MappedReport[],
@@ -365,10 +349,7 @@ export function skipsInAddedLines(
     : `test "${cut(skip.name)}" is skipped at ${cut(skip.path)}:${skip.line}, a line the step added, so it proves nothing`;
 }
 
-/**
- * Why a recipe that proves its tests red cannot brew in `repo`: it has no test map, kept where
- * `keptIn` says.
- */
+/** Why a recipe that proves its tests red cannot brew in `repo`, which has no test map. */
 export const needsTestMap = (recipe: string, repo: string, keptIn: 'repo' | 'brewery'): string => {
   const needs = `recipe ${recipe} proves its tests red, which needs a test map of ${repo}`;
   return keptIn === 'brewery'

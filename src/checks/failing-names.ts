@@ -1,7 +1,6 @@
-// The failing tests a check's test reading names, and the tests the Gauger named that a passing
-// run's reports hold none of: read from the reports of the effective map's modules, since a
-// command that writes its reports to files may print nothing. No model. The rules are
-// docs/design/checks/check-steps.md's.
+// The failing tests a check names, and the Gauger's tests a passing run did not report, read from
+// the modules' reports: a command that writes its reports to files may print nothing. No model.
+// The rules are docs/design/checks/check-steps.md's.
 
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
@@ -60,9 +59,8 @@ export function createFailingNames(options: FailingNamesOptions): FailingNames {
   const { checks, testReportsOf } = options;
 
   /**
-   * `end` with its failed `test` reading naming the failing tests the reports of the effective
-   * map's modules name: a check step cleared them before its run, so they are its own. A map or a
-   * report that cannot be read names none; a TRX report's tests are left unread.
+   * `end` with its failed `test` reading naming the failing tests the modules' reports name: a
+   * check step cleared them before its run, so they are its own.
    */
   const namingFailing = (
     end: AttemptEnd,
@@ -85,9 +83,8 @@ export function createFailingNames(options: FailingNamesOptions): FailingNames {
   };
 
   /**
-   * `end` of a check step with what its passing test run's reports say of the tests the Gauger
-   * named, when every module's reports were read: a module with a report that is unread, or
-   * none, says nothing of a name.
+   * `end` with the tests the Gauger named that the passing run did not report, when every module
+   * wrote a report it can read: a module without one says nothing of a name.
    */
   const namedTestsRead = (
     batch: Batch,
@@ -109,11 +106,9 @@ export function createFailingNames(options: FailingNamesOptions): FailingNames {
   };
 
   /**
-   * `end` of the checks on an open pull request's merged tree with its failed test reading naming
-   * the failing tests: the effective map of the base's map at `tip` and the batch's at
-   * `head`, as a check step reads it. The merged tree's worktree is fresh, so its reports are this
-   * run's with nothing cleared. A map or a report that cannot be read names none: the check only
-   * tells the fix step, and never waits on the map.
+   * `end` of an open pull request's merged tree with its failing tests named. Its worktree is
+   * fresh, so its reports are this run's with nothing cleared; an unreadable map names none, as the
+   * check only tells the fix step.
    */
   const mergedNaming = async (
     end: AttemptEnd,

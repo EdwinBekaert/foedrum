@@ -1,8 +1,6 @@
-// The Maltster's survey around the brewer runner: before a survey's session starts, it reads the
-// test map at the attempt's base and its manifests in the worktree, and ends the attempt as
-// succeeded with no session when the map is fresh, or kept by the Brewery, which a survey cannot
-// write. After an attempt of a brewer with the testMapOnly guard, it fails the attempt when its
-// commits changed anything but the test map. The rules are docs/design/checks/test-map.md's.
+// The Maltster's survey around the brewer runner: it skips the session when the test map is fresh
+// or the Brewery's, and the testMapOnly guard fails an attempt that changed anything else. The
+// rules are docs/design/checks/test-map.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../engine/brewer-runner.ts';
@@ -90,9 +88,8 @@ export function surveyed(options: SurveyOptions): BrewerRunner {
         `The Brewery keeps the test map of ${repo}: a survey cannot write it`,
       );
     }
-    // Sent back by a route, such as its check's: the map in its worktree is the one that
-    // disagreed, fresh by its own manifests, and the Maltster gets the reason.
-    // A retry or an answer starts as the attempt of its round did.
+    // A round a route sent back holds the map that disagreed, fresh by its own manifests: the
+    // Maltster's session runs, with the reason.
     const step = state().batches.get(ref.batchId)?.steps.get(ref.stepId);
     if (step !== undefined && roundRouteOf(step, ref.attempt) !== undefined) return undefined;
     const read = await testMap(repo, worktree.commit, signal);

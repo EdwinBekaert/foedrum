@@ -1,7 +1,5 @@
-// The uncovered-line check: after a passing test reading in a repository with a test map, every line
-// the batch's change added in a code area must have run, in the union of the modules' coverage
-// reports, each of its branches too where the report has branch data. Pure. The rules are
-// docs/design/checks/test-map.md's.
+// The uncovered-line check's core: every line the batch added in a code area must have run, and its
+// branches where the report has them. Pure. The rules are docs/design/checks/test-map.md's.
 
 import { shown } from '../formats/coverage-files.ts';
 import type { CoverageReport, CoveredLine } from '../formats/coverage-report.ts';
@@ -80,8 +78,7 @@ export const judgeCoverage = ({
     }
     const lines = linesIn(report, path, foldCase);
     if (lines === undefined && report.size === 0 && coverage.format === 'lcov') {
-      // An LCOV that lists no file is a run no test reached: no file is one a test left unloaded,
-      // so every line the change added in code is one no test runs.
+      // An LCOV that lists no file is a run no test reached, not a file a test left unloaded.
       for (const line of addedAt) verdict.uncovered.push({ file: path, line, branch: false });
       continue;
     }
@@ -105,10 +102,7 @@ export const judgeCoverage = ({
   return verdict;
 };
 
-/**
- * One file's uncovered lines as ranges: lines in a row as `158–159`, and a line whose branch is not
- * taken apart from the range beside it, with its note.
- */
+/** One file's uncovered lines as ranges (`158–159`), a branch not taken on its own with a note. */
 const rangesOf = (lines: readonly UncoveredLine[]): string => {
   const ranges: { from: number; to: number; branch: boolean }[] = [];
   for (const { line, branch } of [...lines].sort((a, b) => a.line - b.line)) {
@@ -124,10 +118,7 @@ const rangesOf = (lines: readonly UncoveredLine[]): string => {
     .join(', ');
 };
 
-/**
- * The check's reason for uncovered lines: each file once, in the order of the change's files, with
- * the ranges of its lines.
- */
+/** The check's reason for uncovered lines: each file once, in the change's order, with its ranges. */
 export const uncoveredReason = (lines: readonly UncoveredLine[]): string => {
   const byFile = new Map<string, UncoveredLine[]>();
   for (const each of lines) {

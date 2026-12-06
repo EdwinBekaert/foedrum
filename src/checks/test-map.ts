@@ -1,7 +1,6 @@
-// The test map: where each module of a target repository has its code, its tests and its reports,
-// read from `.foedrum/test-map.jsonc` at a commit of the clone, or from the Brewery for a
-// repository whose map it keeps. The base's map governs every module it lists; a batch's map may
-// only add. Repository content, so untrusted input. The rules are docs/design/checks/test-map.md's.
+// The test map: where each module of a target repository has its code, its tests and its reports.
+// The base's map governs every module it lists; a batch's map may only add. Repository content, so
+// untrusted input. The rules are docs/design/checks/test-map.md's.
 
 import { type Dir, existsSync, opendirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -56,11 +55,9 @@ export type ReadTestMapAt = (
 ) => Promise<MapRead>;
 
 /**
- * The commit a test-first batch's start refusal reads `repo`'s test map at, for attempt `ref`:
- * where `ref`'s own worktree started, so a retry after a refusal reads a map committed to the base
- * since, else where the batch started there. Undefined when the refusal does not
- * apply: the batch has not started there, or an attempt there succeeded, after which the red proof
- * and the testsUnchanged guard name a missing map.
+ * The commit a test-first batch's start refusal reads `repo`'s test map at: where `ref`'s own
+ * worktree started, so a retry reads a map committed to the base since. Undefined once an attempt
+ * there succeeded: the red proof and the guard then name a missing map.
  */
 export const refusalCommit = (batch: Batch, ref: AttemptRef, repo: string): string | undefined => {
   const start = batch.starts?.[repo.toLowerCase()];
@@ -92,11 +89,8 @@ const gitFailed = (result: GitResult): MapRead =>
 const MEMO_ENTRIES = 64;
 
 /**
- * Reads a repository's test map at a commit, from where it is kept: with git in the clone, as
- * committed (a link or a folder at its path is a reason), or the Brewery's, the same at every commit.
- * A map, or no map, read at a full commit is kept, since that commit's tree cannot change; a failed
- * read and a read at any other name are asked again. Only a read that ends before another starts is
- * shared: two reads in flight at once each ask git (ADR 1390c).
+ * Reads a repository's test map at a commit, from where it is kept. A read at a full commit is kept,
+ * since its tree cannot change; two reads in flight at once each ask git (ADR 1390c).
  */
 export const testMaps = ({ git, clone, keptIn, brewery }: TestMapSources): ReadTestMapAt => {
   const memo = new Map<string, MapRead>();
@@ -177,9 +171,8 @@ const inAreas = (module: TestMapModule, path: string, foldCase: boolean): boolea
   [...module.code, ...testGlobs(module)].some((glob) => matches(path, glob, foldCase));
 
 /**
- * The effective map of a step: the base's modules as the base lists them, then the modules only
- * the batch's map adds. A base module drops out only when the batch deleted every file the base had
- * under its code and test areas.
+ * The effective map of a step: the base's modules, then those only the batch's map adds. A base
+ * module drops out only when the batch deleted every file the base had under its areas.
  */
 export const effectiveMap = (
   base: TestMap | undefined,
@@ -223,9 +216,7 @@ export const areaOf = (
 
 /**
  * The part of `path` below the root of the test area that holds it, so a folder above the area
- * (`packages/fixtures/tests/add.py`) is no folder of it. The root is the shortest folder
- * of `path` that the glob's folders, without its trailing wildcard segments, match; `path` itself
- * when the glob has no folder to find.
+ * (`packages/fixtures/tests/add.py`) is no folder of it.
  */
 export const belowTestArea = (
   modules: readonly EffectiveModule[],
@@ -253,10 +244,7 @@ export interface KindFiles {
   files: string[];
 }
 
-/**
- * Each kind of tests the modules list, with the files among `paths` its globs match: no files for
- * a kind no changed file belongs to.
- */
+/** Each kind of tests the modules list, with the files among `paths` its globs match. */
 export const kindFiles = (
   modules: readonly EffectiveModule[],
   paths: readonly string[],
@@ -288,9 +276,8 @@ export const addedUnmeasured = (base: MapRead, batch: MapRead): string[] => {
 const MAX_REPORT_PATHS = 64;
 
 /**
- * Whether `name` matches `segment`, whose only wildcard is `*`: its literal parts in order, the
- * first at the start and the last at the end. No regular expression, so a segment a batch's map
- * wrote is matched in time linear in its length for each name.
+ * Whether `name` matches `segment`, whose only wildcard is `*`. No regular expression, so a segment
+ * a batch's map wrote is matched in time linear in its length.
  */
 const matchesSegment = (name: string, segment: string): boolean => {
   const [first = '', ...rest] = segment.split('*');
@@ -307,11 +294,7 @@ const matchesSegment = (name: string, segment: string): boolean => {
   return name.endsWith(last);
 };
 
-/**
- * The files or folders a report's file or folder pattern names in the worktree `root`, each by its
- * real path inside it, or why not: one that leads out of the worktree, or a pattern that matches
- * more than `MAX_REPORT_PATHS`.
- */
+/** The files or folders a report pattern names inside the worktree `root`, or why it is refused. */
 export const reportPaths = (
   pattern: string,
   root: string,
@@ -405,11 +388,7 @@ export const sensitivePathsOf = (repository: {
   ...(repository.testMap === 'brewery' ? [] : [TEST_MAP_PATH]),
 ];
 
-/**
- * How a test map's manifests compare with the files its `derivedFrom.globs` match in a worktree:
- * fresh, stale with the paths the globs match now and the map does not record (`added`) and those
- * it records that they no longer match (`removed`), or why git could not list them.
- */
+/** How a test map's manifests compare with the files its `derivedFrom.globs` match in a worktree. */
 export type ManifestFreshness =
   | { kind: 'fresh' }
   | { kind: 'stale'; added: string[]; removed: string[] }
@@ -423,9 +402,8 @@ export type ReadManifestFreshness = (
 ) => Promise<ManifestFreshness>;
 
 /**
- * The globs as git's pathspecs, each after `--` so none is read as an option, and with `glob`
- * magic, so `**` crosses folders and `*` stays within one, as the map's globs read, and a glob that
- * starts with `:` is a path, not git's magic.
+ * The globs as git's pathspecs, after `--` so none is an option, with `glob` magic so `**` and `*`
+ * read as the map's globs do, and a glob that starts with `:` is a path.
  */
 const pathspecs = (globs: readonly string[]): string[] => [
   '--',
@@ -455,10 +433,7 @@ export const manifestFreshness =
       : { kind: 'stale', added, removed };
   };
 
-/**
- * The paths matching `globs` that the commits from `from` to `to` changed, read with
- * `git diff --name-only` in the clone `clone`, or why git could not.
- */
+/** The paths matching `globs` that the commits from `from` to `to` changed, or why git could not. */
 export const touchedPaths =
   (git: Git, clone: (repo: string) => string) =>
   async (
@@ -474,10 +449,7 @@ export const touchedPaths =
     return result.code === 0 ? { paths: listed(result.stdout) } : { unread: gitFailedWhy(result) };
   };
 
-/**
- * Whether `path`, a report the run wrote, lies at or under the report file or folder pattern
- * `pattern`: its first folders match the pattern's segments one by one.
- */
+/** Whether `path`, a report the run wrote, lies at or under the report pattern `pattern`. */
 export const reportUnder = (path: string, pattern: string): boolean => {
   const parts = path.split('/');
   const segments = pattern.split('/');

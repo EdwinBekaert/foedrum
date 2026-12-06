@@ -18,11 +18,8 @@ export interface KeptTests {
 }
 
 /**
- * The numbers, from 0 and in order, of the `findings` whose file and line `kept` keeps: a line of a
- * file in `kept.files`, or a line in `kept.lines` of its file. A finding with no file, or in a file
- * or at a line the guard does not keep, is the step's own. A finding's file, which a model wrote,
- * and git's paths are compared in one form (`comparedPath`), `foldCase` where the file system takes
- * two cases for one file.
+ * The numbers, from 0 and in order, of the `findings` at a place `kept` keeps. A finding's file,
+ * which a model wrote, and git's paths are compared in one form (`comparedPath`).
  */
 export function gaugerFindings(
   findings: readonly Pick<TastingFinding, 'file' | 'line'>[],
@@ -59,11 +56,7 @@ export function keptTestsOf(input: {
   return { files: held, lines };
 }
 
-/**
- * A runner whose attempt that ends blocked on findings names, in `ofGauger`, the findings
- * `gaugerFindings` finds in the `kept` tests `keptOf` reads for it; any other end, and an attempt
- * `keptOf` knows no kept tests for, passes as the runner ended it.
- */
+/** A runner whose attempt blocked on findings names, in `ofGauger`, those at a kept place. */
 export function markGaugerFindings(options: {
   runner: BrewerRunner;
   keptOf: (ref: AttemptRef) => Promise<KeptTests | undefined>;

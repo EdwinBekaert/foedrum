@@ -1,9 +1,5 @@
-// The lockfile a release bump leaves behind (ADR 0415): after a brewer's attempt in a batch that
-// waited for a release ends with commits, Foedrum refreshes the lockfiles those commits left behind,
-// with the package manager in the setup's sandbox, and commits it on the attempt's
-// branch: npm's `package-lock.json` beside a changed `package.json`, Cargo's nearest `Cargo.lock`
-// from a changed `Cargo.toml` up, and NuGet's `packages.lock.json` beside a changed .NET project or
-// beside each project below a changed `Directory.Packages.props`.
+// The lockfiles a release bump leaves behind (ADR 0415): after an attempt in a batch that waited
+// for a release, Foedrum refreshes them with the package manager in the setup's sandbox.
 
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -182,10 +178,7 @@ export interface LockfilesRefreshed {
   files: string[];
 }
 
-/**
- * Runs each refresh whose lockfile the tree `worktree` holds as a regular file, in its folder,
- * until one does not pass; the lockfiles they changed, none when one did not pass.
- */
+/** Runs each refresh until one does not pass; the lockfiles they changed, none when one failed. */
 export async function refreshLockfiles(
   worktree: string,
   refreshes: readonly LockfileRefresh[],

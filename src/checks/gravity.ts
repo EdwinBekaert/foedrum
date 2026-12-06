@@ -132,10 +132,8 @@ const CODE_NAME =
   /\.(?:[cm]?[jt]sx?|py|rb|go|java|kt|kts|scala|groovy|cs|fs|vb|php|rs|swift|c|cc|cpp|h|hpp|ex|exs|clj|dart|lua|pl|r|sh|ps1)$/i;
 
 /**
- * Whether `path`, a file of a module's test area, is a helper, a fixture, a mock or a data file by
- * its name, folder or extension: the engine reads no content, so the files-only red proof names
- * only a file of code of a test area, though its name marks no test. With the extensions of the
- * module's own languages, a file of code of another language is a support file too.
+ * Whether `path`, a file of a test area, is a helper, a fixture, a mock or a data file, or of a
+ * language not among `own`: told by its name, folder or extension, as the engine reads no content.
  */
 export const isTestSupportFile = (path: string, own?: readonly string[]): boolean => {
   const name = fileName(path);
@@ -288,9 +286,8 @@ export const keptName = (name: string, max = MAX_TEST_NAME_LENGTH): string => {
 };
 
 /**
- * `reading` with the failing tests `reports` name, read through the test map: a command
- * that writes its reports to files may print nothing to its tail. Only an exit that did not pass
- * names them, and only the leaves, since a suite's result follows its tests'.
+ * `reading` with the failing tests `reports` name, since a command that writes its reports to files
+ * may print nothing; only the leaves, as a suite's result follows its tests'.
  */
 export function withFailing(
   reading: GravityReading,
@@ -423,10 +420,8 @@ export function settleReadings(readings: readonly GravityReading[]): Ending {
   switch (decisive.result) {
     case 'skipped':
       throw new Error('A skipped check passes');
-    // The same tree would read the same again: no retry, the onFail route or Stuck. A check killed
-    // at the step's deadline read nothing, and is below.
-    // With the failing tests its reports named after ': ', so the path's first clause stays as it
-    // was, and the command cut, so a long one never cuts off the count.
+    // The same tree would read the same again: no retry. The command is cut, so a long one never
+    // cuts off the count of failing tests after it.
     case 'exited': {
       const { failing } = decisive;
       if (failing === undefined) {

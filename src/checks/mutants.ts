@@ -1,8 +1,6 @@
-// Whether a Brett mutant is valid and what it does to its file. Brett answers with structured edits
-// instead of patches, so no hand-written hunk header can make a mutant fail to apply: each mutant
-// replaces one existing line of a file. The review tooling (scripts/mutants/core.ts) imports these
-// rules, and the review skill copies this file from a pull request's base beside it, so it imports
-// nothing at run time. The rules are docs/design/recipes/tasting.md's.
+// Whether a Brett mutant, an edit of one existing line, is valid and what it does to its file. The
+// review skill copies this file from a pull request's base, so it imports nothing at run time. The
+// rules are docs/design/recipes/tasting.md's.
 
 import type { MutantEdit } from '../schemas/out-doc.ts';
 
@@ -162,11 +160,8 @@ const extensionOf = (file: string): string => /\.([^./]+)$/.exec(file)?.[1]?.toL
 const TEMPLATE_LITERALS = new Set('js mjs cjs jsx ts mts cts tsx'.split(' '));
 
 /**
- * Why a mutant's replacement is not a small bug of its original, or undefined: more than one
- * line, a change of whitespace only (or of comments only), a word or string the original lacks,
- * its line and block comments left out when `stripped`, or, in JavaScript and TypeScript, a
- * template literal it breaks. A template literal's text and code are told apart there when the
- * check can read both lines; any other line is read by its words alone.
+ * Why a mutant's replacement is not a small bug of its original, or undefined; its comments are
+ * left out when `stripped`.
  */
 export const replacementReason = (mutant: Mutant, stripped = true): string | undefined => {
   if (/[\r\n\p{Zl}\p{Zp}]/u.test(mutant.replacement)) {
@@ -200,10 +195,8 @@ export const replacementReason = (mutant: Mutant, stripped = true): string | und
 // Written by its code point: a literal one is invisible in the source.
 const byteOrderMark = String.fromCodePoint(0xfeff);
 
-// Applies a parsed mutant to the content of its file (undefined when the file does not exist).
-// The line is the one whose text, ignoring leading and trailing whitespace, is the original:
-// the mutant's line number when that line matches, otherwise the only line that does.
-// Reviewers' line numbers are often off, and the text is what makes the edit exact.
+// Applies a mutant to its file's content, at the line whose trimmed text is the original: a
+// reviewer's line number is often off, and the text is what makes the edit exact.
 export const editFile = (mutant: Mutant, content: string | undefined): LineEdit => {
   if (content === undefined) return { ok: false, reason: `${mutant.file} does not exist` };
   // Each line keeps its own ending; a final newline does not start another line.
@@ -262,10 +255,7 @@ export type MutantVerdict =
   | { ok: true; mutant: Mutant; line: number; content: string }
   | { ok: false; reason: string };
 
-/**
- * Checks a mutant Brett proposed for a target repository: a plain path in a code area
- * of the test map, a line the change added, and a replacement that is a small bug of it.
- */
+/** Checks a mutant Brett proposed for a target repository against the change. */
 export const mutantCheck = (mutant: Mutant, change: TargetChange): MutantVerdict => {
   // The name is model output; quoted, its control characters cannot forge a line.
   const name = JSON.stringify(mutant.file);

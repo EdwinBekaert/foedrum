@@ -1,8 +1,6 @@
-// The red proof in a repository with a test map: the test maps at the batch's base and at the
-// proven tip, the effective map's modules, every report path cleared, the test check run once (or,
-// with the repository's testFiles, only the test files the step changed), and each module's
-// reports judged by the checks that read no test name. A batch with no map is refused before its
-// first step. No model. The rules are docs/design/checks/red-proof.md's.
+// The red proof's shell: runs the proven step's tests and hands each test map module's reports to
+// red-proof.ts, which reads no test name. No model. The rules are
+// docs/design/checks/red-proof.md's.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
@@ -107,10 +105,7 @@ export interface MappedProofOptions
   ) => Promise<GravityReading[]> | undefined;
 }
 
-/**
- * A kind's run, which writes no test report, as a report: one failing test, named by its command
- * and holding its output, when the run did not exit with code 0.
- */
+/** A kind's run, which writes no test report, as a report: one test that fails when the run does. */
 const kindReport = (
   command: string,
   { exitCode, tail }: Extract<GravityReading, { result: 'exited' }>,
@@ -124,8 +119,7 @@ const telling = (line: string): boolean => /[\p{L}\p{N}]/u.test(line);
 
 /**
  * Whether a round sent back removed a line the first round added to the same file: it may weaken
- * the first round's red tests, so no waiver applies. Lines compare trimmed, and lines
- * with no letter or digit are left out.
+ * the first round's red tests, so no waiver applies.
  */
 const rewritesFirstRound = (round: readonly DiffFile[], first: readonly DiffFile[]): boolean => {
   const addedIn = new Map<string, Set<string>>();
@@ -145,9 +139,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   const { git, clone, platform, reports, testReportsOf, readingIn, runCheck, prepare } = options;
 
   /**
-   * The test maps of a red proof's repository at the batch's base and at the proven tip, or how
-   * the step ends: Stuck when the base's map cannot be read, failed for its onFail route
-   * when the batch's own map cannot be, as after any test check.
+   * The test maps at the batch's base and at the proven tip, or how the step ends: an unreadable
+   * map of the base sticks it, one of the batch fails it back, as after any test check.
    */
   const mapsOf = async (
     worktree: WorktreeRef,
@@ -180,9 +173,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   };
 
   /**
-   * The modules of the effective map: a base module drops out only when the batch
-   * deleted every file the base had under its areas, so git lists the base's files only when the
-   * batch deleted one. A TRX report, which Foedrum does not read, sticks the step before its run.
+   * The modules of the effective map. A base module drops out only when the batch deleted every
+   * file under its areas, so git lists the base's files only when the batch deleted one.
    */
   const modulesOf = async (
     maps: Extract<Maps, { kind: 'maps' }>,
@@ -235,12 +227,8 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
   };
 
   /**
-   * A red proof in a repository with a test map: every report path of the map cleared, the
-   * confirmed test line run once, and each module's report read where the map says, judged by the
-   * five checks that read no test's name. A module the base lists that wrote no report is a load
-   * error; one only the batch lists is left to the unreached rule after a passing run. A
-   * files-only run, which `only` gives as the names of the modules whose test files it named, reads those modules' test reports and asks no coverage of it; with no `check` it ran no
-   * test line, as only a test of a kind changed.
+   * The run of a red proof and its verdict. `only` names the modules a files-only run named test
+   * files of, the only ones whose reports it reads; with no `check`, only a kind's tests changed.
    */
   const proveMapped = async (
     modules: readonly EffectiveModule[],
@@ -294,9 +282,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     const stuck = (why: string): AttemptEnd => ({ ...blocked('environment', why), readings });
     const read: MappedReport[] = [];
     const unreported: string[] = [];
-    // A kind's run writes no test report: it is read as one test that fails when the run does, a
-    // load error in its output found as in a report's text. A run that wrote no coverage report ran
-    // no test, as a module's does.
+    // A kind's run that wrote no coverage report ran no test, as a module's.
     const kindReports: MappedReport[] = [];
     for (const { check: line, coverage } of kinds) {
       const ran = readingIn(line, await runCheck(line, worktree, deadlineAt, signal));
@@ -401,11 +387,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
 
   /**
    * The round of step `of` its latest success ends, when a findings route or the Cellarman's
-   * hand-over sent it back: its own change from where its worktree started to
-   * `to`, which of those paths `base` holds or `whole`, the step's whole change, added, and the red
-   * tests the first round named; undefined for any other round, without a base, or for a round that
-   * removed a line the first round added, which may weaken its red tests. A change git cannot read
-   * ends the step.
+   * hand-over sent it back and it kept the first round's lines; else undefined.
    */
   const sentBackOf = async (
     batch: Batch,
@@ -451,10 +433,7 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
     return { diff: changed.files, held, redTests: round.redTests };
   };
 
-  /**
-   * A red proof: the test check's reading, then the reports the test map's modules wrote, judged
-   * against what step `of` committed.
-   */
+  /** A red proof of what step `of` committed. */
   const proveRed = async (
     batch: Batch,
     ref: AttemptRef,
@@ -540,8 +519,6 @@ export function createMappedProof(options: MappedProofOptions): MappedProof {
         : files.length === 0
           ? undefined
           : { ...check, command: testFilesLine(testFiles, platform, files) };
-    // The repository's setup once nothing else blocks the run, so the run finds what it
-    // installed.
     const preparing = prepare(worktree, deadlineAt, signal);
     const before = preparing === undefined ? [] : await preparing;
     if (!before.every(passed)) return { ending: settleReadings(before), readings: before };

@@ -1,6 +1,5 @@
-// The uncovered-line check of a check step: after a passing test run in a repository with a test
-// map, the batch's change read in the clone, a skip its tests add failed, and the coverage reports
-// of the modules whose code it touched judged by uncovered.ts. No model. The rules are
+// The uncovered-line check's shell: reads the batch's change and the coverage reports that
+// uncovered.ts judges, after a passing test run. No model. The rules are
 // docs/design/checks/test-map.md's.
 
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
@@ -81,11 +80,7 @@ export interface UncoveredCheckOptions
 export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredCheck {
   const { git, clone, platform, testReportsOf } = options;
 
-  /**
-   * `end`, or failed for its onFail route on a skip a test report places in a line the batch's
-   * change added, or on such a line in a code area that no test ran, with what the check did not
-   * measure.
-   */
+  /** `end` with what the check did not measure, or failed on an added skip or an unrun line. */
   const uncovered = async (
     end: AttemptEnd,
     worktree: WorktreeRef,
@@ -127,9 +122,8 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
       { atBase, deleted },
       foldCase,
     );
-    // A later green ran the tests closest to the files changed since the tree an earlier green
-    // passed: the lines an earlier round added are that green's, and a line the base gained since
-    // is never the batch's, so only the lines both changes added are judged.
+    // A later green judges only the lines both changes added: an earlier round's are that green's,
+    // and a line the base gained since is never the batch's.
     let files = diff.files;
     if (changedOnly && since !== undefined) {
       const round = await readDiff(
@@ -150,17 +144,15 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
     );
     // The check sandbox runs in the worktree's real path, so a report may name its files by either.
     const real = (options.testMap?.realPath ?? realPath)(worktree.path);
-    // A skip the batch added in a separate test file of the map weakens a test the change was
-    // proven by: named first, as the red proof names the first of its checks that fails. Inline
-    // tests are the test-design lens's.
+    // A skip the batch added weakens a test the change was proven by. Inline tests are the
+    // test-design lens's.
     const inTests = changed.flatMap((file) => {
       const area = areaOf(modules, file.path, foldCase);
       return area?.area === 'tests' ? [{ ...file, module: area.module }] : [];
     });
     const tests: MappedReport[] = [];
     for (const { module } of modules) {
-      // Only a module whose test files the batch added to can report a skip the batch added. A TRX
-      // report's skips are left unread, since Foedrum has no TRX reader.
+      // A TRX report's skips are left unread, since Foedrum has no TRX reader.
       if (!inTests.some((file) => file.module === module.name)) continue;
       if (module.testReport.format === 'trx') continue;
       const wrote = testReportsOf(module, worktree);
@@ -220,8 +212,7 @@ export function createUncoveredCheck(options: UncoveredCheckOptions): UncoveredC
         reportsRead.push(report.report);
       }
     }
-    // A kind the change added test files of ran right after the test check: its report is read
-    // beside the modules', so a line either run reached is tested.
+    // A kind's report is read beside the modules', so a line either run reached is tested.
     const kinds = measured
       ? kindFiles(modules, keptPaths(diff.files), foldCase).filter(({ files }) => files.length > 0)
       : [];
