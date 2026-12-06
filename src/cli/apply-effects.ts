@@ -1,6 +1,6 @@
-// `foedrum recipe`'s effects at once (ADR 0355): the batch's due effects, its recipe label and
-// status comment among them, applied by a driver of its own on the wiring `foedrum serve` and
-// `foedrum brew` share, which starts no attempt and lets the batch go.
+// The effects of `foedrum recipe` (ADR 0355) and `foedrum merged` (ADR 1496) at once: the batch's
+// due effects applied by a driver of its own on the wiring `foedrum serve` and `foedrum brew`
+// share, which starts no attempt and lets the batch go.
 
 import { releaseBatch } from '../engine/batch-leases.ts';
 import type { DriverNotice } from '../engine/driver.ts';

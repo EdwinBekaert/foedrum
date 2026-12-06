@@ -1,6 +1,7 @@
-// `foedrum recipe`'s effects on the real machine (ADR 0355): serve's setup of the Brewery in the
-// working directory and serve's shell, under an owner of its own. cli-main.ts runs it once the
-// choice is recorded; the logic is apply-effects.ts's, tested with fakes.
+// The effects of `foedrum recipe` (ADR 0355) and `foedrum merged` (ADR 1496) on the real machine:
+// serve's setup of the Brewery in the working directory and serve's shell, under an owner of its
+// own. cli-main.ts runs it once the command's record is made; the logic is apply-effects.ts's,
+// tested with fakes.
 
 import { messageOf } from '../platform/errors.ts';
 import { runGit } from '../workspace/git.ts';
