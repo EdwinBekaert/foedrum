@@ -257,6 +257,181 @@ describe('namedTestFiles: a test area marks a test file by its folder (ADR 1345)
     });
   });
 
+  describe('the language of the testFiles command’s runner (ADR 1507)', () => {
+    const tests = [folderModule('only', { paths: ['tests/**'] })];
+
+    it('names __tests__/add.js of a JavaScript module beside a Python module, when testFiles is a wrapper that runs python', () => {
+      assert.deepEqual(
+        [
+          ...namedTestFiles(
+            [...py, ...js],
+            ['__tests__/add.js'],
+            false,
+            'python tools/run_tests.py {files}',
+          ),
+        ],
+        [['js', ['__tests__/add.js']]],
+      );
+    });
+
+    it('names tests/add.py of the Python module of the same two-module map, under the wrapper: regression test', () => {
+      assert.deepEqual(
+        [
+          ...namedTestFiles(
+            [...py, ...js],
+            ['tests/add.py'],
+            false,
+            'python tools/run_tests.py {files}',
+          ),
+        ],
+        [['py', ['tests/add.py']]],
+      );
+    });
+
+    it('names __tests__/add.js when the other module’s test globs are Python and the command runs python', () => {
+      const python = [folderModule('py', { paths: ['tests/**', 'tests/**/*.py'] })];
+      assert.deepEqual(
+        [
+          ...namedTestFiles(
+            [...python, ...js],
+            ['__tests__/add.js', 'tests/run.sh', 'tests/add.py'],
+            false,
+            'python tools/run_tests.py {files}',
+          ),
+        ],
+        [
+          ['js', ['__tests__/add.js']],
+          ['py', ['tests/add.py']],
+        ],
+      );
+    });
+
+    it('gives no language for a python-sdk folder in an argument: tests/add.js is named', () => {
+      assert.deepEqual(
+        [
+          ...namedTestFiles(
+            tests,
+            ['tests/add.js'],
+            false,
+            'npm test -- --dir packages/python-sdk {files}',
+          ),
+        ],
+        [['only', ['tests/add.js']]],
+      );
+    });
+
+    it('gives no language for a python word in a script name of an argument: tests/add.js is named', () => {
+      assert.deepEqual(
+        [...namedTestFiles(tests, ['tests/add.js'], false, 'npm run python-tests -- {files}')],
+        [['only', ['tests/add.js']]],
+      );
+    });
+
+    it('gives no language for a wrapper program whose name starts with python: tests/add.js is named', () => {
+      assert.deepEqual(
+        [...namedTestFiles(tests, ['tests/add.js'], false, './tools/python-runner.sh {files}')],
+        [['only', ['tests/add.js']]],
+      );
+    });
+
+    it('gives no language for a bare program whose name starts with python: tests/add.js is named', () => {
+      assert.deepEqual(
+        [...namedTestFiles(tests, ['tests/add.js'], false, 'python-runner.sh {files}')],
+        [['only', ['tests/add.js']]],
+      );
+    });
+
+    it('names only tests/add.py of a one-module map whose command is pytest: regression test', () => {
+      assert.deepEqual(
+        [
+          ...namedTestFiles(
+            tests,
+            ['tests/run.sh', 'tests/x.h', 'tests/add.py'],
+            false,
+            'pytest {files}',
+          ),
+        ],
+        [['only', ['tests/add.py']]],
+      );
+    });
+
+    it('names only tests/add.py of a one-module map whose command is python -m pytest: regression test', () => {
+      assert.deepEqual(
+        [
+          ...namedTestFiles(
+            tests,
+            ['tests/run.sh', 'tests/add.py'],
+            false,
+            'python -m pytest {files}',
+          ),
+        ],
+        [['only', ['tests/add.py']]],
+      );
+    });
+
+    it('names only tests/add.py of a one-module map whose command is python3 run_tests.py: regression test', () => {
+      assert.deepEqual(
+        [
+          ...namedTestFiles(
+            tests,
+            ['tests/run.sh', 'tests/add.py'],
+            false,
+            'python3 run_tests.py {files}',
+          ),
+        ],
+        [['only', ['tests/add.py']]],
+      );
+    });
+
+    // The program is read as foedrum init and doctor read it: its file name, in lower case, without
+    // its folder or a `.exe`, `.cmd` or `.bat`.
+    describe('a runner written with a folder, a Windows extension or capitals', () => {
+      const files = ['tests/run.sh', 'tests/add.py'];
+
+      it('names only tests/add.py when the command is .venv/bin/pytest: regression test', () => {
+        assert.deepEqual(
+          [...namedTestFiles(tests, files, false, '.venv/bin/pytest {files}')],
+          [['only', ['tests/add.py']]],
+        );
+      });
+
+      it('names only tests/add.py when the command is python.exe -m pytest: regression test', () => {
+        assert.deepEqual(
+          [...namedTestFiles(tests, files, false, 'python.exe -m pytest {files}')],
+          [['only', ['tests/add.py']]],
+        );
+      });
+
+      it('names only tests/add.py when the program is C:\\Python312\\python.exe: regression test', () => {
+        assert.deepEqual(
+          [...namedTestFiles(tests, files, false, 'C:\\Python312\\python.exe -m pytest {files}')],
+          [['only', ['tests/add.py']]],
+        );
+      });
+
+      it('names only tests/add.py when the program is PYTEST.cmd', () => {
+        assert.deepEqual(
+          [...namedTestFiles(tests, files, false, 'PYTEST.cmd {files}')],
+          [['only', ['tests/add.py']]],
+        );
+      });
+
+      it('names only tests/add.py when the program is a quoted Python.EXE in a folder with a space', () => {
+        assert.deepEqual(
+          [
+            ...namedTestFiles(
+              tests,
+              files,
+              false,
+              '"C:\\Program Files\\Python312\\Python.EXE" tools/run_tests.py {files}',
+            ),
+          ],
+          [['only', ['tests/add.py']]],
+        );
+      });
+    });
+  });
+
   it('leaves out a helper of the test area: regression test', () => {
     for (const path of [
       'tests/helper.py',
