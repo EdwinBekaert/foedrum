@@ -1,7 +1,6 @@
-// The releases of the repositories a `release` blocker waits on (ADR 0223): each intake
-// pass reads the latest release of every repository with a merged, unreleased `release` blocker,
-// and records it once it holds a merge of every blocker that waits on it, so the sub-orders they
-// block start.
+// The releases of the repositories a `release` blocker waits on (ADR 0223): each intake pass reads
+// the latest release of every repository with a merged, unreleased `release` blocker, and records
+// it once it holds a merge of every blocker that waits on it, so the sub-orders they block start.
 
 import { findSecrets } from '../formats/secrets.ts';
 import { MAX_RELEASE_NOTES_LENGTH } from '../schemas/events.ts';
@@ -50,9 +49,9 @@ export interface LatestRelease {
   version: string;
   /** When it was published, or for a tag its commit's date, in ISO 8601. */
   published: string;
-  /** A tag with no release: its date is its commit's, set where it was made (ADR 0223). */
+  /** A tag with no release: its date is its commit's, set where it was made. */
   tag?: boolean;
-  /** A release's web page and its notes, as the code host has them; a tag has neither (ADR 0291). */
+  /** A release's web page and its notes, as the code host has them; a tag has neither. */
   url?: string;
   notes?: string;
 }
@@ -82,7 +81,7 @@ export interface ReleaseReadOptions {
 
 /**
  * One pass: reads the latest release of each repository a blocker waits on, and records it when
- * it holds a merge of every blocker waiting on it (ADR 0223).
+ * it holds a merge of every blocker waiting on it.
  */
 export const recordReleases = async (
   options: ReleaseReadOptions,

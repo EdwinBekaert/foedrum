@@ -44,7 +44,7 @@ const checked = (
 
 /**
  * `ending`, with each finding of a Taster's marked where its file or its line does not exist in
- * `reviewed` (ADR 0421): a succeeded Taster's, or one blocked by its findings. Nothing is marked
+ * `reviewed`: a succeeded Taster's, or one blocked by its findings. Nothing is marked
  * when git cannot read the files, and no finding is dropped; any other ending as it is.
  */
 export async function placesChecked(

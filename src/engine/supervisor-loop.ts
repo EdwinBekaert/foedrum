@@ -30,7 +30,7 @@ export type Notice =
   | { kind: 'command_failed'; command: EngineCommand; error: unknown }
   /**
    * One batch threw outside any one command, in the named pass over the batches: the others go on,
-   * and the next tick tries it again (ADR 0328).
+   * and the next tick tries it again.
    */
   | { kind: 'batch_failed'; batchId: string; pass: FailurePass; error: unknown }
   /** The flush of the state branch failed; the next tick retries it. */
@@ -60,7 +60,7 @@ export interface SupervisorOptions {
   acts?: (batchId: string) => boolean;
   /** The open-order limit a continued order waits for a slot under. Default none. */
   openOrders?: number;
-  /** The Brewery's cap on check steps, if it sets one: a check that waits for it does not expire (ADR 0526). */
+  /** The Brewery's cap on check steps, if it sets one: a check that waits for it does not expire. */
   checkSlots?: CheckSlots;
   /** Whether the driver gave a check its slot already. */
   slotGiven?: (ref: AttemptRef) => boolean;
@@ -171,9 +171,9 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
         ...(options.slotGiven === undefined ? {} : { slotGiven: options.slotGiven }),
         ...(options.starts === undefined ? {} : { starts: options.starts }),
       });
-      // Before the batches' commands, which were planned while the window was closed (ADR 0206).
+      // Before the batches' commands, which were planned while the window was closed.
       if (reopen === true) appended += apply({ kind: 'reopen' }, now) ?? 0;
-      // Another driver's batch is its own supervisor's to say (ADR 0328).
+      // Another driver's batch is its own supervisor's to say.
       for (const { batchId, error } of failed) {
         if (acts(batchId)) report({ kind: 'batch_failed', batchId, pass: 'supervisor', error });
       }
@@ -194,7 +194,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
     } catch (error) {
       failure = { error };
     }
-    // Unpushed events never wait for a tick that works (ADR 0024).
+    // Unpushed events never wait for a tick that works.
     const flushed = await flush(now);
     if (failure !== undefined) throw failure.error;
     return { appended, flush: flushed };

@@ -28,7 +28,7 @@ const frontmatterOf = (text: string) => {
 
 /**
  * The lines of an out doc's handover, as `step.finished` records them: the first three that say
- * anything, each one line, cut past its limit (ADR 0337) and read for a secret. A field that is no
+ * anything, each one line, cut past its limit and read for a secret. A field that is no
  * list reads as none, an item that is no string is dropped, and a frontmatter that does not parse
  * reads as none.
  */

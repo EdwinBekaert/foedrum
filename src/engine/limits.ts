@@ -38,7 +38,10 @@ export type Hold =
   | { kind: 'open_orders'; limit: number }
   /** The sub-order `holder` is Ordered or Brewing, and its touches overlap the held sub-order's. */
   | { kind: 'touches'; holder: number }
-  /** The open issues it is "blocked by" on GitHub, whose links the intake reads: `#3` in its own repository, `owner/name#3` else (ADR 0433). */
+  /**
+   * The open issues it is "blocked by" on GitHub, whose links the intake reads: `#3` in its own
+   * repository, `owner/name#3` else (ADR 0433).
+   */
   | { kind: 'blocked'; by: readonly string[] };
 
 /** The limits of `openOrders` and the recipes' own `concurrency`. */
@@ -61,13 +64,13 @@ const LIVE: ReadonlySet<Batch['lane']['kind']> = new Set([
 export const mayHold = (state: State): boolean => openOrders(state).size > 0;
 
 /**
- * The orders that keep a slot of the open-order limit `limit`, and those that wait for one
- * (ADR 0464), by `orderKey`, each with its name as `foedrum status` gives it. An order
- * keeps one while a batch of it, its own or a sub-order's, is Ordered, Brewing, Conditioning or
- * Stuck, or a sub-order of its latest breakdown has no batch yet while its latest batch is not
- * cancelled; unless a person's pause holds it and nothing of it runs. An order that continued
- * since, with nothing started yet, takes a slot only while the others leave one, in the order the
- * orders continued: the fold's, so a restart reads the same.
+ * The orders that keep a slot of the open-order limit `limit`, and those that wait for one, by
+ * `orderKey`, each with its name as `foedrum status` gives it. An order keeps one while a batch of
+ * it, its own or a sub-order's, is Ordered, Brewing, Conditioning or Stuck, or a sub-order of its
+ * latest breakdown has no batch yet while its latest batch is not cancelled; unless a person's
+ * pause holds it and nothing of it runs. An order that continued since, with nothing started yet,
+ * takes a slot only while the others leave one, in the order the orders continued: the fold's, so
+ * a restart reads the same.
  */
 const slots = (
   state: State,
@@ -86,7 +89,7 @@ const slots = (
     keeping.set(key, nameOf(order, batch));
   }
   // A claimed order's latest batch is among the order's, and holds the one slot its target issue's
-  // key names, never its Brewery issue's number (ADR 0545).
+  // key names, never its Brewery issue's number.
   for (const { batchIds } of state.orders.values()) {
     const latest = state.batches.get(batchIds.at(-1) ?? '');
     if (latest === undefined || latest.lane.kind === 'cancelled') continue;
@@ -205,7 +208,7 @@ export const startTally = (
   const subOrderOf = ({ subOrder }: QueuedOrder): SubOrder | undefined =>
     subOrder === undefined ? undefined : state.subOrders.get(subOrder.issue);
   // A target issue's recipe is its Brewery issue's, which exists only once it is claimed; a
-  // sub-order, of a claimed order too, is a Brewery issue with a recipe of its own (ADR 0545).
+  // sub-order, of a claimed order too, is a Brewery issue with a recipe of its own.
   const entryRecipe = ({ order, subOrder }: QueuedOrder): string | undefined =>
     order.repo === undefined || subOrder !== undefined
       ? recipeOf(subOrder?.issue ?? order.issue)

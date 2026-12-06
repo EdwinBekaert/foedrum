@@ -19,7 +19,7 @@ import { openOf } from './pull-request.ts';
 
 /**
  * A check on a pull request's head as the code host has it now; no `conclusion` while it runs;
- * `job`: the id of the GitHub Actions job it is, whose log the reader can read (ADR 0228).
+ * `job`: the id of the GitHub Actions job it is, whose log the reader can read.
  */
 export type ReadCheck = Omit<HeadCheck, 'conclusion' | 'log'> & {
   conclusion?: CheckConclusion;
@@ -47,7 +47,7 @@ export interface CheckReadOptions {
   failed: (what: string, error: unknown) => void;
 }
 
-/** Whether a check that finished with `conclusion` passed (ADR 0213). */
+/** Whether a check that finished with `conclusion` passed. */
 export const checkPassed = (conclusion: CheckConclusion): boolean => {
   switch (conclusion) {
     case 'success':
@@ -76,7 +76,7 @@ export const checkPassed = (conclusion: CheckConclusion): boolean => {
  * with a log excerpt started, and a time limit cancels a job that ran its tests the same way, so it
  * counts a round with its log, as does one whose log may exist but was not read (a refused login,
  * an expired log, a failed read, the pass's minute up). `logRead` is whether the record read this
- * check's log at all: only the first `MOST_FAILED_CHECKS` failed jobs have theirs read (ADR 0228),
+ * check's log at all: only the first `MOST_FAILED_CHECKS` failed jobs have theirs read,
  * so a later one has no log because it was not read, not because it never started. Every other
  * failed conclusion ran the tests or says nothing of it.
  */
@@ -106,8 +106,7 @@ type FinishedCheck = HeadCheck & { job?: number };
 
 /**
  * How long the log reads of one pass may take, all its records together: well inside its deadline,
- * so a record with slow logs is written all the same and the next pass skips it as unchanged
- * (ADR 0228).
+ * so a record with slow logs is written all the same and the next pass skips it as unchanged.
  */
 const LOG_READS_MS = 60_000;
 
@@ -116,7 +115,7 @@ const LATE = 'it was not read within the minute a pass gives job logs';
 
 /**
  * `checks` as a record keeps them, each of the first `MOST_FAILED_CHECKS` failed Actions jobs with
- * its log (ADR 0228), read one at a time until the pass's minute ends at `until`. Undefined for no
+ * its log, read one at a time until the pass's minute ends at `until`. Undefined for no
  * record on this pass: given up, a read the reader says to try again, which it reports, or a
  * record whose first read would start after `until`, which the next pass reads.
  */
@@ -173,7 +172,7 @@ export const recordChecks = async (
   const until = clock().getTime() + LOG_READS_MS;
   for (const batchId of [...log.state().batches.keys()]) {
     if (signal.aborted) return;
-    // Each batch as the log has it now: other writers append beside the pass (ADR 0044).
+    // Each batch as the log has it now: other writers append beside the pass.
     const state = log.state();
     const batch = state.batches.get(batchId);
     const open = batch === undefined ? undefined : openOf(state, batch);

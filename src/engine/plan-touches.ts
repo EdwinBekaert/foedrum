@@ -9,7 +9,7 @@ import { sameRepo } from './task-tree.ts';
 
 /**
  * A repository of the Brewery, its clone, and the commit a plan's paths in it are checked at, or
- * why that commit could not be read: its base could not be fetched (ADR 0233).
+ * why that commit could not be read: its base could not be fetched.
  */
 export type PlanRepository = { repo: string; clone: string } & (
   | { commit: string }
@@ -29,9 +29,9 @@ export type ReadPaths = (
   signal?: AbortSignal,
 ) => Promise<PathsRead>;
 
-/** The places a failed check names; it counts the rest, as the secret scan does (ADR 0187). */
+/** The places a failed check names; it counts the rest, as the secret scan does. */
 const NAMED = 3;
-/** A commit as a failed check names it, as the secret scan does (ADR 0187). */
+/** A commit as a failed check names it, as the secret scan does. */
 const SHORT_COMMIT = 12;
 
 const listed = (places: readonly string[]): string => {
@@ -40,7 +40,7 @@ const listed = (places: readonly string[]): string => {
 };
 
 /**
- * `ending`, once the paths of a succeeded plan were read in `repositories` (ADR 0233): a
+ * `ending`, once the paths of a succeeded plan were read in `repositories`: a
  * repository the Brewery does not list, or a path not marked new that does not exist, fails it
  * retryably; a read that fails blocks it on its environment. Any other ending as it is.
  */

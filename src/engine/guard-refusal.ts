@@ -1,5 +1,5 @@
-// Where an attempt the tests guard refused goes (ADR 0528): to the step whose
-// tests it kept, once in each pass, instead of trying again until the batch is Stuck.
+// Where an attempt the tests guard refused goes (ADR 0528): to the step whose tests it kept, once
+// in each pass, instead of trying again until the batch is Stuck.
 
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 import { type Batch, inFixRound, latestAttempt, roundRouteOf } from './fold.ts';
@@ -34,8 +34,7 @@ export function gaugerOf(recipe: Recipe, stepId: string): string | undefined {
  * Where the code round goes once attempt `attempt` of `stepId`, the Gauger, succeeds, and from which
  * step's findings: the Taster whose route sent it, when some of that Taster's findings were not the
  * Gauger's, so they go on along the Taster's own findings route. None for a round a person's
- * answer sent, which hands its own findings on, and for a round the step's own
- * route sent.
+ * answer sent, which hands its own findings on, and for a round the step's own route sent.
  */
 export function handOnOf(
   recipe: Recipe,
@@ -59,7 +58,7 @@ export function handOnOf(
 /**
  * The step the Gauger's success goes back to once attempt `attempt` of `stepId` succeeds: the step
  * whose attempt the tests guard refused and whose hand-over sent this round, when the refused round
- * had a route, so it goes on along that route (ADR 0552). None for a round that was not a
+ * had a route, so it goes on along that route. None for a round that was not a
  * hand-over, and for a refused first attempt, which goes on in recipe order.
  */
 export function handedBackOf(batch: Batch, stepId: string, attempt: number): string | undefined {

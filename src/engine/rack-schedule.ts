@@ -7,13 +7,13 @@
 import type { Recipe } from './recipes.ts';
 import { TASTING_DAYS } from './tasting-suggestions.ts';
 
-/** The label of the issue serve opens, which the intake routes to the rack recipe (ADR 0383). */
+/** The label of the issue serve opens, which the intake routes to the rack recipe. */
 export const RACK_LABEL = 'recipe:rack';
 
-/** How long after the newest rack issue serve opens the next one: 4 weeks, fixed (ADR 0387). */
+/** How long after the newest rack issue serve opens the next one: 4 weeks, fixed. */
 const RACK_EVERY_MS = 28 * 86_400_000;
 
-/** How long between serve's reads of the rack issues (ADR 0387). */
+/** How long between serve's reads of the rack issues. */
 const RACK_READ_EVERY_MS = 3_600_000;
 
 /** A Brewery issue labelled recipe:rack, as the code host lists it. */
@@ -37,8 +37,7 @@ const fourWeeksBefore = (at: string, now: Date): boolean =>
 
 /**
  * Whether serve opens a rack issue now, given every one there is and when the Brewery's oldest
- * batch was ordered: the first waits until that batch is 4 weeks old, and none comes before a batch
- * (ADR 0387).
+ * batch was ordered: the first waits until that batch is 4 weeks old, and none comes before a batch.
  */
 const rackDue = (issues: readonly RackIssue[], oldest: string | undefined, now: Date): boolean =>
   issues.length === 0
@@ -59,7 +58,7 @@ const inWords = (ms: number): string => {
   return `${count} ${unit}${count === 1 ? '' : 's'}`;
 };
 
-/** The rack issue's title and body, naming what the Brewery's own rack steps do (ADR 0387). */
+/** The rack issue's title and body, naming what the Brewery's own rack steps do. */
 const rackIssueText = (rack: Recipe): { title: string; body: string } => {
   const does = rack.steps.flatMap((stepId) => {
     const olderThan = rack.olderThan(stepId);

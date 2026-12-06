@@ -176,8 +176,8 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
   /**
    * Frees the slot `due`'s run still holds once it ended with no record of its own: the intake
    * pass's conflict or moved branch leaves the slot to the run, also when that sent its batch to
-   * the fix step (ADR 1468). A pull request that ended or whose batch was cancelled holds
-   * no slot in the count, and the log refuses a record of it.
+   * the fix step. A pull request that ended or whose batch was cancelled holds no slot in the
+   * count, and the log refuses a record of it.
    */
   const release = (due: Pick<MergedCheckDue, 'batchId' | 'pullRequest'>) => {
     const batch = log.state().batches.get(due.batchId);
@@ -249,7 +249,7 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
     },
     poll: (signal) => {
       // The run's pull request is no longer due: a conflict, a moved branch, a merge or a close
-      // ends the run, and its slot frees once it stopped (ADR 1448).
+      // ends the run, and its slot frees once it stopped.
       if (running !== undefined && !stillDue(log, running.due)) running.stop.abort();
       if (signal.aborted) return;
       freeLeftByServe(running?.due.batchId);
@@ -266,7 +266,7 @@ export const createMergedChecks = (options: MergedChecksOptions): MergedChecks =
         const ended = runOne(due, AbortSignal.any([signal, stop.signal]))
           .catch((error: unknown) => failed(`checking the merged tree of ${pullRequest}`, error))
           .finally(() => {
-            // A run that serve stopped keeps its slot, which lapses with its record (ADR 0539).
+            // A run that serve stopped keeps its slot, which lapses with its record.
             if (!signal.aborted) release(due);
             running = undefined;
           });

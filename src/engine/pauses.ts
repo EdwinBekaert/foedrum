@@ -18,7 +18,7 @@ const clockOf = (at: Date, zone: string): string =>
 
 /**
  * When what runs is stopped, in UTC with the time and day in the zone it was given in:
- * `16:30 UTC (17:30 Europe/Brussels, 18 October)` (ADR 0202).
+ * `16:30 UTC (17:30 Europe/Brussels, 18 October)`.
  */
 export const stopAtText = ({ at, zone }: NonNullable<Pause['stopAt']>): string => {
   const instant = new Date(at);

@@ -32,13 +32,13 @@ export const readyOf = (state: State, batch: Batch): ReadyRecord | undefined => 
   // On tap, opened by its ledger, not ended, and its branch still the batch's push.
   const open = openOf(state, batch);
   if (open === undefined) return undefined;
-  // The latest record only, and only of the head the batch pushed (ADR 0213).
+  // The latest record only, and only of the head the batch pushed.
   const latest = batch.pullRequestChecks?.[open.url];
   if (latest?.kind !== 'finished' || latest.head !== open.head) return undefined;
   // A record keeps the failed checks first, so the ones it left out passed too.
   if (!latest.checks.every(({ conclusion }) => checkPassed(conclusion))) return undefined;
   // A conflict or a failing check on the merged tree of this head is open; a merged tree not
-  // checked is not, nor an older head's (ADR 0226).
+  // checked is not, nor an older head's.
   const base = baseChecksOn(batch, open.url, open.head).at(-1);
   if (base?.conflicts !== undefined || base?.failed !== undefined) return undefined;
   const { checks, more } = latest;
@@ -57,7 +57,7 @@ export const briefKey = (batchId: string, n: number): BatchEffectKey => ({
   effect: `brief.${n}`,
 });
 
-/** The effect that hides the `n`th merge brief of `batchId` as outdated (ADR 0229). */
+/** The effect that hides the `n`th merge brief of `batchId` as outdated. */
 export const hiddenKey = (batchId: string, n: number): BatchEffectKey => ({
   batchId,
   effect: `brief.${n}.hidden`,
@@ -86,7 +86,7 @@ const briefOf = (brief: MergeBrief | undefined, record: ReadyRecord): boolean =>
   brief.head === record.head &&
   brief.digest === record.digest;
 
-/** The latest merge brief of `batchId` while it is of `ready` and not hidden (ADR 0229). */
+/** The latest merge brief of `batchId` while it is of `ready` and not hidden. */
 export const currentBrief = (
   state: State,
   batchId: string,
@@ -103,10 +103,9 @@ export const briefNow = (state: State, batch: Batch): MergeBrief | undefined => 
 };
 
 /**
- * What the status comment says of the open pull request of `batch`: its current brief;
- * else its latest brief shown on its head that no longer holds, while a re-run or a base check of
- * that head says otherwise (ADR 0350); else that it has none; nothing once no pull request of it
- * is open.
+ * What the status comment says of the open pull request of `batch`: its current brief; else its
+ * latest brief shown on its head that no longer holds, while a re-run or a base check of that head
+ * says otherwise; else that it has none; nothing once no pull request of it is open.
  */
 export const briefLine = (state: State, batch: Batch): BriefLine | undefined => {
   const now = briefNow(state, batch);
@@ -124,7 +123,7 @@ export const briefLine = (state: State, batch: Batch): BriefLine | undefined => 
 /**
  * The latest push of `batchId` that left its branch somewhere: at the commit it pushed, at someone
  * else's (`moved`), or gone. A push that pushed nothing (`empty`, `refused`, `held`, or one the
- * remote `rejected`, ADR 0507) left it where the one before did.
+ * remote `rejected`) left it where the one before did.
  */
 const latestMove = (state: State, batchId: string): PushResult | undefined =>
   recordedPushes(state, batchId)
@@ -143,7 +142,7 @@ const movedFrom = (pushed: PushResult | undefined, head: string): boolean =>
   pushed !== undefined && (pushed.gone === true || (pushed.moved ?? pushed.commit) !== head);
 
 /**
- * The merge briefs of `batch` to hide as outdated (ADR 0229), by their number: recorded, not hidden
+ * The merge briefs of `batch` to hide as outdated, by their number: recorded, not hidden
  * yet, of a pull request with no recorded end, and either of a head the pull request is no longer
  * at (the batch's latest push, or a base check that found someone else's push) or followed by a
  * later brief. A record that goes pending or fails on the same head outdates nothing.

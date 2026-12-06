@@ -19,7 +19,7 @@ import { knownCommits } from './pull-request.ts';
 import { code, longest, plainWithin } from './status-comment.ts';
 import type { SubIssues } from './sub-issues.ts';
 
-/** The label of every issue a pre-existing finding opens (ADR 0356). */
+/** The label of every issue a pre-existing finding opens. */
 export const PRE_EXISTING = 'foedrum:pre-existing';
 
 /** The longest a Taster's or a brewer's words are in an issue's body. */
@@ -50,7 +50,7 @@ interface PreExisting {
   stepId: string;
   attempt: number;
   finding: TastingFinding;
-  /** The disposition that left it as pre-existing; none when only the Taster's mark did (ADR 1434). */
+  /** The disposition that left it as pre-existing; none when only the Taster's mark did. */
   left: Extract<Disposition, { disposition: 'pre-existing' }> | undefined;
   /** The step that left it as pre-existing. */
   by: string;
@@ -64,7 +64,7 @@ const merged = (batch: Batch): boolean => {
 };
 
 /**
- * Whether a revision of the status comment of `batchId` in the ledger showed its end (ADR 0345):
+ * Whether a revision of the status comment of `batchId` in the ledger showed its end:
  * one rendered after it ended, or before that record, which said nothing of it. Unlike
  * `endShown`, which a mark and its recovery clear, the ledger keeps it.
  */
@@ -158,7 +158,7 @@ export const preExistingIssueEffects = (options: PreExistingIssueEffectsOptions)
   // What each key `due` gave opens; the driver asks `due` before it applies a key.
   const issues = new Map<string, { title: string; body: string }>();
   return {
-    // A batch whose end its status comment showed, before this record too, opens none (ADR 0356).
+    // A batch whose end its status comment showed, before this record too, opens none.
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
       if (batch === undefined || endShownIn(state, batchId)) return [];

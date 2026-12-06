@@ -17,7 +17,7 @@ export interface MutantRound {
   mutants: readonly MutantRecord[];
 }
 
-/** Whether `verdict` judged its mutant, so the line it names is one a later round keeps (ADR 0441). */
+/** Whether `verdict` judged its mutant, so the line it names is one a later round keeps. */
 export function judgedMutant(verdict: MutantVerdict): boolean {
   return JUDGED[verdict.kind];
 }
@@ -29,7 +29,7 @@ const JUDGED: Record<MutantVerdict['kind'], boolean> = {
   timedOut: true,
   invalid: false,
   notJudged: false,
-  // It never ran: a later round tests it again (ADR 0489).
+  // It never ran: a later round tests it again.
   notCovered: false,
 };
 
@@ -57,7 +57,7 @@ export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | 
   ) {
     return undefined;
   }
-  // A step the batch came back from for findings, other than Brett's own, that had reviewed (ADR 0196).
+  // A step the batch came back from for findings, other than Brett's own, that had reviewed.
   const tasted = path.slice(before + 1, here).some(({ stepId, attempt }, index) => {
     const route = batch?.steps.get(stepId)?.attempts.get(attempt)?.route;
     if (route?.why !== 'findings' || route.from === ref.stepId) return false;
@@ -77,8 +77,8 @@ export function mutantRoundBefore(state: State, ref: AttemptRef): MutantRound | 
 /**
  * `round`, unless the base `merged` was merged in since it: the range from the commit it tested
  * then holds the lines the base brought in, which are not the batch's, so the attempt tests the
- * whole change and keeps no verdict, as a Taster's round does (ADR 0488). `isAncestor`
- * asks git whether a commit is on the line to another.
+ * whole change and keeps no verdict, as a Taster's round does (ADR 0488). `isAncestor` asks git
+ * whether a commit is on the line to another.
  */
 export async function mutantRoundSinceMerge(
   round: MutantRound | undefined,

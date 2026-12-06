@@ -19,7 +19,7 @@ export interface CheckSlots {
   now?: () => Date;
   /**
    * Whether a driver would start a scheduled check, where the reader cannot count what the driver
-   * does (`foedrum status`, ADR 1399); none counts every check as one it starts.
+   * does (`foedrum status`); none counts every check as one it starts.
    */
   starts?: Starts;
   /**
@@ -50,7 +50,7 @@ export const checkSlots = (
     isCheck: (batch, stepId) => {
       const step = batch.steps.get(stepId);
       const attempt = step === undefined ? undefined : runningAttempt(step);
-      // The recipe the attempt was scheduled under, which a later choice does not change (ADR 0260).
+      // The recipe the attempt was scheduled under, which a later choice does not change.
       const name = attempt?.recipe ?? batch.recipe?.name;
       const recipe = name === undefined ? undefined : recipes.find(name);
       return (
@@ -62,7 +62,7 @@ export const checkSlots = (
   };
 };
 
-// No recipe step has this id: a step id is path-safe, and this one holds a space (ADR 0024).
+// No recipe step has this id: a step id is path-safe, and this one holds a space.
 const MERGED_TREE_STEP = 'merged tree';
 
 /** The reference under which the check of `batchId`'s merged tree waits for a check slot. */
@@ -78,7 +78,7 @@ export const mergedTreeRef = (batchId: string): AttemptRef => ({
  * does a record past where it lapses when `slots` reads the time: serve that wrote it is gone by
  * then. It lapses at its deadline, or at its `lapsesAt` when a wait outlasted the record and wrote
  * it again. A batch sent to its fix step keeps a `taken` slot until its run stopped, since a
- * process holds it; its `waits` record counts no more, as no run will take that place (ADR 1468).
+ * process holds it; its `waits` record counts no more, as no run will take that place.
  */
 const mergedTreesIn = (
   state: State,

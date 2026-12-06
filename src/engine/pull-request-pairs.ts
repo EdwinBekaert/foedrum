@@ -74,7 +74,7 @@ export const checkPairs = async (options: PairCheckOptions, signal: AbortSignal)
       }
       branchTips.set(key, tip);
     }
-    // A branch someone else pushed to is not checked (ADR 0198); a gone one is closing.
+    // A branch someone else pushed to is not checked; a gone one is closing.
     return branchTips.get(key) === open.head;
   };
   const record = (side: Open, other: Open, files: string[]): void => {
@@ -115,7 +115,7 @@ export const checkPairs = async (options: PairCheckOptions, signal: AbortSignal)
         // A pass given up at its deadline records nothing more.
         if (signal.aborted) return;
         const files = merged.kind === 'conflicts' ? merged.files.slice(0, MAX_CONFLICTS) : [];
-        // Other writers append beside the pass (ADR 0044): a head that moved meanwhile is a new pair.
+        // Other writers append beside the pass: a head that moved meanwhile is a new pair.
         const now = log.state();
         if (openIn(now, one.batchId)?.head !== one.head) continue;
         if (openIn(now, two.batchId)?.head !== two.head) continue;

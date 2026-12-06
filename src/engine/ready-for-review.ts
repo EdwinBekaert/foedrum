@@ -3,7 +3,7 @@
 // to a draft once it is not (a new head outdated it, or a re-run of its head no longer passes),
 // while the pull request is still the batch's (`openOf`). Each mark through the ledger, the `k`th
 // of brief `n` as `[batch, "brief.<n>.ready.<k>"]` or `[batch, "brief.<n>.draft.<k>"]`, found on
-// the code host before it is applied (ADR 0033).
+// the code host before it is applied.
 
 import type { MergeBriefDraft, MergeBriefReady } from '../schemas/status-comment.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';

@@ -13,7 +13,7 @@ export interface StepRunnerOptions {
   isCheck: (ref: AttemptRef) => boolean;
   /**
    * Why `ref` may not run, blocking it on the environment, or undefined when it may; a promise of
-   * it when the answer needs a read, which the attempt waits for (ADR 0297).
+   * it when the answer needs a read, which the attempt waits for.
    */
   refuse?: (ref: AttemptRef) => string | undefined | Promise<string | undefined>;
 }

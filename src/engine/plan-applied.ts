@@ -22,7 +22,7 @@ export const atGate = (
   );
 };
 
-/** `batch`'s approval when it signed off a plan; none for a human gate's go (ADR 0383). */
+/** `batch`'s approval when it signed off a plan; none for a human gate's go. */
 export const planApproval = (batch: Batch): Batch['approval'] =>
   batch.approval === undefined || atGate(batch, batch.approval) ? undefined : batch.approval;
 
@@ -57,13 +57,13 @@ export const linkKey = (batchId: string, id: string, on: string): BatchEffectKey
 
 /**
  * What a sub-order's `"testFirst": false` does, as its plan entry and its sub-issue say it after
- * "test-first off" (ADR 0371).
+ * "test-first off".
  */
 export const SKIPS_TEST_FIRST = "so its batch skips its recipe's test-first steps";
 
 /**
  * The plan an approval signed off: the out doc of the attempt it names, whose digest the guard
- * checked at approve (ADR 0281); undefined for a batch without an approval.
+ * checked at approve; undefined for a batch without an approval.
  */
 export const approvedPlan = (
   batch: Batch,

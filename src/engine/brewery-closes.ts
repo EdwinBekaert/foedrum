@@ -20,7 +20,7 @@ export interface BreweryClosesOptions {
   marks: Pick<IssueMarks, 'findComment' | 'comment' | 'issueState' | 'setIssueState'>;
   /** The Brewery repository, `owner/name`. */
   brewery: string;
-  /** The GitHub login gh uses, which a close names for who recorded a merge; none says "a person" (ADR 0509). */
+  /** The GitHub login gh uses, which a close names for who recorded a merge; none says "a person". */
   login: string | undefined;
 }
 
@@ -56,14 +56,14 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
   if (batch.repo !== undefined) return undefined;
   const issue = breweryIssueOf(state, batch);
   if (issue === undefined || !latestOf(state, batch, issue)) return undefined;
-  // A split order's batch opened no pull request: its sub-orders' are its work (ADR 0293).
+  // A split order's batch opened no pull request: its sub-orders' are its work.
   if (batch.decomposed === true) {
     const end = orderEnd(subOrderRows(state, batch.issue));
     if (batch.lane.kind !== 'on_tap' || end?.kind !== 'done') return undefined;
     const names = namesOf(end.pullRequests).join(', ');
     return { issue, body: `Every sub-order merged: ${names}. Foedrum closes this order.` };
   }
-  // Rack ran to its end, with no pull request: its issue is closed, so the next opens (ADR 0387).
+  // Rack ran to its end, with no pull request: its issue is closed, so the next opens.
   const { lane } = batch;
   if (batch.recipe?.name === 'rack' && lane.kind === 'on_tap' && lane.pullRequests.length === 0) {
     return { issue, body: 'Rack ran; Foedrum closes this cleanup.' };
@@ -76,8 +76,8 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
 /**
  * The closes due on `batch` for the sub-orders a person recorded merged while it was their order's
  * latest batch: each one's Brewery issue, with a comment that names the pull request and who
- * recorded it: the login gh uses, never the terminal's user name the event keeps (ADR 0509). On
- * that batch only, so a later breakdown never writes them again.
+ * recorded it: the login gh uses, never the terminal's user name the event keeps. On that batch
+ * only, so a later breakdown never writes them again.
  */
 const mergedByHandCloses = (
   state: State,

@@ -1,11 +1,11 @@
-// The words of a lost attempt's end and how they are read back (ADR 0529). A module of
-// its own, with no engine import: session-resume and the supervisor both read them, and the
-// supervisor's imports lead back to the comments, which would make a cycle.
+// The words of a lost attempt's end and how they are read back (ADR 0529). A module of its own,
+// with no engine import: session-resume and the supervisor both read them, and the supervisor's
+// imports lead back to the comments, which would make a cycle.
 
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import type { StepOutcome } from '../schemas/step-outcome.ts';
 
-/** The reason a lost attempt finishes with, which decide records (ADR 0027). */
+/** The reason a lost attempt finishes with, which decide records. */
 export const lostReason = (reason: string): string => `the attempt was lost: ${reason}`;
 
 // The reason of an attempt lost because its lease ran out, as lostReason and expiredLeaseReason
@@ -30,7 +30,7 @@ export const lostBecause = (reason: string): string | undefined => {
 };
 
 /**
- * Whether `outcome` is the end of an attempt lost because its driver stopped (ADR 0529): it counts
+ * Whether `outcome` is the end of an attempt lost because its driver stopped: it counts
  * against no retry, and the next driver starts it again. A loss for any other reason is a failure.
  */
 export const lostToStoppedDriver = (outcome: StepOutcome): boolean =>

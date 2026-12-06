@@ -13,7 +13,7 @@ export interface KeepOutDocsOptions {
   report?: (error: unknown, ref: AttemptRef) => void;
   /**
    * Whether the store is closed: an attempt that ends then is let go without its out doc kept and
-   * without a report, since a stopped attempt's end is not recorded (ADR 0473).
+   * without a report, since a stopped attempt's end is not recorded.
    */
   closed?: () => boolean;
 }
@@ -40,7 +40,7 @@ export function markOutDocs(runner: BrewerRunner): BrewerRunner {
  * `runner`, whose attempts' out docs are kept in their own transaction before their ends settle:
  * the driver records the step.finished after it, so a flush that has the event has the doc too.
  * The end goes on without the text, which no notice or command should carry, with what the text
- * handed over, each line read for a secret, which only this can still read (ADR 0340).
+ * handed over, each line read for a secret, which only this can still read.
  */
 export function keepOutDocs({
   runner,

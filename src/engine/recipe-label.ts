@@ -17,7 +17,7 @@ export interface RecipeLabelEffectsOptions {
   host: LaneLabelHost;
 }
 
-/** The recipe that asks which recipe brews an issue (ADR 0232): never one to route an order by. */
+/** The recipe that asks which recipe brews an issue: never one to route an order by. */
 export const MASH_IN = 'mash-in';
 
 /**

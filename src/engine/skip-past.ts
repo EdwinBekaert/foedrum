@@ -40,7 +40,7 @@ export const endedText = (attempt: Attempt): string => {
   }
 };
 
-/** Whether `attempt` is one a blocking step ended by its findings (ADR 0161). */
+/** Whether `attempt` is one a blocking step ended by its findings. */
 export const blockedByFindings = (attempt: Attempt | undefined): boolean =>
   attempt?.phase === 'finished' && onFindings(attempt.outcome);
 

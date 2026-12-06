@@ -46,7 +46,7 @@ export const failedPullRequest = (state: State, batch: Batch): FailedPullRequest
   // A person's skip left this head as it is.
   const left = batch.pullRequestLeft;
   if (left?.pullRequest === open.url && left.head === open.head) return undefined;
-  // The record before the checks of this head run again says nothing of their rerun (ADR 0432).
+  // The record before the checks of this head run again says nothing of their rerun.
   const rerun = batch.pullRequestRerun?.[open.url];
   if (rerun?.head === open.head && !rerun.ran) return undefined;
   // A record keeps the failed checks first, so the checks it left out never hide a failure.
@@ -241,7 +241,7 @@ export const causeOf = (problem: PullRequestProblem): FixCause => {
   }
 };
 
-/** The pull requests whose failure has sent `batch` back to brew a fix, each once (ADR 0219). */
+/** The pull requests whose failure has sent `batch` back to brew a fix, each once. */
 export const sentBackFrom = (batch: Batch): ReadonlySet<string> => {
   const pullRequests = new Set<string>();
   for (const step of batch.steps.values()) {

@@ -1,4 +1,5 @@
-// Applying an external side effect through the idempotency ledger (invariant I4, ADR 0033).
+// Applying an external side effect through the idempotency ledger: invariant I4 of
+// docs/design/engine/invariants.md.
 
 import { messageOf } from '../platform/errors.ts';
 import type { DriverEffects } from './driver.ts';
@@ -9,7 +10,7 @@ import type { EffectKey } from './event-store.ts';
  * Where an effect lands (a pull request, a comment, a label on the code host). Its results are
  * checked against the effect's schema before it returns them: they come from outside the process,
  * and the ledger keeps them for good. Both calls stop what they do on the code host when `signal`
- * aborts: the driver aborts an effect at its deadline, below the batch lease (ADR 0044).
+ * aborts: the driver aborts an effect at its deadline, below the batch lease.
  */
 export interface EffectTarget {
   /**
@@ -62,8 +63,8 @@ export const applyEffect = async (
 };
 
 /**
- * A source of effects could not be read: thrown once the others were, with the keys they gave
- * (ADR 0335). Whoever reads it as a plain throw sees "not all known", so nothing is let go or
+ * A source of effects could not be read: thrown once the others were, with the keys they gave.
+ * Whoever reads it as a plain throw sees "not all known", so nothing is let go or
  * recorded; the driver's pass applies `readable`, then fails at its end.
  */
 export class UnreadSources extends Error {

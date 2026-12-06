@@ -21,7 +21,7 @@ const refusalOf = (state: State, issue: number, pullRequest: string): string | u
   const subOrder = state.subOrders.get(issue);
   if (subOrder === undefined) return `#${issue} is no sub-order of a split order`;
   if (subOrder.cancelled) return `#${issue} was left out of its order's latest breakdown`;
-  // A person's entry is no part of the order's merge or end (ADR 1266).
+  // A person's entry is no part of the order's merge or end.
   if (forAPerson(subOrder.touches)) return `#${issue} is a person's entry, with no pull request`;
   const [merged] = mergedOf(state, issue);
   if (merged !== undefined) return `#${issue} already merged in ${merged}`;

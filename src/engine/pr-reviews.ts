@@ -41,7 +41,7 @@ export interface ReviewReadOptions {
   clock: () => Date;
   /** The Brewery's `users`: only their reviews count. */
   users: readonly string[];
-  /** The Brewery's own login, whose review counts as any login's in `users` does (ADR 0432). */
+  /** The Brewery's own login, whose review counts as any login's in `users` does. */
   self: string;
   /** What it could not do: reviews it could not read, a refused record. */
   failed: (what: string, error: unknown) => void;
@@ -92,7 +92,7 @@ export const askedOf = (
 
 /**
  * Whether `reviews` and `more` say nothing new against `latest`, the batch's latest record of a
- * pull request's reviews that ask for changes (ADR 0382): with no record, when they name none.
+ * pull request's reviews that ask for changes: with no record, when they name none.
  */
 export const sameReviews = (
   latest: { reviews: readonly { id: number }[]; more?: number } | undefined,
@@ -107,7 +107,7 @@ export const sameReviews = (
 
 /**
  * One pass: reads the reviews of the open pull request of every batch on tap that follows one, or
- * brewing a round for one (ADR 0534), and records those that ask for changes when they changed,
+ * brewing a round for one, and records those that ask for changes when they changed,
  * with the comments of each review it did not record before.
  */
 export const recordReviews = async (
@@ -117,7 +117,7 @@ export const recordReviews = async (
   const { log, reader, clock, users, failed } = options;
   for (const batchId of [...log.state().batches.keys()]) {
     if (signal.aborted) return;
-    // Each batch as the log has it now: other writers append beside the pass (ADR 0044).
+    // Each batch as the log has it now: other writers append beside the pass.
     const state = log.state();
     const batch = state.batches.get(batchId);
     const open =

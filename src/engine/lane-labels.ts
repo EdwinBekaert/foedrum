@@ -18,7 +18,7 @@ import { planApproval } from './plan-applied.ts';
 /** The labels of the lanes, in the order a batch moves through them. */
 export const laneLabels = LaneLabelName.options;
 
-/** Every label a revision takes off: the lanes', and those an older Foedrum set (ADR 0316). */
+/** Every label a revision takes off: the lanes', and those an older Foedrum set. */
 const anyLaneLabel: readonly string[] = [...laneLabels, ...RetiredLaneLabel.options];
 
 /** The labels of an issue on the code host, as the Brewery's own identity sets them. */
@@ -96,7 +96,7 @@ export interface LaneLabelEffectsOptions {
 /**
  * The lane label of every batch of a Brewery issue, for the driver: a revision whenever its lane's
  * label changes. A claimed batch's label is on the Brewery issue that is its order, once that is
- * recorded (ADR 0155); its target issue keeps only `foedrum:claimed`.
+ * recorded; its target issue keeps only `foedrum:claimed`.
  */
 export const laneLabelEffects = (options: LaneLabelEffectsOptions): DriverEffects => {
   const { brewery, host } = options;

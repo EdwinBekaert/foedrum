@@ -33,9 +33,8 @@ export const laneStatus = (lane: Lane): 'live' | 'ended' => {
 /** The out doc of an attempt's brewer, or undefined when it has none or it cannot be found. */
 export type OutDocOf = (attempt: AttemptRef) => string | undefined;
 
-// The out doc of every attempt of an ended batch whose brewer names one (ADR 0081): a step run
-// again under another recipe may have another brewer. A live batch keeps its worktrees
-// anyway.
+// The out doc of every attempt of an ended batch whose brewer names one: a step run again under
+// another recipe may have another brewer. A live batch keeps its worktrees anyway.
 const outDocsOf = (state: State, outDoc: OutDocOf): Map<string, string> => {
   const outDocs = new Map<string, string>();
   for (const batch of state.batches.values()) {
@@ -51,7 +50,7 @@ const outDocsOf = (state: State, outDoc: OutDocOf): Map<string, string> => {
 };
 
 // The worktree of every attempt of a batch that recorded one, in the order of its steps, with
-// its branch, built from the attempt (ADR 0037).
+// its branch, built from the attempt.
 const worktreesOf = (batch: Batch) =>
   [...batch.steps.values()].flatMap((step) =>
     [...step.attempts.values()].flatMap((attempt) =>
@@ -107,7 +106,7 @@ const taskTreeBranchesOf = (
 // The branch of every ended batch's task tree that no push recorded, with the commit the batch
 // started from (`Batch.starts`): the worktree of its first attempt that succeeded was made there.
 // An attempt that failed before it may have started at a base that moved since. A rewound task
-// tree is a commit, held by attempt branches (ADR 0101).
+// tree is a commit, held by attempt branches.
 const unpushedOf = (state: State): Map<string, string> => {
   const unpushed = new Map<string, string>();
   for (const batch of state.batches.values()) {
@@ -145,8 +144,8 @@ const unpushedOf = (state: State): Map<string, string> => {
 
 // A leased attempt and every attempt of the sessions it continues, back through `session.resumes`:
 // a resumed attempt runs in the worktree of the attempt that started its session, and has none of
-// its own. A lease covers its attempt's session (ADR 0019), so a session that kept its
-// id when resumed claims every attempt it ran in, later ones too: they all run in one worktree.
+// its own. A lease covers its attempt's session, so a session that kept its id when resumed
+// claims every attempt it ran in, later ones too: they all run in one worktree.
 const continuedBy = (state: State, ref: AttemptRef): AttemptRef[] => {
   const batch = state.batches.get(ref.batchId);
   if (batch === undefined) return [ref];
@@ -174,7 +173,7 @@ const continuedBy = (state: State, ref: AttemptRef): AttemptRef[] => {
 };
 
 // The branch of the task tree of every batch on tap whose pull request is open: a fix round of
-// it starts from there (ADR 0219).
+// it starts from there.
 const openOfState = (state: State): Set<string> => {
   const open = new Set<string>();
   for (const batch of state.batches.values()) {
@@ -192,7 +191,7 @@ export const worktreeClaims = (
   outDoc?: OutDocOf,
 ): Claims => ({
   batches: new Map([...state.batches].map(([id, batch]) => [id, laneStatus(batch.lane)])),
-  // A lease under any other key holds no attempt the engine knows (ADR 0027).
+  // A lease under any other key holds no attempt the engine knows.
   leased: leases.flatMap((lease): AttemptRef[] => {
     const ref = attemptKey.decode(lease.attemptKey);
     return ref === undefined ? [] : continuedBy(state, ref);

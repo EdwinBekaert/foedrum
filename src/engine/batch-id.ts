@@ -11,13 +11,13 @@ const checkIssue = (issue: number): void => {
   }
 };
 
-/** Whether a batch, or a folder of the archive, has `id` (ADR 0383). */
+/** Whether a batch, or a folder of the archive, has `id`. */
 const taken = (state: State, archived: ReadonlySet<string>, id: string): boolean =>
   state.batches.has(id) || archived.has(id);
 
 /**
  * The id of the next batch of `issue`: `<issue>-<n>`, with the first `n` no batch uses yet, nor a
- * folder of the archive (ADR 0383).
+ * folder of the archive.
  */
 export const nextBatchId = (
   state: State,
@@ -57,7 +57,7 @@ export const targetBatchId = (
 
 /**
  * The alias a claimed issue's batch id starts with, as `targetBatchId` makes it, or undefined for
- * any other id: the alias has no hyphen, so it ends at the first one (ADR 0050).
+ * any other id: the alias has no hyphen, so it ends at the first one.
  */
 export const aliasOf = (batchId: string): string | undefined => {
   const alias = /^([a-z][a-z0-9]*)-[1-9]\d*(?:-[1-9]\d*)?$/.exec(batchId)?.[1];

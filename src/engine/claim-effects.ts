@@ -46,7 +46,7 @@ export interface IssueMarks {
   /** The issue's title. */
   title(repo: string, issue: number, signal?: AbortSignal): Promise<string>;
   /**
-   * Whether the issue is open or closed, or gone: a person deleted it (ADR 0144). An issue that
+   * Whether the issue is open or closed, or gone: a person deleted it. An issue that
    * cannot be read for any other reason fails.
    */
   issueState(
@@ -63,7 +63,7 @@ export interface IssueMarks {
   ): Promise<void>;
   /**
    * The number of an issue of `repo` that carries `marker` and that the Brewery's own identity
-   * opened, or undefined (ADR 0144).
+   * opened, or undefined.
    */
   findIssue(repo: string, marker: string, signal?: AbortSignal): Promise<number | undefined>;
   /** Opens an issue in `repo` with `labels`, in the same call; its number. */
@@ -101,7 +101,7 @@ export interface ClaimEffectsOptions {
   claimant: Claimant;
   marks: IssueMarks;
   claims: ClaimHost;
-  /** The intake label of `repo` (`owner/name`), which a cancel removes from the issue (ADR 0466). */
+  /** The intake label of `repo` (`owner/name`), which a cancel removes from the issue. */
   intakeLabel: (repo: string) => string;
   /** How long one effect may take; the driver's default when left out (`DriverEffects`). */
   deadlineMs?: number;
@@ -205,7 +205,7 @@ export const claimEffectTarget = (
     case 'issue_state':
       return {
         // Gone: a person deleted the Brewery issue; nothing is left to close or reopen, and a
-        // failing effect would hold off the rest of the release (ADR 0144).
+        // failing effect would hold off the rest of the release.
         find: async (_key, signal) => {
           const state = await marks.issueState(repo, issue, signal);
           if (state === 'gone') return { result: 'gone' };

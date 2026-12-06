@@ -10,7 +10,7 @@ export interface FailureLines {
   passed(pass: string): string[];
 }
 
-/** A message without what changes each pass, a time or a count in it (ADR 0335). */
+/** A message without what changes each pass, a time or a count in it. */
 const steadyText = (message: string): string => message.replace(/[0-9]+/g, '#');
 
 export const createFailureLines = (): FailureLines => {

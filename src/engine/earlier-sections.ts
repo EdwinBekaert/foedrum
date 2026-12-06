@@ -27,7 +27,7 @@ const textOf = ({ howItWorks, seeIt, beforeAfter }: PullRequestSections): string
 
 /**
  * The sections of the latest attempt of `stepId` in `batch` before attempt `before` that succeeded
- * and wrote any, with that attempt's number: what the pull request shows (ADR 0353). Undefined
+ * and wrote any, with that attempt's number: what the pull request shows. Undefined
  * when none did.
  */
 export const latestSections = (

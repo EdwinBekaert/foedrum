@@ -47,7 +47,7 @@ function readFolder(root: string, folder: string, extension: string, prefix = ''
 
 /**
  * The lens files of `lenses/diff/` and `lenses/plan/`, and those directly in `lenses/`, which the
- * load refuses for their place (ADR 0143). A `lenses/` that cannot be read is listed alone.
+ * load refuses for their place. A `lenses/` that cannot be read is listed alone.
  */
 function readLenses(root: string, prefix = ''): BreweryFile[] {
   const stray = readFolder(root, 'lenses', '.md', prefix);
@@ -79,7 +79,7 @@ function readDefaultModels(defaults: string): { models?: BreweryFile } {
 
 /**
  * The recipe, brewer and lens files in their folders, by name, and those of `defaults`
- * (Foedrum's own) by their path in `defaults/`, with its `models.jsonc` (ADR 0153); a missing
+ * (Foedrum's own) by their path in `defaults/`, with its `models.jsonc`; a missing
  * folder or file has none. A file or folder that cannot be read is listed with the reason, so it
  * fails the load.
  */

@@ -24,7 +24,7 @@ export interface CommandLogOptions {
 
 /**
  * A command, or what makes one from the reads of the transaction that appends it, such as a batch
- * lease (ADR 0124): the command, or why there is none.
+ * lease: the command, or why there is none.
  */
 export type Issuable = Command | ((tx: EventStoreTransaction) => Command | { refused: string });
 
@@ -43,7 +43,7 @@ export const createCommandLog = (options: CommandLogOptions): CommandLog => {
   // The folded state, caught up with whatever was committed since it was last read.
   let folded = { state: emptyState, lastId: 0, forgets: store.forgotten() };
   const state = (): State => {
-    // A forget took a batch's events away, so the fold starts again from the first (ADR 0383).
+    // A forget took a batch's events away, so the fold starts again from the first.
     const forgets = store.forgotten();
     if (forgets !== folded.forgets) folded = { state: emptyState, lastId: 0, forgets };
     const stored = store.eventsAfter(folded.lastId);

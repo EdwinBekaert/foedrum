@@ -36,10 +36,7 @@ export type Continuation =
    */
   | { kind: 'done'; pullRequests: readonly string[]; opens?: string };
 
-/**
- * When a running attempt counts as stalled: a hung process, with no line from its stream for
- * `minutes` minutes (ADR 0457).
- */
+/** When a running attempt counts as stalled: a hung process, with no line from its stream for `minutes` minutes. */
 export interface Stall {
   minutes: number;
 }
@@ -90,12 +87,12 @@ export interface Recipe {
   olderThan(stepId: string): number | undefined;
   /**
    * Whether an attempt at `stepId` merges the base into its worktree before it runs: the recipe's
-   * last check step that expects to pass, when an openPullRequest step follows it (ADR 0164).
+   * last check step that expects to pass, when an openPullRequest step follows it.
    */
   mergesBase(stepId: string): boolean;
   /**
    * Whether `stepId` is the step the recipe's first red proof proves: an attempt at it after its
-   * success starts where that success ended, before the later steps' commits (ADR 0358).
+   * success starts where that success ended, before the later steps' commits.
    */
   proven(stepId: string): boolean;
   /** How long an attempt at `stepId` may take, in milliseconds. */
@@ -111,7 +108,7 @@ export interface Recipe {
   after(batch: Batch, stepId: string): Continuation;
   /** Whether `stepId` gets another attempt after a failed or cancelled one (`maxAttempts`). */
   mayRetry(batch: Batch, stepId: string): boolean;
-  /** How many attempts `stepId` has had in the round its latest attempt ends in (ADR 0325). */
+  /** How many attempts `stepId` has had in the round its latest attempt ends in. */
   roundAttempts(batch: Batch, stepId: string): number;
   /**
    * The step an `onFail` route (a failed check), an `onBlocked: findings` route or an

@@ -1,7 +1,6 @@
 // Where a new attempt's worktree starts (docs/design/engine/worktrees.md): at the batch's task
 // tree, the commits of the steps before it, or for the step a red proof proves, at its own latest
-// success. Pure;
-// the worktree manager resolves the revision after its fetch.
+// success. Pure; the worktree manager resolves the revision after its fetch.
 
 import { attemptBranch } from '../workspace/attempt-worktrees.ts';
 import type { Batch } from './fold.ts';
@@ -49,7 +48,7 @@ export const taskTreeStart = (
 
 /**
  * Whether attempt `attempt` of `stepId` ran in the batch's current run: an attempt before the
- * latest rewind or recipe choice belongs to the run before it (ADR 0357).
+ * latest rewind or recipe choice belongs to the run before it.
  */
 export const inCurrentRun = (batch: Batch, stepId: string, attempt: number): boolean => {
   const at = batch.path?.findIndex((each) => each.stepId === stepId && each.attempt === attempt);
@@ -60,7 +59,7 @@ export const inCurrentRun = (batch: Batch, stepId: string, attempt: number): boo
  * The revision a new attempt at `stepId` of `batch` starts at (ADR 0358): for the step a red proof
  * proves (`proven`), once it succeeded in the batch's current run and while no open pull request
  * sent the batch back, where its latest success ended, so its new commits come before the code;
- * else the task tree (ADR 0066).
+ * else the task tree.
  */
 export const attemptStart = (
   batch: Batch,
@@ -81,6 +80,6 @@ export const attemptStart = (
   if (ran === undefined || !current || !sameRepo(ran.worktree.repo, repository.repo)) {
     return taskTreeStart(batch, repository);
   }
-  // Built from the attempt, never the recorded branch (ADR 0037).
+  // Built from the attempt, never the recorded branch.
   return `refs/heads/${attemptBranch({ batchId: batch.id, stepId, attempt: ran.attempt })}`;
 };
