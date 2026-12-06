@@ -84,6 +84,11 @@ export interface EventStore {
    * transaction. Throws `ReplayError` naming the first event that cannot be appended.
    */
   replay(log: readonly unknown[]): void;
+  /**
+   * How many committed events have an id up to `upTo`. Fewer than a reader folded means a forget
+   * took some away, whichever connection made it (ADR 1523).
+   */
+  eventCount(upTo: number): number;
   /** The id of the last committed event; 0 when there is none. */
   lastEventId(): number;
   /** How far the state branch has the log, or `undefined` when nothing was ever pushed. */
