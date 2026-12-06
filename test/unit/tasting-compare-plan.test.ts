@@ -601,9 +601,30 @@ describe('the diff mode beside plan mode', () => {
     },
   ];
 
-  it('prints the table it printed before plan mode (regression test)', () => {
+  // The table of ADR 0224 stays as plan mode found it; the line per planted defect (#847) comes
+  // after it, as a second table of its own.
+  it('prints the table it printed before plan mode, then the line per planted defect (#847)', () => {
+    const text = tableMarkdown(summarize(records, key), key);
+    const [before, ...after] = text.split('\n| Defect found by |');
+    assert.equal(after.length, 1, text);
+    assert.ok(
+      after[0]?.startsWith(' Lens | apart-7 | together-7 | apart-nip | together-nip |\n|---|'),
+      text,
+    );
+    assert.ok(
+      after[0]?.includes(
+        '\n| logic | diff/correctness | own 1, other 0, none 0 | - | own 1, other 0, none 0 | - |\n',
+      ),
+      text,
+    );
+    assert.ok(
+      after[0]?.includes(
+        '\n| unasked | diff/acceptance | own 0, other 0, none 1 | - | own 0, other 0, none 1 | - |\n',
+      ),
+      text,
+    );
     assert.equal(
-      tableMarkdown(summarize(records, key), key),
+      before,
       [
         '| Setup | Found (mean) | Per run | Own lens (mean) | Other findings (mean) | Input | Output | Cache read | Cache write | Tokens | Turns | Attempts | Tasting | Wall | Failed runs |',
         '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',

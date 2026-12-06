@@ -11,6 +11,7 @@ import {
   earlierFindingsInput,
   earlierRoundsOf,
   groupOfStep,
+  inputsOf,
   routeInput,
   routeOf,
 } from '../../src/brewers/attempt-plan.ts';
@@ -502,9 +503,39 @@ describe('the default Nip', () => {
     assert.equal(steps.indexOf('fine'), steps.indexOf('implement') + 1, steps.join(', '));
     assert.equal(steps.indexOf('green'), steps.indexOf('fine') + 1, steps.join(', '));
     const finer = brewers.find('nip', 'fine')?.brewer;
-    assert.equal(finer?.name, 'finer');
+    assert.equal(finer?.name, 'finer-fine');
     assert.equal(finer.produces, 'commits');
     assert.ok(finer.guards.includes('testsUnchanged'), JSON.stringify(finer.guards));
+  });
+
+  it("gives nip's correctness Taster no polish input, nip having no polish step (ADR 1510): regression test", () => {
+    const { brewers, recipes } = valid(loadRecipes(noFiles));
+    const found = brewers.find('nip', 'correctness') ?? assert.fail('nip has no correctness');
+    const steps = recipes.find('nip')?.steps ?? [];
+    const batch = fold([
+      {
+        type: 'batch.ordered',
+        batchId: '31-1',
+        order: { issue: 31 },
+        routeBy: '2026-12-06T13:00:00.000Z',
+      },
+    ]).batches.get('31-1');
+    assert.ok(batch !== undefined);
+    const names = inputsOf(
+      found.brewer.inputs,
+      batch,
+      (id) => brewers.find('nip', id),
+      'tasting',
+      found.lenses,
+      undefined,
+      [],
+      false,
+      undefined,
+      undefined,
+      (id) => steps.includes(id),
+    ).map(({ name }) => name);
+    assert.ok(names.includes('order'), names.join(', '));
+    assert.ok(!names.includes('polish'), names.join(', '));
   });
 
   it("has Cellarman write the pull request's sections, its out doc schema pullRequest (ADR 0167)", () => {
@@ -557,7 +588,7 @@ describe('the default Nip', () => {
       'defaults/recipes/nip.jsonc',
       'defaults/brewers/gauger.md',
       'defaults/brewers/cellarman.md',
-      'defaults/brewers/finer.md',
+      'defaults/brewers/finer-fine.md',
       'defaults/brewers/taster.md',
       'defaults/lenses/diff/correctness.md',
       'defaults/lenses/diff/acceptance.md',
