@@ -286,6 +286,10 @@ export interface Spawner {
       pipes?: number;
       /** `file` is a command line for the platform shell. */
       shell?: boolean;
+      /** What the program's stdio is: ignored (a launch) or this process's own (the foreground). */
+      stdio?: 'ignore' | 'inherit';
+      /** Out of this process's group, and on Windows out of the kill-on-close job (ADR 0222). */
+      detached?: boolean;
     },
   ) => ChildHandle;
   killTree: (pid: number) => void;
@@ -845,6 +849,26 @@ export const launchProcess: LaunchProcess = (file, args, { cwd, env, timeoutMs }
       done(null, { killed: 'timed-out' });
     }, timeoutMs);
   });
+
+/** `launchProcess` through the given spawner and clock. Unit tests pass a fake spawner. */
+export const launchProcessWith = (
+  _spawner: Spawner,
+  _timers: Timers = realTimers,
+): LaunchProcess => {
+  throw new Error('not implemented');
+};
+
+/** `foregroundProcess` through the given spawner. Unit tests pass a fake spawner. */
+export const foregroundProcessWith = (
+  _spawner: Spawner,
+): ((
+  file: string,
+  args: readonly string[],
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+) => Promise<number>) => {
+  throw new Error('not implemented');
+};
 
 // A byte count as a person would write it: 4 MiB, 64 KiB, 1500 bytes.
 const inUnits = (bytes: number): string => {

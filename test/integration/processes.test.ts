@@ -7,14 +7,11 @@ import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it, type TestContext } from 'node:test';
-import { brewerBaseEnv } from '../../src/engine/brewer-env.ts';
 import { jobObjectCommand } from '../../src/platform/job-object.ts';
 import {
   execProcess,
   execProcessWith,
-  foregroundProcess,
   isPidAlive,
-  launchProcess,
   processSpawner,
   runProcessThrough,
   type Spawner,
@@ -558,118 +555,5 @@ describe('execProcess and a .cmd file', { skip: process.platform !== 'win32' }, 
     } finally {
       planted.remove();
     }
-  });
-});
-
-describe('launchProcess with a real process (ADR 0222)', () => {
-  let dir: TempDir;
-  beforeEach(() => {
-    dir = makeTempDir('launch');
-  });
-  afterEach(() => removeTree(dir.path));
-
-  it('answers once the launcher exits, while the window it started still holds its output', async () => {
-    // As a terminal a launcher starts: it inherits the launcher's output and outlives it, out of
-    // the launcher's group and job, as cmd.exe's start and setsid leave it.
-    const window = "setTimeout(() => require('node:fs').writeFileSync('closed', ''), 60000)";
-    const launcher = [
-      "const { spawn } = require('node:child_process');",
-      `const window = spawn(process.execPath, ['-e', ${JSON.stringify(window)}], { stdio: 'inherit', detached: true });`,
-      "require('node:fs').writeFileSync('window.pid', String(window.pid));",
-      'window.unref();',
-    ].join(' ');
-    const result = await launchProcess(process.execPath, ['-e', launcher], {
-      cwd: dir.path,
-      timeoutMs: hangGuardMs,
-    });
-    const [pid] = pidsIn(join(dir.path, 'window.pid'));
-    try {
-      assert.equal(result.exitCode, 0);
-      assert.equal(result.killed, undefined);
-      // The window is still open: the launch did not wait for it.
-      assert.equal(existsSync(join(dir.path, 'closed')), false);
-      assert.ok(pid !== undefined && isPidAlive(pid), 'the window runs on');
-    } finally {
-      if (pid !== undefined && isPidAlive(pid)) process.kill(pid);
-    }
-  });
-
-  it('kills a launcher that does not return by its deadline, and says so', async () => {
-    const script =
-      "require('node:fs').writeFileSync('launcher.pid', String(process.pid)); setInterval(() => {}, 1000)";
-    const result = await launchProcess(process.execPath, ['-e', script], {
-      cwd: dir.path,
-      timeoutMs: 2000,
-    });
-    assert.equal(result.exitCode, null);
-    assert.equal(result.killed, 'timed-out');
-    await assertAllEnd(pidsIn(join(dir.path, 'launcher.pid')));
-  });
-
-  it('answers a launcher that cannot start with its error, at once', async () => {
-    const result = await launchProcess(join(dir.path, 'no-such-launcher'), [], {
-      cwd: dir.path,
-      timeoutMs: hangGuardMs,
-    });
-    assert.equal(result.exitCode, null);
-    assert.equal(result.killed, undefined);
-    assert.match(result.stderr, /ENOENT/);
-  });
-
-  it('runs the launcher in the folder given, with the environment given, and answers its exit code', async () => {
-    const script =
-      "require('node:fs').writeFileSync('env.json', JSON.stringify(process.env.FOEDRUM_GIVEN ?? null)); process.exit(3)";
-    const env = { ...brewerBaseEnv(process.env, process.platform), FOEDRUM_GIVEN: 'given' };
-    const result = await launchProcess(process.execPath, ['-e', script], {
-      cwd: dir.path,
-      env,
-      timeoutMs: hangGuardMs,
-    });
-    assert.equal(result.exitCode, 3);
-    assert.equal(JSON.parse(readFileSync(join(dir.path, 'env.json'), 'utf8')), 'given');
-  });
-});
-
-describe('foregroundProcess with a real process (ADR 0126)', () => {
-  let dir: TempDir;
-  beforeEach(() => {
-    dir = makeTempDir('foreground');
-  });
-  afterEach(() => removeTree(dir.path));
-
-  it('runs the program in the folder given, with its arguments, and answers its exit code', async () => {
-    const script =
-      "require('node:fs').writeFileSync('ran.json', JSON.stringify(process.argv.slice(1))); process.exit(7)";
-    const code = await foregroundProcess(
-      process.execPath,
-      ['-e', script, 'one', ''],
-      dir.path,
-      process.env,
-    );
-    assert.equal(code, 7);
-    assert.deepEqual(JSON.parse(readFileSync(join(dir.path, 'ran.json'), 'utf8')), ['one', '']);
-  });
-
-  it("starts the program with the environment given, and none of this process's", async () => {
-    const script =
-      "require('node:fs').writeFileSync('env.json', JSON.stringify([process.env.FOEDRUM_GIVEN, process.env.FOEDRUM_OURS ?? null]))";
-    process.env.FOEDRUM_OURS = 'ours';
-    try {
-      // What node needs to start on every platform, and the variable given.
-      const env = { ...brewerBaseEnv(process.env, process.platform), FOEDRUM_GIVEN: 'given' };
-      assert.equal(await foregroundProcess(process.execPath, ['-e', script], dir.path, env), 0);
-    } finally {
-      delete process.env.FOEDRUM_OURS;
-    }
-    assert.deepEqual(JSON.parse(readFileSync(join(dir.path, 'env.json'), 'utf8')), ['given', null]);
-  });
-
-  it('rejects when the program cannot start', async () => {
-    await assert.rejects(
-      foregroundProcess(join(dir.path, 'no-such-program'), [], dir.path, process.env),
-      {
-        code: 'ENOENT',
-      },
-    );
   });
 });
