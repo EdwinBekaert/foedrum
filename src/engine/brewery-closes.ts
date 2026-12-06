@@ -71,6 +71,28 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
   return { issue, body: `Merged as ${namesOf(merged).join(', ')}; Foedrum closes this issue.` };
 };
 
+/** The effects that close the Brewery issue of sub-order `issue`, merged by hand (ADR 1496). */
+const mergedEffects = (issue: number) =>
+  ({ comment: `merged.${issue}.comment`, issue: `merged.${issue}.issue` }) as const;
+
+/**
+ * The closes due on `batch` for the sub-orders a person recorded merged while it was their order's
+ * latest batch (ADR 1496): each one's Brewery issue, with a comment that names the pull request and
+ * who recorded it. On that batch only, so a later breakdown never writes them again.
+ */
+const mergedByHandCloses = (
+  state: State,
+  batch: Batch,
+): { keys: BatchEffectKey[]; close: DueClose }[] =>
+  [...state.subOrders.values()].flatMap(({ issue, merged }) => {
+    if (merged === undefined || merged.closeOn !== batch.id) return [];
+    const [name] = namesOf([merged.pullRequest]);
+    const body = `Merged as ${name}, recorded by ${merged.by} via ${merged.via}; Foedrum closes this issue.`;
+    const effects = mergedEffects(issue);
+    const keys = [effects.comment, effects.issue].map((effect) => ({ batchId: batch.id, effect }));
+    return [{ keys, close: { issue, body } }];
+  });
+
 /** Whether the close of `batch`'s Brewery issue is due and not all applied (ADR 0336). */
 export const closeStillDue = (state: State, batch: Batch): boolean =>
   dueClose(state, batch) !== undefined &&
@@ -118,19 +140,32 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
       return null;
     },
   };
+  // Every close's comment, its own issue's or a sub-order's merged by hand, ends in `.comment`.
   const targetOf = (key: string): EffectTarget =>
-    effectKey.decode(key).effect === closeEffects.comment ? comment : close;
+    effectKey.decode(key).effect.endsWith('.comment') ? comment : close;
   return {
     due: (state, batchId) => {
       const batch = state.batches.get(batchId);
-      const found = batch === undefined ? undefined : dueClose(state, batch);
-      if (found === undefined) return [];
-      const keys: BatchEffectKey[] = [
-        { batchId, effect: closeEffects.comment },
-        { batchId, effect: closeEffects.issue },
+      if (batch === undefined) return [];
+      const found = dueClose(state, batch);
+      const closes = [
+        ...(found === undefined
+          ? []
+          : [
+              {
+                keys: [
+                  { batchId, effect: closeEffects.comment },
+                  { batchId, effect: closeEffects.issue },
+                ],
+                close: found,
+              },
+            ]),
+        ...mergedByHandCloses(state, batch),
       ];
-      for (const key of keys) due.set(effectKey.encode(key), found);
-      return keys;
+      for (const { keys, close } of closes) {
+        for (const key of keys) due.set(effectKey.encode(key), close);
+      }
+      return closes.flatMap(({ keys }) => keys);
     },
     target: {
       find: (key, signal) => targetOf(key).find(key, signal),

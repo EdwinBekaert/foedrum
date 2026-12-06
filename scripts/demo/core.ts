@@ -359,9 +359,8 @@ export const lifeEndOf = (events: readonly { event: Event }[]): LifeEnd | undefi
       case 'usage.window_opened':
       case 'order.approved':
       case 'push.allowed':
-        break;
       case 'sub_order.merged':
-        throw new Error('not implemented');
+        break;
       default:
         event satisfies never;
     }

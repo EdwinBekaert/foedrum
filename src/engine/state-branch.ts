@@ -48,6 +48,8 @@ export const batchOf = (event: Event): string | undefined => {
     case 'order.paused':
     case 'order.continued':
     case 'order.ranked':
+    // A sub-order's merge by hand belongs to no batch of its own (ADR 1496).
+    case 'sub_order.merged':
     // A wind-down holds the whole Brewery's intake (ADR 0472).
     case 'wind_down.started':
     case 'wind_down.ended':
@@ -85,8 +87,6 @@ export const batchOf = (event: Event): string | undefined => {
     case 'order.approved':
     case 'push.allowed':
       return event.batchId;
-    case 'sub_order.merged':
-      throw new Error('not implemented');
     default: {
       const unhandled: never = event;
       throw new Error(`Unhandled event ${JSON.stringify(unhandled)}`);

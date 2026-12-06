@@ -229,13 +229,15 @@ const usage = (): CliResult => {
       ([option, value]) => `[--${option} <${value}>]${repeated.includes(option) ? '...' : ''}`,
     );
   const rows = commands.map((command) => {
-    const { name, summary, positionals, optional = [], rest, synopsis, flags = [] } = command;
+    const { name, summary, positionals, optional = [], rest, after = [], synopsis } = command;
+    const { flags = [] } = command;
     return [
       [
         name,
         ...positionals.map((positional) => `<${positional}>`),
         ...optional.map((positional) => `[<${positional}>]`),
         ...(rest === undefined ? [] : [`<${rest}>...`]),
+        ...after.map((positional) => `<${positional}>`),
         ...(synopsis === undefined
           ? [...optionsOf(command), ...flags.map((flag) => `[--${flag}]`)]
           : [synopsis]),
@@ -354,7 +356,7 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
     if (extra !== undefined) return usageError(`${prefix}: unexpected argument "${extra}"`);
     return context.serve();
   }
-  const { positionals: required, optional = [], rest: restField } = command;
+  const { positionals: required, optional = [], rest: restField, after = [] } = command;
   // The optional ones that were given, in order.
   const given = optional.slice(0, Math.max(0, values.length - required.length));
   const positionals = [...required, ...given];
@@ -362,12 +364,22 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   if (extra !== undefined && restField === undefined) {
     return usageError(`${prefix}: unexpected argument "${extra}"`);
   }
-  const missing = [...required, ...(restField === undefined ? [] : [restField])][values.length];
+  // The last values given go to `after`'s fields; the list takes what is between (ADR 1496).
+  const listed = values.slice(positionals.length, values.length - after.length);
+  const missing =
+    values.length < required.length
+      ? required[values.length]
+      : restField !== undefined && listed.length === 0
+        ? restField
+        : after[values.length - positionals.length - listed.length];
   if (missing !== undefined) return usageError(`${prefix}: missing <${missing}>`);
   const input: Record<string, string | string[] | true> = Object.fromEntries(
     positionals.map((field, i) => [field, values[i] ?? '']),
   );
-  if (restField !== undefined) input[restField] = values.slice(positionals.length);
+  if (restField !== undefined) input[restField] = listed;
+  after.forEach((field, i) => {
+    input[field] = values[values.length - after.length + i] ?? '';
+  });
   Object.assign(input, optionValues);
   try {
     const result = await command.run({ command: name, ...input }, { ...context, surface });

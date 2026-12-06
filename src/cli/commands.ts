@@ -73,6 +73,7 @@ import {
   LauterCommand,
   LensesCommand,
   MashCommand,
+  MergedCommand,
   OrderCommand,
   type OrderTarget,
   PauseCommand,
@@ -120,6 +121,8 @@ export interface RegisteredCommand {
   optional?: readonly string[];
   /** The field that takes the positional arguments after those, one or more, as a list. */
   rest?: string;
+  /** The positional arguments after `rest`'s list, in order: the last ones given (ADR 1496). */
+  after?: readonly string[];
   /** The options it takes, each with a value and a field of its own: the value's name, by option. */
   options?: Readonly<Record<string, string>>;
   /** The options that may be given more than once, their field a list of the values in order. */
@@ -141,6 +144,7 @@ interface CommandDefinition<S extends z.ZodType> {
   positionals: readonly string[];
   optional?: readonly string[];
   rest?: string;
+  after?: readonly string[];
   options?: Readonly<Record<string, string>>;
   repeated?: readonly string[];
   flags?: readonly string[];
@@ -1248,6 +1252,50 @@ export const commands: readonly RegisteredCommand[] = [
         kind: 'cancel',
         ...issued(batch),
       })),
+  }),
+  define({
+    name: 'merged',
+    summary: "Record that sub-orders' work merged in a pull request none of their batches opened",
+    changesState: true,
+    positionals: [],
+    rest: 'issue',
+    after: ['pull-request'],
+    terminalOnly:
+      "A person's record of work done outside Foedrum, which the terminal checks on the code host",
+    schema: MergedCommand,
+    handler: async ({ issue: subOrders, 'pull-request': pullRequest }, context) => {
+      // Read as serve reads a pull request's end, before anything is recorded (ADR 1496).
+      const { tracker } = context.queue(context.config());
+      let state: Awaited<ReturnType<typeof tracker.pullRequest>>;
+      try {
+        state = await tracker.pullRequest(pullRequest);
+      } catch (error) {
+        return failed('merged', `cannot read ${pullRequest}: ${messageOf(error)}`);
+      }
+      if (state !== 'merged') return failed('merged', `${pullRequest} is ${state}, not merged`);
+      let closeOn: string | undefined;
+      const result = await writeBrewery('merged', context, async (log) => {
+        const { user, surface, now } = context;
+        const command = {
+          kind: 'merged',
+          subOrders,
+          pullRequest,
+          by: user(),
+          via: surface,
+        } as const;
+        const decision = log.issue(command, now());
+        if (decision.kind === 'refused') return failed('merged', decision.reason);
+        closeOn = log.state().subOrders.get(subOrders[0] ?? 0)?.merged?.closeOn;
+        return done(subOrders.map((issue) => `#${issue} merged in ${pullRequest}\n`).join(''));
+      });
+      if (closeOn === undefined) return result;
+      // The close of their Brewery issues goes out before it returns, as recipe's effects do.
+      const said = await context.applyEffects(closeOn);
+      return {
+        ...result,
+        stdout: `${result.stdout}${said.map((line) => `${line}\n`).join('')}`,
+      };
+    },
   }),
   define({
     name: 'pause',

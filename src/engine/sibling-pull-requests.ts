@@ -3,7 +3,7 @@
 // date as its siblings open and end, one revision at a time through the ledger (ADR 0033).
 
 import { forAPerson } from '../schemas/claude-folder.ts';
-import { type Dependency, pullRequestOf } from '../schemas/events.ts';
+import { type Dependency, pullRequestOf, type Surface } from '../schemas/events.ts';
 import { type BatchEffectKey, SiblingResult } from '../schemas/store.ts';
 import type { DriverEffects } from './driver.ts';
 import { effectKey, numberedEffects } from './effect-key.ts';
@@ -41,9 +41,11 @@ export type SubOrderPullRequestState = 'none' | 'open' | 'merged' | 'closed';
 export interface SubOrderPullRequest {
   subOrder: number;
   repo: string;
-  /** The pull request's URL, when one of its batches opened one. */
+  /** The pull request's URL, when one of its batches opened one, or a person recorded it (ADR 1496). */
   pullRequest?: string;
   state: SubOrderPullRequestState;
+  /** Who recorded that its work merged in `pullRequest`, and from where, when a person did (ADR 1496). */
+  byHand?: { by: string; via: Surface };
 }
 
 /**
@@ -76,7 +78,12 @@ export const subOrderPullRequests = (state: State, order: number): SubOrderPullR
     placed.add(next.issue);
     sorted.push(next);
   }
-  return sorted.map(({ issue, repo, batchIds }) => {
+  return sorted.map(({ issue, repo, batchIds, merged }) => {
+    // A person's record of its merge stands for its batches' pull requests (ADR 1496).
+    if (merged !== undefined) {
+      const { pullRequest, by, via } = merged;
+      return { subOrder: issue, repo, pullRequest, state: 'merged', byHand: { by, via } };
+    }
     // The latest of its batches that opened a pull request.
     for (const batchId of [...batchIds].reverse()) {
       const url = openedPullRequest(state, batchId);
@@ -111,6 +118,9 @@ const named = (items: readonly string[], joiner: string): string => {
   const more = items.length - shown.length;
   return [...shown, ...(more > 0 ? [`${more} more`] : [])].join(joiner);
 };
+
+/** Who recorded a sub-order's merge by hand and from where, as `ada via terminal` (ADR 1496). */
+export const byHandText = ({ by, via }: { by: string; via: Surface }): string => `${by} via ${via}`;
 
 /** How a sub-order's pull request stands, in words. */
 export const stateText: Record<SubOrderPullRequestState, string> = {

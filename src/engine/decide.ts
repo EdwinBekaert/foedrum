@@ -100,6 +100,7 @@ import type { Recipe, Recipes } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
+import { mergedRefusal } from './sub-order-merged.ts';
 import { type Reopen, scopeOf } from './usage-window.ts';
 
 /** Who issued a human command, and from where (ADR 0019). */
@@ -769,8 +770,15 @@ function run(draft: Draft, command: Command): Event[] {
     case 'check_slot':
       rescheduleCheck(draft, command);
       break;
-    case 'merged':
-      throw new Error('not implemented');
+    case 'merged': {
+      const { subOrders, pullRequest, by, via } = command;
+      const why = mergedRefusal(draft.state, subOrders, pullRequest);
+      if (why !== undefined) throw new Refusal(why);
+      for (const issue of subOrders) {
+        draft.push({ type: 'sub_order.merged', issue, pullRequest, by, via, at: draft.after(0) });
+      }
+      break;
+    }
     default: {
       const unhandled: never = command;
       throw new Error(`Unhandled command ${JSON.stringify(unhandled)}`);

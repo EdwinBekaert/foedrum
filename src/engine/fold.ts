@@ -1397,6 +1397,8 @@ function apply(state: State, event: Event): State {
           order: issue,
           batchIds: earlier?.batchIds ?? [],
           cancelled: false,
+          // A person's record of its merge outlives a later breakdown (ADR 1496).
+          ...(earlier?.merged === undefined ? {} : { merged: earlier.merged }),
           ...(entry === undefined || event.plan === undefined
             ? {}
             : { plan: { batchId: event.batchId, ...event.plan, entry } }),
@@ -1769,8 +1771,28 @@ function apply(state: State, event: Event): State {
         },
       }));
     }
-    case 'sub_order.merged':
-      throw new Error('not implemented');
+    case 'sub_order.merged': {
+      const { issue, pullRequest, by, via } = event;
+      const subOrder = state.subOrders.get(issue);
+      if (subOrder === undefined) throw reject(`issue ${issue} is no sub-order`);
+      if (subOrder.merged !== undefined) {
+        throw reject(`sub-order ${issue} was recorded merged already`);
+      }
+      // Its Brewery issue's close goes on the order's latest batch now, never on a later one.
+      const closeOn = state.orders.get(subOrder.order)?.batchIds.at(-1);
+      if (closeOn === undefined) throw reject(`the order of sub-order ${issue} has no batch`);
+      const merged = put(state.subOrders, issue, {
+        ...subOrder,
+        merged: { pullRequest, by, via, closeOn },
+      });
+      // Counted with the merges batches record, for the releases after it (ADR 0216).
+      if (state.merges.has(pullRequest)) return { ...state, subOrders: merged };
+      return {
+        ...state,
+        subOrders: merged,
+        merges: put(state.merges, pullRequest, nextPosition(state)),
+      };
+    }
     default:
       return unreachable(event);
   }
