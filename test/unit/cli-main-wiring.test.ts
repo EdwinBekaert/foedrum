@@ -1,7 +1,7 @@
 // What cliFromCheckout reads from foedrum.jsonc and .foedrum/local.jsonc for the commands of
 // #1174: the work root where the drivers hold their locks, and the clone of a kept branch. Real
-// files, and no process: gh answers from captured output over a runner that starts nothing, and a
-// repository without a clone never reaches git (ADR 0086, ADR 0362).
+// files, and no process: gh answers from captured output over a runner that starts nothing, and
+// git from a fake exec that records the command lines it was asked (ADR 0086, ADR 0362).
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -266,5 +266,100 @@ describe("cliFromCheckout reads the Brewery's files for the commands of #1174", 
       stdout,
       /foedrum\/11-1\/brew\/1 {2}not read: no clone for acme\/web in foedrum\.jsonc and \.foedrum\/local\.jsonc\n/,
     );
+  });
+
+  // The git of the factory is the one `exec` gives here too (ADR 0092): the branch is read by a
+  // fake that starts nothing, in a clone that is only a path, and the command lines it was asked are
+  // the ones the line is built from.
+  it('lists a kept branch from the git the factory passes on, in the clone local.jsonc names (ADR 0092)', async () => {
+    const clone = join(brewery.path, 'clones', 'web');
+    const start = 'a'.repeat(40);
+    const tip = 'b'.repeat(40);
+    const branch = 'foedrum/11-1/brew/1';
+    writeFileSync(join(brewery.path, 'foedrum.jsonc'), config());
+    writeFileSync(
+      join(brewery.path, '.foedrum', 'local.jsonc'),
+      JSON.stringify({ clones: { 'acme/web': clone } }),
+    );
+    const step = { batchId: '11-1', stepId: 'brew', attempt: 1 };
+    const writer = openSqliteEventStore(store);
+    writer.withTransaction((tx) => {
+      for (const event of [
+        {
+          type: 'batch.ordered',
+          batchId: '11-1',
+          order: { issue: 11 },
+          routeBy: '2026-12-31T00:00:00.000Z',
+        },
+        { type: 'step.scheduled', ...step, deadlineAt: '2026-12-31T00:00:00.000Z' },
+        {
+          type: 'step.started',
+          at: '2026-10-15T12:00:00.000Z',
+          ...step,
+          worktree: {
+            repo: 'acme/web',
+            path: join(brewery.path, 'attempts', '11-1', 'brew', '1'),
+            branch,
+            commit: start,
+          },
+        },
+        {
+          type: 'step.finished',
+          at: '2026-10-15T12:00:00.000Z',
+          ...step,
+          outcome: { kind: 'succeeded', output: {} },
+        },
+        {
+          type: 'batch.cancelled',
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '11-1',
+          by: 'ann',
+          via: 'terminal',
+        },
+      ] as const) {
+        tx.append(event);
+      }
+    });
+    writer.close();
+    const calls: { file: string; args: readonly string[]; cwd: string | undefined }[] = [];
+    const gitAnswers: ExecProcess = async (file, args, options) => {
+      const line = `${file} ${args.join(' ')}`;
+      const answer =
+        file === 'git' && args[0] === 'rev-parse'
+          ? `${tip}\n`
+          : file === 'git' && args[0] === 'rev-list'
+            ? '2\n'
+            : undefined;
+      if (answer === undefined) throw new Error(`${line} has no answer`);
+      calls.push({ file, args, cwd: options?.cwd });
+      return { exitCode: 0, stdout: answer, stderr: '', output: answer };
+    };
+
+    const { exitCode, stdout, stderr } = await cliFromCheckout(['status'], brewery.path, {
+      exec: cannedGhLogin(gitAnswers),
+      resolve: madeUpPath,
+      denylist: noDenylist,
+      checkout: () => undefined,
+    });
+
+    assert.equal(stderr, '');
+    assert.equal(exitCode, 0);
+    // The whole line, as text: the clone's path may hold regex characters.
+    assert.ok(
+      stdout
+        .split('\n')
+        .includes(
+          `  11-1  ${branch}  2 commits past the start  in ${clone}: git branch -D ${branch}`,
+        ),
+      stdout,
+    );
+    assert.deepEqual(calls, [
+      {
+        file: 'git',
+        args: ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`],
+        cwd: clone,
+      },
+      { file: 'git', args: ['rev-list', '--count', `${start}..${tip}`], cwd: clone },
+    ]);
   });
 });
