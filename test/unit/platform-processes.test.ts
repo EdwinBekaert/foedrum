@@ -435,6 +435,21 @@ describe('execProcessWith', () => {
     assert.equal((await done).stdout, 'café');
   });
 
+  // A failing npm run check writes to stderr, and the gate shows `output` to the user.
+  it('keeps a character whose bytes arrive in two chunks on stderr, in stderr and in output', async () => {
+    const child = new FakeExitChild();
+    const { exec } = fakeRunner(child);
+    const done = exec('npm', ['run', 'check'], { cwd: '/work/tree' });
+    const bytes = Buffer.from('café\n', 'utf8');
+    child.stderr.write(bytes.subarray(0, 4));
+    child.stderr.write(bytes.subarray(4));
+    await settle();
+    child.close(3);
+    const result = await done;
+    assert.equal(result.stderr, 'café\n');
+    assert.equal(result.output, 'café\n');
+  });
+
   // A crash or the OOM killer: the process ran, and something other than the runner ended it.
   it('answers with the signal that ended the process when the runner did not send it', async () => {
     const child = new FakeExitChild();

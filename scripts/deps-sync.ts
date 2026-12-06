@@ -76,6 +76,19 @@ export const syncDeps = async (
   return [`${what}; npm ci failed (${code}), run it yourself:\n${tail}`];
 };
 
+// What `npm run deps:sync` prints, one line each: syncDeps's lines under the `deps:sync: ` prefix,
+// or the one `deps:sync failed: ` line when syncDeps throws. It never rejects.
+export const syncReport = async (
+  _cwd: string,
+  _env: NodeJS.ProcessEnv,
+  _execPath: string,
+  _runProcess: RunProcess,
+  _read: ReadText = readText,
+  _stop?: AbortSignal,
+): Promise<string[]> => {
+  throw new Error('not implemented');
+};
+
 if (import.meta.main) {
   try {
     const { spawnProcess } = await import('./process-runner.ts');

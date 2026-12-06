@@ -1,5 +1,6 @@
 // The gate's decisions on the hook input, with the check and the process runner injected. The
-// hook command and the real npm run in test/integration/precheck.test.ts (ADR 0021).
+// hook command is pinned as a string in `local gate wiring` below, and what loads before the gate
+// in precheck-load-graph.test.ts; no test starts bash or npm (ADR 0021).
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
