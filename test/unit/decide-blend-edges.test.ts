@@ -166,20 +166,22 @@ describe('decide: the steps after green once the Blender merged, in the edges of
     ending: { kind: 'succeeded', output: null },
   };
 
-  it('goes on to the next step when the recipe has no pull request step to go to', () => {
-    const context = contextOf([
-      implement,
-      blend,
-      {
-        id: 'green',
-        check: 'test',
-        onFail: { goto: 'implement', maxRounds: 2 },
-        onConflict: toBlend,
-      },
-      { id: 'mutants', brewer: 'sniffer' },
-    ]);
-    const sent = lastScheduled(accepted(context, greenAfter('blend'), finishGreen));
-    assert.equal(sent.stepId, 'mutants');
+  it('has no recipe with a conflict route and no pull request step to go to: the loader refuses it', () => {
+    assert.throws(
+      () =>
+        contextOf([
+          implement,
+          blend,
+          {
+            id: 'green',
+            check: 'test',
+            onFail: { goto: 'implement', maxRounds: 2 },
+            onConflict: toBlend,
+          },
+          { id: 'mutants', brewer: 'sniffer' },
+        ]),
+      /step "green" has "onConflict", which only the last passing check before the openPullRequest action follows/,
+    );
   });
 
   it("does not take a step the recipe no longer has for the Blender's, and goes on to the next step", () => {
