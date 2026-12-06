@@ -337,6 +337,21 @@ export const pullRequestSectionsOf = (output: unknown): PullRequestSections | un
 };
 
 /**
+ * The name of the out doc schema of a brewer that does an order which keeps what the code does
+ * (`output.schema`, ADR 1510): the Finer's polish, in the dry-hop recipe.
+ */
+export const POLISHING = 'polishing';
+
+/** The most changes and removed checks a polish lists, and the longest line of one. */
+export const MOST_POLISHING_LINES = 100;
+export const MAX_POLISHING_LINE = 1_000;
+
+/** The out doc of a brewer whose schema is `polishing` (ADR 1510): not implemented yet. */
+export const PolishingOutDoc = z.unknown().superRefine(() => {
+  throw new Error('not implemented');
+});
+
+/**
  * The name of the out doc schema of a brewer that simplifies a batch's change (`output.schema`,
  * ADR 0166): the default Finer's.
  */
