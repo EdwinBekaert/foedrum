@@ -1390,7 +1390,7 @@ describe('SqliteEventStore on a file', () => {
     // What version 1 left: no pushed table, and no batch leases.
     const db = raw(path);
     db.exec(
-      'DROP TABLE pushed; DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; PRAGMA user_version = 1',
+      'DROP TABLE pushed; DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; PRAGMA user_version = 1',
     );
     db.close();
 
@@ -1399,6 +1399,7 @@ describe('SqliteEventStore on a file', () => {
       upgraded.eventsAfter(0).map((stored) => stored.event),
       [ordered('b1')],
     );
+    assert.equal(upgraded.slowLoop(), undefined);
     assert.equal(upgraded.pushedThrough(), undefined);
     upgraded.withTransaction((tx) => tx.markPushed({ eventId: 1, commit: 'e'.repeat(40) }));
     assert.deepEqual(upgraded.pushedThrough(), { eventId: 1, commit: 'e'.repeat(40) });
@@ -1417,11 +1418,12 @@ describe('SqliteEventStore on a file', () => {
     first.close();
     const db = raw(path);
     db.exec(
-      'DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; PRAGMA user_version = 2',
+      'DROP TABLE IF EXISTS batch_leases; DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; PRAGMA user_version = 2',
     );
     db.close();
 
     const upgraded = open(path);
+    assert.equal(upgraded.slowLoop(), undefined);
     const held = { batchId: 'b1', owner: 'cellar', expiresAt: at('2026-10-15T10:01:00Z') };
     upgraded.withTransaction((tx) => tx.putBatchLease(held));
     assert.deepEqual(upgraded.batchLeases(at('2026-10-15T10:00:00Z')), [held]);
@@ -1437,11 +1439,12 @@ describe('SqliteEventStore on a file', () => {
     closeAll();
     const db = raw(path);
     db.exec(
-      'DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; PRAGMA user_version = 3',
+      'DROP TABLE IF EXISTS out_docs; DROP TABLE IF EXISTS forgetting; DROP TABLE IF EXISTS serve_seen; DROP TABLE IF EXISTS slow_loop; PRAGMA user_version = 3',
     );
     db.close();
 
     const upgraded = open(path);
+    assert.equal(upgraded.slowLoop(), undefined);
     upgraded.withTransaction((tx) => tx.keepOutDoc(keptDoc()));
     assert.deepEqual(upgraded.keptOutDocs(), [keptDoc()]);
     assert.equal(upgraded.lastEventId(), 1);
