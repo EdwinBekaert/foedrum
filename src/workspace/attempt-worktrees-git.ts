@@ -34,7 +34,7 @@ import {
   type Target,
   worktreeStatus,
 } from './attempt-worktrees.ts';
-import { asked, inClone, type OwnRemote } from './clone-git.ts';
+import { commonDirOf, inClone, type OwnRemote } from './clone-git.ts';
 import { type Git, type GitOptions, gitFailure } from './git.ts';
 import { type ListedWorktree, parseWorktreeList } from './worktree-list.ts';
 import { readRecords } from './worktree-records.ts';
@@ -255,10 +255,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
   };
   const listWorktrees = async () =>
     parseWorktreeList(await must(git, clone, ['worktree', 'list', '--porcelain', '-z']));
-  const commonDir = asked(async () => {
-    const args = ['rev-parse', '--path-format=absolute', '--git-common-dir'];
-    return (await must(git, clone, args)).trim();
-  });
+  const commonDir = commonDirOf(options.git, clone);
   const readRecordsOfClone = async () => readRecords(await commonDir());
   const recordOf = (records: { dir: string; folder: string | undefined }[], path: string) =>
     records.find(({ folder }) => folder !== undefined && samePath(folder, path))?.dir;

@@ -101,7 +101,7 @@ The rows are grouped by the caller each stack named, and add up to the 515.
 A question is one argv in one repository.
 "Asks" counts the processes, "questions" the different argvs among them.
 A question that names only full shas (a `cat-file` of a blob, an `ls-tree` or `diff` of commits) has an answer that can never change.
-The clone's common git directory names no sha, so it has no such answer: it is kept for the life of one opened worktree manager, worktree merge, merge tree or branch push, never longer, because it is where git keeps the clone, and it changes only when the clone's folder is moved or replaced, which makes a new opener's clone.
+The clone's common git directory names no sha, so it has no such answer: it is kept for the life of one opened worktree manager, worktree merge, merge tree or branch push, never longer, because it is where git keeps the clone: a clone made again at the same path keeps its git directory in the same place, and a clone moved to another path is not the clone the opener was opened for.
 Only the directory is kept: the worktree records under it change with every `worktree add` or removal, so each call reads them again.
 A failed ask, or an answer that names no directory, is not kept.
 

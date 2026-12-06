@@ -9,9 +9,9 @@ The page's rule that an answer can never change holds for a question that names 
 
 ## Decision
 - **A clone's common git directory is kept for the life of the opener that asked it.** `openWorktreeMerge`, `openAttemptWorktrees`, `openMergeTree`, `openMergedTree`, `openCommitTree`, `openBranchCommit` and `openBranchPush` each make one memo (`asked`, and `ownNamesOf` for the directory with the object format, in `src/workspace/clone-git.ts`). Two openers on one clone each ask once; no answer is kept in a process-wide cache.
-- **It can be kept because git keeps the clone there.** The directory changes only when the clone's folder is moved or replaced, and then the clone is a different one for a new opener.
+- **It can be kept because git keeps the clone there.** A clone made again at the same path keeps its git directory in the same place, and a clone moved to another path is not the clone the opener was opened for.
 - **Only the directory is kept.** The worktree records under it change with every `worktree add` or removal, so each call reads them again.
-- **A failed ask is not kept.** A git failure, or an answer that names no directory, is thrown to its caller, and the next call asks again. Calls that start together share one ask.
+- **A failed ask is not kept.** A git failure, or an answer that names no directory, is thrown to its caller, and the next call asks again. Calls that start together share one ask, which runs under the signal of the call that started it: a call that joined it stops waiting on its own signal, and asks again under it when the starter's abort ended the ask.
 - **The state branch's own ask stays.** It is not in the count's row for this fix.
 
 ## Consequences
