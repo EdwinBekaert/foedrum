@@ -20,10 +20,10 @@ import { readDoctorMap } from './doctor-map.ts';
 import { storePath } from './serve-config.ts';
 
 /**
- * The models the Brewery's brewer attempts reported, read from its event log without creating or
- * changing one; none where it has no log yet, and why where it cannot be read, so a log this
- * Foedrum cannot read never stops the rest of doctor's report. A log in an older format is told by
- * its version, not its refusal: the next brew or serve upgrades it.
+ * The models the Brewery's brewer attempts reported, and its last slow serve loop, read from its
+ * event log without creating or changing one; none where it has no log yet, and why where it
+ * cannot be read, so a log this Foedrum cannot read never stops the rest of doctor's report. A log
+ * in an older format is told by its version, not its refusal: the next brew or serve upgrades it.
  */
 const readTasting = (cwd: string): TastingFact => {
   const at = new Date();
@@ -34,7 +34,12 @@ const readTasting = (cwd: string): TastingFact => {
     if (version < EVENT_STORE_VERSION) return { used: [], at, olderSchema: version };
     const store = openSqliteEventStore(path, { readOnly: true });
     try {
-      return { used: modelsUsed(store.eventsAfter(0).map(({ event }) => event)), at };
+      const slowLoop = store.slowLoop();
+      return {
+        used: modelsUsed(store.eventsAfter(0).map(({ event }) => event)),
+        at,
+        ...(slowLoop === undefined ? {} : { slowLoop }),
+      };
     } finally {
       store.close();
     }

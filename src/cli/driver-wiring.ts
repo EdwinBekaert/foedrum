@@ -164,6 +164,8 @@ export interface WiringOptions {
   report: (notice: DriverNotice) => void;
   /** Told what the driver is about to spend time on, for a live line to name. */
   doing?: (what: Doing) => void;
+  /** Told how long each drive of a batch took, for serve's slow loop line. */
+  drove?: (batchId: string, ms: number) => void;
 }
 
 /**
@@ -185,6 +187,7 @@ export const wireDriver = async (
     say,
     report,
     doing,
+    drove,
   }: WiringOptions,
 ): Promise<Wired> => {
   const { signal, clock } = shell;
@@ -626,6 +629,7 @@ export const wireDriver = async (
     }),
     report,
     ...(doing === undefined ? {} : { doing }),
+    ...(drove === undefined ? {} : { drove }),
   });
   driver = {
     ...inner,

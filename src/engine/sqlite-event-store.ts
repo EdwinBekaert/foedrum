@@ -9,7 +9,7 @@ import {
 import { parseJson } from '../formats/json.ts';
 import { sqliteErrorCode } from '../platform/errors.ts';
 import { Event } from '../schemas/events.ts';
-import { BatchLease, KeptOutDoc, Lease, PushedThrough } from '../schemas/store.ts';
+import { BatchLease, KeptOutDoc, Lease, LoopParts, PushedThrough } from '../schemas/store.ts';
 import { attemptKey } from './attempt-key.ts';
 import { effectKey } from './effect-key.ts';
 import {
@@ -125,6 +125,16 @@ const migrations = [
     seen_at INTEGER NOT NULL
   ) STRICT;
   `,
+  `
+  -- The last serve loop that took longer than 60 s (#1566): one row, mutable like serve_seen, no
+  -- event. The slowest parts are JSON text.
+  CREATE TABLE slow_loop (
+    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+    ended_at INTEGER NOT NULL,
+    ms INTEGER NOT NULL,
+    slowest TEXT NOT NULL
+  ) STRICT;
+  `,
 ];
 
 // node:sqlite reports the extended result code in `errcode` (ADR 0002 verification).
@@ -231,6 +241,12 @@ export const openSqliteEventStore = (
   const putServeSeen = db.prepare(
     'INSERT INTO serve_seen (singleton, seen_at) VALUES (1, ?) ' +
       'ON CONFLICT (singleton) DO UPDATE SET seen_at = excluded.seen_at',
+  );
+  const selectSlowLoop = db.prepare('SELECT ended_at, ms, slowest FROM slow_loop');
+  const putSlowLoop = db.prepare(
+    'INSERT INTO slow_loop (singleton, ended_at, ms, slowest) VALUES (1, ?, ?, ?) ' +
+      'ON CONFLICT (singleton) DO UPDATE SET ended_at = excluded.ended_at, ms = excluded.ms, ' +
+      'slowest = excluded.slowest',
   );
   const putPushed = db.prepare(
     'INSERT INTO pushed (singleton, event_id, commit_sha) VALUES (1, ?, ?) ' +
@@ -478,8 +494,10 @@ export const openSqliteEventStore = (
         ensureLive();
         putServeSeen.run(timeOf(at, 'Serve seen'));
       },
-      putSlowLoop: () => {
-        throw new Error('not implemented');
+      putSlowLoop: (loop) => {
+        ensureLive();
+        const endedAt = timeOf(loop.at, 'Slow loop at');
+        putSlowLoop.run(endedAt, loop.ms, JSON.stringify(loop.slowest));
       },
       recordEffect: (key, result) => {
         ensureLive();
@@ -558,7 +576,15 @@ export const openSqliteEventStore = (
     },
 
     slowLoop: () => {
-      throw new Error('not implemented');
+      const row = selectSlowLoop.get() as
+        | { ended_at: number; ms: number; slowest: string }
+        | undefined;
+      if (row === undefined) return undefined;
+      return {
+        at: new Date(row.ended_at),
+        ms: row.ms,
+        slowest: LoopParts.parse(parseJson(row.slowest)),
+      };
     },
 
     replay: (log) =>
