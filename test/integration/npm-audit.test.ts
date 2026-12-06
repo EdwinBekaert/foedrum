@@ -1,5 +1,5 @@
 // The real npm audit --omit=dev --json against an advisory endpoint on 127.0.0.1, read by
-// scripts/npm-audit/core.ts. The unit tests read npm 11.19.0's recorded output; this
+// scripts/npm-audit/core.ts (ADR 0119). The unit tests read npm 11.19.0's recorded output; this
 // shows the npm installed today still answers in the shapes they record. No registry is called.
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// Real git for the git runner: its timeout is a hard deadline that ends git and every
+// Real git for the git runner (ADR 0021): its timeout is a hard deadline that ends git and every
 // process git started (a credential helper, ssh, gpg), which could otherwise keep running and
 // hold git's output open.
 
@@ -33,9 +33,9 @@ describe('runGit with real git', () => {
     const node = process.execPath.replaceAll('\\', '/');
     const script = `require('fs').writeFileSync('${pidFile}', String(process.pid)); setInterval(() => {}, 1 << 30)`;
     const hang = `alias.hang=!"${node}" -e "${script}"`;
-    // A loaded machine: git's processes start later than the deadline expects, and the kill
-    // takes effect late. So the test reaches the deadline once git's child is up, and waits for
-    // the child to end instead of giving it a fixed time.
+    // A loaded machine (#147): git's processes start later than the deadline expects, and the
+    // kill takes effect late. So the test reaches the deadline once git's child is up, and waits
+    // for the child to end instead of giving it a fixed time (ADR 0070).
     const deadline = cuedTimers();
     const loaded = runGitWith(execProcessWith(lateKill(2500), deadline));
 

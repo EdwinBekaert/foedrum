@@ -1,7 +1,6 @@
-// The platform layer against real processes, on every CI platform: the runner kills a whole tree,
-// grandchild included, at its deadline or when stopped; executables are found through PATH; a
-// checked command line goes through cmd.exe intact. No test holds the wall clock to a limit, so a
-// loaded machine is played and "at once" is an order of events (docs/design/testing/README.md).
+// The platform layer against real processes, on every CI platform (#12): the runner kills a
+// whole tree, grandchild included, at its deadline or when stopped; executables are found
+// through PATH; a checked command line goes through cmd.exe intact.
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -40,7 +39,7 @@ const alive = (pids: number[]): number[] => pids.filter((pid) => isPidAlive(pid)
 // The orphans of the tree that ended by themselves after their 30 s, not by a kill.
 const endedByThemselves = (pidFile: string): number[] => pidsIn(`${pidFile}.ended`);
 
-// A loaded machine for the rest of test `t`: every reading of Date.now() is 10.1 s after
+// A loaded machine for the rest of test `t` (#212): every reading of Date.now() is 10.1 s after
 // the one before, as when the OS takes the CPU away from the test process between them.
 const losesTimeOnEveryReading = (t: TestContext): void => {
   let now = Date.now();
@@ -50,8 +49,8 @@ const losesTimeOnEveryReading = (t: TestContext): void => {
   });
 };
 
-// Waits for every process to end, however long a loaded machine takes to kill and reap them.
-// Kills what is left, so a failing test leaves nothing running.
+// Waits for every process to end, however long a loaded machine takes to kill and reap them
+// (ADR 0070). Kills what is left, so a failing test leaves nothing running.
 const assertAllEnd = async (pids: number[]): Promise<void> => {
   try {
     await waitUntil('every process of the tree to end', () => alive(pids).length === 0);
@@ -80,8 +79,8 @@ describe('execProcess with a real tree of processes', () => {
     assert.equal(result.killed, undefined);
   });
 
-  // The kill takes effect late, as on a loaded machine: the tree still runs when the runner
-  // answers, which shows it answered at once, with no wall clock to read.
+  // The kill takes effect late, as on a loaded machine (#147): the tree still runs when the
+  // runner answers, which shows it answered at once, with no wall clock to read (ADR 0070).
   it('kills the process, its child and its grandchild when stopped, and answers at once', async () => {
     const stop = new AbortController();
     const done = execProcessWith(lateKill(2500))(process.execPath, [tree, pidFile, '2'], {
@@ -99,8 +98,9 @@ describe('execProcess with a real tree of processes', () => {
     await assertAllEnd(pids);
   });
 
-  // A loaded machine starts the levels later than the deadline expects and kills them late: the
-  // test reaches the deadline once all three run, and the tree still runs when the runner answers.
+  // A loaded machine (#147) starts the levels later than the deadline expects and kills them
+  // late: the test reaches the deadline once all three run, and the tree still runs when the
+  // runner answers (ADR 0070).
   it('kills the whole tree at the deadline, though the grandchild holds the output open', async () => {
     const deadline = cuedTimers();
     const run = runProcessThrough(execProcessWith(lateKill(2500), deadline));
@@ -115,9 +115,9 @@ describe('execProcess with a real tree of processes', () => {
     await assertAllEnd(pids);
   });
 
-  // A hook or a credential helper that writes without end. Each write waits for the pipe, so the
-  // writer runs on every platform until it is killed. Its deadline never comes, so the limit
-  // ended it, however long that took.
+  // A hook or a credential helper that writes without end (#91). Each write waits for the pipe,
+  // so the writer runs on every platform until it is killed.
+  // Its deadline never comes, so the limit ended it, however long that took (ADR 0070).
   it('kills a process that writes without end once its output passes the limit', {
     timeout: hangGuardMs,
   }, async () => {
@@ -135,22 +135,23 @@ describe('execProcess with a real tree of processes', () => {
     await assertAllEnd([Number(result.stdout.split('\n')[0])]);
   });
 
-  // On Windows taskkill /T finds the tree only through a parent that is still alive, so the
-  // runner holds the tree in a kill-on-close Job Object, which ends it when the parent exits.
-  // Elsewhere the grandchild holds the output open and the deadline kills its process group. The
-  // levels left over end by themselves after 30 s, so the test waits for them and never kills a
-  // pid itself: the exited parent's may be reused. Whether the kill ended them or their own 30 s
-  // is an order of events, which the tree records, not a bound on the wall clock.
+  // #92: on Windows taskkill /T finds the tree only through a parent that is still alive, so a
+  // grandchild whose parent has exited would keep running. The runner holds the tree in a
+  // kill-on-close Job Object instead (ADR 0039), which ends it when the parent exits. Elsewhere
+  // the grandchild holds the output open and the deadline kills its process group. The levels
+  // left over end by themselves after 30 s, so the test waits for them and never kills a pid
+  // itself: the exited parent's may be reused. Whether the kill ended them or their own 30 s is
+  // an order of events, which the tree records (ADR 0070, #212), not a bound on the wall clock.
   it('leaves no process of the tree running when the parent exits before its grandchild', {
     timeout: hangGuardMs,
   }, async (t) => {
     // Run outside dir.path: on Windows a surviving orphan's working directory could not be
     // removed after the test.
     const cwd = import.meta.dirname;
-    // A loaded machine: the two levels start later than the deadline expects. So the test
-    // reaches the deadline once the grandchild runs and its parent has exited. On Windows the Job
-    // Object ends the tree when the parent exits, without the deadline; elsewhere the kill lands a
-    // second late.
+    // A loaded machine (#147): the two levels start later than the deadline expects. So the
+    // test reaches the deadline once the grandchild runs and its parent has exited (ADR 0070).
+    // On Windows the Job Object ends the tree when the parent exits, without the deadline.
+    // The kill lands a second late elsewhere (#212).
     const deadline = cuedTimers();
     const run = runProcessThrough(execProcessWith(lateKill(1_000), deadline));
     const done = run(process.execPath, [tree, pidFile, '1', 'exit-parent'], cwd, {
@@ -164,7 +165,7 @@ describe('execProcess with a real tree of processes', () => {
     if (process.platform !== 'win32') deadline.fire();
     await done;
     const [, grandchild = 0] = pidsIn(pidFile);
-    // And the test process loses 10.1 s between two readings of the clock.
+    // And the test process loses 10.1 s between two readings of the clock (#212).
     losesTimeOnEveryReading(t);
     await waitUntil('the grandchild to end', () => !isPidAlive(grandchild));
     assert.deepEqual(endedByThemselves(pidFile), [], 'the grandchild ended by itself');
@@ -178,7 +179,7 @@ describe('execProcess with a real tree of processes', () => {
   });
 });
 
-// The line-by-line runner the brewer runner reads claude's stream with.
+// The line-by-line runner the brewer runner reads claude's stream with (ADR 0046).
 describe('streamProcess with real processes', () => {
   let dir: TempDir;
   beforeEach(() => {
@@ -187,7 +188,7 @@ describe('streamProcess with real processes', () => {
   afterEach(() => removeTree(dir.path));
 
   // Echoes stdin as a line, then writes `count` lines of 32 KiB: 5 MiB in all, past the 4 MiB that
-  // execProcess holds.
+  // execProcess holds (ADR 0035).
   const writer =
     "let input = ''; process.stdin.setEncoding('utf8').on('data', (c) => { input += c; });" +
     " process.stdin.on('end', () => { process.stdout.write(JSON.stringify(input) + '\\n');" +
@@ -195,7 +196,7 @@ describe('streamProcess with real processes', () => {
     ' const more = () => { while (left > 0) { left -= 1; if (!process.stdout.write(line))' +
     " { process.stdout.once('drain', more); return; } } }; more(); });";
 
-  // In a Job Object, as every caller of streamProcess on Windows; elsewhere it is ignored.
+  // In a Job Object, as every caller of streamProcess on Windows (#128); elsewhere it is ignored.
   it('reads stdin, and hands over every line of 5 MiB of stdout', async () => {
     const lines: string[] = [];
     const result = await streamProcess(process.execPath, ['-e', writer, '160'], {
@@ -213,7 +214,7 @@ describe('streamProcess with real processes', () => {
   });
 });
 
-// The Job Object helper with real processes: Windows PowerShell holds the program in
+// The Job Object helper (ADR 0039) with real processes: Windows PowerShell holds the program in
 // a kill-on-close job, which the kernel closes when the helper ends.
 describe('execProcess in a Job Object', { skip: process.platform !== 'win32' }, () => {
   let dir: TempDir;
@@ -269,8 +270,8 @@ describe('execProcess in a Job Object', { skip: process.platform !== 'win32' }, 
   });
 
   // The helper loads no module: a lookup of the module path costs a scan of every module on it at
-  // each start, seconds where many are installed. A module there that exports a name the helper
-  // could call would run if it did.
+  // each start, seconds where many are installed (#177's check step timed out on
+  // Windows CI). A module there that exports a name the helper could call would run if it did.
   it('loads no PowerShell module from the module path, so none can run in the helper', async () => {
     const modules = join(dir.path, 'modules');
     // The module finds its marker beside itself, so no path of the checkout, which may hold a quote
@@ -320,7 +321,7 @@ describe('execProcess in a Job Object', { skip: process.platform !== 'win32' }, 
   // The levels are detached, so no node holds the next in a job of its own, as cmd.exe does not;
   // the levels left over end by themselves after 30 s.
   it('ends the whole tree when only the helper is killed', async (t) => {
-    // A loaded machine: the kill lands a second late.
+    // A loaded machine (#212): the kill lands a second late.
     const exec = execProcessWith({
       ...processSpawner,
       killTree: (pid) => {
@@ -337,7 +338,7 @@ describe('execProcess in a Job Object', { skip: process.platform !== 'win32' }, 
     stop.abort();
     assert.equal((await done).killed, 'stopped');
     // The levels end by themselves after 30 s, and record it: the job's kill must come first, an
-    // order of events, as for the orphans of an exited parent.
+    // order of events, as for the orphans of #92 (ADR 0070).
     const pids = pidsIn(pidFile);
     // And the test process loses 10.1 s between two readings of the clock.
     losesTimeOnEveryReading(t);
@@ -399,7 +400,7 @@ describe('execProcess in a Job Object', { skip: process.platform !== 'win32' }, 
   });
 
   // Module autoloading stays off for the whole script, not only for the cmdlets it calls today: a
-  // cmdlet added later would bring back the scan of the module path on every start. One
+  // cmdlet added later would bring back the scan of the module path on every start (#177). One
   // of Microsoft.PowerShell.Utility's, added before the job is made, cannot be found.
   it('fails closed when its script calls a cmdlet, because module autoloading is off', async () => {
     const withCmdlet = editedHelper((script) =>
@@ -426,7 +427,7 @@ describe('execProcess in a Job Object', { skip: process.platform !== 'win32' }, 
         '$k::AssignProcessToJobObject([IntPtr]::Zero, $process)',
       ),
     );
-    // Its deadline never comes, so it answered without one, however long it ran.
+    // Its deadline never comes, so it answered without one, however long it ran (ADR 0070).
     const result = await execProcessWith(failing, cuedTimers())(process.execPath, ['-e', ''], {
       cwd: import.meta.dirname,
       timeoutMs: 30_000,
@@ -446,7 +447,7 @@ describe('execProcess in a Job Object', { skip: process.platform !== 'win32' }, 
         "$thread = & $read $started $size\nthrow 'injected'",
       ),
     );
-    // Its deadline never comes, so it answered without one, however long it ran.
+    // Its deadline never comes, so it answered without one, however long it ran (ADR 0070).
     const result = await execProcessWith(failing, cuedTimers())(process.execPath, ['-e', ''], {
       cwd: import.meta.dirname,
       timeoutMs: 30_000,
@@ -459,7 +460,7 @@ describe('execProcess in a Job Object', { skip: process.platform !== 'win32' }, 
 });
 
 // A repository's own git.exe in the working directory must not run instead of the installed
-// git. The decoy is a copy of node, which answers --version with its own version.
+// git (#12). The decoy is a copy of node, which answers --version with its own version.
 describe('execProcess and a planted git.exe', { skip: process.platform !== 'win32' }, () => {
   let dir: TempDir;
   beforeEach(() => {

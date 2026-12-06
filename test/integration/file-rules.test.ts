@@ -1,8 +1,8 @@
 // The file-tool rules of the attempt settings with the installed `claude` (opt-in,
-// FOEDRUM_REAL_CLAUDE=1): the settings file `attemptSettings` writes for a brewer with
+// FOEDRUM_REAL_CLAUDE=1; ADR 0057): the settings file `attemptSettings` writes for a brewer with
 // bare `Read`, `Edit` and `Write` rules, on the runner's command line with `--safe-mode`, lets the
 // fake model write inside its worktree and nowhere else: not outside, not through `..`, not
-// through a junction or link that leads outside. The rules themselves are unit tests in
+// through a junction or link that leads outside (ADR 0093). The rules themselves are unit tests in
 // test/unit/attempt-settings.test.ts.
 
 import assert from 'node:assert/strict';
@@ -134,7 +134,8 @@ describe('claude with the attempt settings of a brewer with bare file tools', {
     assert.equal(existsSync(join(outside, 'e.txt')), false);
   });
 
-  // Read(./**) keeps reads inside too: a brewer that read ~/.config/gh/hosts.yml could commit it.
+  // Read(./**) keeps reads inside too: a brewer that read ~/.config/gh/hosts.yml could commit it
+  // (ADR 0049, ADR 0079).
   it('denies Read outside the worktree and through a junction or link', async () => {
     writeFileSync(join(outside, 'secret.txt'), 'the-secret-text');
     symlinkSync(outside, join(worktree, 'link'), 'junction');

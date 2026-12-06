@@ -1,9 +1,9 @@
-// The openPullRequest action's push with real git, past what a brewer could plant in
+// The openPullRequest action's push with real git (ADR 0071), past what a brewer could plant in
 // the clone every attempt worktree shares: a bare origin and the user's clone, a batch brewed
 // through openDriver whose brewer commits and plants, and its task tree pushed to the bottle branch
 // of the origin. The pull request goes to a fake code host: nothing reaches GitHub. The push and
 // the scan on git's own output, and through the driver, are tested on recorded answers and fakes
-// in test/unit/ (docs/design/testing/integration.md).
+// in test/unit/ (ADR 0557).
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -194,7 +194,7 @@ describe('the openPullRequest push with real git', () => {
   });
 
   describe('the base as the remote has it now (ADR 0090)', () => {
-    /** What a brewer could write into the config of the clone its worktree shares. */
+    /** What a brewer could write into the config of the clone its worktree shares (#200). */
     const plants: Record<string, (path: string, nowhere: string) => void> = {
       'a url.<nowhere>.insteadOf of the origin': (path, nowhere) =>
         git(path, ['config', `url.${nowhere}.insteadOf`, origin]),
@@ -253,7 +253,7 @@ describe('the openPullRequest push with real git', () => {
       assert.equal(reason?.kind, 'push_refused');
       // Not in any event, so neither on the state branch nor in the status comment.
       assert.doesNotMatch(JSON.stringify(store.eventsAfter(0)), /A1b2/);
-      // Each finding as a person reads it, with its line.
+      // Each finding as a person reads it, with its line (ADR 0418).
       return reason?.kind === 'push_refused' ? refusedLines(reason).join('; ') : '';
     };
 
@@ -272,7 +272,7 @@ describe('the openPullRequest push with real git', () => {
       };
     };
 
-    // Settings of the clone that changed how the headers print.
+    // Consultant-round review of #237: settings of the clone that changed how the headers print.
     for (const [setting, value] of [
       ['color.ui', 'always'],
       ['i18n.logOutputEncoding', 'UTF-16LE'],
@@ -342,7 +342,7 @@ describe('the openPullRequest push with real git', () => {
       });
     }
 
-    // Merged hunks carry context lines, which must not throw the count off.
+    // Review of #237: merged hunks carry context lines, which must not throw the count off.
     it('sees the commits as they are, whatever a brewer planted in the clone: diff.interHunkContext', async () => {
       const { state, requests } = await brew((path) => {
         const lines = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
