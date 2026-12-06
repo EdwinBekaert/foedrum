@@ -1,6 +1,6 @@
 // Decides whether a reviewer's citation (a file and a line) points at a line of the reviewed
-// commit (issue #43). The planted-defect run in #104 had reviewers cite lines 27 and 34 of a
-// 20-line file; the review skill checks every citation before it writes the summary.
+// commit: a reviewer can cite a line past the end of the file, so the review skill checks every
+// citation before it writes the summary.
 
 export interface Citation {
   file: string;

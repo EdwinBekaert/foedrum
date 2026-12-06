@@ -1,6 +1,7 @@
 // The tests the Gauger named, compared with the reports of a test run narrowed to the change since
-// the tree an earlier green passed (ADR 1506): only the names that live in the test files the run
-// ran, the batch's earlier record standing for the others. No model.
+// the tree an earlier green passed: only the names that live in the test files the run ran, the
+// batch's earlier record standing for the others. No model. The rules are
+// docs/design/checks/red-proof.md's.
 
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';

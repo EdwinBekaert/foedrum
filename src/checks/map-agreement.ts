@@ -1,6 +1,6 @@
-// The test map against the run (ADR 0282, ADR 0298): whether a survey's check needs a run, whether
-// a survey's map agrees with one, and the map stale by its manifests before a check step's run or
-// by what a passing run's reports say. No model.
+// The test map against the run: whether a survey's check needs a run, whether a survey's map
+// agrees with one, and the map stale by its manifests before a check step's run or by what a
+// passing run's reports say. No model. The rules are docs/design/checks/test-map.md's.
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,7 +30,7 @@ import {
 } from './test-map.ts';
 
 /**
- * What a check step read of its test map before the run (ADR 0282): the map at its tip, and the
+ * What a check step read of its test map before the run: the map at its tip, and the
  * stale manifests it names without failing for them, with where the map is kept.
  */
 export interface Fresh {
@@ -47,7 +47,7 @@ const listOf = (named: readonly string[]): string => {
   return `${named.slice(0, MOST_STALE_PATHS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
 };
 
-/** `end` with the test map of `repo` recorded stale by `named`, when it names any (ADR 0282). */
+/** `end` with the test map of `repo` recorded stale by `named`, when it names any. */
 export const withStale = (
   end: AttemptEnd,
   repo: string,
@@ -78,7 +78,7 @@ export const surveyNeedsNoRun = (batch: Batch, of: string): boolean => {
 };
 
 /**
- * A survey's check's `end` (ADR 0298): a run that disagrees with the map the survey proposed (a
+ * A survey's check's `end`: a run that disagrees with the map the survey proposed (a
  * failure that is not retried, or a map the run left stale) fails back to the survey while its
  * route has rounds, and then sticks the batch on its environment, naming what disagreed: route
  * exhaustion alone would say the attempts ran out.
@@ -122,8 +122,8 @@ export interface StaleMapReads {
 }
 
 /**
- * Where the batch's change in the attempt's repository starts (ADR 0164, ADR 0452): the attempt
- * asks git for it once, however many of its readers want it.
+ * Where the batch's change in the attempt's repository starts: the attempt asks git for it once,
+ * however many of its readers want it.
  */
 export type BaseOnce = () => Promise<string | undefined>;
 
@@ -138,11 +138,11 @@ export function createStaleMap(options: StaleMapOptions): StaleMapReads {
   const { git, clone, platform, testReportsOf } = options;
 
   /**
-   * The test map at the step's tip and how it compares with its manifests before the run (ADR 0282):
-   * a map in the repository that the batch's change left stale, by touching it or a manifest its
-   * globs match, fails the step back along its onFail route, so its brewer updates the map in its
-   * change (ADR 0274). A map the batch did not make stale, or the Brewery's, which a batch cannot
-   * change, is only named.
+   * The test map at the step's tip and how it compares with its manifests before the run: a map in
+   * the repository that the batch's change left stale, by touching it or a manifest its globs
+   * match, fails the step back along its onFail route, so its brewer updates the map in its change.
+   * A map the batch did not make stale, or the Brewery's, which a batch cannot change, is only
+   * named.
    */
   const manifests = async (
     worktree: WorktreeRef,
@@ -152,7 +152,7 @@ export function createStaleMap(options: StaleMapOptions): StaleMapReads {
     const { testMap } = options;
     if (testMap === undefined) return {};
     const { repo } = worktree;
-    // At the attempt's branch, which holds the base merge, as the manifests on disk do (ADR 0452).
+    // At the attempt's branch, which holds the base merge, as the manifests on disk do.
     const tip = await testMap.at(repo, checkedTip(worktree), signal);
     if (tip.kind !== 'map') return { tip };
     const read = testMap.manifests ?? manifestFreshness(git);
@@ -188,7 +188,7 @@ export function createStaleMap(options: StaleMapOptions): StaleMapReads {
   };
 
   /**
-   * Where a passing run disagrees with the effective map (ADR 0274, ADR 0282): a module the base
+   * Where a passing run disagrees with the effective map: a module the base
    * lists whose report path holds no report (one only the batch adds was looked for already), a
    * test a module's report places outside every module's areas, and the test report
    * `foedrum.jsonc` names written under no module's report path.
@@ -220,8 +220,8 @@ export function createStaleMap(options: StaleMapOptions): StaleMapReads {
 
   /**
    * The files where the modules' reports place a test outside every module's areas, each named by
-   * its first test (ADR 0282): an added module's report is there, as the unreached rule found. An absolute location is read under the worktree
-   * or its real path; a relative one from the root, else from a folder of its own module's globs,
+   * its first test: an added module's report is there, as the unreached rule found. An absolute
+   * location is read under the worktree or its real path; a relative one from the root, else from a folder of its own module's globs,
    * where a runner such as pytest writes from, wherever the file is. A location that names no file
    * of the worktree, and a report that cannot be read, say nothing of the map.
    */
@@ -232,7 +232,7 @@ export function createStaleMap(options: StaleMapOptions): StaleMapReads {
     const foldCase = foldsCase(platform);
     const outside = new Map<string, string>();
     for (const { module } of modules) {
-      // A TRX report's tests are left unread, as at the green check (#727).
+      // A TRX report's tests are left unread, as at the green check.
       if (module.testReport.format === 'trx') continue;
       const wrote = testReportsOf(module, worktree);
       if (!('reports' in wrote)) continue;

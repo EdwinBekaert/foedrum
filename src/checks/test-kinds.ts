@@ -1,6 +1,7 @@
-// The test kinds of a check step and a red proof (ADR 0430): which command line runs each kind of
-// tests the batch changed a file of, with those files, once the test map's kinds and foedrum.jsonc's
-// commands agree. Pure; check-runner.ts and mapped-proof.ts run the lines.
+// The test kinds of a check step and a red proof: which command line runs each kind of tests the
+// batch changed a file of, with those files, once the test map's kinds and foedrum.jsonc's commands
+// agree. Pure; check-runner.ts and mapped-proof.ts run the lines. The rules are
+// docs/design/checks/red-proof.md's.
 
 import type { Command } from '../schemas/primitives.ts';
 import type { TestMapModule } from '../schemas/test-map.ts';
@@ -36,7 +37,7 @@ const runsPython = (line: string): boolean =>
 /**
  * The extensions of a module's own languages: those its test globs end with, else `py` when the
  * runner of the `testFiles` command is Python's and `pythonRunner` says it serves the module; none
- * when neither tells (ADR 1507).
+ * when neither tells.
  */
 const ownExtensions = (module: TestMapModule, pythonRunner: boolean): string[] | undefined => {
   const globbed = testGlobs(module).flatMap((glob) => GLOB_EXTENSION.exec(glob)?.[1] ?? []);
@@ -48,8 +49,7 @@ const ownExtensions = (module: TestMapModule, pythonRunner: boolean): string[] |
  * The files among `paths` the red proof's files-only run names, by the module whose test area holds
  * each: a file whose name marks a test, or any file of the test area, of the module's own languages
  * when they are known, that is no helper, fixture, mock or data file (a runner given one would
- * report it as a failing test), that is no kind's, as a kind keeps its own run (ADR 0430, ADR 0512,
- * ADR 1345, ADR 1487, ADR 1507).
+ * report it as a failing test), that is no kind's, as a kind keeps its own run.
  */
 export const namedTestFiles = (
   modules: readonly EffectiveModule[],
@@ -97,7 +97,7 @@ export interface KindRun {
 /**
  * The runs of the kinds `modules` list that `paths` hold test files of: a kind the map lists with
  * no command, or a command no kind lists, blocks the step; a test file a line cannot carry as one
- * word fails it (ADR 0430).
+ * word fails it.
  */
 export const planKinds = (
   modules: readonly EffectiveModule[],
@@ -116,7 +116,7 @@ export const planKinds = (
     };
   }
   // Modules that list one kind name share its one command and its one report: one run holds the
-  // changed files of all of them, as a second run would overwrite the first one's report (ADR 0430).
+  // changed files of all of them, as a second run would overwrite the first one's report.
   // One command writes one report, so the modules must name the same one.
   const byKind = new Map<string, KindFiles>();
   for (const each of listed) {

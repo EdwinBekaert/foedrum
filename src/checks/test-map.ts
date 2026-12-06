@@ -1,7 +1,7 @@
-// The test map (ADR 0274): where each module of a target repository has its code, its tests and its
-// reports, read from `.foedrum/test-map.jsonc` at a commit of the clone, or from the Brewery for a
-// repository whose map it keeps (ADR 0018). The base's map governs every module it lists; a batch's
-// map may only add. Repository content, so untrusted input (ADR 0041).
+// The test map: where each module of a target repository has its code, its tests and its reports,
+// read from `.foedrum/test-map.jsonc` at a commit of the clone, or from the Brewery for a
+// repository whose map it keeps. The base's map governs every module it lists; a batch's map may
+// only add. Repository content, so untrusted input. The rules are docs/design/checks/test-map.md's.
 
 import { type Dir, existsSync, opendirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -41,7 +41,7 @@ export interface TestMapSources {
   git: Git;
   /** The clone of a repository, where git reads its commits. */
   clone: (repo: string) => string;
-  /** Where a repository's map is kept: in it, or in the Brewery (ADR 0018). */
+  /** Where a repository's map is kept: in it, or in the Brewery. */
   keptIn: (repo: string) => 'repo' | 'brewery';
   /** The text of the Brewery's map of a repository, or undefined when it has none. */
   brewery: (repo: string) => string | undefined;
@@ -55,9 +55,9 @@ export type ReadTestMapAt = (
 ) => Promise<MapRead>;
 
 /**
- * The commit a test-first batch's start refusal reads `repo`'s test map at, for attempt `ref`
- * (ADR 0297): where `ref`'s own worktree started, so a retry after a refusal reads a map committed
- * to the base since, else where the batch started there. Undefined when the refusal does not
+ * The commit a test-first batch's start refusal reads `repo`'s test map at, for attempt `ref`:
+ * where `ref`'s own worktree started, so a retry after a refusal reads a map committed to the base
+ * since, else where the batch started there. Undefined when the refusal does not
  * apply: the batch has not started there, or an attempt there succeeded, after which the red proof
  * and the testsUnchanged guard name a missing map.
  */
@@ -202,7 +202,7 @@ export const areaOf = (
 
 /**
  * The part of `path` below the root of the test area that holds it, so a folder above the area
- * (`packages/fixtures/tests/add.py`) is no folder of it (ADR 1345). The root is the shortest folder
+ * (`packages/fixtures/tests/add.py`) is no folder of it. The root is the shortest folder
  * of `path` that the glob's folders, without its trailing wildcard segments, match; `path` itself
  * when the glob has no folder to find.
  */
@@ -225,7 +225,7 @@ export const belowTestArea = (
   return path;
 };
 
-/** A kind of tests the effective map lists, with the changed test files its globs match (ADR 0430). */
+/** A kind of tests the effective map lists, with the changed test files its globs match. */
 export interface KindFiles {
   kind: string;
   coverage: TestKind['coverage'];
@@ -234,7 +234,7 @@ export interface KindFiles {
 
 /**
  * Each kind of tests the modules list, with the files among `paths` its globs match: no files for
- * a kind no changed file belongs to (ADR 0430).
+ * a kind no changed file belongs to.
  */
 export const kindFiles = (
   modules: readonly EffectiveModule[],
@@ -353,7 +353,7 @@ export const unclearable = (pattern: string): string | undefined => {
 
 /**
  * Clears every file or folder the report patterns name in the worktree `root`, before a run, so a
- * report an earlier run left never stands for this one's (ADR 0274); why not, or undefined.
+ * report an earlier run left never stands for this one's; why not, or undefined.
  */
 export const clearReportPaths = async (
   patterns: readonly string[],
@@ -375,7 +375,7 @@ export const clearReportPaths = async (
   return undefined;
 };
 
-/** A repository's sensitive paths with its test map's, when the repository keeps it (ADR 0201). */
+/** A repository's sensitive paths with its test map's, when the repository keeps it. */
 export const sensitivePathsOf = (repository: {
   sensitivePaths?: readonly string[];
   testMap?: 'repo' | 'brewery';
@@ -385,10 +385,9 @@ export const sensitivePathsOf = (repository: {
 ];
 
 /**
- * How a test map's manifests compare with the files its `derivedFrom.globs` match in a worktree
- * (ADR 0274, ADR 0282): fresh, stale with the paths the globs match now and the map does not
- * record (`added`) and those it records that they no longer match (`removed`), or why git could
- * not list them.
+ * How a test map's manifests compare with the files its `derivedFrom.globs` match in a worktree:
+ * fresh, stale with the paths the globs match now and the map does not record (`added`) and those
+ * it records that they no longer match (`removed`), or why git could not list them.
  */
 export type ManifestFreshness =
   | { kind: 'fresh' }

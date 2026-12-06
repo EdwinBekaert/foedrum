@@ -1,6 +1,6 @@
-// Where a line the Gauger's red step added to a test file is after a later step changed the file
-// (ADR 0528), so a finding at a line of the tip is read against the lines the guard keeps; and the
-// read of what the guard keeps of the Gauger's tests, from git.
+// Where a line the Gauger's red step added to a test file is after a later step changed the file,
+// so a finding at a line of the tip is read against the lines the guard keeps; and the read of what
+// the guard keeps of the Gauger's tests, from git. The rules are docs/design/checks/red-proof.md's.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine } from '../engine/base-merge.ts';
@@ -33,7 +33,7 @@ export function movedLine(
 
 export interface KeptTestsSources {
   state: () => State;
-  /** The step whose tests the findings of attempt `ref` may go back for, or none (ADR 0528). */
+  /** The step whose tests the findings of attempt `ref` may go back for, or none. */
   provenOf: (ref: AttemptRef) => string | undefined;
   git: Git;
   /** The clone of a repository, where git reads its commits. */
@@ -45,7 +45,7 @@ export interface KeptTestsSources {
 
 /**
  * What the tests guard keeps of the Gauger's tests, as attempt `ref` sees them at its worktree's
- * start (ADR 0528): the test files of the map the batch's base holds, and the lines the proven step
+ * start: the test files of the map the batch's base holds, and the lines the proven step
  * added, moved through what changed since its tip. Undefined when `ref` has no proven step to go
  * back to, or git or a map cannot be read: its findings then keep to the step's own route.
  */
@@ -64,7 +64,7 @@ export function keptTestsReader(
     const { repo } = ran.worktree;
     const cwd = clone(repo);
     // The base the batch has on the line to the attempt's tree, whose test files are the Gauger's to
-    // change, as the guard reads it: the one it merged, else where it started (ADR 0452).
+    // change, as the guard reads it: the one it merged, else where it started.
     let base: string | undefined;
     try {
       base =

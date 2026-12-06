@@ -1,7 +1,7 @@
-// The testsUnchanged guard, the core (ADR 0017, ADR 0274, ADR 0297): which lines the proven step
-// added to a separate test file of the test map an attempt changed or removed, and which separate
-// test files the batch's base holds it changed (ADR 0358). Pure; tests-guard.ts reads the diffs
-// and the maps.
+// The testsUnchanged guard, the core: which lines the proven step added to a separate test file of
+// the test map an attempt changed or removed, and which separate test files the batch's base holds
+// it changed. Pure; tests-guard.ts reads the diffs and the maps. The rules are
+// docs/design/checks/red-proof.md's.
 
 import type { DiffFile } from '../formats/unified-diff.ts';
 import { areaOf, type EffectiveModule } from './test-map.ts';
@@ -27,7 +27,7 @@ export interface AttemptTip {
   files: ReadonlyMap<string, string>;
   /** The same files where the proven step started, absent where they were not yet. */
   before: ReadonlyMap<string, string>;
-  /** The copies of each line, by file, that main took out through a merge of the base (ADR 0501). */
+  /** The copies of each line, by file, that main took out through a merge of the base. */
   takenByBase?: ReadonlyMap<string, ReadonlyMap<string, number>>;
 }
 
@@ -43,8 +43,8 @@ export interface BaseMerge {
 }
 
 /**
- * The copies of each line of each file that `merges` took out of it (ADR 0501): per merge, how many
- * more copies the file held where main branched than at main's tip (fewer, when main wrote more),
+ * The copies of each line of each file that `merges` took out of it: per merge, how many more
+ * copies the file held where main branched than at main's tip (fewer, when main wrote more),
  * and no more than the merge took out of the line's copies (a copy the Gauger and main both took
  * out is gone once), summed over the merges, so a line main rewrote is main's loss and a line main
  * took out and wrote again in a later merge is none. Only a line with copies left over is named. A
@@ -96,9 +96,9 @@ export const guardedFiles = (
 /**
  * The lines `proven` added to a separate test file of `modules` that the attempt's tip holds fewer
  * times than the step left them: the copies where it started, plus those it added, less those it
- * removed, so a line the step moved counts once (ADR 0458), and less the copies main took out
- * through a merge of the base (ADR 0501); a file in no test area, or in a module whose tests are
- * inline, keeps none: the test-design lens reads those (ADR 0274).
+ * removed, so a line the step moved counts once, and less the copies main took out through a merge
+ * of the base; a file in no test area, or in a module whose tests are inline, keeps none: the
+ * test-design lens reads those.
  */
 export function changedTestLines(
   proven: readonly DiffFile[],
@@ -113,7 +113,7 @@ export function changedTestLines(
       .flatMap(({ newPath, added }) => (newPath === path ? added : []))
       .map((line) => line.trim())
       .filter((line) => line !== '');
-    // The copies the step itself took out of the file, so a line it moved is kept once (ADR 0458).
+    // The copies the step itself took out of the file, so a line it moved is kept once.
     const removed = counts(
       proven.flatMap(({ oldPath, removed }) => (oldPath === path ? removed : [])),
     );
@@ -122,8 +122,8 @@ export function changedTestLines(
     const atTip = linesOf(tip.files.get(path));
     const before = linesOf(tip.before.get(path));
     // What main took out through a merge of the base is not the attempt's to keep, but main can only
-    // have taken the copies the step left of those the file held before it, never the step's own
-    // (ADR 0501): a line the step moved, whose older copy main deleted, keeps the step's copy.
+    // have taken the copies the step left of those the file held before it, never the step's own:
+    // a line the step moved, whose older copy main deleted, keeps the step's copy.
     const byBase = tip.takenByBase?.get(path);
     const short = new Map(
       [...counts(kept)].map(([line, copies]) => {
@@ -145,8 +145,8 @@ export function changedTestLines(
 
 /**
  * The files `attempt` changed or removed that lie in a separate test area of `modules` and that
- * `atBase`, the batch's base, holds: an older test is the Gauger's to change, in a red commit
- * (ADR 0358). New test files, and those only the batch added, change freely.
+ * `atBase`, the batch's base, holds: an older test is the Gauger's to change, in a red commit. New
+ * test files, and those only the batch added, change freely.
  */
 export const olderTestFiles = (
   attempt: readonly DiffFile[],

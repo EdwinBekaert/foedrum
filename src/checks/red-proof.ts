@@ -1,6 +1,7 @@
-// The red proof's verdict, the core (ADR 0017): whether the run shows the behaviour a step's tests
-// describe missing, by checks that read no test name and a test map (judgeMapped, ADR 0274,
-// ADR 0297). Pure; check-runner.ts runs the tests and reads the reports and the step's diff.
+// The red proof's verdict, the core: whether the run shows the behaviour a step's tests describe
+// missing, by checks that read no test name and a test map (judgeMapped). Pure; mapped-proof.ts
+// runs the tests and reads the reports and the step's diff. The rules are
+// docs/design/checks/red-proof.md's.
 
 import { posix } from 'node:path';
 import { isAbsolutePath, reportPath } from '../formats/coverage-report.ts';
@@ -18,8 +19,8 @@ import {
  * What a run says when a test did not load, compile, import or get collected, in the languages
  * and runners a Brewery is likely to use. A test that fails with one of these never reached the
  * behaviour it tests, so it does not prove the behaviour is missing, even when the code under test
- * threw it. A failed assertion that only quotes one is no load error (ADR 0535): a Gauger that
- * tests such an error asserts on it.
+ * threw it. A failed assertion that only quotes one is no load error: a Gauger that tests such an
+ * error asserts on it.
  */
 const LOAD_ERRORS: readonly RegExp[] = [
   /\bSyntaxError\b/,
@@ -38,7 +39,7 @@ const LOAD_ERRORS: readonly RegExp[] = [
   /\berror CS\d+\b/,
   // .NET's, as an exception's text: `System.IO.FileLoadException : …` (xunit) or `…Exception: …`.
   // `typeof(System.TypeLoadException)` or a quoted message in a failed assertion is no load error,
-  // nor a FileNotFoundException of a file (#679).
+  // nor a FileNotFoundException of a file.
   /\bSystem\.(?:IO\.FileLoadException|BadImageFormatException|TypeLoadException) ?:/,
   /\bSystem\.IO\.FileNotFoundException ?: Could not load file or assembly\b/,
   /\bcannot find symbol\b/,
@@ -65,7 +66,7 @@ export type MappedReport = TestReport & { module?: string };
 
 /**
  * A Gauger round a findings route or the Cellarman's hand-over sent back, which the red proof may
- * prove by a run that shows no failing test when it only updated older tests (ADR 0474, ADR 0528).
+ * prove by a run that shows no failing test when it only updated older tests.
  */
 export interface SentBackRound {
   /** The round's own change: its commits from where its worktree started to its success. */
@@ -78,7 +79,7 @@ export interface SentBackRound {
   redTests: readonly string[];
 }
 
-/** What a red proof in a repository with a test map judges (ADR 0274). */
+/** What a red proof in a repository with a test map judges. */
 export interface MappedRun {
   /** Set for a Gauger round a findings route or the guard's hand-over sent back, absent for any other. */
   round?: SentBackRound;
@@ -101,7 +102,7 @@ export interface MappedRun {
   foldCase: boolean;
   /**
    * What the reason adds when no failing test shows the behaviour missing and the run reports some
-   * test the step named under no name: why, perhaps, none fails (ADR 0342).
+   * test the step named under no name: why, perhaps, none fails.
    */
   namedHint?: string;
 }
@@ -153,14 +154,14 @@ const inModuleOf =
     module === undefined || moduleOf === undefined || moduleOf(key) === module;
 
 /**
- * Whether `run` proves the step red, reading no test's name (ADR 0274): checked in this order, the
- * first that fails names why. The run did not bail out; it shows no load error, and every module
+ * Whether `run` proves the step red, reading no test's name: checked in this order, the first that
+ * fails names why. The run did not bail out; it shows no load error, and every module
  * the base's map lists wrote its reports; the step changed a file in a test area, or in a module
  * whose tests are inline; a test fails, and where the report places every failing test, one lies
  * in such a file; and no skip lies in a line the step added. The base is green, so a failing test
  * is the step's doing, and a passing one is just a passing test. A round a findings route or the
  * guard's hand-over sent back that only changed test files the base holds or the batch added, and
- * added no test, needs no failing test (ADR 0474, ADR 0528).
+ * added no test, needs no failing test.
  */
 export function judgeMapped(
   run: MappedRun,
@@ -174,8 +175,8 @@ export function judgeMapped(
   const failures = reports.flatMap(({ tests, module }) =>
     tests.filter(({ result }) => result === 'failed').map((test) => ({ ...test, module })),
   );
-  // A failed assertion's text is no load error, whatever it quotes (ADR 0535): only the report's
-  // own mark leaves it out, so a test that threw a load error itself still counts.
+  // A failed assertion's text is no load error, whatever it quotes: only the report's own mark
+  // leaves it out, so a test that threw a load error itself still counts.
   const text = [
     ...reports.map(({ other }) => other),
     ...failures.filter(({ assertion }) => assertion !== true).map(({ detail }) => detail),
@@ -185,7 +186,7 @@ export function judgeMapped(
     return refused(`the run has a load, compile, import or collection error: ${error}`);
   }
   // A file the step changed in a test area: a module's tests, a test of a kind its test check does
-  // not run (ADR 0430), or a module whose tests are inline.
+  // not run, or a module whose tests are inline.
   const inTests = (path: string): boolean => {
     const area = areaOf(modules, path, foldCase);
     if (area?.area === 'tests') return true;
@@ -206,7 +207,7 @@ export function judgeMapped(
   // A suite's own result follows its tests'.
   const failing = failures.filter(({ leaf }) => leaf);
   // A round that only updated older tests has nothing new to make fail: the first round's red
-  // tests, still failing without the code, show the behaviour missing (ADR 0474).
+  // tests, still failing without the code, show the behaviour missing.
   const heldKeys = new Set(run.round?.held.map((path) => keyOf(path, foldCase)));
   const updatesOlderTests =
     run.round !== undefined &&
@@ -270,7 +271,7 @@ export interface AddedSkip {
  * The first skip in `reports` the report places in a line `added` holds, by the path relative to
  * `root` (or `realRoot`, the root's real path) with `/` between folders, or by a relative path an
  * added file's path ends with, in the report's module by `moduleOf` when both are known; undefined
- * when none is (ADR 0274). By line: a change's skip sits on a declaration it adds or edits, and a
+ * when none is. By line: a change's skip sits on a declaration it adds or edits, and a
  * skip the base had is not the change's. A skip the report places on no line is the test-design
  * lens's to find.
  */
@@ -289,8 +290,7 @@ export function skipInAddedLines(
 
 /**
  * The tests, whatever their result, that the reports place in a line `added` holds, as
- * `skipInAddedLines` finds a skip: a round that has one added a test or edited its declaration
- * (ADR 0474).
+ * `skipInAddedLines` finds a skip: a round that has one added a test or edited its declaration.
  */
 function testsInAddedLines(
   reports: readonly MappedReport[],
@@ -320,7 +320,7 @@ function testsInAddedLines(
 const QUOTES = ["'", '"', '`'];
 
 /**
- * Whether a Gauger round's `diff`, run as `reports`, added a test (ADR 0474): a test the reports
+ * Whether a Gauger round's `diff`, run as `reports`, added a test: a test the reports
  * place on no line may be new, and so may one they place in a line the round added, unless a line
  * the round removed from that file holds its name as a string literal, which makes it an older test
  * whose declaration the round edited. A name no removed line quotes whole counts as new.
@@ -367,7 +367,7 @@ export function skipsInAddedLines(
 
 /**
  * Why a recipe that proves its tests red cannot brew in `repo`: it has no test map, kept where
- * `keptIn` says (ADR 0297).
+ * `keptIn` says.
  */
 export const needsTestMap = (recipe: string, repo: string, keptIn: 'repo' | 'brewery'): string => {
   const needs = `recipe ${recipe} proves its tests red, which needs a test map of ${repo}`;

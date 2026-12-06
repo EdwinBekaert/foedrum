@@ -1,7 +1,8 @@
-// The tests a Gauger named against what a test run's reports hold, the core (ADR 0342): a name the
-// reports hold in none of the forms runners write reads as unreported. A name says less than a
-// report's place, and a template name matches nothing, so this judges no step: it says so.
-// Pure; mapped-proof.ts and failing-names.ts read the reports.
+// The tests a Gauger named against what a test run's reports hold, the core: a name the reports
+// hold in none of the forms runners write reads as unreported. A name says less than a report's
+// place, and a template name matches nothing, so this judges no step: it says so.
+// Pure; mapped-proof.ts and failing-names.ts read the reports. The rules are
+// docs/design/checks/red-proof.md's.
 
 import type { TestReport } from '../formats/test-report.ts';
 import type { DiffFile } from '../formats/unified-diff.ts';
@@ -17,7 +18,7 @@ const inWord = (char: string | undefined): boolean =>
 
 /**
  * The most characters one reading compares, about a second's work: a name that repeats inside a
- * report's name is tried at each place, and a brewer writes both (ADR 0342).
+ * report's name is tried at each place, and a brewer writes both.
  */
 const MOST_COMPARED = 2 ** 28;
 
@@ -83,7 +84,7 @@ export function namedInFiles(
 }
 
 /**
- * `names` as a step's record keeps them, as a failing test's name is kept (ADR 0304): each once, on
+ * `names` as a step's record keeps them, as a failing test's name is kept: each once, on
  * one line, left out when it looks like a secret, cut, and the most a reading names with a count of
  * the rest. A brewer wrote them.
  */

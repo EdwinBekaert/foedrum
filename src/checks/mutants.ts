@@ -1,12 +1,12 @@
-// Whether a Brett mutant is valid and what it does to its file (ADR 0034, ADR 0040). Brett
-// answers with structured edits instead of patches, so no hand-written hunk header can make a
-// mutant fail to apply: each mutant replaces one existing line of a file. The review tooling
-// (scripts/mutants/core.ts) imports these rules, and the review skill copies this file from a
-// pull request's base beside it, so it imports nothing at run time.
+// Whether a Brett mutant is valid and what it does to its file. Brett answers with structured edits
+// instead of patches, so no hand-written hunk header can make a mutant fail to apply: each mutant
+// replaces one existing line of a file. The review tooling (scripts/mutants/core.ts) imports these
+// rules, and the review skill copies this file from a pull request's base beside it, so it imports
+// nothing at run time. The rules are docs/design/recipes/tasting.md's.
 
 import type { MutantEdit } from '../schemas/out-doc.ts';
 
-/** A mutant's place and edit, of the out doc's shape (ADR 0034): one line, and its replacement. */
+/** A mutant's place and edit, of the out doc's shape: one line, and its replacement. */
 export type Mutant = Pick<MutantEdit, 'file' | 'line' | 'original' | 'replacement'>;
 
 // `line` is the line the edit replaced, which may differ from the mutant's line number.
@@ -67,7 +67,7 @@ const codeTokens = new RegExp(
   'y',
 );
 
-// A line read for its template literals (ADR 0341): `read` holds its code and its literals' text
+// A line read for its template literals: `read` holds its code and its literals' text
 // apart, `plain` opened none, and `open` leaves one open (or starts inside one and opens another).
 // Read one line at a time, with no knowledge of a regular expression literal, so `sure` is false
 // when a slash in the code comes before a backtick or a `}` that ends a `${}`, and when a word
@@ -158,7 +158,7 @@ const addedByReading = (before: Reading, after: Reading): string[] => {
 
 const extensionOf = (file: string): string => /\.([^./]+)$/.exec(file)?.[1]?.toLowerCase() ?? '';
 
-// The extensions of the languages whose backticks are template literals (ADR 0341).
+// The extensions of the languages whose backticks are template literals.
 const TEMPLATE_LITERALS = new Set('js mjs cjs jsx ts mts cts tsx'.split(' '));
 
 /**
@@ -166,13 +166,13 @@ const TEMPLATE_LITERALS = new Set('js mjs cjs jsx ts mts cts tsx'.split(' '));
  * line, a change of whitespace only (or of comments only), a word or string the original lacks,
  * its line and block comments left out when `stripped`, or, in JavaScript and TypeScript, a
  * template literal it breaks. A template literal's text and code are told apart there when the
- * check can read both lines (ADR 0341); any other line keeps the rule of ADR 0034.
+ * check can read both lines; any other line is read by its words alone.
  */
 export const replacementReason = (mutant: Mutant, stripped = true): string | undefined => {
   if (/[\r\n\p{Zl}\p{Zp}]/u.test(mutant.replacement)) {
     return 'the replacement is more than one line';
   }
-  // A comment edit alone is no change where comments are stripped: no test can see it (ADR 0314).
+  // A comment edit alone is no change where comments are stripped: no test can see it.
   const code = stripped ? withoutComments : (line: string) => line;
   if (squash(code(mutant.replacement)) === squash(code(mutant.original))) {
     return 'the replacement changes nothing';
@@ -189,7 +189,7 @@ export const replacementReason = (mutant: Mutant, stripped = true): string | und
       return 'the replacement breaks a template literal';
     }
     if (before.kind === 'read' && after.kind !== 'open') {
-      // A line it is not sure of must pass both rules, so it is never looser than ADR 0034's.
+      // A line it is not sure of must pass both rules, so it is never looser than the words alone.
       const read = addedByReading(before, after);
       added = sure ? read : [...new Set([...added, ...read])];
     }
@@ -235,7 +235,7 @@ export const editFile = (mutant: Mutant, content: string | undefined): LineEdit 
 };
 
 // The extensions of the languages whose comments are `//` and `/* */`: JavaScript and TypeScript,
-// and the C family. Elsewhere a comment counts as the line's text (ADR 0311).
+// and the C family. Elsewhere a comment counts as the line's text.
 const C_COMMENTS = new Set([
   ...TEMPLATE_LITERALS,
   ...'c h cc cpp cxx hh hpp hxx cs java kt kts go rs swift scala dart'.split(' '),
@@ -249,9 +249,9 @@ export interface ChangedFile {
   added: ReadonlySet<number>;
 }
 
-/** What a target repository's mutant is checked against (ADR 0311). */
+/** What a target repository's mutant is checked against. */
 export interface TargetChange {
-  /** Whether a path is in a code area of the effective test map (ADR 0274). */
+  /** Whether a path is in a code area of the effective test map. */
   inCode: (path: string) => boolean;
   /** The file at `path` when the change added a line to it; else undefined. */
   changed: (path: string) => ChangedFile | undefined;
@@ -263,7 +263,7 @@ export type MutantVerdict =
   | { ok: false; reason: string };
 
 /**
- * Checks a mutant Brett proposed for a target repository (ADR 0311): a plain path in a code area
+ * Checks a mutant Brett proposed for a target repository: a plain path in a code area
  * of the test map, a line the change added, and a replacement that is a small bug of it.
  */
 export const mutantCheck = (mutant: Mutant, change: TargetChange): MutantVerdict => {

@@ -1,8 +1,8 @@
-// The testsUnchanged guard, the shell (ADR 0017, ADR 0274, ADR 0297, ADR 0358): around the brewer
-// runner, once an attempt of a guarded step succeeded, it reads from git what the proven step
-// committed, the attempt's own change and the repository's test maps, and fails the attempt when it
-// changed or removed a line the step added to a separate test file of the map, or a separate test
-// file the batch's base holds. tests-unchanged.ts decides.
+// The testsUnchanged guard, the shell: around the brewer runner, once an attempt of a guarded step
+// succeeded, it reads from git what the proven step committed, the attempt's own change and the
+// repository's test maps, and fails the attempt when it changed or removed a line the step added to
+// a separate test file of the map, or a separate test file the batch's base holds.
+// tests-unchanged.ts decides. The rules are docs/design/checks/red-proof.md's.
 
 import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBaseOnLine } from '../engine/base-merge.ts';
@@ -113,10 +113,10 @@ async function firstParentLine(
 }
 
 /**
- * The stretches of an attempt's own commits from `from` to `tip`, read in `cwd`, the clone (ADR
- * 0358): along the first-parent line, the commits between two merges, each read on its own, so
- * what a merge brought in (the moved base of a fix round's start merge, ADR 0244) is not the
- * attempt's. Or why git could not list them.
+ * The stretches of an attempt's own commits from `from` to `tip`, read in `cwd`, the clone: along
+ * the first-parent line, the commits between two merges, each read on its own, so what a merge
+ * brought in (the moved base of a fix round's start merge) is not the attempt's. Or why git could
+ * not list them.
  */
 async function stretches(
   git: Git,
@@ -142,7 +142,7 @@ async function stretches(
 
 /**
  * Every merge of the base on the first-parent line from `gauged.to`, where the proven step's commits
- * end, to `tip` (ADR 0501), the merges before the attempt and inside it: `paths` as they were where
+ * end, to `tip`, the merges before the attempt and inside it: `paths` as they were where
  * main branched from the line and at the base's tip it brought in, read in `cwd`, the clone. A
  * merge of a branch that holds a commit of the proven step (`gauged.from` to `gauged.to`), such as
  * one the brewer made from the line, is no merge of the base: the base never holds the proven
@@ -190,7 +190,7 @@ async function readBaseMerges(
       if ('error' in branched) return branched;
       const atMain = await readTip(git, cwd, main, paths, signal);
       if ('error' in atMain) return atMain;
-      // The line before the merge and the merge itself, which bound what main took (ADR 0501).
+      // The line before the merge and the merge itself, which bound what main took.
       const onLine = await readTip(git, cwd, first, paths, signal);
       if ('error' in onLine) return onLine;
       const atMerge = await readTip(git, cwd, merge, paths, signal);
@@ -222,9 +222,9 @@ export interface TestsGuardOptions {
    */
   clone: (repo: string) => string;
   /**
-   * A repository's test map by commit (ADR 0274): the attempt keeps every line the proven step
-   * added to the separate test files of the base's or the step's map. With no map at either, the
-   * attempt is blocked on its environment (ADR 0297).
+   * A repository's test map by commit: the attempt keeps every line the proven step added to the
+   * separate test files of the base's or the step's map. With no map at either, the attempt is
+   * blocked on its environment.
    */
   testMap: ReadTestMapAt;
   /** Whose file system's case rule the map's globs are matched by. Default this process's. */
@@ -260,7 +260,7 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
     const step = batch?.steps.get(ref.stepId);
     const current = step?.attempts.get(ref.attempt);
     // Its own worktree, or for a resumed attempt the one its session ran in, whose maker's branch
-    // carries the changes of every attempt of that session (ADR 0117).
+    // carries the changes of every attempt of that session.
     const ran = step === undefined || current === undefined ? undefined : ranIn(step, current);
     // Without a worktree the attempt changed nothing the guard could read.
     if (batch === undefined || ran === undefined) return end;
@@ -270,14 +270,12 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
     if (proven === undefined) return end;
     // The clone, where git reads what the proven step committed and the attempt's tip.
     const cwd = clone(worktree.repo);
-    // Its branch, which the task tree carries on whatever HEAD is (ADR 0066).
+    // Its branch, which the task tree carries on whatever HEAD is.
     const tip = `refs/heads/${attemptBranch({ ...ref, attempt: ran.attempt })}`;
-    // What it keeps: every line the proven step added to a separate test file of the base's or the
-    // step's map (ADR 0274); or why a map cannot be read, or that there is none (ADR 0297).
     const foldCase = foldsCase(platform);
     const { repo } = worktree;
     // The base the batch's change starts from: the one it merged on the line to the attempt's
-    // branch, else its start (ADR 0164, ADR 0452).
+    // branch, else its start.
     const base =
       (await mergedBaseOnLine(state(), batch.id, {
         head: tip,
@@ -334,7 +332,7 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
       if ('error' in files) return unreadable(files.error);
       if ('error' in before) return unreadable(before.error);
       // A line main changed through a merge of the base, one before the attempt or inside it, is
-      // main's, not the attempt's; a kept merge's own resolution only bounds it (ADR 0501).
+      // main's, not the attempt's; a kept merge's own resolution only bounds it.
       const merges = await readBaseMerges(git, cwd, { gauged: proven, tip }, paths, signal);
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in merges) return unreadable(merges.error);
@@ -353,9 +351,9 @@ export function guardTests(options: TestsGuardOptions): BrewerRunner {
         return { ...end, ending: { kind: 'failed', retryable: true, reason } };
       }
       if (base === undefined) return end;
-      // A test file the base holds is the Gauger's to change, before the code (ADR 0358): the
-      // attempt's own change, each stretch between its merges, so what a merge brought in, the
-      // moved base of a fix round's start merge included, is not the attempt's (ADR 0244).
+      // A test file the base holds is the Gauger's to change, before the code: the attempt's own
+      // change, each stretch between its merges, so what a merge brought in, the moved base of a
+      // fix round's start merge included, is not the attempt's.
       const between = await stretches(git, cwd, worktree.commit, tip, signal);
       if (signal.aborted) return { ...end, ending: { kind: 'cancelled' } };
       if ('error' in between) return unreadable(between.error);

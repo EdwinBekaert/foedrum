@@ -1,6 +1,7 @@
 // The failing tests a check's test reading names, and the tests the Gauger named that a passing
-// run's reports hold none of (#779, ADR 0307, ADR 0342): read from the reports of the effective
-// map's modules. No model.
+// run's reports hold none of: read from the reports of the effective map's modules, since a
+// command that writes its reports to files may print nothing. No model. The rules are
+// docs/design/checks/check-steps.md's.
 
 import type { AttemptEnd } from '../engine/brewer-runner.ts';
 import type { Batch } from '../engine/fold.ts';
@@ -36,8 +37,7 @@ export interface FailingNamesOptions extends Pick<CheckRunnerOptions, 'checks' |
 
 /**
  * The step whose tests the Gauger named, those it named, and the effective map's modules, when the
- * test run of `end` passed and the map was read: a failing run may have stopped before a report
- * (ADR 0280).
+ * test run of `end` passed and the map was read: a failing run may have stopped before a report.
  */
 export const namedOfPassing = (
   checks: CheckRunnerOptions['checks'],
@@ -61,8 +61,8 @@ export function createFailingNames(options: FailingNamesOptions): FailingNames {
 
   /**
    * `end` with its failed `test` reading naming the failing tests the reports of the effective
-   * map's modules name (#779): a check step cleared them before its run, so they are its own. A map
-   * or a report that cannot be read names none; a TRX report's tests are left unread (#727).
+   * map's modules name: a check step cleared them before its run, so they are its own. A map or a
+   * report that cannot be read names none; a TRX report's tests are left unread.
    */
   const namingFailing = (
     end: AttemptEnd,
@@ -80,13 +80,13 @@ export function createFailingNames(options: FailingNamesOptions): FailingNames {
     const readings = end.readings?.map((each) =>
       each === test ? withFailing(each, reports) : each,
     );
-    // Settled again, so the reason names the tests too (ADR 0307).
+    // Settled again, so the reason names the tests too.
     return readings === undefined ? end : { ...end, readings, ending: settleReadings(readings) };
   };
 
   /**
-   * `end` of a check step with what its passing test run's reports say of the tests the Gauger named
-   * (ADR 0342), when every module's reports were read: a module with a report that is unread, or
+   * `end` of a check step with what its passing test run's reports say of the tests the Gauger
+   * named, when every module's reports were read: a module with a report that is unread, or
    * none, says nothing of a name.
    */
   const namedTestsRead = (
@@ -110,7 +110,7 @@ export function createFailingNames(options: FailingNamesOptions): FailingNames {
 
   /**
    * `end` of the checks on an open pull request's merged tree with its failed test reading naming
-   * the failing tests (ADR 0307): the effective map of the base's map at `tip` and the batch's at
+   * the failing tests: the effective map of the base's map at `tip` and the batch's at
    * `head`, as a check step reads it. The merged tree's worktree is fresh, so its reports are this
    * run's with nothing cleared. A map or a report that cannot be read names none: the check only
    * tells the fix step, and never waits on the map.

@@ -1,5 +1,6 @@
-// Which of a Taster's findings name a place the Gauger's tests guard keeps (ADR 0528): those go back
-// to the Gauger, since the Cellarman may not change that place (ADR 0358).
+// Which of a Taster's findings name a place the Gauger's tests guard keeps: those go back to the
+// Gauger, since the Cellarman may not change that place. The rules are
+// docs/design/checks/red-proof.md's.
 
 import type { AttemptRef } from '../engine/attempt-key.ts';
 import type { BrewerRunner } from '../engine/brewer-runner.ts';
