@@ -243,7 +243,7 @@ export const cliFromCheckout = async (
       // Loaded only for resume: it brings serve's setup and the worktrees.
       resume: async (input, issued) =>
         (await import('./resume-main.ts')).resumeFromCheckout(cwd, input, issued, options),
-      // Loaded only for recipe, once its choice is recorded: serve's setup and shell (ADR 0355).
+      // Loaded only for recipe and merged, once recorded: serve's setup and shell (ADR 0355).
       applyEffects: async (batchId, waiting) =>
         (await import('./apply-effects-main.ts')).applyEffectsFromCheckout(
           cwd,

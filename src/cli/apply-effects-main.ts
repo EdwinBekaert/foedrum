@@ -15,12 +15,12 @@ import { listenWhileServing, serveShell } from './serve-shell.ts';
 export const applyEffectsFromCheckout = async (
   cwd: string,
   batchId: string,
-  waiting: string | undefined,
+  waiting: string,
   options?: StartOptions,
 ): Promise<string[]> => {
   try {
     const ready = await serveSetupIn(cwd, options);
-    if (ready.kind === 'refused') return ready.problems.map(later);
+    if (ready.kind === 'refused') return ready.problems.map((problem) => later(waiting, problem));
     const { setup } = ready;
     // The stop signals are listened for while the effects go out, and no longer once they did.
     const listening = listenWhileServing(process);
@@ -41,6 +41,6 @@ export const applyEffectsFromCheckout = async (
       listening.stop();
     }
   } catch (error) {
-    return [later(messageOf(error))];
+    return [later(waiting, messageOf(error))];
   }
 };
