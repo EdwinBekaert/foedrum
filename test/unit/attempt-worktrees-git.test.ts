@@ -7,7 +7,7 @@ import {
   ensureManagedClone,
   openAttemptWorktrees,
 } from '../../src/workspace/attempt-worktrees-git.ts';
-import type { Git } from '../../src/workspace/git.ts';
+import type { Git, GitResult } from '../../src/workspace/git.ts';
 import {
   attempt,
   BASE,
@@ -320,6 +320,75 @@ describe('openAttemptWorktrees with a fake git', () => {
 
       assert.deepEqual(worktree, { path, branch, commit: BASE });
       assert.equal(recordAtAdd, false);
+    });
+
+    describe("the clone's common git directory, asked once per opened manager", () => {
+      const asks = (calls: readonly (readonly string[])[]) =>
+        calls.filter((call) => call.includes('--git-common-dir')).length;
+
+      /** A clone whose listed worktrees are `listed`, all dirty, and whose common directory `named` gives. */
+      const cloneWith = (
+        listed: { path: string; branch: string }[],
+        named: (ask: number) => GitResult = () => ok(`${join(clone, '.git')}\n`),
+      ) => {
+        let ask = 0;
+        return fakeGit((_cwd, args) => {
+          if (args.includes('--git-common-dir')) {
+            ask += 1;
+            return named(ask);
+          }
+          if (args[0] === 'rev-parse') return ok(`${TIP}\n`);
+          if (args[0] === 'worktree' && args[1] === 'list') return ok(porcelain(listed));
+          if (args.includes('status')) return ok(' M file.txt\n');
+          return undefined;
+        });
+      };
+
+      it("asks for it once for every attempt a manager starts, and reads the clone's records again each time", async () => {
+        worktreeOnDisk(path, 'implement1');
+        const listed = [{ path, branch }];
+        const { calls, git } = cloneWith(listed);
+        const worktrees = open(git);
+        await worktrees.recreate(attempt, BASE);
+        // A worktree made after the first ask: its record is not there yet when the first is read.
+        const review = { ...attempt, stepId: 'review' };
+        const reviewPath = join(root, '12-1', 'review', '1');
+        const reviewBranch = 'foedrum/12-1/review/1';
+        const record = worktreeOnDisk(reviewPath, 'review1');
+        listed.push({ path: reviewPath, branch: reviewBranch });
+        assert.deepEqual(await worktrees.recreate(review, BASE), {
+          path: reviewPath,
+          branch: reviewBranch,
+          commit: TIP,
+        });
+        const status = calls.find(
+          (call) => call.includes('status') && call.includes(`--work-tree=${reviewPath}`),
+        );
+        assert.equal(status?.[1], `--git-dir=${record}`);
+        assert.equal(asks(calls), 1);
+      });
+
+      it('asks again after an ask that failed, and then keeps the answer it got', async () => {
+        worktreeOnDisk(path, 'implement1');
+        const { calls, git } = cloneWith([{ path, branch }], (ask) =>
+          ask === 1 ? failed() : ok(`${join(clone, '.git')}\n`),
+        );
+        const worktrees = open(git);
+        await assert.rejects(worktrees.recreate(attempt, BASE), /rev-parse/);
+        assert.deepEqual(await worktrees.recreate(attempt, BASE), { path, branch, commit: TIP });
+        assert.deepEqual(await worktrees.recreate(attempt, BASE), { path, branch, commit: TIP });
+        assert.equal(asks(calls), 2);
+      });
+
+      it('keeps no answer past the manager it was opened for: another one opened on the clone asks for itself', async () => {
+        worktreeOnDisk(path, 'implement1');
+        const { calls, git } = cloneWith([{ path, branch }]);
+        const [first, second] = [open(git), open(git)];
+        for (const worktrees of [first, second, first, second]) {
+          assert.deepEqual(await worktrees.recreate(attempt, BASE), { path, branch, commit: TIP });
+        }
+        assert.equal(asks(calls), 2);
+      });
     });
 
     it('adds the worktree at the commit git resolved the recorded one to, when its branch is gone', async () => {

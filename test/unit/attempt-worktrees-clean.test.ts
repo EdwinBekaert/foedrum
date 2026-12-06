@@ -173,6 +173,28 @@ describe('openAttemptWorktrees with a fake git', () => {
       assert.ok(existsSync(join(orders, '13-1', 'plan', '1', 'plan.md')));
     });
 
+    it("asks for the clone's common git directory once for every cleanup of a manager, and reads the clone's records again each time", async () => {
+      const live = { batches: new Map([['12-1', 'live' as const]]), leased: [] };
+      const listed = [{ path: clone, branch: 'main' }];
+      const { calls, git } = fakeGit((_cwd, args) => {
+        if (args[0] === 'rev-parse') return ok(`${join(clone, '.git')}\n`);
+        if (args[0] === 'worktree' && args[1] === 'list') return ok(porcelain(listed));
+        if (args[0] === 'for-each-ref') return ok('');
+        if (args.includes('status')) return ok(' M file.txt\n');
+        return undefined;
+      });
+      const worktrees = open(git);
+      await worktrees.clean(live);
+      // A worktree made after the first cleanup: its record is not there yet when the first is read.
+      const record = worktreeOnDisk(path, 'implement1');
+      listed.push({ path, branch });
+      const report = await worktrees.clean(live);
+      assert.deepEqual(report.failed, []);
+      const status = calls.find((call) => call.includes('status'));
+      assert.equal(status?.[1], `--git-dir=${record}`);
+      assert.equal(calls.filter((call) => call.includes('--git-common-dir')).length, 1);
+    });
+
     it("keeps the out doc of a leased attempt and a live batch's folder (regression test)", async () => {
       const orders = join(workRoot, 'brewery-orders');
       for (const batch of ['12-1', '13-1']) {
