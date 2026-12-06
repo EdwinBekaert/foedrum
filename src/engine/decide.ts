@@ -2037,7 +2037,11 @@ function followsSameBlend(batch: Batch, recipe: Recipe, stepId: string, opens: s
   // A step that does not merge the base may sit between the Blender and green: no check has run on
   // the merged tree yet.
   if (!recipe.mergesBase(stepId)) return false;
-  const before = (batch.path ?? [])[latestRunAt(batch, stepId) - 1];
+  // Attempts of `stepId` right before its latest are its retries, which read nothing (ADR 0325).
+  const path = batch.path ?? [];
+  let at = latestRunAt(batch, stepId) - 1;
+  while (path[at]?.stepId === stepId) at -= 1;
+  const before = path[at];
   if (before === undefined || !recipe.has(before.stepId)) return false;
   if (recipe.skip(batch, before.stepId) !== ONLY_WHEN_SENT) return false;
   const sent = batch.steps.get(before.stepId)?.attempts.get(before.attempt);
