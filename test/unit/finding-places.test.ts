@@ -1,4 +1,4 @@
-// Whether each Taster finding's place exists at the head it reviewed (ADR 0421), with a fake read
+// Whether each Taster finding's place exists at the head it reviewed, with a fake read
 // of the files. The git reads are in test/unit/finding-files-git.test.ts.
 
 import assert from 'node:assert/strict';

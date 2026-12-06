@@ -626,12 +626,12 @@ describe('Event', () => {
     ['no type', { batchId: 'b1' }],
     ['an unknown field', { ...valid['batch.cancelled'], note: 'x' }],
     ['an empty batch id', { ...valid['batch.cancelled'], batchId: '' }],
-    // Batch and step ids are path segments on the state branch (ADR 0024).
+    // Batch and step ids are path segments on the state branch.
     ['an upper-case batch id', { ...valid['batch.cancelled'], batchId: 'B1' }],
     ['a batch id with a slash', { ...valid['batch.ordered'], batchId: 'a/b' }],
     ['a reserved batch id', { ...valid['batch.on_tap'], batchId: 'nul' }],
     ['an unsafe parent batch id', { ...valid['batch.ordered'], parentBatchId: '..' }],
-    // Who ordered it by hand and from where are set together (ADR 0105).
+    // Who ordered it by hand and from where are set together.
     ['an order by a person from nowhere', { ...valid['batch.ordered'], by: 'ada' }],
     ['an order from a surface by nobody', { ...valid['batch.ordered'], via: 'terminal' }],
     ['an unsafe step id', { ...valid['step.scheduled'], stepId: 'Plan' }],
@@ -766,7 +766,7 @@ describe('Event', () => {
       },
     ],
     ['batch.stuck without options', { ...valid['batch.stuck'], options: [] }],
-    // Every command is recorded with who issued it and from where (ADR 0019).
+    // Every command is recorded with who issued it and from where.
     ['batch.cancelled without where it came from', without(valid['batch.cancelled'], 'via')],
     ['batch.rewound without where it came from', without(valid['batch.rewound'], 'via')],
     [
@@ -825,7 +825,7 @@ describe('Event', () => {
         via: 'plugin',
       },
     ],
-    // A Stuck batch waits for a human with a reminder, never silently (ADR 0025).
+    // A Stuck batch waits for a human with a reminder, never silently.
     [
       'batch.stuck without a reminder',
       Object.fromEntries(
@@ -938,10 +938,10 @@ describe('SessionRef', () => {
   }
   it('rejects an empty resumed session id', () => rejects(SessionRef, { ...session, resumes: '' }));
   it('rejects an unknown field', () => rejects(SessionRef, { ...session, model: 'opus' }));
-  // What claude reported goes on step.finished, once its init came (ADR 0116).
+  // What claude reported goes on step.finished, once its init came.
   it("rejects claude's version", () =>
     rejects(SessionRef, { ...session, claudeVersion: '2.1.300' }));
-  // Why it started fresh where its brewer would have resumed (ADR 0117).
+  // Why it started fresh where its brewer would have resumed.
   it('accepts a fallback, and rejects an empty one', () => {
     accepts(SessionRef, { ...session, fallback: 'plan#1 has no session claude started' });
     rejects(SessionRef, { ...session, fallback: '' });
@@ -965,10 +965,10 @@ describe("step.finished's claude (ADR 0116)", () => {
   it('rejects an unknown field', () => rejects(Event, finished({ ...claude, sessionId: 's1' })));
 });
 
-// The engine's own work in a step has a time beside the model session's (ADR 0436, ADR 0172): the
+// The engine's own work in a step has a time beside the model session's: the
 // step's events say when they happened, each reading and each mutant run how long it took.
 describe("step.started's and step.finished's time (ADR 0436)", () => {
-  // Review of #1257: a batch Stuck or cancelled while an attempt ran ends its wall time there.
+  // A batch Stuck or cancelled while an attempt ran ends its wall time there.
   for (const type of ['batch.stuck', 'batch.cancelled'] as const) {
     it(`${type} says when it happened, and no event reads without it`, () => {
       accepts(Event, { ...valid[type], at: '2026-11-19T09:05:00.000Z' });
@@ -1054,7 +1054,7 @@ describe("a mutant record's duration (ADR 0436)", () => {
   });
 });
 
-// ADR 0489: a mutant no named test and no test file of the batch covers does not run.
+// A mutant no named test and no test file of the batch covers does not run.
 describe("a mutant record's not covered verdict (ADR 0489)", () => {
   const record = {
     file: 'src/add.mjs',
@@ -1096,7 +1096,7 @@ describe("a mutant record's not covered verdict (ADR 0489)", () => {
   });
 });
 
-// An event recorded before ADR 0181 holds claude's cost: it still reads, without it.
+// An event that holds claude's cost still reads, without it.
 describe("step.finished's receipt from before ADR 0181", () => {
   const tokens = { inputTokens: 2, outputTokens: 4, cacheReadTokens: 1670, cacheWriteTokens: 2452 };
   const receipt = { complete: true, turns: 1, edits: 0, toolErrors: 0, denied: [] };
@@ -1115,7 +1115,7 @@ describe("step.finished's receipt from before ADR 0181", () => {
     });
   });
 
-  // Review of #489: what the runner records now, with no cost at all.
+  // What the runner records, with no cost at all.
   it('accepts a receipt and its models without a cost, as they are', () => {
     accepts(Event, { ...valid['step.finished'], receipt: { ...receipt, models: [model] } });
   });

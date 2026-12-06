@@ -1,5 +1,5 @@
-// A JUnit testcase with several failure elements is an assertion only when every one of them is
-// (ADR 0535): one that is no assertion keeps its text in the red proof's load-error search.
+// A JUnit testcase with several failure elements is an assertion only when every one of them is:
+// one that is no assertion keeps its text in the red proof's load-error search.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

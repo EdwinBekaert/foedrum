@@ -1,6 +1,6 @@
-// The pull requests of the openPullRequest action on GitHub (ADR 0071), and the order's title, from
+// The pull requests of the openPullRequest action on GitHub, and the order's title, from
 // synthetic answers in the shapes of GitHub's REST documentation through a fake `fetch`; no
-// network (ADR 0021).
+// network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

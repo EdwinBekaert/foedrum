@@ -1,4 +1,4 @@
-// The system map's Go reader (ADR 0320): the module a go.mod publishes, its requires and replaces,
+// The system map's Go reader: the module a go.mod publishes, its requires and replaces,
 // and what it refuses.
 
 import assert from 'node:assert/strict';

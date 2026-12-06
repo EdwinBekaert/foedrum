@@ -1,6 +1,6 @@
-// The lockfile a release bump leaves behind (ADR 0412): which lockfiles the changed paths of an
+// The lockfile a release bump leaves behind: which lockfiles the changed paths of an
 // attempt's commits name, how each refresh runs in a scratch tree through the setup's process
-// runner, and how one that does not pass settles the attempt (a fake process runner, ADR 0021).
+// runner, and how one that does not pass settles the attempt (a fake process runner).
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';

@@ -1,4 +1,4 @@
-// What the live line counts an attempt's time from (ADR 0427): the attempt itself, by its batch,
+// What the live line counts an attempt's time from: the attempt itself, by its batch,
 // step and number, not by its label, which the batches of a serve share.
 
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import { t0 } from '../helpers/serve-fixture.ts';
 
 /**
  * A batch with its `brew #1` running, as the driver reports it, led by its Brewery number and its
- * brewed time (ADR 0456): `number` and `brewedMs`, the milliseconds brewed at the instant given.
+ * brewed time: `number` and `brewedMs`, the milliseconds brewed at the instant given.
  */
 const batch = (
   batchId: string,

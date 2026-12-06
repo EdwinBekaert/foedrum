@@ -1,6 +1,6 @@
-// What a driver says of the batches that threw in its passes (ADR 0328): one line per batch and pass
-// until its message changes, a moving time or count not counting as a change (ADR 0335), and which
-// batches recovered. Plain calls: no clock, no timer (ADR 0021).
+// What a driver says of the batches that threw in its passes: one line per batch and pass until
+// its message changes, a moving time or count not counting as a change, and which batches
+// recovered. Plain calls: no clock, no timer.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

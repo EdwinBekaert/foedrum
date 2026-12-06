@@ -1,6 +1,6 @@
 // The findings of a parallel group's children on a path under `.claude/`: when every
 // finding of the round is there, the group's settling makes the batch Stuck for a person, with the
-// route's rounds whatever they are; when others are among them, the round goes back as before. The
+// route's rounds whatever they are; when others are among them, the round goes back along its route. The
 // default `nip` recipe's `taste` is such a group. Pure: the group runs through the decider.
 
 import assert from 'node:assert/strict';

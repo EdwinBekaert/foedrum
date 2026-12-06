@@ -1,4 +1,4 @@
-// .foedrum/local.jsonc: what one machine says about a Brewery (ADR 0063).
+// .foedrum/local.jsonc: what one machine says about a Brewery.
 
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';

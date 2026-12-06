@@ -1,7 +1,8 @@
-// House-yeast rules reach a batch's brewers (#434, ADR 0169): the attempt plans select a Brewery's
-// and a repository's rules by the files the batch changed and the step's lens, give each as an
-// untrusted input, and record the selection with the attempt. git and the files are fakes, and git
-// answers one test with what it answered once, recorded in test/fixtures/git/commit-reads/ (ADR 1472).
+// House-yeast rules reach a batch's brewers: the attempt plans select a Brewery's and a
+// repository's rules by the files the batch changed and the step's lens, give each as an untrusted
+// input, and record the selection with the attempt. git and the files are fakes, and git answers
+// one test with what it answered once, recorded in test/fixtures/git/commit-reads/. Design:
+// docs/design/house-yeast.md.
 
 import assert from 'node:assert/strict';
 import { devNull } from 'node:os';
@@ -118,8 +119,7 @@ const DOCS = rule('docs-tone', { globs: ['docs/**'] }, 'One sentence per line.')
 const repository = (changed: string, rules: Record<string, string> = { waits: WAITS }): Git => {
   const blobs = Object.keys(rules).map((id, i) => ({ id, blob: String(i + 1).repeat(40) }));
   return async (_cwd, args, options) => {
-    // As the runner does, git is stopped once its output passes the limit, which keeps its start
-    // (ADR 0035).
+    // As the runner does, git is stopped once its output passes the limit, which keeps its start.
     const ok = (stdout: string) => {
       const limit = options?.maxOutputBytes;
       if (limit === undefined || Buffer.byteLength(stdout) <= limit) {
@@ -211,7 +211,7 @@ describe('createAttemptPlans: house yeast (#434, ADR 0169)', () => {
     assert.match(prompt, /\{houseYeast\}/, 'the default Taster does not refer to its rules');
     assert.deepEqual(houseYeast, { selected: ['waits'], cut: [] });
     // In the clone, at the commit the batch started at: never the worktree, which the batch's own
-    // commits could have changed (ADR 0169).
+    // commits could have changed.
     const inClone = { 'core.hooksPath': devNull, 'core.fsmonitor': 'false' };
     const read = calls.filter(({ args }) => args[0] !== 'log' && !args.includes('--no-textconv'));
     assert.deepEqual(

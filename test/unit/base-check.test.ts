@@ -1362,7 +1362,7 @@ describe('checkBases', () => {
         ...state,
         batches: new Map(state.batches).set('web-7', { ...fixedBatch(), lane: to }),
       });
-      // Brewing with no pull-request route: no post, as before.
+      // Brewing with no pull-request route: no post.
       assert.deepStrictEqual(effects.due(lane(fixLog.state(), { kind: 'brewing' }), 'web-7'), []);
       take(fixCommand(tip1));
       const stuck: Batch['lane'] = {

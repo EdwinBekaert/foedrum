@@ -45,7 +45,7 @@ const scheduled: Event = {
   attempt: 1,
   deadlineAt,
 };
-// When the first attempt's events happened (ADR 0436).
+// When the first attempt's events happened.
 const startedAt = '2026-10-15T09:00:30.000Z';
 const finishedAt = '2026-10-15T09:05:00.000Z';
 
@@ -73,7 +73,7 @@ describe('fold', () => {
     });
   });
 
-  // ADR 0215: a log #543 wrote has no scope on its events; the limit names it.
+  // A log with no scope on its events: each event's limit names its scope.
   it('folds a log of one usage window by each limit into its scope, and its open opens every one', () => {
     const at = '2026-10-26T14:50:00.000Z';
     const closed = (limit: 'session' | 'weekly' | 'Opus' | 'Sonnet') =>
@@ -278,7 +278,7 @@ describe('fold', () => {
 
   it('follows an attempt from scheduled to started to finished, and the batch is brewing', () => {
     const usage = { inputTokens: 10, outputTokens: 5, cacheReadTokens: 2, cacheWriteTokens: 1 };
-    // What the attempt took (ADR 0172).
+    // What the attempt took.
     const receipt = { complete: true, turns: 3, edits: 1, toolErrors: 0, denied: [] };
     const outcome = { kind: 'succeeded', output: { plan: 'ok' } } as const;
     const base = { batchId: 'b1', stepId: 'plan', attempt: 1 };
@@ -396,7 +396,7 @@ describe('fold', () => {
     });
   });
 
-  // ADR 0436: an attempt's time is what its two events said, not when the fold ran; a later attempt
+  // An attempt's time is what its two events said, not when the fold ran; a later attempt
   // of the step has its own.
   it('keeps when each attempt of a step started and finished (ADR 0436)', () => {
     const outcome = { kind: 'failed', retryable: true, reason: 'crash' } as const;
@@ -418,8 +418,8 @@ describe('fold', () => {
     assert.equal(two?.phase === 'started' && two.startedAt, later);
   });
 
-  // Review of #1257: a batch Stuck or cancelled while an attempt ran stopped then, and its
-  // attempt never finishes; the batch keeps the latest such time (ADR 0436).
+  // A batch Stuck or cancelled while an attempt ran stopped then, and its attempt never finishes;
+  // the batch keeps the latest such time.
   it('keeps when its batch last went Stuck or was cancelled (ADR 0436)', () => {
     const base = { batchId: 'b1', stepId: 'plan', attempt: 1 };
     const stuckAt = '2026-10-15T09:20:00.000Z';

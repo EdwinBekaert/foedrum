@@ -1,6 +1,6 @@
-// The lane labels of a batch of a Brewery issue (#406, ADR 0154): one `foedrum:<lane>` label at a
-// time on its issue, set through the ledger by a driver as the status comment is (ADR 0072), with a
-// fake of the labels host. Nothing reaches GitHub (ADR 0021).
+// The lane labels of a batch of a Brewery issue: one `foedrum:<lane>` label at a time on its
+// issue, set through the ledger by a driver as the status comment is, with a fake of the labels
+// host. Nothing reaches GitHub.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

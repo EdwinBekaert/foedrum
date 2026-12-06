@@ -1,6 +1,6 @@
-// Conditional reads of GitHub (ADR 0052): a GET carries the ETag of the answer before it, a 304
+// Conditional reads of GitHub: a GET carries the ETag of the answer before it, a 304
 // answers that body again, and a list is read page by page along the `Link` header. A fake `fetch`;
-// no network (ADR 0021).
+// no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -182,7 +182,7 @@ describe('createGitHubReads', () => {
     });
 
     // GitHub's ETag covers the body alone, and a 304 has no Link header: a page that was full and
-    // the last one answers 304 after a new item starts the page after it (ADR 0333).
+    // the last one answers 304 after a new item starts the page after it.
     it('reads the page after a full page that answers 304, which says nothing of a new page', async () => {
       const list = '/repos/acme/web/issues/7/comments?per_page=2';
       const { reads, requests } = readsWith([

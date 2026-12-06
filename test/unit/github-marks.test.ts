@@ -1,6 +1,6 @@
-// The marks of a claimed issue on GitHub (ADR 0043, ADR 0050): assignee, label and the Brewery's
+// The marks of a claimed issue on GitHub: assignee, label and the Brewery's
 // own comments, from synthetic answers in the shape GitHub's REST API gives
-// (test/fixtures/github/), through a fake `fetch`; no network (ADR 0021).
+// (test/fixtures/github/), through a fake `fetch`; no network.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

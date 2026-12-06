@@ -213,7 +213,7 @@ describe('the Cellarman attempt the tests guard refused goes to the Gauger once 
   });
 
   // The first hand-over above is what makes this one a limit: a second refusal after the Gauger's
-  // round ends the batch as before, the Cellarman having had its two attempts.
+  // round ends the batch, the Cellarman having had its two attempts.
   it('stops the batch on a second refusal in the same pass, and schedules no Gauger: regression test', () => {
     const again = [
       ...beforeImplement,

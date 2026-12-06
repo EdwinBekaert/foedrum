@@ -36,7 +36,7 @@ const issue = (number: number, fields: Partial<TargetIssue> = {}): TargetIssue =
   milestone: undefined,
   assignees: [],
   author: 'alice',
-  // A minute apart by number, so the lower number arrived first (ADR 0208).
+  // A minute apart by number, so the lower number arrived first.
   created: createdOf(number),
   blockedBy: 0,
   labelsAdded: [{ label: 'foedrum', by: 'alice' }],
@@ -101,8 +101,7 @@ describe('isCandidate', () => {
       options(alice),
     ],
     ['an issue this Brewery has a batch of', issue(7), options(alice, { brewed: new Set([7]) })],
-    // A target repository is open to more than the Brewery's users (ADR 0043), and so is its
-    // labelling (ADR 0359).
+    // A target repository is open to more than the Brewery's users, and so is its labelling.
     [
       'an issue whose label someone not in users added',
       issue(7, { labelsAdded: [{ label: 'foedrum', by: 'mallory' }] }),

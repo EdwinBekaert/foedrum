@@ -1,5 +1,5 @@
 // The check step of `npm run check` that fails while .claude/rules/house-yeast/ is not what
-// `npm run house-yeast:rules` would write (#1380): the compare without a process, on an in-memory
+// `npm run house-yeast:rules` would write: the compare without a process, on an in-memory
 // file system. The generator's own files are tested in house-yeast-session-rules.test.ts.
 
 import assert from 'node:assert/strict';

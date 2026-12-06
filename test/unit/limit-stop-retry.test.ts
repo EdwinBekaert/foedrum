@@ -1,4 +1,4 @@
-// What the retry of an attempt a limit stopped does (#1214, ADR 0457): a deadline or a hung process
+// What the retry of an attempt a limit stopped does: a deadline or a hung process
 // stops the attempt and sticks the batch, and the person's retry continues its session instead of
 // starting fresh, whatever the brewer's retryMode.
 

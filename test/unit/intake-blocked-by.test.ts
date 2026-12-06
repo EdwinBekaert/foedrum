@@ -1,8 +1,8 @@
-// An issue "blocked by" an open issue on GitHub waits (ADR 0433, #1178): the intake neither claims a
-// target issue nor orders a Brewery issue while a blocker is open, takes it at the first pass after
-// the last one closed, and leaves a sub-order to the ledger (ADR 0211). A held issue keeps its place
-// in the queue, holds no other issue and is said once; nothing is written for it. A fake tracker and
-// a fake GitHub, no network (ADR 0021).
+// An issue "blocked by" an open issue on GitHub waits: the intake neither claims a target issue
+// nor orders a Brewery issue while a blocker is open, takes it at the first pass after the last one
+// closed, and leaves a sub-order to the ledger. A held issue keeps its place in the queue, holds no
+// other issue and is said once; nothing is written for it. A fake tracker and a fake GitHub, no
+// network.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

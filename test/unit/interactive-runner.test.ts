@@ -1,7 +1,7 @@
-// The brewer runner of `foedrum resume` on a running batch (ADR 0127), with a fake foreground
+// The brewer runner of `foedrum resume` on a running batch, with a fake foreground
 // claude, fake files and a fake headless runner: a resumed attempt opens claude --resume in its
 // worktree with its settings and environment and ends by the out doc the session wrote; a fresh
-// one runs headless. No process starts (ADR 0021).
+// one runs headless. No process starts.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -159,7 +159,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     assert.equal(text, (written as { text: string }).text);
   });
 
-  // ADR 0183: the takeover keeps the engine's rules, for the requests after a compaction too.
+  // The takeover keeps the engine's rules, for the requests after a compaction too.
   it("writes the attempt's system prompt file after its settings and passes it to the session", async () => {
     const systemPrompt = { file: resolve('work', 'settings.system.md'), text: '- Do not push.\n' };
     const resumed = { ...plan('resume'), systemPrompt };
@@ -289,7 +289,6 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     assert.deepEqual(foreground, []);
   });
 
-  // Review of #491: the session never opens without the engine's rules.
   it('does not start claude when the system prompt file cannot be written', async () => {
     const systemPrompt = { file: resolve('work', 'settings.system.md'), text: '- Do not push.\n' };
     const files = {
@@ -505,7 +504,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     });
   });
 
-  // The worktree of a resumed session may have been re-added without its install (review of #440).
+  // The worktree of a resumed session may have been re-added without its install.
   describe("a resumed session's setup (ADR 0163)", () => {
     const withSetup = async (): Promise<ClaudeAttemptPlan> => ({
       ...plan('resume'),
@@ -632,7 +631,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
   });
 
   // An attempt the engine stopped opens no session in the person's terminal: what they did there
-  // would never be read (ADR 0222, #614).
+  // would never be read.
   describe('a stop before the session opens', () => {
     const interactive = (): ClaudeAttemptPlan => ({
       ...plan('new'),
@@ -704,7 +703,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     }
   });
 
-  // ADR 0175: the session resumed after a turn overrun finishes the out doc it wrote.
+  // The session resumed after a turn overrun finishes the out doc it wrote.
   it('puts back the out doc of a session that ran out of turns, and clears none', async () => {
     const outDocFrom = resolve('work', 'attempt', '1.out.md');
     const resumed = plan('resume');
@@ -717,7 +716,7 @@ describe('interactiveBrewerRunnerWith (ADR 0127)', () => {
     assert.ok(!calls.some((call) => call.startsWith('clear ')), calls.join('\n'));
   });
 
-  // ADR 0251, review of #629: the real machine's files put the overrun's copy back.
+  // The real machine's files put the overrun's copy back.
   describe('interactiveBrewerRunner: the out doc of a session that ran out of turns', () => {
     let dir: TempDir;
     beforeEach(() => {

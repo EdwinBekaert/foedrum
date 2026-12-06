@@ -1,4 +1,4 @@
-// The runner that names a Taster's findings of the Gauger (ADR 0528) stops the attempt it wraps, so
+// The runner that names a Taster's findings of the Gauger stops the attempt it wraps, so
 // the engine's stop of a stalled or abandoned attempt reaches the brewer's process.
 
 import assert from 'node:assert/strict';

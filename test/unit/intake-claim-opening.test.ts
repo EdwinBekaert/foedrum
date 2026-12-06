@@ -1,4 +1,4 @@
-// A claim's Brewery issue opens with the target issue's recipe label (ADR 1381), so until the ledger
+// A claim's Brewery issue opens with the target issue's recipe label, so until the ledger
 // records it the intake cannot tell it from an order of the Brewery's own: it orders no Brewery
 // issue while an Ordered claimed batch has none recorded.
 

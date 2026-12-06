@@ -1,6 +1,6 @@
-// The intake of target-repository issues (ADR 0043, #103): one pass records the end of each pull
+// The intake of target-repository issues: one pass records the end of each pull
 // request of a claimed batch on tap, then claims candidates up to the Brewery's free capacity and
-// orders what it won. A fake GitHub and a fake tracker, no network (ADR 0021).
+// orders what it won. A fake GitHub and a fake tracker, no network.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -70,7 +70,7 @@ const issue = (number: number, fields: Partial<TargetIssue> = {}): TargetIssue =
   milestone: undefined,
   assignees: [],
   author: 'alice',
-  // A minute apart by number, so the lower number arrived first (ADR 0208).
+  // A minute apart by number, so the lower number arrived first.
   created: createdOf(number),
   blockedBy: 0,
   ...fields,
@@ -724,7 +724,7 @@ describe('createIntake', () => {
       const batch = log.state().batches.get('1-1');
       assert.deepStrictEqual(batch?.pullRequestEnds, { [pullRequest]: 'merged' });
       assert.equal(batch?.lane.kind, 'on_tap');
-      // No release, no claim mark: those read only a claimed batch's ends (ADR 0043).
+      // No release, no claim mark: those read only a claimed batch's ends.
       assert.deepStrictEqual(marks.due(log.state(), '1-1'), []);
       assert.equal(github.refs.size, 0);
     });
@@ -1045,7 +1045,7 @@ describe('createIntake', () => {
       assert.equal(github.refs.size, 0);
       accept({ kind: 'continue', by: 'alice', via: 'terminal' });
       await breweryIntake(tracker).poll();
-      // web#7 came before #13 (ADR 0208).
+      // web#7 came before #13.
       assert.deepStrictEqual(lanes(), ['12-1 brewing', 'web-7 ordered', '13-1 brewing']);
     });
 
@@ -1162,7 +1162,7 @@ describe('createIntake', () => {
       assert.deepStrictEqual(lanes(), ['12-1 brewing', '13-1 brewing']);
     });
 
-    /** Records that the driver opened the Brewery issue `order` for the claimed batch (ADR 0144). */
+    /** Records that the driver opened the Brewery issue `order` for the claimed batch. */
     const opened = (batchId: string, order: number): void =>
       accept({
         kind: 'record',
@@ -1225,7 +1225,7 @@ describe('createIntake', () => {
       const defaulting = { defaultRecipe: { name: 'nip' } };
       /**
        * Claims web-7 in one pass, opens its Brewery issue as the driver does (the claim effects over
-       * the fake code host, ADR 0144), and lists the Brewery as the next pass reads it.
+       * the fake code host), and lists the Brewery as the next pass reads it.
        */
       const claimedAndOpened = async (labels: string[]): Promise<TargetIssue[]> => {
         const target = issue(7, { labels: ['foedrum', ...labels] });
@@ -1314,7 +1314,7 @@ describe('createIntake', () => {
       accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
       opened('web-7', 12);
       accept({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
-      // The cancel's release, applied by the driver, lets the issue be ordered again (ADR 0105).
+      // The cancel's release, applied by the driver, lets the issue be ordered again.
       released('web-7', web, 7, 12);
       accept({ kind: 'order', batchId: 'web-7-2', order: { issue: 7, repo: web } });
       const stale = fakeTracker({
@@ -1353,7 +1353,7 @@ describe('createIntake', () => {
       await breweryIntake(tracker, { capacity: 1 }).poll();
       assert.deepStrictEqual(asked, []);
       // A claimed batch is routed by its Brewery issue: nothing is listed for it until that is
-      // recorded, then only the Brewery is, never its target repository (ADR 0156).
+      // recorded, then only the Brewery is, never its target repository.
       accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
       const unopened = fakeTracker({ [brewery]: [], [web]: [issue(7)], [api]: [] });
       await breweryIntake(unopened.tracker, { capacity: 1 }).poll();
@@ -1465,7 +1465,7 @@ describe('createIntake', () => {
     describe("the Brewery's default recipe for a claimed order (ADR 0449)", () => {
       const reason = "the Brewery's default recipe, for an issue with no recipe label";
       const defaulting = { defaultRecipe: { name: 'nip' } };
-      /** web-7 claimed, whose Brewery issue #12 the driver opened (ADR 0144). */
+      /** web-7 claimed, whose Brewery issue #12 the driver opened. */
       const claimed = (): void => {
         accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
         opened('web-7', 12);
