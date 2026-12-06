@@ -393,6 +393,24 @@ describe('decide: a conflict on an open pull request goes to the Blender (#1402)
     assert.deepEqual(scheduledSteps(events).slice(-3), ['blend', 'green', OPEN]);
   });
 
+  it('goes from the Blender to the pull request step though green had to be tried again, when the batch change is the same', () => {
+    const context = contextOf(withBlender);
+    const merging = begin(run(context, onTap, fix));
+    const merged = begin(
+      run(
+        context,
+        merging,
+        finish('blend', 1, { kind: 'succeeded', output: { ownChange: 'same' } }),
+      ),
+    );
+    // Green's attempt after the Blender read nothing (its deadline killed it), so it runs again.
+    const killed = { kind: 'failed', retryable: true, reason: 'deadline passed' } as const;
+    const again = begin(run(context, merged, finish('green', 2, killed)));
+    assert.equal(lastScheduled(again).stepId, 'green');
+    const events = run(context, again, finish('green', 3, succeeded));
+    assert.equal(lastScheduled(events).stepId, OPEN);
+  });
+
   it("runs the mutants and the taste again before the pull request when the merge changed the batch's own lines", () => {
     const context = contextOf(withBlender);
     const merging = begin(run(context, onTap, fix));
