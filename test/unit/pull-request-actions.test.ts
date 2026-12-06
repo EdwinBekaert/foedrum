@@ -713,6 +713,25 @@ describe('pullRequestActions: the pull request', () => {
       assert.match(body, /\nNo How it works: the Cellarman wrote none\.\n/);
     });
 
+    it('names the brewer of the recipe a later choice moved the batch to, not of its first', async () => {
+      const { actions, requests } = actionsWith({ writerOf });
+      const later: Event = {
+        type: 'batch.recipe_chosen',
+        batchId: '12-1',
+        recipe: 'dry-hop',
+        reason: 'a person chose it',
+        source: 'label',
+      };
+      const chosen = brewed.map((event) =>
+        event.type === 'batch.recipe_chosen' ? { ...event, recipe: 'nip' } : event,
+      );
+      keysOf(fold([ordered({ issue: 12 }), ...chosen, later, ...opening]), actions);
+      await actions.target.apply(open);
+      const body = requests[0]?.request.body ?? '';
+      assert.match(body, /\nNo How it works: the Finer wrote none\.\n/);
+      assert.doesNotMatch(body, /Cellarman/);
+    });
+
     it('names no brewer when the recipe cannot tell who writes it', async () => {
       const body = await bodyOf('ale');
       assert.match(body, /\nNo How it works\.\n/);
