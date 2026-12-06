@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { stripVTControlCharacters } from 'node:util';
 import type { ProcessOutcome, RunOptions, RunProcess } from '../../scripts/process-runner.ts';
 import {
   type BudgetOptions,
@@ -14,6 +15,7 @@ import {
   type TestEvent,
   withoutCpuTimes,
 } from '../../scripts/test-budget-reporter.ts';
+import { recordedEvents, recordedTap } from '../helpers/node-test-events.ts';
 
 const cwd = join(import.meta.dirname, 'repo');
 const fileA = join(cwd, 'test', 'unit', 'a.test.ts');
@@ -830,6 +832,88 @@ describe('budgetReporter with readings it cannot use', () => {
     const { lines, failed } = await report([...unusableReadings(fileA), summary(fileA, 5100)]);
     assert.equal(failed, true);
     assert.match(overLines(lines)[0] ?? '', /took 5\.10 s of wall time \(no CPU time reported\)/);
+  });
+});
+
+// The events and TAP of a file run under npm test's preload by the real runner, recorded once
+// (ADR 1528): each test process reports its CPU time through scripts/test-cpu-time.ts, the runner
+// passes it on with the file, the spec reporter hides it, and a file over the budget fails the run.
+describe('npm test reporters on a recorded node --test run', () => {
+  const events = () => recordedEvents<TestEvent>('cpu-time', cwd);
+  const source = async function* () {
+    yield* events();
+  };
+  // npm test's reporter in CI over the recording, its runs alone answered by the recorded TAP.
+  const run = async (overrides: Partial<BudgetOptions>) => {
+    let failed = false;
+    let measured = 0;
+    const runProcess: RunProcess = async () => {
+      measured += 1;
+      return { exitCode: 0, output: recordedTap('cpu-time') };
+    };
+    const reporter = npmTestReporter(
+      {
+        cwd,
+        fail: () => {
+          failed = true;
+        },
+        remeasure: remeasureAlone({ execPath: 'node', cwd, runProcess }),
+        ...overrides,
+      },
+      { CI: 'true' },
+    );
+    let text = '';
+    for await (const chunk of reporter(source())) text += chunk;
+    return { output: text, failed, measured };
+  };
+
+  it("lists the test file's CPU time and lets the run pass within the budget", async () => {
+    const { output, failed, measured } = await run({});
+    assert.equal(failed, false);
+    assert.equal(measured, 0);
+    assert.deepEqual(output.split('\n').slice(0, 2), [
+      'test file times (budget 5 s of CPU time per file in test/unit/, ADR 0036)',
+      '  0.33 s CPU  0.03 s wall  sample.test.ts',
+    ]);
+  });
+
+  it("shows the file's tests but not its CPU time diagnostic in the spec output", async () => {
+    // By a URL tsc does not follow: the `compose` scripts/spec-reporter.ts imports is missing from
+    // the node types, and tsconfig.json leaves scripts/ out but for what the tests import.
+    const spec = new URL('../../scripts/spec-reporter.ts', import.meta.url).href;
+    const { default: specReporter } = (await import(spec)) as {
+      default: (source: AsyncIterable<TestEvent>) => AsyncIterable<string>;
+    };
+    let output = '';
+    for await (const chunk of specReporter(source())) output += chunk;
+    const lines = stripVTControlCharacters(output).split(/\r?\n/);
+    assert.ok(
+      lines.some((line) => line.startsWith('✔ passes')),
+      output,
+    );
+    // spec's diagnostics are the run's summary only.
+    const notes = lines.filter((line) => line.startsWith('ℹ ')).map((line) => line.split(' ')[1]);
+    assert.deepEqual(notes, [
+      'tests',
+      'suites',
+      'pass',
+      'fail',
+      'cancelled',
+      'skipped',
+      'todo',
+      'duration_ms',
+    ]);
+  });
+
+  // A file over the budget in the run is run again alone, its TAP read (ADR 0089).
+  it('measures a file over the budget again alone and names both readings', async () => {
+    const { output, failed, measured } = await run({ budgetMs: 0, budgetedDir: '' });
+    assert.equal(failed, true);
+    assert.equal(measured, 3);
+    assert.match(
+      output,
+      /^✖ sample\.test\.ts used 0\.33 s of CPU time alone \(0\.33 s in the run\), over the 0 s budget/m,
+    );
   });
 });
 

@@ -1,8 +1,7 @@
-// The Brewery's recipe files as the engine's Recipes (ADR 0053), the core (ADR 0021): every
-// recipe, brewer and lens file is read and checked, and either all of them load or none does.
-// Foedrum's defaults lie under the Brewery's files: a Brewery file replaces the default of its
-// name (ADR 0098), a lens the default of its folder and name (ADR 0143). brewery-files.ts reads the
-// files.
+// The Brewery's recipe files as the engine's Recipes (docs/design/recipes/recipes.md), the core:
+// every recipe, brewer and lens file is read and checked, and either all of them load or none
+// does. Foedrum's defaults lie under the Brewery's files: a Brewery file replaces the default of
+// its name, a lens the default of its folder and name. brewery-files.ts reads the files.
 
 import { BrewerFrontmatter } from '../schemas/brewer.ts';
 import type { Effort, ModelLevel } from '../schemas/models.ts';
@@ -42,20 +41,17 @@ interface FilesByKind {
 
 /**
  * The Brewery's recipe files (`recipes/*.jsonc`), brewer files (`brewers/*.md`) and lens files
- * (`lenses/diff/*.md`, `lenses/plan/*.md`, ADR 0143), and Foedrum's own defaults (ADR 0098), each
- * by its path in `defaults/`.
+ * (`lenses/diff/*.md`, `lenses/plan/*.md`), and Foedrum's own defaults, each by its path in
+ * `defaults/`.
  */
 export interface BreweryFiles extends FilesByKind {
   defaults?: Partial<FilesByKind> & {
-    /** Foedrum's `defaults/models.jsonc`, merged under the Brewery's models.jsonc (ADR 0153). */
+    /** Foedrum's `defaults/models.jsonc`, merged under the Brewery's models.jsonc. */
     models?: BreweryFile;
   };
 }
 
-/**
- * A recipe a step that chooses the recipe may offer: its name, type, description and guidance
- * (ADR 0232, ADR 0365, ADR 0375).
- */
+/** A recipe a step that chooses the recipe may offer: its name, type, description and guidance. */
 export interface RecipeChoice {
   name: string;
   type: RecipeType;
@@ -63,16 +59,16 @@ export interface RecipeChoice {
   guidance: RecipeGuidance;
 }
 
-/** A lens's text, from the Brewery's `lenses/` or Foedrum's defaults (ADR 0098). */
+/** A lens's text, from the Brewery's `lenses/` or Foedrum's defaults. */
 export interface Lens {
-  /** Its folder and file name: `diff/<name>` or `plan/<name>` (ADR 0143). */
+  /** Its folder and file name: `diff/<name>` or `plan/<name>`. */
   name: string;
   /** The file it was read from: `lenses/<folder>/<name>.md` or `defaults/lenses/<folder>/<name>.md`. */
   path: string;
   text: string;
 }
 
-/** A brewer as its step runs it: with the model level and effort the step names (ADR 0397). */
+/** A brewer as its step runs it: with the model level and effort the step names. */
 export type BrewerOnStep = BrewerFrontmatter & { model: ModelLevel; effort: Effort };
 
 /** A brewer file as read, before a step names its level and effort. */
@@ -80,52 +76,52 @@ export type ShelvedBrewer = Omit<StepBrewer, 'brewer'> & { brewer: BrewerFrontma
 
 /** The brewer of a recipe's step, with its instructions: the brewer file's body. */
 export interface StepBrewer {
-  /** Its brewer, with the model level and effort its step names (ADR 0397). */
+  /** Its brewer, with the model level and effort its step names. */
   brewer: BrewerOnStep;
   instructions: string;
   /** The lenses its inputs name, by name. */
   lenses?: ReadonlyMap<string, Lens>;
-  /** On a Taster's step: the lens it reviews through, `diff/<name>` or `plan/<name>` (ADR 0161). */
+  /** On a Taster's step: the lens it reviews through, `diff/<name>` or `plan/<name>`. */
   lens?: string;
-  /** On a Taster's step of several lenses: each, in the step's order, reviewed together (ADR 0220). */
+  /** On a Taster's step of several lenses: each, in the step's order, reviewed together. */
   together?: readonly string[];
   /**
-   * On a Taster's step: whether a `changes` verdict holds the batch up (ADR 0161); on Brett's,
-   * whether a survivor does (ADR 0319).
+   * On a Taster's step: whether a `changes` verdict holds the batch up; on Brett's, whether a
+   * survivor does.
    */
   blocking?: boolean;
-  /** On a Taster's step in a parallel group: the group (ADR 0168, ADR 0349). */
+  /** On a Taster's step in a parallel group: the group. */
   group?: string;
-  /** On an interactive step: the recipe's first message to the session (ADR 0222). */
+  /** On an interactive step: the recipe's first message to the session. */
   interactive?: { prompt: string };
-  /** On a step a person's choice schedules: that choice (ADR 0286). */
+  /** On a step a person's choice schedules: that choice. */
   chosenBy?: ChosenBy;
   /**
-   * On a step that chooses the recipe: the Brewery's recipes but those that choose one, in order
-   * (ADR 0232); on a step whose brewer names the recipes input or writes a plan, or that reviews a
-   * plan, those of type `brew`, the recipes a sub-order may run with (ADR 0234, ADR 0365).
+   * On a step that chooses the recipe: the Brewery's recipes but those that choose one, in order;
+   * on a step whose brewer names the recipes input or writes a plan, or that reviews a plan, those
+   * of type `brew`, the recipes a sub-order may run with (ADR 0365).
    */
   choices?: readonly RecipeChoice[];
 }
 
-/** Why a recipe offered as a choice without guidance is refused, and the fix (ADR 0375). */
+/** Why a recipe offered as a choice without guidance is refused, and the fix. */
 const unguidedLine = (name: string): string =>
   `the recipe ${name} is offered as a choice, so it needs "guidance": add "guidance": { "chooseWhen": "<the orders it is for>", "notWhen": "<the orders it is not for, and what to choose for them>", "bestUsed": "<how it is best used>" }, each one line of at most 300 characters (ADR 0375)`;
 
-/** Every brewer and lens in use, and what names them: what doctor reports on (ADR 0141). */
+/** Every brewer and lens in use, and what names them: what doctor reports on. */
 export interface Catalog {
   brewers: readonly (ShelvedBrewer & { name: string; path: string })[];
   lenses: readonly Lens[];
   /**
    * The brewers the recipes' steps name, the lenses those brewers' inputs and steps name, and of
-   * those the lenses a lens step reviews through (ADR 0221).
+   * those the lenses a lens step reviews through.
    */
   named: {
     brewers: ReadonlySet<string>;
     lenses: ReadonlySet<string>;
     reviewLenses: ReadonlySet<string>;
   };
-  /** Every brewer step's model level and effort, with its brewer and recipe file (ADR 0397). */
+  /** Every brewer step's model level and effort, with its brewer and recipe file. */
   stepLevels: readonly StepLevels[];
 }
 
@@ -142,11 +138,11 @@ export interface StepLevels {
 export interface StepBrewers {
   /** The brewer of step `stepId` of recipe `recipe`, or `undefined` when there is no such step. */
   find(recipe: string, stepId: string): StepBrewer | undefined;
-  /** Whether recipe `recipe` has a step of id `stepId`, of a brewer or not (#774). */
+  /** Whether recipe `recipe` has a step of id `stepId`, of a brewer or not. */
   has(recipe: string, stepId: string): boolean;
 }
 
-/** The checks of the loaded recipes' check steps (ADR 0069). */
+/** The checks of the loaded recipes' check steps. */
 export interface StepChecks {
   /** The checks of step `stepId` of recipe `recipe`, or `undefined` when it is no check step. */
   find(recipe: string, stepId: string): readonly CheckRef[] | undefined;
@@ -154,20 +150,20 @@ export interface StepChecks {
   any(): boolean;
   /** The step whose tests step `stepId` of recipe `recipe` proves red, when it is a red proof. */
   proves(recipe: string, stepId: string): string | undefined;
-  /** The first red proof of recipe `recipe` and the step it proves, when it has one (ADR 0078). */
+  /** The first red proof of recipe `recipe` and the step it proves, when it has one. */
   redProof(recipe: string): { id: string; of: string } | undefined;
   /**
    * The survey whose map step `stepId` of recipe `recipe` reads against one run, with the rounds
    * its onFail route sends back to it, when it is a survey's check (ADR 0298).
    */
   surveys?(recipe: string, stepId: string): { of: string; maxRounds: number } | undefined;
-  /** The check of recipe `recipe` that reads a survey's map, when it has one (ADR 0298). */
+  /** The check of recipe `recipe` that reads a survey's map, when it has one. */
   surveyCheck?(recipe: string): { id: string; of: string } | undefined;
 }
 
 /**
  * A check step's checks, and for a red proof the step whose tests it proves; for a survey's check,
- * the survey and the rounds its route sends back to it (ADR 0298).
+ * the survey and the rounds its route sends back to it.
  */
 interface StepCheck {
   checks: readonly CheckRef[];
@@ -184,7 +180,7 @@ export type LoadedRecipes =
       /** The paths of the default files in use: those the Brewery has no file of its name for. */
       defaults: readonly string[];
       catalog: Catalog;
-      /** The recipes that prove their tests red, by name: `foedrum doctor` reads their test lines (ADR 0376). */
+      /** The recipes that prove their tests red, by name: `foedrum doctor` reads their test lines. */
       testFirst: readonly string[];
     }
   /** One line per problem, each starting with the file it is about. */
@@ -195,7 +191,7 @@ export const INVALID_RECIPES = "the Brewery's recipes are not valid";
 
 /**
  * The most text one input of a brewer may hold: it reaches the prompt on stdin, and the event log
- * through the out doc. A lens is held to it when the brewer loads (ADR 0098).
+ * through the out doc. A lens is held to it when the brewer loads.
  */
 export const MAX_INPUT_BYTES = 1024 * 1024;
 
@@ -215,7 +211,7 @@ const nameOf = (path: string): string => (path.split('/').at(-1) ?? '').replace(
 
 /**
  * What a file replaces a default by: its path in its kind's folder, without the extension, so
- * `nip` for `recipes/nip.jsonc` and `diff/security` for `lenses/diff/security.md` (ADR 0143).
+ * `nip` for `recipes/nip.jsonc` and `diff/security` for `lenses/diff/security.md`.
  */
 const keyOf = (path: string): string =>
   path
@@ -243,7 +239,7 @@ function keptDefaults(
   return defaults.filter((file) => isFolder(file) || !names.has(keyOf(file.path)));
 }
 
-/** The defaults the Brewery keeps, by kind: those it has no file of the same name for (ADR 0098). */
+/** The defaults the Brewery keeps, by kind: those it has no file of the same name for. */
 function defaultsKept(files: BreweryFiles): Required<FilesByKind> {
   const { defaults = {} } = files;
   return {
@@ -253,7 +249,7 @@ function defaultsKept(files: BreweryFiles): Required<FilesByKind> {
   };
 }
 
-/** The files the load reads, by kind: the Brewery's own, then the defaults it keeps (ADR 0098). */
+/** The files the load reads, by kind: the Brewery's own, then the defaults it keeps. */
 export function filesInUse(files: BreweryFiles): Required<FilesByKind> {
   const kept = defaultsKept(files);
   return {
@@ -265,7 +261,7 @@ export function filesInUse(files: BreweryFiles): Required<FilesByKind> {
 
 /**
  * Each Brewery file that replaces a default of the same name, with that default, recipes, then
- * brewers, then lenses (ADR 0098, ADR 0141).
+ * brewers, then lenses.
  */
 export function replacedDefaults(
   files: BreweryFiles,
@@ -286,8 +282,8 @@ export function replacedDefaults(
 }
 
 /**
- * The paths of the defaults the Brewery has no file of the same name for (ADR 0098), then Foedrum's
- * models.jsonc, which always applies under the Brewery's and is listed, not loaded (ADR 0153).
+ * The paths of the defaults the Brewery has no file of the same name for, then Foedrum's
+ * models.jsonc, which always applies under the Brewery's and is listed, not loaded.
  */
 function defaultsInUse(files: BreweryFiles): string[] {
   const { recipes, brewers, lenses } = defaultsKept(files);
@@ -335,7 +331,7 @@ type BrewerStep = Extract<Step, { brewer: string }>;
 type CheckStep = Extract<Step, { check: unknown }>;
 type ActionStep = Extract<Step, { action: string }>;
 type GateStep = Extract<Step, { gate: string }>;
-/** A route back: where to, and how often (ADR 0064). */
+/** A route back: where to, and how often. */
 type Route = NonNullable<Extract<Step, { parallel: unknown }>['onFindings']>;
 
 /** A step the engine runs, as its recipe answers about it. */
@@ -345,45 +341,45 @@ interface LineStep {
   /** A `Duration`. */
   deadline: string;
   stall: Stall | undefined;
-  /** Its attempts of the round `attempts` ends in (ADR 0325). */
+  /** Its attempts of the round `attempts` ends in. */
   round: (attempts: readonly Attempt[]) => readonly Attempt[];
   /** Whether it gets another attempt after `attempts`, the last of which failed retryably. */
   mayRetry: (attempts: readonly Attempt[]) => boolean;
   /**
    * Where its onFail (a check), onBlocked findings (a brewer) or onPullRequestFail (the
-   * openPullRequest action, ADR 0219) route goes, and how often.
+   * openPullRequest action) route goes, and how often.
    */
   route: { why: RouteWhy; goto: string; maxRounds: number; perPass: boolean } | undefined;
-  /** The action it is, which the engine runs itself (ADR 0071); none for a brewer or a check. */
+  /** The action it is, which the engine runs itself; none for a brewer or a check. */
   action?: RecipeAction;
-  /** How old what a delete action removes is, in milliseconds (ADR 0383). */
+  /** How old what a delete action removes is, in milliseconds. */
   olderThan?: number;
-  /** A check step, a red proof too (ADR 0069). */
+  /** A check step, a red proof too. */
   isCheck?: true;
-  /** A check step that expects its checks to pass: not a red proof (ADR 0164). */
+  /** A check step that expects its checks to pass: not a red proof. */
   passes?: true;
-  /** A red proof's: the step whose tests it proves red (ADR 0078). */
+  /** A red proof's: the step whose tests it proves red. */
   proves?: string;
-  /** The parallel group it is a child of (ADR 0168). */
+  /** The parallel group it is a child of. */
   group?: string;
-  /** A child of a group that runs again after every round back for findings (ADR 0357). */
+  /** A child of a group that runs again after every round back for findings. */
   everyRound?: true;
-  /** A brewer step whose attempts run as a person's session (ADR 0222). */
+  /** A brewer step whose attempts run as a person's session. */
   interactive?: true;
-  /** A brewer step whose answer chooses the batch's recipe (ADR 0232). */
+  /** A brewer step whose answer chooses the batch's recipe. */
   chooses?: true;
-  /** The person's choice that schedules it, which no step continues to (ADR 0286). */
+  /** The person's choice that schedules it, which no step continues to. */
   chosenBy?: ChosenBy;
 }
 
 /**
- * The deadline of the openPullRequest action (ADR 0071): its effects are retried on every pass of
- * the driver until then, through a GitHub rate-limit pause, which lasts an hour at most (ADR 0052).
+ * The deadline of the openPullRequest action: its effects are retried on every pass of the driver
+ * until then, through a GitHub rate-limit pause, which lasts an hour at most (ADR 0052).
  */
 const ACTION_DEADLINE = '2h';
 /**
- * How many attempts the action gets in each round of its pull request (ADR 0219): one fails only
- * when it has nothing to push.
+ * How many attempts the action gets in each round of its pull request: one fails only when it has
+ * nothing to push.
  */
 const ACTION_ATTEMPTS = 3;
 
@@ -409,11 +405,11 @@ const delivered = (outcome: StepOutcome): boolean =>
 export const deliveryRound = (attempts: readonly Attempt[]): readonly Attempt[] =>
   roundOf(attempts, delivered);
 
-/** Whether an action gets another attempt after `attempts` (ADR 0219, ADR 0325). */
+/** Whether an action gets another attempt after `attempts`. */
 export const actionMayRetry = (attempts: readonly Attempt[]): boolean =>
   deliveryRound(attempts).length < ACTION_ATTEMPTS;
 
-/** The deadline of a check step without one of its own (ADR 0069). */
+/** The deadline of a check step without one of its own. */
 const CHECK_DEADLINE = '30m';
 
 /**
@@ -427,7 +423,7 @@ const CHECK_RETRIES = 3;
 const noReading = (outcome: StepOutcome): boolean =>
   outcome.kind === 'cancelled' || (outcome.kind === 'failed' && outcome.retryable);
 
-/** The round of a check step: its attempts since its latest that read the tree (ADR 0325). */
+/** The round of a check step: its attempts since its latest that read the tree. */
 export const readingRound = (attempts: readonly Attempt[]): readonly Attempt[] =>
   roundOf(attempts, (outcome) => !noReading(outcome));
 
@@ -439,7 +435,7 @@ const readNothing = (attempt: Attempt): boolean =>
 export const checkMayRetry = (attempts: readonly Attempt[]): boolean =>
   readingRound(attempts).filter(readNothing).length < CHECK_RETRIES;
 
-/** The recipe's settings after routing, which a `when` may read (ADR 0064). */
+/** The recipe's settings after routing, which a `when` may read. */
 interface Settings {
   testFirst: boolean;
 }
@@ -456,7 +452,7 @@ function partsOf(when: string) {
 /** Why the engine cannot follow `when` yet, or `undefined` when it reads a recipe setting. */
 function unfollowedWhen(id: string, when: string): string | undefined {
   const { step, field } = partsOf(when);
-  // A step's result is not recorded for a when to read until tasting lands (#26).
+  // A step's result is not recorded for a when to read.
   if (step !== 'recipe') {
     return `step "${id}" has a "when" that reads step "${step}", which the engine does not follow yet (ADR 0064)`;
   }
@@ -474,14 +470,14 @@ function holds(when: string, settings: Settings): boolean {
   return (String(value) === compare.value) === (compare.op === '==');
 }
 
-/** The actions the engine runs: the openPullRequest action (ADR 0071) and rack's (ADR 0383). */
+/** The actions the engine runs: the openPullRequest action and rack's. */
 const RUN_ACTIONS: ReadonlySet<string> = new Set([
   'openPullRequest',
   'archive',
   'deleteArchives',
   'deleteTemporary',
 ]);
-/** Rack's actions that delete what is older than their `olderThan` (ADR 0383). */
+/** Rack's actions that delete what is older than their `olderThan`. */
 const DELETES: ReadonlySet<string> = new Set(['deleteArchives', 'deleteTemporary']);
 
 /**
@@ -504,16 +500,15 @@ function runnableStep(step: Step): BrewerStep | CheckStep | ActionStep | GateSte
   return runs;
 }
 
-/** Whether `brewer` is a Taster: it answers with findings and a verdict (ADR 0161). */
+/** Whether `brewer` is a Taster: it answers with findings and a verdict. */
 const isTaster = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === TASTING;
 
-/** Whether `brewer` is Brett: it proposes mutants, which the engine runs (ADR 0311, ADR 0313). */
+/** Whether `brewer` is Brett: it proposes mutants, which the engine runs (ADR 0313). */
 const isBrett = (brewer: BrewerFrontmatter): boolean => brewer.output.schema === MUTANTS;
 
 /**
- * Why the lens and blocking flag of `step` cannot load with `brewer` (ADR 0161): a lens only on a
- * Taster's step, which needs one, and blocking only there or on Brett's, whose survivors then
- * block it (ADR 0319).
+ * Why the lens and blocking flag of `step` cannot load with `brewer`: a lens only on a Taster's
+ * step, which needs one, and blocking only there or on Brett's, whose survivors then block it.
  */
 function untasted(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
   const id = stepId(step);
@@ -561,7 +556,7 @@ function untasted(step: BrewerStep, brewer: BrewerFrontmatter): string[] {
  * Why the route of a Taster's `step` cannot load (ADR 0354): its findings always go back, along
  * `onFindings` on its parallel group, `grouped`, or on the step when it stands alone, and never by
  * `blocking` or `onBlocked`. A group without a route is refused once, for the group. Only a group's
- * child may say `everyRound` (ADR 0357).
+ * child may say `everyRound`.
  */
 function unrouted(step: BrewerStep, group: string | undefined): string[] {
   const id = stepId(step);
@@ -586,7 +581,7 @@ function unrouted(step: BrewerStep, group: string | undefined): string[] {
           `step "${id}" in the parallel group "${group}" has "onFindings": put it on the group, whose children share its rounds (ADR 0354)`,
         ];
   }
-  // Only a group leaves out a child after a round back (ADR 0357).
+  // Only a group leaves out a child after a round back.
   if (step.everyRound === true) {
     return [
       `step "${id}" has "everyRound", but is in no parallel group: a Taster's step on its own runs again after every round back; take "everyRound" off (ADR 0357)`,
@@ -599,26 +594,26 @@ function unrouted(step: BrewerStep, group: string | undefined): string[] {
     : [];
 }
 
-/** The input a lens step's Taster reads its lens from (ADR 0161). */
+/** The input a lens step's Taster reads its lens from. */
 const LENS_INPUT = 'lens';
 
 /**
  * The guards the engine follows: the out doc, which the runner requires of every attempt anyway; a
- * commit after the start for a `done` of a brewer that produces commits (ADR 0074); and
- * testsUnchanged, which the tests guard checks after the attempt (ADR 0078).
+ * commit after the start for a `done` of a brewer that produces commits; and testsUnchanged, which
+ * the tests guard checks after the attempt.
  */
 const ENFORCED_GUARDS: ReadonlySet<string> = new Set([
   'requiresOutDoc',
   'requiresCommits',
   'testsUnchanged',
-  // The survey's wrapper checks the attempt's commits (ADR 0298).
+  // The survey's wrapper checks the attempt's commits.
   'testMapOnly',
 ]);
 
 /** What `brewer` asks for that the attempt plan does not carry yet (ADR 0059). */
 function unplannable(brewer: BrewerFrontmatter): string[] {
   return [
-    // Every attempt works in a worktree at the task tree (ADR 0066).
+    // Every attempt works in a worktree at the task tree.
     ...(brewer.tree === 'task' ? [] : [`"tree": "${brewer.tree}"`]),
     ...(brewer.skills.length > 0 ? ['"skills"'] : []),
     ...(brewer.mcp.length > 0 ? ['"mcp"'] : []),
@@ -632,14 +627,14 @@ function unplannable(brewer: BrewerFrontmatter): string[] {
 }
 
 /**
- * Why a test-first recipe does not prove its tests red before it writes code (ADR 0064): it needs
- * a red proof of its first step that commits, and no other step that commits before that proof.
+ * Why a test-first recipe does not prove its tests red before it writes code: it needs a red proof
+ * of its first step that commits, and no other step that commits before that proof.
  */
 function unproven(recipe: RecipeFile, commits: (step: Step) => boolean): string[] {
   const order = [...walk(recipe.steps, ['steps'])].map(({ step }) => step);
   const first = order.find(commits);
   const proven = first === undefined ? undefined : stepId(first);
-  // A red proof's `of`, never a survey's check's (ADR 0298).
+  // A red proof's `of`, never a survey's check's.
   const at = order.findIndex(
     (step) => 'of' in step && step.of === proven && 'expect' in step && step.expect === 'fail',
   );
@@ -661,7 +656,7 @@ function unproven(recipe: RecipeFile, commits: (step: Step) => boolean): string[
 /**
  * A route as its rounds are counted: where it goes back to, why, and whether per pass; and the
  * proven step, when a round of the route may go there instead, which counts as a round of the route
- * too (ADR 0528).
+ * too.
  */
 export interface CountedRoute {
   why: RouteWhy;
@@ -685,8 +680,8 @@ const onPath = (batch: Batch, stepId: string, attempt: number): boolean =>
 // Where the current pass through step `id` of the recipe's `line` began on the batch's path: at
 // the latest attempt, of `id` or of a step before it, that the route of a later step scheduled and
 // that started, or before the path's start; an attempt that never started, one an earlier Stuck
-// abandoned, is not on the path and starts no pass (ADR 0461). A person's retry or answer carries
-// the route of the attempt it stands in for, and its own place on the path (ADR 0480).
+// abandoned, is not on the path and starts no pass. A person's retry or answer carries the route
+// of the attempt it stands in for, and its own place on the path.
 const passStart = (batch: Batch, line: readonly string[], id: string): number => {
   const index = line.indexOf(id);
   return Math.max(
@@ -708,15 +703,14 @@ const passStart = (batch: Batch, line: readonly string[], id: string): number =>
 
 /**
  * The rounds `route` of step `id`, in the recipe's `line` of steps, has used, counting the routes
- * from the steps `from` (ADR 0064). An onFindings, onBlocked or onFail route counts only those of
- * the batch's latest run from a recipe choice or a rewind, numbered from the goto step's first
- * attempt in that run; an onPullRequestFail route counts over the batch's life, since its rounds
- * are the one pull request's (ADR 0369). A route counted per pass counts only those of its current
- * pass, since a later step's route last brought the batch back through its step, so every pass has
- * its own rounds (ADR 0461). A round is its routed attempt and the retries and answers of it,
- * counted once and placed at the first of them that started (ADR 0480). The loaded recipe and the
- * tests' fake recipe both count with it. A round the route sent to its `alsoGoto` counts as well
- * (ADR 0528).
+ * from the steps `from`. An onFindings, onBlocked or onFail route counts only those of the batch's
+ * latest run from a recipe choice or a rewind, numbered from the goto step's first attempt in that
+ * run; an onPullRequestFail route counts over the batch's life, since its rounds are the one pull
+ * request's. A route counted per pass counts only those of its current pass, since a later step's
+ * route last brought the batch back through its step, so every pass has its own rounds. A round is
+ * its routed attempt and the retries and answers of it, counted once and placed at the first of
+ * them that started. The loaded recipe and the tests' fake recipe both count with it. A round the
+ * route sent to its `alsoGoto` counts as well.
  */
 export const routeRounds = (
   batch: Batch,
@@ -753,8 +747,8 @@ const roundsTo = (
       start.route.why === why &&
       start.attempt >= first &&
       // In a pass, a round a Stuck abandoned before any of it started is no round: it is on no
-      // pass (ADR 0461). A per-run or a life count keeps it, as ADR 0369 counts it. The phase
-      // check only narrows the type: a finished attempt has no `abandoned`.
+      // pass. A per-run or a life count keeps it. The phase check only narrows the type: a
+      // finished attempt has no `abandoned`.
       !(
         route.perPass &&
         round.every(
@@ -771,7 +765,7 @@ const roundsTo = (
 
 /**
  * A recipe of brewer and check steps in a line, a parallel group's children in its place, and its
- * settings; `groups` holds each group's `when`, if it has one (ADR 0168).
+ * settings; `groups` holds each group's `when`, if it has one.
  */
 function lineRecipe(
   name: string,
@@ -793,11 +787,10 @@ function lineRecipe(
   const indexOf = (id: string): number =>
     groups.has(id) ? steps.findLastIndex((entry) => entry.group === id) : at(id).index;
   const opens = steps.find((entry) => entry.action === 'openPullRequest')?.id;
-  // The step the first red proof proves, as the testsUnchanged guard reads it (ADR 0358).
+  // The step the first red proof proves, as the testsUnchanged guard reads it.
   const proves = steps.find((entry) => entry.proves !== undefined)?.proves;
-  // The last checks before the pull request read the code it will hold (ADR 0164): of those the
-  // recipe runs by its own settings (ADR 0064), not a batch's whose plan turned test-first off
-  // (ADR 0371).
+  // The last checks before the pull request read the code it will hold: of those the recipe runs
+  // by its own settings, not a batch's whose plan turned test-first off.
   const runs = ({ when }: LineStep) => when === undefined || holds(when, settings);
   const merges =
     opens === undefined
@@ -811,15 +804,14 @@ function lineRecipe(
   const attemptsOf = (batch: Batch, id: string): readonly Attempt[] => [
     ...(batch.steps.get(id)?.attempts.values() ?? []),
   ];
-  // A group's children share its findings route's rounds, whichever child sent the batch back
-  // (ADR 0354).
+  // A group's children share its findings route's rounds, whichever child sent the batch back.
   const line = steps.map(({ id }) => id);
   const roundsOf: Recipe['rounds'] = (batch, id, why) => {
     const { route, group } = at(id);
     if (route === undefined || route.why !== why) return undefined;
     const from = why === 'findings' && group !== undefined ? (children.get(group) ?? []) : [id];
     // A findings route may send a round to the proven step instead, for the findings that name its
-    // tests (ADR 0528).
+    // tests.
     const alsoGoto = why === 'findings' && proves !== route.goto ? proves : undefined;
     return routeRounds(batch, line, id, { ...route, alsoGoto }, from);
   };
@@ -837,7 +829,7 @@ function lineRecipe(
     choosesRecipe: (id) => byId.get(id)?.chooses === true,
     chosen: (option) => steps.find((entry) => entry.chosenBy === option)?.id,
     action: (id) => at(id).action,
-    // A group is no check, and no step of the line (ADR 0514).
+    // A group is no check, and no step of the line.
     check: (id) => byId.get(id)?.isCheck === true,
     olderThan: (id) => at(id).olderThan,
     mergesBase: (id) => id === merges,
@@ -846,12 +838,12 @@ function lineRecipe(
     stall: (id) => at(id).stall,
     skip: (batch, id) => {
       const when = groups.has(id) ? groups.get(id) : at(id).when;
-      // A sub-order whose approved plan turned test-first off brews without it (ADR 0371).
+      // A sub-order whose approved plan turned test-first off brews without it.
       const read = batch.testFirstOff === undefined ? settings : { ...settings, testFirst: false };
       return when === undefined || holds(when, read) ? undefined : when;
     },
     after: (_batch, id) => {
-      // A step a person's choice schedules is never the next one (ADR 0286).
+      // A step a person's choice schedules is never the next one.
       const next = steps.slice(indexOf(id) + 1).find((entry) => entry.chosenBy === undefined);
       if (next !== undefined) return { kind: 'step', stepId: named(next) };
       // The batch goes on tap with the pull request of its action, which is the last step.
@@ -879,7 +871,7 @@ function lineRecipe(
   };
 }
 
-/** Why the steps of `order` cannot be chosen: two steps chosen by the same option (ADR 0286). */
+/** Why the steps of `order` cannot be chosen: two steps chosen by the same option. */
 function chosenTwice(order: readonly Step[]): string[] {
   const chosen = new Map<string, string[]>();
   for (const step of order) {
@@ -927,12 +919,12 @@ function tooLong(id: string, deadline: string): string | undefined {
     : `step "${id}" has a deadline of ${deadline}, longer than 365 days`;
 }
 
-/** Why a step that is not a delete may not have `olderThan` (ADR 0383). */
+/** Why a step that is not a delete may not have `olderThan`. */
 const strayOlderThan = (id: string): string =>
   `step "${id}" has "olderThan", which only deleteArchives and deleteTemporary read (ADR 0383)`;
 
 /**
- * The line of one of rack's actions (ADR 0383): a delete needs its `olderThan`, and no other
+ * The line of one of rack's actions: a delete needs its `olderThan`, and no other
  * action takes one.
  */
 function rackLine(step: ActionStep): StepLoad {
@@ -960,7 +952,7 @@ function rackLine(step: ActionStep): StepLoad {
 }
 
 /**
- * A human gate's line (ADR 0383): an attempt the driver ends at once, within the gate's deadline,
+ * A human gate's line: an attempt the driver ends at once, within the gate's deadline,
  * after which the batch waits Stuck for a person's approve.
  */
 function gateLine(step: GateStep): StepLoad {
@@ -979,7 +971,7 @@ function gateLine(step: GateStep): StepLoad {
   return { line };
 }
 
-/** The openPullRequest action's line, when it is the recipe's `last` step (ADR 0071). */
+/** The openPullRequest action's line, when it is the recipe's `last` step. */
 function actionLine(step: ActionStep, last: boolean): StepLoad {
   const id = stepId(step);
   if (step.olderThan !== undefined) return [strayOlderThan(id)];
@@ -996,7 +988,7 @@ function actionLine(step: ActionStep, last: boolean): StepLoad {
     // An action makes no progress the runner could see; its deadline covers it.
     stall: undefined,
     round: deliveryRound,
-    // The attempts of this round (ADR 0219, ADR 0325): an action never blocks by findings.
+    // The attempts of this round: an action never blocks by findings.
     mayRetry: actionMayRetry,
     route:
       step.onPullRequestFail === undefined
@@ -1007,7 +999,7 @@ function actionLine(step: ActionStep, last: boolean): StepLoad {
   return { line };
 }
 
-/** A check step's line and checks (ADR 0069). */
+/** A check step's line and checks. */
 function checkLine(step: CheckStep): StepLoad {
   const id = stepId(step);
   const deadline = step.deadline ?? CHECK_DEADLINE;
@@ -1028,15 +1020,14 @@ function checkLine(step: CheckStep): StepLoad {
   const checks = Array.isArray(step.check) ? step.check : [step.check];
   if (step.of === undefined) return { line, check: { checks } };
   if (step.expect === 'fail') return { line, check: { checks, of: step.of } };
-  // Only the rounds back to the survey it reads are its rounds (ADR 0298).
+  // Only the rounds back to the survey it reads are its rounds.
   const maxRounds = onFail?.goto === step.of ? onFail.maxRounds : 0;
   return { line, check: { checks, surveys: { of: step.of, maxRounds } } };
 }
 
 /**
  * Why a brewer step cannot be a child of a parallel group, or `undefined` when it can: no child
- * writes the task tree beside its siblings (ADR 0168), nor holds the terminal while they run (ADR
- * 0222).
+ * writes the task tree beside its siblings, nor holds the terminal while they run.
  */
 function ungrouped(step: BrewerStep, brewer: BrewerFrontmatter): string | undefined {
   if (step.interactive === true) {
@@ -1051,11 +1042,11 @@ function ungrouped(step: BrewerStep, brewer: BrewerFrontmatter): string | undefi
   return undefined;
 }
 
-/** The step's one lens, or its lenses together (ADR 0220). */
+/** The step's one lens, or its lenses together. */
 const lensesOf = (step: BrewerStep): readonly string[] =>
   step.lenses ?? (step.lens === undefined ? [] : [step.lens]);
 
-/** A brewer step's line and brewer, a Taster's with its lenses (ADR 0161), in `group` if any. */
+/** A brewer step's line and brewer, a Taster's with its lenses, in `group` if any. */
 function brewerLine(
   step: BrewerStep,
   group: string | undefined,
@@ -1072,7 +1063,7 @@ function brewerLine(
         ];
   }
   // The step's model and effort are the brewer's on this step, the one place they are named: all
-  // that reads an attempt's model or effort reads this brewer (ADR 0321, ADR 0352, ADR 0397).
+  // that reads an attempt's model or effort reads this brewer (ADR 0397).
   const { model, effort } = step;
   if (model === undefined || effort === undefined) {
     return [
@@ -1100,7 +1091,7 @@ function brewerLine(
       `step "${id}" is interactive and has a "${field}": a lens step is a Taster's headless review (ADR 0222)`,
     ];
   }
-  // Only a person's answer to a recipe choice's question chooses the recipe (ADR 0232).
+  // Only a person's answer to a recipe choice's question chooses the recipe.
   const choosing = brewer.output.schema === RECIPE_CHOICE;
   if (choosing !== (step.chooses !== undefined)) {
     return [
@@ -1128,7 +1119,7 @@ function brewerLine(
   const deadline = step.deadline ?? brewer.deadline;
   const long = tooLong(id, deadline);
   if (long !== undefined) return [long];
-  // A Taster's findings go back along its group's route, or its own (ADR 0354).
+  // A Taster's findings go back along its group's route, or its own.
   const findings = isTaster(brewer) ? (groupRoute ?? step.onFindings) : step.onBlocked?.findings;
   const line: LineStep = {
     id,
@@ -1137,7 +1128,7 @@ function brewerLine(
     stall: brewer.stall,
     round: deliveryRound,
     // Each round a route, a person's choice or a person's retry brings it to has its brewer's
-    // attempts afresh; a failure closes no round, so a step that keeps failing ends Stuck (ADR 0325).
+    // attempts afresh; a failure closes no round, so a step that keeps failing ends Stuck.
     mayRetry: (attempts) => deliveryRound(attempts).length < brewer.maxAttempts,
     // A Taster's route keeps its rounds per run, a Brett step's onBlocked route has them per pass.
     route:
@@ -1153,14 +1144,14 @@ function brewerLine(
   const [first] = stepLensFiles;
   if (first === undefined) {
     const { prompt, chosenBy } = step;
-    // A Brett step that blocks: its survivors block it by findings (ADR 0319).
+    // A Brett step that blocks: its survivors block it by findings.
     const stepBrewer = step.blocking === undefined ? found : { ...found, blocking: step.blocking };
     if (prompt === undefined) return { line, brewer: stepBrewer };
     const chosen = chosenBy === undefined ? {} : { chosenBy };
     return { line, brewer: { ...stepBrewer, interactive: { prompt }, ...chosen } };
   }
-  // A Taster reads its step's lens as ADR 0098's lens input (ADR 0161), and a step's lenses
-  // together as that one input, which names each (ADR 0220): no lens name holds a comma.
+  // A Taster reads its step's lens as the lens input, and a step's lenses together as that one
+  // input, which names each: no lens name holds a comma.
   const names = stepLensFiles.map(({ name }) => name);
   const from = `lens:${names.join(',')}`;
   const input = { name: LENS_INPUT, from, trusted: false } as const;
@@ -1173,7 +1164,7 @@ function brewerLine(
     ]),
     ...(step.lenses === undefined ? { lens: first.name } : { together: names }),
     // A routed Taster's changes hold the batch up and go back; an approval with findings does not
-    // (ADR 0354, ADR 1434).
+    // (ADR 1434).
     blocking: findings !== undefined,
     ...(group === undefined ? {} : { group }),
   };
@@ -1185,7 +1176,7 @@ interface ListedStep {
   step: Step;
   index: number;
   group?: string;
-  /** The group's onFindings route, which its children share (ADR 0354). */
+  /** The group's onFindings route, which its children share. */
   groupRoute?: Route;
 }
 
@@ -1206,7 +1197,7 @@ function loadStep({ step, group, groupRoute }: ListedStep, last: boolean, shelf:
   return brewerLine(runnable, group, groupRoute, shelf);
 }
 
-/** Where a step's route back goes, when it has one (ADR 0064, ADR 0219). */
+/** Where a step's route back goes, when it has one. */
 function routeBack(step: Step): string | undefined {
   if ('onFindings' in step && step.onFindings !== undefined) return step.onFindings.goto;
   if ('onFail' in step) return step.onFail?.goto;
@@ -1216,7 +1207,7 @@ function routeBack(step: Step): string | undefined {
 }
 
 /**
- * Why a step of `recipe` routes back to a parallel group (ADR 0168): no attempt runs a group, so a
+ * Why a step of `recipe` routes back to a parallel group: no attempt runs a group, so a
  * route back to one would schedule nothing it could run.
  */
 function groupRoutes(recipe: RecipeFile): string[] {
@@ -1232,8 +1223,8 @@ function groupRoutes(recipe: RecipeFile): string[] {
 }
 
 /**
- * The steps of `recipe` in a line, a parallel group's children as steps of their own in its place
- * (ADR 0168), each group's `when`, and why a group's `when` cannot load.
+ * The steps of `recipe` in a line, a parallel group's children as steps of their own in its place,
+ * each group's `when`, and why a group's `when` cannot load.
  */
 function listSteps(recipe: RecipeFile): {
   listed: ListedStep[];
@@ -1265,7 +1256,7 @@ function listSteps(recipe: RecipeFile): {
 
 /**
  * Why a lens of a step in `order` is in the wrong folder (ADR 0143): a step with a lens reviews a
- * diff once a step before it commits, else a plan, and each of its lenses (ADR 0220) must say the
+ * diff once a step before it commits, else a plan, and each of its lenses must say the
  * same.
  */
 function misfolded(order: readonly Step[], commits: (step: Step) => boolean): string[] {
@@ -1288,7 +1279,7 @@ function misfolded(order: readonly Step[], commits: (step: Step) => boolean): st
   });
 }
 
-/** The red proofs of `order` (ADR 0078), and the step whose tests each proves. */
+/** The red proofs of `order`, and the step whose tests each proves. */
 const proofsOf = (order: readonly Step[]): { id: string; of: string }[] =>
   order.flatMap((step) =>
     'of' in step && step.of !== undefined && step.expect === 'fail'
@@ -1297,7 +1288,7 @@ const proofsOf = (order: readonly Step[]): { id: string; of: string }[] =>
   );
 
 /**
- * Why a check of `order` that reads a survey's map cannot (ADR 0298): its `of` names no earlier
+ * Why a check of `order` that reads a survey's map cannot: its `of` names no earlier
  * step whose brewer answers with the out doc schema "survey", or it runs no test check.
  */
 function unsurveyed(order: readonly Step[], surveys: (step: Step) => boolean): string[] {
@@ -1325,7 +1316,7 @@ function unsurveyed(order: readonly Step[], surveys: (step: Step) => boolean): s
 }
 
 /**
- * Why a red proof of `order` cannot find its tests (ADR 0078): it finds them in what its step
+ * Why a red proof of `order` cannot find its tests: it finds them in what its step
  * committed.
  */
 function ofNothing(order: readonly Step[], commits: (step: Step) => boolean): string[] {
@@ -1343,7 +1334,7 @@ function ofNothing(order: readonly Step[], commits: (step: Step) => boolean): st
 /**
  * Why the commits of a step of `order` would be lost (ADR 0084): the cleanup of an ended batch
  * deletes its attempt branches, and only a pull request keeps the commits. A recipe whose action
- * is not last is refused for its place (ADR 0071).
+ * is not last is refused for its place.
  */
 function unopened(
   recipe: RecipeFile,
@@ -1367,7 +1358,7 @@ function readLenses(files: readonly BreweryFile[]): {
   problems: string[];
 } {
   const problems: string[] = [];
-  // A lens has no frontmatter: its folder and file name are its name (ADR 0143), and its text is
+  // A lens has no frontmatter: its folder and file name are its name, and its text is
   // all of it.
   const lenses = new Map<string, Lens>();
   // A lens whose file has a problem of its own is reported once, as that file.
@@ -1377,7 +1368,7 @@ function readLenses(files: readonly BreweryFile[]): {
   for (const file of files) {
     const name = keyOf(file.path);
     if (!isFolder(file) && !name.includes('/')) {
-      // A lens directly in lenses/: its folder says what it reviews, and it has none (ADR 0143).
+      // A lens directly in lenses/: its folder says what it reviews, and it has none.
       const folder = file.path.slice(0, file.path.lastIndexOf('/'));
       problems.push(
         `${file.path}: a lens belongs in ${folder}/diff/, to review a diff, or ${folder}/plan/, to review a plan (ADR 0143)`,
@@ -1455,9 +1446,9 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
   // A brewer whose file is there but broken is reported once, as that file.
   const brewerNames = new Set(files.brewers.map(({ path }) => nameOf(path)));
   const shelf: Shelf = { brewers, brewerNames, lenses, unreported };
-  // The brewers the recipes' steps name, for doctor (ADR 0141).
+  // The brewers the recipes' steps name, for doctor.
   const namedBrewers = new Set<string>();
-  // The lenses the recipes' lens steps name (ADR 0161).
+  // The lenses the recipes' lens steps name.
   const stepLenses = new Set<string>();
   const stepLevels: StepLevels[] = [];
   const recipes = new Map<string, Recipe>();
@@ -1468,7 +1459,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
   const testFirstRecipes: string[] = [];
   // Each loaded recipe's type, description and guidance, in the order read, with the file it was
   // read from, and the steps that choose a recipe, by recipe: what those steps may offer is known
-  // once every recipe loaded (ADR 0232, ADR 0375).
+  // once every recipe loaded.
   const offered = new Map<
     string,
     Omit<RecipeChoice, 'guidance'> & { guidance: RecipeGuidance | undefined; path: string }
@@ -1492,7 +1483,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       const reviewed = brewer?.together ?? (brewer?.lens === undefined ? [] : [brewer.lens]);
       for (const name of reviewed) stepLenses.add(name);
     }
-    // resolveRecipe (ADR 0028) needs every brewer the recipe names; a missing one is reported
+    // resolveRecipe needs every brewer the recipe names; a missing one is reported
     // above. The red proofs are checked even when a step did not load, so every problem is named
     // at once.
     const brewerOf = (name: string) => brewers.get(name)?.brewer;
@@ -1515,8 +1506,7 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       const name = stepBrewerName(step);
       return name !== undefined && brewerOf(name)?.output.schema === SURVEY;
     };
-    // A survey whose guard keeps it to the test map commits no code a red proof would prove
-    // (ADR 0298).
+    // A survey whose guard keeps it to the test map commits no code a red proof would prove.
     const mapOnly = (step: Step): boolean => {
       const name = stepBrewerName(step);
       return (
@@ -1565,16 +1555,16 @@ export function loadRecipes(breweryFiles: BreweryFiles): LoadedRecipes {
       new Map(steps.flatMap(({ line, check }) => (check === undefined ? [] : [[line.id, check]]))),
     );
   }
-  // Every recipe but those that choose a recipe themselves: what a step that chooses offers
-  // (ADR 0232). Of those, the `brew` ones: what the recipes input of any other brewer names, such
-  // as a plan's for its sub-orders, what a plan's out doc may name, and what a plan lens step
-  // judges those by (ADR 0234, ADR 0321, ADR 0365).
+  // Every recipe but those that choose a recipe themselves: what a step that chooses offers. Of
+  // those, the `brew` ones: what the recipes input of any other brewer names, such as a plan's for
+  // its sub-orders, what a plan's out doc may name, and what a plan lens step judges those by
+  // (ADR 0365).
   const choices: RecipeChoice[] = [];
   for (const { path, guidance, ...choice } of offered.values()) {
     if (choosingSteps.has(choice.name)) continue;
-    // A recipe with no brewer, as rack, is a person's to start, never a model's choice (ADR 0383).
+    // A recipe with no brewer, as rack, is a person's to start, never a model's choice.
     if ((stepBrewers.get(choice.name)?.size ?? 0) === 0) continue;
-    // Every recipe offered says when to choose it: a model choosing it reads that (ADR 0375).
+    // Every recipe offered says when to choose it: a model choosing it reads that.
     if (guidance === undefined) problems.push(`${path}: ${unguidedLine(choice.name)}`);
     else choices.push({ ...choice, guidance });
   }

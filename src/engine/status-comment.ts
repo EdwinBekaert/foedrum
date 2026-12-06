@@ -1,6 +1,7 @@
-// The status comment of a batch of a Brewery issue (architecture §8, ADR 0072): its text rendered
-// from the folded state alone, and its edits as revisions in the ledger, `[batchId, "status.<n>"]`,
-// each found by its marker on the Brewery's own comment before it is applied (ADR 0033).
+// The status comment of a batch of a Brewery issue (docs/design/humans/github.md): its text
+// rendered from the folded state alone, and its edits as revisions in the ledger,
+// `[batchId, "status.<n>"]`, each found by its marker on the Brewery's own comment before it is
+// applied.
 
 import { passed, settleReadings, shortCommand, testsFailing } from '../checks/gravity.ts';
 import type { IsCommit } from '../formats/secrets.ts';
@@ -91,7 +92,7 @@ import { utcMinute } from './wall-clock.ts';
 
 /**
  * What the status comment says of a pull request's merge brief: the current one, or the open pull
- * request that has none (ADR 0229), with the brief of its head that no longer holds (ADR 0350).
+ * request that has none, with the brief of its head that no longer holds.
  */
 export type BriefLine = MergeBrief | { pullRequest: string; held?: MergeBrief };
 
@@ -163,40 +164,40 @@ export const plainWithin = (text: string, most: number): string => {
 /** `text` as `plainWithin` shows it, within the longest a text may be. */
 export const plain = (text: string): string => plainWithin(text, longest);
 
-/** Who did something, as the comments name them: the login gh uses, else "a person", as plain text (ADR 0497, ADR 0509). */
+/** Who did something, as the comments name them: the login gh uses, else "a person", as plain text (ADR 0497). */
 export const person = (login: string | undefined): string => plain(answerer(login));
 
 export const code = (id: string): string => `\`${id}\``;
 
 /**
  * What the status comment and `foedrum stuck` recommend when a findings route ran out of rounds,
- * until the analyse recipe can plan the order again itself (ADR 0192, #388).
+ * until the analyse recipe can plan the order again itself (ADR 0192).
  */
 export const STEP_BACK = 'Another round is unlikely to help: plan the order again, or split it.';
 
 export { FINDINGS_ANSWER };
 
 /**
- * What a person does with a plan that waits for its review (ADR 0281): `command` writes a command
+ * What a person does with a plan that waits for its review: `command` writes a command
  * as the reader shows it.
  */
 export const planNextStep = (called: string, command: (text: string) => string): string =>
   `read the plan and its assumptions; sign it off with ${command(`foedrum approve ${called}`)}, correct it in a session with ${command(`foedrum lauter ${called}`)}, plan it again with ${command(`foedrum retry ${called}`)}, or end it with ${command(`foedrum cancel ${called}`)}.`;
 
-/** What a person does with a batch that waits at a human gate (ADR 0383). */
+/** What a person does with a batch that waits at a human gate. */
 export const gateNextStep = (called: string, command: (text: string) => string): string =>
   `go on with ${command(`foedrum approve ${called}`)}, or end it with ${command(`foedrum cancel ${called}`)}.`;
 
 /**
  * An option as a line offers it: its name, under a comment that says its number, or the whole command
- * for a batch a number would not reach (ADR 0334).
+ * for a batch a number would not reach.
  */
 const optionOffered = (option: string, called: string, batchId: string): string =>
   called === batchId ? `foedrum ${option} ${called}` : option;
 
 /**
  * The options that get a Stuck batch moving again, but for an answer and a plan's review: what each
- * takes after the batch's number is `takes` and what it does is `OPTION_DOES` (ADR 0428, ADR 0505).
+ * takes after the batch's number is `takes` and what it does is `OPTION_DOES`.
  */
 const movingOptions = ['retry', 'skip', 'recipe', 'rewind', 'cancel'] as const;
 
@@ -208,7 +209,7 @@ const planCommands: ReadonlySet<string> = new Set(['approve', 'lauter', 'retry',
 
 /**
  * The text of the `Next:` line of a plan that waits for its review, in the status comment and the
- * plan comment alike: `planNextStep`, then the lane's `options` it does not name (#855).
+ * plan comment alike: `planNextStep`, then the lane's `options` it does not name.
  */
 export const planNextLine = (
   called: string,
@@ -233,9 +234,9 @@ export const roundsText = (rounds: number): string =>
  */
 type Told = (text: string, stepId: string, most?: number, cut?: (text: string) => string) => string;
 
-/** How long an answer is on the path (#656). */
+/** How long an answer is on the path. */
 const mostAnswer = 40;
-/** How long a failed attempt's reason is on the path (#656). */
+/** How long a failed attempt's reason is on the path. */
 const mostReason = 48;
 
 /**
@@ -257,7 +258,7 @@ const withoutParentheses = (text: string): string => {
 };
 
 /**
- * A failed attempt's reason as the path says it (#656): its first clause, the one the engine starts
+ * A failed attempt's reason as the path says it: its first clause, the one the engine starts
  * each reason with, without a parenthesised command when it is too long, cut at a word.
  */
 const reasonClause = (reason: string): string => {
@@ -302,7 +303,7 @@ const waitText = (on: WaitCondition): string => {
 
 /**
  * The command that opens the session a batch waits for (ADR 0222): `foedrum brew` of its issue, as
- * `calledAs` names it (ADR 0329), in a terminal, taking the batch from the driver that parked it.
+ * `calledAs` names it, in a terminal, taking the batch from the driver that parked it.
  */
 export const sessionCommand = (called: string): string => `foedrum brew ${called} --take`;
 
@@ -319,7 +320,7 @@ const stuckText = (
       return `${code(reason.stepId)} needs input`;
     case 'blocked':
       return `${code(reason.stepId)} is blocked (${reason.blockerKind}): ${told(reason.summary, reason.stepId)}`;
-    // How many times the step ran in all, which the round's count in the reason is not (ADR 0428).
+    // How many times the step ran in all, which the round's count in the reason is not.
     case 'attempts_exhausted': {
       const ran = batch.steps.get(reason.stepId)?.attempts.size ?? reason.attempts;
       return `${code(reason.stepId)} ran ${ran} time${ran === 1 ? '' : 's'} in all and has no attempt left; the last: ${told(plainReason(reason.lastReason), reason.stepId)}`;
@@ -328,29 +329,29 @@ const stuckText = (
       return `${code(reason.stepId)} passed its deadline of ${utcMinute(reason.deadlineAt)}`;
     case 'waiting_for_session':
       return `${code(reason.stepId)} waits for its session: run ${code(sessionCommand(called))} in a terminal (ADR 0222)`;
-    // What failed and since when, never blaming the batch: an outage fails it too (ADR 0335).
+    // What failed and since when, never blaming the batch: an outage fails it too.
     case 'failing':
       return `${code(reason.stepId)} could not go on: the ${reason.pass} pass has failed since ${utcMinute(reason.since)}: ${told(reason.summary, reason.stepId)}`;
     case 'stalled':
       return `${code(reason.stepId)} stalled: no line from claude since ${utcMinute(reason.lastProgressAt)}`;
     case 'routing':
       return `no recipe was chosen by its routing deadline, ${utcMinute(reason.deadlineAt)}`;
-    // A check's name and link are whoever runs CI's words (ADR 0213), shown as plain text and a link.
+    // A check's name and link are whoever runs CI's words, shown as plain text and a link.
     case 'pull_request_failed': {
       const after = `after ${roundsText(reason.rounds)}`;
-      // The check's name and command are the Brewery's configuration (ADR 0209).
+      // The check's name and command are the Brewery's configuration.
       if (
         reason.cause !== undefined &&
         reason.cause.kind !== 'rerun' &&
         reason.cause.kind !== 'no_rerun' &&
         reason.cause.kind !== 'no_runner'
       ) {
-        // The files are the repository's names (ADR 0244).
+        // The files are the repository's names.
         if (reason.cause.kind === 'conflict') {
           const { branch, tip, files } = reason.cause;
           return `${code(reason.stepId)}: ${link(reason.pullRequest)} conflicts with ${code(branch)} at ${code(shortSha(tip))} ${after}: ${files.map(plain).join(', ')}`;
         }
-        // A reviewer's login is GitHub's, shown as plain text (ADR 0382).
+        // A reviewer's login is GitHub's, shown as plain text.
         if (reason.cause.kind === 'review') {
           const { reviews, more } = reason.cause;
           const asked = reviews.map(({ id, by }) => `review ${id} by ${plain(by)}`);
@@ -366,39 +367,39 @@ const stuckText = (
       );
       const more = reason.more > 0 ? [`and ${reason.more} more`] : [];
       const failed = [...checks, ...more].join(', ');
-      // Its round judged them not this change's, they ran again, and failed again (ADR 0432).
+      // Its round judged them not this change's, they ran again, and failed again.
       if (reason.cause?.kind === 'rerun') {
         return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed again on ${code(reason.head)} when its checks ran again ${after}: ${failed}`;
       }
-      // A failed check has no Actions run to run again, so no round can judge it not this change's (ADR 0508).
+      // A failed check has no Actions run to run again, so no round can judge it not this change's.
       if (reason.cause?.kind === 'no_rerun') {
         return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}, and a failed check has no Actions run to run again: ${failed}`;
       }
-      // Checks that never ran the tests never ran them on their rerun either (ADR 0530).
+      // Checks that never ran the tests never ran them on their rerun either.
       if (reason.cause?.kind === 'no_runner') {
         return `${code(reason.stepId)}: ${link(reason.pullRequest)} never ran the tests of its checks on ${code(reason.head)}, not even when they ran again ${after}: ${failed}`;
       }
       return `${code(reason.stepId)}: ${link(reason.pullRequest)} failed its checks on ${code(reason.head)} ${after}: ${failed}`;
     }
     case 'plan_review': {
-      // A human gate waits for a go, with no plan (ADR 0383).
+      // A human gate waits for a go, with no plan.
       if (atGate(batch, reason)) return `run ${code(`foedrum approve ${called}`)}`;
       return planComment === undefined
         ? `${code(reason.stepId)} #${reason.attempt}`
         : labelled('plan comment', planComment);
     }
-    // Who stopped it and why are a person's words, shown as plain text (ADR 0205).
+    // Who stopped it and why are a person's words, shown as plain text.
     case 'stopped': {
       const why = reason.why === undefined ? '' : `: ${plain(reason.why)}`;
       return `at ${code(reason.stepId)}, from the ${reason.via}${why}`;
     }
-    // The issue's link and the logins GitHub gave, as plain text (ADR 0368).
+    // The issue's link and the logins GitHub gave, as plain text.
     case 'order_changed': {
       const where = labelled(`${repo ?? ''}#${issue}`, issueUrl(repo ?? '', issue));
       const answer = (word: string) => code(`foedrum answer ${called} ${word}`);
       return `${code(reason.stepId)}: ${where} changed after its approval: ${changesText(reason, plain)}. Run ${answer('continue')} to brew it as it is now, or ${answer('stop')} to end the batch`;
     }
-    // Its findings follow, a line each (ADR 0418).
+    // Its findings follow, a line each.
     case 'push_refused':
       return `${code(reason.stepId)}: the push of ${code(shortSha(reason.commit))} was refused before anything left the machine: its commits hold what looks like a secret, or what the scan cannot read (ADR 0079)`;
     default:
@@ -407,7 +408,7 @@ const stuckText = (
 };
 
 /**
- * The sentence of what happened at a stop (ADR 0467): `stuckText`, but for the three reasons whose
+ * The sentence of what happened at a stop: `stuckText`, but for the three reasons whose
  * line names only where the batch waits, which say what happened and by whom.
  */
 const happenedText = (
@@ -437,9 +438,9 @@ const happenedText = (
 };
 
 /**
- * What a Stuck batch says in full after its first block (ADR 0467): what happened, what the person
+ * What a Stuck batch says in full after its first block (ADR 0494): what happened, what the person
  * decides, each option with its command and what it does, and what Foedrum recommends, or that it
- * cannot tell which is right (ADR 0494).
+ * cannot tell which is right.
  */
 const stuckSection = (
   batch: Batch,
@@ -466,8 +467,8 @@ const stuckSection = (
 
 /**
  * What a findings route that ran out of rounds left open, as the Findings section shows findings,
- * and the recommendation to step back (ADR 0192); numbered from 1 when the stop offers answer, as
- * `foedrum answer` takes them (ADR 0469).
+ * and the recommendation to step back; numbered from 1 when the stop offers answer, as
+ * `foedrum answer` takes them.
  */
 const openLines = (
   stepId: string,
@@ -496,7 +497,7 @@ export const shortSha = (sha: string): string => sha.slice(0, 8);
 /**
  * Each finding of a refused push as `<kind> on line <n> of <commit> in <place>`, the place last as
  * ADR 0088 has it, so a path like an assignment key never makes the line read as one; then how many more:
- * at least that many when the ledger's list is full, since the push keeps no more (ADR 0418).
+ * at least that many when the ledger's list is full, since the push keeps no more.
  */
 export const refusedLines = ({
   findings,
@@ -512,12 +513,12 @@ export const refusedLines = ({
 ];
 
 /**
- * How the pull request `url` of `batch` merges with its base, by its latest check (ADR 0198): the
- * tip and the files of a conflict, or that it merges cleanly again after an earlier conflict; on
- * the merged tree (ADR 0203), the check that failed and how, why the checks did not run, or that
- * they pass again after either; `undefined` when every check was clean or none ran. Only the checks
- * of the head of `open`, the pull request `openOf` reads, when it is `url`: an older head's failure
- * is not this one's (ADR 0226).
+ * How the pull request `url` of `batch` merges with its base, by its latest check
+ * (docs/design/intake/open-pull-requests.md): the tip and the files of a conflict, or that it
+ * merges cleanly again after an earlier conflict; on the merged tree, the check that failed and
+ * how, why the checks did not run, or that they pass again after either; `undefined` when every
+ * check was clean or none ran. Only the checks of the head of `open`, the pull request `openOf`
+ * reads, when it is `url`: an older head's failure is not this one's.
  */
 const baseCheckLine = (batch: Batch, url: string, open?: OpenPullRequest): string | undefined => {
   const checks = baseChecksOn(batch, url, open?.head);
@@ -537,7 +538,7 @@ const baseCheckLine = (batch: Batch, url: string, open?: OpenPullRequest): strin
     const files = latest.conflicts.map(plain).join(', ');
     return `- ${link(url)} conflicts with ${branch} at ${tip} in ${files}`;
   }
-  // The checks on the merged tree (ADR 0203); a reason may quote git's output.
+  // A reason may quote git's output.
   const merged = `on the merged tree with ${branch}`;
   if (latest.failed !== undefined) {
     return `- ${link(url)} fails ${merged} at ${tip}: ${plain(readingText(latest.failed))}`;
@@ -555,7 +556,7 @@ const baseCheckLine = (batch: Batch, url: string, open?: OpenPullRequest): strin
 
 /**
  * The check a reading is of, as a reason names it: the setup, a named check with its command, or a
- * literal command. Two readings of the same check name it the same (#526).
+ * literal command. Two readings of the same check name it the same.
  */
 export const checkOf = (reading: GravityReading): string => {
   if (reading.result === 'skipped') return `the check "${reading.check}"`;
@@ -567,7 +568,7 @@ export const checkOf = (reading: GravityReading): string => {
 
 /**
  * The check a reading's line is of: a named check by its name alone, the setup or a literal
- * command cut by `shortCommand`, so a long command never cuts off how it ended (#779).
+ * command cut by `shortCommand`, so a long command never cuts off how it ended.
  */
 const shortCheckOf = (reading: GravityReading): string => {
   if (reading.result === 'skipped' || reading.check !== undefined) {
@@ -581,7 +582,7 @@ type FailingTests = Extract<GravityReading, { result: 'exited' }>['failing'];
 
 /**
  * The failing tests a reading's line names, their count first, so a line cut at `longest` still
- * says how many failed: `5 tests failing: a, b, …` (ADR 0304).
+ * says how many failed: `5 tests failing: a, b, …`.
  */
 const failingCount = ({ tests, more }: NonNullable<FailingTests>): string => {
   const names = `${tests.join(', ')}${more === 0 ? '' : ', …'}`;
@@ -591,7 +592,7 @@ const failingCount = ({ tests, more }: NonNullable<FailingTests>): string => {
 /**
  * A failed check step's attempt as the path says it when its readings named failing tests: the
  * check and their count, `the check "test" failed, 5 tests failing`, read from the readings, never
- * from the reason (ADR 0307). Only when the readings settle to the reason itself: an attempt that
+ * from the reason. Only when the readings settle to the reason itself: an attempt that
  * failed for another reason after its checks keeps that reason's clause.
  */
 const failingClause = (
@@ -607,8 +608,8 @@ const failingClause = (
 
 /**
  * A reading that did not pass, as its line in a comment says it: a named check by its name alone,
- * unlike a check step's reason (`checkOf`, ADR 0069, ADR 0140), then how it ended and the failing
- * tests its reports named (ADR 0304).
+ * unlike a check step's reason (`checkOf`), then how it ended and the failing tests its reports
+ * named.
  */
 export const readingText = (reading: GravityReading): string => {
   const what = shortCheckOf(reading);
@@ -643,7 +644,7 @@ export const readingText = (reading: GravityReading): string => {
   }
 };
 
-/** A conflict of two open pull requests' heads (ADR 0230); a file's name is whoever committed it. */
+/** A conflict of two open pull requests' heads; a file's name is whoever committed it. */
 const pairLine = ({ pullRequest, other, conflicts }: PairConflict): string =>
   `- ${link(pullRequest)} conflicts with the open pull request ${link(other)} in ${conflicts.map(plain).join(', ')}`;
 
@@ -659,8 +660,8 @@ export const baseCheckLines = (state: State, batch: Batch): string[] => {
 };
 
 /**
- * The line of the open pull request of a batch on tap whose checks on its head were recorded
- * (ADR 0213): waiting for them since when, passed, failed with a link to a failing one, or none.
+ * The line of the open pull request of a batch on tap whose checks on its head were recorded:
+ * waiting for them since when, passed, failed with a link to a failing one, or none.
  */
 export const checkLines = (state: State, batch: Batch): string[] =>
   openCheckLines(batch, openOf(state, batch));
@@ -671,7 +672,7 @@ const openCheckLines = (batch: Batch, open?: OpenPullRequest): string[] => {
   return line === undefined ? [] : [line];
 };
 
-/** What the latest record of the checks on the head of the pull request `url` says (ADR 0213). */
+/** What the latest record of the checks on the head of the pull request `url` says. */
 const checkLine = (batch: Batch, url: string): string | undefined => {
   const record = batch.pullRequestChecks?.[url];
   if (record === undefined) return undefined;
@@ -694,7 +695,7 @@ const checkLine = (batch: Batch, url: string): string | undefined => {
 
 /**
  * A sub-order of the batch's order: its pull request by its state, and the release after its
- * merge (ADR 0292); before it has one, its state (ADR 0385), or that its plan entry needs refinement (ADR 0293).
+ * merge; before it has one, its state, or that its plan entry needs refinement.
  */
 const subOrderPullLine = (row: SubOrderRow, login: string | undefined): string => {
   const { subOrder, repo, pullRequest, state, now, release, left, byHand } = row;
@@ -705,16 +706,15 @@ const subOrderPullLine = (row: SubOrderRow, login: string | undefined): string =
   }
   const at = release?.url === undefined ? '' : ` ${link(release.url)}`;
   const releasedAs = release === undefined ? '' : `, released as ${plain(release.version)}${at}`;
-  // A person recorded its merge (ADR 1496): the row names the login gh uses, never the terminal's
-  // user name the event keeps (ADR 0509).
+  // A person recorded its merge: the row names the login gh uses, never the terminal's user name
+  // the event keeps.
   const how =
     byHand === undefined ? stateText[state] : `merged by hand (${person(login)} via ${byHand.via})`;
   return `${where}: ${link(pullRequest)}, ${how}${releasedAs}`;
 };
 
 /**
- * Which of the order's sub-orders keep it open and why (ADR 0293); a done order says so on its
- * state line (ADR 0385).
+ * Which of the order's sub-orders keep it open and why; a done order says so on its state line.
  */
 const orderEndLines = (rows: readonly SubOrderRow[]): string[] => {
   const end = orderEnd(rows);
@@ -727,7 +727,7 @@ const orderEndLines = (rows: readonly SubOrderRow[]): string[] => {
 export const issueNumbers = (numbers: readonly number[]): string =>
   numbers.map((number) => `#${number}`).join(', ');
 
-/** A batch's mark, in a lane it changes nothing in (ADR 0335); a Stuck reason on it says it itself. */
+/** A batch's mark, in a lane it changes nothing in; a Stuck reason on it says it itself. */
 const failingLines = ({ failing, lane }: Batch, told: Told): string[] =>
   failing === undefined || stuckOnFailing(lane)
     ? []
@@ -742,7 +742,8 @@ const stateHead = (state: BatchState): string => {
 };
 
 /**
- * The batch's state (ADR 0385), and what it waits for or how it ended; for Stuck why. Never a
+ * The batch's state (docs/design/humans/states.md), and what it waits for or how it ended; for
+ * Stuck why. Never a
  * reminder's time, which changes alone. The mark follows the state (🔔 for a person's action).
  */
 const laneText = (
@@ -792,7 +793,7 @@ const laneText = (
       ];
     }
     case 'on_tap': {
-      // A plan a person signed off is on tap with no pull request (ADR 0281).
+      // A plan a person signed off is on tap with no pull request.
       const approval = planApproval(batch);
       const approved =
         approval === undefined ? [] : [`plan approved by ${person(login)} (${approval.via})`];
@@ -824,13 +825,13 @@ const laneText = (
 
 /**
  * The checks of the latest attempt of `stepId` that passed, on a line of their own: what a Stuck
- * batch's reason does not say, since it names only the check that failed (ADR 0428).
+ * batch's reason does not say, since it names only the check that failed.
  */
 const passedLines = (batch: Batch, stepId: string, told: Told): string[] => {
   const [latest] = latestFirst(batch, stepId);
   const readings = (latest?.phase === 'finished' ? latest.readings : undefined) ?? [];
   const names = readings
-    // The repository's setup is not a check (ADR 0140): every brewer attempt records it.
+    // The repository's setup is not a check: every brewer attempt records it.
     .filter((reading) => reading.result === 'exited' && reading.exitCode === 0 && !reading.setup)
     .map((reading) => told(shortCheckOf(reading), stepId));
   return names.length === 0 ? [] : [`Passed: ${names.join(', ')}`];
@@ -858,7 +859,7 @@ const doneWords = (how: DoneHow, login: string | undefined): string => {
 };
 
 /**
- * What the person does next, while the batch waits on them or hands its work over (ADR 0316): the
+ * What the person does next, while the batch waits on them or hands its work over: the
  * last line of the comment's first block, which a cut never drops. None while nothing waits on
  * them: the batch brews, or its pull requests and its order ended.
  */
@@ -873,7 +874,7 @@ const nextLines = (
   const { lane } = batch;
   if (lane.kind === 'stuck') {
     const { reason, options } = lane;
-    // Each option by its whole command and what it does, whatever the number it is called by (ADR 0428).
+    // Each option by its whole command and what it does, whatever the number it is called by.
     const moving = (
       shown: readonly StuckOption[],
       own: Partial<Record<StuckOption, string>> = {},
@@ -886,7 +887,6 @@ const nextLines = (
         )
         .join(', ')}`;
     switch (reason.kind) {
-      // What to do with a plan that waits for its review (ADR 0275, ADR 0281).
       case 'plan_review':
         return atGate(batch, reason)
           ? [`Next: ${gateNextStep(called, code)}`]
@@ -899,12 +899,10 @@ const nextLines = (
           `Next: answer the questions above with ${code(`foedrum answer ${called} ${answers}`)}${or}.`,
         ];
       }
-      // A refused push takes allow, for its commit, or stop (ADR 0418, ADR 0420).
       case 'push_refused':
         return [
           `Next: look at each finding above, then let the push of this commit go with ${code(`foedrum answer ${called} allow "<why>"`)}, or end the batch with ${code(`foedrum answer ${called} stop`)}.`,
         ];
-      // The one question of an issue that changed since its approval (ADR 0368).
       case 'order_changed': {
         const answer = (word: string) => code(`foedrum answer ${called} ${word}`);
         return [
@@ -913,7 +911,7 @@ const nextLines = (
       }
       case 'routing':
         return [`Next: ${moving(options, ROUTING_DOES)}.`];
-      // A findings stop that offers answer takes each open finding above, by its number (ADR 0469).
+      // A findings stop that offers answer takes each open finding above, by its number.
       case 'blocked':
         return options.includes('answer')
           ? [
@@ -929,7 +927,7 @@ const nextLines = (
   if (lane.kind !== 'on_tap') return [];
   const unended = lane.pullRequests.filter((url) => batch.pullRequestEnds?.[url] === undefined);
   if (unended.length > 0) return [`Next: ${pullRequestsNext(unended, brief, open)}.`];
-  // A split order hands its work to its sub-orders (ADR 0293).
+  // A split order hands its work to its sub-orders.
   if (lane.pullRequests.length > 0 || (planApproval(batch) === undefined && rows.length === 0)) {
     return [];
   }
@@ -948,7 +946,7 @@ const nextLines = (
 };
 
 /**
- * What the person does with each open pull request (ADR 0350): review and merge those whose merge
+ * What the person does with each open pull request: review and merge those whose merge
  * brief is current, which are ready for review; wait for the brief of the one Foedrum follows
  * (`openOf`); and, of one it follows no more (someone else pushed to it, or its own latest push
  * pushed nothing), merge it without a brief or mark it ready.
@@ -975,17 +973,17 @@ const pullRequestsNext = (
 };
 
 /**
- * What a batch on tap with a plan and no pull request says: the plan comment shows it (ADR 0234).
- * A batch is on tap with one when a person approved it (ADR 0281), or when it was recorded before
- * a plan waited Stuck for its review (ADR 0275).
+ * What a batch on tap with a plan and no pull request says: the plan comment shows it. A batch is
+ * on tap with one when a person approved it, or when its log put it on tap with no review
+ * (ADR 0275).
  */
 const PLANNED =
   'No pull request: the plan is in its own comment on this issue, and nothing is built from it yet.';
 
-/** What a split order's batch on tap says: its sub-orders' pull requests are its work (ADR 0293). */
+/** What a split order's batch on tap says: its sub-orders' pull requests are its work. */
 const SPLIT = "No pull request of its own: its sub-orders' are listed above.";
 
-/** Whether an attempt of `batch` succeeded with a plan (ADR 0233). */
+/** Whether an attempt of `batch` succeeded with a plan. */
 const planned = (batch: Batch): boolean =>
   [...batch.steps.values()].some((step) =>
     [...step.attempts.values()].some(
@@ -996,7 +994,7 @@ const planned = (batch: Batch): boolean =>
     ),
   );
 
-/** Who paused the batch, from where and why, and when what still runs is stopped (ADR 0202). */
+/** Who paused the batch, from where and why, and when what still runs is stopped. */
 const pauseText = ({ via, why, stopAt }: Pause, login: string | undefined): string => {
   const reason = why === undefined ? '' : `: ${plain(why)}`;
   const stopped =
@@ -1004,13 +1002,13 @@ const pauseText = ({ via, why, stopAt }: Pause, login: string | undefined): stri
   return `⏸️ **Paused** by ${person(login)} (${via})${reason}. Nothing new starts; what runs ends at its next convenient point${stopped}.`;
 };
 
-/** What a brewing batch shows while a usage window is closed, a line each (ADR 0206, ADR 0215). */
+/** What a brewing batch shows while a usage window is closed, a line each. */
 const usageWindowLines = (batch: Batch, windows: UsageWindows): string[] =>
   batch.lane.kind !== 'brewing'
     ? []
     : usageWindowsText(windows).map((text) => `⏳ ${plain(text)}.`);
 
-/** Whether the person agreed with the recipe the Innkeeper suggested, when a question did (ADR 0449). */
+/** Whether the person agreed with the recipe the Innkeeper suggested, when a question did. */
 const agreementText = (recipe: { name: string; suggested?: string }): string => {
   if (recipe.suggested === undefined) return '';
   const suggested = plain(recipe.suggested);
@@ -1028,17 +1026,17 @@ const recipeText = (recipe: Batch['recipe']): string => {
     case 'router':
       return `${name}, chosen by the router: ${plain(recipe.reason)}`;
     case 'human':
-      // The reason a person gave, which foedrum recipe asks for (ADR 0355).
+      // The reason a person gave, which foedrum recipe asks for.
       return `${name}, chosen by ${plain(recipe.by)} (${recipe.via}): ${plain(recipe.reason)}${agreementText(recipe)}`;
     default:
       return recipe satisfies never;
   }
 };
 
-/** What the comment says of an attempt that resumed after a turn overrun (ADR 0175). */
+/** What the comment says of an attempt that resumed after a turn overrun. */
 const afterTheBudget = 'resumed after the turn budget';
 
-/** The latest answer to the questions attempt `n` of `stepId` asked, if one came (#656). */
+/** The latest answer to the questions attempt `n` of `stepId` asked, if one came. */
 const answerOf = (batch: Batch, stepId: string, n: number): Input | undefined =>
   batch.steps
     .get(stepId)
@@ -1050,7 +1048,7 @@ const answersText = (input: Input): string => input.answers.map(({ answer }) => 
 
 /**
  * The step a Stuck batch stopped at, whose latest attempt the step list and the path mark Stuck;
- * none for a plan to review, whose attempt succeeded (ADR 0275).
+ * none for a plan to review, whose attempt succeeded.
  */
 const stuckStep = ({ lane }: Batch): string | undefined =>
   lane.kind === 'stuck' && 'stepId' in lane.reason && lane.reason.kind !== 'plan_review'
@@ -1059,8 +1057,8 @@ const stuckStep = ({ lane }: Batch): string | undefined =>
 
 /**
  * The out doc of the attempt `attempt` of `stepId` on `stateBranchUrl`: a plan's as GitHub renders
- * it, since its body reads (ADR 0275), any other's as written; on a step's line named by its file
- * alone, since the comment is the batch's (ADR 0386).
+ * it, since its body reads, any other's as written; on a step's line named by its file alone,
+ * since the comment is the batch's.
  */
 const outDocLabelled = (
   batch: Batch,
@@ -1087,7 +1085,7 @@ const stepLine = (
   const id = code(stepId);
   if (batch.skipped?.has(stepId) === true) {
     // Every `when` the engine follows reads recipe.testFirst, so a skip of a batch whose plan
-    // turned test-first off is that plan's (ADR 0064, ADR 0371).
+    // turned test-first off is that plan's.
     const { testFirstOff, plan } = batch;
     return testFirstOff === undefined || plan === undefined
       ? `- ⏭️ ${id}: skipped`
@@ -1099,7 +1097,7 @@ const stepLine = (
   if (stuckStep(batch) === stepId) return `- 🔔 ${id}: stuck at attempt ${n}`;
   if (latest.phase !== 'finished') {
     if (latest.abandoned === true) return `- ⏹️ ${id}: attempt ${n} stopped`;
-    // A person's open session has no deadline: the comment says since when it waits (ADR 0222).
+    // A person's open session has no deadline: the comment says since when it waits.
     if (latest.phase === 'started' && latest.interactiveSince !== undefined) {
       return `- ▶️ ${id}: session open since ${utcMinute(latest.interactiveSince)}, attempt ${n}`;
     }
@@ -1108,10 +1106,10 @@ const stepLine = (
   }
   const { outcome } = latest;
   switch (outcome.kind) {
-    // The out doc the step's line sums up, linked (ADR 0275): a check step and an action, as
-    // openPullRequest, write none, and every out doc has its assumptions.
+    // The out doc the step's line sums up, linked: a check step and an action, as openPullRequest,
+    // write none, and every out doc has its assumptions.
     case 'succeeded': {
-      // A Taster's approval its group did not run again after a round back (ADR 0357).
+      // A Taster's approval its group did not run again after a round back.
       const round = keptRound(batch, stepId);
       const ran = round === undefined ? id : `${id}, from round ${round}`;
       return stateBranchUrl === undefined || !OutDocAssumptions.safeParse(outcome.output).success
@@ -1141,8 +1139,8 @@ const stepLine = (
 /**
  * What happens after the latest attempt of `stepId`, under its line: that the batch is Stuck there,
  * or, of a failed attempt, the step a round went back to. Read from the route the engine took, the
- * step the next attempt on the path was scheduled from, never from the words of the stored reason
- * (ADR 0428); none before the engine has taken a route.
+ * step the next attempt on the path was scheduled from, never from the words of the stored reason;
+ * none before the engine has taken a route.
  */
 const nextStepLines = (batch: Batch, stepId: string): string[] => {
   if (stuckStep(batch) === stepId) return ['  - next: the batch is Stuck here'];
@@ -1160,7 +1158,7 @@ const nextStepLines = (batch: Batch, stepId: string): string[] => {
     : [];
 };
 
-/** Who let the refused push of the step go, of which commit, and why, under its line (ADR 0420). */
+/** Who let the refused push of the step go, of which commit, and why, under its line. */
 const allowedLines = (
   batch: Batch,
   stepId: string,
@@ -1177,7 +1175,7 @@ const allowedLines = (
 
 /**
  * What the uncovered-line check of a check step's latest finished attempt did not measure, under the
- * step's line (ADR 0274): changed code no test loaded, changed files outside every code area, and
+ * step's line: changed code no test loaded, changed files outside every code area, and
  * the modules with `coverage: none` it skipped.
  */
 const coverageLines = (batch: Batch, stepId: string, told: Told): string[] => {
@@ -1193,7 +1191,7 @@ const coverageLines = (batch: Batch, stepId: string, told: Told): string[] => {
   return [
     ...files('not loaded by any test', listing.notLoaded),
     ...files('no executable lines in any report', listing.noLines),
-    // Never part of the failure, whatever the step's line says (ADR 0274, ADR 0428).
+    // Never part of the failure, whatever the step's line says.
     ...files(
       'for information, changed files outside every code area (they never fail the check)',
       listing.outside,
@@ -1226,7 +1224,7 @@ const markOf = (batch: Batch, stepId: string, n: number): string => {
   }
 };
 
-/** What the path's first line starts with, for a person who hasn't followed the batch (ADR 0386). */
+/** What the path's first line starts with, for a person who hasn't followed the batch. */
 const pathHead = 'Steps run, in order (#n is the nth try of a step): ';
 
 /**
@@ -1249,7 +1247,7 @@ const pathLines = (batch: Batch, told: Told, login: string | undefined): string[
     const ended = batch.steps.get(stepId)?.attempts.get(attempt);
     if (ended?.phase !== 'finished' || mark.endsWith('🔔')) return mark;
     const { outcome } = ended;
-    // Why a failed attempt failed, so a retry does not read as the step failing (#656).
+    // Why a failed attempt failed, so a retry does not read as the step failing.
     if (outcome.kind === 'failed') {
       const counted = failingClause(outcome.reason, ended.readings);
       return counted === undefined
@@ -1262,7 +1260,7 @@ const pathLines = (batch: Batch, told: Told, login: string | undefined): string[
     return `${mark} → ${answer} (by ${person(login)} via ${input.via})`;
   });
   // An attempt a route scheduled starts a line, a round of its own; the attempts one route
-  // scheduled together share it (ADR 0272).
+  // scheduled together share it.
   const rounds: string[][] = [];
   let routeBefore: string | undefined;
   for (const [n, { stepId, attempt }] of all.entries()) {
@@ -1312,8 +1310,7 @@ export const capped = <T>(
 
 /**
  * The out doc of the latest attempt of `stepId` that succeeded, on `stateBranchUrl`, when it is a
- * plan: where its assumptions read whole (ADR 0266), and the plan comment that shows its
- * sub-orders (ADR 0275).
+ * plan: where its assumptions read whole, and the plan comment that shows its sub-orders.
  */
 const fullPlanLine = (
   batch: Batch,
@@ -1330,11 +1327,11 @@ const fullPlanLine = (
   ];
 };
 
-/** The longest summary of a plan's assumption, before its `…` (ADR 0275). */
+/** The longest summary of a plan's assumption, before its `…`. */
 const summaryLength = 120;
 
 /**
- * An assumption of a plan as the status comment sums it up (ADR 0275): its first sentence, cut at
+ * An assumption of a plan as the status comment sums it up: its first sentence, cut at
  * the last word that fits in `summaryLength`, its full text behind the plan's link. A sentence
  * ends at `.`, `!` or `?` before a blank or the end.
  */
@@ -1355,7 +1352,7 @@ const assumptionLines = (
   planComment?: string,
 ): string[] =>
   stepIds.flatMap((stepId) => {
-    // A plan's assumptions are summed up, each whole in its out doc (ADR 0275).
+    // A plan's assumptions are summed up, each whole in its out doc.
     const summed: Told =
       planOf(latestSucceeded(batch, stepId)?.output) === undefined
         ? told
@@ -1389,8 +1386,8 @@ const latestOutput = (batch: Batch, stepId: string): unknown => {
 const mostTests = 10;
 
 /**
- * The new tests and the regression tests the latest out doc of each step that succeeded named
- * (ADR 0170), the new ones first, at most `mostTests` of each kind with a count of the rest.
+ * The new tests and the regression tests the latest out doc of each step that succeeded named,
+ * the new ones first, at most `mostTests` of each kind with a count of the rest.
  */
 const testLines = (batch: Batch, stepIds: readonly string[], told: Told): string[] =>
   stepIds.flatMap((stepId) => {
@@ -1406,7 +1403,7 @@ const testLines = (batch: Batch, stepIds: readonly string[], told: Told): string
 const mostFindings = 10;
 
 /**
- * What a person's skip went past (ADR 0345): each step that did not pass, and the findings the latest
+ * What a person's skip went past: each step that did not pass, and the findings the latest
  * round of one blocked by them recorded, as the merge brief lists them.
  */
 const pastSkipLines = (batch: Batch, told: Told): string[] =>
@@ -1416,9 +1413,9 @@ const pastSkipLines = (batch: Batch, told: Told): string[] =>
   ]);
 
 /**
- * The findings of each Taster's step whose latest finished attempt succeeded (ADR 0161): a blocking
- * verdict ends its attempt blocked, and an earlier round's findings are no longer current. A step of
- * several lenses together shows `mostFindings` of each lens, as its lenses apart would (ADR 0220):
+ * The findings of each Taster's step whose latest finished attempt succeeded: a blocking verdict
+ * ends its attempt blocked, and an earlier round's findings are not current. A step of several
+ * lenses together shows `mostFindings` of each lens, as its lenses apart would:
  * its schema has every finding name one of the step's lenses, which bounds the groups. Any other
  * step shows `mostFindings` in all.
  */
@@ -1442,7 +1439,7 @@ const findingLines = (batch: Batch, stepIds: readonly string[], told: Told): str
 
 /**
  * Each confirmed survivor of a Brett step whose latest finished attempt succeeded, where it is, its
- * edit and the bug it plants, and how many mutants had each verdict (ADR 0319): a blocking step's
+ * edit and the bug it plants, and how many mutants had each verdict: a blocking step's
  * survivors end its attempt blocked, as a Taster's findings do.
  */
 const survivorLines = (batch: Batch, stepIds: readonly string[], told: Told): string[] =>
@@ -1454,7 +1451,7 @@ const survivorLines = (batch: Batch, stepIds: readonly string[], told: Told): st
 
 /**
  * Each mutant left unjudged of a Brett step whose latest finished attempt succeeded, under the
- * step's line (ADR 0531): it blocks nothing, but a reader sees each, while the batch brews and after.
+ * step's line: it blocks nothing, but a reader sees each, while the batch brews and after.
  */
 const unjudgedLines = (batch: Batch, stepId: string, told: Told): string[] =>
   unjudgedTexts(latestSucceededAttempt(batch, stepId)?.mutants, (text) => told(text, stepId)).map(
@@ -1464,7 +1461,7 @@ const unjudgedLines = (batch: Batch, stepId: string, told: Told): string[] =>
 /** How many items of one Taster's risk left the comment shows. */
 const mostRisksLeft = 5;
 
-/** The risk left each Taster's step wrote in its latest round, as its findings are (ADR 0214). */
+/** The risk left each Taster's step wrote in its latest round, as its findings are. */
 const riskLeftLines = (batch: Batch, stepIds: readonly string[], told: Told): string[] =>
   stepIds.flatMap((stepId) =>
     capped(stepId, tastingOf(latestOutput(batch, stepId))?.riskLeft ?? [], mostRisksLeft, (risk) =>
@@ -1477,7 +1474,7 @@ const mostChanges = 10;
 
 /**
  * The changes of each Finer's step whose latest finished attempt succeeded, or why it had nothing
- * to simplify (ADR 0166), as the findings are shown.
+ * to simplify, as the findings are shown.
  */
 const simplificationLines = (batch: Batch, stepIds: readonly string[], told: Told): string[] =>
   stepIds.flatMap((stepId) => {
@@ -1497,8 +1494,8 @@ const simplificationLines = (batch: Batch, stepIds: readonly string[], told: Tol
 const mostReceipts = 30;
 
 /**
- * One line per attempt with a receipt, in the order they ran (ADR 0172), with a line beside it for
- * each part of the engine's own work in the attempt, and the batch's total last (ADR 0436). A
+ * One line per attempt with a receipt, in the order they ran, with a line beside it for each part
+ * of the engine's own work in the attempt, and the batch's total last (ADR 0436). A
  * tool's name and a refused prefix came from the stream, so they are told as a brewer's text.
  */
 const receiptLines = (batch: Batch, told: Told): string[] => {
@@ -1529,7 +1526,7 @@ const receiptLines = (batch: Batch, told: Told): string[] => {
 const mostSensitive = 10;
 
 /**
- * The sensitive files the push of a batch's pull request recorded (ADR 0201), as one line: the
+ * The sensitive files the push of a batch's pull request recorded, as one line: the
  * first `mostSensitive`, each as a committer named it, and a count of the rest.
  */
 export const sensitiveLine = (sensitive: SensitiveFiles): string => {
@@ -1540,7 +1537,7 @@ export const sensitiveLine = (sensitive: SensitiveFiles): string => {
 
 /**
  * For each repository of the batch, the test map its latest check that ran the tests found stale
- * without failing for it, one line each, or none (ADR 0282): the Brewery's, which a batch cannot
+ * without failing for it, one line each, or none: the Brewery's, which a batch cannot
  * change, or one only a person's change can refresh.
  */
 const staleMapLines = (batch: Batch): string[] => {
@@ -1573,13 +1570,13 @@ const staleMapLines = (batch: Batch): string[] => {
   return lines.reverse();
 };
 
-/** The modules the batch's test map adds with `coverage: none`, as one line, or none (ADR 0274). */
+/** The modules the batch's test map adds with `coverage: none`, as one line, or none. */
 const unmeasuredLines = ({ unmeasured }: SensitiveFiles): string[] =>
   unmeasured === undefined
     ? []
     : [`Adds test map modules with coverage none: ${unmeasured.map(plain).join(', ')}`];
 
-/** A pull request whose body the latest round left as it is (ADR 0227). */
+/** A pull request whose body the latest round left as it is. */
 export interface LeftBody {
   pullRequest: string;
   left: 'edited' | 'unmarked';
@@ -1587,7 +1584,7 @@ export interface LeftBody {
 
 /**
  * One line per pull request of `urls`, in their order, with every one of `lines` that names it
- * joined onto it (ADR 0272); a line that names none of them stays a line of its own.
+ * joined onto it; a line that names none of them stays a line of its own.
  */
 const onePerPullRequest = (urls: readonly string[], lines: readonly string[]): string[] => {
   const said = new Map(urls.map((url) => [`- ${link(url)}`, [] as string[]]));
@@ -1613,10 +1610,10 @@ const leftBodyText: Record<LeftBody['left'], string> = {
 /**
  * The status comment's text for `batch`, without its marker: its lane, its recipe's `steps` (the
  * steps the batch has when the recipe is unknown), after the step whose answer chose the recipe,
- * with the current one marked, the `sensitive` files its pushed change touches (ADR 0201), the
- * assumptions of its out docs and, on tap, its pull requests, with a link to the `brief` that says
- * one is ready to merge (ADR 0225), or a line that none is (ADR 0229), and the body the latest
- * round `left` as it is (ADR 0227). Every text a brewer or an issue wrote is one escaped line.
+ * with the current one marked, the `sensitive` files its pushed change touches, the assumptions of
+ * its out docs and, on tap, its pull requests, with a link to the `brief` that says one is ready to
+ * merge, or a line that none is, and the body the latest round `left` as it is. Every text a brewer
+ * or an issue wrote is one escaped line.
  */
 export const renderStatus = (
   batch: Batch,
@@ -1629,26 +1626,26 @@ export const renderStatus = (
   left?: LeftBody,
   /**
    * The pull request `openOf` reads, with the commit of its latest push, whose checks and base
-   * checks the comment shows (ADR 0213, ADR 0226): no other is read any more.
+   * checks the comment shows: no other is read any more.
    */
   open?: OpenPullRequest,
-  /** The other open pull requests its open pull request conflicts with (ADR 0230). */
+  /** The other open pull requests its open pull request conflicts with. */
   pairs: readonly PairConflict[] = [],
-  /** The state branch on the code host, whose out docs the steps and Assumptions link (ADR 0266). */
+  /** The state branch on the code host, whose out docs the steps and Assumptions link. */
   stateBranchUrl?: string,
-  /** The plan comment of the batch's order, which the lane and the Assumptions link (ADR 0275). */
+  /** The plan comment of the batch's order, which the lane and the Assumptions link. */
   planComment?: string,
-  /** The sub-issues its approved plan opened, once all are, which the On tap line names (ADR 0285). */
+  /** The sub-issues its approved plan opened, once all are, which the On tap line names. */
   subIssues?: readonly number[],
-  /** Its order's sub-orders, in merge order, once it is split (ADR 0292, ADR 0293). */
+  /** Its order's sub-orders, in merge order, once it is split. */
   subOrderPulls: readonly SubOrderRow[] = [],
-  /** The Brewery issue the comment is on, whose number its session line names (ADR 0329). */
+  /** The Brewery issue the comment is on, whose number its session line names. */
   order: number = batch.issue,
-  /** How its `Next:` and handover lines name its work, which a batch that is not the latest does by id (ADR 0334). */
+  /** How its `Next:` and handover lines name its work, which a batch that is not the latest does by id. */
   called: string = String(order),
-  /** The Brewery issues its pre-existing findings opened once its pull requests merged (ADR 0356). */
+  /** The Brewery issues its pre-existing findings opened once its pull requests merged. */
   filed: readonly FiledIssue[] = [],
-  /** The GitHub login gh uses, which the lines of who answered, approved, paused, stopped, cancelled or allowed a push name; none says "a person" (ADR 0509). */
+  /** The GitHub login gh uses, which the lines of who answered, approved, paused, stopped, cancelled or allowed a push name; none says "a person". */
   login?: string,
 ): string => {
   // Only what can be shown is read, on one line: an out doc of 1 MiB would cost a second a pass.
@@ -1693,7 +1690,7 @@ export const renderStatus = (
   if (sensitive !== undefined) {
     sections.push([sensitiveLine(sensitive), ...unmeasuredLines(sensitive)]);
   }
-  // Before the sections that grow too, as a person accepted what these say (ADR 0345).
+  // Before the sections that grow too, as a person accepted what these say.
   const past = pastSkipLines(batch, told);
   if (past.length > 0) sections.push(['**Past a skip**', ...past]);
   const stale = staleMapLines(batch);
@@ -1721,7 +1718,7 @@ export const renderStatus = (
   // How many, never what they say: ADR 0333 lets an earlier login's comment back into an order.
   const handed = handoversOf(batch).length;
   if (handed > 0) {
-    // What a handover is, and that it is a proposal (ADR 0428, ADR 0340).
+    // What a handover is, and that it is a proposal (ADR 0340).
     const notes =
       handed === 1
         ? '1 note the brewers left (a proposal, not used by this batch): read it'
@@ -1737,7 +1734,7 @@ export const renderStatus = (
     sections.push(
       pullRequests.length === 0
         ? [
-            // A split order's work is its sub-orders' pull requests, which the rows list (ADR 0293).
+            // A split order's work is its sub-orders' pull requests, which the rows list.
             subOrderPulls.length > 0 ? SPLIT : planned(batch) ? PLANNED : 'No pull request.',
           ]
         : [
@@ -1746,13 +1743,13 @@ export const renderStatus = (
               ...pullRequests.flatMap((url) => baseCheckLine(batch, url, open) ?? []),
               ...pairs.map(pairLine),
               ...openCheckLines(batch, open),
-              // The merge brief of the record that makes it ready now (ADR 0225).
+              // The merge brief of the record that makes it ready now.
               ...(brief === undefined || !('comment' in brief)
                 ? []
                 : [
                     `- ${link(brief.pullRequest)} is ready to merge on ${code(shortSha(brief.head))}: ${link(`${brief.pullRequest}#issuecomment-${brief.comment}`)}`,
                   ]),
-              // An open pull request with no current brief (ADR 0229), or one that no longer holds.
+              // An open pull request with no current brief, or one that no longer holds.
               ...(brief === undefined || 'comment' in brief
                 ? []
                 : [
@@ -1760,7 +1757,7 @@ export const renderStatus = (
                       ? `- ${link(brief.pullRequest)} is not ready to merge yet: no merge brief`
                       : `- ${link(brief.pullRequest)} is not ready to merge yet: its merge brief ${link(`${brief.pullRequest}#issuecomment-${brief.held.comment}`)} no longer holds on ${code(shortSha(brief.held.head))}`,
                   ]),
-              // A body someone edited, or one with no marker, is not rendered again (ADR 0227).
+              // A body someone edited, or one with no marker, is not rendered again.
               ...(left === undefined
                 ? []
                 : [`- ${link(left.pullRequest)} is left as it is: ${leftBodyText[left.left]}`]),
@@ -1780,7 +1777,7 @@ const revisions = commentRevisions('status', 'status comment');
 export const statusCommentOf = (state: State, batchId: string): number | undefined =>
   revisions.latest(state, batchId).latest?.comment;
 
-/** The open pull request of `batch` whose body its latest round left as it is (ADR 0227). */
+/** The open pull request of `batch` whose body its latest round left as it is. */
 const leftBody = (state: State, batch: Batch): LeftBody | undefined => {
   const body = latestBody(state, batch.id);
   const url = openedPullRequest(state, batch.id);
@@ -1792,7 +1789,7 @@ const leftBody = (state: State, batch: Batch): LeftBody | undefined => {
 /**
  * The revision of the status comment of `batchId` that the recorded events call for: the next one
  * when the batch's text is not the one the latest revision showed, else none. A claimed batch's is
- * on the Brewery issue that is its order, and none is due before that is recorded (ADR 0155).
+ * on the Brewery issue that is its order, and none is due before that is recorded.
  */
 const statusDue = (
   state: State,
@@ -1808,7 +1805,7 @@ const statusDue = (
   const issue = breweryIssueOf(state, batch);
   if (issue === undefined) return undefined;
   const { next: revision, latest: previous } = revisions.latest(state, batchId);
-  // The latest push of the pull request recorded the sensitive files (ADR 0201, ADR 0219).
+  // The latest push of the pull request recorded the sensitive files.
   const pushed = latestPush(state, batchId);
   const paused = pauseOf(state, batch);
   const text = renderStatus(
@@ -1844,11 +1841,11 @@ export interface StatusEffectsOptions {
   comments: StatusComments;
   recipes: Recipes;
   clock: () => Date;
-  /** The state branch on the code host, `https://<host>/<brewery>/blob/foedrum/state` (ADR 0266). */
+  /** The state branch on the code host, `https://<host>/<brewery>/blob/foedrum/state`. */
   stateBranchUrl?: string;
-  /** The address of the plan comment of a batch's order, once it has one (ADR 0275). */
+  /** The address of the plan comment of a batch's order, once it has one. */
   planComment?: (state: State, batchId: string) => string | undefined;
-  /** The GitHub login gh uses, which the comment names for who answered, approved, paused, stopped, cancelled or allowed a push; none says "a person" (ADR 0509). */
+  /** The GitHub login gh uses, which the comment names for who answered, approved, paused, stopped, cancelled or allowed a push; none says "a person". */
   login?: string;
 }
 
@@ -1856,7 +1853,7 @@ const minuteMs = 60_000;
 
 /**
  * The steps of `recipe` the status comment lists before the batch reaches them: all but a step
- * only a person's choice schedules, which it lists once it has an attempt (ADR 0286).
+ * only a person's choice schedules, which it lists once it has an attempt.
  */
 const listedSteps = (recipe: Recipe | undefined): readonly string[] | undefined => {
   if (recipe === undefined) return undefined;
@@ -1867,7 +1864,7 @@ const listedSteps = (recipe: Recipe | undefined): readonly string[] | undefined 
 /**
  * The status comment of every batch of a Brewery issue, a claimed batch's order included, for the
  * driver: a revision whenever its text changed, at most one a minute per batch, except its first
- * and one that shows it ended or Stuck, which are due at once (ADR 0072, ADR 0155, ADR 0330).
+ * and one that shows it ended or Stuck, which are due at once (ADR 0330).
  */
 export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
   const { brewery, comments, recipes, clock, stateBranchUrl, planComment, login } = options;
@@ -1878,7 +1875,7 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
   );
   // The revision each state calls for, by batch. A state is never changed, only replaced, so one
   // the driver reads again (its next pass with no new event, the record after a pass) is rendered
-  // once; the minute below reads the clock at every call (ADR 0522).
+  // once; the minute below reads the clock at every call.
   const worked = new WeakMap<State, Map<string, DueRevision | undefined>>();
   const revisionOf = (state: State, batchId: string): DueRevision | undefined => {
     const byBatch = worked.get(state) ?? new Map<string, DueRevision | undefined>();
@@ -1907,7 +1904,7 @@ export const statusEffects = (options: StatusEffectsOptions): DriverEffects => {
       const due = revisionOf(state, batchId);
       if (batch === undefined || due === undefined) return [];
       // The lanes where a run may end, so no later pass shows them: `foedrum brew` exits at Stuck
-      // too, and only a person's command takes a batch out of Stuck (ADR 0072, ADR 0330).
+      // too, and only a person's command takes a batch out of Stuck.
       const { kind } = batch.lane;
       const atOnce = kind === 'on_tap' || kind === 'cancelled' || kind === 'stuck';
       const last = lastAt.get(batchId);

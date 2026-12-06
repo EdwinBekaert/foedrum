@@ -1,6 +1,6 @@
-// The openPullRequest action (ADR 0071), the pure core: the keys of its two effects, the bottle
-// branch it pushes, the pull request the ledger recorded, and the pull request's text from the
-// order and the brewers' out docs.
+// The openPullRequest action (docs/design/recipes/open-pull-request.md), the pure core: the keys of
+// its two effects, the bottle branch it pushes, the pull request the ledger recorded, and the pull
+// request's text from the order and the brewers' out docs.
 
 import { createHash } from 'node:crypto';
 import type { IsCommit } from '../formats/secrets.ts';
@@ -48,7 +48,7 @@ import {
 
 /**
  * The effect that pushes the batch's task tree to its bottle branch in `round` of its pull request:
- * `push` in the first, as before rounds were, then `push.<n>` (ADR 0219).
+ * `push` in the first, then `push.<n>`.
  */
 export const pushKey = (batchId: string, round = 1): BatchEffectKey => ({
   batchId,
@@ -57,7 +57,7 @@ export const pushKey = (batchId: string, round = 1): BatchEffectKey => ({
 
 /**
  * The round of the batch's pull request: 1, and one more each time a failure on it sent the batch
- * back (ADR 0219).
+ * back.
  */
 export const pullRequestRound = (batch: Batch): number => {
   let round = 1;
@@ -71,7 +71,7 @@ export const pullRequestRound = (batch: Batch): number => {
 
 /**
  * The effect that pushes the batch's task tree in `round` after a person allowed its refused push:
- * `push.allowed`, then `push.<n>.allowed` (ADR 0420).
+ * `push.allowed`, then `push.<n>.allowed`.
  */
 export const allowedPushKey = (batchId: string, round = 1): BatchEffectKey => ({
   batchId,
@@ -80,7 +80,7 @@ export const allowedPushKey = (batchId: string, round = 1): BatchEffectKey => ({
 
 /**
  * The effect that pushes `round` once more at a person's `n`th retry of a push the remote refused:
- * `push.again.<n>`, then `push.<round>.again.<n>` (ADR 0543).
+ * `push.again.<n>`, then `push.<round>.again.<n>`.
  */
 export const againPushKey = (batchId: string, round: number, n: number): BatchEffectKey => ({
   batchId,
@@ -107,9 +107,9 @@ export const retriesPushed = (state: State, batchId: string, round: number): num
 
 /**
  * What the ledger recorded for each push of `batchId`, round by round from the first, as far as
- * they go: a round pushes only after the one before (ADR 0219), a round's push after an allowance
- * stands for its refused one (ADR 0420), and its latest push after a retry stands for the one the
- * remote refused (ADR 0543). Unread here: each reader passes over a result that is no push.
+ * they go: a round pushes only after the one before, a round's push after an allowance stands for
+ * its refused one, and its latest push after a retry stands for the one the remote refused. Unread
+ * here: each reader passes over a result that is no push.
  */
 export const recordedPushes = (state: State, batchId: string): unknown[] =>
   numberedEffects(state, (round) => pushKey(batchId, round), z.unknown(), 'a push').map(
@@ -121,7 +121,7 @@ export const recordedPushes = (state: State, batchId: string): unknown[] =>
     },
   );
 
-/** The latest push the ledger recorded for `batchId` (ADR 0219), when it is one the engine records. */
+/** The latest push the ledger recorded for `batchId`, when it is one the engine records. */
 export const latestPush = (state: State, batchId: string): PushResult | undefined => {
   const parsed = PushResult.safeParse(recordedPushes(state, batchId).at(-1));
   return parsed.success ? parsed.data : undefined;
@@ -135,7 +135,7 @@ export const pullRequestKey = (batchId: string): BatchEffectKey => ({
 
 /**
  * The effect that writes the batch's pull request body in `round`: the open's in the first, then
- * `body.<n>`, which renders it again (ADR 0227).
+ * `body.<n>`, which renders it again.
  */
 export const bodyKey = (batchId: string, round: number): BatchEffectKey =>
   round === 1 ? pullRequestKey(batchId) : { batchId, effect: `body.${round}` };
@@ -143,7 +143,7 @@ export const bodyKey = (batchId: string, round: number): BatchEffectKey =>
 /** The text a body marker's digest is of: its line endings made `\n`, its end trimmed. */
 const normalized = (text: string): string => text.replace(/\r\n?/g, '\n').trimEnd();
 
-/** The first 16 hex digits of the SHA-256 of `text`, as a status comment's revision has (ADR 0072). */
+/** The first 16 hex digits of the SHA-256 of `text`, as a status comment's revision has. */
 export const digestOf = (text: string): string =>
   createHash('sha256').update(text).digest('hex').slice(0, 16);
 
@@ -163,13 +163,13 @@ const markerOf = (batchId: string, line: string): { key: string; digest: string 
   }
 };
 
-/** Whose a pull request's body is (ADR 0227): Foedrum's own, with its marker, or left alone. */
+/** Whose a pull request's body is: Foedrum's own, with its marker, or left alone. */
 export type BodyOwner =
   | { kind: 'own'; key: string; digest: string }
   | { kind: 'left'; left: 'edited' | 'unmarked' };
 
 /**
- * Whose the body of `batchId`'s pull request is (ADR 0227): Foedrum's own when its last line is a
+ * Whose the body of `batchId`'s pull request is: Foedrum's own when its last line is a
  * marker of the batch and the digest of the text above it matches, line endings made `\n`: only the
  * last line, so a marker a brewer wrote into how it works never passes for it.
  */
@@ -191,11 +191,11 @@ export const textAboveMarker = (body: string): string => {
   return text.slice(0, Math.max(0, text.lastIndexOf('\n'))).trimEnd();
 };
 
-/** `text`, ending with the marker of `key` (ADR 0227). */
+/** `text`, ending with the marker of `key`. */
 export const markedBody = (key: BatchEffectKey, text: string): string =>
   `${text}\n\n${bodyMarker(key, text)}`;
 
-/** What the latest round's body effect recorded (ADR 0227), for a round after the first. */
+/** What the latest round's body effect recorded, for a round after the first. */
 export const latestBody = (state: State, batchId: string): BodyResult | undefined => {
   const round = recordedPushes(state, batchId).length;
   if (round < 2) return undefined;
@@ -215,7 +215,7 @@ export const openedPullRequest = (state: State, batchId: string): string | undef
 
 /**
  * The open pull request of `batch` that its ledger opened, with the commit and the bottle branch
- * its push recorded; `undefined` also once someone else pushed to that branch (ADR 0198).
+ * its push recorded; `undefined` also once someone else pushed to that branch.
  */
 export const openOf = (
   state: State,
@@ -231,7 +231,7 @@ export const openOf = (
 
 /**
  * The pull request of `batch` that its ledger opened while the batch brews, as `openOf` gives it
- * on tap, for the intake to read its reviews (ADR 0534); `undefined` for a batch that does not
+ * on tap, for the intake to read its reviews; `undefined` for a batch that does not
  * brew or has opened none.
  */
 export const brewingOf = (
@@ -261,7 +261,7 @@ const pushedTo = (
 
 /**
  * Whether someone else pushed to the branch of `url`, the pull request of `batch`: a base check
- * found it at another commit (ADR 0198), or a round found it moved or gone and pushed nothing.
+ * found it at another commit, or a round found it moved or gone and pushed nothing.
  */
 export const someoneElsePushed = (state: State, batch: Batch, url: string): boolean => {
   const moved = batch.baseChecks?.some(
@@ -274,9 +274,9 @@ export const someoneElsePushed = (state: State, batch: Batch, url: string): bool
 /**
  * The commits the state records for `batchId`, which a 40-character hexadecimal word may name
  * without being a key (ADR 0088): where its attempts' worktrees started, its rewinds' commits, and
- * the commit each push recorded, the commits it refused (ADR 0079), the commit it found the
- * branch moved to (ADR 0219), and the tip it found held by a pull request or replaced (ADR 0507).
- * Read from the folded state, never from git.
+ * the commit each push recorded, the commits it refused, the commit it found the branch moved to,
+ * and the tip it found held by a pull request or replaced. Read from the folded state, never from
+ * git.
  */
 export const knownCommits = (state: State, batchId: string): IsCommit => {
   const batch = state.batches.get(batchId);
@@ -303,10 +303,10 @@ export const knownCommits = (state: State, batchId: string): IsCommit => {
   return (word) => commits.has(word);
 };
 
-/** A finding left as there before the change (ADR 0191). */
+/** A finding left as there before the change. */
 type PreExisting = Extract<Disposition, { disposition: 'pre-existing' }>;
 
-/** A finding a brewer dismissed as not a defect (ADR 0094). */
+/** A finding a brewer dismissed as not a defect. */
 type Dismissed = Extract<Disposition, { disposition: 'dismissed' }>;
 
 /** What a step reported in the out doc of its latest attempt that succeeded. */
@@ -314,27 +314,27 @@ export interface StepReport {
   stepId: string;
   summary: string;
   assumptions: readonly string[];
-  /** A Taster's verdict and findings (ADR 0161). */
+  /** A Taster's verdict and findings. */
   tasting?: TastingReport;
-  /** The places among `tasting.findings` that a brewer's disposition answered (ADR 1434). */
+  /** The places among `tasting.findings` that a brewer's disposition answered. */
   answered?: readonly number[];
-  /** The round of a Taster's approval its group did not run again after a round back (ADR 0357). */
+  /** The round of a Taster's approval its group did not run again after a round back. */
   round?: number;
-  /** The pull request's sections a `pullRequest` brewer wrote in its latest attempt that wrote any (ADR 0167, ADR 0353). */
+  /** The pull request's sections a `pullRequest` brewer wrote in its latest attempt that wrote any. */
   sections?: PullRequestSections;
-  /** A Finer's changes, or why there was nothing to simplify (ADR 0166). */
+  /** A Finer's changes, or why there was nothing to simplify. */
   fining?: FiningReport;
-  /** The new tests and the regression tests a Gauger named (ADR 0170). */
+  /** The new tests and the regression tests a Gauger named. */
   gauge?: GaugeReport;
-  /** The findings its attempts marked pre-existing, for a person to file (ADR 0191). */
+  /** The findings its attempts marked pre-existing, for a person to file. */
   toFile?: readonly PreExisting[];
-  /** The findings its attempts dismissed, each with its why (#1200). */
+  /** The findings its attempts dismissed, each with its why. */
   dismissed?: readonly Dismissed[];
-  /** A Brett step's mutants with the engine's verdicts (ADR 0313), its survivors listed (ADR 0319). */
+  /** A Brett step's mutants with the engine's verdicts, its survivors listed. */
   mutants?: readonly MutantRecord[];
-  /** What a person's skip went past of this step, and its findings when they blocked it (ADR 0345). */
+  /** What a person's skip went past of this step, and its findings when they blocked it. */
   past?: { line: string; findings: readonly TastingFinding[]; more: number; open: boolean };
-  /** The findings a person ignored in their answer to this step's findings stop, and who (ADR 0469). */
+  /** The findings a person ignored in their answer to this step's findings stop, and who. */
   ignored?: readonly { by: string; finding: TastingFinding }[];
 }
 
@@ -423,9 +423,9 @@ const outsideSpans = (text: string, edit: (part: string) => string): string => {
 };
 
 /**
- * Model text without what GitHub would act on outside a fence (ADR 0167): the `@` of a mention,
- * a closing keyword before an issue reference, and the `&` of a character reference, except inside
- * a code span, where GitHub acts on none of them (ADR 0184).
+ * Model text without what GitHub would act on outside a fence: the `@` of a mention, a closing
+ * keyword before an issue reference, and the `&` of a character reference, except inside a code
+ * span, where GitHub acts on none of them.
  */
 export const unlinked = (text: string): string => {
   // A removal can make what it removes again: `closes closes #3`, `@@ann`, `&@ann`. The spans are
@@ -440,7 +440,7 @@ export const unlinked = (text: string): string => {
   return out;
 };
 
-/** What a report says of `one`, a step a person's skip went past (ADR 0345). */
+/** What a report says of `one`, a step a person's skip went past. */
 const pastOf = (one: PastBySkip): NonNullable<StepReport['past']> => {
   const open = blockedByFindings(one.attempt);
   const { kept = [], more = 0 } =
@@ -477,10 +477,9 @@ export const stepReports = (batch: Batch): StepReport[] => {
       .filter((attempt) => attempt.phase === 'finished' && attempt.outcome.kind === 'succeeded')
       .at(-1);
     if (latest?.phase !== 'finished' || latest.outcome.kind !== 'succeeded') return none;
-    // A check's success has no out doc; a Taster's has its verdict and findings too (ADR 0161),
-    // a pullRequest brewer's the pull request's sections (ADR 0167), a Finer's its changes
-    // (ADR 0166), a polish's its changes and removed checks (ADR 1510), a Gauger's its tests
-    // (ADR 0170), and Brett's its mutants (ADR 0319).
+    // A check's success has no out doc; a Taster's has its verdict and findings too, a
+    // pullRequest brewer's the pull request's sections, a Finer's its changes, a polish's its
+    // changes and removed checks, a Gauger's its tests, and Brett's its mutants.
     const { output } = latest.outcome;
     const { mutants = [] } = latest;
     const doc = OutDocFrontmatter.or(StoredTastingOutDoc)
@@ -498,7 +497,7 @@ export const stepReports = (batch: Batch): StepReport[] => {
     const answered = lensRounds(batch, step.id)
       .filter((one) => one.attempt === latest.attempt)
       .flatMap(answeredAt);
-    // A round that wrote no sections leaves those of the latest one that wrote some (ADR 0353).
+    // A round that wrote no sections leaves those of the latest one that wrote some.
     const sections = latestSections(batch, step.id)?.sections;
     const fining = finingOf(output);
     const gauge = gaugeOf(output);
@@ -550,13 +549,13 @@ export const stepReports = (batch: Batch): StepReport[] => {
   ];
 };
 
-/** Why a sub-order's batch brewed without its recipe's test-first steps, as the merge brief says it (ADR 0371). */
+/** Why a sub-order's batch brewed without its recipe's test-first steps, as the merge brief says it. */
 export const testFirstOffText = (reason: string): string =>
   `test-first is off in the approved plan: ${reason}`;
 
 /**
- * The line that says the approved plan turned test-first off and which steps did not run for it
- * (ADR 0371): the reason is model text on one line, taken out of what GitHub links (ADR 0184).
+ * The line that says the approved plan turned test-first off and which steps did not run for it:
+ * the reason is model text on one line, taken out of what GitHub links.
  */
 const testFirstOffLine = (
   { reason, stepId, skipped }: NonNullable<PullRequestTextInput['testFirstOff']>,
@@ -568,8 +567,8 @@ const testFirstOffLine = (
 };
 
 /**
- * The findings the succeeded attempts of `step` marked `kind` (ADR 0191, ADR 0451), in order, each
- * place and why once: every round's, since a later round never raises one again.
+ * The findings the succeeded attempts of `step` marked `kind`, in order, each place and why once:
+ * every round's, since a later round never raises one again.
  */
 const keptDispositions = <Kind extends Disposition['disposition']>(
   step: Step,
@@ -596,7 +595,7 @@ const keptDispositions = <Kind extends Disposition['disposition']>(
 export const findingText = (finding: TastingFinding): string => {
   const { file, severity, introduced } = finding;
   const where = file === undefined ? '' : ` in ${placeOf(finding)}${missingNote(finding)}`;
-  // The lens it was found through, on a step of several lenses together (ADR 0220).
+  // The lens it was found through, on a step of several lenses together.
   return `${lensFirst(finding)}${severity}${where}${introduced ? '' : ', there before the change'}`;
 };
 
@@ -607,7 +606,7 @@ export const findingText = (finding: TastingFinding): string => {
 export const answerer = (login: string | undefined): string => login ?? 'a person';
 
 /**
- * The findings the round of `attempt`, of a step a person's skip went past, recorded (ADR 0221), at
+ * The findings the round of `attempt`, of a step a person's skip went past, recorded, at
  * most `most`, and how many more: for the merge brief and the status comment alike, each text through
  * `told`, their filter; none unless they blocked it.
  */
@@ -638,13 +637,13 @@ export interface PullRequestTextInput {
   /** The title of the order's issue: untrusted. */
   title: string;
   /**
-   * The claimed target issue, which the pull request closes (ADR 0144); absent for a Brewery issue,
-   * which a target repository's pull request never names (ADR 0296).
+   * The claimed target issue, which the pull request closes; absent for a Brewery issue, which a
+   * target repository's pull request never names.
    */
   closes?: { repo: string; issue: number };
   /**
    * The claimed target issue a sub-order's pull request is part of: named, never closed, and never
-   * through its Brewery issue (ADR 0545).
+   * through its Brewery issue.
    */
   partOf?: { repo: string; issue: number };
   /** Model output: untrusted. */
@@ -658,15 +657,15 @@ export interface PullRequestTextInput {
    * it after "the" (`Cellarman`, `Finer`); none when the recipe cannot tell.
    */
   writer?: string;
-  /** What the batch took, for the one line of how it was brewed (ADR 0451). */
+  /** What the batch took, for the one line of how it was brewed. */
   brewed?: Brewed;
-  /** The effect that writes the body, which its last line names with a marker (ADR 0227). */
+  /** The effect that writes the body, which its last line names with a marker. */
   key?: BatchEffectKey;
-  /** The section that names the order's other pull requests and the merge order (ADR 0292). */
+  /** The section that names the order's other pull requests and the merge order. */
   siblings?: string;
   /**
    * The approved plan's reason for turning test-first off, model text written by the plan step
-   * `stepId`, and the steps the batch skipped for it, at least one (ADR 0371).
+   * `stepId`, and the steps the batch skipped for it, at least one.
    */
   testFirstOff?: { reason: string; stepId: string; skipped: readonly string[] };
   /** The GitHub login gh uses, which the body names for who answered; none says "a person". */
@@ -676,7 +675,7 @@ export interface PullRequestTextInput {
 export interface PullRequestText {
   title: string;
   body: string;
-  /** Opened as a draft, always: its merge brief marks it ready (ADR 0350). */
+  /** Opened as a draft, always: its merge brief marks it ready. */
   draft: boolean;
 }
 
@@ -684,12 +683,12 @@ export interface PullRequestText {
 const MAX_TITLE = 256;
 /** GitHub's longest body of a pull request. */
 const MAX_BODY = 65_536;
-/** The longest what the review left is, when the sections leave room (ADR 0167, ADR 0451). */
+/** The longest what the review left is, when the sections leave room. */
 const MAX_LEFTOVERS = 25_000;
 /** Room for the lines around the leftovers: the heading, the fences and the cut. */
 const FRAME = 200;
 const CUT = '(cut short)';
-/** The longest sibling section (ADR 0292), which every body keeps room for. */
+/** The longest sibling section, which every body keeps room for. */
 export const MAX_SIBLINGS = 8_000;
 /** How far past the cut a text is read for secrets: room for a match that starts before it. */
 const SCAN_PAST = 1_000;
@@ -718,7 +717,7 @@ const fenceCloses = (run: string, line: string): boolean => {
 };
 
 /**
- * Markdown that ends where it starts (ADR 0167): a fence it leaves open is closed, and a line that
+ * Markdown that ends where it starts: a fence it leaves open is closed, and a line that
  * would start an HTML block outside a fence starts with `&lt;` instead, since either would run to
  * the end of the body and swallow the engine's lines after it. Line ends are read as CommonMark
  * reads them (`\r\n` and `\r` too). A fence that starts inside a list, a quote or an indent ends
@@ -745,7 +744,7 @@ const closedBlocks = (text: string): string | undefined => {
   return [...lines, ...(open === undefined ? [] : [open])].join(NEWLINE);
 };
 
-/** The line in place of a Mermaid block Foedrum cannot read (ADR 0180). */
+/** The line in place of a Mermaid block Foedrum cannot read. */
 const DIAGRAM_LEFT_OUT = '[left out: a diagram Foedrum could not check]';
 
 /**
@@ -974,7 +973,7 @@ const quotedDiagram = (lines: readonly string[]): string[] | undefined => {
 /**
  * `text`, whose fences are paired (`closedBlocks`), with every node and edge label of each Mermaid
  * block quoted, and a block of a kind or with a line Foedrum cannot read left out whole, one line
- * in its place (ADR 0180). The other fences and the text outside them stay as they are.
+ * in its place. The other fences and the text outside them stay as they are.
  */
 export const quotedDiagrams = (text: string): string => {
   const lines = text.split(NEWLINE);
@@ -1013,7 +1012,7 @@ const fenceAround = (text: string): string => {
   return '`'.repeat(Math.max(3, longest + 1));
 };
 
-/** The model's sections, without secrets and with nothing GitHub would act on (ADR 0167). */
+/** The model's sections, without secrets and with nothing GitHub would act on. */
 const howItWorks = (stepId: string, sections: PullRequestSections, isCommit: IsCommit): string => {
   const shown = (text: string) => unlinked(withoutSecrets(text, stepId, isCommit));
   // A section that grew past its room is left out whole: cutting it could break its Markdown.
@@ -1022,7 +1021,7 @@ const howItWorks = (stepId: string, sections: PullRequestSections, isCommit: IsC
       ? text
       : `[left out: a text of step ${stepId} that is too long once made safe for GitHub]`;
   // A fence it cannot pair as GitHub would is left out whole too, failing closed; once paired, a
-  // Mermaid block has its labels quoted, or is left out (ADR 0180).
+  // Mermaid block has its labels quoted, or is left out.
   const checked = (text: string) => {
     const closed = closedBlocks(text);
     return closed === undefined
@@ -1030,7 +1029,7 @@ const howItWorks = (stepId: string, sections: PullRequestSections, isCommit: IsC
       : quotedDiagrams(closed);
   };
   // Made one line, escaped and cut before `unlinked`, which then pairs the spans GitHub reads, so
-  // no cut leaves a kept `@` in a span it opened (ADR 0184). `unlinked` can make it longer
+  // no cut leaves a kept `@` in a span it opened. `unlinked` can make it longer
   // (`&amp;`), so it is cut shorter until it fits: 20 rows of grown cells would pass GitHub's limit.
   const cell = (text: string) => {
     const flat = withoutSecrets(text, stepId, isCommit)
@@ -1065,11 +1064,11 @@ const howItWorks = (stepId: string, sections: PullRequestSections, isCommit: IsC
 const noHow = (writer: string | undefined): string =>
   writer === undefined ? 'No How it works.' : `No How it works: the ${writer} wrote none.`;
 
-/** Why the pull request is a draft: Foedrum marks it ready with its merge brief (ADR 0350). */
+/** Why the pull request is a draft: Foedrum marks it ready with its merge brief. */
 const DRAFT = 'Opens as a draft: Foedrum marks it ready for review once its merge brief is posted.';
 
 /**
- * What a skip went past, a line each (ADR 0345), the Tasters that ask for changes, and why the
+ * What a skip went past, a line each, the Tasters that ask for changes, and why the
  * pull request is a draft. Worded to hold of a ready one too, which a later round renders it on.
  */
 const draftLine = (reports: readonly StepReport[]): string => {
@@ -1090,13 +1089,13 @@ const draftLine = (reports: readonly StepReport[]): string => {
 };
 
 /**
- * The pull request's title and body, in one layout for every repository (ADR 0167): how it works,
- * before and after and See it from the sections a `pullRequest` brewer wrote, how it was brewed in
- * one line (ADR 0451), what the review left, and `Closes` for a claimed target issue (ADR 0296).
- * The sections are model text outside a fence, so mentions, closing keywords and numeric character
- * references are taken out of them, outside a code span (`unlinked`, ADR 0184). What the review
- * left is quoted in a fenced block, where GitHub links no issue, mentions nobody and reads no
- * closing keyword. A text that looks like a secret is left out (ADR 0088).
+ * The pull request's title and body, in one layout for every repository: how it works, before and
+ * after and See it from the sections a `pullRequest` brewer wrote, how it was brewed in one line,
+ * what the review left, and `Closes` for a claimed target issue. The sections are model text
+ * outside a fence, so mentions, closing keywords and numeric character references are taken out of
+ * them, outside a code span (`unlinked`). What the review left is quoted in a fenced block, where
+ * GitHub links no issue, mentions nobody and reads no closing keyword. A text that looks like a
+ * secret is left out.
  */
 export const pullRequestText = ({
   title,
@@ -1116,13 +1115,13 @@ export const pullRequestText = ({
   const oneLine = title.replace(/\s+/g, ' ').trim();
   const written = reports.findLast(({ sections }) => sections !== undefined);
   const head = [
-    // First, so a revision of it later finds and replaces it whole (ADR 0292).
+    // First, so a revision of it later finds and replaces it whole.
     ...(siblings === undefined ? [] : [siblings]),
     ...(written?.sections === undefined
       ? []
       : [howItWorks(written.stepId, written.sections, isCommit)]),
     '## How this was brewed',
-    // One line (ADR 0451): the rest of how it was brewed stays on the Brewery issue's status comment.
+    // One line: the rest of how it was brewed stays on the Brewery issue's status comment.
     `Brewed by Foedrum${order === undefined ? '' : ` from ${order}`}${recipe === undefined ? '' : ` with the recipe ${recipe}`}${brewed === undefined ? '' : `: ${brewedText(brewed)}`}.`,
     ...(partOf === undefined ? [] : [`Part of ${partOf.repo}#${partOf.issue}.`]),
     ...(testFirstOff === undefined ? [] : [testFirstOffLine(testFirstOff, isCommit)]),
@@ -1130,13 +1129,12 @@ export const pullRequestText = ({
     ...(written?.sections?.howItWorks === undefined ? [noHow(writer)] : []),
     draftLine(reports),
   ].join('\n\n');
-  // A Brewery issue is closed by the engine once its pull requests merged (ADR 0296).
+  // A Brewery issue is closed by the engine once its pull requests merged.
   const closing = order === undefined ? [] : [`Closes ${order}`];
-  // The marker, when there is one, is as long whatever the text above it (ADR 0227).
+  // The marker, when there is one, is as long whatever the text above it.
   const marking = key === undefined ? 0 : bodyMarker(key, '').length + 2;
   // What the review left gets what the sections leave of GitHub's limit, at most MAX_LEFTOVERS, less
-  // room for the longest sibling section, which a later revision may write in place of this one
-  // (ADR 0292).
+  // room for the longest sibling section, which a later revision may write in place of this one.
   const room = Math.max(
     0,
     Math.min(
@@ -1150,7 +1148,7 @@ export const pullRequestText = ({
         FRAME,
     ),
   );
-  // Only what can be shown is read (ADR 0088): leftovers of 1 MiB would cost a second at every apply.
+  // Only what can be shown is read: leftovers of 1 MiB would cost a second at every apply.
   let unread = room + SCAN_PAST;
   let cut = false;
   const shown = (text: string, stepId: string): string => {
@@ -1164,9 +1162,8 @@ export const pullRequestText = ({
     `${stepId}: ${what}: ${flat(findingText(found), stepId)}: ${flat(found.why, stepId)}`;
   const placed = (stepId: string, what: string, found: Dismissed | PreExisting) =>
     `${stepId}: ${what} at ${flat(placeOf(found), stepId)}: ${flat(found.why, stepId)}`;
-  // What a person ignored of the findings, and who, by the login (ADR 0469, ADR 0497): first, so
-  // the cut of a long list takes them last (ADR 0491). A finding under `.claude/` no brewer could
-  // change is left for a person (ADR 1266).
+  // What a person ignored of the findings, and who, by the login: first, so the cut of a long list
+  // takes them last. A finding under `.claude/` no brewer could change is left for a person.
   const ignoring = reports.flatMap(({ stepId, ignored = [] }) =>
     ignored.map((each) =>
       finding(
@@ -1180,12 +1177,12 @@ export const pullRequestText = ({
   );
   const left = reports.flatMap(
     ({ stepId, dismissed = [], toFile = [], tasting, answered = [], past }) => [
-      // What its brewer dismissed as no defect, or left as there before the change (ADR 0191, ADR 0451).
+      // What its brewer dismissed as no defect, or left as there before the change.
       ...dismissed.map((found) => placed(stepId, 'dismissed', found)),
       ...toFile.map((found) => placed(stepId, 'pre-existing', found)),
-      // A Taster's findings are listed, never acted on, unless its step is blocking (ADR 0161). One
-      // an approving Taster marked as there before the change, which no disposition answered, sent
-      // no round and is filed once the pull request merges (ADR 1434).
+      // A Taster's findings are listed, never acted on, unless its step is blocking. One an
+      // approving Taster marked as there before the change, which no disposition answered, sent no
+      // round and is filed once the pull request merges.
       ...(tasting?.findings ?? []).map((found, at) =>
         finding(
           stepId,
@@ -1195,7 +1192,7 @@ export const pullRequestText = ({
           found,
         ),
       ),
-      // What a skip left open, by the words the merge brief lists it in (ADR 0345).
+      // What a skip left open, by the words the merge brief lists it in.
       ...(past?.findings ?? []).map((found) => finding(stepId, 'left open by a skip', found)),
       ...(past === undefined || past.more === 0
         ? []
@@ -1212,7 +1209,7 @@ export const pullRequestText = ({
   return {
     title: oneLine === '' ? (order ?? 'Brewed by Foedrum') : oneLine.slice(0, MAX_TITLE),
     body: key === undefined ? body : markedBody(key, body),
-    // Marked ready once its merge brief is posted (ADR 0350).
+    // Marked ready once its merge brief is posted.
     draft: true,
   };
 };
