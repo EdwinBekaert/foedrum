@@ -174,8 +174,14 @@ const brewers: Record<string, Expected> = {
       ['removed', MOST_POLISHING_LINES, 'checks'],
       ['check', MAX_POLISHING_LINE, 'characters'],
       ['heldBy', MAX_POLISHING_LINE, 'characters'],
+      ['dispositions', MOST_DISPOSITIONS, 'entries'],
+      ['why', MAX_DISPOSITION_WHY, 'characters'],
     ],
-    unstated: noDispositions,
+    // Dry-hop's findings route goes back to the polish, which disposes of them as Cellarman does.
+    unstated: {
+      'dispositions.file':
+        "it copies the Taster's file exactly and cannot shorten it; a finding's file has no cap of its own yet",
+    },
   },
   gauger: {
     name: GAUGE,
