@@ -698,6 +698,36 @@ describe("createAttemptPlans: the git reads of a parallel group's Tasters at one
       { log: 10, diff: 10 },
     );
   });
+
+  it('keeps the 8 tips planned last, and no more, when the rules are kept in the Brewery and only the change is read', async () => {
+    const tips = Array.from({ length: 9 }, (_, i) => String(i + 1).repeat(40));
+    const events: Event[] = [];
+    const inBrewery = { files: [], keptIn: () => 'brewery' as const };
+    const { plans, calls } = plansOf(repository(changed, rules), events, inBrewery, brewers);
+    const planAt = (tip: string) => {
+      events.splice(0, events.length, ...groupAt(tip));
+      const ref = { batchId: '12-1', stepId: 'correctness', attempt: 1 };
+      return plans.plan({ ref, limits: plans.limits(ref) });
+    };
+    for (const tip of tips) {
+      await planAt(tip);
+    }
+    assert.deepEqual({ log: askedFor(calls).log, diff: askedFor(calls).diff }, { log: 9, diff: 9 });
+
+    // With no rules read, each tip is one range: the 8 planned last are all kept.
+    for (const tip of tips.slice(1)) {
+      const { prompt } = await planAt(tip);
+      assert.ok(prompt.includes('diff --git a/src/wait.ts b/src/wait.ts'), prompt);
+    }
+    assert.deepEqual({ log: askedFor(calls).log, diff: askedFor(calls).diff }, { log: 9, diff: 9 });
+
+    // The ninth tip pushed the first out, and no other.
+    await planAt(tips[0] ?? assert.fail());
+    assert.deepEqual(
+      { log: askedFor(calls).log, diff: askedFor(calls).diff },
+      { log: 10, diff: 10 },
+    );
+  });
 });
 
 describe("createAttemptPlans: a repository's house-yeast rules on git's recorded answers (ADR 1472)", () => {
