@@ -223,13 +223,6 @@
     },
     {
       "cwd": "/work/user",
-      "args": ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-      "code": 0,
-      "stdout": "/work/user/.git\n",
-      "stderr": ""
-    },
-    {
-      "cwd": "/work/user",
       "args": ["worktree", "list", "--porcelain", "-z"],
       "code": 0,
       "stdout": "worktree /work/user\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/topic\u0000\u0000worktree /work/foedrum/acme.app/attempts/12-1/implement/1\u0000HEAD 3149d6d1d49b663c29689831c150b60ceb3709fb\u0000branch refs/heads/foedrum/12-1/implement/1\u0000\u0000worktree /work/foedrum/acme.app/attempts/12-1/review/1\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/foedrum/12-1/review/1\u0000\u0000worktree /work/foedrum/brewery-orders/12-1/plan/1/app\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000detached\u0000\u0000worktree /work/mine\u0000HEAD 6515f57e5ddb67e1bbf16d1e713d7a88cb5de65b\u0000branch refs/heads/mine\u0000\u0000",

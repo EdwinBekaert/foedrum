@@ -33,7 +33,12 @@ const OVERWRITE: GitResult = {
  * git that names the clone's common directory and answers the calls in the worktree by `answer`,
  * given the arguments after `--git-dir` and `--work-tree`.
  */
-const worktreeIn = (answer: Answer, tip = TIP) => {
+const worktreeIn = (
+  answer: Answer,
+  tip = TIP,
+  /** The answer to the nth ask of the common directory; the clone's, when it names none. */
+  named: (ask: number) => GitResult | undefined = () => undefined,
+) => {
   const folder = nextFolder();
   const clone = join(folder, 'clone');
   const common = join(clone, '.git');
@@ -42,8 +47,12 @@ const worktreeIn = (answer: Answer, tip = TIP) => {
   mkdirSync(record, { recursive: true });
   mkdirSync(path);
   writeFileSync(join(record, 'gitdir'), `${join(path, '.git')}\n`);
+  let asks = 0;
   const fake = fakeGit((cwd, args) => {
-    if (args.includes('--git-common-dir')) return ok(`${common}\n`);
+    if (args.includes('--git-common-dir')) {
+      asks += 1;
+      return named(asks) ?? ok(`${common}\n`);
+    }
     return answer(cwd, args.slice(2));
   });
   const merge: BaseMerge = {
@@ -58,8 +67,12 @@ const worktreeIn = (answer: Answer, tip = TIP) => {
       assert.deepEqual(args.slice(0, 2), [`--git-dir=${record}`, `--work-tree=${path}`]);
       return [args.slice(2)];
     });
-  return { clone, path, merge, calls: fake.calls, inWorktree };
+  return { folder, clone, common, path, merge, git: fake.git, calls: fake.calls, inWorktree };
 };
+
+/** How often the calls asked git for the clone's common directory. */
+const commonDirAsks = (calls: readonly (readonly string[])[]): number =>
+  calls.filter((call) => call.includes('--git-common-dir')).length;
 
 const HEAD = ['rev-parse', '--verify', '--quiet', '--end-of-options', 'HEAD^{commit}'];
 const MERGE_HEAD = ['rev-parse', '--verify', '--quiet', '--end-of-options', 'MERGE_HEAD'];
@@ -162,6 +175,63 @@ describe('openWorktreeMerge, through baseMergeTarget (ADR 0164)', () => {
       message: `${tree.clone} has no record of the worktree ${elsewhere}`,
     });
     assert.deepEqual(tree.inWorktree(), []);
+  });
+});
+
+describe("openWorktreeMerge's common git directory, asked once per opened merge", () => {
+  const atStart = (_cwd: string, args: readonly string[]) =>
+    same(args, HEAD) ? ok(`${START}\n`) : undefined;
+
+  it('asks the clone for its common git directory once, for every git call of a merge that conflicts', async () => {
+    const tree = worktreeIn((_cwd, args) => {
+      if (args[0] === 'merge' && args[1] === '--no-ff') return failed('');
+      if (args[0] === 'diff') return ok('a.txt\0');
+      if (same(args, MERGE_HEAD)) return ok(`${TIP}\n`);
+      return undefined;
+    });
+    const target = baseMergeTarget(tree.merge, { path: tree.path, start: START }, 'green');
+    assert.deepEqual(await target.apply(KEY), { base: TIP, conflicts: ['a.txt'] });
+    // The merge, the diff, the MERGE_HEAD read and the abort, each through the worktree's record.
+    assert.equal(tree.inWorktree().length, 4);
+    assert.equal(commonDirAsks(tree.calls), 1);
+  });
+
+  it("reads the clone's worktree records on every call: a worktree added after the first call is found, with no second ask of the common directory", async () => {
+    const tree = worktreeIn(atStart);
+    await tree.merge.worktree.head(tree.path);
+    const later = join(tree.folder, 'later');
+    const record = join(tree.common, 'worktrees', 'later');
+    mkdirSync(record, { recursive: true });
+    mkdirSync(later);
+    writeFileSync(join(record, 'gitdir'), `${join(later, '.git')}\n`);
+    assert.equal(await tree.merge.worktree.head(later), START);
+    assert.deepEqual(tree.calls.at(-1)?.slice(0, 3), [
+      later,
+      `--git-dir=${record}`,
+      `--work-tree=${later}`,
+    ]);
+    assert.equal(commonDirAsks(tree.calls), 1);
+  });
+
+  it('asks again after an ask that failed, and then keeps the answer it got', async () => {
+    const tree = worktreeIn(atStart, TIP, (ask) => (ask === 1 ? failed() : undefined));
+    const { worktree } = tree.merge;
+    await assert.rejects(
+      worktree.head(tree.path),
+      /git rev-parse failed: fatal: simulated failure/,
+    );
+    assert.equal(await worktree.head(tree.path), START);
+    assert.equal(await worktree.head(tree.path), START);
+    assert.equal(commonDirAsks(tree.calls), 2);
+  });
+
+  it('keeps no answer past the merge it was opened for: another one opened on the clone asks for itself', async () => {
+    const tree = worktreeIn(atStart);
+    const other = openWorktreeMerge({ git: tree.git, clone: tree.clone });
+    for (const worktree of [tree.merge.worktree, other, tree.merge.worktree, other]) {
+      assert.equal(await worktree.head(tree.path), START);
+    }
+    assert.equal(commonDirAsks(tree.calls), 2);
   });
 });
 
