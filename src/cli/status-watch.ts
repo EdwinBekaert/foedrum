@@ -22,7 +22,7 @@ import { boardRow } from './status.ts';
 export interface WatchShell {
   /** The terminal the board is drawn on; none where `status --watch` is refused (ADR 0188). */
   terminal: BoardTerminal | undefined;
-  /** The Brewery's store, read and folded afresh: no git, no kept branches. */
+  /** The Brewery's store, folded from the events after the last one read (ADR 1523): no git, no kept branches. */
   state: () => State;
   /** Aborts on Ctrl+C or a stop. */
   signal: AbortSignal;
@@ -30,8 +30,8 @@ export interface WatchShell {
   /** Waits `ms`, or less once `signal` aborts. */
   wait: (ms: number, signal: AbortSignal) => Promise<void>;
   /**
-   * The Brewery's cap on check steps, whose waiting checks the rows name, read at each board for the
-   * state it draws, as `foedrum status` reads it (ADR 0526, ADR 1399).
+   * The Brewery's cap on check steps, whose waiting checks the rows name, counted at each board for
+   * the state it draws, as `foedrum status` counts it (ADR 0526, ADR 1399).
    */
   slots?: (state: State) => CheckSlots | undefined;
   /** How the lines under a row name a repository, read once from foedrum.jsonc (ADR 0553). */

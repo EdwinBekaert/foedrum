@@ -8,7 +8,7 @@ import { breweryMapPath, testMaps } from '../checks/test-map.ts';
 import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
 import { driverCheckConcurrency, driverRuns } from '../engine/driver-lock.ts';
 import type { EventStore } from '../engine/event-store.ts';
-import { emptyState, fold, type State } from '../engine/fold.ts';
+import { emptyState, type State } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
 import { sameRepo } from '../engine/task-tree.ts';
@@ -26,7 +26,6 @@ import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
 import { runGitWith } from '../workspace/git.ts';
 import { mutatesIn } from './attempt-brewers.ts';
 import { brewerSource } from './brewer-report.ts';
-import { breweryCheckSlots } from './commands.ts';
 import type { DoctorShell } from './doctor-facts.ts';
 import { doctorFromCheckout } from './doctor-main.ts';
 import { gaugerFixes } from './gauger-findings.ts';
@@ -84,16 +83,6 @@ export const cliFromCheckout = async (
   // making an empty one, and an older Cellar's store is not migrated under it.
   const openStore = (path: string) =>
     existsSync(path) ? openSqliteEventStore(path, { readOnly: true }) : undefined;
-  // What `read` takes from the Brewery's store, opened for it alone; `none` where there is no store.
-  const readStore = <T>(read: (store: EventStore) => T, none: T): T => {
-    const store = openStore(storePath(cwd));
-    if (store === undefined) return none;
-    try {
-      return read(store);
-    } finally {
-      store.close();
-    }
-  };
   // The checkout Foedrum's code runs from against origin/main as serve's last fetch left it, not the
   // Brewery's folder: `status` fetches nothing (ADR 1376).
   const behind = () => readBehind(runGitWith(options?.exec), (options?.checkout ?? codeCheckout)());
@@ -195,37 +184,46 @@ export const cliFromCheckout = async (
         const board = options?.board ?? { stream: process.stdout, env: process.env };
         const { boardNames, watchStatus } = await import('./status-watch.ts');
         const { listenWhileServing } = await import('./serve-shell.ts');
+        const { boardSlots, boardState } = await import('./status-watch-reads.ts');
         const listening = listenWhileServing(process);
         // The batches a driver holds with a live lease, read with the state of each board.
         let leased: ReadonlySet<string> = new Set();
+        // The store, opened at the first board that finds one and kept for the watch.
+        const kept: { open?: { store: EventStore; state: () => State } } = {};
+        const watched = () => {
+          if (kept.open === undefined) {
+            const store = openStore(storePath(cwd));
+            if (store !== undefined) kept.open = { store, state: boardState(store) };
+          }
+          return kept.open;
+        };
+        const countSlots = boardSlots({
+          config: readConfig,
+          recipes: () => breweryRecipes(cwd),
+          brewers: () => loadBrewery(cwd).brewers,
+          servedCheckConcurrency,
+          now,
+        });
         try {
           return await watchStatus({
             terminal: boardTerminal(board.stream, board.env),
-            // The store as status reads it, afresh at each board; none yet is no batch.
-            state: () =>
-              readStore((store) => {
-                leased = new Set(store.batchLeases(now()).map(({ batchId }) => batchId));
-                return fold(store.eventsAfter(0).map(({ event }) => event));
-              }, emptyState),
+            // The store as status reads it, folded from the events after the last board's; none yet
+            // is no batch.
+            state: () => {
+              const open = watched();
+              if (open === undefined) return emptyState;
+              leased = new Set(open.store.batchLeases(now()).map(({ batchId }) => batchId));
+              return open.state();
+            },
             // The heartbeat a serve left in it, read as the state is; none yet is no serve (ADR 1376).
-            serveSeen: () => readStore((store) => store.serveSeen(), undefined),
+            serveSeen: () => watched()?.store.serveSeen(),
             behind,
             signal: stopOnSignals(listening.listen),
             clock: now,
             wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),
             // The cap on check steps whose waiting checks the rows name, counted as `foedrum status`
             // counts it (ADR 0526, ADR 1399).
-            slots: (state) =>
-              breweryCheckSlots(
-                {
-                  config: readConfig,
-                  recipes: () => breweryRecipes(cwd),
-                  now,
-                  takesCheckSlot,
-                  servedCheckConcurrency,
-                },
-                { state, leased },
-              ),
+            slots: (state) => countSlots({ state, leased }),
             // The Brewery's owner and the aliases the lines under a row name repositories by (ADR
             // 0553); a foedrum.jsonc that does not read names every repository in full.
             names: () => {
@@ -237,6 +235,7 @@ export const cliFromCheckout = async (
             },
           });
         } finally {
+          kept.open?.store.close();
           listening.stop();
         }
       },
