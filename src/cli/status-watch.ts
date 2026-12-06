@@ -15,6 +15,7 @@ import { columns } from './columns.ts';
 import { elapsed, fit, runningAttempts } from './live-line.ts';
 import type { BoardTerminal } from './live-terminal.ts';
 import type { CliResult } from './run.ts';
+import { behindOrNothing, notRunningLine } from './serve-seen.ts';
 import { boardRow } from './status.ts';
 
 /** What the board needs from the machine. */
@@ -35,6 +36,16 @@ export interface WatchShell {
   slots?: (state: State) => CheckSlots | undefined;
   /** How the lines under a row name a repository, read once from foedrum.jsonc (ADR 0553). */
   names?: () => BoardNames | undefined;
+  /**
+   * When a serve last recorded that it was alive, read afresh at each board as `state` is; the board
+   * starts with a line when no serve drives the Brewery (ADR 1376). Absent, the board says nothing of it.
+   */
+  serveSeen?: () => Date | undefined;
+  /**
+   * The line that says how far the checkout of Foedrum's code is behind origin's main, from the last fetch
+   * serve made (ADR 1376); read once, before the first board. Absent, the board says nothing of it.
+   */
+  behind?: () => Promise<string | undefined>;
 }
 
 /** What the board names a repository by (ADR 0553), from foedrum.jsonc. */
@@ -127,6 +138,8 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
   const { terminal, state, signal, clock, wait } = shell;
   if (terminal === undefined) return { exitCode: 1, stdout: '', stderr: `${refusal}\n` };
   const names = shell.names?.();
+  // Read once: serve's fetch is the last one made, and a board redrawn each second runs no git (ADR 1376).
+  const behind = await behindOrNothing(shell.behind);
   // When this board first saw each running attempt run, as `brew` counts `seenAt`.
   let seenAt = new Map<string, number>();
   // The lines of the board of the store as `folded` holds it now, before they are fitted.
@@ -183,10 +196,16 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
       batches.length === 0
         ? 'No live batches.'
         : `${batches.length} live ${batches.length === 1 ? 'batch' : 'batches'}`;
+    // What the board says of the serve and the checkout comes before the header (ADR 1376).
+    const above = [
+      shell.serveSeen === undefined ? undefined : notRunningLine(shell.serveSeen(), now),
+      behind,
+    ].filter((line) => line !== undefined);
     const height = terminal.rows();
-    // The header and the rows leave the last line of the terminal free; the attempts' lines go
-    // before any row does, and a row that does not fit is told as a count.
-    const room = height === undefined ? Number.POSITIVE_INFINITY : Math.max(1, height - 1) - 1;
+    // The lines above, the header and the rows leave the last line of the terminal free; the
+    // attempts' lines go before any row does, and a row that does not fit is told as a count.
+    const room =
+      height === undefined ? Number.POSITIVE_INFINITY : Math.max(1, height - 1) - 1 - above.length;
     const withAttempts = groups.flatMap(({ attempts }, i) => [bareRows[i] ?? '', ...attempts]);
     let body = withAttempts;
     if (withAttempts.length > room) {
@@ -197,7 +216,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
         body = room < 1 ? [] : [...rows.slice(0, kept), `and ${rows.length - kept} more batches`];
       }
     }
-    return [header, ...body];
+    return [...above, header, ...body];
   };
   // The last board of a store that read, which stays on screen while a read fails.
   let last: string[] = [];

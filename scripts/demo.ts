@@ -234,12 +234,15 @@ say('demo: the Cellar starts again on the same Brewery');
 const restart = await live('finish');
 const [found, after] = splitOutput(restart.output, (line) => line.startsWith(LOST_LINE), 'with');
 // With the status after the lost attempt, which shows its retry: its lines but the first are
-// indented or blank.
+// indented or blank. A line of serve's own can come before it, since the status reads the checkout's
+// git first (ADR 1376); that line stays with the rest.
+const statusAt = after.indexOf(STATUS_LINE);
 const statusEnd =
-  after[0] === STATUS_LINE ? after.findIndex((line, i) => i > 0 && /^\S/.test(line)) : 0;
-const retry = statusEnd < 0 ? after.length : statusEnd;
-indented([...found, ...after.slice(0, retry)]);
-const rest = after.slice(retry);
+  statusAt < 0 ? -1 : after.findIndex((line, i) => i > statusAt && /^\S/.test(line));
+const retry = statusAt < 0 ? [] : after.slice(statusAt, statusEnd < 0 ? after.length : statusEnd);
+indented([...found, ...retry]);
+const rest =
+  statusAt < 0 ? after : [...after.slice(0, statusAt), ...after.slice(statusAt + retry.length)];
 
 await next();
 // The restarted Cellar's life to its stop: on tap, its cleanup and its stop go before the pull
