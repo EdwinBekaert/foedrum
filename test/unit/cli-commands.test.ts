@@ -2888,6 +2888,90 @@ describe('foedrum lenses (ADR 0221)', () => {
         '  ended: 1 open',
         '  tokens: 40 input, 30 output, 20 cache read, 10 cache write',
         '',
+        'By model:',
+        'diff/correctness',
+        '  model not recorded',
+        '    1 round, 1 finding: 1 major',
+        '    ended: 1 open',
+        '    tokens: 40 input, 30 output, 20 cache read, 10 cache write',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+    assert.equal(store.eventsAfter(0).length, before);
+  });
+
+  it('splits each lens by the model its attempts recorded, after the report, and appends nothing (#847)', async () => {
+    const finished = (attempt: number, model: string): Event[] => [
+      {
+        type: 'step.scheduled',
+        batchId: '11-1',
+        stepId: 'correctness',
+        attempt,
+        deadlineAt: iso(60),
+      },
+      {
+        type: 'step.started',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '11-1',
+        stepId: 'correctness',
+        attempt,
+      },
+      {
+        type: 'step.finished',
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '11-1',
+        stepId: 'correctness',
+        attempt,
+        outcome: {
+          kind: 'succeeded',
+          output: {
+            status: 'done',
+            summary: 'tasted',
+            assumptions: [],
+            verdict: 'approve',
+            findings: [],
+          },
+        },
+        usage: { inputTokens: 4, outputTokens: 3, cacheReadTokens: 2, cacheWriteTokens: 1 },
+        claude: { version: '2.1.0', model },
+      },
+    ];
+    store.withTransaction((tx) => {
+      for (const event of [
+        { type: 'batch.ordered', batchId: '11-1', order: { issue: 11 }, routeBy: iso(60) },
+        {
+          type: 'batch.recipe_chosen',
+          batchId: '11-1',
+          recipe: 'pint',
+          reason: 'label',
+          source: 'label',
+        },
+        ...finished(1, 'claude-opus-5-5'),
+        ...finished(2, 'claude-sonnet-5-5'),
+      ] satisfies Event[])
+        tx.append(event);
+    });
+    const before = store.eventsAfter(0).length;
+    assert.deepStrictEqual(await run(['lenses']), {
+      exitCode: 0,
+      stdout: [
+        'diff/acceptance  defaults/lenses/diff/acceptance.md',
+        '  no rounds',
+        'diff/correctness  defaults/lenses/diff/correctness.md',
+        '  2 rounds, no findings',
+        '  rounds to pass: 1 (1 step)',
+        '  tokens: 8 input, 6 output, 4 cache read, 2 cache write',
+        '',
+        'By model:',
+        'diff/correctness',
+        '  claude-opus-5-5',
+        '    1 round, no findings',
+        '    tokens: 4 input, 3 output, 2 cache read, 1 cache write',
+        '  claude-sonnet-5-5',
+        '    1 round, no findings',
+        '    tokens: 4 input, 3 output, 2 cache read, 1 cache write',
+        '',
       ].join('\n'),
       stderr: '',
     });

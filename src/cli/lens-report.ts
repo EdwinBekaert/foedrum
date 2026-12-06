@@ -370,6 +370,38 @@ export const formatLensReport = ({ lenses, gone, shared }: LensReport): string =
   return `${lines.join('\n')}\n`;
 };
 
+/** What the rounds and attempts that ran on one model found and cost (#847). */
+export interface ModelTally {
+  /** The full model id of the attempts' init event, or `undefined` for attempts that recorded none. */
+  model: string | undefined;
+  rounds: number;
+  severity: Severities;
+  ends: Ends;
+  usage: Usage;
+}
+
+/** Each lens's tally split by the model its attempts ran on (#847). */
+export interface LensModels {
+  /** Every lens in use, in the report's order, with its models by id and the unrecorded one last. */
+  lenses: readonly { name: string; models: readonly ModelTally[] }[];
+  /** The lens steps the recipe files no longer have, split the same way. */
+  gone: readonly { recipe: string; stepId: string; models: readonly ModelTally[] }[];
+}
+
+/** The split of `lensReport`'s tallies by the model each attempt recorded (#847). */
+export const lensModels = (
+  _state: State,
+  _source: LensSource,
+  _ran: ReadonlyMap<string, string>,
+): LensModels => {
+  throw new Error('not implemented');
+};
+
+/** What `foedrum lenses` prints after the report: each lens by model (#847), or nothing when none ran. */
+export const formatLensModels = (_models: LensModels): string => {
+  throw new Error('not implemented');
+};
+
 /** A step's lens, or its lenses together (ADR 0220). */
 const together = (
   found: { lens?: string; together?: readonly string[] } | undefined,
