@@ -271,49 +271,57 @@ describe('a review body that joins a round sent back for its failing checks (#14
         random: () => Buffer.alloc(32),
       });
     const ref = { batchId: 'b1', stepId: 'plan', attempt: 2 };
-    const joining = (reviews: AskedReview[]) =>
-      plans(brewing(reviews), (state) =>
-        tookOn(
-          state,
-          2,
-          reviews.map(({ id }) => id),
-        ),
-      );
 
-    it('asks for the one finding about the failed check, then for the body, which is a remark of its own', () => {
-      assert.deepStrictEqual(joining([bodyOnly]).limits(ref).findingsRoute, {
+    /**
+     * The round for the failing checks whose first attempt crashed after `reviews` were read while it
+     * brewed: its retry, attempt 3, resumes the session and takes them on, as the fold builds it.
+     */
+    const retrying = (reviews: AskedReview[]) =>
+      plans([...brewing(reviews), ended(2, crashed), ...running(3, { retry: true }, 2)]);
+    const retry = { batchId: 'b1', stepId: 'plan', attempt: 3 };
+
+    it('asks the retry that took the review on for the one finding about the failed check, then for the body, which is a remark of its own', () => {
+      assert.deepStrictEqual(retrying([bodyOnly]).limits(retry).findingsRoute, {
         from: OPEN,
         findings: [{}, {}],
       });
     });
 
-    it('asks for the comments of the review after the check and the body', () => {
-      assert.deepStrictEqual(joining([withComment]).limits(ref).findingsRoute, {
+    it('asks the retry for the comments of the review after the check and the body', () => {
+      assert.deepStrictEqual(retrying([withComment]).limits(retry).findingsRoute, {
         from: OPEN,
         findings: [{}, {}, { file: 'src/new.ts', line: 5 }],
       });
     });
 
-    it('asks for none when the record left the comments of the review it took on out', () => {
+    it('asks the retry for none when the record left the comments of the review it took on out', () => {
       const cut = { ...withComment, more: 3 };
-      assert.equal(joining([cut]).limits(ref).findingsRoute, undefined);
+      assert.equal(retrying([cut]).limits(retry).findingsRoute, undefined);
     });
 
-    it('gives the brewer the failed check and the review it took on, once each', async () => {
-      const { prompt } = await joining([withComment]).plan({
-        ref,
+    it('gives the resumed retry the review it took on, once, with its comment', async () => {
+      const { prompt } = await retrying([withComment]).plan({
+        ref: retry,
         limits: { outDoc: { file: 'brew.md', schema: OutDocFrontmatter } },
       });
-      assert.match(prompt, /ci \/ test \(check run\): failure/);
       assert.equal(prompt.match(/- Review 95 by dave on c{40}:\n {4}Rename it\./g)?.length, 1);
       assert.equal(prompt.match(/- dave on src\/new\.ts line 5:\n {4}Drop this\./g)?.length, 1);
     });
 
-    it('asks for the one finding about the failed check of a round that took no review on', () => {
+    it('asks for the one finding about the failed check of a first attempt that a review read while it brewed did not join', () => {
       assert.deepStrictEqual(plans(brewing([bodyOnly])).limits(ref).findingsRoute, {
         from: OPEN,
         findings: [{}],
       });
+    });
+
+    it('gives the first attempt only the failed check, not the review read while it brewed', async () => {
+      const { prompt } = await plans(brewing([bodyOnly])).plan({
+        ref,
+        limits: { outDoc: { file: 'brew.md', schema: OutDocFrontmatter } },
+      });
+      assert.match(prompt, /ci \/ test \(check run\): failure/);
+      assert.doesNotMatch(prompt, /Rename it\./);
     });
   });
 });
