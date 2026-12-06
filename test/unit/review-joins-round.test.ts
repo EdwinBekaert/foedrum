@@ -225,7 +225,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       assert.equal(stepOf(batchOf(events)).joined, undefined);
     });
 
-    it('keeps none for a retry of a round sent back for its failing checks', () => {
+    it('keeps on a retry of a round sent back for its failing checks the reviews recorded and not acted on (#1485)', () => {
       const events = [
         ...openedOnTap(),
         checksFinished('b1', firstHead),
@@ -234,7 +234,12 @@ describe('a review recorded while a review round brews goes to the round (#1378,
         ended(2, crashed),
         ...running(3, { retry: true }, 2),
       ];
-      assert.equal(stepOf(batchOf(events)).joined, undefined);
+      const batch = batchOf(events);
+      assert.deepStrictEqual(stepOf(batch).joined?.get(3), {
+        pullRequest: fixPullRequest,
+        reviews: [95],
+      });
+      assert.deepStrictEqual([...actedOn(batch, fixPullRequest)], [95]);
     });
 
     it('keeps none for a retry of a review round with no record of reviews at all', () => {

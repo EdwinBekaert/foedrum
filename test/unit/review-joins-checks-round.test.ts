@@ -12,7 +12,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { reviewAnswers } from '../../src/engine/review-remarks.ts';
 import { reviewReplyEffects } from '../../src/engine/review-reply.ts';
-import type { AskedReview, Event, ScheduleRoute } from '../../src/schemas/events.ts';
+import type { AskedReview, Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { answeredRound, checksRoute, doneWith, reviewsRead } from '../helpers/answered-round.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
@@ -23,8 +23,10 @@ import {
   fixPullRequest,
   OPEN,
   openedOnTap,
+  pushed,
 } from '../helpers/open-pull-request.ts';
-import { id } from '../helpers/session-events.ts';
+import { ended, running } from '../helpers/plan-attempts.ts';
+import { crashed } from '../helpers/session-events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const deadlineAt = '2026-10-15T13:00:00.000Z';
@@ -73,6 +75,37 @@ const checksRound = (dispositions: readonly unknown[], reviews: AskedReview[] = 
     reviews.map(({ id }) => id),
   );
 };
+
+/**
+ * The batch whose round for the failing checks crashed after `reviews` were read while it brewed: its
+ * retry, attempt 3, took them on, answered with `dispositions` and pushed. The state is the fold's
+ * own, with no review put into it by hand.
+ */
+const retriedChecksRound = (
+  dispositions: readonly unknown[],
+  reviews: AskedReview[] = [bodyOnly],
+) =>
+  fold([
+    ...openedOnTap(),
+    checksFinished('b1', firstHead),
+    ...running(2, { route: checksRoute() }),
+    reviewsRead(reviews),
+    ended(2, crashed),
+    ...running(3, { retry: true }, 2),
+    ended(3, { kind: 'succeeded', output: doneWith(dispositions) as null }),
+    { type: 'step.scheduled', batchId: 'b1', stepId: OPEN, attempt: 2, deadlineAt },
+    { type: 'step.started', at, batchId: 'b1', stepId: OPEN, attempt: 2 },
+    pushed('b1', firstHead, 2),
+    {
+      type: 'step.finished',
+      at,
+      batchId: 'b1',
+      stepId: OPEN,
+      attempt: 2,
+      outcome: { kind: 'succeeded', output: { pullRequest: fixPullRequest } as unknown as null },
+    },
+    { type: 'batch.on_tap', batchId: 'b1', pullRequests: [fixPullRequest] },
+  ]);
 
 const batchOf = (state: State) => {
   const found = state.batches.get('b1');
@@ -129,6 +162,22 @@ describe('a review body that joins a round sent back for its failing checks (#14
       assert.equal(judged?.pullRequest, fixPullRequest);
     });
 
+    it('leaves the body open when the retry of the round that read it answered only the check', () => {
+      assert.deepStrictEqual(answered(retriedChecksRound([{ disposition: 'fixed' }])), [
+        [undefined, undefined, undefined],
+      ]);
+    });
+
+    it('gives the body the disposition the retry gave for it after the check’s, and no other', () => {
+      const given = [
+        { disposition: 'fixed' },
+        { disposition: 'dismissed', why: 'The name is the one the order asks for' },
+      ];
+      assert.deepStrictEqual(answered(retriedChecksRound(given)), [
+        [undefined, undefined, 'dismissed'],
+      ]);
+    });
+
     it('answers no remark of a round for its failing checks that took no review on', () => {
       const events = [
         ...openedOnTap(),
@@ -163,6 +212,13 @@ describe('a review body that joins a round sent back for its failing checks (#14
       assert.equal(line, '- the change as a whole: open');
     });
 
+    it('says the body is open when the retry that took it on answered only the check', async () => {
+      const [reply] = await replied(retriedChecksRound([{ disposition: 'fixed' }]));
+      assert.match(reply ?? '', /review 95 by dave/);
+      const line = reply?.split('\n').find((each) => each.includes('the change as a whole')) ?? '';
+      assert.equal(line, '- the change as a whole: open');
+    });
+
     it('says the disposition the brewer gave the body, not the check’s', async () => {
       const given = [
         { disposition: 'fixed' },
@@ -190,30 +246,12 @@ describe('a review body that joins a round sent back for its failing checks (#14
     });
     assert.ok(loaded.valid, loaded.valid ? '' : loaded.problems.join('\n'));
 
-    /** Attempt `n` of `plan`, scheduled along `route` and started in a session of its own. */
-    const running = (n: number, route: ScheduleRoute): Event[] => [
-      { type: 'step.scheduled', batchId: 'b1', stepId: 'plan', attempt: n, deadlineAt, route },
-      {
-        type: 'step.started',
-        at,
-        batchId: 'b1',
-        stepId: 'plan',
-        attempt: n,
-        session: { id: id(n), worktree: `work/b1/plan/${n}` },
-        worktree: {
-          repo: 'acme/api',
-          path: `work/b1/plan/${n}`,
-          branch: `foedrum/b1/plan/${n}`,
-          commit: firstHead,
-        },
-      },
-    ];
     /** The round for the failing checks, running as attempt 2, after the review was read. */
     const brewing = (reviews: AskedReview[]): Event[] => [
       ...openedOnTap(),
       checksFinished('b1', firstHead),
       reviewsRead(reviews),
-      ...running(2, checksRoute()),
+      ...running(2, { route: checksRoute() }),
     ];
 
     const plans = (events: readonly Event[], shaped: (state: State) => State = (state) => state) =>
