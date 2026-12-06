@@ -1,9 +1,7 @@
-// `foedrum serve`, the Cellar (ADR 0063): takes the driver lock `cellar`, opens the driver on the
-// wiring it shares with `foedrum brew` (driver-wiring.ts), ticks it until Ctrl+C, or until a
-// wind-down leaves no batch brewing (ADR 0472), with the intake polling beside the ticks
-// (ADR 0068), and closes it all again. The machine comes in through
-// `ServeShell`; serve-main.ts gives it the real one. On a terminal (the shell gives one) it keeps a
-// live line of the batches it drives, as `foedrum brew` does of its batch (ADR 0427).
+// `foedrum serve`, the Cellar: the driver on the wiring it shares with `foedrum brew`
+// (driver-wiring.ts), ticked until Ctrl+C or a finished wind-down, with the intake polling beside
+// the ticks. The machine comes in through `ServeShell`; serve-main.ts gives it the real one. The
+// rules are docs/design/engine/drivers.md's.
 
 import type { ClaudeAttemptPlan } from '../brewers/claude-runner.ts';
 import type { BaseCheckRepository } from '../engine/base-check.ts';
@@ -51,9 +49,9 @@ import {
   readFailureLine,
 } from './serve-lines.ts';
 
-/** The terminal `foedrum brew` and `foedrum serve` keep a live line on (ADR 0174, ADR 0427). */
+/** The terminal `foedrum brew` and `foedrum serve` keep a live line on. */
 export interface LiveTerminal {
-  /** The frames of the moving mark this terminal shows properly; a braille one may take two columns (ADR 0453). */
+  /** The frames of the moving mark this terminal shows properly; a braille one may take two columns. */
   marks: readonly string[];
   /** The terminal's width in characters, when it is known. */
   columns: () => number | undefined;
@@ -77,15 +75,15 @@ export interface ServeShell {
   lock: (workRoot: string, options: DriverLockOptions) => DriverLock;
   /** Opens the event store at `path`, making it when missing. */
   openStore: (path: string) => EventStore;
-  /** The state branch; one without the archive's moves runs no rack action (ADR 0383). */
+  /** The state branch; one without the archive's moves runs no rack action. */
   stateBranch: (
     store: EventStore,
   ) => Pick<StateBranch, 'start' | 'flush'> &
     Partial<Pick<StateBranch, 'shelve' | 'dates' | 'drop'>>;
   /**
    * The attempt worktrees of a repository, making its managed clone first; `recreate` gives a
-   * resumed attempt the worktree its session ran in back (ADR 0117), and `tip` reads the commit its
-   * branch is at (ADR 0478).
+   * resumed attempt the worktree its session ran in back, and `tip` reads the commit its branch is
+   * at.
    */
   worktrees: (
     repository: ServeRepository,
@@ -93,27 +91,27 @@ export interface ServeShell {
     Pick<AttemptWorktrees, 'root' | 'create' | 'recreate' | 'tip' | 'checkout' | 'clean' | 'fetch'>
   >;
   /**
-   * The pushes of the openPullRequest action (ADR 0071), from the clone the repository's
+   * The pushes of the openPullRequest action, from the clone the repository's
    * worktrees are added to: the user's, or the managed one.
    */
   push: (repository: ServeRepository) => BranchPush;
   /**
-   * The merge of the base into the worktree of a batch's last check (ADR 0164), in the clone the
+   * The merge of the base into the worktree of a batch's last check, in the clone the
    * repository's worktrees are added to.
    */
   merge: (repository: ServeRepository) => WorktreeMerge;
   /**
-   * The merge-tree of an open pull request's head and its base's tip (ADR 0198), in the clone the
+   * The merge-tree of an open pull request's head and its base's tip, in the clone the
    * repository's worktrees are added to; absent, no open pull request is checked.
    */
   mergeTree?: (repository: ServeRepository) => BaseCheckRepository['mergeTree'];
   /**
-   * A worktree of an open pull request's merged tree, for the checks on it (ADR 0203), in a git
+   * A worktree of an open pull request's merged tree, for the checks on it, in a git
    * directory of Foedrum's own with the clone's objects; absent, no checks run on one.
    */
   mergedTree?: (repository: ServeRepository) => MergedTree;
   /**
-   * A scratch worktree of a commit, where a Brett attempt's mutants run (ADR 0313), in a git
+   * A scratch worktree of a commit, where a Brett attempt's mutants run, in a git
    * directory of Foedrum's own with the clone's objects; absent, no mutant runs.
    */
   commitTree?: (repository: ServeRepository) => CommitTree;
@@ -122,34 +120,34 @@ export interface ServeShell {
     claude: string,
     plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>,
   ) => BrewerRunner;
-  /** The process runner the check steps' commands run through (ADR 0069). */
+  /** The process runner the check steps' commands run through. */
   exec: ExecProcess;
-  /** The process runner a repository's setup runs through: the check sandbox, network kept (ADR 0158). */
+  /** The process runner a repository's setup runs through: the check sandbox, network kept. */
   setup: ExecProcess;
-  /** The process runner gh runs through, for GitHub (ADR 0073). */
+  /** The process runner gh runs through, for GitHub. */
   gh: ExecProcess;
-  /** git, for the commits red proofs and the testsUnchanged guard read (ADR 0078). */
+  /** git, for the commits red proofs and the testsUnchanged guard read. */
   git: Git;
-  /** How long an intake pass may take; default half the batch lease (ADR 0050). */
+  /** How long an intake pass may take; default half the batch lease. */
   intakeDeadlineMs?: number;
-  /** How long between ticks; default 5 s, `INTERVAL_MS` (ADR 0250). */
+  /** How long between ticks; default `INTERVAL_MS`. */
   intervalMs?: number;
-  /** Holds the machine awake while an attempt runs (ADR 0195); absent, nothing does. */
+  /** Holds the machine awake while an attempt runs; absent, nothing does. */
   awake?: AwakeHold;
-  /** Present only where `brew` and `serve` keep a live line (ADR 0174, ADR 0427). */
+  /** Present only where `brew` and `serve` keep a live line. */
   terminal?: LiveTerminal;
   /**
    * Fetches origin's main into the checkout of Foedrum's code and gives the line that says how far the
    * checkout is behind it, or why the fetch failed; nothing when it is not behind. Present only
-   * where `serve` runs (ADR 1376); absent, serve says nothing of it. Its git stops with `signal`.
+   * where `serve` runs; absent, serve says nothing of it. Its git stops with `signal`.
    */
   behind?: (signal?: AbortSignal) => Promise<string | undefined>;
 }
 
-/** The interval between the ticks of the commands that run the driver, serve's own (ADR 0250). */
+/** The interval between the ticks of the commands that run the driver, serve's own. */
 export const INTERVAL_MS = 5000;
 
-/** How long `foedrum serve` is quiet before it says it still runs (ADR 0346). */
+/** How long `foedrum serve` is quiet before it says it still runs. */
 const ALIVE_MS = 60_000;
 
 /** A command as a notice names it: its kind, and its batch when it has one. */
@@ -209,7 +207,7 @@ export const formatNotice = (notice: DriverNotice): string => {
     }
     case 'cleaned': {
       const { done, kept, failed } = notice.report;
-      // An attempt's worktree and branch, counted: the batch's path names each (ADR 0272).
+      // An attempt's worktree and branch, counted: the batch's path names each.
       const worktree = (line: string): boolean => line.startsWith('removed worktree ');
       const branch = (line: string): boolean => line.startsWith('deleted branch ');
       const worktrees = done.filter(worktree).length;
@@ -229,7 +227,7 @@ export const formatNotice = (notice: DriverNotice): string => {
   }
 };
 
-/** An intake's notice as one line (ADR 0068). */
+/** An intake's notice as one line. */
 export const formatIntakeNotice = (notice: IntakeNotice): string => {
   switch (notice.kind) {
     case 'ordered':
@@ -258,8 +256,8 @@ export const formatIntakeNotice = (notice: IntakeNotice): string => {
 };
 
 /**
- * The repositories whose open pull requests each intake pass checks against their base (ADR 0198):
- * every one when the shell can merge-tree, which every git Foedrum runs on can (ADR 0200); else none.
+ * The repositories whose open pull requests each intake pass checks against their base: every one
+ * when the shell can merge-tree, which every git Foedrum runs on can (ADR 0200); else none.
  */
 const baseChecks = (
   setup: ServeSetup,
@@ -280,7 +278,7 @@ const baseChecks = (
             tip: (name, signal) => push.baseTip(name, signal),
             mergeTree: mergeTree(repository),
             branchTip: (branch, signal) => push.remoteTip(branch, signal),
-            // The checks on the merged tree, of a batch whose recipe has them (ADR 0203).
+            // The checks on the merged tree, of a batch whose recipe has them.
             ...(merged === undefined
               ? {}
               : {
@@ -299,9 +297,9 @@ const baseChecks = (
 export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<number> => {
   const { out, signal, clock, wait, intervalMs = INTERVAL_MS, terminal } = shell;
   const startedAt = clock().getTime();
-  // The live line, on a terminal: one part for each batch the driver drives (ADR 0427).
+  // The live line, on a terminal: one part for each batch the driver drives.
   let driving: () => LiveBatch[] = () => [];
-  // What the line says first while the Brewery winds down (ADR 0472).
+  // What the line says first while the Brewery winds down.
   let leading: () => string | undefined = () => undefined;
   const drawing = createLiveLine({
     terminal,
@@ -312,7 +310,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     lead: () => leading(),
   });
   // Notices may carry text a model wrote: never a control character on the terminal. A lasting
-  // line goes over the live line (ADR 0427).
+  // line goes over the live line.
   let saidAt = startedAt;
   const say = (line: string): void => {
     saidAt = clock().getTime();
@@ -321,7 +319,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   // The driver's state, once it is wired: a cleanup notice names its batch's pull request from it.
   let stateOf: () => State;
   // The cleanup lines of a tick wait for the tick's lasting lines, so a cleanup follows the work it
-  // cleans (ADR 0434): the driver cleans a batch that ended inside the tick.
+  // cleans: the driver cleans a batch that ended inside the tick.
   const cleanups: string[] = [];
   const report = (notice: DriverNotice): void => {
     if (notice.kind === 'cleaned') cleanups.push(cleanedLine(notice, stateOf()));
@@ -330,7 +328,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   // The lock first: a second Cellar is refused before it touches the store or the state branch.
   let lock: DriverLock;
   try {
-    // The cap it runs with goes in the holder file, for `foedrum status` (ADR 1399).
+    // The cap it runs with goes in the holder file, for `foedrum status`.
     lock = shell.lock(setup.workRoot, {
       brewery: setup.brewery,
       owner: CELLAR_OWNER,
@@ -342,9 +340,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   }
   const opened: Opened = { lock };
   let polling: Promise<void> | undefined;
-  // The read of the rack issues, every hour where the Brewery has a rack recipe (ADR 0387).
+  // The read of the rack issues, every hour where the Brewery has a rack recipe.
   let racking: RackSchedule | undefined;
-  // The passes that wait for the next tick to apply the effects of what they ordered (ADR 0316).
+  // The passes that wait for the next tick to apply the effects of what they ordered.
   const waitingForTick: (() => void)[] = [];
   const settle = (passes: readonly (() => void)[]): void => {
     for (const each of passes) each();
@@ -364,13 +362,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       shell,
       opened,
       {
-        // The Cellar takes every free batch (ADR 0044).
+        // The Cellar takes every free batch.
         takes: () => true,
         // A wind-down a serve that ended another way left over, in the store or on the state branch,
         // is ended once the store is caught up, before the setup that takes long: this serve takes
         // orders as usual. One typed after the store opened is this serve's, since serve holds its
         // lock by then: its event is after the store's last at open and, after a restore, after the
-        // events the restore brought in (ADR 0472).
+        // events the restore brought in.
         starting: (store) => {
           const first = createCommandLog({ store, recipes: setup.recipes });
           const opened = store.lastEventId();
@@ -391,7 +389,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     );
     stateOf = () => driver.state();
     // The batches it drives are those it holds that brew; each is led by its Brewery number and the
-    // time its attempts brewed (ADR 0427, ADR 1210).
+    // time its attempts brewed.
     driving = () =>
       driver.held().flatMap((id) => {
         const batch = foldedBatch(driver.state(), id);
@@ -405,10 +403,10 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
           },
         ];
       });
-    // A second writer on the store, as a terminal command is (ADR 0044).
+    // A second writer on the store, as a terminal command is.
     const log = createCommandLog({ store, recipes: setup.recipes });
     leading = () => windDownLine(driver.state(), setup.intake.openOrders);
-    // One run at a time in the Cellar, beside the ticks and the pass (ADR 0203), stopped on every
+    // One run at a time in the Cellar, beside the ticks and the pass, stopped on every
     // way out of serve.
     stopRuns = new AbortController();
     const runs = stopRuns.signal;
@@ -421,13 +419,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
             clock,
             failed: (what, error) => say(formatIntakeNotice({ kind: 'failed', what, error })),
             run: mergedCheckRun({ setup, log, tree: shell.mergedTree, checkTree, clock }),
-            // Under the Brewery's cap on check steps, a run waits for a check slot (ADR 0539).
+            // Under the Brewery's cap on check steps, a run waits for a check slot.
             ...(driver.checkSlots === undefined
               ? {}
               : { slots: driver.checkSlots, starts: driver.starts }),
           });
     const bases = baseChecks(setup, shell, pushes, merged);
-    // GitHub's rate limit holds requests until then: no pass starts before it (ADR 0052).
+    // GitHub's rate limit holds requests until then: no pass starts before it.
     let pausedUntil = 0;
     const pausedBy = (error: unknown): void => {
       if (error instanceof GitHubRateLimited) {
@@ -435,7 +433,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       }
     };
     const holding = heldIssues();
-    // Why the default recipe cannot brew a claimed order with no recipe label, which then waits (ADR 0449).
+    // Why the default recipe cannot brew a claimed order with no recipe label, which then waits.
     const refusal = defaultRefusal(setup);
     const intake = createIntake({
       log,
@@ -452,7 +450,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       clock,
       report: (notice) => {
         if (notice.kind === 'failed') pausedBy(notice.error);
-        // The issues a pass holds are said together at its end, one line for each reason (ADR 1210).
+        // The issues a pass holds are said together at its end, one line for each reason.
         if (notice.kind === 'held') return holding.hold(notice);
         if (notice.kind === 'ordered') holding.release(notice);
         say(
@@ -467,11 +465,11 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       reviews: githubReviewReader(reads),
       releases: githubReleaseReader(reads, client),
       // The next tick applies the effects of what the pass ordered, so an issue shows its Ordered
-      // lane before the pass routes its batch: never beside a drive (ADR 0316).
+      // lane before the pass routes its batch: never beside a drive.
       ordered: () =>
         stopping ? Promise.resolve() : new Promise((resolve) => waitingForTick.push(resolve)),
     });
-    // Beside the ticks as the pass is; a Brewery without a rack recipe gets no rack issue (ADR 0387).
+    // Beside the ticks as the pass is; a Brewery without a rack recipe gets no rack issue.
     const rack = setup.recipes.find('rack');
     racking =
       rack === undefined
@@ -493,7 +491,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
               say(`the rack check failed: ${messageOf(error)}`);
             },
           });
-    // The pass underway, never awaited by a tick: a slow GitHub holds off no heartbeat (ADR 0068).
+    // The pass underway, never awaited by a tick: a slow GitHub holds off no heartbeat.
     let nextPoll = Number.NEGATIVE_INFINITY;
     const poll = (): void => {
       const at = clock().getTime();
@@ -510,19 +508,19 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         });
     };
     say(`brewing for ${setup.brewery} in ${setup.workRoot}; Ctrl+C stops it`);
-    // Said, never refused: a checkout behind origin/main, or a fetch that failed, does not stop serve (ADR 1376).
+    // Said, never refused: a checkout behind origin/main, or a fetch that failed, does not stop serve.
     const behind = await shell.behind?.(signal);
     if (behind !== undefined) say(behind);
-    // The first tick loses these attempts, and schedules each again without a person (ADR 0529).
+    // The first tick loses these attempts, and schedules each again without a person.
     const cutOff = cutOffLine(driver.state(), driver.started.expired);
     if (cutOff !== undefined) say(cutOff);
-    // Elsewhere a check runs in an OS sandbox of its own (ADR 0076).
+    // Elsewhere a check runs in an OS sandbox of its own.
     if (setup.unsandboxedChecks && setup.checks.any()) {
       say(
         'check steps run outside an OS sandbox on native Windows: their commands can run code a brewer wrote, with network and home-folder access (ADR 0076)',
       );
     }
-    // A setup runs before brewer attempts too, so also where no recipe has a check step (ADR 0163).
+    // A setup runs before brewer attempts too, so also where no recipe has a check step.
     if (setup.unsandboxedChecks) {
       for (const { repo } of setup.repositories.filter((repository) => repository.setup)) {
         say(
@@ -530,10 +528,10 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
         );
       }
     }
-    // What a person must know is what changed between two ticks (ADR 0434).
+    // What a person must know is what changed between two ticks.
     let seen = driver.state();
     const announced = new Set<string>();
-    // Whether serve stopped because the wind-down it was asked for is over (ADR 0472).
+    // Whether serve stopped because the wind-down it was asked for is over.
     let windDownOver = false;
     while (!signal.aborted) {
       poll();
@@ -541,7 +539,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       merged?.poll(runs);
       // Only a pass that waited before the tick began: its effects run after this tick's drive.
       const waited = waitingForTick.splice(0);
-      // What `foedrum status` reads to tell a serve that runs from none, also while it only waits (ADR 1376).
+      // What `foedrum status` reads to tell a serve that runs from none, also while it only waits.
       store.withTransaction((tx) => tx.putServeSeen(clock()));
       try {
         await drawing.lively(undefined, () => tick(driver, report));
@@ -552,13 +550,13 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       for (const line of [...lastingLines(seen, now, announced), ...cleanups.splice(0)]) say(line);
       seen = now;
       if (signal.aborted) break;
-      // A wind-down ends with serve's stop, once no batch brews (ADR 0472).
+      // A wind-down ends with serve's stop, once no batch brews.
       if (now.windDown !== undefined && brewingCount(now, setup.intake.openOrders) === 0) {
         windDownOver = true;
         break;
       }
-      // A quiet Cellar says it is alive now and then, never at each tick (ADR 0346); where a live
-      // line moves, it needs no such line (ADR 0427).
+      // A quiet Cellar says it is alive now and then, never at each tick; where a live line moves,
+      // it needs no such line.
       if (terminal === undefined && clock().getTime() - saidAt >= ALIVE_MS) {
         say(`still running for ${setup.brewery}`);
       }
@@ -570,7 +568,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     ticksStopped();
     await polling;
     // Its end comes after the pass underway settled: that pass still found the wind-down in force
-    // and claimed, ordered and routed nothing (ADR 0472).
+    // and claimed, ordered and routed nothing.
     if (windDownOver) log.issue({ kind: 'end-wind-down' }, clock());
     say(windDownOver ? 'stopped: nothing brews, as the wind-down asked' : 'stopped');
     return 0;
