@@ -1,6 +1,6 @@
 // The Flight's orders in tasting-room/orders/ (ADR 0404): each order's files read and checked, the
-// trees its proof lays down, and what a proof run's exit means. The proof itself runs in
-// test/integration/flight-orders.test.ts. The Flight, scripts/flight.ts, builds its target from the
+// trees its proof lays down, and what a proof run's exit means. The proof itself is run by hand, as
+// tasting-room/README.md says (ADR 1529). The Flight, scripts/flight.ts, builds its target from the
 // same starting tree and lays the hidden tests over a brewed head with `withLayer` (ADR 0409).
 
 import { readdirSync, readFileSync } from 'node:fs';
