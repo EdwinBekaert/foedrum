@@ -1,5 +1,5 @@
-// The runner that names the findings of a Taster's end which the Gauger's tests guard keeps (ADR
-// 0528): its end carries their numbers in `ofGauger`, so `decide` can send them to the Gauger.
+// The runner that names the findings of a Taster's end which the Gauger's tests guard keeps: its
+// end carries their numbers in `ofGauger`, so `decide` can send them to the Gauger.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

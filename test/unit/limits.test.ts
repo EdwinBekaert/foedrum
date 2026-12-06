@@ -1,5 +1,5 @@
-// The limits on what the intake starts (ADR 0217): a recipe's `concurrency` and the open-order
-// limit. Recorded events and a fake listing, no network (ADR 0021).
+// The limits on what the intake starts: a recipe's `concurrency` and the open-order limit.
+// Recorded events and a fake listing, no network.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -176,7 +176,7 @@ describe('the limits of a pass (ADR 0217)', () => {
     it('does not route a claimed batch to a recipe at its limit, says so once, and it goes Stuck on routing at its deadline', async () => {
       brewing(12, 'nip');
       accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
-      // The driver opened Brewery issue #20 as web-7's order (ADR 0144).
+      // The driver opened Brewery issue #20 as web-7's order.
       accept({
         kind: 'record',
         event: { type: 'effect.applied', key: '["web-7","order.issue"]', result: 20 },

@@ -77,7 +77,7 @@ describe('openAttemptWorktrees with a fake git', () => {
       const { calls, git } = fakeGit((_cwd, args) => {
         if (args[0] === 'rev-parse') return ok(`${join(clone, '.git')}\n`);
         if (args[0] === 'worktree' && args[1] === 'list') {
-          // A detached checkout, on no branch (ADR 0301).
+          // A detached checkout, on no branch.
           return ok(porcelain([{ path: clone, branch: 'main' }, { path: checkout }]));
         }
         if (args[0] === 'for-each-ref') return ok('');

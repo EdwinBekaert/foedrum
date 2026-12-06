@@ -5,7 +5,7 @@ import { linux } from '../helpers/doctor-facts.ts';
 import { config, serveInputs } from '../helpers/serve-brewery.ts';
 
 // doctor.test.ts holds the same files against the setup's lines; these name each line by its
-// own text, so a check dropped or given twice fails here (ADR 0438).
+// own text, so a check dropped or given twice fails here.
 describe('diagnose: three broken Brewery files at once', () => {
   const served = serveInputs().files;
   const files = {

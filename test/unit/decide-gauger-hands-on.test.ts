@@ -1,6 +1,6 @@
-// What a lone Taster's findings do once the Gauger's round they sent succeeds (ADR 0528): the
+// What a lone Taster's findings do once the Gauger's round they sent succeeds: the
 // findings that are not the Gauger's go to the code round along the Taster's own findings route, as
-// a person's answer hands its code findings on (ADR 0506); a round with none waiting, and a round a
+// a person's answer hands its code findings on; a round with none waiting, and a round a
 // person's answer sent, hand on nothing. Played through `decide` on a recipe whose steps are gauge,
 // implement, taste and tidy.
 

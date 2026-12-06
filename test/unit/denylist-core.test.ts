@@ -1,4 +1,4 @@
-// The personal denylist's core on plain text and captured git output (ADR 0114, ADR 0021). The
+// The personal denylist's core on plain text and captured git output. The
 // words are fixtures; no test reads the real list.
 
 import assert from 'node:assert/strict';
@@ -166,7 +166,7 @@ describe('scanPatches', () => {
   });
 
   // A line with + in one column only is in the other parent: that parent's commits brought it,
-  // and they are read on their own or are on the remote already (ADR 0114).
+  // and they are read on their own or are on the remote already.
   it('reads only the lines a merge adds of its own, not those one parent brought', () => {
     const log = [
       `\0${sha('e')}`,

@@ -1,4 +1,4 @@
-// The secret scan of a batch's commits (ADR 0079), the pure core: findings in the messages and the
+// The secret scan of a batch's commits, the pure core: findings in the messages and the
 // added lines of git's output, each naming the commit, the place and the kind, never the text.
 
 import assert from 'node:assert/strict';
@@ -295,7 +295,7 @@ describe('scanPatches', () => {
     ]);
   });
 
-  // Review of #237: diff.interHunkContext puts context lines in a hunk, which its header counts
+  // diff.interHunkContext puts context lines in a hunk, which its header counts
   // on both sides; counted twice, they would swallow the next file's header and hunk.
   it('counts context lines once: the next file of the commit is still read', () => {
     const log = patch(

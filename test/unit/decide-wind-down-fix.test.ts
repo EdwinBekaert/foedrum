@@ -1,6 +1,6 @@
-// What decide says when a wind-down holds the fix round or the rerun of an on-tap batch (#1239, ADR
-// 0472): the wait is for the next serve, not for a continue, unless a person's pause holds it too.
-// An in-memory store, no network (ADR 0021).
+// What decide says when a wind-down holds the fix round or the rerun of an on-tap batch: the wait
+// is for the next serve, not for a continue, unless a person's pause holds it too. An in-memory
+// store, no network.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';

@@ -1,4 +1,4 @@
-// One batch's error stops no other's work in the driver's tick (#870, ADR 0328): two batches on an
+// One batch's error stops no other's work in the driver's tick: two batches on an
 // in-memory store, a runner the test ends by hand, and a throw at one site of one batch.
 
 import assert from 'node:assert/strict';
@@ -521,7 +521,7 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       assert.deepStrictEqual(stops, [plan('b1'), plan('b1')]);
       await driver.tick();
       assert.equal(stops.length, 2);
-      // It ended as its pause stopped it, so no attempt of it is spent (ADR 0202).
+      // It ended as its pause stopped it, so no attempt of it is spent.
       const finished = store
         .eventsAfter(0)
         .map(({ event }) => event)

@@ -1,7 +1,7 @@
 // How far the checkout Foedrum's own code runs from is behind origin's main, and the one line that
-// says it (#1376): which folder that is, the fetch serve makes at its start, and the read
+// says it: which folder that is, the fetch serve makes at its start, and the read
 // `foedrum status` makes of what that fetch left. A fake git answers fetch and rev-list; no
-// process starts (ADR 0021).
+// process starts.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';

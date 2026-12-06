@@ -7,9 +7,9 @@ import { fold } from '../../src/engine/fold.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
 import { Event } from '../../src/schemas/events.ts';
 
-// The reason the supervisor records for an attempt whose lease ran out (ADR 0027), as stores hold
-// it: a person reads the lines that show it in plain words, without the driver's name or a UTC time
-// they would read as local (#277).
+// The reason the supervisor records for an attempt whose lease ran out, as stores hold it: a person
+// reads the lines that show it in plain words, without the driver's name or a UTC time they would
+// read as local.
 const expiredAt = '2026-10-31T14:05:04.640Z';
 const recorded = (owner: string) => lostReason(expiredLeaseReason(owner, new Date(expiredAt)));
 

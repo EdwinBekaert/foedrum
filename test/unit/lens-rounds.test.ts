@@ -1,5 +1,5 @@
-// The rounds of a lens step and the dispositions of their findings (ADR 0191), when the step a
-// parallel group's route went back to disposes of every child's findings (#938, ADR 0349). Pure:
+// The rounds of a lens step and the dispositions of their findings, when the step a parallel
+// group's route went back to disposes of every child's findings. Pure:
 // the events are folded.
 
 import assert from 'node:assert/strict';

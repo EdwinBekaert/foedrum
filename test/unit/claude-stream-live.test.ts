@@ -1,5 +1,5 @@
-// What the stream reader reports of a running attempt for the live line of `foedrum brew`
-// (ADR 0174): the main thread's turn, its latest tool call reduced to a name and one safe word, and
+// What the stream reader reports of a running attempt for the live line of `foedrum brew`:
+// the main thread's turn, its latest tool call reduced to a name and one safe word, and
 // whether a denial came after that call. The raw input of a call never leaves the reader.
 
 import assert from 'node:assert/strict';
@@ -160,7 +160,7 @@ describe('readClaudeStream progress for the live line: the latest tool call', ()
 
   it('leaves out a path in which a secret is found', () => {
     for (const file of [
-      // Built at run time, so the batch's own commits hold no key-shaped text (ADR 0079).
+      // Built at run time, so the batch's own commits hold no key-shaped text.
       join(worktree, 'src', `${['AKIA', 'IOSFODNN7EXAMPLE'].join('')}.ts`),
       join(worktree, ['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_'), 'a.ts'),
     ]) {

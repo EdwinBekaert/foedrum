@@ -1,7 +1,7 @@
-// The edges of a failing check judged not this change's (#1177, ADR 0432): each condition that
+// The edges of a failing check judged not this change's: each condition that
 // makes the engine run the failed check again instead of sending the batch back has a case only it
 // rejects, and a rerun that ended between two passes still stops the batch when it failed again.
-// The command log is the real one on a store in memory, and no test reaches GitHub (ADR 0021).
+// The command log is the real one on a store in memory, and no test reaches GitHub.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';

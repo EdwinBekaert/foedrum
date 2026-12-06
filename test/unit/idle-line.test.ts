@@ -1,5 +1,5 @@
 // The line that nothing runs a batch until serve or brew, which only retry, skip, answer and recipe
-// write (ADR 0429): a command that leaves a batch to no driver, and a check of drivers that fails.
+// write: a command that leaves a batch to no driver, and a check of drivers that fails.
 
 import assert from 'node:assert/strict';
 import { join, sep } from 'node:path';
@@ -73,7 +73,7 @@ describe('the line that nothing runs the batch', () => {
       resume: async () => assert.fail('no session to resume'),
       applyEffects: async () => [],
       // No driver runs, so the idle line shows in the output of a test that forgot its own: a throw
-      // here would be caught by the command, which leaves the line out (ADR 0429).
+      // here would be caught by the command, which leaves the line out.
       driverRuns: () => false,
       setupProblems: async () => [],
       init: async () => assert.fail('no init here'),

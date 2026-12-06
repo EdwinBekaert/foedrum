@@ -1,7 +1,6 @@
 // What every GitHub caller does with a repository it names and an answer it gets: the
 // repository checked before it is part of a URL, an answer checked against the fields used, a GraphQL
-// error named, and a refusal named by its status and GitHub's message. Pure; no process starts
-// (ADR 0021).
+// error named, and a refusal named by its status and GitHub's message. Pure; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

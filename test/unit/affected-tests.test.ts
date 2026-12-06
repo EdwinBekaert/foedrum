@@ -1,4 +1,4 @@
-// The shell of scripts/affected-tests.ts, with git and the file reads injected (ADR 0021).
+// The shell of scripts/affected-tests.ts, with git and the file reads injected.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -48,7 +48,7 @@ const files: Record<string, string> = {
 const read = async (path: string): Promise<string | undefined> =>
   Object.entries(files).find(([name]) => join(cwd, name) === path)?.[1];
 
-// What node's readFile throws, by its code (#151); the message is left without the path, so a
+// What node's readFile throws, by its code; the message is left without the path, so a
 // failure that names the file is the shell's own.
 const readError = (code: string): Error =>
   Object.assign(new Error(`${code}: the read was refused`), { code });
@@ -174,7 +174,7 @@ describe('affectedByChange', () => {
   });
 });
 
-// node scripts/affected-tests.ts --untested (#118): the src files no unit, property or chaos test
+// node scripts/affected-tests.ts --untested: the src files no unit, property or chaos test
 // imports, from the whole tree and not from a change.
 describe('untestedByTree', () => {
   it('lists the src files no test imports, asking git only for the TypeScript files', async () => {
@@ -226,7 +226,6 @@ describe('untestedByTree', () => {
     );
   });
 
-  // The Taster's case (#138): an unreadable test file left its src imports on the list.
   it('fails, naming the test file and the error, when a test file cannot be read', async () => {
     const open = checkoutOf(files, { [TYPESCRIPT]: ok(z(...Object.keys(files))) });
     const checkout = await open(cwd);
@@ -249,7 +248,7 @@ describe('untestedByTree', () => {
   });
 });
 
-// The tests against the installed claude (ADR 0057) CI runs: the ones the change reaches, or all.
+// The tests against the installed claude CI runs: the ones the change reaches, or all.
 describe('realClaudeByChange', () => {
   const helper = "import { realClaude } from '../helpers/real-claude.ts';\n";
   const opted: Record<string, string> = {

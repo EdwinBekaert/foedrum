@@ -1,4 +1,4 @@
-// `foedrum brew` of an order that continued and waits for a slot of the open-order limit (ADR 0464).
+// `foedrum brew` of an order that continued and waits for a slot of the open-order limit.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

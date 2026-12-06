@@ -1,4 +1,4 @@
-// The excerpt of a failed GitHub Actions job's log that a record keeps (ADR 0228): synthetic logs in
+// The excerpt of a failed GitHub Actions job's log that a record keeps: synthetic logs in
 // the shape GitHub serves them, each line with its timestamp, the commands with their colours.
 
 import assert from 'node:assert/strict';

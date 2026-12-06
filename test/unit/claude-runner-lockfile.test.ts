@@ -1,4 +1,4 @@
-// The lockfile refresh after a release bump in the real brewer runner's shell (ADR 0412), with a
+// The lockfile refresh after a release bump in the real brewer runner's shell, with a
 // fake stream process that plays a captured stream, a fake process runner for the refresh and a
 // fake scratch tree of the attempt's branch: Foedrum refreshes and commits the lockfile once the
 // brewer's attempt ended succeeded with commits, and one that cannot be refreshed blocks it.

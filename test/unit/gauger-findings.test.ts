@@ -1,5 +1,5 @@
 // Which fixes of a findings stop are about a test file the batch's Gauger committed, read from its
-// commits and the test map (ADR 0506): how a finding's file is compared with git's path, and when
+// commits and the test map: how a finding's file is compared with git's path, and when
 // the batch has no Gauger to read. Git answers from a fake that starts nothing.
 
 import assert from 'node:assert/strict';

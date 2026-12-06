@@ -1,6 +1,6 @@
 // `foedrum init` on a clone (init-main.ts), the wiring main.ts runs, with a fake process runner, a
 // fake PATH and answers piped in: the files land in the clone, GitHub is read through gh, and
-// doctor runs there (ADR 0021, ADR 0199).
+// doctor runs there.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -18,7 +18,7 @@ import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const base64 = (text: string) => Buffer.from(text).toString('base64');
 
-/** A Brewery's foedrum.jsonc, which makes the folder it is at the top of a Brewery (ADR 0393). */
+/** A Brewery's foedrum.jsonc, which makes the folder it is at the top of a Brewery. */
 const BREWERY = JSON.stringify(
   breweryConfig({ brewery: 'octocat/foedrum-brewery', repositories: {} }),
 );
@@ -42,7 +42,7 @@ describe('initFromCheckout', () => {
         body: { encoding: 'base64', content: base64('{ "scripts": { "test": "node --test" } }') },
       },
       { status: 404, body: { message: 'Not Found' } },
-      // acme/web has the intake label (ADR 0207).
+      // acme/web has the intake label.
       { status: 200, body: { name: 'foedrum:brew' } },
     ]);
     const gh = ghOver(github.fetch);
@@ -62,9 +62,9 @@ describe('initFromCheckout', () => {
     const result = await initFromCheckout(dir.path, {
       exec,
       resolve: (name) => `/usr/bin/${name}`,
-      // Never the user's own list (ADR 0114).
+      // Never the user's own list.
       denylist: () => ({ kind: 'none', path: '/made-up/denylist.txt' }),
-      // Never the user's own PATH (ADR 0210).
+      // Never the user's own PATH.
       shim: { env: { PATH: '' }, home: dir.path },
       terminal: {
         input: Readable.from(['acme/web\n', '\n', '\n', 'y\n']),
@@ -80,7 +80,7 @@ describe('initFromCheckout', () => {
     assert.ok(shown.includes('Changed foedrum.jsonc\n'), shown);
     const config = readJsonc(readFileSync(join(dir.path, 'foedrum.jsonc'), 'utf8'), BreweryConfig);
     assert.ok(config.valid);
-    // A node --test script's line saves its reports (ADR 0376).
+    // A node --test script's line saves its reports.
     assert.match(
       String(config.value.repositories['acme/web']?.checks.test),
       /^node --test --experimental-test-coverage .*--test-reporter-destination=junit\.xml/,
@@ -183,7 +183,7 @@ describe('initFromCheckout', () => {
       const own = calls.filter(({ args }) =>
         ['api', 'clone', 'status', 'rev-parse', 'add', 'commit', 'push'].includes(args[0] ?? ''),
       );
-      // Two of them ask git where the working folder and the new one are (ADR 0393).
+      // Two of them ask git where the working folder and the new one are.
       assert.equal(own.length, 11);
       for (const call of own) {
         assert.ok(!call.args.join(' ').includes('ghp_'), call.args.join(' '));

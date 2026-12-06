@@ -1,7 +1,7 @@
-// The uncovered-line check (ADR 0274): after a passing test reading in a repository with a test map,
-// a changed line no test ran fails the check step, read from the spike's coverage reports and diffs
-// (#680) and from small reports of its own, through an injected git, maps, report paths and
-// process runner (ADR 0021).
+// The uncovered-line check: after a passing test reading in a repository with a test map, a
+// changed line no test ran fails the check step, read from the spike's coverage reports and diffs
+// and from small reports of its own, through an injected git, maps, report paths and process
+// runner.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -36,7 +36,7 @@ const now = new Date('2026-10-31T12:00:00.000Z');
 const deadlineAt = '2026-10-31T12:30:00.000Z';
 const base = 'a'.repeat(40);
 // The commit the check step's worktree started at, which the driver records before it merges the
-// base: the merge's first parent, never the branch's tip once a merge made a commit (ADR 0452).
+// base: the merge's first parent, never the branch's tip once a merge made a commit.
 const tip = 'c'.repeat(40);
 // The attempt's branch, which holds the merge commit and which the change is read up to.
 const head = 'refs/heads/foedrum/12-1/green/1';
@@ -138,9 +138,9 @@ const setup = ({
   testReports = {} as Record<string, BoundedRead>,
   /** The report paths that are folders. */
   folders = [] as string[],
-  /** The repository's testChanged line, when it names one (ADR 0242). */
+  /** The repository's testChanged line, when it names one. */
   testChanged = undefined as string | undefined,
-  /** The merge commits that are no ancestor of the step's branch: every other one is (ADR 0452). */
+  /** The merge commits that are no ancestor of the step's branch: every other one is. */
   offLine = [] as string[],
   /** The diff of a range `from..to`, when it is not the same for every range. */
   diffOf = undefined as Record<string, string> | undefined,
@@ -149,7 +149,7 @@ const setup = ({
 } = {}) => {
   const asked: string[] = [];
   const exec: ExecProcess = (line) => {
-    // testChanged's line runs as the test check's does (ADR 0242).
+    // testChanged's line runs as the test check's does.
     const file = line.startsWith('npm test') ? 'npm test' : line;
     asked.push(`run ${file}`);
     const exitCode = file === 'npm test' ? testExit : file === 'npm run lint' ? 1 : 0;
@@ -214,7 +214,7 @@ const setup = ({
     clock: () => now,
     platform,
     testMap: {
-      // The branch holds the same map as the commit the attempt started at (ADR 0452).
+      // The branch holds the same map as the commit the attempt started at.
       at: async (_repo, commit) =>
         maps[commit.startsWith('refs/heads/') ? tip : commit] ?? { kind: 'none' },
       reports: (pattern) => {
@@ -231,7 +231,7 @@ const setup = ({
       },
       ...(realPath === undefined ? {} : { realPath }),
       isFolder: (path: string) => folders.includes(path),
-      // The maps' manifests are as they record them: freshness is not this file's (ADR 0282).
+      // The maps' manifests are as they record them: freshness is not this file's.
       manifests: async () => ({ kind: 'fresh' }),
     },
   });
@@ -612,7 +612,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
     });
     await run();
     // The branch, which holds the merge a check step's batch made before it, not the commit its
-    // worktree started at (ADR 0452).
+    // worktree started at.
     assert.deepEqual(
       asked.filter((line) => line.startsWith('diff')),
       [`diff ${base}..${head}`],
@@ -717,7 +717,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
   });
 
   // A later green runs the tests closest to the files changed since the tree an earlier green
-  // passed, so a line an earlier round added was not necessarily run by it (#1477, ADR 0540).
+  // passed, so a line an earlier round added was not necessarily run by it.
   describe('a green that runs after a green that passed (#1477)', () => {
     const later = 'd'.repeat(40);
     const laterHead = 'refs/heads/foedrum/12-1/green/2';
@@ -1190,7 +1190,7 @@ describe('createCheckRunner: the uncovered-line check (ADR 0274)', () => {
 });
 
 describe('createCheckRunner: a skip the batch added fails the green check (ADR 0274, #727)', () => {
-  // pytest's JUnit, which places a skip on its line: node's reporters do not (#709).
+  // pytest's JUnit, which places a skip on its line: node's reporters do not.
   const junit: TestMapModule = { ...calc, testReport: { format: 'junit', path: 'junit.xml' } };
   const junitMaps = { [base]: mapOf(junit), [tip]: mapOf(junit) };
   const junitFile = join(worktree, 'junit.xml');
@@ -1421,7 +1421,7 @@ describe('createCheckRunner: a skip the batch added fails the green check (ADR 0
     });
     const { ending } = await run();
     assert.deepEqual(ending, { kind: 'succeeded', output: null });
-    // The green check reads after the change; the reads before it are for staleness (ADR 0282).
+    // The green check reads after the change; the reads before it are for staleness.
     const diffAt = asked.findIndex((line) => line.startsWith('diff '));
     assert.ok(diffAt >= 0, asked.join('|'));
     const green = asked.slice(diffAt);
@@ -1438,7 +1438,7 @@ describe('createCheckRunner: a skip the batch added fails the green check (ADR 0
     });
     const end = await run();
     assert.deepEqual(end.ending, { kind: 'succeeded', output: null });
-    // The green check reads after the change; the reads before it are for staleness (ADR 0282).
+    // The green check reads after the change; the reads before it are for staleness.
     const diffAt = asked.findIndex((line) => line.startsWith('diff '));
     assert.ok(diffAt >= 0, asked.join('|'));
     const green = asked.slice(diffAt);

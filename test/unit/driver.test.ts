@@ -1,8 +1,8 @@
-// The driver (ADR 0019, ADR 0033, ADR 0037): its lock and start come before any work, it holds the
-// lease of every batch it drives and renews it, skips the batches another driver holds, stops at
-// the next step boundary when it loses one, and applies a batch's effects only while it holds it.
-// An in-memory store, a runner the test ends by hand, and a second command log for the intake and
-// the other writers.
+// The driver: its lock and start come before any work, it holds the lease of every batch it drives
+// and renews it, skips the batches another driver holds, stops at the next step boundary when it
+// loses one, and applies a batch's effects only while it holds it. An in-memory store, a runner
+// the test ends by hand, and a second command log for the intake and the other writers. Design:
+// docs/design/engine/drivers.md.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -55,29 +55,29 @@ const at = (minutes: number): Date => new Date(t0.getTime() + minutes * minute);
 const recipes = fakeRecipes({
   pint: fakeRecipe({ steps: ['plan', 'implement'] }),
   half: fakeRecipe({ steps: ['plan'] }),
-  // One check step (ADR 0526).
+  // One check step.
   checked: fakeRecipe({ steps: ['green'], checks: ['green'] }),
-  // Its plan step is interactive: a person's session (ADR 0222).
+  // Its plan step is interactive: a person's session.
   lauter: fakeRecipe({ steps: ['plan', 'implement'], interactive: ['plan'] }),
   ale: fakeRecipe({
     steps: ['plan', 'open'],
     actions: { open: 'openPullRequest' },
     pullRequests: [],
   }),
-  // A human gate before rack's archive (ADR 0383).
+  // A human gate before rack's archive.
   rack: fakeRecipe({
     steps: ['approval', 'archive'],
     actions: { approval: 'gate', archive: 'archive' },
     pullRequests: [],
   }),
-  // Its green check merges the base first (ADR 0164).
+  // Its green check merges the base first.
   nip: fakeRecipe({
     steps: ['implement', 'green', 'open'],
     actions: { open: 'openPullRequest' },
     merges: ['green'],
     pullRequests: [],
   }),
-  // Test-first: a Cellarman that finds an older test wrong goes back to the Gauger (ADR 0358).
+  // Test-first: a Cellarman that finds an older test wrong goes back to the Gauger.
   brut: fakeRecipe({
     steps: ['gauge', 'red', 'implement', 'green'],
     checks: ['red', 'green'],
@@ -374,7 +374,7 @@ describe('openDriver', () => {
       const moved = () =>
         types(store, 'b1').filter((type) => type.startsWith('step.rescheduled')).length;
       await driver.tick();
-      // The driver's first take of the batch (ADR 0435) and the check's slot each moved it.
+      // The driver's first take of the batch and the check's slot each moved it.
       const first = moved();
       for (const minutes of [5, 10]) {
         now = at(minutes);
@@ -476,7 +476,7 @@ describe('openDriver', () => {
     });
   });
 
-  // ADR 0436: the events of a step say when the engine started and ended it, by the driver's clock.
+  // The events of a step say when the engine started and ended it, by the driver's clock.
   describe('the time of an attempt (ADR 0436)', () => {
     it('records when it started and when it finished, by the clock of the tick that did each', async () => {
       const { runner, end } = handRunner();
@@ -733,7 +733,7 @@ describe('openDriver', () => {
 
     it('applies the effects due at a tick before it starts an attempt (ADR 0355)', async () => {
       const host = fakeHost();
-      // The batch's lane, due once it brews, as its label is (ADR 0154).
+      // The batch's lane, due once it brews, as its label is.
       const brewing = (state: State, batchId: string): EffectKey[] =>
         state.batches.get(batchId)?.lane.kind === 'brewing' ? [{ batchId, effect: 'lane' }] : [];
       const { runner } = handRunner();
@@ -1324,7 +1324,7 @@ describe('openDriver', () => {
     it('starts a Gauger sent back after the code at its own success, and the code again after the red proof (ADR 0358)', async () => {
       const { runner, end } = handRunner();
       // The Gauger's second round commits the older test's update, as a real one does; its red
-      // proof runs after it whatever its tip (ADR 0514).
+      // proof runs after it whatever its tip.
       const manager = fakeWorktrees({ tips: { 'foedrum/b1/gauge/2': 'e'.repeat(40) } });
       intake.issue({ kind: 'order', batchId: 'b1', order: { issue: 1 } }, now);
       const route = { kind: 'route', batchId: 'b1', recipe: 'brut', reason: 'label' } as const;
@@ -1337,7 +1337,7 @@ describe('openDriver', () => {
         [ref('implement')],
         // An older test fails on the code.
         [ref('green'), { kind: 'failed', retryable: false, reason: '1 test failing: older' }],
-        // The Cellarman may not change it: it says so (ADR 0358).
+        // The Cellarman may not change it: it says so.
         [
           ref('implement', 2),
           { kind: 'blocked', blockerKind: 'findings', summary: 'older is wrong' },
@@ -1364,7 +1364,7 @@ describe('openDriver', () => {
           // Not at implement#1's code: the older test's update comes before it.
           'gauge#2 refs/heads/foedrum/b1/gauge/1',
           'red#2 refs/heads/foedrum/b1/gauge/2',
-          // The cost: the code is written again, by a third Cellarman attempt where #958 took two.
+          // The cost: the code is written again, by a third Cellarman attempt.
           'implement#3 refs/heads/foedrum/b1/red/2',
           'green#2 refs/heads/foedrum/b1/implement/3',
         ],
@@ -1537,7 +1537,7 @@ describe('openDriver', () => {
     ) => {
       const calls: string[] = [];
       let head = FAKE_COMMIT;
-      // A merge left in progress (ADR 0244), which outlives the run that left it.
+      // A merge left in progress, which outlives the run that left it.
       let pending: PendingMerge | undefined;
       let fetches: () => string = () => BASE;
       const merge: BaseMerge = {
@@ -2123,7 +2123,7 @@ describe('openDriver', () => {
         const { merge, calls } = fakeMerge();
         const { driver, hand } = await drive(merge);
         assert.deepStrictEqual(hand.started, [fix]);
-        // A merge in progress is kept, never aborted (ADR 0244).
+        // A merge in progress is kept, never aborted.
         assert.deepStrictEqual(calls, [
           'fetch main',
           `merge ${BASE} into ${fixPath}: Merge main before implement, kept`,
@@ -2648,7 +2648,7 @@ describe('openDriver', () => {
       assert.deepStrictEqual(ran, [plan('b1'), plan('b1', 2)]);
     });
 
-    // ADR 0486 amends ADR 0117 and ADR 0118: an answer continues the session that asked, whatever
+    // An answer continues the session that asked, whatever
     // the brewer's retryMode; the retryMode decides only what a retry after a failure does.
     describe("an answer, whatever the brewer's retryMode (ADR 0486)", () => {
       const asks = {
@@ -2897,7 +2897,7 @@ describe('openDriver', () => {
       end(plan('b1'), { kind: 'failed', retryable: false, reason: 'no' }, inSession(first));
       await driver.drive();
       assert.equal(driver.state().batches.get('b1')?.lane.kind, 'stuck');
-      // An engineer's `foedrum resume` holds plan#1's lease while its session runs (ADR 0126).
+      // An engineer's `foedrum resume` holds plan#1's lease while its session runs.
       const key = attemptKey.encode(plan('b1'));
       store.withTransaction((tx) =>
         tx.putLease({ attemptKey: key, owner: 'resume-4242', expiresAt: at(30) }),
@@ -3178,7 +3178,6 @@ describe('openDriver', () => {
         assert.deepStrictEqual(given, [defaultLimits]);
       });
 
-      // Review of #496: resumeOf's why, when the attempt before finished with no init report.
       it("fails the retry with resumeOf's why when claude started no session to resume", async () => {
         const { runner, end, started: ran } = handRunner();
         order('b1');

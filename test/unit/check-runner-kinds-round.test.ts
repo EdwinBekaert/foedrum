@@ -1,7 +1,7 @@
-// The red proof of a test kind (#1175, ADR 0430) in a Gauger round the Cellarman's findings route sent
-// back (ADR 0474), and a kind's run that wrote no coverage report: a slow test is never taken on trust,
-// and a run that ran no test is a load error as a module's is. Through an injected git, maps, report
-// paths and process runner (ADR 0021).
+// The red proof of a test kind in a Gauger round the Cellarman's findings route sent back, and a
+// kind's run that wrote no coverage report: a slow test is never taken on trust, and a run that ran
+// no test is a load error as a module's is. Through an injected git, maps, report paths and process
+// runner.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -113,7 +113,7 @@ const setup = ({
     if (args[0] === 'merge-base') return Promise.resolve(answer(''));
     // `git diff <from> <to> --`: the round's change starts where its worktree did.
     if (args.at(-3) === roundStart) return Promise.resolve(answer(roundAnswer));
-    // The first round's own change ends at the tip its attempt recorded (ADR 0478).
+    // The first round's own change ends at the tip its attempt recorded.
     if (args.at(-2) === tipOf(1)) return Promise.resolve(answer(firstDiff));
     return Promise.resolve(answer(firstDiff + roundAnswer));
   };

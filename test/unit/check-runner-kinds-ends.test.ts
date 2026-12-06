@@ -1,6 +1,5 @@
 // How a check step and a red proof of the test kinds end when the change, the commands or a run
-// are not as the kinds need them (#1175, ADR 0430): through an injected git, maps, report paths and
-// process runner (ADR 0021).
+// are not as the kinds need them: through an injected git, maps, report paths and process runner.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

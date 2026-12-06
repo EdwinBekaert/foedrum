@@ -1,5 +1,5 @@
 // What an answer to the open findings of a findings stop refuses beyond a wrong number, and what the
-// fold keeps of two answers (ADR 0469). Pure: the events the engine decides are folded.
+// fold keeps of two answers. Pure: the events the engine decides are folded.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

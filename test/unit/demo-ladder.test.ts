@@ -341,7 +341,7 @@ describe('ladderLifeEnd', () => {
     },
     options: ['retry'],
   });
-  /** The planned batch Stuck with its plan ready for review (ADR 0275). */
+  /** The planned batch Stuck with its plan ready for review. */
   const reviewing = {
     type: 'batch.stuck',
     at: '2026-10-15T12:00:00.000Z',

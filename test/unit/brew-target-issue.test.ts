@@ -1,6 +1,5 @@
-// `foedrum brew` of a target repository's issue (ADR 0105), through runBrew. serve's shell with an
-// in-memory store, fake worktrees, a fake GitHub and the scripted runner; no process starts
-// (ADR 0021).
+// `foedrum brew` of a target repository's issue, through runBrew. serve's shell with an in-memory
+// store, fake worktrees, a fake GitHub and the scripted runner; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -33,7 +32,7 @@ describe('runBrew', () => {
       return result.kind === 'ready' ? result.setup : assert.fail(JSON.stringify(result));
     };
     // The target issue carries the recipe labels `recipes` name, none by default: one is copied onto
-    // its Brewery issue when that opens (ADR 0537).
+    // its Brewery issue when that opens.
     const github = (...recipes: string[]) =>
       fakeGitHubApi({
         login: 'ann',
@@ -52,8 +51,8 @@ describe('runBrew', () => {
     const target = { ...request, target: { alias: 'web', issue: 7 } };
 
     /**
-     * Brews the claimed web#7, which waits for its Brewery issue's label (ADR 0156), labels that
-     * issue `recipe:stout`, and brews it again by it (ADR 0240): the second run's exit code.
+     * Brews the claimed web#7, which waits for its Brewery issue's label, labels that issue
+     * `recipe:stout`, and brews it again by it: the second run's exit code.
      */
     const brewLabelled = async (host: FakeGitHubApi, brewing: ServeSetup): Promise<number> => {
       const claimed = shell(behave.succeed(), { gh: ghOver(host.fetch).exec });
@@ -1060,7 +1059,7 @@ describe('runBrew', () => {
         });
         const byNumber = { ...request, target: { issue: number } };
         assert.equal(await runBrew(brewing, again, byNumber), 5, f.lines.join('\n'));
-        // A take-over of a batch on tap is refused (ADR 0124), so the line never offers one.
+        // A take-over of a batch on tap is refused, so the line never offers one.
         assert.equal(
           f.lines.at(-1),
           `foedrum brew: #${number} is driven by cellar until ${expiresAt.toISOString()}, when its lease ends by itself; foedrum brew ${number} tries again then`,
@@ -1096,7 +1095,7 @@ describe('runBrew', () => {
         const comments = host.comments.get('acme/web#7') ?? [];
         assert.match(comments.at(-1)?.body ?? '', /released its claim.*was cancelled/);
         assert.ok(!host.issue('acme/web', 7)?.labels.includes('foedrum:claimed'));
-        // A cancel removes the intake label and closes the Brewery issue (ADR 0466).
+        // A cancel removes the intake label and closes the Brewery issue.
         assert.ok(!host.issue('acme/web', 7)?.labels.includes('foedrum'));
         assert.equal(host.issue('acme/brewery', 40)?.state, 'closed');
         assert.match(
@@ -1188,7 +1187,7 @@ describe('runBrew', () => {
       issue({ kind: 'order', batchId: 'web-7', order });
       record('web-7', 'order.issue', 40);
       // web-7's pull request merged, which closed its Brewery issue: a cancel's close would leave
-      // web-7-2 no earlier issue to find deleted (ADR 0466).
+      // web-7-2 no earlier issue to find deleted.
       const pullRequest = 'https://github.com/acme/web/pull/90';
       f.store.withTransaction((tx) => {
         tx.append({ type: 'batch.on_tap', batchId: 'web-7', pullRequests: [pullRequest] });
@@ -1267,7 +1266,7 @@ describe('runBrew', () => {
 
     it('refuses it, ordering nothing, when another holds its claim: exit 5', async () => {
       const host = github();
-      // Another Brewery's claim: its record as a commit, and the ref at it (ADR 0043).
+      // Another Brewery's claim: its record as a commit, and the ref at it.
       const api = 'https://api.github.com/repos/acme/web/git';
       const claimedAt = t0.toISOString();
       const record = JSON.stringify({ brewery: 'other/brewery', issue: 7, claimedAt });

@@ -1,4 +1,4 @@
-// The Finer (#455, ADR 0166): a default brewer that simplifies a batch's change and commits it,
+// The Finer: a default brewer that simplifies a batch's change and commits it,
 // between implement and green. Its out doc lists each change, or says why there was nothing to
 // simplify, a done that needs no commit. Played on the fake brewer runner: no model.
 
@@ -73,7 +73,7 @@ const brew = async (scripts: Record<string, Behaviour[]>): Promise<Batch> => {
       clock: () => new Date('2026-10-24T12:00:00.000Z'),
     });
     assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
-    // The ledger has the pull request the fake runner's action opened (ADR 0071).
+    // The ledger has the pull request the fake runner's action opened.
     store.withTransaction((tx) => {
       tx.append({
         type: 'effect.applied',

@@ -1,5 +1,5 @@
-// An attempt's receipt from its stream (#447, ADR 0172): each captured stream of #17 comes to what
-// it took, and a run without a result to what was seen of it.
+// An attempt's receipt from its stream: each captured stream in test/fixtures/claude-stream comes
+// to what it took, and a run without a result to what was seen of it.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -67,8 +67,8 @@ describe('the receipt of each captured stream', () => {
     );
   });
 
-  // Review of #459: a resumed run's API duration and tokens per model are the session's
-  // (ADR 0042), so its receipt says it resumed one.
+  // A resumed run's API duration and tokens per model are the session's, so its receipt says it
+  // resumed one.
   it('marks the receipt of a run that resumed its session', () => {
     const resumed = receiptOf(lines('resumed.jsonl'), {
       sessionId: session(1),
@@ -259,7 +259,7 @@ describe('the receipt of a synthetic stream', () => {
     assert.deepEqual(receipt.denied, [{ tool: 'Bash', count: 4, refused: [] }]);
   });
 
-  // Review of #459: the other edge of the plain-word rule.
+  // The other edge of the plain-word rule.
   it('keeps a prefix of words up to 32 characters, with dots and underscores', () => {
     const long = 'z'.repeat(32);
     const receipt = receiptOf(
@@ -271,7 +271,7 @@ describe('the receipt of a synthetic stream', () => {
     ]);
   });
 
-  // Review of the plan for #447: the prefix is model output, which may hold a token (ADR 0088).
+  // The prefix is model output, which may hold a token.
   it('keeps no word of a refused prefix that looks like a secret', () => {
     const token = ['ghp', 'A1b2'.repeat(7)].join('_');
     const receipt = receiptOf(
@@ -316,7 +316,7 @@ describe('the receipt of a stream that names too much', () => {
     assert.ok(models.every(({ model }) => model === `${'m'.repeat(200)}…`));
   });
 
-  // Review of #489: the cost is not read, so a model without one keeps its tokens (ADR 0181).
+  // The cost is not read, so a model without one keeps its tokens.
   it("reads a model's tokens without its cost", () => {
     const modelUsage = {
       'claude-haiku-5-5': {
@@ -370,7 +370,7 @@ describe('the receipt of a stream it cannot read all of (review of #459)', () =>
     });
     const reader = readClaudeStream(asked, at(0));
     for (const [index, line] of [init, result].entries()) reader.read(line, at(index + 1));
-    // The result's num_turns of 2 follows no message of the stream: no turn happened (ADR 0457).
+    // The result's num_turns of 2 follows no message of the stream: no turn happened.
     assert.deepEqual(reader.receipt(), { complete: true, turns: 0, ...nothingDone });
     assert.equal(reader.facts().streamError, undefined);
     assert.equal(reader.facts().turns, 0);

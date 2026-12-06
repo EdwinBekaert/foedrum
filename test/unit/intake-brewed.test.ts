@@ -1,4 +1,4 @@
-// The target issues the intake leaves alone for the batches of this Brewery (ADR 0466): the ones
+// The target issues the intake leaves alone for the batches of this Brewery: the ones
 // whose latest batch is not a cancelled one with its claim released.
 
 import assert from 'node:assert/strict';

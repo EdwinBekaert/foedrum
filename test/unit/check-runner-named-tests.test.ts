@@ -1,6 +1,6 @@
-// The tests a Gauger named against the run's reports in the check runner (ADR 0342): a red proof and
+// The tests a Gauger named against the run's reports in the check runner: a red proof and
 // a check step's test check record the names the reports hold under no name, and fail for none of
-// them. An injected process runner, git and reports (ADR 0021).
+// them. An injected process runner, git and reports.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -18,7 +18,7 @@ import type { Git } from '../../src/workspace/git.ts';
 const deadlineAt = '2026-11-06T12:30:00.000Z';
 const base = 'a'.repeat(40);
 const tip = 'b'.repeat(40);
-/** The tip the Gauger's attempt recorded when it finished, which its commits end at (ADR 0478). */
+/** The tip the Gauger's attempt recorded when it finished, which its commits end at. */
 const gaugeTip = 'e'.repeat(40);
 const tree = join('/work', 'acme.api', 'attempts', 'check');
 
@@ -165,7 +165,7 @@ const run = async ({
     clock: () => new Date('2026-11-06T12:00:00.000Z'),
     platform: 'linux',
     testMap: {
-      // A branch holds what the commit its attempt started at holds: no merge here (ADR 0452).
+      // A branch holds what the commit its attempt started at holds: no merge here.
       at: async (_repo: string, rev: string) =>
         at[rev.startsWith('refs/heads/') ? tip : rev] ?? { kind: 'map', map },
       reports: (pattern: string) => ({
@@ -340,7 +340,7 @@ describe('createCheckRunner: what it does not say of the tests a Gauger named (A
 
     it('records nothing when a report cannot be read', async () => {
       const end = await run({ stepId: 'green', unread: true, report: passing });
-      // The skip check's own ending, for a report it reads too (ADR 0274): nothing new fails here.
+      // The skip check's own ending, for a report it reads too: nothing new fails here.
       assert.deepEqual(end.ending, {
         kind: 'failed',
         retryable: false,

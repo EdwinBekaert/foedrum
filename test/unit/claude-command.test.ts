@@ -39,7 +39,7 @@ describe('claudeArgs', () => {
       '40',
       '--settings',
       '/work/attempt/settings.json',
-      // Only the runner's own --settings: no user, project or local settings file (ADR 0046).
+      // Only the runner's own --settings: no user, project or local settings file.
       '--setting-sources',
       '',
       '--tools',
@@ -68,14 +68,14 @@ describe('claudeArgs', () => {
     assert.deepEqual(args.slice(-2), ['--append-system-prompt-file', '/work/attempt/system.md']);
   });
 
-  // Never a prompt argument, not even `-`: the prompt goes on stdin (ADR 0042).
+  // Never a prompt argument, not even `-`: the prompt goes on stdin.
   it('has no prompt argument', () => {
     const args = claudeArgs(call);
     assert.equal(args.includes('-'), false);
     assert.equal(args.includes('-p'), false);
   });
 
-  // The arguments reach cmd.exe for npm's claude.cmd (ADR 0031); a bad one is a defect upstream.
+  // The arguments reach cmd.exe for npm's claude.cmd; a bad one is a defect upstream.
   for (const [what, bad, named] of [
     ['a tool name with a specifier', { tools: ['Bash(git *)'] }, /tools/],
     ['no tools', { tools: [] }, /tools/],
@@ -89,7 +89,7 @@ describe('claudeArgs', () => {
     });
   }
 
-  // ADR 0039's helper leaves the program about 6,100 of Windows's 32,767 characters; the prompt
+  // The Job Object helper leaves the program about 6,100 of Windows's 32,767 characters; the prompt
   // never counts, because it goes on stdin.
   it('pins the longest command line, and it fits the Job Object helper', () => {
     const long = (name: string) => win32.join(`C:\\${'d'.repeat(200)}`, `${name}${'f'.repeat(40)}`);
@@ -144,7 +144,7 @@ describe('resumeArgs', () => {
     );
   });
 
-  // ADR 0183: the CLI reference says the system prompt flags work in an interactive session too.
+  // The CLI reference says the system prompt flags work in an interactive session too.
   it("passes the attempt's system prompt file last, when it has one", () => {
     const file = '/work/attempt-settings/12-1/plan/1.system.md';
     const args = resumeArgs({ ...call, appendSystemPromptFile: file });

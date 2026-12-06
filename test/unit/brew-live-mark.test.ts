@@ -1,6 +1,5 @@
-// The moving mark of `foedrum brew`'s live line (ADR 0346), through runBrew: a virtual clock and
-// timers, a fake screen and a brewer that runs until the brew is stopped. No process starts
-// (ADR 0021).
+// The moving mark of `foedrum brew`'s live line, through runBrew: a virtual clock and
+// timers, a fake screen and a brewer that runs until the brew is stopped. No process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

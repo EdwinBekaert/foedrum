@@ -1,6 +1,6 @@
-// A repository's latest release on GitHub (ADR 0223): its latest published release, else its newest
-// tag through GraphQL, and whether it holds a pull request's merge commit, from synthetic answers in
-// the shape GitHub's API gives, through a fake `fetch`; no network (ADR 0021).
+// A repository's latest release on GitHub: its latest published release, else its newest tag
+// through GraphQL, and whether it holds a pull request's merge commit, from synthetic answers in
+// the shape GitHub's API gives, through a fake `fetch`; no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -143,7 +143,7 @@ describe('githubReleaseReader', () => {
       for (const tag of ['v1..2', 'v1 2', '-x/.hidden', 'v1.lock', 'v1/', '@', 'a@{b', 'x\u0007']) {
         await assert.rejects(readerWith([release(tag)]).reader.latest(repo), /no valid ref name/);
       }
-      // One near miss for each rule of git's ref names (review of #578).
+      // One near miss for each rule of git's ref names.
       const nearMisses = ['v1~1', 'v1^', 'v1:2', 'v1?', 'v1*', 'v1[', 'v1\\2', 'v1.'];
       for (const tag of [...nearMisses, `x${String.fromCodePoint(0x7f)}`]) {
         await assert.rejects(readerWith([release(tag)]).reader.latest(repo), /no valid ref name/);

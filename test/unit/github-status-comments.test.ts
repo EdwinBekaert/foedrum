@@ -1,6 +1,6 @@
-// The status comments of a Brewery's issues on GitHub (ADR 0072): found, read, made and edited as
+// The status comments of a Brewery's issues on GitHub: found, read, made and edited as
 // the Brewery's own login, from synthetic answers in the shape GitHub's REST API gives
-// (test/fixtures/github/), through a fake `gh` over a fake `fetch`; no network (ADR 0021, ADR 0073).
+// (test/fixtures/github/), through a fake `gh` over a fake `fetch`; no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

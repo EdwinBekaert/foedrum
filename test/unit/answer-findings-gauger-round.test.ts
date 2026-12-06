@@ -1,8 +1,7 @@
 // The code findings a person's answer leaves waiting while the Gauger's round runs first go to the
 // code round only when that Gauger round succeeds: a Gauger round that fails, and a Gauger round a
 // rewind schedules instead, hand them to no round, and a later findings round of the step that
-// stopped never takes them for its own (ADR 0506, amending ADR 0469). Pure: the events the engine
-// decides are folded.
+// stopped never takes them for its own. Pure: the events the engine decides are folded.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

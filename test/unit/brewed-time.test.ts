@@ -1,4 +1,4 @@
-// The time a batch has brewed (ADR 1210): the time its attempts cover, to now while one runs, and
+// The time a batch has brewed: the time its attempts cover, to now while one runs, and
 // standing still while none does.
 
 import assert from 'node:assert/strict';

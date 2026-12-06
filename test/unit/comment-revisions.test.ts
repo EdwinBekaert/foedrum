@@ -1,5 +1,4 @@
-// The cut every comment Foedrum posts goes through (ADR 0072, ADR 0225, ADR 0233): plain text in,
-// nothing reaches GitHub (ADR 0021).
+// The cut every comment Foedrum posts goes through: plain text in, nothing reaches GitHub.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

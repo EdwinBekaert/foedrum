@@ -1,5 +1,5 @@
 // Which attempts the driver and `foedrum status` count toward the cap on check steps besides the
-// check steps' own: those of a brewer that proposes mutants (ADR 0526, ADR 1399).
+// check steps' own: those of a brewer that proposes mutants.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

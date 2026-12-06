@@ -1,5 +1,5 @@
 // useCompileCache with module.enableCompileCache injected; test/unit/test-preloads.test.ts checks
-// that both test preloads run it (ADR 1486).
+// that both test preloads run it.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

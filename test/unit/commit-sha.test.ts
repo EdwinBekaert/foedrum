@@ -1,7 +1,7 @@
-// A full commit id, checked one way everywhere (ADR 0254): Foedrum supports SHA-1 repositories, so
+// A full commit id, checked one way everywhere: Foedrum supports SHA-1 repositories, so
 // `CommitSha` and every git reader take 40 lowercase hex characters and refuse a 64-character
 // SHA-256 id before git runs, with a line that names it, and so do the readers of git's own
-// output. Git is a fake (ADR 0021).
+// output. Git is a fake.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';

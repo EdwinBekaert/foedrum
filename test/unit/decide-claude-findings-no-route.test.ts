@@ -1,4 +1,4 @@
-// A finding under `.claude/` of a Taster whose step has no findings route (ADR 1266): the batch is
+// A finding under `.claude/` of a Taster whose step has no findings route: the batch is
 // Stuck for a person all the same, with the finding open and no round counted, and `ignore` goes on.
 
 import assert from 'node:assert/strict';

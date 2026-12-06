@@ -1,4 +1,4 @@
-// What goes back to the Gauger instead of stopping the batch (ADR 0528, amending ADR 0358): the
+// What goes back to the Gauger instead of stopping the batch: the
 // findings of a Taster that name a place the Gauger's tests guard keeps, and the attempt of the
 // Cellarman that the tests guard refused, once. Played through `decide` on the default deep-brew
 // recipe.
@@ -213,7 +213,7 @@ describe('the Cellarman attempt the tests guard refused goes to the Gauger once 
   });
 
   // The first hand-over above is what makes this one a limit: a second refusal after the Gauger's
-  // round ends the batch as before, the Cellarman having had its two attempts.
+  // round ends the batch, the Cellarman having had its two attempts.
   it('stops the batch on a second refusal in the same pass, and schedules no Gauger: regression test', () => {
     const again = [
       ...beforeImplement,

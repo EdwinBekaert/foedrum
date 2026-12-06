@@ -1,6 +1,6 @@
-// The red proof in the check runner (ADR 0017, ADR 0078): it runs the repository's test check in
+// The red proof in the check runner: it runs the repository's test check in
 // the attempt's worktree, reads the structured test report, never the exit code, and the tests the
-// proven step committed from git, through an injected process runner and git (ADR 0021).
+// proven step committed from git, through an injected process runner and git.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -29,7 +29,7 @@ const ref = { batchId: '12-1', stepId: 'red', attempt: 1 };
 const now = new Date('2026-10-18T12:00:00.000Z');
 const deadlineAt = '2026-10-18T12:30:00.000Z';
 const gaugeStart = 'a'.repeat(40);
-/** The tips the Gauger's attempts recorded when they finished, which its commits end at (ADR 0478). */
+/** The tips the Gauger's attempts recorded when they finished, which its commits end at. */
 const gaugeTip = 'e'.repeat(40);
 const secondGaugeTip = 'f'.repeat(40);
 
@@ -128,15 +128,15 @@ const setup = ({
   /** Why clearing the report fails, when it does. */
   clearFails = undefined as string | undefined,
   platform = 'linux' as NodeJS.Platform,
-  /** The repository's setup command, when it has one (ADR 0140). */
+  /** The repository's setup command, when it has one. */
   prepare = undefined as string | undefined,
   /** The setup's exit code. */
   prepareExit = 0,
-  /** The test map at each commit, when the runner reads maps (ADR 0274). */
+  /** The test map at each commit, when the runner reads maps. */
   maps = undefined as Record<string, MapRead> | undefined,
-  /** Where the repository's map is kept, when the runner is told (ADR 0018). */
+  /** Where the repository's map is kept, when the runner is told. */
   keptIn = undefined as 'repo' | 'brewery' | undefined,
-  /** The tip map's manifests against the worktree's files (ADR 0282). */
+  /** The tip map's manifests against the worktree's files. */
   manifests = { kind: 'fresh' } as ManifestFreshness,
   /** The paths among the map and its globs that the batch's change touched. */
   touched = [] as string[],
@@ -154,7 +154,7 @@ const setup = ({
   realPathOf = (path: string) => path,
   /** The report paths that are folders. */
   folders = [] as string[],
-  /** The commits that are no ancestor of the step's tip: every other commit is one (ADR 0452). */
+  /** The commits that are no ancestor of the step's tip: every other commit is one. */
   offLine = [] as string[],
 } = {}) => {
   const listed = (answer: string | GitResult): GitResult =>
@@ -224,7 +224,7 @@ const setup = ({
       ? {}
       : {
           testMap: {
-            // A branch holds what the commit its attempt started at holds: no merge here (ADR 0452).
+            // A branch holds what the commit its attempt started at holds: no merge here.
             at: async (_repo: string, rev: string) =>
               maps[rev.startsWith('refs/heads/') ? 'b'.repeat(40) : rev] ?? {
                 kind: 'none' as const,
@@ -249,7 +249,7 @@ const setup = ({
 
 const failedWith = (reason: string) => ({ kind: 'failed', retryable: false, reason });
 
-// One module whose run writes its TAP to test.tap, at the base and at the red step's tip (ADR 0274).
+// One module whose run writes its TAP to test.tap, at the base and at the red step's tip.
 const moduleMap: MapRead = {
   kind: 'map',
   map: {
@@ -430,7 +430,7 @@ describe('createCheckRunner: the red proof (ADR 0078)', () => {
         claude,
       },
       { type: 'step.scheduled', ...gauge(2), deadlineAt, retry: true },
-      // No worktree of its own: it ran in gauge#1's (ADR 0029).
+      // No worktree of its own: it ran in gauge#1's.
       {
         type: 'step.started',
         at: '2026-10-15T12:00:00.000Z',
@@ -591,7 +591,7 @@ describe('createCheckRunner: the red proof and the test map (ADR 0274)', () => {
       end.ending.kind === 'blocked' ? end.ending.summary : '',
       /^module "cli" of the test map is new in this batch/,
     );
-    // A failing run keeps the red proof's own verdict (ADR 0280).
+    // A failing run keeps the red proof's own verdict.
     const failing = setup(wrote);
     assert.deepEqual((await failing.run()).ending, { kind: 'succeeded', output: null });
   });
@@ -917,8 +917,8 @@ describe('createCheckRunner: the red proof reads every module of the test map (A
     assert.ok(!held.order.some((line) => line.startsWith('exec')), held.order.join('\n'));
   });
 
-  // Review of #1257: the setup ran before the reports could not be cleared; its reading, and so its
-  // time on the receipt (ADR 0436), stays on the blocked end.
+  // The setup ran before the reports could not be cleared; its reading, and so its time on the
+  // receipt, stays on the blocked end.
   it('keeps the setup reading when a report cannot be cleared after the setup ran', async () => {
     const maps = { [gaugeStart]: mapOf(web), [tip]: mapOf(web) };
     const held = setup({ ...wrote, maps, clearFails: 'it is held open', prepare: 'npm ci' });

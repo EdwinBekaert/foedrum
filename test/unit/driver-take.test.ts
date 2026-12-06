@@ -1,5 +1,4 @@
-// A throw while the driver takes one batch stops no other batch's take in the tick (#1181, ADR 0435,
-// ADR 0328): two batches on an in-memory store, and a recipe whose deadline throws for one of them.
+// A throw while the driver takes one batch stops no other batch's take in the tick: two batches on an in-memory store, and a recipe whose deadline throws for one of them.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
