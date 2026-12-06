@@ -40,7 +40,7 @@ Foedrum borrows its vocabulary from Belgian brewing. A *foeder* is the large oak
 | **Stuck** 🔔 | A batch that needs a human. Always visible, never silent. Its reason says why: a question, a blocker, attempts or a deadline used, a stall, a driver that could not read it for an hour, its session awaited, no route, a pull request's failing checks, a person's stop, a finished plan ready for review, or a human gate waiting for a go ([ADR 0383](adr/0383-rack-archives-finished-batches-and-deletes-old-archive-folders-and-temporary-files.md)) ([ADR 0275](adr/0275-a-finished-plan-waits-stuck-for-its-review-and-every-comment-links-the-doc-it-sums-up.md)) |
 | **House yeast** | Rules learned from reviews, carried from batch to batch — in three layers (defaults, Brewery, repository), scoped, budgeted per attempt, promoted to checks when possible, curated over time |
 | **Candidate** | A lesson recorded from a review; proposed as a house-yeast rule when it recurs or a human asks |
-| **Blending** | Combining branches; conflicts go to a bounded brewer step |
+| **Blending** | Combining branches; a conflict of a batch with its moved base goes to the Blender's step, bounded by the rounds of its conflict route ([ADR 1402](adr/1402-a-conflict-goes-to-the-blender-a-step-that-runs-only-when-a-route-sends-the-batch-to-it.md)) |
 | **On tap** | Pull request opened or merged, or the recipe done without one (a recipe without the openPullRequest action, whose brewers commit nothing, ADR 0059 and ADR 0084; one with it goes on tap only with its pull request, ADR 0071); not a recipe that ends with a plan, which waits Stuck for its review (ADR 0275) until a person approves it, and then goes on tap (gate 1, ADR 0281) |
 | **Cellar** | The autonomous driver (`foedrum serve`): brews orders unattended, steered through GitHub comments and later the dashboard |
 | **Driver** | What moves a batch forward: an engineer's Claude Code session or terminal through `foedrum brew` (interactive, ADR 0123) or the Cellar (autonomous); one at a time per batch, held as a batch lease it renews |
@@ -71,7 +71,7 @@ The lanes are the engine's. A person reads a batch as one of five states, on eve
 | Taster | Review through its step's lens, or several lenses together |
 | Brett | Mutation check |
 | Cooper | Fixing review findings |
-| Blender | Merge conflicts |
+| Blender | Concludes the merge of a base that moved, with the fewest changed lines, in a step that runs only when a conflict route sends the batch to it ([ADR 1402](adr/1402-a-conflict-goes-to-the-blender-a-step-that-runs-only-when-a-route-sends-the-batch-to-it.md)) |
 | Microbiologist | Bug triage |
 | Lab tech | Verification |
 | Tasting panel | Evaluation |
