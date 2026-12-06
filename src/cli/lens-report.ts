@@ -128,17 +128,15 @@ const approved = (ran: Extract<Attempt, { phase: 'finished' }>): boolean =>
 
 /**
  * Where an attempt of a lens step counts: the tallies of the lenses it reviewed through, which each
- * of its rounds counts in, the tally a finding goes to, and the usage its tokens add to. A step of
- * lenses together gives each finding to the lens it names and its tokens to a shared row, never to a
- * lens (ADR 0220).
+ * of its rounds counts in, the tally a finding goes to, and the row its tokens add to, also by model
+ * (ADR 0847). A step of lenses together gives each finding to the lens it names and its tokens to a
+ * shared row, never to a lens (ADR 0220).
  */
 interface Target {
   tallies: readonly LensTally[];
   of: (finding: TastingFinding) => LensTally | undefined;
-  usage: Usage;
-  shared?: SharedTally;
-  /** The tally or shared row whose tokens `usage` is, which a model's tokens add to too (ADR 0847). */
   row: LensTally | SharedTally;
+  shared?: SharedTally;
 }
 
 /** A model's tally as it is built: with the counts of what no event recorded, whatever they are. */
@@ -302,15 +300,13 @@ const build = (state: State, source: LensSource, ran: ReadonlyMap<string, string
           return {
             tallies: [...byLens.values()],
             of: (finding) => byLens.get(lensOfFinding(finding, undefined) ?? ''),
-            usage: row.usage,
-            shared: row,
             row,
+            shared: row,
           };
         }
         const one = (tally: LensTally): Target => ({
           tallies: [tally],
           of: () => tally,
-          usage: tally.usage,
           row: tally,
         });
         if (inFiles?.lens !== undefined) return one(lensTally(inFiles.lens));
@@ -324,7 +320,7 @@ const build = (state: State, source: LensSource, ran: ReadonlyMap<string, string
         if (attempt.phase !== 'finished') continue;
         const target = targetOf(attempt.attempt);
         if (target === undefined) continue;
-        addUsage(target.usage, attempt.usage);
+        addUsage(target.row.usage, attempt.usage);
         // An attempt that reported no usage and made no round adds no model to the split.
         if (attempt.usage !== undefined) {
           addUsage(modelTally(split, target.row, attempt.claude?.model).usage, attempt.usage);
