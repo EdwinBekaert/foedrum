@@ -50,10 +50,12 @@ export const run = ([file]: string[], deps: RunDeps): number => {
   return found.length > 0 ? 1 : 0;
 };
 
+const isCommitHere = isCommitThrough(execFileSync);
+
 if (import.meta.main) {
   process.exitCode = run(process.argv.slice(2), {
     readFile: (file) => readFileSync(file, 'utf8'),
-    isCommit: isCommitThrough(execFileSync),
+    isCommit: isCommitHere,
     out: (text) => process.stdout.write(text),
     err: (text) => process.stderr.write(text),
   });

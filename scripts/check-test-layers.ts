@@ -363,10 +363,18 @@ export const runLayerGuard = (
   return problems.length > 0 ? 1 : 0;
 };
 
-if (import.meta.main) {
-  process.exitCode = runLayerGuard(
-    join(import.meta.dirname, '..', 'test'),
-    { layers: EXCEPTIONS, realGh: REAL_GH_EXCEPTIONS },
-    (text) => process.stdout.write(text),
-  );
-}
+/**
+ * runLayerGuard's exit code only when the file is the script run (`isMain`), else undefined, so the
+ * script's last line has no branch of its own and both cases run under a test.
+ */
+export const exitCodeWhenMain = (
+  isMain: boolean,
+  ...args: Parameters<typeof runLayerGuard>
+): number | undefined => (isMain ? runLayerGuard(...args) : undefined);
+
+process.exitCode = exitCodeWhenMain(
+  import.meta.main,
+  join(import.meta.dirname, '..', 'test'),
+  { layers: EXCEPTIONS, realGh: REAL_GH_EXCEPTIONS },
+  process.stdout.write.bind(process.stdout),
+);

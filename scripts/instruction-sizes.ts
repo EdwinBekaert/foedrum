@@ -118,12 +118,20 @@ export const readIfPresent = (file: string): string | undefined => {
   }
 };
 
-if (import.meta.main) {
-  process.exitCode = await run(process.argv.slice(2), {
-    git: runGit,
-    cwd: process.cwd(),
-    readFile: readIfPresent,
-    out: (text) => process.stdout.write(text),
-    err: (text) => process.stderr.write(text),
-  });
-}
+/**
+ * run's exit code only when the file is the script run (`isMain`), else undefined, so the script's
+ * last line has no branch of its own and both cases run under a test.
+ */
+export const exitCodeWhenMain = async (
+  isMain: boolean,
+  args: string[],
+  deps: RunDeps,
+): Promise<number | undefined> => (isMain ? run(args, deps) : undefined);
+
+process.exitCode = await exitCodeWhenMain(import.meta.main, process.argv.slice(2), {
+  git: runGit,
+  cwd: process.cwd(),
+  readFile: readIfPresent,
+  out: process.stdout.write.bind(process.stdout),
+  err: process.stderr.write.bind(process.stderr),
+});
