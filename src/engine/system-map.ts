@@ -1,4 +1,4 @@
-// The system map (ADR 0317): what each repository of the Brewery publishes and which other one it
+// The system map (docs/design/intake/system-map.md): what each repository of the Brewery publishes and which other one it
 // depends on, read from its manifests at its base with git and no model, and written as the lines
 // the planners' repositories input and `foedrum doctor` show. Each ecosystem is one reader in
 // `READERS`; the core knows none of them.
@@ -46,7 +46,7 @@ export const mapName = (text: string): string => {
 /** A test map's module names, or why it could not be read. */
 export type MapModules = readonly string[] | { unread: string };
 
-/** The module names of a test map as it was read: none without one (ADR 0274). */
+/** The module names of a test map as it was read: none without one. */
 export const modulesOf = (read: MapRead | undefined): MapModules =>
   read?.kind === 'map'
     ? read.map.modules.map(({ name }) => name)

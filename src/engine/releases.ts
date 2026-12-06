@@ -1,4 +1,4 @@
-// The releases of the repositories a `release` blocker waits on (ADR 0216, ADR 0223): each intake
+// The releases of the repositories a `release` blocker waits on: each intake
 // pass reads the latest release of every repository with a merged, unreleased `release` blocker,
 // and records it once it holds a merge of every blocker that waits on it, so the sub-orders they
 // block start.
@@ -30,7 +30,7 @@ const cut = (notes: string, most: number): string => {
 const publishedCommit = (): boolean => true;
 
 /**
- * Release notes as a record keeps them (ADR 0291): with LF line ends, every line that looks like a
+ * Release notes as a record keeps them: with LF line ends, every line that looks like a
  * secret left out and a last line that says how many were, the rest cut to what the record keeps.
  * The record goes to the state branch, and the input reads it as it is.
  */
@@ -50,9 +50,9 @@ export interface LatestRelease {
   version: string;
   /** When it was published, or for a tag its commit's date, in ISO 8601. */
   published: string;
-  /** A tag with no release: its date is its commit's, set where it was made (ADR 0223). */
+  /** A tag with no release: its date is its commit's, set where it was made. */
   tag?: boolean;
-  /** A release's web page and its notes, as the code host has them; a tag has neither (ADR 0291). */
+  /** A release's web page and its notes, as the code host has them; a tag has neither. */
   url?: string;
   notes?: string;
 }
@@ -82,7 +82,7 @@ export interface ReleaseReadOptions {
 
 /**
  * One pass: reads the latest release of each repository a blocker waits on, and records it when
- * it holds a merge of every blocker waiting on it (ADR 0223).
+ * it holds a merge of every blocker waiting on it.
  */
 export const recordReleases = async (
   options: ReleaseReadOptions,

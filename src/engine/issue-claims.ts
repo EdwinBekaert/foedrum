@@ -1,7 +1,7 @@
-// Claiming a target-repository issue across Breweries before brewing it (ADR 0043): which issues
-// the intake picks, the claim ref that exactly one Brewery creates, the marks people see, and the
-// release when the batch ends. This module decides; the GitHub layer implements `ClaimHost` and
-// turns each due effect into an `EffectTarget` (ADR 0033).
+// Claiming a target-repository issue across Breweries before brewing it: which issues the intake
+// picks, the claim ref that exactly one Brewery creates, the marks people see, and the release
+// when the batch ends (docs/design/intake/target-issues.md). This module decides; the GitHub layer
+// implements `ClaimHost` and turns each due effect into an `EffectTarget`.
 
 import { parseJson } from '../formats/json.ts';
 import type { IntakeFilter } from '../schemas/brewery-config.ts';
@@ -35,7 +35,7 @@ export interface TargetIssue {
   assignees: readonly string[];
   /** The GitHub login that opened the issue. */
   author: string;
-  /** When it was created on GitHub: its arrival in the intake's queue (ADR 0208). */
+  /** When it was created on GitHub: its arrival in the intake's queue. */
   created: string;
   /**
    * How many open issues it is "blocked by" on GitHub, as its listing counts them
@@ -43,7 +43,7 @@ export interface TargetIssue {
    */
   blockedBy: number;
   /**
-   * Each adding of a label, oldest first, from the issue's events (ADR 0359): read only for an
+   * Each adding of a label, oldest first, from the issue's events: read only for an
    * issue that passes every other check, and absent until then.
    */
   labelsAdded?: readonly LabelAdded[];
@@ -77,7 +77,7 @@ export interface CandidateOptions {
   brewed: ReadonlySet<number>;
   /**
    * The Brewery's `users`: only an issue whose filter labels one of them added last can become an
-   * order, whoever opened it (ADR 0359).
+   * order, whoever opened it.
    */
   authors: readonly string[];
 }
@@ -94,7 +94,7 @@ export const passesFilter = (issue: TargetIssue, filter: IntakeFilter): boolean 
 /**
  * Whether `issue` passes every check of `isCandidate` but who added its labels, the one that needs
  * its events: open, filtered in, unassigned or ours, and not brewed, as `brewedIn` reads it: its
- * latest batch is not a cancelled one whose claim is released (ADR 0466).
+ * latest batch is not a cancelled one whose claim is released.
  */
 export const mayBeCandidate = (
   issue: TargetIssue,
@@ -112,7 +112,7 @@ export const mayBeCandidate = (
 };
 
 /**
- * Why the filter's labels of `issue` do not make it an order (ADR 0359): each label whose latest
+ * Why the filter's labels of `issue` do not make it an order: each label whose latest
  * adding is not by one of `users`, a deleted account's never counting, and no reading as nobody's.
  * Undefined when every one is.
  */
@@ -135,7 +135,7 @@ export const unapprovedLabels = (
 
 /**
  * Whether the intake may claim `issue`: it may be one, and someone in `users` added each of its
- * filter's labels last (ADR 0359). A target repository may be open to anyone, and so may the
+ * filter's labels last. A target repository may be open to anyone, and so may the
  * labelling of its issues; who opened one counts for nothing.
  */
 export const isCandidate = (issue: TargetIssue, options: CandidateOptions): boolean =>
@@ -228,7 +228,7 @@ export const releaseClaim = async (
 /** How a pull request of a batch stands. */
 export type PullRequestState = 'open' | 'merged' | 'closed';
 
-/** The effects of a claimed batch's Brewery issue, by the name its key carries (ADR 0144). */
+/** The effects of a claimed batch's Brewery issue, by the name its key carries. */
 export const orderEffects = {
   open: 'order.issue',
   reopen: 'order.reopen',
@@ -236,7 +236,7 @@ export const orderEffects = {
 } as const;
 
 /**
- * The Brewery issue that is the order of a claimed batch (ADR 0144): the one the earlier batches of
+ * The Brewery issue that is the order of a claimed batch: the one the earlier batches of
  * the same issue left, and the batch's own once it is known.
  */
 export interface ClaimOrder {
@@ -254,13 +254,13 @@ export interface ClaimedBatch {
   /** Its Brewery issue; absent as for a batch whose Brewery issue nothing opened yet. */
   order?: ClaimOrder;
   /**
-   * The intake label of the repository, which a cancel removes from the issue (ADR 0466); only the
+   * The intake label of the repository, which a cancel removes from the issue; only the
    * keys count where the label does not matter, as in `claimStanding`.
    */
   intakeLabel: string;
   /**
    * Whether every sub-order of the breakdown its approved plan opened merged; absent for a batch
-   * that was not split. Such a batch opens no pull request, so its claim waits for them (ADR 0545).
+   * that was not split. Such a batch opens no pull request, so its claim waits for them.
    */
   splitMerged?: boolean | undefined;
 }
@@ -272,7 +272,7 @@ export type ClaimEffect =
   | { kind: 'remove_label'; repo: string; issue: number; label: string }
   | { kind: 'comment'; repo: string; issue: number; body: string }
   | { kind: 'release_ref'; repo: string; issue: number; brewery: string }
-  /** Opens the Brewery issue of the claimed `repo#issue` in `brewery`, with its title (ADR 0144). */
+  /** Opens the Brewery issue of the claimed `repo#issue` in `brewery`, with its title. */
   | { kind: 'open_order'; repo: string; issue: number; brewery: string; body: string }
   /** Closes or reopens the issue `repo#issue`: the Brewery issue of a claimed batch. */
   | { kind: 'issue_state'; repo: string; issue: number; state: 'open' | 'closed' };
@@ -299,7 +299,7 @@ const releaseOf = (
       return 'cancelled';
     case 'on_tap': {
       const states = lane.pullRequests.map(pullRequest);
-      // A split batch has none of its own: its sub-orders' pull requests are its work (ADR 0545).
+      // A split batch has none of its own: its sub-orders' pull requests are its work.
       if (states.length === 0 && splitMerged !== undefined)
         return splitMerged ? 'merged' : undefined;
       // `every` holds for no pull requests at all, which merged nothing.
@@ -315,7 +315,7 @@ const releaseOf = (
 /**
  * Where the claim of a batch stands: `held` while the batch is live or a pull request of it has no
  * recorded end, `releasing` once its release is due and until `applied` has every effect of it,
- * then `released` (ADR 0105).
+ * then `released`.
  */
 export const claimStanding = (
   batch: ClaimedBatch,
@@ -334,8 +334,8 @@ export const releaseRef = 'release.ref';
 // The assignee keeps every Brewery off an issue that is not done, until a person decides.
 const available = ' Unassign the issue to make it available again.';
 
-// A cancel takes the intake label away, so the issue starts over when a person puts it back
-// (ADR 0466), and there is nothing to unassign.
+// A cancel takes the intake label away, so the issue starts over when a person puts it back, and
+// there is nothing to unassign.
 const released: Record<Release, string> = {
   cancelled: 'was cancelled.',
   merged: 'is done: its pull requests were merged.',
@@ -405,8 +405,7 @@ export const claimEffectsDue = (
   const { lane } = batch;
   // A merge closes the target issue, and its Brewery issue with it; a cancel closes the Brewery
   // issue with a comment saying who cancelled, by gh's login and not the user name the cancel
-  // recorded (ADR 0509), and takes the intake label off the target issue
-  // (ADR 0466); otherwise both stay open.
+  // recorded, and takes the intake label off the target issue; otherwise both stay open.
   const closing: DueClaimEffect[] = [];
   if (order !== undefined && release === 'merged') closing.push(closeOrder(order));
   if (lane.kind === 'cancelled') {
