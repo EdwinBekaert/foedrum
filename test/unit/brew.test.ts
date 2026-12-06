@@ -1,7 +1,7 @@
-// `foedrum brew` (ADR 0123): its schema, its owner, and runBrew on serve's shell with an in-memory
+// `foedrum brew`: its schema, its owner, and runBrew on serve's shell with an in-memory
 // store, fake worktrees, a fake GitHub and the scripted runner: it orders and routes an issue with
 // no batch and brews it on tap, refuses a batch another driver leases, and stops with the questions
-// when the batch needs input. No process starts (ADR 0021).
+// when the batch needs input. No process starts.
 
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
@@ -416,7 +416,7 @@ describe('runBrew', () => {
     assert.deepStrictEqual(f.started, ['brew#1']);
     const batch = log().state().batches.get('12-1');
     assert.equal(batch?.lane.kind, 'on_tap');
-    // The order is a person's, recorded with who ran brew and from where (ADR 0105).
+    // The order is a person's, recorded with who ran brew and from where.
     const ordered = f.store.eventsAfter(0).find(({ event }) => event.type === 'batch.ordered');
     assert.deepStrictEqual(
       ordered?.event.type === 'batch.ordered'
@@ -585,10 +585,10 @@ describe('runBrew', () => {
     assert.equal(f.api.pulls.length, 1);
     const [pull] = f.api.pulls;
     assert.equal(pull?.draft, true);
-    // Its last line is the marker of the body (ADR 0227), after the layout.
+    // Its last line is the marker of the body, after the layout.
     const body = pull?.body ?? '';
     assert.match(body, /\n\n<!-- foedrum:\[[^\]]*\] sha256:[0-9a-f]{16} -->$/);
-    // The counts after the recipe are the fake brewer's receipt (#1200): what they say is pinned by
+    // The counts after the recipe are the fake brewer's receipt: what they say is pinned by
     // the body's own tests, so they are taken out here.
     const withoutCounts = body.replace(
       /^(Brewed by Foedrum with the recipe stout)(: .*)?\.$/m,
@@ -783,7 +783,7 @@ describe('runBrew', () => {
       'foedrum brew:      why it blocks: Scripts will depend on it',
       'foedrum brew: answer them in order with foedrum answer 12 <answer 1> <answer 2>, then brew again',
     ]);
-    // The batch stays this driver's while its engineer answers (ADR 0044); the lock goes.
+    // The batch stays this driver's while its engineer answers; the lock goes.
     assert.equal(leaseOf()?.owner, 'ann');
     assert.equal(f.lock.held, false);
   });
@@ -1023,7 +1023,7 @@ describe('runBrew', () => {
       });
       assert.equal(await runBrew(f.setup, again, request), 3);
       assert.equal(retried, true);
-      // A refused push waits for an answer (ADR 0418).
+      // A refused push waits for an answer.
       assert.match(shown(), /🔔 \*\*Waiting for you\*\*: answer a question: `open-pull-request`/);
       assert.equal(stuckLines().length, 1, f.lines.join('\n'));
     });
@@ -1313,7 +1313,7 @@ describe('runBrew', () => {
 
   /**
    * The steps of batch 12-1 started when a brewer whose file is `text` asks, is answered, and goes
-   * on, with a runner that reports claude's init, so a session is there to resume (ADR 0117).
+   * on, with a runner that reports claude's init, so a session is there to resume.
    */
   const answeredOnce = async (text: string) => {
     const files = serveInputs().files;
@@ -1509,7 +1509,7 @@ describe('runBrew', () => {
       }),
       clock: () => now,
       wait: async (ms, waiting) => {
-        // The live line's wait beside a call lasts until the call ends (#873).
+        // The live line's wait beside a call lasts until the call ends.
         if (waiting !== controller.signal) return aborted(waiting);
         waits.push(ms);
         if (waits.length === 1) {
@@ -1543,7 +1543,7 @@ describe('runBrew', () => {
       clock: () => now,
       wait: async (ms, waiting) => {
         // The live line's wait beside a call lasts until the call ends: counted here, it would
-        // spend the redraws on however many turns of the event loop a call takes (#873).
+        // spend the redraws on however many turns of the event loop a call takes.
         if (waiting !== controller.signal) return aborted(waiting);
         waits++;
         // The machine's clock is set back ten minutes in the second redraw.

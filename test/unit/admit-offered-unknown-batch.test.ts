@@ -1,5 +1,5 @@
 // The guard before append leaves the refusal of an answer for a batch the log never ordered to
-// the fold, and does not take it for one whose stop offers no answer (ADR 0491). Pure.
+// the fold, and does not take it for one whose stop offers no answer. Pure.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

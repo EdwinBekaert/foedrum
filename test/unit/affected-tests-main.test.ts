@@ -1,4 +1,4 @@
-// When node scripts/affected-tests.ts prints (#118): only when the file is the script run, never when
+// When node scripts/affected-tests.ts prints: only when the file is the script run, never when
 // a test or another script imports it.
 
 import assert from 'node:assert/strict';

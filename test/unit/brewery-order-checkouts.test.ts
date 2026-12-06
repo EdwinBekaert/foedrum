@@ -1,4 +1,4 @@
-// The pure core of a Brewery order's checkouts (ADR 0301): how each is named, made and cleaned.
+// The pure core of a Brewery order's checkouts: how each is named, made and cleaned.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

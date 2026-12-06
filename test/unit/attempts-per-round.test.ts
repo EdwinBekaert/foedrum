@@ -1,6 +1,5 @@
-// A step counts its attempts per round (ADR 0325): each round a route brings the batch back to it has
-// its limit afresh, from Foedrum's own defaults, with the fake brewer runner. No process starts
-// (ADR 0021).
+// A step counts its attempts per round: each round a route brings the batch back to it has its
+// limit afresh, from Foedrum's own defaults, with the fake brewer runner. No process starts.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -198,7 +197,7 @@ describe('a brewer step counts its attempts since its latest that delivered (ADR
   it("a stuck line says the attempts of this round, within the brewer's limit", async () => {
     const events = await brew('nip', {
       ...nipSentBack(),
-      // Findings in round 1, so acceptance runs again in round 2 (ADR 0357).
+      // Findings in round 1, so acceptance runs again in round 2.
       acceptance: [asksChanges, fails, fails, approves],
     });
     assertExhausted(events, 'acceptance', 2);

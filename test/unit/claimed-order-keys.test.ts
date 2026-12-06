@@ -1,7 +1,6 @@
 // The breakdown of a claimed order is kept under its Brewery issue's number, and what reads it by the
-// claimed target issue (a pause, a rank, the open-order limit, the claim) says so (ADR 0545). Recorded
-// events folded into a state, and the functions of each reader called with it: no loop, no network
-// (ADR 0021).
+// claimed target issue (a pause, a rank, the open-order limit, the claim) says so. Recorded events
+// folded into a state, and the functions of each reader called with it: no loop, no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

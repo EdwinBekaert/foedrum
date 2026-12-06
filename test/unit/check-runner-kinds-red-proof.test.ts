@@ -1,7 +1,7 @@
-// The red proof of the test kinds (#1175, ADR 0274): a test of a kind the Gauger added is proven
+// The red proof of the test kinds: a test of a kind the Gauger added is proven
 // failing as the `test` check's tests are, by running the kind's command with the changed test files
 // of the kind, so a slow test is never taken on trust. Through an injected git, maps, report paths and
-// process runner (ADR 0021).
+// process runner.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

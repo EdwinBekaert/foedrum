@@ -1,4 +1,4 @@
-// The limits of Foedrum's default brewers (#1214, ADR 0457): claude's --max-turns is the only turn
+// The limits of Foedrum's default brewers: claude's --max-turns is the only turn
 // limit, so each brewer's maxTurns is a far backstop; the stall is a hung process, no line from
 // claude's stream for 30 minutes; the brewers that write have a generous wall clock.
 
@@ -23,8 +23,8 @@ const defaults = new Map(
     }),
 );
 
-// What each brewer's maxTurns was before ADR 0457: the others' new limit is at least twice it.
 const writers = ['gauger', 'cellarman', 'finer-fine', 'finer-polish', 'brewmaster', 'blender'];
+// A turn count each of the others' maxTurns is at least twice, so it stays a far backstop.
 const others = {
   brett: 60,
   innkeeper: 30,

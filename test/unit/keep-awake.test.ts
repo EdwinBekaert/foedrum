@@ -1,6 +1,5 @@
-// Keeping the machine awake while an attempt runs (#476, ADR 0195), with a fake PATH and a fake
-// process runner: which helper each platform starts, and when it starts and stops. No process
-// starts (ADR 0021).
+// Keeping the machine awake while an attempt runs, with a fake PATH and a fake process runner:
+// which helper each platform starts, and when it starts and stops. No process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -122,7 +121,7 @@ describe('awakeCommand', () => {
     assert.match(script, /SetThreadExecutionState/);
     assert.match(script, /0x80000001/);
     assert.match(script, /GetProcessById\(4242\)\.WaitForExit\(\)/);
-    // No cmdlet loads a module, and nothing is compiled into the temp folder (ADR 0039, #177).
+    // No cmdlet loads a module, and nothing is compiled into the temp folder.
     assert.match(script, /\$PSModuleAutoLoadingPreference = 'None'/);
     assert.doesNotMatch(script, /Add-Type/);
   });

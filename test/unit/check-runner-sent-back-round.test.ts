@@ -1,6 +1,6 @@
-// The red proof of a Gauger round the Cellarman's findings route sent back (ADR 0474), through the
+// The red proof of a Gauger round the Cellarman's findings route sent back, through the
 // check runner: the round's own change, which of its files the base holds, and the first round's
-// red tests are read from git and the events, on an injected process runner and git (ADR 0021).
+// red tests are read from git and the events, on an injected process runner and git.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -190,7 +190,7 @@ const setup = ({
   firstAnswer = answer(wholeDiff),
   atBase = answer('README.md\0test/old.test.mjs\0'),
   hasBaseMap = true,
-  /** The repository's checks: its `testFiles` line, when a test sets one (ADR 0512). */
+  /** The repository's checks: its `testFiles` line, when a test sets one. */
   testFiles = undefined as string | undefined,
   /** The proven step's whole change, which a round's own change is part of. */
   stepAnswer = answer(wholeDiff),
@@ -203,7 +203,7 @@ const setup = ({
     if (args[0] === 'merge-base') return Promise.resolve(answer(''));
     // `git diff <from> <to> --`: the round's change starts where its worktree did.
     if (args.at(-3) === roundStart) return Promise.resolve(roundAnswer);
-    // The first round's own change ends at the tip its attempt recorded (ADR 0478).
+    // The first round's own change ends at the tip its attempt recorded.
     if (args.at(-2) === tipOf(1)) return Promise.resolve(firstAnswer);
     return Promise.resolve(stepAnswer);
   };

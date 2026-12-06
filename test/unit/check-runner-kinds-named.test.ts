@@ -1,6 +1,6 @@
 // What a check step and a red proof that ran a test kind say of the tests the Gauger named, and
-// when a check step reads a kind's coverage (#1175, ADR 0430, ADR 0342): through an injected git,
-// maps, report paths and process runner (ADR 0021).
+// when a check step reads a kind's coverage: through an injected git, maps, report paths and
+// process runner.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

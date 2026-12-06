@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { checkCitations } from '../../scripts/citations.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
-// Twenty lines, like the file whose lines 27 and 34 reviewers cited in #104.
+// Twenty lines, so a citation of line 27 is past the file's end.
 const source = Array.from({ length: 20 }, (_, index) => `line ${index + 1};\n`).join('');
 
 describe('citations in a reviewer answer', () => {

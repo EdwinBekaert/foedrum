@@ -1,6 +1,6 @@
-// What the round a person's `fix` answer sends back reads (ADR 0469): only the findings marked fix,
-// as its route input and as the findings its brewer must answer, and the person's note as the input
-// a rewind's note is (ADR 0470). Pure: the events the engine decides are folded.
+// What the round a person's `fix` answer sends back reads: only the findings marked fix, as its
+// route input and as the findings its brewer must answer, and the person's note as the input a
+// rewind's note is. Pure: the events the engine decides are folded.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

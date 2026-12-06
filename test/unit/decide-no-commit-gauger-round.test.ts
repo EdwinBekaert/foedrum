@@ -1,4 +1,4 @@
-// The step after a Gauger round that committed nothing (ADR 0514): the step a red proof proves is
+// The step after a Gauger round that committed nothing: the step a red proof proves is
 // the Gauger's, and its red proof runs after every round of it, since the proof expects a failure
 // and an earlier success of it says nothing of the tree. Played through `decide` on the default
 // deep-brew recipe.

@@ -1,8 +1,8 @@
-// The test kinds of a check step (#1175): a module of the test map lists kinds of tests its `test`
+// The test kinds of a check step: a module of the test map lists kinds of tests its `test`
 // check does not run, and `foedrum.jsonc` holds one command per kind. A check step runs the command
 // of a kind whose test files the batch added or changed, with those files only, right after `test`,
-// and reads that kind's coverage beside the module's, so a changed line either run tested is tested
-// (ADR 0274). Through an injected git, maps, report paths and process runner (ADR 0021).
+// and reads that kind's coverage beside the module's, so a changed line either run tested is
+// tested. Through an injected git, maps, report paths and process runner.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

@@ -1,6 +1,6 @@
-// A green that runs after one that passed (ADR 1477): its uncovered-line check narrows to the lines
+// A green that runs after one that passed: its uncovered-line check narrows to the lines
 // the round added only when its tests were narrowed to the round, and says so when it cannot read
-// the round's change, through an injected git, maps and process runner (ADR 0021).
+// the round's change, through an injected git, maps and process runner.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -203,7 +203,7 @@ describe('createCheckRunner: the uncovered-line check of a green after one that 
   });
 
   // A narrowed green compares the names of the test files it ran and keeps the earlier green's record
-  // of the rest (ADR 1506). What the status comment and the merge brief say is the latest record,
+  // of the rest. What the status comment and the merge brief say is the latest record,
   // so each case reads it once the green has finished.
   describe('the tests the Gauger named, in the test files a green narrowed to the passing tree ran (ADR 1506)', () => {
     const ADDS = 'adds two numbers';

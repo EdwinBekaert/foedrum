@@ -1,4 +1,4 @@
-// What an empty report of a run no test reached judges (#1344, ADR 0544): green's judgeCoverage and
+// What an empty report of a run no test reached judges: green's judgeCoverage and
 // the printout of scripts/test-changed name the lines a change added in code, and only an LCOV is
 // read so.
 

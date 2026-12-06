@@ -1,5 +1,5 @@
 // The cap on check steps and the open-order limit: an order that waits for an open-order slot
-// holds no place among the checks that wait (ADR 0464, ADR 0526).
+// holds no place among the checks that wait.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

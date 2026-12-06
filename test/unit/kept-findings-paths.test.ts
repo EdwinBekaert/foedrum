@@ -1,5 +1,5 @@
-// A finding's file, which a model wrote, is compared with the paths git names in one form (ADR 0528,
-// ADR 0506): forward slashes, no leading `./`, and one case where the file system takes two cases
+// A finding's file, which a model wrote, is compared with the paths git names in one form: forward
+// slashes, no leading `./`, and one case where the file system takes two cases
 // for one file. Pure, and through the runner for the file system of the platform.
 
 import assert from 'node:assert/strict';

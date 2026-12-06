@@ -1,5 +1,5 @@
-// Where a line the red step added to a test file is after a later step removed lines from the file
-// (ADR 0528): moved up by the lines removed before it, by their line before the change.
+// Where a line the red step added to a test file is after a later step removed lines from the file:
+// moved up by the lines removed before it, by their line before the change.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

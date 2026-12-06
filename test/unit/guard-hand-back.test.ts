@@ -1,5 +1,5 @@
-// The step the Gauger's success goes back to after the tests guard's hand-over (ADR 0552, amending
-// ADR 0528): the refused step, when the refused round had a route; each condition rejects on its own.
+// The step the Gauger's success goes back to after the tests guard's hand-over: the refused step,
+// when the refused round had a route; each condition rejects on its own.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

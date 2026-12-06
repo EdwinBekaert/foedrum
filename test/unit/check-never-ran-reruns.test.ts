@@ -1,7 +1,7 @@
-// A head rerun more than once (#1373, ADR 0530): each rerun of it has its own effect, so a second
-// is asked of the code host, and a rerun for checks that never ran the tests leaves the judged
-// rerun's mark, so a judged check still runs again once (ADR 0432). The command log is the real one
-// on a store in memory, a fake host stands for GitHub (ADR 0021).
+// A head rerun more than once: each rerun of it has its own effect, so a second is asked of the
+// code host, and a rerun for checks that never ran the tests leaves the judged rerun's mark, so a
+// judged check still runs again once. The command log is the real one on a store in memory, a
+// fake host stands for GitHub.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';

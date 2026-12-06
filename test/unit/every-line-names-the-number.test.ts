@@ -1,6 +1,6 @@
-// Every line and question of a claimed order names its Brewery issue's number (ADR 0329, ADR 0334),
-// from `foedrum brew web#7` to its pull request, through runBrew on the fake host. serve's shell
-// with an in-memory store, fake worktrees and the scripted runner; no process starts (ADR 0021).
+// Every line and question of a claimed order names its Brewery issue's number, from
+// `foedrum brew web#7` to its pull request, through runBrew on the fake host. serve's shell with an
+// in-memory store, fake worktrees and the scripted runner; no process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -42,7 +42,7 @@ describe('every line names the number (ADR 0329, ADR 0334)', () => {
         'acme/web': [
           {
             number: 7,
-            // No recipe label: one on the target issue is copied onto its Brewery issue (ADR 0537).
+            // No recipe label: one on the target issue is copied onto its Brewery issue.
             labels: ['foedrum'],
             author: 'ann',
             title: 'Add a dark theme',
@@ -122,7 +122,7 @@ describe('every line names the number (ADR 0329, ADR 0334)', () => {
     // `foedrum serve closes` names no issue: the other way a merge is read.
     const commands = offered(f.lines).filter((each) => !each.startsWith('serve '));
     assert.deepStrictEqual([...new Set(commands)], [`answer ${number}`, `brew ${number}`]);
-    // The driver's own notice of its cleanup keeps the id, with the folders it names (ADR 0334).
+    // The driver's own notice of its cleanup keeps the id, with the folders it names.
     const told = f.lines.filter((line) => !line.includes('cleaned batch'));
     assert.ok(!told.some((line) => line.includes('web-7')), f.lines.join('\n'));
     const said = new RegExp(`^foedrum brew: #${number} is on tap: `);

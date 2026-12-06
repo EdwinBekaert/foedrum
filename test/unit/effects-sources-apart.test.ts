@@ -1,4 +1,4 @@
-// The sources of a driver's effects stay apart (#883, ADR 0335): one that cannot be read leaves the
+// The sources of a driver's effects stay apart: one that cannot be read leaves the
 // others' effects due, and the pass still fails at its end, so nothing reads it as "all done".
 
 import assert from 'node:assert/strict';

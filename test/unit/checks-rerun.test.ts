@@ -1,6 +1,6 @@
-// The rerun of failed checks judged not this change's (#1177, ADR 0432): the effect that asks the
+// The rerun of failed checks judged not this change's: the effect that asks the
 // code host once through the ledger, GitHub's call for it, and what decide refuses. A fake host and a
-// fake `fetch`; no test reaches GitHub (ADR 0021).
+// fake `fetch`; no test reaches GitHub.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';

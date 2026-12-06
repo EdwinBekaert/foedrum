@@ -1,4 +1,4 @@
-// What a person reads a batch as (ADR 0385): ready, running, waiting for you, queued or done, the
+// What a person reads a batch as: ready, running, waiting for you, queued or done, the
 // same in `foedrum status` and the status comment.
 
 import assert from 'node:assert/strict';
@@ -93,7 +93,7 @@ const approval = {
 } as const;
 
 describe('the state a person reads a batch as (ADR 0385)', () => {
-  /** Rack's batch after its human gate, whose attempt is a gate's, not a plan (ADR 0383). */
+  /** Rack's batch after its human gate, whose attempt is a gate's, not a plan. */
   const gated = (lane: Lane, fields: Partial<Batch> = {}): Batch =>
     batch(lane, {
       steps: new Map([

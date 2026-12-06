@@ -1,4 +1,4 @@
-// The cleanup scripts' shells over git on git's own output (ADR 0021, ADR 1460): each on a git that
+// The cleanup scripts' shells over git on git's own output: each on a git that
 // answers with what git answered it once in real repositories (test/fixtures/git/cleanup/), and
 // writes and removes the worktree files git did, so the lines and files the shells read are the
 // ones git makes, not ones written by hand. No process starts.
@@ -67,7 +67,7 @@ describe("the worktree cleanup on git's recorded answers in a main checkout and 
       'kept worktree .claude/worktrees/10-dirty: it has uncommitted or untracked changes',
       'kept worktree .claude/worktrees/12-parent: not merged into origin/main',
       'kept worktree .claude/worktrees/13-live: locked by a live session (pid 4242)',
-      // Read through its record, the git folder planted in it is an untracked change (ADR 0095).
+      // Read through its record, the git folder planted in it is an untracked change.
       'kept worktree .claude/worktrees/18-forged: it has uncommitted or untracked changes',
       'kept worktree .claude/worktrees/8-develop: its remote branch still exists',
       'kept worktree .claude/worktrees/9-open: not merged into origin/main',

@@ -1,4 +1,4 @@
-// The time a Stuck batch has brewed (ADR 1210): it ends at the Stuck that abandoned the attempt, and
+// The time a Stuck batch has brewed: it ends at the Stuck that abandoned the attempt, and
 // neither a reminder of that Stuck nor a cancel after it moves it.
 
 import assert from 'node:assert/strict';

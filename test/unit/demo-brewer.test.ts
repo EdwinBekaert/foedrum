@@ -370,8 +370,8 @@ describe('the demo brewers', () => {
     assert.equal(round2.verdict, 'approve');
     assert.deepStrictEqual(round2.findings, []);
     // Every other lens's round 1 finding goes back with correctness's round, and is dismissed with
-    // a reason at its place (ADR 0191); in the second round each approves, and only security's
-    // minor finding is left open (ADR 0547).
+    // a reason at its place; in the second round each approves, and only security's minor finding
+    // is left open.
     for (const stepId of ['security', 'test-design', 'design-conformance']) {
       const [found] = (await tasted(runner, stepId, 1)).findings ?? [];
       const disposed = dispositions.find((each) => each.step === stepId);

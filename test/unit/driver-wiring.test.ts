@@ -1,7 +1,6 @@
-// The driver wiring `foedrum serve`, `brew`, `apply-effects` and `resume` share (ADR 0063, ADR
-// 0123), called directly on serve's fixture: its store, state branch, worktrees and GitHub come
+// The driver wiring `foedrum serve`, `brew`, `apply-effects` and `resume` share, called directly on serve's fixture: its store, state branch, worktrees and GitHub come
 // through the shell, and each option it is given reaches the driver, so dropping one fails a test.
-// No process starts (ADR 0021).
+// No process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

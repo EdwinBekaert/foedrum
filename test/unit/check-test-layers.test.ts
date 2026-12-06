@@ -100,7 +100,7 @@ describe('checkTestLayers', () => {
   });
 });
 
-// The real process runner starts processes without the file importing child_process (#12).
+// The real process runner starts processes without the file importing child_process.
 describe('checkTestLayer and the real process runner', () => {
   const runner = join(fixtures, 'runner');
   const runnerFiles = [
@@ -156,7 +156,7 @@ describe('checkTestLayer and the real process runner', () => {
   });
 });
 
-// An integration test that can start the real gh, with whatever login the machine has (#220).
+// An integration test that can start the real gh, with whatever login the machine has.
 describe('realGhFindings', () => {
   const lines = (source: string) => realGhFindings(source).map(({ line }) => line);
   const problemOf = (source: string) => realGhFindings(source)[0]?.problem ?? '';

@@ -1,6 +1,6 @@
 // Which starts-again line a fresh retry of an answered attempt gets when that attempt resumed the
-// session that asked (ADR 0505): "was continued" only when claude started the resumed session, as
-// resumeOf asks of the attempt before a retry (ADR 0117, ADR 0457). Plain events through
+// session that asked: "was continued" only when claude started the resumed session, as resumeOf
+// asks of the attempt before a retry. Plain events through
 // startsAgainOf.
 
 import assert from 'node:assert/strict';

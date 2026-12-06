@@ -1,5 +1,4 @@
-// The GitHub login gh uses (ADR 0068, ADR 0073), from `GET /user`, through a fake `gh`; no
-// network (ADR 0021).
+// The GitHub login gh uses, from `GET /user`, through a fake `gh`; no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

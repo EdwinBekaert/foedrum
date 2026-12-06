@@ -1,4 +1,4 @@
-// `foedrum brewers` (ADR 0159): the report per brewer over the folded events, each step's brewer
+// `foedrum brewers`: the report per brewer over the folded events, each step's brewer
 // from the recipe its batch chose, as the files are now.
 
 import assert from 'node:assert/strict';
@@ -130,7 +130,7 @@ const events: Event[] = [
   // b3: a recipe no file has now.
   ...ordered('b3', 3, 'old'),
   ...finished('b3', 'plan', 1, { kind: 'cancelled' }, usage(1, 1, 1, 1)),
-  // b4: a step pint no longer has, which left the batch Stuck.
+  // b4: Stuck at a step pint's file does not have.
   ...ordered('b4', 4, 'pint'),
   ...finished('b4', 'review', 1, {
     kind: 'failed',

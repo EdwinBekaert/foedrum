@@ -1,5 +1,5 @@
 // A Taster whose findings route already goes to the Gauger keeps to it when its end names findings
-// of the Gauger (ADR 0528): the batch goes back along its own route, not along a second one.
+// of the Gauger: the batch goes back along its own route, not along a second one.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

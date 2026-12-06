@@ -1,5 +1,5 @@
-// The check runner (ADR 0069): for an attempt of a check step the driver started, it runs the
-// step's checks in the attempt's worktree through an injected process runner (ADR 0021).
+// The check runner: for an attempt of a check step the driver started, it runs the step's checks
+// in the attempt's worktree through an injected process runner.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -21,7 +21,7 @@ const worktree = join('/work', 'acme.api', 'attempts', '12-1', 'green', '1');
 const ref = { batchId: '12-1', stepId: 'green', attempt: 1 };
 const now = new Date('2026-10-17T12:00:00.000Z');
 const deadlineAt = '2026-10-17T12:30:00.000Z';
-// The brewers' environment (ADR 0063): a minimal base and the runner's forced variables.
+// The brewers' environment: a minimal base and the runner's forced variables.
 const env = { base: { PATH: '/usr/bin' }, forced: { npm_config_ignore_scripts: 'true' } };
 
 const ordered: Event[] = [
@@ -141,7 +141,7 @@ describe('createCheckRunner', () => {
       assert.equal(options.cwd, worktree);
       assert.deepEqual(options.env, { PATH: '/usr/bin', npm_config_ignore_scripts: 'true' });
       assert.equal(options.shell, true);
-      // On Windows the whole tree goes with a kill, also what a test runner left (ADR 0039).
+      // On Windows the whole tree goes with a kill, also what a test runner left.
       assert.equal(options.jobObject, true);
       // Ten seconds short of the deadline: the kill and its grace end before a tick expires it.
       assert.equal(options.timeoutMs, 30 * 60_000 - 10_000);
@@ -149,7 +149,7 @@ describe('createCheckRunner', () => {
     }
     assert.deepEqual(end, {
       ending: { kind: 'succeeded', output: null },
-      // The clock stands still: each run took no time (ADR 0436).
+      // The clock stands still: each run took no time.
       readings: [
         {
           result: 'exited',
@@ -171,7 +171,7 @@ describe('createCheckRunner', () => {
     });
   });
 
-  // ADR 0436: a check is the engine's own work in the step, and a reading says how long it took.
+  // A check is the engine's own work in the step, and a reading says how long it took.
   it('records how long each check took, by the clock before and after its run', async () => {
     // The clock moves on with every run: the first check takes three seconds, the next four minutes.
     const took = [3_000, 240_000];
@@ -278,7 +278,7 @@ describe('createCheckRunner', () => {
     const passed = { kind: 'succeeded', output: null } as const;
     const failed = { kind: 'failed', retryable: false, reason: 'the check "test" failed' } as const;
     const greenAt = (attempt: number) => ({ ...ref, attempt });
-    // The batch started at the first step that succeeded, the gauge's (ADR 0084).
+    // The batch started at the first step that succeeded, the gauge's.
     const gaugeDone: Event[] = [
       ...ordered.slice(0, 2),
       ...worktreeAttempt('gauge', 1, start, passed),
@@ -477,7 +477,7 @@ describe('createCheckRunner', () => {
     ]);
   });
 
-  // A check has the network, outside the sandbox (ADR 0069): claude's login must not reach it.
+  // A check has the network, outside the sandbox: claude's login must not reach it.
   it("leaves claude's credentials and settings out of a check's environment", async () => {
     const { calls, runner } = setup({
       layers: {
