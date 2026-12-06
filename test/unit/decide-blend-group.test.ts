@@ -152,8 +152,8 @@ const afterSameBlend = (events: readonly Event[]): string[] => {
 };
 
 describe('decide: the steps after green are a parallel group, a conflict on the open pull request (#1402)', () => {
-  it('goes on to the pull request when acceptance approved in the first round, was kept out of the second, and security read the fix', () => {
-    assert.deepEqual(afterSameBlend(onTapAfterFindings(null, true)), [OPEN]);
+  it('runs the whole group again after the Blender, though acceptance approved in the first round and security read the fix', () => {
+    assert.deepEqual(afterSameBlend(onTapAfterFindings(null, true)), ['acceptance', 'security']);
   });
 
   it('runs security again, and keeps acceptance out as a round back does, when no child of the group ran since the fix step committed', () => {

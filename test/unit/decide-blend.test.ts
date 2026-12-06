@@ -375,7 +375,7 @@ describe('decide: a conflict on an open pull request goes to the Blender (#1402)
     assert.deepEqual(sent.route, route);
   });
 
-  it('goes from the Blender through green to the pull request step as its second attempt, when the batch change is the same', () => {
+  it('goes from the Blender through green, the mutants and the taste to the pull request step as its second attempt, though the merge looks the same', () => {
     const context = contextOf(withBlender);
     const merging = begin(run(context, onTap, fix));
     const merged = begin(
@@ -386,14 +386,22 @@ describe('decide: a conflict on an open pull request goes to the Blender (#1402)
       ),
     );
     assert.equal(lastScheduled(merged).stepId, 'green');
-    const events = run(context, merged, finish('green', 2, succeeded));
+    const checked = begin(run(context, merged, finish('green', 2, succeeded)));
+    const mutated = begin(run(context, checked, finish('mutants', 2, succeeded)));
+    const events = run(context, mutated, finish('taste', 2, succeeded));
     const next = lastScheduled(events);
     assert.equal(next.stepId, OPEN);
     assert.equal(next.attempt, 2);
-    assert.deepEqual(scheduledSteps(events).slice(-3), ['blend', 'green', OPEN]);
+    assert.deepEqual(scheduledSteps(events).slice(-5), [
+      'blend',
+      'green',
+      'mutants',
+      'taste',
+      OPEN,
+    ]);
   });
 
-  it('goes from the Blender to the pull request step though green had to be tried again, when the batch change is the same', () => {
+  it('runs the mutants after the Blender though green had to be tried again', () => {
     const context = contextOf(withBlender);
     const merging = begin(run(context, onTap, fix));
     const merged = begin(
@@ -408,7 +416,7 @@ describe('decide: a conflict on an open pull request goes to the Blender (#1402)
     const again = begin(run(context, merged, finish('green', 2, killed)));
     assert.equal(lastScheduled(again).stepId, 'green');
     const events = run(context, again, finish('green', 3, succeeded));
-    assert.equal(lastScheduled(events).stepId, OPEN);
+    assert.equal(lastScheduled(events).stepId, 'mutants');
   });
 
   it("runs the mutants and the taste again before the pull request when the merge changed the batch's own lines", () => {
