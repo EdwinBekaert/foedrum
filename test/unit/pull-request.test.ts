@@ -296,6 +296,7 @@ describe('stepReports and the body: the pre-existing findings to file (#501, ADR
         stepId: 'polish',
         summary: 'Polished',
         assumptions: [],
+        removed: polished.removed,
         toFile: [loop],
         dismissed: [dismissed],
       },
