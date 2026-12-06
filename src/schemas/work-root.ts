@@ -8,9 +8,14 @@ import { z } from './zod.ts';
 export const BreweryMarker = z.strictObject({ brewery: Repo });
 export type BreweryMarker = z.infer<typeof BreweryMarker>;
 
-/** `<workRoot>/drivers/<owner>.holder.json`: who took a driver's lock, for a refusal's message. */
+/**
+ * `<workRoot>/drivers/<owner>.holder.json`: who took a driver's lock, for a refusal's message, and
+ * the `checkConcurrency` the driver read when it started, none when it set none, which
+ * `foedrum status` names when foedrum.jsonc has changed since (ADR 1399).
+ */
 export const DriverHolder = z.strictObject({
   pid: z.int().positive(),
   startedAt: z.iso.datetime(),
+  checkConcurrency: z.int().min(1).max(20).optional(),
 });
 export type DriverHolder = z.infer<typeof DriverHolder>;

@@ -4,6 +4,7 @@
 // dependency, a release of its repository recorded after that merge. `releaseWaits` says which
 // repositories' releases the intake reads for that (ADR 0223).
 
+import { forAPerson } from '../schemas/claude-folder.ts';
 import type { Dependency, PlanOrigin } from '../schemas/events.ts';
 import { orderRefOf } from './claim-orders.ts';
 import { orderKey, orderOfBatch, type Release, type State } from './fold.ts';
@@ -97,6 +98,8 @@ export const readySubOrders = (state: State): ReadySubOrder[] => {
     if (state.batches.get(parentBatchId)?.lane.kind === 'cancelled') continue;
     for (const issue of subOrders) {
       if ((state.subOrders.get(issue)?.batchIds.length ?? 0) > 0) continue;
+      // A person's entry is never brewed (ADR 1266).
+      if (forAPerson(state.subOrders.get(issue)?.touches)) continue;
       const blockers = dependencies.filter((dependency) => dependency.subOrder === issue);
       if (blockers.every((blocker) => isDone(state, blocker))) {
         const plan = state.subOrders.get(issue)?.plan;

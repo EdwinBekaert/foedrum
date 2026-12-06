@@ -48,6 +48,27 @@ const files: Record<string, string> = {
 const read = async (path: string): Promise<string | undefined> =>
   Object.entries(files).find(([name]) => join(cwd, name) === path)?.[1];
 
+// What node's readFile throws, by its code (#151); the message is left without the path, so a
+// failure that names the file is the shell's own.
+const readError = (code: string): Error =>
+  Object.assign(new Error(`${code}: the read was refused`), { code });
+
+// `read`, except that the file `name` throws `error`.
+const readThrowing =
+  (name: string, error: Error, from = read) =>
+  async (path: string): Promise<string | undefined> => {
+    if (path === join(cwd, name)) throw error;
+    return from(path);
+  };
+
+// An error naming the file and carrying the read's own error.
+const namesFileAnd = (file: RegExp, reason: RegExp) => (error: unknown) => {
+  assert.ok(error instanceof Error);
+  assert.match(error.message, file);
+  assert.match(error.message, reason);
+  return true;
+};
+
 describe('affectedByChange', () => {
   it('reaches the test files of the files changed since the merge base, untracked ones included', async () => {
     const { git, calls } = fakeGit({
@@ -127,6 +148,30 @@ describe('affectedByChange', () => {
     });
     assert.equal(calls.includes(MERGE_BASE), false);
   });
+
+  const changeOfFormat = () =>
+    fakeGit({
+      [MERGE_BASE]: ok(`${base}\n`),
+      [DIFF]: ok(z('src/cli/format.ts')),
+      [UNTRACKED]: ok(''),
+      [TYPESCRIPT]: ok(z(...Object.keys(files))),
+    }).git;
+
+  it('fails, naming the test file and the error, when a test file cannot be read', async () => {
+    const unreadable = readThrowing('test/unit/status.test.ts', readError('EACCES'));
+    await assert.rejects(
+      affectedByChange({ cwd, git: changeOfFormat(), read: unreadable }),
+      namesFileAnd(/status\.test\.ts/, /EACCES: the read was refused/),
+    );
+  });
+
+  it('leaves a test file out when its read says it is not there (ENOENT)', async () => {
+    const gone = readThrowing('test/unit/status.test.ts', readError('ENOENT'));
+    assert.deepEqual(await affectedByChange({ cwd, git: changeOfFormat(), read: gone }), {
+      kind: 'some',
+      files: [],
+    });
+  });
 });
 
 // node scripts/affected-tests.ts --untested (#118): the src files no unit, property or chaos test
@@ -179,6 +224,28 @@ describe('untestedByTree', () => {
       async () => untestedByTree(await open(cwd)),
       /git ls-files failed: fatal: not a git repository/,
     );
+  });
+
+  // The Taster's case (#138): an unreadable test file left its src imports on the list.
+  it('fails, naming the test file and the error, when a test file cannot be read', async () => {
+    const open = checkoutOf(files, { [TYPESCRIPT]: ok(z(...Object.keys(files))) });
+    const checkout = await open(cwd);
+    const unreadable = readThrowing('test/unit/status.test.ts', readError('EACCES'), checkout.read);
+    await assert.rejects(
+      untestedByTree({ ...checkout, read: unreadable }),
+      namesFileAnd(/status\.test\.ts/, /EACCES: the read was refused/),
+    );
+  });
+
+  it('leaves a file out of the tree when its read says it is not there (ENOENT)', async () => {
+    const open = checkoutOf(files, { [TYPESCRIPT]: ok(z(...Object.keys(files))) });
+    const checkout = await open(cwd);
+    const gone = readThrowing('test/unit/status.test.ts', readError('ENOENT'), checkout.read);
+    // status.test.ts is the only test of status.ts, so with it gone status.ts is untested too.
+    assert.deepEqual(await untestedByTree({ ...checkout, read: gone }), [
+      'src/cli/format.ts',
+      'src/cli/status.ts',
+    ]);
   });
 });
 
@@ -245,5 +312,22 @@ describe('realClaudeByChange', () => {
       'test/integration/runner.test.ts',
     ]);
     assert.deepEqual(calls, [INTEGRATION]);
+  });
+
+  it('fails, naming the test file and the error, when an integration test cannot be read', async () => {
+    const { git } = fakeGit({ [INTEGRATION]: integration });
+    const unreadable = readThrowing('test/integration/nip.test.ts', readError('EACCES'), readOpted);
+    await assert.rejects(
+      realClaudeByChange({ cwd, git, read: unreadable }, true),
+      namesFileAnd(/nip\.test\.ts/, /EACCES: the read was refused/),
+    );
+  });
+
+  it('leaves an integration test out when its read says it is not there (ENOENT)', async () => {
+    const { git } = fakeGit({ [INTEGRATION]: integration });
+    const gone = readThrowing('test/integration/nip.test.ts', readError('ENOENT'), readOpted);
+    assert.deepEqual(await realClaudeByChange({ cwd, git, read: gone }, true), [
+      'test/integration/runner.test.ts',
+    ]);
   });
 });

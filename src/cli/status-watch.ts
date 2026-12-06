@@ -2,6 +2,7 @@
 // second on a terminal, read from the Brewery's store as `foedrum status` reads it.
 
 import { aliasOf } from '../engine/batch-id.ts';
+import { brewedMs } from '../engine/brewed-time.ts';
 import type { CheckSlots } from '../engine/check-slots.ts';
 import { breweryIssueOf, claimOfOrder, orderName } from '../engine/claim-orders.ts';
 import type { Batch, State } from '../engine/fold.ts';
@@ -20,15 +21,18 @@ import { boardRow } from './status.ts';
 export interface WatchShell {
   /** The terminal the board is drawn on; none where `status --watch` is refused (ADR 0188). */
   terminal: BoardTerminal | undefined;
-  /** The Brewery's store, read and folded afresh: no lease, no git, no kept branches. */
+  /** The Brewery's store, read and folded afresh: no git, no kept branches. */
   state: () => State;
   /** Aborts on Ctrl+C or a stop. */
   signal: AbortSignal;
   clock: () => Date;
   /** Waits `ms`, or less once `signal` aborts. */
   wait: (ms: number, signal: AbortSignal) => Promise<void>;
-  /** The Brewery's cap on check steps, read once, whose waiting checks the rows name (ADR 0526). */
-  slots?: () => CheckSlots | undefined;
+  /**
+   * The Brewery's cap on check steps, whose waiting checks the rows name, read at each board for the
+   * state it draws, as `foedrum status` reads it (ADR 0526, ADR 1399).
+   */
+  slots?: (state: State) => CheckSlots | undefined;
   /** How the lines under a row name a repository, read once from foedrum.jsonc (ADR 0553). */
   names?: () => BoardNames | undefined;
 }
@@ -122,7 +126,6 @@ const refusal = 'foedrum status --watch needs a terminal; foedrum status prints 
 export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
   const { terminal, state, signal, clock, wait } = shell;
   if (terminal === undefined) return { exitCode: 1, stdout: '', stderr: `${refusal}\n` };
-  const slots = shell.slots?.();
   const names = shell.names?.();
   // When this board first saw each running attempt run, as `brew` counts `seenAt`.
   let seenAt = new Map<string, number>();
@@ -130,17 +133,16 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
   const board = (folded: State): string[] => {
     const now = clock();
     const at = now.getTime();
+    const slots = shell.slots?.(folded);
     const batches = [...folded.batches.values()].filter(({ lane }) => laneStatus(lane) === 'live');
     const seen = new Map<string, number>();
     // A batch's row: its Brewery issue's number, its state, what it does or waits for in a few
-    // words, what its attempts took and its age, all short, so the columns stay in view; under it
+    // words, what its attempts took and its brewed time (ADR 1210), all short, so the columns stay in view; under it
     // the issue it builds and its pull requests (ADR 0520, ADR 0553), the rest, such as a Stuck reason, on a
     // line a narrow terminal cuts at its end, and a line for each attempt that runs (ADR 0475).
     const groups = batches.map((batch) => {
-      const age =
-        batch.orderedAt === undefined
-          ? '-'
-          : elapsed(Math.max(0, at - Date.parse(batch.orderedAt)));
+      const brewed = brewedMs(batch, at);
+      const age = brewed === undefined ? '-' : elapsed(brewed);
       const attempts = (batch.lane.kind === 'brewing' ? runningAttempts(batch) : []).map(
         ({ label }) => {
           const key = `${batch.id}/${label}`;

@@ -47,6 +47,8 @@ export interface DriverLockOptions {
    * Windows may free the lock of a process that died a little late.
    */
   waitMs?: number;
+  /** The cap on check steps the driver runs with, recorded for `foedrum status` (ADR 1399); none when it has none. */
+  checkConcurrency?: number;
 }
 
 /** The work root belongs to another Brewery. */
@@ -111,7 +113,7 @@ const claimWorkRoot = (workRoot: string, brewery: string, pid: number): void => 
   }
 };
 
-// Only for a refusal's message: a holder file that is missing or broken names no one.
+// For a refusal's message: a holder file that cannot be read names no one.
 const holderOf = (path: string): DriverHolder | undefined => {
   try {
     const read = readJsonc(readFileSync(path, 'utf8'), DriverHolder);
@@ -146,13 +148,38 @@ export const driverRuns = (workRoot: string, owner?: string): boolean => {
 };
 
 /**
+ * The `checkConcurrency` that driver `owner` runs with, recorded when it took its lock (ADR 1399);
+ * none when it does not run, set none, or its holder file is missing or broken. A file that cannot
+ * be read for another reason throws: it is no file of no cap.
+ */
+export const driverCheckConcurrency = (workRoot: string, owner: string): number | undefined => {
+  if (!driverRuns(workRoot, owner)) return undefined;
+  let text: string;
+  try {
+    text = readFileSync(join(workRoot, 'drivers', `${owner}.holder.json`), 'utf8');
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return undefined;
+    throw error;
+  }
+  const read = readJsonc(text, DriverHolder);
+  return read.valid ? read.value.checkConcurrency : undefined;
+};
+
+/**
  * Takes the lock of driver `owner` of `brewery` on the work root, creating the work root when
  * missing. Throws `OtherBreweryError` when the work root is another Brewery's, and
  * `DriverRunningError` when a live process holds the driver's lock. A lock whose process died is
  * free: its file lock died with it, so it is taken over without any cleanup.
  */
 export const lockDriver = (workRoot: string, options: DriverLockOptions): DriverLock => {
-  const { brewery, owner, pid = process.pid, now = () => new Date(), waitMs = WAIT_MS } = options;
+  const {
+    brewery,
+    owner,
+    pid = process.pid,
+    now = () => new Date(),
+    waitMs = WAIT_MS,
+    checkConcurrency,
+  } = options;
   if (!Repo.safeParse(brewery).success) {
     throw new Error(`The Brewery ${JSON.stringify(brewery)} is no owner/name`);
   }
@@ -168,9 +195,14 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
   // pid that a new process may reuse. A held lock is waited for `waitMs`.
   const lock = takeFileLock(path, waitMs);
   if (lock === undefined) throw new DriverRunningError(owner, path, holderOf(holderPath));
-  // Written under the lock, for the message a refused driver shows; nothing decides by it. When
-  // it cannot be written, the lock goes too: no handle would be left to release it.
-  const holder: DriverHolder = { pid, startedAt: now().toISOString() };
+  // Written under the lock, for the message a refused driver shows and the cap `foedrum status`
+  // names (ADR 1399); no driver decides by it. When it cannot be written, the lock goes too: no
+  // handle would be left to release it.
+  const holder: DriverHolder = {
+    pid,
+    startedAt: now().toISOString(),
+    ...(checkConcurrency === undefined ? {} : { checkConcurrency }),
+  };
   try {
     writeFileSync(holderPath, `${JSON.stringify(holder)}\n`);
   } catch (error) {
@@ -188,13 +220,21 @@ export const lockDriver = (workRoot: string, options: DriverLockOptions): Driver
       if (!held) return;
       held = false;
       // The lock first: a holder file a scanner keeps busy must not keep the lock taken. A process
-      // that takes the lock in between may lose its holder file here; that only leaves its name
-      // out of a refusal's message.
+      // that takes the lock in between has written its own holder file by now or will overwrite
+      // ours: the file goes only while it is still this driver's (ADR 1399), so a restarted serve
+      // keeps the cap it recorded.
       lock.release();
       try {
-        rmSync(holderPath, { force: true });
+        const current = readJsonc(readFileSync(holderPath, 'utf8'), DriverHolder);
+        if (
+          current.valid &&
+          current.value.pid === holder.pid &&
+          current.value.startedAt === holder.startedAt
+        ) {
+          rmSync(holderPath, { force: true });
+        }
       } catch {
-        // The next holder overwrites it.
+        // Missing or unreadable: the next holder overwrites it.
       }
     },
   };

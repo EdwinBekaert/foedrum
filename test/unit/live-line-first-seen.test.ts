@@ -7,12 +7,21 @@ import { createLiveLine, type LiveBatch } from '../../src/cli/live-line.ts';
 import { fakeScreen } from '../helpers/fake-screen.ts';
 import { t0 } from '../helpers/serve-fixture.ts';
 
-/** A batch with its `brew #1` running, as the driver reports it. */
-const batch = (batchId: string, running: boolean): LiveBatch => ({
-  since: { words: 'ordered', from: t0.getTime() },
-  running: running ? [{ label: 'brew #1', ref: { batchId, stepId: 'brew', attempt: 1 } }] : [],
-  progressOf: () => undefined,
-});
+/**
+ * A batch with its `brew #1` running, as the driver reports it, led by its Brewery number and its
+ * brewed time (ADR 0456): `number` and `brewedMs`, the milliseconds brewed at the instant given.
+ */
+const batch = (
+  batchId: string,
+  running: boolean,
+  brewedMs: (at: number) => number = () => 0,
+): LiveBatch =>
+  ({
+    number: `#${batchId.slice(0, batchId.indexOf('-'))}`,
+    brewedMs,
+    running: running ? [{ label: 'brew #1', ref: { batchId, stepId: 'brew', attempt: 1 } }] : [],
+    progressOf: () => undefined,
+  }) as unknown as LiveBatch;
 
 describe('createLiveLine', () => {
   describe('counts an attempt from when it first saw it run (ADR 0427)', () => {
@@ -50,6 +59,48 @@ describe('createLiveLine', () => {
         batch('12-1', at === t0.getTime() || at === t0.getTime() + 100_000),
       ]);
       assert.match(lines.at(-1) ?? '', /brew #1 \/ 0s$/);
+    });
+  });
+
+  describe('leads each batch with its Brewery number and its brewed time (ADR 0456)', () => {
+    const drawnAt = async (held: LiveBatch[], second = 0) => {
+      const screen = fakeScreen(200);
+      const controller = new AbortController();
+      const line = createLiveLine({
+        terminal: screen.terminal,
+        signal: controller.signal,
+        clock: () => new Date(t0.getTime() + second * 1000),
+        wait: async () => {},
+        batches: () => held,
+      });
+      await line.pause(1000);
+      return screen.rewrites().map((text) => text.slice(2));
+    };
+
+    it('writes `#<n> brewed <time> / <attempt>` for each batch, joined by " ; "', async () => {
+      const lines = await drawnAt([
+        batch('34-1', true, () => 1_494_000),
+        batch('35-1', true, () => 7_000),
+      ]);
+      assert.equal(
+        lines.at(-1),
+        '#34 brewed 24m 54s / brew #1 / 0s ; #35 brewed 7s / brew #1 / 0s',
+      );
+    });
+
+    it('reads the brewed time at the instant of the draw', async () => {
+      const lines = await drawnAt([batch('34-1', true, (at) => at - t0.getTime())], 100);
+      assert.equal(lines.at(-1), '#34 brewed 1m 40s / brew #1 / 0s');
+    });
+
+    it('writes a brewed time of an hour or more in hours and minutes, not in minutes', async () => {
+      const lines = await drawnAt([batch('34-1', true, () => 4_320_000)]);
+      assert.equal(lines.at(-1), '#34 brewed 1h 12m / brew #1 / 0s');
+    });
+
+    it('keeps the lead of a batch between steps, with its brewed time standing', async () => {
+      const lines = await drawnAt([batch('34-1', false, () => 600_000)]);
+      assert.equal(lines.at(-1), '#34 brewed 10m 0s / between steps');
     });
   });
 });

@@ -175,20 +175,28 @@ const underWay = (batch: Batch, checks?: SlotsIn): string[] =>
       checks !== undefined &&
       attempt.phase === 'scheduled' &&
       checks.slots.isCheck(batch, step.id) &&
-      waitsForSlot(checks.state, checks.slots, ref)
+      waitsForSlot(checks.state, checks.slots, ref, checks.slots.starts)
     ) {
       return [`${step.id} #${attempt.attempt} ${slotWait(checks)}`];
     }
     return [`${step.id} #${attempt.attempt} ${attempt.phase}`];
   });
 
-/** What a check that waits for a slot says, and how many hold one. */
-const slotWait = ({ state, slots }: SlotsIn): string =>
-  `${CHECK_SLOT} (${runningChecks(state, slots)} of ${slots.cap} running)`;
+/**
+ * What a check that waits for a slot says, and how many hold one; the cap foedrum.jsonc names now
+ * when the serve that runs counts under another (ADR 1399).
+ */
+const slotWait = ({ state, slots }: SlotsIn): string => {
+  const next =
+    slots.nextCap === undefined
+      ? ''
+      : `; ${slots.nextCap === 'none' ? 'no checkConcurrency' : `checkConcurrency ${slots.nextCap}`} takes effect at the next serve start`;
+  return `${CHECK_SLOT} (${runningChecks(state, slots)} of ${slots.cap} running${next})`;
+};
 
 /** The line of a batch whose pull request's merged tree waits for a check slot (ADR 0539). */
 const mergedTreeWait = (state: State, batch: Batch, slots?: CheckSlots): string[] =>
-  slots !== undefined && waitsForSlot(state, slots, mergedTreeRef(batch.id))
+  slots !== undefined && waitsForSlot(state, slots, mergedTreeRef(batch.id), slots.starts)
     ? [`merged-tree check ${slotWait({ state, slots })}`]
     : [];
 
@@ -294,7 +302,7 @@ export const describeState = (
         slots === undefined
           ? []
           : underWay(batch, { state, slots }).filter((line) => line.includes(CHECK_SLOT));
-      return only(words, waiting.length === 0 ? readyWords : waiting.join(', '));
+      return only(words, waiting.length === 0 ? readyWords(batch) : waiting.join(', '));
     }
     case 'running':
     case 'queued': {

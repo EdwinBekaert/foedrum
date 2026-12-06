@@ -63,6 +63,70 @@ describe('the findings a person ignored in the description (ADR 0491)', () => {
     assert.ok(has(body, /^taste: open: minor in src\/helper1\.ts:2: The helper 1 /m));
   });
 
+  describe('a finding under .claude/ (#1266)', () => {
+    const claudeFinding = {
+      severity: 'minor',
+      why: 'The page still names four Tasters',
+      introduced: true,
+      file: '.claude/rules/demo.md',
+      line: 11,
+    } as const;
+    const leftLine =
+      /^taste: [^\n]*left for a person[^\n]*: minor in \.claude\/rules\/demo\.md:11: The page still names four Tasters$/m;
+    const reportOf = (
+      ignored: { by: string; finding: typeof ignoredFinding | typeof claudeFinding }[],
+    ) => ({
+      stepId: 'taste',
+      summary: 'Tasted',
+      assumptions: [],
+      tasting: { verdict: 'changes' as const, findings: [] },
+      ignored,
+    });
+
+    it('is listed at its file and line as left for a person', () => {
+      const { body } = pullRequestText({
+        title: 'T',
+        closes,
+        login: 'ann',
+        reports: [reportOf([{ by: 'ann-mbp', finding: claudeFinding }])],
+      });
+      assert.ok(has(body, leftLine), body);
+    });
+
+    it('is listed first with the others a person ignored, before what the Taster left open', () => {
+      const { body } = pullRequestText({
+        title: 'T',
+        closes,
+        login: 'ann',
+        reports: [
+          {
+            ...reportOf([
+              { by: 'ann-mbp', finding: ignoredFinding },
+              { by: 'ann-mbp', finding: claudeFinding },
+            ]),
+            tasting: { verdict: 'changes' as const, findings: many(1) },
+          },
+        ],
+      });
+      const lines = body.split('\n');
+      const left = lines.findIndex((line) => leftLine.test(line));
+      const open = lines.findIndex((line) => line.startsWith('taste: open: '));
+      assert.ok(left > 0, body);
+      assert.ok(open > left, body);
+    });
+
+    it('is the only finding that reads as left for a person: a finding elsewhere reads as ignored by the login: regression test', () => {
+      const { body } = pullRequestText({
+        title: 'T',
+        closes,
+        login: 'ann',
+        reports: [reportOf([{ by: 'ann-mbp', finding: ignoredFinding }])],
+      });
+      assert.ok(has(body, ignoredLine), body);
+      assert.ok(!has(body, /left for a person/), body);
+    });
+  });
+
   it('are listed before the findings the Taster left open', () => {
     const { body } = pullRequestText({
       title: 'T',

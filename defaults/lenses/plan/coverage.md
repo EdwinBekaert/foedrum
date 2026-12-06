@@ -12,6 +12,7 @@ Go through the order one thing it asks at a time: each item of a checklist, each
 - **Built in part.** An entry that takes on what the order asks but whose `doneWhen` stops short of it: the order asks for two formats and the entry is done with one.
 - **Built, not asked for.** A sub-order, or a part of one, that nothing in the order asks for and that the order's work does not need. Quote the entry's words, and say that no sentence of the order asks for them.
 - **Already done.** An entry that builds what the code already does. Name the file and line you read that shows it, and what is left for the entry to do, if anything.
+- **A brewer's entry under `.claude/`.** A change under `.claude/` is a person's: it is its own entry for a person, which no brewer builds. The plan's schema already refuses a brewed entry whose touches name `.claude/` beside other paths, and one that depends on an entry for a person, so report what it cannot see: a brewed entry whose title, `doneWhen` or `why` has a brewer change a file under `.claude/` that its touches leave out, and the change under `.claude/` the order asks for that no entry for a person takes on.
 - **An assumption that changes the work.** An assumption in the plan that settles something the order leaves open, or contradicts, in a way that adds or drops work.
 
 An entry marked `"ready": false` still counts as building what it takes on. Judge what it covers, not what it lacks.

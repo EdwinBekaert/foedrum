@@ -449,6 +449,84 @@ describe('planIssueEffects (ADR 0285)', () => {
     assert.ok(!lines(34).some((line) => line.startsWith('- ADR id')), lines(34).join('\n'));
   });
 
+  describe("a change under .claude/ is a person's entry (#1266)", () => {
+    /** Order 7 planned as `plan` and the plan approved. */
+    const approve = (plan: PlanReport): void => {
+      issue({ kind: 'order', batchId: '7-1', order: { issue: 7 } });
+      issue({ kind: 'route', batchId: '7-1', recipe: 'pale', reason: 'label', source: 'label' });
+      const ref = { batchId: '7-1', stepId: 'plan', attempt: 1 };
+      issue({
+        kind: 'record',
+        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      });
+      issue({ kind: 'finish', ...ref, ending: planned(plan) });
+      issue({ kind: 'approve', batchId: '7-1', by: 'grace', via: 'terminal' });
+    };
+    const page = (more: Partial<PlannedSubOrder> = {}) =>
+      subOrder('page', { touches: [{ path: '.claude/rules/demo.md' }], ...more });
+    const withPage: PlanReport = { subOrders: [subOrder('api'), page()] };
+
+    it('opens it unlabelled, with no intake label and no recipe, under the order', async () => {
+      approve(withPage);
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.deepStrictEqual(opened(), [
+        {
+          number: 8,
+          title: 'Build api',
+          labels: ['foedrum:sub-order', 'recipe:tdd'],
+          blockedBy: undefined,
+        },
+        { number: 9, title: 'Build page', labels: [], blockedBy: undefined },
+      ]);
+      assert.deepStrictEqual(api.issue(brewery, 7)?.subIssues, [8, 9]);
+    });
+
+    it('opens it once, also after a kill between two effects', async () => {
+      approve(withPage);
+      const isOpen = (method: string, path: string) =>
+        method === 'POST' && path === '/repos/alice/brewery/issues';
+      // The person's entry lands on GitHub, and the run is killed before its answer comes.
+      await (await open(losing(api, isOpen, 2))).applyEffects();
+      for (const driver of drivers.splice(0)) driver.close();
+      await (await open()).applyEffects();
+      assert.equal(posts('issues'), 2);
+      assert.deepStrictEqual(
+        opened()?.map(({ labels }) => labels),
+        [['foedrum:sub-order', 'recipe:tdd'], []],
+      );
+    });
+
+    it('never puts it in the ready set, though nothing blocks it, and starts the brewed sub-order', async () => {
+      approve(withPage);
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(
+        readySubOrders(log.state()).map(({ issue: number }) => number),
+        [8],
+      );
+    });
+
+    it('never puts it in the ready set when it is the only entry of the plan', async () => {
+      approve({ subOrders: [page()] });
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(failed(), []);
+      assert.deepStrictEqual(readySubOrders(log.state()), []);
+    });
+
+    it('opens an entry that touches only a path that starts like .claude/ as a brewed sub-order: regression test', async () => {
+      approve({ subOrders: [page({ touches: [{ path: '.claude-plugin/plugin.json' }] })] });
+      await (await open()).applyEffects();
+      assert.deepStrictEqual(
+        opened()?.map(({ labels }) => labels),
+        [['foedrum:sub-order', 'recipe:tdd']],
+      );
+      assert.deepStrictEqual(
+        readySubOrders(log.state()).map(({ issue: number }) => number),
+        [8],
+      );
+    });
+  });
+
   it('links a sub-order blocked by two others to both, each once: regression test', async () => {
     const twice: PlanReport = {
       subOrders: [

@@ -90,7 +90,7 @@ describe('runBrew', () => {
       );
     });
 
-    it("leads the line with the batch's time as `ordered <time> ago`, counted from when it was ordered, before the attempts (ADR 0179, ADR 0326)", async () => {
+    it("leads the line with the batch's Brewery number and its brewed time, `#12 brewed <time>`, not the time since it was ordered, before the attempts (ADR 0456)", async () => {
       const { screen } = await brewLive(
         { ...idle, turn: 14 },
         {
@@ -103,25 +103,34 @@ describe('runBrew', () => {
       );
       // The lines of the attempt: those before it are drawn before the batch is known (#873).
       const attempt = screen.rewrites().filter((drawn) => drawn.includes('brew #1'));
-      const times = attempt.map((drawn) => /^. \D+ ((?:\d+m )?\d+s) ago/.exec(drawn)?.[1]);
+      const times = attempt.map((drawn) => /^. #12 brewed ((?:\d+m )?\d+s) \//.exec(drawn)?.[1]);
       assert.ok(times.length > 0, 'a live line is drawn');
+      // Seconds of the attempt, never the five minutes since the order.
       assert.ok(
-        times.every((time) => /^5m \d+s$/.test(time ?? '')),
+        times.every((time) => /^\d+s$/.test(time ?? '')),
         times.join(' '),
       );
-      assert.ok(times.includes('5m 3s'), times.join(' '));
+      // And it ticks while the attempt runs.
       assert.ok(
-        attempt.some((drawn) => /^. ordered 5m 3s ago \/ brew #1 \/ \d+s \/ turn 14$/.test(drawn)),
+        times.some((time) => time !== '0s'),
+        times.join(' '),
+      );
+      assert.ok(
+        attempt.some((drawn) => /^. #12 brewed \d+s \/ brew #1 \/ \d+s \/ turn 14$/.test(drawn)),
         screen.rewrites().join('\n'),
       );
-      // The words lead every line of the attempt, not only the first one drawn.
+      // The lead is on every line of the attempt, not only the first one drawn.
       assert.ok(
-        attempt.every((drawn) => /^. ordered (\d+m )?\d+s ago \/ brew #1 \/ /.test(drawn)),
+        attempt.every((drawn) => /^. #12 brewed (\d+m )?\d+s \/ brew #1 \/ /.test(drawn)),
+        screen.rewrites().join('\n'),
+      );
+      assert.ok(
+        attempt.every((drawn) => !/ordered|brew started|ago/.test(drawn)),
         screen.rewrites().join('\n'),
       );
     });
 
-    it("counts the batch's time from this brew's start, and says so, for a batch ordered with no time (ADR 0179, ADR 0326)", async () => {
+    it('leads the line of a batch ordered with no time the same way, and claims no start it does not have (ADR 0456)', async () => {
       const { screen } = await brewLive(idle, {
         seconds: 5,
         before: () => {
@@ -138,40 +147,20 @@ describe('runBrew', () => {
       });
       // The lines of the attempt: those before it are drawn before the batch is known (#873).
       const drawn = screen.rewrites().filter((each) => each.includes('brew #1'));
-      const times = drawn.map((each) => /^. \D+ ((?:\d+m )?\d+s) ago/.exec(each)?.[1]);
-      assert.ok(times.length > 0, 'a live line is drawn');
+      assert.ok(drawn.length > 0, 'a live line is drawn');
       assert.ok(
-        // Seconds since this run's start at t0, never the minutes of an earlier order.
-        times.every((time) => /^\d+s$/.test(time ?? '')),
-        times.join(' '),
-      );
-      // And it moves: a time pinned at 0s would also be no minutes.
-      assert.ok(times.includes('3s'), times.join(' '));
-      // It claims no order time it does not have: the time counts from this brew's start.
-      assert.ok(
-        drawn.every((line) => /^. brew started \d+s ago \/ brew #1 \/ (\d+m )?\d+s$/.test(line)),
-        drawn.join('\n'),
-      );
-      assert.ok(
-        drawn.every((line) => !line.includes('ordered')),
+        drawn.every((line) => /^. #12 brewed \d+s \/ brew #1 \/ (\d+m )?\d+s$/.test(line)),
         drawn.join('\n'),
       );
     });
 
-    it("shows a batch's time as `ordered 0s ago` while the clock reads before its order (ADR 0179, ADR 0326)", async () => {
-      const { screen } = await brewLive(idle, {
-        seconds: 3,
-        before: () => {
-          const ordered = new Date(t0.getTime() + 10 * 60_000);
-          log().issue({ kind: 'order', batchId: '12-1', order: { issue: 12 } }, ordered);
-        },
-      });
-      // The lines of the attempt: those before it are drawn before the batch is known (#873).
-      const drawn = screen.rewrites().filter((each) => each.includes('brew #1'));
-      assert.ok(drawn.length > 0, 'a live line is drawn');
+    it('leads a line drawn before the batch is known with the number it was asked to brew (ADR 0456)', async () => {
+      const { screen } = await brewLive(idle, { seconds: 5 });
+      const lines = screen.rewrites();
+      assert.ok(lines.length > 0, 'a live line is drawn');
       assert.ok(
-        drawn.every((each) => each.startsWith(`${each[0]} ordered 0s ago / `)),
-        screen.rewrites().join('\n'),
+        lines.every((line) => /^. #12 brewed (\d+m )?\d+s \/ /.test(line)),
+        lines.join('\n'),
       );
     });
 
@@ -284,18 +273,17 @@ describe('runBrew', () => {
       assert.ok(full.length > 0, 'a line fills the terminal');
       assert.ok(full.every((drawn) => drawn.length === 39));
       assert.ok(narrow.screen.rewrites().every((drawn) => drawn.length <= 39));
-      // Cut from the end: the spinner and the batch's time, with its words, stay (ADR 0179, ADR
-      // 0326). A batch this brew ordered has its order time, so it says `ordered`.
+      // Cut from the end: the spinner and the batch's number and brewed time stay (ADR 0179, ADR
+      // 0456).
       assert.ok(
-        full.every((drawn) => /^. ordered \d+s ago \/ brew #1 \/ /.test(drawn)),
+        full.every((drawn) => /^. #12 brewed \d+s \/ brew #1 \/ /.test(drawn)),
         full.join('\n'),
       );
-      // Too narrow for the words: the line is cut inside them, and nothing else shows. Before the
-      // batch is known they are `brew started` (#873).
+      // Too narrow for the words: the line is cut inside them, and nothing else shows (#873).
       const cut = await brewLive({ ...idle, turn: 3, lastTool }, { seconds: 3, columns: 9 });
       assert.ok(cut.screen.rewrites().length > 0, 'a live line is drawn');
       assert.ok(
-        cut.screen.rewrites().every((drawn) => /^. (?:ordere|brew s)$/.test(drawn)),
+        cut.screen.rewrites().every((drawn) => /^. #12 br$/.test(drawn)),
         cut.screen.rewrites().join('\n'),
       );
       const unknown = await brewLive(
@@ -485,7 +473,7 @@ describe('runBrew', () => {
       assert.ok(group.length > 0, screen.rewrites().join('\n'));
       for (const drawn of group) {
         assert.equal(drawn.length, 39, drawn);
-        assert.match(drawn, /^. ordered \d+s ago \/ security #1 ; corr/);
+        assert.match(drawn, /^. #12 brewed \d+s \/ security #1 ; corr/);
         assert.doesNotMatch(drawn, /correctness #1/);
       }
     });
@@ -497,7 +485,7 @@ describe('runBrew', () => {
       const group = screen.rewrites().filter((drawn) => drawn.includes('security'));
       assert.ok(group.length > 0, screen.rewrites().join('\n'));
       for (const drawn of group) {
-        assert.match(drawn, /^. ordered \d+s ago \/ security #1 \/ \d+s ; correctness #1 \/ \d+s$/);
+        assert.match(drawn, /^. #12 brewed \d+s \/ security #1 \/ \d+s ; correctness #1 \/ \d+s$/);
       }
     });
 
