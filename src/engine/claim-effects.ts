@@ -1,9 +1,8 @@
 // The claim marks and the release of a claimed target-repository issue as the driver's effects
-// (ADR 0043, #103). What is due comes from the recorded events alone: the batch's lane, and the end
-// of each of its pull requests that the intake recorded (`pull_request.ended`). Nothing here asks
-// the code host whether a pull request merged. Each effect is found by its key before it is
-// applied (ADR 0033), and the driver holds it to its deadline (#130). The Brewery issue that is the
-// claimed issue's order is opened, and closed with a merge, the same way (ADR 0144).
+// (docs/design/intake/target-issues.md). What is due comes from the recorded events alone: the
+// batch's lane, and the end of each of its pull requests that the intake recorded
+// (`pull_request.ended`), never the code host. Each effect is found by its key before it is
+// applied. The Brewery issue that is the claimed issue's order is opened and closed the same way.
 
 import { cancelReleased, claimOrderOf } from './claim-orders.ts';
 import type { DriverEffects } from './driver.ts';
@@ -47,7 +46,7 @@ export interface IssueMarks {
   /** The issue's title. */
   title(repo: string, issue: number, signal?: AbortSignal): Promise<string>;
   /**
-   * Whether the issue is open or closed, or gone: a person deleted it (ADR 0144). An issue that
+   * Whether the issue is open or closed, or gone: a person deleted it. An issue that
    * cannot be read for any other reason fails.
    */
   issueState(
@@ -64,7 +63,7 @@ export interface IssueMarks {
   ): Promise<void>;
   /**
    * The number of an issue of `repo` that carries `marker` and that the Brewery's own identity
-   * opened, or undefined (ADR 0144).
+   * opened, or undefined.
    */
   findIssue(repo: string, marker: string, signal?: AbortSignal): Promise<number | undefined>;
   /** Opens an issue in `repo` with `labels`, in the same call; its number. */
@@ -102,7 +101,7 @@ export interface ClaimEffectsOptions {
   claimant: Claimant;
   marks: IssueMarks;
   claims: ClaimHost;
-  /** The intake label of `repo` (`owner/name`), which a cancel removes from the issue (ADR 0466). */
+  /** The intake label of `repo` (`owner/name`), which a cancel removes from the issue. */
   intakeLabel: (repo: string) => string;
   /** How long one effect may take; the driver's default when left out (`DriverEffects`). */
   deadlineMs?: number;
@@ -186,9 +185,8 @@ export const claimEffectTarget = (
           const number = await marks.findIssue(effect.brewery, effectMarker(key), signal);
           return number === undefined ? undefined : { result: issueNumber(number) };
         },
-        // Only the title is copied: the target issue's text stays where it is (ADR 0144). So is
-        // its one `recipe:<name>` label, in the same call; with two, none is, and the body says why
-        // (ADR 1381).
+        // Only the title is copied: the target issue's text stays where it is. So is its one
+        // `recipe:<name>` label, in the same call; with two, none is, and the body says why.
         apply: async (key, signal) => {
           const title = await marks.title(repo, issue, signal);
           const carried = (await marks.labels(repo, issue, signal)).filter(
@@ -206,7 +204,7 @@ export const claimEffectTarget = (
     case 'issue_state':
       return {
         // Gone: a person deleted the Brewery issue; nothing is left to close or reopen, and a
-        // failing effect would hold off the rest of the release (ADR 0144).
+        // failing effect would hold off the rest of the release.
         find: async (_key, signal) => {
           const state = await marks.issueState(repo, issue, signal);
           if (state === 'gone') return { result: 'gone' };

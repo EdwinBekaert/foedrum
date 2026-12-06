@@ -47,7 +47,7 @@ export const isAgentVariable = (name: string): boolean => /^ANTHROPIC_[A-Z0-9_]+
 
 /**
  * The minimal base of `serve`'s brewers, from its own environment: what a process needs to start
- * and what claude needs to find its login, never a GitHub token (ADR 0063).
+ * and what claude needs to find its login, never a GitHub token.
  */
 export function brewerBaseEnv(
   env: Readonly<Record<string, string | undefined>>,
@@ -65,11 +65,11 @@ export function brewerBaseEnv(
 }
 
 /**
- * What git reads after every configuration file (ADR 0109): no credential helper and no askpass
+ * What git reads after every configuration file: no credential helper and no askpass
  * program, wherever the user's or the clone's configuration set them (an empty helper clears the
  * list), no cookie file, no empty login for Negotiate, and every transport refused but local
  * paths, as git allows them by default, git, http and https, so neither ssh nor a remote helper can
- * reach a key or a login. git reads these variables since 2.31; doctor requires 2.38 (ADR 0200).
+ * reach a key or a login. git reads these variables since 2.31; doctor requires 2.38.
  */
 const NO_PUSH_CREDENTIALS: readonly (readonly [string, string])[] = [
   ['credential.helper', ''],
@@ -85,9 +85,9 @@ const NO_PUSH_CREDENTIALS: readonly (readonly [string, string])[] = [
 ];
 
 /**
- * The runner's forced variables (brewers-and-recipes §1.1): npm runs no lifecycle script, and git
- * holds no credential that lets a push succeed and never prompts for one (ADR 0109), and claude
- * neither updates itself nor sends telemetry, error reports or feature-flag requests (ADR 0177).
+ * The runner's forced variables: npm runs no lifecycle script, git holds no credential that lets a
+ * push succeed and never prompts for one, and claude neither updates itself nor sends telemetry,
+ * error reports or feature-flag requests.
  */
 export function brewerForcedEnv(): Record<string, string> {
   return {

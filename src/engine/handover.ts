@@ -1,4 +1,4 @@
-// A brewer's handover (ADR 0340): what it learned, a proposal a person reads, which no later prompt
+// A brewer's handover: what it learned, a proposal a person reads, which no later prompt
 // holds. The out doc's field stays out of `output`, so no reader of `output` can pass it on, and out
 // of the out doc as a later prompt reads it. Pure.
 
@@ -28,7 +28,7 @@ const frontmatterOf = (text: string) => {
 
 /**
  * The lines of an out doc's handover, as `step.finished` records them: the first three that say
- * anything, each one line, cut past its limit (ADR 0337) and read for a secret. A field that is no
+ * anything, each one line, cut past its limit and read for a secret. A field that is no
  * list reads as none, an item that is no string is dropped, and a frontmatter that does not parse
  * reads as none.
  */

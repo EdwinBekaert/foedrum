@@ -1,4 +1,4 @@
-// The one way the command layer appends (ADR 0019, ADR 0025): a command is decided against every
+// The one way the command layer appends: a command is decided against every
 // event committed so far, inside the write transaction that appends its events, so a second writer
 // on the same store (another driver, a terminal command) can never make it decide on a stale state.
 
@@ -10,7 +10,7 @@ import type { Recipes } from './recipes.ts';
 
 /** Time between Conditioning and Stuck reminders: 2 days (architecture §4.3). */
 export const defaultReminderMs = 2 * 24 * 3_600_000;
-/** How long an Ordered batch may wait to be routed: 1 hour (ADR 0032). */
+/** How long an Ordered batch may wait to be routed: 1 hour. */
 export const defaultRoutingMs = 3_600_000;
 
 export interface CommandLogOptions {
@@ -24,7 +24,7 @@ export interface CommandLogOptions {
 
 /**
  * A command, or what makes one from the reads of the transaction that appends it, such as a batch
- * lease (ADR 0124): the command, or why there is none.
+ * lease: the command, or why there is none.
  */
 export type Issuable = Command | ((tx: EventStoreTransaction) => Command | { refused: string });
 
@@ -43,7 +43,7 @@ export const createCommandLog = (options: CommandLogOptions): CommandLog => {
   // The folded state, caught up with whatever was committed since it was last read.
   let folded = { state: emptyState, lastId: 0, forgets: store.forgotten() };
   const state = (): State => {
-    // A forget took a batch's events away, so the fold starts again from the first (ADR 0383).
+    // A forget took a batch's events away, so the fold starts again from the first.
     const forgets = store.forgotten();
     if (forgets !== folded.forgets) folded = { state: emptyState, lastId: 0, forgets };
     const stored = store.eventsAfter(folded.lastId);
