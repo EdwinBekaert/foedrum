@@ -231,6 +231,14 @@ describe('namedTestFiles: a test area marks a test file by its folder (ADR 1345)
       );
     });
 
+    it('reads the language of a test glob written in upper case: tests/**/*.PY names tests/add.py', () => {
+      const upper = [folderModule('py', { paths: ['tests/**', 'tests/**/*.PY'] })];
+      assert.deepEqual(
+        [...namedTestFiles(upper, ['tests/run.sh', 'tests/add.py'], false)],
+        [['py', ['tests/add.py']]],
+      );
+    });
+
     it('names a file whose name marks a test whatever its language, as before: regression test', () => {
       assert.deepEqual(
         [...namedTestFiles(python, ['tests/test_run.sh'], false)],
