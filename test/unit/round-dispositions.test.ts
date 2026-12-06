@@ -16,6 +16,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const deadline: TastingFinding = {
   file: 'src/wait.ts',
@@ -195,13 +196,11 @@ const files = {
       text: recipeText(
         'stout',
         [
-          { id: 'implement', brewer: 'cellarman' },
-          {
-            id: 'tasting',
-            brewer: 'taster',
+          brewerStep('implement', 'cellarman'),
+          brewerStep('tasting', 'taster', {
             lens: 'diff/correctness',
             onFindings: { goto: 'implement', maxRounds: 3 },
-          },
+          }),
           { action: 'openPullRequest' },
         ],
         { testFirst: false },

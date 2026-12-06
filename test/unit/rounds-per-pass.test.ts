@@ -13,6 +13,7 @@ import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import type { MergeResult } from '../../src/schemas/store.ts';
 import { attemptEvents } from '../helpers/attempt-events.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const deadlineAt = '2026-10-22T13:00:00.000Z';
 const pullRequest = 'https://github.com/acme/web/pull/12';
@@ -27,13 +28,11 @@ const loaded = loadRecipes({
   ...readBreweryFiles(join(import.meta.dirname, '..', '..', 'no-brewery')),
   recipes: [
     building('tasted', [
-      { id: 'implement', brewer: 'cellarman' },
-      {
-        id: 'taste',
-        brewer: 'taster',
+      brewerStep('implement', 'cellarman'),
+      brewerStep('taste', 'taster', {
         lens: 'diff/correctness',
         onFindings: { goto: 'implement', maxRounds: 1 },
-      },
+      }),
       {
         id: 'open',
         action: 'openPullRequest',
@@ -41,20 +40,18 @@ const loaded = loadRecipes({
       },
     ]),
     building('checked', [
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
+      brewerStep('implement', 'cellarman'),
+      checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
       { id: 'open', action: 'openPullRequest' },
     ]),
     building('brewed', [
-      { id: 'gauge', brewer: 'gauger' },
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
-      {
-        id: 'mutants',
-        brewer: 'brett',
+      brewerStep('gauge', 'gauger'),
+      brewerStep('implement', 'cellarman'),
+      checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
+      brewerStep('mutants', 'brett', {
         blocking: true,
         onBlocked: { findings: { goto: 'gauge', maxRounds: 2 } },
-      },
+      }),
       {
         id: 'open',
         action: 'openPullRequest',

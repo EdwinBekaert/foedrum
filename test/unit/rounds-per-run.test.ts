@@ -20,6 +20,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { HeadCheck } from '../../src/schemas/events.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
 const now = new Date('2026-11-10T09:00:00.000Z');
@@ -35,23 +36,21 @@ const loaded = loadRecipes({
   recipes: [
     // A plan reviewed by one Taster, whose findings go back to the plan once.
     building('tasted', [
-      { id: 'plan', brewer: 'brewmaster' },
-      {
-        id: 'taste',
-        brewer: 'taster',
+      brewerStep('plan', 'brewmaster'),
+      brewerStep('taste', 'taster', {
         lens: 'plan/naive-reader',
         onFindings: { goto: 'plan', maxRounds: 1 },
-      },
+      }),
     ]),
     // A change whose test check sends it back to the implementation once.
     building('checked', [
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
+      brewerStep('implement', 'cellarman'),
+      checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
       { id: 'open', action: 'openPullRequest' },
     ]),
     // A change whose pull request's failing checks send it back once.
     building('fixed', [
-      { id: 'implement', brewer: 'cellarman' },
+      brewerStep('implement', 'cellarman'),
       {
         id: 'open',
         action: 'openPullRequest',
@@ -61,33 +60,29 @@ const loaded = loadRecipes({
     // A change whose test check sends it back once in each pass, and whose Taster's findings send
     // it back once in the run.
     building('passed', [
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
-      {
-        id: 'taste',
-        brewer: 'taster',
+      brewerStep('implement', 'cellarman'),
+      checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
+      brewerStep('taste', 'taster', {
         lens: 'diff/correctness',
         onFindings: { goto: 'implement', maxRounds: 1 },
-      },
+      }),
       { id: 'open', action: 'openPullRequest' },
     ]),
     // A change whose surviving mutants go back to the Gauger, past its test check.
     building('brewed', [
-      { id: 'gauge', brewer: 'gauger' },
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
-      {
-        id: 'mutants',
-        brewer: 'brett',
+      brewerStep('gauge', 'gauger'),
+      brewerStep('implement', 'cellarman'),
+      checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
+      brewerStep('mutants', 'brett', {
         blocking: true,
         onBlocked: { findings: { goto: 'gauge', maxRounds: 2 } },
-      },
+      }),
       { id: 'open', action: 'openPullRequest' },
     ]),
     // A change whose test check and pull request's failing checks each send it back once.
     building('shipped', [
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 1 } },
+      brewerStep('implement', 'cellarman'),
+      checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 1 } }),
       {
         id: 'open',
         action: 'openPullRequest',
