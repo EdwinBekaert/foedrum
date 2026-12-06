@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { formatOrderStatus, statusRow } from '../../src/cli/status.ts';
-import { breweryCloseEffects } from '../../src/engine/brewery-closes.ts';
+import { breweryCloseEffects, closeStillDue } from '../../src/engine/brewery-closes.ts';
 import { effectMarker } from '../../src/engine/claim-effects.ts';
 import type { DriverEffects } from '../../src/engine/driver.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
@@ -217,7 +217,7 @@ describe('the end of a split order (ADR 0293)', () => {
 
   it("closes the order's issue with a comment once its last sub-order's pull request merges", async () => {
     const github = fakeGitHub();
-    const closes = breweryCloseEffects({ marks: github.marks('alice'), brewery });
+    const closes = breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' });
     assert.deepEqual(await settle(closes, fold([...split(), ...libReleased]), '1-1'), []);
     const state = fold([...split(), ...bothMerged]);
     const lines = await statusLines(state);
@@ -251,7 +251,11 @@ describe('the end of a split order (ADR 0293)', () => {
     assert.ok(lines.includes('Keeps the order open: #4 (cancelled)'), lines.join('\n'));
     assert.ok(!lines.some((line) => line.startsWith('🍻 **Done**')), lines.join('\n'));
     const github = fakeGitHub();
-    await settle(breweryCloseEffects({ marks: github.marks('alice'), brewery }), state, '1-1');
+    await settle(
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
+      state,
+      '1-1',
+    );
     assert.equal(github.issue(brewery, 1).state, undefined);
     assert.equal(github.issue(brewery, 1).comments.length, 0);
   });
@@ -392,7 +396,11 @@ describe('the end of a split order (ADR 0293)', () => {
     assert.ok(lines.includes('- #4 in acme/docs: needs refinement'), lines.join('\n'));
     assert.ok(lines.includes('Keeps the order open: #4 (needs refinement)'), lines.join('\n'));
     const github = fakeGitHub();
-    await settle(breweryCloseEffects({ marks: github.marks('alice'), brewery }), state, '1-1');
+    await settle(
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
+      state,
+      '1-1',
+    );
     assert.equal(github.issue(brewery, 1).state, undefined);
   });
 
@@ -409,7 +417,11 @@ describe('the end of a split order (ADR 0293)', () => {
       lines.join('\n'),
     );
     const github = fakeGitHub();
-    await settle(breweryCloseEffects({ marks: github.marks('alice'), brewery }), state, '1-1');
+    await settle(
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
+      state,
+      '1-1',
+    );
     assert.equal(github.issue(brewery, 1).state, undefined);
   });
 
@@ -427,7 +439,11 @@ describe('the end of a split order (ADR 0293)', () => {
     assert.ok(lines.includes('🍻 **Done**: every sub-order merged'), lines.join('\n'));
     assert.ok(!lines.some((line) => line.includes('#4')), lines.join('\n'));
     const github = fakeGitHub();
-    await settle(breweryCloseEffects({ marks: github.marks('alice'), brewery }), state, '1-1');
+    await settle(
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
+      state,
+      '1-1',
+    );
     assert.equal(github.issue(brewery, 1).state, 'closed');
   });
 
@@ -440,7 +456,7 @@ describe('the end of a split order (ADR 0293)', () => {
       body: `Every sub-order merged\n\n${effectMarker(key)}`,
     });
     order.state = 'closed';
-    const closes = breweryCloseEffects({ marks: github.marks('alice'), brewery });
+    const closes = breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' });
     const results = await settle(closes, fold([...split(), ...bothMerged]), '1-1');
     assert.deepEqual(results, [1, null]);
     assert.equal(order.comments.length, 1);
@@ -476,7 +492,11 @@ describe('the end of a split order (ADR 0293)', () => {
     );
     assert.ok(!lines.some((line) => line.startsWith('Keeps the order open')), lines.join('\n'));
     const github = fakeGitHub();
-    await settle(breweryCloseEffects({ marks: github.marks('alice'), brewery }), state, '1-1');
+    await settle(
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
+      state,
+      '1-1',
+    );
     assert.equal(github.issue(brewery, 1).state, undefined);
   });
 
@@ -542,7 +562,11 @@ describe('the end of a split order (ADR 0293)', () => {
     ]);
     const github = fakeGitHub();
     assert.deepEqual(
-      await settle(breweryCloseEffects({ marks: github.marks('alice'), brewery }), state, '1-1'),
+      await settle(
+        breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
+        state,
+        '1-1',
+      ),
       [],
     );
     assert.equal(github.issue(brewery, 1).state, undefined);
@@ -556,7 +580,11 @@ describe('the end of a split order (ADR 0293)', () => {
       ...opened('5-1', webPull),
       ended('5-1', webPull, 'merged'),
     ]);
-    await settle(breweryCloseEffects({ marks: github.marks('alice'), brewery }), state, '5-1');
+    await settle(
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
+      state,
+      '5-1',
+    );
     assert.equal(github.issue(brewery, 5).state, 'closed');
     assert.match(github.issue(brewery, 5).comments[0]?.body ?? '', /^Merged as acme\/web#31; /);
   });
@@ -564,7 +592,11 @@ describe('the end of a split order (ADR 0293)', () => {
   it("closes a sub-order's own issue once its pull request merged, as before (regression test)", async () => {
     const github = fakeGitHub();
     const state = fold([...split(), ...libReleased]);
-    await settle(breweryCloseEffects({ marks: github.marks('alice'), brewery }), state, '2-1');
+    await settle(
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
+      state,
+      '2-1',
+    );
     assert.equal(github.issue(brewery, 2).state, 'closed');
     assert.match(github.issue(brewery, 2).comments[0]?.body ?? '', /^Merged as acme\/lib#8; /);
   });
@@ -578,21 +610,28 @@ describe('a sub-order a person recorded merged (ADR 1496)', () => {
     ordered('2-1', 2, '1-1'),
     { type: 'batch.cancelled', batchId: '2-1', by: 'ada', via: 'terminal', at: routeBy },
   ];
-  const recorded = [...cancelled, subOrderMerged(2, byHand)];
-  const comment = `Merged as acme/lib#9, recorded by ada via terminal; Foedrum closes this issue.`;
+  const recorded = [...cancelled, subOrderMerged(2, byHand, '1-1')];
+  // The terminal recorded `ada`; public text names the login gh uses, `alice` (ADR 0509).
+  const comment = `Merged as acme/lib#9, recorded by alice via terminal; Foedrum closes this issue.`;
 
-  it('rolls it up as merged by hand, saying who recorded it', async () => {
+  it('rolls it up as merged by hand, naming the login, never the terminal user name (ADR 0509)', async () => {
     const lines = await statusLines(fold([...split(), ...recorded]));
+    // The status comment here is given no login: it says "a person".
     assert.ok(
-      lines.includes(`- #2 in acme/lib: <${byHand}>, merged by hand (ada via terminal)`),
+      lines.includes(`- #2 in acme/lib: <${byHand}>, merged by hand (a person via terminal)`),
       lines.join('\n'),
     );
+    assert.ok(!lines.some((line) => line.includes('ada')), lines.join('\n'));
   });
 
   it('no longer names it as what keeps the order open', async () => {
     const before = await statusLines(fold([...split(), ...cancelled]));
     assert.ok(before.includes('Keeps the order open: #2 (cancelled)'), before.join('\n'));
     const after = await statusLines(fold([...split(), ...recorded]));
+    assert.ok(
+      after.some((line) => line.includes('merged by hand')),
+      after.join('\n'),
+    );
     assert.ok(!after.some((line) => line.startsWith('Keeps the order open')), after.join('\n'));
   });
 
@@ -606,7 +645,11 @@ describe('a sub-order a person recorded merged (ADR 1496)', () => {
       ended('3-1', webPull, 'merged'),
     ]);
     const github = fakeGitHub();
-    await settle(breweryCloseEffects({ marks: github.marks('alice'), brewery }), state, '1-1');
+    await settle(
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
+      state,
+      '1-1',
+    );
     assert.equal(github.issue(brewery, 1).state, 'closed');
     assert.match(
       github.issue(brewery, 1).comments.at(-1)?.body ?? '',
@@ -616,14 +659,18 @@ describe('a sub-order a person recorded merged (ADR 1496)', () => {
 
   it("closes the sub-order's Brewery issue with a comment that says who recorded the merge", async () => {
     const state = fold([...split(), ...recorded]);
-    const effects = breweryCloseEffects({ marks: fakeGitHub().marks('alice'), brewery });
+    const effects = breweryCloseEffects({
+      marks: fakeGitHub().marks('alice'),
+      brewery,
+      login: 'alice',
+    });
     assert.deepEqual(
       effects.due(state, '1-1').map(({ effect }) => effect),
       ['merged.2.comment', 'merged.2.issue'],
     );
     const github = fakeGitHub();
     const results = await settle(
-      breweryCloseEffects({ marks: github.marks('alice'), brewery }),
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
       state,
       '1-1',
     );
@@ -635,12 +682,48 @@ describe('a sub-order a person recorded merged (ADR 1496)', () => {
     assert.ok(said?.body.includes(effectMarker(key)), 'the comment carries its key');
   });
 
+  it('says "a person" recorded the merge where it knows no login (ADR 0509)', async () => {
+    const github = fakeGitHub();
+    const closes = breweryCloseEffects({ marks: github.marks('alice'), brewery, login: undefined });
+    await settle(closes, fold([...split(), ...recorded]), '1-1');
+    assert.match(
+      github.issue(brewery, 2).comments[0]?.body ?? '',
+      /^Merged as acme\/lib#9, recorded by a person via terminal; /,
+    );
+  });
+
+  it("keeps the order's batch while a sub-order's close by hand is still due, so rack keeps it", () => {
+    const merged = [
+      ...split(),
+      ...recorded,
+      { ...released, version: 'v1.5.0' },
+      ordered('3-1', 3, '1-1'),
+      ...opened('3-1', webPull),
+      ended('3-1', webPull, 'merged'),
+    ];
+    const applied = (...effects: string[]): Event[] =>
+      effects.map((effect) => ({
+        type: 'effect.applied',
+        key: effectKey.encode({ batchId: '1-1', effect }),
+        result: null,
+      }));
+    // The order's own close went out; its sub-order's did not.
+    const orderClosed = fold([...merged, ...applied('close.comment', 'close.issue')]);
+    const batch = (state: State) => state.batches.get('1-1') ?? assert.fail('no batch 1-1');
+    assert.equal(closeStillDue(orderClosed, batch(orderClosed)), true);
+    const allClosed = fold([
+      ...merged,
+      ...applied('close.comment', 'close.issue', 'merged.2.comment', 'merged.2.issue'),
+    ]);
+    assert.equal(closeStillDue(allClosed, batch(allClosed)), false);
+  });
+
   it('finds the Brewery issue a person closed already: no comment, no second close', async () => {
     const state = fold([...split(), ...recorded]);
     const github = fakeGitHub();
     github.issue(brewery, 2).state = 'closed';
     const results = await settle(
-      breweryCloseEffects({ marks: github.marks('alice'), brewery }),
+      breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' }),
       state,
       '1-1',
     );
@@ -664,7 +747,11 @@ describe('a sub-order a person recorded merged (ADR 1496)', () => {
         dependencies: [],
       },
     ]);
-    const effects = breweryCloseEffects({ marks: fakeGitHub().marks('alice'), brewery });
+    const effects = breweryCloseEffects({
+      marks: fakeGitHub().marks('alice'),
+      brewery,
+      login: 'alice',
+    });
     assert.deepEqual(
       effects.due(state, '1-2').filter(({ effect }) => effect.startsWith('merged.')),
       [],

@@ -251,10 +251,10 @@ describe('logPathOf', () => {
       { type: 'order.continued', order: { issue: 12 }, by: 'ada', via: 'terminal' },
       'events.jsonl',
     ],
-    // A sub-order merged by hand names no batch of its own (ADR 1496).
+    // A sub-order merged by hand goes with its order's batch, which rack archives (ADR 1496).
     'sub_order.merged': [
-      subOrderMerged(144, 'https://github.com/acme/web/pull/1489'),
-      'events.jsonl',
+      subOrderMerged(144, 'https://github.com/acme/web/pull/1489', 'b1'),
+      'batches/b1/events.jsonl',
     ],
     // A wind-down names no batch: it holds the whole Brewery's intake (#1239).
     'wind_down.started': [windDownStarted(), 'events.jsonl'],

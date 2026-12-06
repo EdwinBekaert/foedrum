@@ -770,15 +770,8 @@ function run(draft: Draft, command: Command): Event[] {
     case 'check_slot':
       rescheduleCheck(draft, command);
       break;
-    case 'merged': {
-      const { subOrders, pullRequest, by, via } = command;
-      const why = mergedRefusal(draft.state, subOrders, pullRequest);
-      if (why !== undefined) throw new Refusal(why);
-      for (const issue of subOrders) {
-        draft.push({ type: 'sub_order.merged', issue, pullRequest, by, via, at: draft.after(0) });
-      }
-      break;
-    }
+    case 'merged':
+      throw new Error('not implemented');
     default: {
       const unhandled: never = command;
       throw new Error(`Unhandled command ${JSON.stringify(unhandled)}`);

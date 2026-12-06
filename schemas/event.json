@@ -3575,6 +3575,10 @@
           "type": "string",
           "const": "sub_order.merged"
         },
+        "batchId": {
+          "type": "string",
+          "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+        },
         "issue": {
           "type": "integer",
           "exclusiveMinimum": 0,
@@ -3605,6 +3609,7 @@
       },
       "required": [
         "type",
+        "batchId",
         "issue",
         "pullRequest",
         "by",

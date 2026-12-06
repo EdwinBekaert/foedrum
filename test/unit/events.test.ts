@@ -298,7 +298,7 @@ const valid: Record<Event['type'], Event> = {
     zone: 'Europe/Brussels',
   },
   'order.continued': { type: 'order.continued', by: 'ada', via: 'plugin' },
-  'sub_order.merged': subOrderMerged(144, 'https://github.com/acme/web/pull/1489'),
+  'sub_order.merged': subOrderMerged(144, 'https://github.com/acme/web/pull/1489', '136-1'),
   'wind_down.started': windDownStarted(),
   'wind_down.ended': windDownEnded(),
   'order.ranked': {

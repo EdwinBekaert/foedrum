@@ -127,8 +127,8 @@ describe('foedrum merged (ADR 1496)', () => {
     assert.deepEqual(
       recorded().map((event) => ({ ...event, at: '' })),
       [
-        { ...subOrderMerged(144, byHand), at: '' },
-        { ...subOrderMerged(147, byHand), at: '' },
+        { ...subOrderMerged(144, byHand, '136-1'), at: '' },
+        { ...subOrderMerged(147, byHand, '136-1'), at: '' },
       ],
     );
     assert.deepEqual(read, [byHand]);
@@ -174,10 +174,29 @@ describe('foedrum merged (ADR 1496)', () => {
     assert.deepEqual(read, []);
   });
 
-  it('asks for an issue when it is given only the pull request', async () => {
-    const result = await run(['merged', byHand]);
-    assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /missing <issue>/);
+  it('names every argument it is missing, given only the pull request or only an issue', async () => {
+    for (const argv of [
+      ['merged', byHand],
+      ['merged', '144'],
+    ]) {
+      const result = await run(argv);
+      assert.equal(result.exitCode, 2, argv.join(' '));
+      assert.match(result.stderr, /missing <issue>\.\.\. <pull-request>/, argv.join(' '));
+    }
+  });
+
+  it("applies the closes on each order's batch when the sub-orders named are of two orders", async () => {
+    store.withTransaction((tx) => {
+      tx.append({ type: 'batch.ordered', batchId: '200-1', order: { issue: 200 }, routeBy });
+      tx.append({
+        type: 'order.decomposed',
+        batchId: '200-1',
+        subOrders: [{ issue: 201, repo: 'acme/web' }],
+        dependencies: [],
+      });
+    });
+    assert.equal((await run(['merged', '144', '201', byHand])).exitCode, 0);
+    assert.deepEqual(applied, ['136-1', '200-1']);
   });
 
   it('is listed by --help with its issues before its pull request', async () => {

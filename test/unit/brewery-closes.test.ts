@@ -61,7 +61,7 @@ describe('breweryCloseEffects', () => {
       takes: () => true,
       stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
       limits: () => defaultLimits,
-      effects: breweryCloseEffects({ marks, brewery }),
+      effects: breweryCloseEffects({ marks, brewery, login: 'alice' }),
       report: (notice) => notices.push(notice),
     });
     drivers.push(driver);

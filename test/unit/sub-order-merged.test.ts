@@ -109,8 +109,8 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
     assert.deepEqual(
       recorded.map((event) => ({ ...event, at: '' })),
       [
-        { ...subOrderMerged(144, byHand), at: '' },
-        { ...subOrderMerged(147, byHand), at: '' },
+        { ...subOrderMerged(144, byHand, '136-1'), at: '' },
+        { ...subOrderMerged(147, byHand, '136-1'), at: '' },
       ],
     );
     assert.equal(recorded[0]?.type === 'sub_order.merged' && recorded[0].at, now.toISOString());
@@ -288,6 +288,36 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
     assert.equal(state().subOrders.get(144)?.merged?.closeOn, '136-1');
   });
 
+  it("records it under the order's latest batch, which a later breakdown made", () => {
+    append([
+      ...split,
+      ordered('136-2', 136),
+      {
+        type: 'order.decomposed',
+        batchId: '136-2',
+        subOrders: [{ issue: 144, repo: web }],
+        dependencies: [],
+      },
+    ]);
+    merged([144]);
+    const [record] = events().filter(({ type }) => type === 'sub_order.merged');
+    assert.equal(record?.type === 'sub_order.merged' && record.batchId, '136-2');
+    assert.equal(state().subOrders.get(144)?.merged?.closeOn, '136-2');
+  });
+
+  it("is forgotten with its order's batches by rack's archive, and the log folds again (ADR 0383)", () => {
+    append(split);
+    merged([144]);
+    store.forget(['136-1', '144-1']);
+    assert.deepEqual(
+      events().filter(({ type }) => type === 'sub_order.merged'),
+      [],
+    );
+    assert.doesNotThrow(() => state());
+    log = createCommandLog({ store, recipes: fakeRecipes({}) });
+    assert.equal(log.state().subOrders.has(144), false);
+  });
+
   it('folds an old log with no record as before: nothing is merged by hand (regression test)', () => {
     append(split);
     assert.equal(state().subOrders.get(144)?.merged, undefined);
@@ -297,7 +327,7 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
 
 describe('the fold of sub_order.merged (ADR 1496)', () => {
   it('keeps the pull request, who and from where, and the order batch whose effects close it', () => {
-    const state = fold([...split, subOrderMerged(144, byHand)]);
+    const state = fold([...split, subOrderMerged(144, byHand, '136-1')]);
     assert.deepEqual(state.subOrders.get(144)?.merged, {
       pullRequest: byHand,
       by: 'ada',
@@ -309,9 +339,19 @@ describe('the fold of sub_order.merged (ADR 1496)', () => {
 
   it('refuses a second record of one sub-order, and a record of what is no sub-order', () => {
     assert.throws(
-      () => fold([...split, subOrderMerged(144, byHand), subOrderMerged(144, byHand)]),
+      () =>
+        fold([
+          ...split,
+          subOrderMerged(144, byHand, '136-1'),
+          subOrderMerged(144, byHand, '136-1'),
+        ]),
       InvalidLogError,
     );
-    assert.throws(() => fold([...split, subOrderMerged(999, byHand)]), InvalidLogError);
+    assert.throws(() => fold([...split, subOrderMerged(999, byHand, '136-1')]), InvalidLogError);
+  });
+
+  it("refuses a record under a batch that is not its order's", () => {
+    assert.throws(() => fold([...split, subOrderMerged(144, byHand, '144-1')]), InvalidLogError);
+    assert.doesNotThrow(() => fold([...split, subOrderMerged(144, byHand, '136-1')]));
   });
 });

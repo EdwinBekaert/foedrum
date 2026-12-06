@@ -20,6 +20,8 @@ export interface BreweryClosesOptions {
   marks: Pick<IssueMarks, 'findComment' | 'comment' | 'issueState' | 'setIssueState'>;
   /** The Brewery repository, `owner/name`. */
   brewery: string;
+  /** The GitHub login gh uses, which a close names for who recorded a merge; none says "a person" (ADR 0509). */
+  login: string | undefined;
 }
 
 /** The effects of a close, by the name its key carries: the comment first, then the close. */

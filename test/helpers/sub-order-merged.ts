@@ -3,13 +3,18 @@
 
 import type { Event } from '../../src/schemas/events.ts';
 
-/** Sub-order `issue` merged in `pullRequest`, recorded by `by` from the terminal. */
+/**
+ * Sub-order `issue` merged in `pullRequest`, recorded by `by` from the terminal while `batchId` was
+ * its order's latest batch.
+ */
 export const subOrderMerged = (
   issue: number,
   pullRequest: string,
+  batchId: string,
   by = 'ada',
 ): Extract<Event, { type: 'sub_order.merged' }> => ({
   type: 'sub_order.merged',
+  batchId,
   issue,
   pullRequest,
   by,
