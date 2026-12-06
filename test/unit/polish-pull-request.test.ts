@@ -94,7 +94,10 @@ describe("the polishing out doc's pull request sections (#1564)", () => {
 
   it("refuses the sections on a fine's out doc, which writes none: regression test", () => {
     const parsed = FiningOutDoc.safeParse({ ...done, howItWorks: 'It works.' });
-    assert.equal(parsed.success, false);
+    assert.deepEqual(
+      parsed.error?.issues.map((issue) => (issue.code === 'unrecognized_keys' ? issue.keys : [])),
+      [['howItWorks']],
+    );
     assert.equal(FiningOutDoc.safeParse(done).success, true);
   });
 });
