@@ -11,6 +11,7 @@ import { type AttemptRef, attemptKey } from '../engine/attempt-key.ts';
 import { mergedBase, mergedBaseOnLine } from '../engine/base-merge.ts';
 import type { Env } from '../engine/brewer-env.ts';
 import type { AttemptEnd, BrewerRunner } from '../engine/brewer-runner.ts';
+import { passedTreeBefore } from '../engine/check-readings.ts';
 import type { Batch, State } from '../engine/fold.ts';
 import type { StepChecks } from '../engine/recipe-files.ts';
 import type { AttemptProgress } from '../engine/supervisor.ts';
@@ -267,6 +268,23 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
         isAncestorIn(options.git, options.clone(worktree.repo))(commit, of),
     })) ?? startOf(batch, worktree);
 
+  /**
+   * The tree the attempt just before `ref` passed, when git says it is on the line to the
+   * worktree's branch: where the test line's change starts for a later green, in place of
+   * `baseOf` (ADR 1477). Git is asked only when such a tree exists, and nothing is awaited
+   * otherwise, so the first check starts at once, before the engine could stop the attempt.
+   */
+  const passedTree = (
+    batch: Batch,
+    { stepId, attempt }: AttemptRef,
+    worktree: WorktreeRef,
+  ): Promise<string | undefined> | undefined => {
+    const tree = passedTreeBefore(state(), batch, stepId, attempt);
+    if (tree === undefined) return undefined;
+    const onLine = isAncestorIn(options.git, options.clone(worktree.repo));
+    return onLine(tree, `refs/heads/${worktree.branch}`).then((is) => (is ? tree : undefined));
+  };
+
   /** Where the batch started in the worktree's repository. */
   const startOf = (batch: Batch, worktree: WorktreeRef): string | undefined =>
     batch.starts?.[worktree.repo.toLowerCase()]?.commit;
@@ -422,8 +440,9 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       return { ending: { kind: 'succeeded', output: null } };
     }
     // The test map matters to a step that runs the tests: a red proof, or a step with a test check.
-    // Without maps and without a merge nothing is awaited (ADR 0452), so the first check starts at
-    // once, before the engine could stop the attempt.
+    // Without maps, without a merge and without a passing green's tree to ask git of, nothing is
+    // awaited (ADR 0452, ADR 1477), so the first check starts at once, before the engine could stop
+    // the attempt.
     const reads = options.testMap !== undefined && (of !== undefined || refs.includes('test'));
     // The merged base, asked of git once for the attempt, by whichever reader needs it first.
     let merged: Promise<string | undefined> | undefined;
@@ -466,13 +485,19 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       }
     }
     // A survey's check reads every module's report: the full test (ADR 0242).
-    // Git is asked only where a merge was recorded, so a batch that merged nothing awaits nothing.
+    // A later green after a passing one asks git whether that tree is on the line, and reads the
+    // change from it, whatever the batch merged since (ADR 1477). Otherwise git is asked only where
+    // a merge was recorded, so a batch that merged nothing awaits nothing.
+    const passing =
+      of !== undefined || survey !== undefined ? undefined : passedTree(batch, ref, worktree);
+    const since = passing === undefined ? undefined : await passing;
     const base =
       of !== undefined || survey !== undefined
         ? undefined
-        : mergedBase(state(), batch.id) === undefined
-          ? startOf(batch, worktree)
-          : await baseOnce();
+        : (since ??
+          (mergedBase(state(), batch.id) === undefined
+            ? startOf(batch, worktree)
+            : await baseOnce()));
     const end =
       of !== undefined
         ? await proveRed(batch, ref, worktree, current.deadlineAt, of, signal, baseOnce)
@@ -485,10 +510,13 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       signal,
       baseOnce,
       survey !== undefined,
+      since,
     );
     if (survey !== undefined) return agreed(batch, ref, worktree, survey, judged);
     // A kind's run names no tests, so a step that ran one says nothing of the tests named (ADR 0430).
-    return maps === undefined || kinds.runs.length > 0
+    // Nor does a run narrowed to the change since the passing green's tree: the earlier green's
+    // record of them stands (ADR 1477).
+    return maps === undefined || kinds.runs.length > 0 || (since !== undefined && ranChanged(end))
       ? judged
       : namedTestsRead(batch, judged, worktree, maps);
   };
@@ -511,6 +539,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     signal: AbortSignal,
     baseOnce: BaseOnce,
     surveying: boolean,
+    since?: string,
   ): Promise<AttemptEnd> => {
     const named = [...(stale?.named ?? [])];
     const kept = stale?.kept ?? options.testMap?.keptIn?.(worktree.repo) ?? 'repo';
@@ -521,7 +550,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
       tip?.kind === 'map' && !changed
         ? (modules: readonly EffectiveModule[]) => named.push(...staleByRun(worktree, modules))
         : undefined;
-    const judged = await afterTest(worktree, end, read, signal, baseOnce, byRun, surveying);
+    const judged = await afterTest(worktree, end, read, signal, baseOnce, byRun, surveying, since);
     return withStale(judged, worktree.repo, kept, named);
   };
 
@@ -584,6 +613,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     reached?: (modules: readonly EffectiveModule[]) => void,
     /** A survey's check, which sends a module no line reaches back to the survey (ADR 0298). */
     surveying = false,
+    since?: string,
   ): Promise<AttemptEnd> => {
     const { testMap } = options;
     const test = end.readings?.find(
@@ -642,7 +672,7 @@ export function createCheckRunner(options: CheckRunnerOptions): CheckRunner {
     // A red proof reads no coverage: the uncovered-line check is a check step's (ADR 0274).
     // A step another check already failed or blocked keeps that ending.
     if (read === undefined || base === undefined || end.ending.kind !== 'succeeded') return end;
-    return uncovered(end, worktree, { base, before, after: after.map }, signal);
+    return uncovered(end, worktree, { base, before, after: after.map }, signal, since);
   };
 
   return {

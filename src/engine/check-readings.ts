@@ -4,7 +4,7 @@
 
 import type { GravityReading } from '../schemas/events.ts';
 import { startMergeOf } from './base-merge.ts';
-import { type Attempt, type Batch, latestAttempt, type State } from './fold.ts';
+import { type Attempt, attemptBefore, type Batch, latestAttempt, type State } from './fold.ts';
 import { checkOf, readingText } from './status-comment.ts';
 
 /** `readings` with the repository's setup left out (ADR 0163): the run's, not the change's. */
@@ -46,6 +46,24 @@ export const passedOn = (state: State, batch: Batch, stepId: string, commit: str
     latest.outcome.kind === 'succeeded' &&
     checkedCommit(state, batch, stepId, latest) === commit
   );
+};
+
+/**
+ * The tree the attempt just before attempt `attempt` of the check step `stepId` passed: the commit
+ * it checked. Undefined when that attempt did not succeed, or was scheduled under another recipe,
+ * whose step may not have run the tests (ADR 1477).
+ */
+export const passedTreeBefore = (
+  state: State,
+  batch: Batch,
+  stepId: string,
+  attempt: number,
+): string | undefined => {
+  const step = batch.steps.get(stepId);
+  const before = step && attemptBefore(step, attempt);
+  if (before?.phase !== 'finished' || before.outcome.kind !== 'succeeded') return undefined;
+  if (before.recipe !== step?.attempts.get(attempt)?.recipe) return undefined;
+  return checkedCommit(state, batch, stepId, before);
 };
 
 /** The `checks` input of an attempt that starts at `commit`, and the text its brewer reads. */
