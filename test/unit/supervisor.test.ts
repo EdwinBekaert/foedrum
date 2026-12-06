@@ -31,6 +31,7 @@ import {
   pushed,
   secondHead,
 } from '../helpers/open-pull-request.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
 
 const minute = 60_000;
@@ -457,7 +458,7 @@ describe('planTick: stalls (ADR 0027)', () => {
   it('leaves an attempt whose step its recipe file no longer has, and still expires another batch', () => {
     // The step was renamed in the file under the running batch: the real Recipe has no "plan".
     const loaded = loadRecipes({
-      recipes: [{ path: 'recipes/pint.jsonc', text: recipeText('pint', [{ brewer: 'malt' }]) }],
+      recipes: [{ path: 'recipes/pint.jsonc', text: recipeText('pint', [brewerStep(undefined, 'malt')]) }],
       brewers: [{ path: 'brewers/malt.md', text: brewerText('malt', { stall: { minutes: 1 } }) }],
     });
     assert.ok(loaded.valid);
