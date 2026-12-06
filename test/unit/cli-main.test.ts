@@ -2,8 +2,8 @@
 // wiring main.ts runs (cliFromCheckout), against real store files and recipe files, which a unit
 // test may hold (ADR 0021). gh answers from captured output over a runner that starts nothing, and
 // the PATH lookup is made up, so no command here starts a process or reads this machine's tools
-// (ADR 0086, ADR 0362). The output itself is in cli.test.ts; listing a kept branch, which needs
-// git, is in test/integration/cli.test.ts.
+// (ADR 0086, ADR 0362). The output itself is in cli.test.ts; listing a kept branch, which asks
+// git, is in cli-main-wiring.test.ts, over a fake exec.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
