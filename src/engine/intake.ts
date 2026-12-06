@@ -1,26 +1,24 @@
-// The intake (ADR 0008, ADR 0043, ADR 0068). One pass, in this order:
+// The intake (docs/design/intake/README.md). One pass, in this order:
 // - records the end of each pull request of a batch on tap that merged or closed
-//   (`pull_request.ended`), the fact a claimed batch's release waits for (ADR 0198);
+//   (`pull_request.ended`), the fact a claimed batch's release waits for;
 // - records the checks on each open pull request's head: since when it waits for them, and how
-//   each one finished once they all have (ADR 0213);
-// - checks each open pull request whose base's tip moved against that tip (ADR 0198);
+//   each one finished once they all have;
+// - checks each open pull request whose base's tip moved against that tip;
 // - records the latest release of each repository a merged `release` blocker waits on, once it
-//   holds a merge of every blocker waiting on it (ADR 0223);
-// - walks one queue, in rank order (ADR 0208) and only up to the Brewery's free capacity: the
-//   Brewery's own issues that carry a `recipe:<name>` label, which it orders as `<issue>-1`, the
-//   ready sub-orders of its orders, which it orders as `<issue>-1` under their order's batch
-//   (ADR 0211), and the candidates of each repository with an intake filter, whose filter labels
-//   someone in `users` added last, read from the events of each issue that passes every other
-//   check (ADR 0359), which it claims and orders as `<alias>-<issue>`, each Ordered until it is
-//   routed by its deadline (ADR 0032),
-//   skipping what a recipe's `concurrency` or the open-order limit holds (ADR 0217), and an issue
-//   that an open issue blocks on GitHub, whose links it reads only when its listing counts some
-//   (ADR 0433);
+//   holds a merge of every blocker waiting on it;
+// - walks one queue, in rank order and only up to the Brewery's free capacity: the Brewery's own
+//   issues that carry a `recipe:<name>` label, which it orders as `<issue>-1`, the ready sub-orders
+//   of its orders, which it orders as `<issue>-1` under their order's batch, and the candidates of
+//   each repository with an intake filter, whose filter labels someone in `users` added last, read
+//   from the events of each issue that passes every other check, which it claims and orders as
+//   `<alias>-<issue>`, each Ordered until it is routed by its deadline, skipping what a recipe's
+//   `concurrency` or the open-order limit holds, and an issue that an open issue blocks on GitHub,
+//   whose links it reads only when its listing counts some;
 // - routes every Ordered batch whose Brewery issue it read by that issue's one `recipe:<name>`
 //   label, whoever ordered it: this pass, a pass killed before it routed, or a retry. A claimed
-//   batch's Brewery issue is its order (ADR 0144, ADR 0156), never the target issue; with no label
-//   it is routed to the Brewery's default recipe, as the router (ADR 0449). A batch whose recipe
-//   brews its `concurrency` waits Ordered (ADR 0217).
+//   batch's Brewery issue is its order, never the target issue; with no label it is routed to the
+//   Brewery's default recipe, as the router. A batch whose recipe brews its `concurrency` waits
+//   Ordered.
 // Everything it reads from the tracker is untrusted input; it decides nothing by asking a model.
 
 import type { BreweryConfig } from '../schemas/brewery-config.ts';
@@ -66,15 +64,14 @@ import { recipeLabels } from './recipe-labels.ts';
 import { type ReleaseReader, recordReleases } from './releases.ts';
 
 /**
- * What the intake reads: the open issues of a target repository (architecture §3.1's `Tracker`,
- * ADR 0008) and how a pull request of a batch stands (its `CodeHost`). On GitHub both are one API
- * (ADR 0050).
+ * What the intake reads: the open issues of a target repository (architecture §3.1's `Tracker`)
+ * and how a pull request of a batch stands (its `CodeHost`). On GitHub both are one API.
  */
 export interface TargetTracker {
   /**
    * The open issues of `repo`; pull requests may be among them. With `filter`, the code host may
-   * leave out issues that do not pass it, but need not: the caller checks every issue again
-   * (ADR 0068). Stops when `signal` aborts.
+   * leave out issues that do not pass it, but need not: the caller checks every issue again.
+   * Stops when `signal` aborts.
    */
   issues(
     repo: string,
@@ -102,15 +99,15 @@ export type IntakeNotice =
   /** `by`: the Brewery the claim's record names, or undefined when it cannot be read. */
   | { kind: 'taken'; repo: string; issue: number; by: string | undefined }
   | { kind: 'refused'; command: EngineCommand; reason: string }
-  /** An Ordered batch routed by its issue's `recipe:<name>` label (ADR 0068). */
+  /** An Ordered batch routed by its issue's `recipe:<name>` label. */
   | { kind: 'routed'; batchId: string; recipe: string }
   /** An Ordered batch whose label names no one recipe it can brew; reported once per reason. */
   | { kind: 'unrouted'; batchId: string; reason: string }
-  /** An issue of the queue a limit holds (ADR 0217); reported once per issue and reason. */
+  /** An issue of the queue a limit holds; reported once per issue and reason. */
   | { kind: 'held'; repo: string; issue: number; reason: string }
-  /** A candidate whose intake labels nobody in `users` added (ADR 0359); once per issue and reason. */
+  /** A candidate whose intake labels nobody in `users` added; once per issue and reason. */
   | { kind: 'unapproved'; repo: string; issue: number; reason: string }
-  /** A release of a repository a `release` blocker waits on, recorded (ADR 0223). */
+  /** A release of a repository a `release` blocker waits on, recorded. */
   | { kind: 'released'; repo: string; version: string }
   /** A repository it could not list or claim in, or a pull request it could not read. */
   | { kind: 'failed'; what: string; error: unknown };
@@ -121,27 +118,27 @@ export interface IntakeOptions {
   archived?: () => ReadonlySet<string>;
   /**
    * The Brewery's owner/name: when given, a pass orders its labelled issues and routes the
-   * Ordered batches by their labels (ADR 0068), a claimed batch by its Brewery issue's (ADR 0156).
+   * Ordered batches by their labels, a claimed batch by its Brewery issue's.
    */
   brewery?: string;
   tracker: TargetTracker;
   claims: ClaimHost;
   claimant: Claimant;
   /**
-   * The Brewery's `users` (architecture §10): who opens a Brewery order (ADR 0068), and who adds a
-   * target issue's intake labels (ADR 0359).
+   * The Brewery's `users` (architecture §10): who opens a Brewery order, and who adds a target
+   * issue's intake labels.
    */
   authors: readonly string[];
-  /** In the order the Brewery's config names them, which breaks a tie of arrival (ADR 0208). */
+  /** In the order the Brewery's config names them, which breaks a tie of arrival. */
   repositories: readonly IntakeRepository[];
   /** How many batches may be Ordered or Brewing at once. */
   capacity: number;
-  /** A recipe's `concurrency` and the open-order limit (ADR 0217); none by default. */
+  /** A recipe's `concurrency` and the open-order limit; none by default. */
   limits?: Limits;
   /**
    * The Brewery's default recipe: `name`, which routes a claimed batch whose Brewery issue carries
-   * no recipe label (ADR 0449), or `refusal`, why it cannot run it, which keeps the batch waiting
-   * for a label and is said once. None by default: such a batch waits for its label.
+   * no recipe label, or `refusal`, why it cannot run it, which keeps the batch waiting for a label
+   * and is said once. None by default: such a batch waits for its label.
    */
   defaultRecipe?: { name: string; refusal?: string };
   clock: () => Date;
@@ -150,38 +147,38 @@ export interface IntakeOptions {
    * How long one pass may take: whole milliseconds, at most half the default batch lease (2.5
    * min), and that by default. A pass makes many requests, each with its own timeout, so it needs a
    * bound of its own. `serve` runs it beside the driver's ticks, never inside one, and the deadline
-   * bounds how long a stop waits for it (ADR 0044, ADR 0068, #130).
+   * bounds how long a stop waits for it (ADR 0068).
    */
   deadlineMs?: number;
   /**
    * The repositories whose open pull requests each pass checks against their base once its tip
-   * moves (ADR 0198); none by default, and none on a git without `merge-tree --write-tree`.
+   * moves; none by default, and none on a git without `merge-tree --write-tree`.
    */
   bases?: readonly BaseCheckRepository[];
   /**
    * What reads the checks on each open pull request's head, which each pass records once they
-   * finish (ADR 0213); none by default.
+   * finish; none by default.
    */
   checks?: PullRequestCheckReader;
   /**
    * What reads the reviews of each open pull request, which each pass records when those of
-   * someone in `authors` that ask for changes change (ADR 0382); none by default.
+   * someone in `authors` that ask for changes change; none by default.
    */
   reviews?: PullRequestReviewReader;
   /**
    * What reads the latest release of each repository a `release` blocker waits on, which each pass
-   * records once it holds the blockers' merges (ADR 0223); none by default.
+   * records once it holds the blockers' merges; none by default.
    */
   releases?: ReleaseReader;
   /**
    * What a pass awaits after it ordered a batch and before it routes, while an Ordered batch waits
-   * for its route: the driver's effects, so the issue shows the Ordered lane before its batch brews in the
-   * same pass (ADR 0316). Nothing by default.
+   * for its route: the driver's effects, so the issue shows the Ordered lane before its batch brews
+   * in the same pass. Nothing by default.
    */
   ordered?: () => Promise<void>;
 }
 
-/** The route of an issue with no recipe label to the Brewery's default recipe (ADR 0370, ADR 0449). */
+/** The route of an issue with no recipe label to the Brewery's default recipe (ADR 0449). */
 export const DEFAULT_REASON = "the Brewery's default recipe, for an issue with no recipe label";
 
 /** No recipe's concurrency and no open-order limit: only the Brewery's free capacity holds. */
@@ -205,11 +202,11 @@ export const freeCapacity = (state: State, capacity: number): number => {
 };
 
 /**
- * Whether the intake orders the Brewery's issue `issue` (ADR 0068): open, not a pull request, opened
- * by one of `authors`, with a `recipe:<name>` label, and with no batch here in any lane. A
- * sub-order is ordered by its decomposition, and the order of a claimed issue by its claim, never by
- * the intake (ADR 0144); an approved plan's sub-issue carries `foedrum:sub-order` from its opening,
- * before its decomposition is recorded (ADR 0285).
+ * Whether the intake orders the Brewery's issue `issue`: open, not a pull request, opened by one
+ * of `authors`, with a `recipe:<name>` label, and with no batch here in any lane. A sub-order is
+ * ordered by its decomposition, and the order of a claimed issue by its claim, never by the
+ * intake; an approved plan's sub-issue carries `foedrum:sub-order` from its opening, before its
+ * decomposition is recorded.
  */
 export const isBreweryOrder = (
   issue: TargetIssue,
@@ -219,7 +216,6 @@ export const isBreweryOrder = (
   issue.state === 'open' &&
   !issue.pullRequest &&
   recipeLabels(issue.labels).length > 0 &&
-  // An approved plan's sub-issue, also before its breakdown is recorded (ADR 0285).
   !issue.labels.some((label) => same(label, SUB_ORDER)) &&
   authors.some((author) => same(author, issue.author)) &&
   (state.orders.get(issue.number)?.batchIds.length ?? 0) === 0 &&
@@ -241,14 +237,14 @@ export interface Listing {
 /** An order of the pass's queue: a Brewery issue, or a target issue of `repository`. */
 export interface QueuedIssue extends QueuedOrder {
   repository?: IntakeRepository;
-  /** How many open issues its listing says it is "blocked by": none for a sub-order (ADR 0433). */
+  /** How many open issues its listing says it is "blocked by": none for a sub-order. */
   blockedBy: number;
 }
 
 /**
- * The ready sub-orders the intake would order (ADR 0211), each at its order's arrival and in its
- * plan's order: only while `listed` shows the order's issue and its own open, since a person who
- * closed either has dropped it.
+ * The ready sub-orders the intake would order, each at its order's arrival and in its plan's
+ * order: only while `listed` shows the order's issue and its own open, since a person who closed
+ * either has dropped it.
  */
 const subOrdersQueued = (state: State, listed: readonly TargetIssue[]): QueuedIssue[] => {
   const open = new Map(
@@ -260,12 +256,11 @@ const subOrdersQueued = (state: State, listed: readonly TargetIssue[]): QueuedIs
     const created = open.get(order)?.created;
     const listed = open.get(issue);
     if (created === undefined || listed === undefined) return [];
-    // A sub-order waits for a person while it is marked, recipe label or not (ADR 0285).
+    // A sub-order waits for a person while it is marked, recipe label or not.
     if (listed.labels.some((label) => same(label, NEEDS_REFINEMENT))) return [];
     const subOrder = { issue, parentBatchId, ...(plan === undefined ? {} : { plan }) };
-    // Left to the ledger, which holds it until its blockers merged (ADR 0211, ADR 0433). It sorts
-    // where a rank put its order: a claimed order's is its target issue, at its Brewery issue's
-    // arrival (ADR 0545).
+    // Left to the ledger, which holds it until its blockers merged. It sorts where a rank put its
+    // order: a claimed order's is its target issue, at its Brewery issue's arrival.
     return [{ order: orderRefOf(state, order), created, source: 0, subOrder, blockedBy: 0 }];
   });
 };
@@ -274,9 +269,8 @@ const subOrdersQueued = (state: State, listed: readonly TargetIssue[]): QueuedIs
  * The issues of `repo` the intake leaves alone for the batches of this Brewery (ADR 0466): those
  * whose latest batch, in any lane, is not a cancelled one whose claim is released. A cancel takes
  * the intake label off, so the issue starts over when a person puts it back; until the release is
- * done the claim ref is still ours and a new batch would lose it to that release (ADR 0105). Every
- * effect counts, so a cancel released before ADR 0466, which the driver does not release again,
- * keeps its issue left alone as it was.
+ * done the claim ref is still ours and a new batch would lose it to that release. Every effect
+ * counts, so a cancel whose release the driver will not run again keeps its issue left alone.
  */
 export const brewedIn = (state: State, repo: string): Set<number> => {
   // The batches are in the order they were ordered, so the last of an issue is its latest.
@@ -294,7 +288,7 @@ export const brewedIn = (state: State, repo: string): Set<number> => {
   );
 };
 
-/** What a pass or `foedrum rank` reads the labels added to its issues with (ADR 0359). */
+/** What a pass or `foedrum rank` reads the labels added to its issues with. */
 export interface LabelReads {
   claimant: Claimant;
   tracker: Pick<TargetTracker, 'labelsAdded'>;
@@ -304,7 +298,7 @@ export interface LabelReads {
 
 /**
  * `listings` with the labels added to each issue that passes every other check of `isCandidate`,
- * one read of its events each (ADR 0359): only those, since the read costs a request. An issue
+ * one read of its events each: only those, since the read costs a request. An issue
  * whose read fails is left as it was listed, which no check takes as approved.
  */
 export const withLabelsAdded = async (
@@ -341,8 +335,8 @@ export const withLabelsAdded = async (
 };
 
 /**
- * The queue of one pass in rank order (ADR 0208): the Brewery's issues the intake would order, the
- * ready sub-orders of its orders (ADR 0211) and the target issues it would claim, of
+ * The queue of one pass in rank order (docs/design/intake/ranking.md): the Brewery's issues the
+ * intake would order, the ready sub-orders of its orders and the target issues it would claim, of
  * `repositories` in the order foedrum.jsonc lists them. `placed`: an order with sub-orders left
  * but none ready, which `rank` places at its arrival though no pass would order it now.
  */
@@ -403,8 +397,8 @@ export type PullRequestEnded = Extract<Event, { type: 'pull_request.ended' }>;
 
 /**
  * Reads each of `pullRequests` of `batch` with no recorded end, and records the end of each that
- * merged or closed (ADR 0198). The intake's pass does it for every batch, and `foedrum brew` for
- * the on-tap batch it is given (ADR 0336).
+ * merged or closed. The intake's pass does it for every batch, and `foedrum brew` for the on-tap
+ * batch it is given.
  */
 export const recordEndsOf = async (
   batch: Batch,
@@ -459,8 +453,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
 
   /**
    * Records the end of each pull request of a batch on tap that merged or closed: a Brewery
-   * issue's too, so its base is checked no more (ADR 0198); and of the pull request a batch brews
-   * a fix of, Stuck or not, so its action pushes nothing to it (ADR 0219).
+   * issue's too, so its base is checked no more; and of the pull request a batch brews a fix of,
+   * Stuck or not, so its action pushes nothing to it.
    */
   const endable = (batch: Batch): readonly string[] => {
     const { lane } = batch;
@@ -479,7 +473,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
   };
 
   /**
-   * Orders up to `free` of the pass's queue in rank order (ADR 0208): a Brewery issue as it is, a
+   * Orders up to `free` of the pass's queue in rank order: a Brewery issue as it is, a
    * target issue once this Brewery holds its claim. A claim another Brewery holds costs no
    * capacity; a claim the code host fails ends that repository's claims for this pass, since the
    * cause is likely a rate limit or lost access, not one issue, and the next pass tries again.
@@ -522,7 +516,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
     );
     const failed = new Set<IntakeRepository>();
     const now = clock().toISOString();
-    // What a limit holds is skipped, keeps its place, and the walk goes on (ADR 0217).
+    // What a limit holds is skipped, keeps its place, and the walk goes on.
     const tally = startTally(log.state(), breweryIssues, limits);
     let ordered = 0;
     for (const entry of queue) {
@@ -532,7 +526,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
       if (ordered === free || signal.aborted) break;
       if (repository !== undefined && failed.has(repository)) continue;
       let hold = tally.hold(entry);
-      // An issue "blocked by" an open issue waits and keeps its place, nothing written (ADR 0433).
+      // An issue "blocked by" an open issue waits and keeps its place, nothing written.
       if (hold === undefined && blockedBy > 0) {
         try {
           const blockers = await tracker.blockers(home, order.issue, signal);
@@ -556,7 +550,6 @@ export const createIntake = (options: IntakeOptions): Intake => {
         continue;
       }
       if (repository === undefined) {
-        // A ready sub-order is ordered under its order's batch (ADR 0211).
         const number = subOrder?.issue ?? order.issue;
         const batchId = nextBatchId(log.state(), number, archived());
         const parent =
@@ -614,8 +607,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
     return ordered;
   };
 
-  // The issues reported as held (ADR 0217) or as nobody in users labelled (ADR 0359), with the
-  // reason: each once, not at every poll.
+  // The issues reported as held or as nobody in users labelled, with the reason: each once, not at
+  // every poll.
   const said = new Set<string>();
   const sayOnce = (notice: Extract<IntakeNotice, { kind: 'held' | 'unapproved' }>): void => {
     const key = `${notice.kind}\n${notice.repo}#${notice.issue}\n${notice.reason}`;
@@ -624,7 +617,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
     report(notice);
   };
 
-  // The issues whose events a read failed on, until one reads them: each said once (ADR 0359).
+  // The issues whose events a read failed on, until one reads them: each said once.
   const unread = new Set<string>();
   const unreadOnce = (issue: string, error: unknown): void => {
     if (unread.has(issue)) return;
@@ -632,7 +625,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
     report({ kind: 'failed', what: `reading who labelled ${issue}`, error });
   };
 
-  // The issues whose blockers a read failed on, until one reads them: each said once (ADR 0433).
+  // The issues whose blockers a read failed on, until one reads them: each said once.
   const blockersUnread = new Set<string>();
   const blockersUnreadOnce = (issue: string, error: unknown): void => {
     if (blockersUnread.has(issue)) return;
@@ -651,8 +644,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
 
   /**
    * Routes every Ordered batch whose Brewery issue `listed` has, by its one `recipe:<name>` label,
-   * whoever ordered it (ADR 0068), and a claimed batch whose issue has none to the Brewery's
-   * default recipe (ADR 0449). `listed`: the Brewery's issues read in this pass.
+   * whoever ordered it, and a claimed batch whose issue has none to the Brewery's default recipe
+   * (docs/design/intake/routing.md). `listed`: the Brewery's issues read in this pass.
    */
   const route = (listed: readonly TargetIssue[]): void => {
     for (const batch of log.state().batches.values()) {
@@ -666,8 +659,8 @@ export const createIntake = (options: IntakeOptions): Intake => {
         continue;
       }
       const [label] = names;
-      // No recipe label: a person's Brewery issue waits for its deadline, then a person chooses
-      // (ADR 0032); a claimed order's read issue goes to the default recipe (ADR 0449).
+      // No recipe label: a person's Brewery issue waits for its deadline, then a person chooses; a
+      // claimed order's read issue goes to the default recipe.
       if (label === undefined && (read === undefined || batch.repo === undefined)) continue;
       if (label === undefined && defaultRecipe?.refusal !== undefined) {
         notRouted(batch.id, defaultRecipe.refusal);
@@ -675,7 +668,7 @@ export const createIntake = (options: IntakeOptions): Intake => {
       }
       const recipe = label ?? defaultRecipe?.name;
       if (recipe === undefined) continue;
-      // A claimed batch or a retry, whose recipe the walk could not see: it waits (ADR 0217).
+      // A claimed batch or a retry, whose recipe the walk could not see: it waits.
       const hold = routeHold(log.state(), recipe, limits);
       if (hold !== undefined) {
         notRouted(batch.id, holdText(hold));
@@ -714,21 +707,21 @@ export const createIntake = (options: IntakeOptions): Intake => {
     }
     if (bases.length > 0 && !signal.aborted) {
       await checkBases({ log, repositories: bases, clock, failed }, signal);
-      // Each pair of open heads of one repository once, after their base checks (ADR 0230).
+      // Each pair of open heads of one repository once, after their base checks.
       if (!signal.aborted) await checkPairs({ log, repositories: bases, clock, failed }, signal);
     }
-    // Before the queue, so a release recorded here starts its sub-order in this pass (ADR 0223).
+    // Before the queue, so a release recorded here starts its sub-order in this pass.
     if (releases !== undefined && !signal.aborted) {
       const released = (repo: string, version: string): void =>
         report({ kind: 'released', repo, version });
       await recordReleases({ log, reader: releases, clock, released, failed }, signal);
     }
-    // pause --all holds the intake: it orders and claims nothing, and still routes (ADR 0202). A
-    // wind-down holds routing too, and with it the sub-order a release freed (ADR 0472).
+    // pause --all holds the intake: it orders and claims nothing, and still routes. A wind-down
+    // holds routing too, and with it the sub-order a release freed.
     const winding = log.state().windDown !== undefined;
     const free =
       log.state().pauses.all === undefined && !winding ? freeCapacity(log.state(), capacity) : 0;
-    // The Brewery's issues read in this pass, for routing: target issues never route (ADR 0156).
+    // The Brewery's issues read in this pass, for routing: target issues never route.
     let listed: readonly TargetIssue[] = [];
     if (brewery !== undefined && (free > 0 || awaitsRouting())) {
       try {
@@ -737,14 +730,13 @@ export const createIntake = (options: IntakeOptions): Intake => {
         report({ kind: 'failed', what: `listing ${brewery}`, error });
       }
     }
-    // One queue across the Brewery and every repository, in rank order (ADR 0208).
     const ordered = free > 0 && !signal.aborted ? await orderQueue(listed, free, signal) : 0;
-    // What this pass ordered shows its Ordered lane before it is routed (ADR 0316).
+    // What this pass ordered shows its Ordered lane before it is routed.
     if (options.ordered !== undefined && !signal.aborted && ordered > 0 && awaitsRouting()) {
       await options.ordered();
     }
     // A pass given up at its deadline routes nothing, nor one a wind-down came to while it waited
-    // for the tick (ADR 0472).
+    // for the tick.
     if (!signal.aborted && log.state().windDown === undefined) route(listed);
   };
 

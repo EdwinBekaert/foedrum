@@ -15,8 +15,8 @@ Each folder's README says what its files are and what a run should find.
 ## The Flight's orders
 
 A Flight, `node scripts/flight.ts`, brews the orders in `orders/` to judge a change to a recipe, a prompt or a model, by whether the brewed change passes each order's hidden tests ([ADR 0409](../docs/adr/0409-a-flight-brews-every-tasting-room-order-on-a-recipe-as-it-ships-or-with-one-brewer-swapped.md)).
-CI runs only the proof that each order is fair, its hidden tests failing on the starting repository and passing with the reference solution, and no model.
-`scripts/flight-orders.ts` reads them from `ORDERS`, and `test/integration/flight-orders.test.ts` proves, for every order, that its hidden tests fail on the starting repository and pass with its reference solution.
+`scripts/flight-orders.ts` reads them from `ORDERS`; its unit tests check how an order is read and its proof's runs judged, and that the orders hold every kind of trap.
+No test runs an order's hidden tests ([ADR 1529](../docs/adr/1529-no-test-runs-the-flight-s-hidden-tests-and-the-fairness-proof-is-run-by-hand.md)): the proof that an order is fair is run by hand, below.
 
 ### One order's files
 
@@ -27,8 +27,23 @@ CI runs only the proof that each order is fair, its hidden tests failing on the 
 - `solution/`: the reference solution, the files it adds or replaces over `base/`. It deletes none.
 - `hidden/`: the hidden tests, all under `test/hidden/`, laid over the repository's root last, so none is replaced by a solution's file or, when a Flight lays them over a brewed head, by a test a brewer wrote. They run with `node --test` on their files.
 
-The proof runs every order's hidden tests as a whole: they must fail on the base and pass with the solution. Whether they catch the order's trap is checked by review and by a break per test, not by the proof.
-A commit that adds an order says in its message that the integration tests it adds are tests of new behaviour, and its pull request shows a break per test: the order changed so that test, and only it, fails.
+### The fairness proof, by hand
+
+An order is fair when its hidden tests, run as a whole, fail on the base and pass with the solution. Whether they catch the order's trap is checked by review and by a break per test, not by the proof.
+Run the proof by hand when an order is added or changed, from the checkout's root in a POSIX shell (Git Bash on Windows), with the order's folder name in `order`:
+
+```sh
+order=timesheet-night
+mkdir -p .foedrum/tmp/flight-proof/base .foedrum/tmp/flight-proof/solution
+cp -R tasting-room/orders/$order/base/. tasting-room/orders/$order/hidden/. .foedrum/tmp/flight-proof/base/
+cp -R tasting-room/orders/$order/base/. tasting-room/orders/$order/solution/. tasting-room/orders/$order/hidden/. .foedrum/tmp/flight-proof/solution/
+(cd .foedrum/tmp/flight-proof/base && node --test test/hidden/*.test.mjs)      # must fail
+(cd .foedrum/tmp/flight-proof/solution && node --test test/hidden/*.test.mjs)  # must pass
+rm -rf .foedrum/tmp/flight-proof
+```
+
+The layers are copied in the order the Flight lays them, the hidden tests last, so none is replaced; the base's `INSTRUCTIONS.fixture.md` stays under its own name, as no hidden test reads it.
+A pull request that adds or changes an order shows both runs, and a break per test: the order changed so that test, and only it, fails.
 
 ### The orders
 
