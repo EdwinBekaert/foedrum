@@ -1,7 +1,7 @@
 // The merge of the base before a batch's last check (ADR 0164): the base as the remote has it now,
-// fetched as the push fetches it (ADR 0090), merged into the check attempt's worktree as a commit
-// of its own, through the ledger, so the checks read the code the pull request will hold and a
-// kill on either side of the merge never merges twice (I4).
+// merged into the check attempt's worktree as a commit of its own, through the ledger, so the
+// checks read the code the pull request will hold and a kill on either side of the merge never
+// merges twice (I4).
 
 import type { ScheduleRoute } from '../schemas/events.ts';
 import {
@@ -137,19 +137,18 @@ export const baseMergeTarget = (
 
 /**
  * The route that makes attempt `ref` of `batch` merge the base at its start: a `pull_request`
- * route whose cause is a failing check on the pull request's merged tree (ADR 0226) or its conflict
- * with the base (ADR 0244), or a `failed` route, whatever its cause: a check step's conflict with
- * the base (ADR 0461) or its failed check, whose round starts on the merge so that a failure only
- * the merge causes fails there too (ADR 0502); of it or of the attempt it retries or answers; never
- * a review's, which names no base (ADR 0382).
+ * route whose cause is a failing check on the pull request's merged tree or its conflict with the
+ * base, or a `failed` route, whatever its cause: a check step's conflict with the base or its
+ * failed check, whose round starts on the merge so that a failure only the merge causes fails there
+ * too; of it or of the attempt it retries or answers; never a review's, which names no base
+ * (docs/design/intake/open-pull-requests.md).
  */
 export const mergeRouteOf = (
   batch: Batch,
   ref: AttemptRef,
 ): Extract<ScheduleRoute, { why: 'pull_request' | 'failed' }> | undefined => {
   const step = batch.steps.get(ref.stepId);
-  // A retry, or an answer that starts fresh, starts as the attempt before it did (ADR 0117,
-  // ADR 0118).
+  // A retry, or an answer that starts fresh, starts as the attempt before it did.
   const route = step === undefined ? undefined : roundRouteOf(step, ref.attempt);
   if (route?.why === 'failed') return route;
   if (route?.why !== 'pull_request') return undefined;
@@ -158,8 +157,8 @@ export const mergeRouteOf = (
 
 /**
  * Whether attempt `ref` of `batch` has a route that makes it merge the base at its start, keeping a
- * conflict (ADR 0244). The driver starts the round of a failed check without that merge unless the
- * check merges the base itself: `startsWithMerge` (ADR 0502).
+ * conflict. The driver starts the round of a failed check without that merge unless the check
+ * merges the base itself: `startsWithMerge`.
  */
 export const routedMerge = (batch: Batch, ref: AttemptRef): boolean =>
   mergeRouteOf(batch, ref) !== undefined;
@@ -168,7 +167,7 @@ export const routedMerge = (batch: Batch, ref: AttemptRef): boolean =>
  * Whether a round merges the base at its start, keeping a conflict, given the route `mergeRouteOf`
  * named for it: a route with a cause does, and a failed check's round, which names no conflict,
  * only when that check merges the base itself (`mergesBase`, green): the round a red proof sent
- * back starts at the task tree, as it did (ADR 0502).
+ * back starts at the task tree (ADR 0502).
  */
 export const startsWithMerge = (
   route: ReturnType<typeof mergeRouteOf>,
@@ -234,7 +233,7 @@ export const mergeEnding = (result: unknown, base: string): Ending | undefined =
 
 /**
  * Whether a success in the worktree attempt `number` of `step` ran in concluded what it did there:
- * of that attempt, or of any that resumed its session in that worktree (ADR 0244, ADR 0117). A
+ * of that attempt, or of any that resumed its session in that worktree (ADR 0244). A
  * worktree is named by the attempt that made it, which every resume of its session runs in.
  */
 const concludedIn = (step: Step | undefined, number: number): boolean => {

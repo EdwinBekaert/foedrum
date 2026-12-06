@@ -1,7 +1,6 @@
-// The supervisor's thin shell (ADR 0021, ADR 0027): one tick, which the commands that run the
-// driver call on their own interval. It reads the store, asks the core (supervisor.ts) for
-// commands, has the command log decide and append them, releases expired leases and retries the
-// state branch's flush. The clock and store are injected.
+// The supervisor's thin shell: one tick, which the commands that run the driver call on their own
+// interval, around the pure core in supervisor.ts (docs/design/engine/drivers.md). The clock and
+// store are injected.
 
 import { messageOf } from '../platform/errors.ts';
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
@@ -26,7 +25,7 @@ export type Notice =
   | { kind: 'refused'; command: EngineCommand; reason: string }
   /**
    * Deciding or appending a command threw; the tick goes on with the other commands. A driver also
-   * reports a finish it recorded this way when the read of the state after it throws (#289).
+   * reports a finish it recorded this way when the read of the state after it throws.
    */
   | { kind: 'command_failed'; command: EngineCommand; error: unknown }
   /**
@@ -36,7 +35,7 @@ export type Notice =
   | { kind: 'batch_failed'; batchId: string; pass: FailurePass; error: unknown }
   /** The flush of the state branch failed; the next tick retries it. */
   | { kind: 'flush_failed'; reason: string }
-  /** The flushes have failed since `since`, for longer than the flush deadline (ADR 0024 as amended by ADR 0027). */
+  /** The flushes have failed since `since`, for longer than the flush deadline. */
   | { kind: 'flush_overdue'; since: Date }
   /** A tick threw; the next tick runs anyway. */
   | { kind: 'tick_failed'; error: unknown };
@@ -47,9 +46,9 @@ export interface SupervisorOptions {
   recipes: Recipes;
   progress: ProgressSource;
   clock: () => Date;
-  /** Time between Conditioning and Stuck reminders; default 2 days (architecture §4.3). */
+  /** Time between Conditioning and Stuck reminders; default 2 days. */
   reminderMs?: number;
-  /** How long an Ordered batch may wait to be routed; default 1 hour (ADR 0032). */
+  /** How long an Ordered batch may wait to be routed; default 1 hour. */
   routingMs?: number;
   /** How long flushes may fail before the supervisor reports it; default 10 minutes. */
   flushDeadlineMs?: number;
@@ -59,13 +58,13 @@ export interface SupervisorOptions {
    * another driver holds (ADR 0019). Default every batch.
    */
   acts?: (batchId: string) => boolean;
-  /** The open-order limit a continued order waits for a slot under (ADR 0464). Default none. */
+  /** The open-order limit a continued order waits for a slot under. Default none. */
   openOrders?: number;
   /** The Brewery's cap on check steps, if it sets one: a check that waits for it does not expire (ADR 0526). */
   checkSlots?: CheckSlots;
-  /** Whether the driver gave a check its slot already (ADR 0526). */
+  /** Whether the driver gave a check its slot already. */
   slotGiven?: (ref: AttemptRef) => boolean;
-  /** Whether a driver would start a scheduled attempt (ADR 0526). */
+  /** Whether a driver would start a scheduled attempt. */
   starts?: Starts;
 }
 

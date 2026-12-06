@@ -1,5 +1,5 @@
-// The supervisor's pure core (architecture §4.4, ADR 0025, ADR 0027): from the folded state, the
-// due deadlines and the expired leases, the engine commands one tick issues. It never builds events:
+// The supervisor's pure core (docs/design/engine/drivers.md): from the folded state, the due
+// deadlines and the expired leases, the engine commands one tick issues. It never builds events:
 // decide does, so the supervisor cannot do what the state machine refuses.
 
 import { type AttemptRef, attemptKey } from './attempt-key.ts';
@@ -33,12 +33,12 @@ export const plainReason = (reason: string): string => {
 };
 
 /**
- * What the runner (#11) knows about a running attempt: when its process last showed a sign of
- * life, which for claude is the last line of its stream (ADR 0027 as amended by ADR 0457).
+ * What the runner knows about a running attempt: when its process last showed a sign of life,
+ * which for claude is the last line of its stream (ADR 0457).
  */
 export interface AttemptProgress {
   lastProgressAt: Date;
-  /** Always 0 since ADR 0457: the stall judges no turns; the stalled event still records the field. */
+  /** Always 0: the stall judges no turns; the stalled event still records the field. */
   turnsWithoutProgress: number;
   /** For display (ADR 0174): the main thread's turns so far; a brewer's attempt only. */
   turn?: number;
@@ -64,7 +64,7 @@ export interface TickInput {
   progress: ProgressSource;
   recipes: Recipes;
   now: Date;
-  /** The Brewery's open-order limit (ADR 0217), which a continued order's wait for a slot reads (ADR 0464); none by default. */
+  /** The Brewery's open-order limit, which a continued order's wait for a slot reads (ADR 0464); none by default. */
   openOrders?: number;
   /** The Brewery's cap on check steps that run at once, if it sets one (ADR 0526). */
   checkSlots?: CheckSlots;
@@ -82,7 +82,7 @@ export interface TickPlan {
   commands: BatchCommand[];
   /** Every expired lease but those of lost attempts it leaves to the next tick (ADR 0168). */
   releaseLeases: string[];
-  /** A closed usage window's reopen is due, before the batches' commands (ADR 0206, ADR 0215). */
+  /** A closed usage window's reopen is due, before the batches' commands. */
   reopen?: true;
   /** The batches whose reading threw, each once: they get no command this tick (ADR 0328). */
   failed?: { batchId: string; error: unknown }[];
@@ -133,7 +133,7 @@ export const planTick = (input: TickInput): TickPlan => {
   }
   // The expired leases of lost attempts this tick leaves to the next: a batch's other children
   // of a parallel group, or one of a batch that threw, which would otherwise wait out their
-  // deadline with no lease (ADR 0168, ADR 0328).
+  // deadline with no lease (ADR 0168).
   const kept = new Set<string>();
   for (const { attemptKey: key, owner, expiresAt } of expiredLeases) {
     const ref = attemptKey.decode(key);
@@ -160,8 +160,8 @@ export const planTick = (input: TickInput): TickPlan => {
   for (const batch of state.batches.values()) {
     reading(batch.id, () => fixCommand(state, batch, recipes));
   }
-  // A window is every batch's: whichever supervisor ticks first reopens it (ADR 0206), and each
-  // reopens at its own reset (ADR 0215).
+  // A window is every batch's: whichever supervisor ticks first reopens it, and each reopens at
+  // its own reset (docs/design/engine/usage-window.md).
   const reopen = Object.values(state.usageWindows).some(
     (window) => Date.parse(window.reopensAt) <= now.getTime(),
   );
@@ -197,7 +197,7 @@ function stallCommand(
   return undefined;
 }
 
-/** What a due deadline asks of `batch`: expire, remind (ADR 0025) or `unrouted` (ADR 0032). */
+/** What a due deadline asks of `batch`: expire, remind or `unrouted`. */
 function dueCommand(
   state: State,
   batch: Batch,
@@ -210,9 +210,9 @@ function dueCommand(
   const isDue = (at: string): boolean => Date.parse(at) <= now.getTime();
   switch (lane.kind) {
     case 'brewing': {
-      // A paused batch's attempt that has not started waits for continue, not its step (ADR 0202),
-      // and a continued order's, only while it waits for a slot (ADR 0464), and any while a usage
-      // window is closed for its reopen, whatever its family (ADR 0206, ADR 0215).
+      // A paused batch's attempt that has not started waits for continue, not its step, and a
+      // continued order's, only while it waits for a slot, and any while a usage window is closed
+      // for its reopen, whatever its family.
       const held =
         pauseOf(state, batch) !== undefined ||
         waitsForOpenSlot(state, batch, openOrders) ||
@@ -255,9 +255,9 @@ function dueCommand(
 
 /**
  * The command that sends `batch` back from its open pull request (ADR 0219): on tap, its latest
- * base check of the head of its latest push failed on the merged tree (ADR 0226) or its latest
- * record of the checks on that head failed, its recipe has an onPullRequestFail route, and no pause
- * holds it (ADR 0202). Derived from the folded state alone, so the next tick after a kill issues it
+ * base check of the head of its latest push failed on the merged tree or its latest record of the
+ * checks on that head failed, its recipe has an onPullRequestFail route, and no pause holds it.
+ * Derived from the folded state alone, so the next tick after a kill issues it
  * again, and decide refuses it once the batch has left on tap.
  */
 function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand | undefined {
@@ -268,8 +268,8 @@ function fixCommand(state: State, batch: Batch, recipes: Recipes): BatchCommand 
   const problem = pullRequestProblem(state, batch);
   if (problem === undefined) return undefined;
   const { pullRequest, head } = problem;
-  // A failure its round's brewer judged not this change's runs again once instead (ADR 0432), and
-  // so do checks that never ran the tests, with no round counted (ADR 0530).
+  // A failure its round's brewer judged not this change's runs again once instead, and so do
+  // checks that never ran the tests, with no round counted.
   if (
     problem.kind === 'checks' &&
     (neverRanDue(batch, problem) !== undefined || judgedNotOurs(batch, problem))
@@ -312,7 +312,8 @@ export type FlushWatch = { failingSince: Date; reported: boolean } | undefined;
 
 /**
  * Follows the state branch's flushes: `overdueSince` is set once, on the first flush that still
- * fails `deadlineMs` after the first failure, so the engine raises attention once (ADR 0024 as amended by ADR 0027).
+ * fails `deadlineMs` after the first failure, so the engine raises attention once
+ * (docs/design/engine/state-branch.md).
  */
 export const watchFlush = (
   watch: FlushWatch,

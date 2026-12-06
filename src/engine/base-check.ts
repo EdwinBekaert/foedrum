@@ -1,9 +1,5 @@
-// The check of the Brewery's open pull requests when their base moves (ADR 0198): each intake pass
-// reads each base's tip as the push's own fetch reads it (ADR 0090), merge-trees the pull request's
-// head against a tip that moved since its last check of that head (ADR 0226), and records what it
-// found. A conflict is posted on the pull request through the ledger when it first appears or its
-// files change, and a check that fails on the merged tree when it first fails (ADR 0209), which
-// sends the batch back to its fix step when its recipe has the route (ADR 0226).
+// The check of the Brewery's open pull requests when their base moves, and the comment a conflict
+// or a failure on the merged tree posts (docs/design/intake/open-pull-requests.md).
 
 import { type GravityReading, pullRequestOf } from '../schemas/events.ts';
 import { MAX_CONFLICTS } from '../schemas/store.ts';
@@ -54,8 +50,8 @@ export interface BaseCheckOptions {
 
 /**
  * The tip the pull request `url` of `batch` was last checked against on `head`, the latest push's:
- * its latest check of that head, else the base the batch's latest merge read (ADR 0164, ADR 0226);
- * `undefined` when neither is recorded.
+ * its latest check of that head, else the base the batch's latest merge read; `undefined` when
+ * neither is recorded.
  */
 const lastTip = (state: State, batch: Batch, url: string, head: string): string | undefined => {
   const checked = baseChecksOn(batch, url, head).at(-1);
@@ -216,7 +212,7 @@ const failureKey = (batchId: string, n: number) => ({ batchId, effect: `base_che
 
 /**
  * A post's comment without its marker: the batch's heading, `body`, and what the batch does: it
- * stays On tap, or with `rounds` Foedrum sends it back to `fix` it (ADR 0226, ADR 0244).
+ * stays On tap, or with `rounds` Foedrum sends it back to `fix` it.
  */
 const postText = (batchId: string, body: string[], rounds?: number, fix = 'fix'): string =>
   [
@@ -295,10 +291,10 @@ const fixRounds = (recipes: Recipes, batch: Batch): number | undefined => {
 };
 
 /**
- * The comment on the pull request each post calls for, a conflict's (ADR 0198) or a failure's on
- * the merged tree (ADR 0209), for the driver: due while the batch is on tap, or brews or is Stuck
- * after its pull request sent it back (ADR 0226), and the pull request has no recorded end, found
- * by its marker on the Brewery's own comment (ADR 0033).
+ * The comment on the pull request each post calls for, a conflict's or a failure's on the merged
+ * tree, for the driver: due while the batch is on tap, or brews or is Stuck after its pull request
+ * sent it back, and the pull request has no recorded end, found by its marker on the Brewery's own
+ * comment.
  */
 export const baseConflictEffects = (options: BaseConflictEffectsOptions): DriverEffects => {
   const { marks, recipes, deadlineMs } = options;

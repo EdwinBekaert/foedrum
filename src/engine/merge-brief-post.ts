@@ -1,8 +1,6 @@
-// The merge brief on a ready pull request (ADR 0225): one comment through the ledger per ready
-// record, `[batch, "brief.<n>"]`, titled `Merge? <title> @ <short sha>`, with the verdict, what
-// changed since it opened, the evidence on its head and the last Taster's risk left, every fact
-// from the ledger and every model text filtered under its own heading. And each brief outdated
-// by a moved head or a later brief, hidden as outdated, `[batch, "brief.<n>.hidden"]` (ADR 0229).
+// The merge brief on a ready pull request: one comment through the ledger per ready record, every
+// fact from the ledger and every model text filtered under its own heading, and each outdated
+// brief hidden (docs/design/humans/github.md).
 
 import type { IsCommit } from '../formats/secrets.ts';
 import { type MutantRecord, pullRequestOf } from '../schemas/events.ts';
@@ -91,7 +89,7 @@ const scanned = 1_000;
 const mostFindings = 10;
 const mostDispositions = 30;
 
-/** A text a brewer wrote at `stepId` as one inert line (ADR 0088, ADR 0184). */
+/** A text a brewer wrote at `stepId` as one inert line (ADR 0088). */
 type Told = (text: string, stepId: string) => string;
 
 /**
@@ -138,7 +136,7 @@ const changedLines = (state: State, batch: Batch): string[] => {
     const after = pushed.success
       ? `it pushed ${code(shortSha(pushed.data.commit))}`
       : 'it pushed nothing yet';
-    // A review round names the reviews that asked for changes (ADR 0382), those it took on too (ADR 0534).
+    // A review round names the reviews that asked for changes, those it took on too (ADR 0534).
     if (route?.cause === 'review') {
       const ids = route.reviews ?? [];
       const all = [...ids, ...joinedOfRound(step, attempt.attempt), ...joinedAfter(batch, at)];
@@ -169,10 +167,7 @@ const checkLine = ({ checks, more = 0 }: ReadyRecord, head: string): string => {
   return count === 1 ? `- 1 check passed on ${head}.` : `- All ${count} checks passed on ${head}.`;
 };
 
-/**
- * How the pull request merges with its base, by its latest base check of `head` (ADR 0198,
- * ADR 0203, ADR 0226).
- */
+/** How the pull request merges with its base, by its latest base check of `head` (ADR 0226). */
 const baseLine = (batch: Batch, url: string, head: string): string => {
   const latest = baseChecksOn(batch, url, head).at(-1);
   if (latest === undefined) return '- Not checked against its base since it was pushed.';
@@ -238,8 +233,8 @@ const ofCurrentRecipe = (state: State, batch: Batch): Batch => {
 };
 
 /**
- * The `when` that was false for `stepId`, or its group's, when the batch skipped it (ADR 0064), and
- * the approved plan's reason, model text of its plan step, when it turned test-first off (ADR 0371).
+ * The `when` that was false for `stepId`, or its group's, when the batch skipped it, and the
+ * approved plan's reason, model text of its plan step, when it turned test-first off (ADR 0371).
  */
 const skippedBy = (
   { batch, recipe }: Steps,
@@ -364,9 +359,9 @@ const tastedLine = (steps: Steps, ready: ReadyRecord): string => {
 };
 
 /**
- * What the step each findings route went back to did with each finding (ADR 0191), round by round
- * in the order they ran, each after the lens of the finding at its place, the first not already
- * taken, as a later round's input pairs them (ADR 0220).
+ * What the step each findings route went back to did with each finding, round by round in the
+ * order they ran, each after the lens of the finding at its place, the first not already taken, as
+ * a later round's input pairs them (ADR 0220).
  */
 const dispositionLines = (steps: Steps, told: Told): string[] => {
   const lines = tastingSteps(steps).flatMap((stepId) =>
@@ -417,10 +412,10 @@ const openLines = (steps: Steps, told: Told): string[] =>
 
 /**
  * Each blocking step, a Taster's or Brett's, blocked by its findings that a person's skip went past, and each
- * finding its round recorded (ADR 0221), which the skip accepted.
+ * finding its round recorded, which the skip accepted.
  */
 const skippedOpenLines = (steps: Steps, told: Told): string[] => {
-  // A step blocked by its findings that a person answered with ignore was not skipped (ADR 0469).
+  // A step blocked by its findings that a person answered with ignore was not skipped.
   const skipped = new Set(pastBySkip(steps.batch).map(({ stepId }) => stepId));
   return steps.ids.flatMap((stepId) => {
     const step = steps.batch.steps.get(stepId);
@@ -437,7 +432,7 @@ const skippedOpenLines = (steps: Steps, told: Told): string[] => {
 
 /**
  * The findings a person ignored in their answers to findings stops, with who ignored each, as the
- * login names them (ADR 0469, ADR 0497): the first of each step, and a count of the rest (ADR 0491).
+ * login names them: the first of each step, and a count of the rest (ADR 0497).
  */
 const ignoredLines = ({ batch }: Steps, told: Told, login: string | undefined): string[] => {
   const ignored = batch.ignored ?? [];
@@ -472,9 +467,9 @@ const riskLines = (steps: Steps, told: Told): string[] =>
   );
 
 /**
- * Each confirmed survivor of a Brett step whose latest attempt succeeded (ADR 0319): a gap in the
- * change's tests that the merge leaves, and after them each mutant no test covers, each mutant
- * left unjudged (ADR 0531) and the test files Brett named that no run used (ADR 0489).
+ * Each confirmed survivor of a Brett step whose latest attempt succeeded: a gap in the change's
+ * tests that the merge leaves, and after them each mutant no test covers, each mutant left
+ * unjudged and the test files Brett named that no run used.
  */
 const survivorLines = (steps: Steps, told: Told): string[] =>
   steps.ids.flatMap((stepId) => {
@@ -539,10 +534,8 @@ const briefRest = (
   };
   const proof = name === undefined ? undefined : redProof(name);
   const head = code(shortSha(ready.head));
-  // What the latest push recorded to look at before merging, sensitive paths included (ADR 0384).
   const pushed = latestPush(state, batch.id);
   const look = pushed === undefined ? undefined : lookLine(pushed);
-  // What to read first and the effort, from the push's size and the Tasters' findings (ADR 0422).
   const read =
     pushed?.size === undefined ? undefined : readFirstLine(pushed.size, findingFiles(onHead));
   const findings = [
@@ -585,10 +578,10 @@ const briefRest = (
 };
 
 /**
- * Why the pull request changes the test map (ADR 0282, ADR 0298): one line for each repository a
- * survey proposed a map of, new or refreshed, from its first proposal on the batch's path of every
- * recipe it brewed (ADR 0363), since a survey its check sent back reads its own proposal as stale,
- * with the stale paths the Maltster named, which are model text, told as every other (ADR 0088).
+ * Why the pull request changes the test map: one line for each repository a survey proposed a map
+ * of, new or refreshed, from its first proposal on the batch's path of every recipe it brewed,
+ * since a survey its check sent back reads its own proposal as stale, with the stale paths the
+ * Maltster named, which are model text, told as every other (docs/design/checks/test-map.md).
  */
 const surveyLines = ({ batch, ids }: Steps, told: Told): string[] => {
   const proposals = (batch.path ?? []).flatMap(({ stepId, attempt: n }) => {
@@ -669,10 +662,10 @@ interface DueHide {
 }
 
 /**
- * The merge brief of each ready pull request, for the driver (ADR 0225): due when `readyOf` gives a
- * record the latest brief was not posted for, or whose brief was hidden, found among the Brewery's
- * own comments by its record's line and its marker, else posted. And each outdated brief, hidden as
- * outdated before the next brief is posted (ADR 0229): found when its comment is hidden or gone.
+ * The merge brief of each ready pull request, for the driver: due when `readyOf` gives a record the
+ * latest brief was not posted for, or whose brief was hidden, found among the Brewery's own
+ * comments by its record's line and its marker, else posted. And each outdated brief, hidden as
+ * outdated before the next brief is posted: found when its comment is hidden or gone.
  */
 export const mergeBriefEffects = (options: MergeBriefEffectsOptions): DriverEffects => {
   const { host, recipes, redProof = () => undefined, login } = options;

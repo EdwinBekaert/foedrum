@@ -1,6 +1,7 @@
-// Which session a retry or an answered attempt resumes (ADR 0117, ADR 0118): the one of the
-// attempt before it, when claude started it and an attempt of it has a worktree to run in again.
-// Pure: the driver recreates the worktree and records the start.
+// Which session a retry or an answered attempt resumes: the one of the attempt before it, when
+// claude started it and an attempt of it has a worktree to run in again
+// (docs/design/recipes/how-a-brewer-runs.md). Pure: the driver recreates the worktree and records
+// the start.
 
 import type { CheckoutRef, WorktreeRef } from '../schemas/events.ts';
 import type { AttemptRef } from './attempt-key.ts';
@@ -93,7 +94,7 @@ export function ranIn(
 }
 
 /**
- * The attempt whose worktree and branch `ref` ran in (ADR 0117, ADR 0478): its own, or for a
+ * The attempt whose worktree and branch `ref` ran in (ADR 0478): its own, or for a
  * resumed attempt the one whose session it continues; `ref` itself when `batch` holds no worktree
  * for it.
  */
@@ -148,7 +149,7 @@ export function afterDriverStop(batch: Batch, ref: AttemptRef): boolean {
  * Whether the finished `attempt` of `step` is the retry of an attempt lost because its driver
  * stopped, and claude could not resume its session: the stop came before claude set the session up,
  * while the repository's setup ran. The loss spent no attempt, so this failure spends none either;
- * the attempt after it starts fresh, as it has no claude report (ADR 0117, ADR 0529).
+ * the attempt after it starts fresh, as it has no claude report (ADR 0529).
  */
 export function unresumedAfterDriverStop(
   step: Step,
@@ -200,8 +201,8 @@ export function followsResumedAnswer(batch: Batch, ref: AttemptRef): boolean {
 
 /**
  * Whether `attempt` has a session claude started: it finished through its runner's end, which
- * carries claude's report, or the supervisor stopped it at a limit (ADR 0117, ADR 0457), or its
- * driver stopped and its lease ran out with a session recorded (ADR 0529).
+ * carries claude's report, or the supervisor stopped it at a limit, or its driver stopped and its
+ * lease ran out with a session recorded.
  */
 const claudeStarted = (attempt: Exclude<Attempt, { phase: 'scheduled' }>): boolean =>
   attempt.phase === 'finished'
@@ -244,8 +245,8 @@ const overranBefore = (step: Step, n: number): boolean => {
  * resume: it is no retry and answers no questions, or the attempt before it ran no session. A
  * route comes after its step succeeded, and that session's branch holds the task tree, which a
  * failure resumed on it would move: so only a retry or an answered attempt resumes, and never one
- * after a success (ADR 0117, ADR 0118). An answered attempt looks past the attempts never started
- * (abandoned when the batch got Stuck, then scheduled again) to the one that asked (ADR 0486).
+ * after a success. An answered attempt looks past the attempts never started (abandoned when the
+ * batch got Stuck, then scheduled again) to the one that asked (ADR 0486).
  */
 export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined {
   const step = batch.steps.get(ref.stepId);
@@ -261,14 +262,14 @@ export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined 
   if (session === undefined) return undefined;
   const name = `${ref.stepId}#${previous.attempt}`;
   // Only a finish through its runner's end carries claude's report: its process is gone, and
-  // claude started the session. A lost or abandoned attempt has none (ADR 0117), but one the
-  // supervisor stopped at its deadline or for a hung process was killed, and its session is
-  // continued with the work it did (ADR 0457); so is the one whose driver stopped (ADR 0529).
+  // claude started the session. A lost or abandoned attempt has none, but one the supervisor
+  // stopped at its deadline or for a hung process was killed, and its session is continued with
+  // the work it did; so is the one whose driver stopped.
   if (!claudeStarted(previous)) {
     return { kind: 'fresh', why: `${name} has no session claude started` };
   }
   // A retry after a success (Stuck on a divergence, then retried): its commits would move the
-  // task tree, which that session's branch holds (ADR 0066, ADR 0117).
+  // task tree, which that session's branch holds.
   if (previous.phase === 'finished' && previous.outcome.kind === 'succeeded') {
     return { kind: 'fresh', why: `${name} succeeded, and its branch holds the task tree` };
   }

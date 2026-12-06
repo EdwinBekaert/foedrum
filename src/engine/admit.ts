@@ -1,5 +1,5 @@
 // The guard before append: refuses events the fold would throw on, and the lifecycle and bottling
-// rules the fold leaves out (architecture §4.1, §4.3, ADR 0013, ADR 0025). Pure: no clock or I/O.
+// rules the fold leaves out (docs/design/engine/lifecycle.md). Pure: no clock or I/O.
 
 import { Event, type StuckReason } from '../schemas/events.ts';
 import { z } from '../schemas/zod.ts';
@@ -138,8 +138,8 @@ function rule(state: State, event: Event): string | undefined {
     case 'batch.resumed':
       return (
         lanes(state, event, ['stuck']) ??
-        // A lauter is admitted by the lane's reason, as an approval is, so a batch recorded Stuck
-        // for its plan's review before lauter was offered takes one too (ADR 0286).
+        // A lauter is admitted by the lane's reason, as an approval is, so a batch Stuck for its
+        // plan's review takes one also when its recorded options leave lauter out (ADR 0286).
         (event.action === 'lauter'
           ? lauterable(state, event.batchId)
           : offered(state, event.batchId, event.action)) ??
@@ -422,8 +422,8 @@ function endable(
 }
 
 /**
- * A batch records how an open pull request it opened merges with its base (ADR 0198), and the
- * checks on its head (ADR 0213).
+ * A batch records how an open pull request it opened merges with its base, and the checks on its
+ * head (docs/design/intake/open-pull-requests.md).
  */
 function checkable(
   state: State,
