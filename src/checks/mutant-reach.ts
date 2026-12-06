@@ -1,7 +1,6 @@
-// Whether a line ran in the V8 coverage of one test file's process (ADR 0303): the review's side,
-// scripts/mutant-coverage/core.ts, reads a line with `runsLine`. Brett's mutants in the engine no
-// longer read coverage: each runs the test files Brett names and the batch's (ADR 0489, which
-// amends ADR 0431). Pure.
+// Whether a line ran in the V8 coverage of one test file's process: the review's side,
+// scripts/mutant-coverage/core.ts, reads a line with `runsLine`. Brett's mutants in the engine read
+// no coverage: each runs the test files Brett names and the batch's (ADR 0489). Pure.
 
 const BYTE_ORDER_MARK = String.fromCodePoint(0xfeff);
 
