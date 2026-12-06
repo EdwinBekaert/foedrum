@@ -793,7 +793,11 @@ describe('a sibling in a private repository (ADR 0300)', () => {
 
   it('names the pull request a person recorded a sub-order merged in as its own (ADR 1496)', () => {
     const byHand = 'https://github.com/acme/lib-core/pull/9';
-    const state = fold([...decomposed, subOrderMerged(2, byHand, '1-1'), ...opened('3-1', webPull)]);
+    const state = fold([
+      ...decomposed,
+      subOrderMerged(2, byHand, '1-1'),
+      ...opened('3-1', webPull),
+    ]);
     assert.deepEqual(subOrderPullRequests(state, 1), [
       {
         subOrder: 2,
