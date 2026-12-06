@@ -19,7 +19,8 @@ export interface ChangeOptions {
   // The checkout's root; git's paths are relative to it.
   cwd: string;
   git: OkGit;
-  // A file's text by its absolute path; undefined when it is not there.
+  // A file's text by its absolute path; undefined, or a throw with code ENOENT, when it is not
+  // there. Any other error is an unreadable file, which fails the run.
   read: (path: string) => Promise<string | undefined>;
   // The commit the change starts from, in place of the merge base with origin/main (ADR 0242).
   base?: string;
@@ -34,6 +35,20 @@ const output = async (git: OkGit, cwd: string, args: string[]): Promise<string> 
   const { ok, stdout, stderr } = await git(cwd, args);
   if (!ok) throw new Error(`git ${args[0]} failed: ${firstLine(stderr)}`);
   return stdout;
+};
+
+// A file that is there but cannot be read: never taken for a file that is not there.
+class UnreadableFile extends Error {}
+
+// A file's text, undefined only when it is not there (ENOENT); any other read error fails the run,
+// naming the file and the error.
+const textOf = async (read: ChangeOptions['read'], path: string): Promise<string | undefined> => {
+  try {
+    return await read(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw new UnreadableFile(`cannot read ${path}: ${(error as Error).message}`, { cause: error });
+  }
 };
 
 // Every TypeScript file of the working tree by its path; a file listed but gone from the working
@@ -51,7 +66,7 @@ const typescriptTexts = async ({ cwd, git, read }: ChangeOptions): Promise<Map<s
   const texts = new Map<string, string>();
   await Promise.all(
     paths(listed).map(async (path) => {
-      const text = await read(join(cwd, path));
+      const text = await textOf(read, join(cwd, path));
       if (text !== undefined) texts.set(path, text);
     }),
   );
@@ -80,6 +95,7 @@ export const affectedByChange = async (
     ]);
     return affectedTests([...paths(changed), ...paths(untracked)], texts, isTest, reach);
   } catch (error) {
+    if (error instanceof UnreadableFile) throw error;
     return { kind: 'all', why: error instanceof Error ? error.message : String(error) };
   }
 };
@@ -98,7 +114,7 @@ export const realClaudeByChange = async (
   const listed = await output(git, cwd, ['ls-files', '-z', '--', 'test/integration/*.test.ts']);
   const opted = await Promise.all(
     paths(listed).map(async (path) => {
-      const text = await read(join(cwd, path));
+      const text = await textOf(read, join(cwd, path));
       return text !== undefined && isRealClaudeTest(path, text) ? [path] : [];
     }),
   );
@@ -110,14 +126,14 @@ export const untestedByTree = async (options: ChangeOptions): Promise<string[]> 
   untestedFiles(await typescriptTexts(options));
 
 // The real git and file reads, for the checkout at cwd.
-const inCheckout = async (cwd: string): Promise<ChangeOptions> => {
+export const inCheckout = async (cwd: string): Promise<ChangeOptions> => {
   const { readFile } = await import('node:fs/promises');
   const { gitThrough } = await import('../src/workspace/worktree-removal-git.ts');
   const { runGit } = await import('../src/workspace/git.ts');
   return {
     cwd,
     git: gitThrough(runGit),
-    read: (path) => readFile(path, 'utf8').catch(() => undefined),
+    read: (path) => readFile(path, 'utf8'),
   };
 };
 
