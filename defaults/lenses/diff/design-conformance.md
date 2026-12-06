@@ -19,6 +19,7 @@ What these files are to you, and how to judge a change that edits them, the sect
 - Does the change contradict an accepted decision record or the architecture document? Quote the decision. A deliberate change of direction is allowed only with a new decision record in the same change that supersedes the old one, and with the architecture document updated to match.
 - Does the change introduce a new design decision (a new mechanism, a new external dependency, a new persistent format, a new public interface) without recording it where the repository records decisions?
 - Do the documents still describe what the code does after this change? Quote the line of the contributor instructions, the architecture document, a guide or a decision record that the change makes wrong. That is a finding also when the document is not part of the change.
+- A code comment that cites an older decision record than the one the change adds is not stale while its text is still true: never ask for a further citation to be appended. A comment that narrates history or chains every record that touched the code is a finding.
 
 **Vocabulary.** The repository's glossary terms are used consistently in identifiers, messages, comments and documentation. Flag synonyms for defined terms (two names for one concept) and defined terms used for something else.
 

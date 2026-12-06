@@ -15,7 +15,7 @@ A decision record is never edited once merged: a change is a new ADR whose statu
 
 ## comments-follow-a-redefined-glossary-term (semantic)
 
-A change that redefines a glossary term also rewrites the code comments and schema docs that use the old meaning, not only the design pages, since a reader of the source takes the term from there.
+A change that redefines a glossary term also rewrites the code comments and schema docs that use the old meaning, not only the design pages, since a reader of the source takes the term from there; the reworded comment replaces the old meaning, never adds to it.
 
 ## commits-carry-no-attribution (semantic)
 
