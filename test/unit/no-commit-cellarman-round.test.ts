@@ -1,6 +1,6 @@
-// A Cellarman's `done` with no commit, settled with the limits the plan gives his round (ADR 0557,
+// A Cellarman's `done` with no commit, settled with the limits the plan gives his round (ADR 1415,
 // which amends ADR 0514): it goes on after a Gauger round that committed, since the Gauger's new or changed
-// test passes on the code already, and after a failing check he judged not in the code, once; a
+// test passes on the code already, once a round of his before the Gauger's succeeded (ADR 1469), and after a failing check he judged not in the code, once; a
 // round where nobody committed and nothing failed outside the code stays the divergence stop. The
 // limits are the real ones of `createAttemptPlans` on the default deep-brew recipe, the end the
 // runner's `settleAttempt`.
@@ -171,12 +171,46 @@ const diverged = (start: string) => ({
 });
 
 describe('a Cellarman round with no commit after a Gauger round that committed (#1415)', () => {
-  for (const source of ['mutants', 'taste', 'implement'] as const) {
-    it(`goes on when the Gauger's round sent by ${source === 'implement' ? 'the tests guard' : source} committed the test the code already passes`, () => {
+  for (const source of ['mutants', 'taste'] as const) {
+    it(`goes on when the Gauger's round sent by ${source} committed the test the code already passes`, () => {
       const ending = settle(afterGauger(source, GAUGER), 2);
       assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
     });
   }
+
+  it('stops as the divergence when his first round was refused by the tests guard, then the Gauger’s round committed: none of his code is on the tree', () => {
+    assert.deepEqual(settle(afterGauger('implement', GAUGER), 2), diverged(GAUGER));
+  });
+
+  /**
+   * His first round succeeded and green passed on it; his second round was refused by the tests
+   * guard, which handed it to the Gauger; the Gauger's round committed GAUGER, and his third round
+   * started on it.
+   */
+  const refusedAfterSucceeding: Event[] = [
+    ...head,
+    ...tested,
+    ...implemented,
+    scheduledAttempt('implement', 2),
+    startedAttempt('implement', 2, FIRST),
+    refusedByGuardAttempt('implement', 2),
+    scheduledAttempt('gauge', 2, { from: 'implement', why: 'failed' }),
+    startedAttempt('gauge', 2, FIRST),
+    succeededAttempt('gauge', 2, GAUGER),
+    scheduledAttempt('red', 2),
+    startedAttempt('red', 2, GAUGER),
+    succeededAttempt('red', 2, undefined, true),
+    scheduledAttempt('taste-tests', 2),
+    startedAttempt('taste-tests', 2, GAUGER),
+    succeededAttempt('taste-tests', 2),
+    scheduledAttempt('implement', 3),
+    startedAttempt('implement', 3, GAUGER),
+  ];
+
+  it('regression test: goes on when his second round was refused by the tests guard but his first round succeeded', () => {
+    const ending = settle(refusedAfterSucceeding, 3);
+    assert.equal(ending.kind, 'succeeded', JSON.stringify(ending));
+  });
 
   /**
    * The Taster's two findings, one about a test the Gauger committed and one about the code; the
