@@ -161,6 +161,15 @@ describe('foedrum merged (ADR 1496)', () => {
     assert.equal(recorded().length, 1);
   });
 
+  it('refuses a pull request on another host than the one gh reads, before it reads it', async () => {
+    const elsewhere = 'https://evil.example/acme/web/pull/1489';
+    const result = await run(['merged', '144', elsewhere]);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /evil\.example.*not on github\.com/);
+    assert.deepEqual(read, []);
+    assert.deepEqual(recorded(), []);
+  });
+
   it('refuses a last argument that is no pull request, before it reads anything', async () => {
     const result = await run(['merged', '144', 'https://github.com/acme/web/issues/3']);
     assert.equal(result.exitCode, 2);
