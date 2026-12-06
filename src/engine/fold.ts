@@ -783,6 +783,20 @@ export interface SubOrder {
   cancelled: boolean;
   /** The approved plan's entry it was opened from (ADR 0285). */
   plan?: PlanOrigin;
+  /** A person's record that its work merged in a pull request no batch of it opened (ADR 1496). */
+  merged?: MergedByHand;
+}
+
+/**
+ * The pull request a person recorded a sub-order's work merged in (`foedrum merged`, ADR 1496),
+ * who and from where; `closeOn`: the order's latest batch when it was recorded, whose effects close
+ * the sub-order's Brewery issue.
+ */
+export interface MergedByHand {
+  pullRequest: string;
+  by: string;
+  via: Surface;
+  closeOn: string;
 }
 
 export interface Bottle {
@@ -1755,6 +1769,8 @@ function apply(state: State, event: Event): State {
         },
       }));
     }
+    case 'sub_order.merged':
+      throw new Error('not implemented');
     default:
       return unreachable(event);
   }

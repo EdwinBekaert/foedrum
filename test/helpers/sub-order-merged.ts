@@ -1,0 +1,18 @@
+// A person's record that a sub-order's work merged in a pull request no batch of it opened
+// (`foedrum merged`, ADR 1496), as the command log records it.
+
+import type { Event } from '../../src/schemas/events.ts';
+
+/** Sub-order `issue` merged in `pullRequest`, recorded by `by` from the terminal. */
+export const subOrderMerged = (
+  issue: number,
+  pullRequest: string,
+  by = 'ada',
+): Extract<Event, { type: 'sub_order.merged' }> => ({
+  type: 'sub_order.merged',
+  issue,
+  pullRequest,
+  by,
+  via: 'terminal',
+  at: '2026-12-06T12:00:00.000Z',
+});

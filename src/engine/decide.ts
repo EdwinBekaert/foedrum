@@ -375,7 +375,26 @@ export interface RankOrder {
  */
 export type WindDown = { kind: 'wind-down'; by: string; via: Surface } | { kind: 'end-wind-down' };
 
-export type Command = HumanCommand | PauseOrContinue | Stop | WindDown | RankOrder | EngineCommand;
+/**
+ * A person's record that the work of `subOrders` merged in `pullRequest`, which no batch of theirs
+ * opened (`foedrum merged`, ADR 1496): one event each, or none when one is refused.
+ */
+export interface RecordMerged {
+  kind: 'merged';
+  subOrders: readonly number[];
+  pullRequest: string;
+  by: string;
+  via: Surface;
+}
+
+export type Command =
+  | HumanCommand
+  | PauseOrContinue
+  | Stop
+  | WindDown
+  | RankOrder
+  | RecordMerged
+  | EngineCommand;
 
 export interface Context {
   now: Date;
@@ -750,6 +769,8 @@ function run(draft: Draft, command: Command): Event[] {
     case 'check_slot':
       rescheduleCheck(draft, command);
       break;
+    case 'merged':
+      throw new Error('not implemented');
     default: {
       const unhandled: never = command;
       throw new Error(`Unhandled command ${JSON.stringify(unhandled)}`);

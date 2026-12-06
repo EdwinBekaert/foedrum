@@ -360,6 +360,8 @@ export const lifeEndOf = (events: readonly { event: Event }[]): LifeEnd | undefi
       case 'order.approved':
       case 'push.allowed':
         break;
+      case 'sub_order.merged':
+        throw new Error('not implemented');
       default:
         event satisfies never;
     }

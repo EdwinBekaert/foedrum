@@ -23,6 +23,7 @@ import {
 import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
+import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 
 const brewery = 'alice/brewery';
 const lib = 'acme/lib-core';
@@ -788,5 +789,21 @@ describe('a sibling in a private repository (ADR 0300)', () => {
     // Found as the open wrote it: recorded, and nothing updated.
     assert.equal(after.effects.size, billed(opened('3-1', webPull)).effects.size + 1);
     assert.deepEqual(updates, []);
+  });
+
+  it('names the pull request a person recorded a sub-order merged in as its own (ADR 1496)', () => {
+    const byHand = 'https://github.com/acme/lib-core/pull/9';
+    const state = fold([...decomposed, subOrderMerged(2, byHand), ...opened('3-1', webPull)]);
+    assert.deepEqual(subOrderPullRequests(state, 1), [
+      {
+        subOrder: 2,
+        repo: 'acme/lib-core',
+        pullRequest: byHand,
+        state: 'merged',
+        byHand: { by: 'ada', via: 'terminal' },
+      },
+      { subOrder: 3, repo: 'acme/web', pullRequest: webPull, state: 'open' },
+    ]);
+    assert.match(siblingSection(state, '3-1', allPublic) ?? '', /1\. acme\/lib-core#9: merged/);
   });
 });

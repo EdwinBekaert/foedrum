@@ -196,6 +196,8 @@ function rule(state: State, event: Event): string | undefined {
     // decide refuses a rank of an order that left the queue (ADR 0208).
     case 'order.ranked':
       return undefined;
+    case 'sub_order.merged':
+      throw new Error('not implemented');
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);
     // The fold refuses an open of a window that is not closed (ADR 0206).
