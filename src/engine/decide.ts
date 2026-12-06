@@ -770,8 +770,22 @@ function run(draft: Draft, command: Command): Event[] {
     case 'check_slot':
       rescheduleCheck(draft, command);
       break;
-    case 'merged':
-      throw new Error('not implemented');
+    case 'merged': {
+      const { subOrders, pullRequest, by, via } = command;
+      const why = mergedRefusal(draft.state, subOrders, pullRequest);
+      if (why !== undefined) throw new Refusal(why);
+      for (const issue of subOrders) {
+        // Under its order's latest batch, which rack archives it with (ADR 1496, ADR 0383).
+        const order = draft.state.subOrders.get(issue)?.order;
+        const batchId =
+          order === undefined ? undefined : draft.state.orders.get(order)?.batchIds.at(-1);
+        // The fold gives every sub-order an order with a batch: none would be a broken state.
+        if (batchId === undefined) throw new Error(`sub-order #${issue}'s order has no batch`);
+        const at = draft.after(0);
+        draft.push({ type: 'sub_order.merged', batchId, issue, pullRequest, by, via, at });
+      }
+      break;
+    }
     default: {
       const unhandled: never = command;
       throw new Error(`Unhandled command ${JSON.stringify(unhandled)}`);

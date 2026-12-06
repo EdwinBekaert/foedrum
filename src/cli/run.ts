@@ -366,13 +366,19 @@ const runCommand = async (argv: readonly string[], context: CliContext): Promise
   }
   // The last values given go to `after`'s fields; the list takes what is between (ADR 1496).
   const listed = values.slice(positionals.length, values.length - after.length);
+  // With fields after the list, which of the last values is which cannot be told when too few are
+  // given, so it names the whole tail.
+  const tail =
+    after.length === 0
+      ? `<${restField}>`
+      : [`<${restField}>...`, ...after.map((field) => `<${field}>`)].join(' ');
   const missing =
     values.length < required.length
-      ? required[values.length]
+      ? `<${required[values.length]}>`
       : restField !== undefined && listed.length === 0
-        ? restField
-        : after[values.length - positionals.length - listed.length];
-  if (missing !== undefined) return usageError(`${prefix}: missing <${missing}>`);
+        ? tail
+        : undefined;
+  if (missing !== undefined) return usageError(`${prefix}: missing ${missing}`);
   const input: Record<string, string | string[] | true> = Object.fromEntries(
     positionals.map((field, i) => [field, values[i] ?? '']),
   );

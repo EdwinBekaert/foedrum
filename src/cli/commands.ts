@@ -1273,7 +1273,8 @@ export const commands: readonly RegisteredCommand[] = [
         return failed('merged', `cannot read ${pullRequest}: ${messageOf(error)}`);
       }
       if (state !== 'merged') return failed('merged', `${pullRequest} is ${state}, not merged`);
-      let closeOn: string | undefined;
+      // The order batches whose effects close the sub-orders' Brewery issues, once each.
+      let closeOn: string[] = [];
       const result = await writeBrewery('merged', context, async (log) => {
         const { user, surface, now } = context;
         const command = {
@@ -1285,12 +1286,16 @@ export const commands: readonly RegisteredCommand[] = [
         } as const;
         const decision = log.issue(command, now());
         if (decision.kind === 'refused') return failed('merged', decision.reason);
-        closeOn = log.state().subOrders.get(subOrders[0] ?? 0)?.merged?.closeOn;
+        const batches = subOrders.flatMap((issue) => {
+          const merged = log.state().subOrders.get(issue)?.merged;
+          return merged === undefined ? [] : [merged.closeOn];
+        });
+        closeOn = [...new Set(batches)];
         return done(subOrders.map((issue) => `#${issue} merged in ${pullRequest}\n`).join(''));
       });
-      if (closeOn === undefined) return result;
       // The close of their Brewery issues goes out before it returns, as recipe's effects do.
-      const said = await context.applyEffects(closeOn);
+      const said: string[] = [];
+      for (const batchId of closeOn) said.push(...(await context.applyEffects(batchId)));
       return {
         ...result,
         stdout: `${result.stdout}${said.map((line) => `${line}\n`).join('')}`,

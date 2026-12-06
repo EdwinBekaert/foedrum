@@ -68,7 +68,7 @@ import { type PairConflict, pairsOf } from './pull-request-pairs.ts';
 import { engineParts, receiptLinesOf, receiptParts, totalParts } from './receipt.ts';
 import type { Recipe, Recipes } from './recipes.ts';
 import { resumedAfterOverrun } from './session-resume.ts';
-import { byHandText, stateText } from './sibling-pull-requests.ts';
+import { stateText } from './sibling-pull-requests.ts';
 import { pastBySkip, pastLine } from './skip-past.ts';
 import { outDocLink, outDocPlace } from './state-branch.ts';
 import {
@@ -696,7 +696,7 @@ const checkLine = (batch: Batch, url: string): string | undefined => {
  * A sub-order of the batch's order: its pull request by its state, and the release after its
  * merge (ADR 0292); before it has one, its state (ADR 0385), or that its plan entry needs refinement (ADR 0293).
  */
-const subOrderPullLine = (row: SubOrderRow): string => {
+const subOrderPullLine = (row: SubOrderRow, login: string | undefined): string => {
   const { subOrder, repo, pullRequest, state, now, release, left, byHand } = row;
   const where = `- #${subOrder} in ${plain(repo)}`;
   if (pullRequest === undefined) {
@@ -705,9 +705,10 @@ const subOrderPullLine = (row: SubOrderRow): string => {
   }
   const at = release?.url === undefined ? '' : ` ${link(release.url)}`;
   const releasedAs = release === undefined ? '' : `, released as ${plain(release.version)}${at}`;
-  // A person recorded its merge (ADR 1496): the row says who.
+  // A person recorded its merge (ADR 1496): the row names the login gh uses, never the terminal's
+  // user name the event keeps (ADR 0509).
   const how =
-    byHand === undefined ? stateText[state] : `merged by hand (${plain(byHandText(byHand))})`;
+    byHand === undefined ? stateText[state] : `merged by hand (${person(login)} via ${byHand.via})`;
   return `${where}: ${link(pullRequest)}, ${how}${releasedAs}`;
 };
 
@@ -1670,7 +1671,7 @@ export const renderStatus = (
       ...laneText(batch, told, String(order), login, planComment, subIssues, subOrderPulls),
       ...failingLines(batch, told),
       ...orderEndLines(subOrderPulls),
-      ...subOrderPulls.map(subOrderPullLine),
+      ...subOrderPulls.map((row) => subOrderPullLine(row, login)),
       ...(paused === undefined ? [] : [pauseText(paused, login)]),
       ...usageWindowLines(batch, usageWindows),
       ...nextLines(batch, subIssues, subOrderPulls, called, brief, open),

@@ -48,8 +48,6 @@ export const batchOf = (event: Event): string | undefined => {
     case 'order.paused':
     case 'order.continued':
     case 'order.ranked':
-    // A sub-order's merge by hand belongs to no batch of its own (ADR 1496).
-    case 'sub_order.merged':
     // A wind-down holds the whole Brewery's intake (ADR 0472).
     case 'wind_down.started':
     case 'wind_down.ended':
@@ -86,6 +84,8 @@ export const batchOf = (event: Event): string | undefined => {
     case 'step.rescheduled':
     case 'order.approved':
     case 'push.allowed':
+    // A sub-order's merge by hand goes with its order's batch (ADR 1496).
+    case 'sub_order.merged':
       return event.batchId;
     default: {
       const unhandled: never = event;
