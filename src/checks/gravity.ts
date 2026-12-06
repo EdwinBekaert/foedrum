@@ -134,11 +134,18 @@ const CODE_NAME =
 /**
  * Whether `path`, a file of a module's test area, is a helper, a fixture, a mock or a data file by
  * its name, folder or extension: the engine reads no content, so the files-only red proof names
- * only a file of code of a test area, though its name marks no test (ADR 1345).
+ * only a file of code of a test area, though its name marks no test (ADR 1345). With the extensions
+ * of the module's own languages, a file of code of another language is a support file too (ADR 1487).
  */
-export const isTestSupportFile = (path: string): boolean => {
+export const isTestSupportFile = (path: string, own?: readonly string[]): boolean => {
   const name = fileName(path);
-  return !CODE_NAME.test(name) || SUPPORT_NAME.test(name) || SUPPORT_FOLDER.test(path);
+  const lower = name.toLowerCase();
+  return (
+    !CODE_NAME.test(name) ||
+    (own !== undefined && !own.some((extension) => lower.endsWith(`.${extension}`))) ||
+    SUPPORT_NAME.test(name) ||
+    SUPPORT_FOLDER.test(path)
+  );
 };
 
 const LINE_SEPARATOR = String.fromCodePoint(0x2028);

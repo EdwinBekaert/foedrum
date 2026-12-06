@@ -123,7 +123,7 @@ export interface EffectiveModule {
 }
 
 /** The globs of a module's separate tests: a test project is every file in its folder. */
-const testGlobs = ({ tests }: TestMapModule): string[] =>
+export const testGlobs = ({ tests }: TestMapModule): string[] =>
   'paths' in tests
     ? tests.paths
     : 'projects' in tests

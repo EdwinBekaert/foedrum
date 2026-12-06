@@ -462,6 +462,94 @@ describe('routeOf', () => {
   });
 });
 
+describe('routeOf: a check that failed before on the same tree (#1469, ADR 1415)', () => {
+  const TREE = 'c'.repeat(40);
+  const OTHER = 'd'.repeat(40);
+
+  /** An attempt of green that started on the commit `commit`, finished as `finished` says. */
+  const greenAt = (
+    number: number,
+    commit: string,
+    finished: Partial<Extract<Event, { type: 'step.finished' }>>,
+  ): Event[] =>
+    attempt('green', number, finished).map((event) =>
+      event.type === 'step.started'
+        ? { ...event, worktree: { ...worktreeOf(`green-${number}`), commit } }
+        : event,
+    );
+
+  const killed: Partial<Extract<Event, { type: 'step.finished' }>> = {
+    ...greenFailed('ran out of time'),
+    outcome: { kind: 'failed', retryable: true, reason: 'ran out of time' },
+  };
+
+  const sentBack = (...green: Event[][]): string =>
+    planned(
+      [...attempt('implement', 1), ...green.flat(), ...routed('implement', 2, 'green', 'failed')],
+      'implement',
+      2,
+    )?.text ?? '';
+
+  it('names that the same check failed before on the same tree', () => {
+    const text = sentBack(
+      greenAt(1, TREE, greenFailed('not ok 1 - the first run')),
+      greenAt(2, TREE, greenFailed('not ok 1 - the second run')),
+    );
+    assert.match(text, /Step green failed before on the same tree/);
+    assert.match(text, /^Step green ended: the check "test" \(npm test\) failed with exit code 1/);
+    assert.match(text, /the second run/);
+  });
+
+  it('regression test: names nothing of an earlier failure for the first failure of the check on its tree', () => {
+    const text = sentBack(greenAt(1, TREE, greenFailed('not ok 1 - the only run')));
+    assert.match(text, /^Step green ended: the check "test" \(npm test\) failed with exit code 1/);
+    assert.match(text, /the only run/);
+    assert.doesNotMatch(text, /failed before/);
+  });
+
+  it('regression test: names nothing of an earlier failure when it was on another tree', () => {
+    const text = sentBack(
+      greenAt(1, TREE, greenFailed('not ok 1 - the first run')),
+      greenAt(2, OTHER, greenFailed('not ok 1 - the second run')),
+    );
+    assert.match(text, /^Step green ended: the check "test" \(npm test\) failed with exit code 1/);
+    assert.match(text, /the second run/);
+    assert.doesNotMatch(text, /failed before/);
+  });
+
+  it('regression test: names nothing of an earlier failure when the engine retries it, as for a check killed at its deadline', () => {
+    const text = sentBack(
+      greenAt(1, TREE, killed),
+      greenAt(2, TREE, greenFailed('not ok 1 - the second run')),
+    );
+    assert.match(text, /^Step green ended: the check "test" \(npm test\) failed with exit code 1/);
+    assert.match(text, /the second run/);
+    assert.doesNotMatch(text, /failed before/);
+  });
+
+  it('regression test: names nothing of an earlier failure for a round the tests guard refused twice on the same tree', () => {
+    const refused = {
+      outcome: {
+        kind: 'failed',
+        retryable: true,
+        reason: 'the guard testsUnchanged: the attempt changed a line of the tests of step gauge',
+      },
+    } as const;
+    const route = planned(
+      [
+        ...attempt('gauge', 1),
+        ...attempt('implement', 1, refused),
+        ...attempt('implement', 2, refused),
+        ...routed('gauge', 2, 'implement', 'failed'),
+      ],
+      'gauge',
+      2,
+    );
+    assert.match(route?.text ?? '', /^Step implement ended: the guard testsUnchanged/);
+    assert.doesNotMatch(route?.text ?? '', /failed before/);
+  });
+});
+
 describe('routeInput', () => {
   const findings: PlannedRoute = {
     source: { kind: 'route', step: 'gauge', from: 'implement', why: 'findings' },

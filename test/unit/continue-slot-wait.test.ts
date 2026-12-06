@@ -317,7 +317,8 @@ describe('foedrum continue at the open-order limit (ADR 0464)', () => {
     runCli(argv, {
       cwd,
       gatherDoctorFacts: async () => linux(),
-      openStore: () => ({ ...store, close: () => {} }),
+      // A serve drives this Brewery, so no line above the batches says that none does (#1376).
+      openStore: () => ({ ...store, serveSeen: () => t0, close: () => {} }),
       openWritableStore: () => ({ ...store, close: () => {} }),
       recipes: () => recipes,
       brewers: () => assert.fail('no brewer files to read'),

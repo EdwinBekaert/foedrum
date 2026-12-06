@@ -6,11 +6,16 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { createCheckRunner } from '../../src/checks/check-runner.ts';
 import type { RepositoryChecks } from '../../src/checks/gravity.ts';
+import { baseMergeKey } from '../../src/engine/base-merge.ts';
+import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { StepChecks } from '../../src/engine/recipe-files.ts';
 import type { ExecOptions, ExecProcess, ExecResult } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { CheckRef } from '../../src/schemas/recipe.ts';
+import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import type { Git } from '../../src/workspace/git.ts';
+import { attemptBranch, worktreeAttempt } from '../helpers/worktree-attempt-events.ts';
 
 const worktree = join('/work', 'acme.api', 'attempts', '12-1', 'green', '1');
 const ref = { batchId: '12-1', stepId: 'green', attempt: 1 };
@@ -73,6 +78,7 @@ const setup = ({
   platform = 'linux',
   layers = env,
   clock = () => now,
+  git,
 }: {
   checks?: readonly CheckRef[];
   scripts?: Record<string, Script>;
@@ -82,6 +88,8 @@ const setup = ({
   platform?: NodeJS.Platform;
   layers?: { base: Record<string, string>; forced: Record<string, string> };
   clock?: () => Date;
+  /** Git's answers; none by default: a check step that reads no commits never asks. */
+  git?: Git;
 } = {}) => {
   const { calls, exec } = fakeExec(scripts);
   const stepChecks: StepChecks = {
@@ -100,9 +108,10 @@ const setup = ({
     },
     testReport: () => undefined,
     exec,
-    git: () => Promise.reject(new Error('a check step reads no commits')),
+    git: git ?? (() => Promise.reject(new Error('a check step reads no commits'))),
     clone: () => {
-      throw new Error('a check step reads no commits');
+      if (git === undefined) throw new Error('a check step reads no commits');
+      return '/clones/acme.api';
     },
     env: layers,
     clock,
@@ -258,6 +267,139 @@ describe('createCheckRunner', () => {
       durationMs: 0,
       exitCode: 0,
       tail: '',
+    });
+  });
+
+  describe("a later green's testChanged base", () => {
+    const start = 'a'.repeat(40);
+    const checkedByFirst = 'c'.repeat(40);
+    const checkedByLater = 'e'.repeat(40);
+    const mergedByFirst = { base: 'b'.repeat(40), merged: 'f'.repeat(40) };
+    const passed = { kind: 'succeeded', output: null } as const;
+    const failed = { kind: 'failed', retryable: false, reason: 'the check "test" failed' } as const;
+    const greenAt = (attempt: number) => ({ ...ref, attempt });
+    // The batch started at the first step that succeeded, the gauge's (ADR 0084).
+    const gaugeDone: Event[] = [
+      ...ordered.slice(0, 2),
+      ...worktreeAttempt('gauge', 1, start, passed),
+    ];
+    /** A green attempt that started at `commit`, and ended as `outcome` when it has one. */
+    const green = (attempt: number, commit: string, outcome?: StepOutcome) =>
+      worktreeAttempt('green', attempt, commit, outcome);
+    /**
+     * Git says the commits in `onLine` are on the line to the branch of green attempt `attempt`,
+     * and no commit is on the line to any other head, the attempt's start commit and the batch's
+     * start among them: the merge before the check is made on the branch, after the start commit.
+     */
+    const gitWith =
+      (attempt: number, onLine: readonly string[]): Git =>
+      async (_cwd, args) => ({
+        code:
+          args[0] === 'merge-base' &&
+          args[1] === '--is-ancestor' &&
+          onLine.includes(args[2] ?? '') &&
+          args[3] === `refs/heads/${attemptBranch('green', attempt)}`
+            ? 0
+            : 1,
+        stdout: '',
+        stderr: '',
+      });
+    const repo = { ...repository, testChanged: 'vitest run --changed {base}' };
+    /** The test command line green attempt `attempt` ran. */
+    const ranBy = async (attempt: number, events: Event[], onLine: readonly string[]) => {
+      const { calls, runner } = setup({
+        checks: ['test'],
+        events,
+        repo,
+        git: gitWith(attempt, onLine),
+      });
+      const end = await runner.start({ ref: greenAt(attempt), limits }).ended;
+      assert.equal(end.ending.kind, 'succeeded');
+      return calls.map(({ file }) => file);
+    };
+    const since = (commit: string) => [`vitest run --changed ${commit}`];
+
+    it('runs only the tests closest to the files changed since the tree an earlier green passed, when it is on the line', async () => {
+      const events = [
+        ...gaugeDone,
+        ...green(1, checkedByFirst, passed),
+        ...green(2, checkedByLater),
+      ];
+      assert.deepEqual(await ranBy(2, events, [checkedByFirst]), since(checkedByFirst));
+    });
+
+    it('reads the change from the merge the passing green made at its start, not from the base it merged', async () => {
+      const events: Event[] = [
+        ...gaugeDone,
+        ...green(1, checkedByFirst, passed),
+        {
+          type: 'effect.applied',
+          key: effectKey.encode(baseMergeKey(greenAt(1))),
+          result: mergedByFirst,
+        },
+        ...green(2, checkedByLater),
+      ];
+      assert.deepEqual(await ranBy(2, events, [mergedByFirst.merged]), since(mergedByFirst.merged));
+    });
+
+    it("reads the change from the passing green's tree, not from the base the running green merged, when both are on the line", async () => {
+      const mergedByLater = { base: '1'.repeat(40), merged: '2'.repeat(40) };
+      const events: Event[] = [
+        ...gaugeDone,
+        ...green(1, checkedByFirst, passed),
+        ...green(2, checkedByLater),
+        {
+          type: 'effect.applied',
+          key: effectKey.encode(baseMergeKey(greenAt(2))),
+          result: mergedByLater,
+        },
+      ];
+      // Main's files count in the change: the merge the running green made sits after the tree.
+      assert.deepEqual(
+        await ranBy(2, events, [checkedByFirst, mergedByLater.merged]),
+        since(checkedByFirst),
+      );
+    });
+
+    it('reads the change from the latest passing green, when several passed', async () => {
+      const events = [
+        ...gaugeDone,
+        ...green(1, checkedByFirst, passed),
+        ...green(2, checkedByLater, passed),
+        ...green(3, 'd'.repeat(40)),
+      ];
+      assert.deepEqual(
+        await ranBy(3, events, [checkedByFirst, checkedByLater]),
+        since(checkedByLater),
+      );
+    });
+
+    it("reads the change from the batch's start when the green before it failed", async () => {
+      const events = [
+        ...gaugeDone,
+        ...green(1, checkedByFirst, failed),
+        ...green(2, checkedByLater),
+      ];
+      assert.deepEqual(await ranBy(2, events, [checkedByFirst]), since(start));
+    });
+
+    it("reads the change from the batch's start for a retry after a green that failed, though one passed before it", async () => {
+      const events = [
+        ...gaugeDone,
+        ...green(1, checkedByFirst, passed),
+        ...green(2, checkedByLater, failed),
+        ...green(3, 'd'.repeat(40)),
+      ];
+      assert.deepEqual(await ranBy(3, events, [checkedByFirst, checkedByLater]), since(start));
+    });
+
+    it("reads the change from the batch's start when the passing green's tree is not on the line", async () => {
+      const events = [
+        ...gaugeDone,
+        ...green(1, checkedByFirst, passed),
+        ...green(2, checkedByLater),
+      ];
+      assert.deepEqual(await ranBy(2, events, []), since(start));
     });
   });
 

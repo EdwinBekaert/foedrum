@@ -66,9 +66,9 @@ export interface AttemptLimits {
    */
   answers?: readonly Disposition['disposition'][];
   /**
-   * For the Cellarman, in his round right after a Gauger round that committed, not his first and no
-   * findings route's: a `done` with no commit succeeds, since the Gauger's test passes on the code
-   * already and no check has run on the Gauger's tree yet (ADR 1415).
+   * For the Cellarman, in his round right after a Gauger round that committed, after a round of his
+   * that succeeded and with no findings route: a `done` with no commit succeeds, since the Gauger's
+   * test passes on the code already and no check has run on the Gauger's tree yet (ADR 1415, ADR 1469).
    */
   afterCommittedRound?: true;
   /**

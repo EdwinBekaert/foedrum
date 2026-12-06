@@ -7,6 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { breweryMapPath, testMaps } from '../checks/test-map.ts';
 import { breweryRecipes, loadBrewery } from '../engine/brewery-files.ts';
 import { driverCheckConcurrency, driverRuns } from '../engine/driver-lock.ts';
+import type { EventStore } from '../engine/event-store.ts';
 import { emptyState, fold, type State } from '../engine/fold.ts';
 import { openSqliteEventStore } from '../engine/sqlite-event-store.ts';
 import { archivedIds } from '../engine/state-branch-git.ts';
@@ -21,7 +22,8 @@ import { messageOf } from '../platform/errors.ts';
 import { stopOnSignals } from '../platform/processes.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
 import { z } from '../schemas/zod.ts';
-import { runGit, runGitWith } from '../workspace/git.ts';
+import { codeCheckout, readBehind } from '../workspace/checkout-behind.ts';
+import { runGitWith } from '../workspace/git.ts';
 import { mutatesIn } from './attempt-brewers.ts';
 import { brewerSource } from './brewer-report.ts';
 import { breweryCheckSlots } from './commands.ts';
@@ -56,6 +58,8 @@ export const cliFromCheckout = async (
     board?: { stream: TerminalStream; env: Readonly<Record<string, string | undefined>> };
     /** Who a command that changes state is recorded as; default the account's name. */
     user?: () => string;
+    /** The checkout whose lag behind origin's main status says; default the one Foedrum's code runs from. */
+    checkout?: () => string | undefined;
   },
 ): Promise<CliResult> => {
   const readText = (...path: string[]): string | undefined => {
@@ -80,6 +84,19 @@ export const cliFromCheckout = async (
   // making an empty one, and an older Cellar's store is not migrated under it.
   const openStore = (path: string) =>
     existsSync(path) ? openSqliteEventStore(path, { readOnly: true }) : undefined;
+  // What `read` takes from the Brewery's store, opened for it alone; `none` where there is no store.
+  const readStore = <T>(read: (store: EventStore) => T, none: T): T => {
+    const store = openStore(storePath(cwd));
+    if (store === undefined) return none;
+    try {
+      return read(store);
+    } finally {
+      store.close();
+    }
+  };
+  // The checkout Foedrum's code runs from against origin/main as serve's last fetch left it, not the
+  // Brewery's folder: `status` fetches nothing (ADR 1376).
+  const behind = () => readBehind(runGitWith(options?.exec), (options?.checkout ?? codeCheckout)());
   try {
     return await runCli(argv, {
       cwd,
@@ -105,7 +122,7 @@ export const cliFromCheckout = async (
       // Through the engine's git, in each repository's clone as serve finds it (ADR 0092).
       readKeptBranches: (state, unpushed) => {
         const cloneOf = (repo: string) => attemptClone(configFiles(), homedir(), repo);
-        return readKeptBranches(state, unpushed, { git: runGit, cloneOf });
+        return readKeptBranches(state, unpushed, { git: runGitWith(options?.exec), cloneOf });
       },
       // A rewind's commits, in the clone of each repository as serve finds it (ADR 0459).
       resolveRewindCommits: (commits) =>
@@ -167,6 +184,7 @@ export const cliFromCheckout = async (
           login: (signal) => githubLogin(client, signal),
         };
       },
+      behind,
       // Loaded only for serve: it brings the runner, git and the state branch.
       serve: async () => (await import('./serve-main.ts')).serveFromCheckout(cwd, options),
       // Loaded only for brew, as for serve.
@@ -184,16 +202,14 @@ export const cliFromCheckout = async (
           return await watchStatus({
             terminal: boardTerminal(board.stream, board.env),
             // The store as status reads it, afresh at each board; none yet is no batch.
-            state: () => {
-              const store = openStore(storePath(cwd));
-              if (store === undefined) return emptyState;
-              try {
+            state: () =>
+              readStore((store) => {
                 leased = new Set(store.batchLeases(now()).map(({ batchId }) => batchId));
                 return fold(store.eventsAfter(0).map(({ event }) => event));
-              } finally {
-                store.close();
-              }
-            },
+              }, emptyState),
+            // The heartbeat a serve left in it, read as the state is; none yet is no serve (ADR 1376).
+            serveSeen: () => readStore((store) => store.serveSeen(), undefined),
+            behind,
             signal: stopOnSignals(listening.listen),
             clock: now,
             wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),

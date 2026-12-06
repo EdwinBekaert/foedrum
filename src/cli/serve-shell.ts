@@ -31,6 +31,7 @@ import {
 } from '../workspace/attempt-worktrees-git.ts';
 import { openWorktreeMerge } from '../workspace/base-merge-git.ts';
 import { openBranchPush } from '../workspace/branch-push-git.ts';
+import { codeCheckout, fetchBehind } from '../workspace/checkout-behind.ts';
 import type { Git } from '../workspace/git.ts';
 import { openCommitTree, openMergedTree, openMergeTree } from '../workspace/merge-tree-git.ts';
 import type { ServeShell } from './serve.ts';
@@ -55,6 +56,11 @@ export interface ServeShellOptions {
    * (ADR 0195); absent, nothing holds it. The helper starts through `exec`, default `execProcess`.
    */
   keepAwake?: { mechanism: AwakeMechanism; pid: number; exec?: ExecProcess };
+  /**
+   * The checkout whose lag behind origin's main serve says, none when there is none; default the
+   * checkout Foedrum's own code runs from (`codeCheckout`), never the Brewery's folder.
+   */
+  checkout?: () => string | undefined;
 }
 
 /** Where a process listens for signals: `process` itself. */
@@ -82,7 +88,16 @@ export const listenWhileServing = (
 };
 
 export const serveShell = (setup: ServeSetup, options: ServeShellOptions): ServeShell => {
-  const { root, git, out, listen, checks, keepAwake: awake, command = 'serve' } = options;
+  const {
+    root,
+    git,
+    out,
+    listen,
+    checks,
+    keepAwake: awake,
+    command = 'serve',
+    checkout = () => codeCheckout(),
+  } = options;
   const { workRoot } = setup;
   // A check reads the clone's objects only through a worktree of Foedrum's own git directories,
   // which Foedrum alone writes (ADR 0203).
@@ -106,6 +121,9 @@ export const serveShell = (setup: ServeSetup, options: ServeShellOptions): Serve
     clock: () => new Date(),
     wait: (ms, signal) => sleep(ms, undefined, { signal }).catch(() => {}),
     lock: lockDriver,
+    // In the checkout Foedrum's code runs from, not the Brewery's folder, whose origin is the Brewery's
+    // repository (ADR 1376).
+    behind: (stop) => fetchBehind(git, checkout(), stop),
     openStore: (path) => {
       mkdirSync(dirname(path), { recursive: true });
       return openSqliteEventStore(path);

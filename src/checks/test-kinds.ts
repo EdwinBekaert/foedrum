@@ -3,6 +3,7 @@
 // commands agree. Pure; check-runner.ts and mapped-proof.ts run the lines.
 
 import type { Command } from '../schemas/primitives.ts';
+import type { TestMapModule } from '../schemas/test-map.ts';
 import {
   isTestSupportFile,
   listable,
@@ -18,24 +19,52 @@ import {
   type EffectiveModule,
   type KindFiles,
   kindFiles,
+  testGlobs,
 } from './test-map.ts';
+
+/** The extension a test glob ends with: a glob ending in `/*.py` gives `py`. */
+const GLOB_EXTENSION = /\.(\w+)$/;
+
+/** A `testFiles` command that names a Python test runner. */
+const PYTHON_RUNNER = /\b(?:pytest|python3?)\b/;
+
+/**
+ * The extensions of a module's own languages: those its test globs end with, else that of the
+ * runner its `testFiles` command names; none when neither tells (ADR 1487).
+ */
+const ownExtensions = (
+  module: TestMapModule,
+  testFiles: string | undefined,
+): string[] | undefined => {
+  const globbed = testGlobs(module).flatMap((glob) => GLOB_EXTENSION.exec(glob)?.[1] ?? []);
+  if (globbed.length > 0) return globbed.map((extension) => extension.toLowerCase());
+  return PYTHON_RUNNER.test(testFiles ?? '') ? ['py'] : undefined;
+};
 
 /**
  * The files among `paths` the red proof's files-only run names, by the module whose test area holds
- * each: a file whose name marks a test, or any file of the test area that is no helper, fixture,
- * mock or data file (a runner given one would report it as a failing test), that is no kind's, as a
- * kind keeps its own run (ADR 0430, ADR 0512, ADR 1345).
+ * each: a file whose name marks a test, or any file of the test area, of the module's own languages
+ * when they are known, that is no helper, fixture, mock or data file (a runner given one would
+ * report it as a failing test), that is no kind's, as a kind keeps its own run (ADR 0430, ADR 0512,
+ * ADR 1345, ADR 1487).
  */
 export const namedTestFiles = (
   modules: readonly EffectiveModule[],
   paths: readonly string[],
   foldCase: boolean,
+  testFiles?: string,
 ): Map<string, string[]> => {
   const byModule = new Map<string, string[]>();
+  const languages = new Map(
+    modules.map(({ module }) => [module.name, ownExtensions(module, testFiles)]),
+  );
   for (const path of paths) {
     const area = areaOf(modules, path, foldCase);
     if (area?.area !== 'tests') continue;
-    if (!namesTestFile(path) && isTestSupportFile(belowTestArea(modules, path, foldCase))) continue;
+    const own = languages.get(area.module);
+    if (!namesTestFile(path) && isTestSupportFile(belowTestArea(modules, path, foldCase), own)) {
+      continue;
+    }
     if (kindFiles(modules, [path], foldCase).some(({ files }) => files.length > 0)) continue;
     byModule.set(area.module, [...(byModule.get(area.module) ?? []), path]);
   }
