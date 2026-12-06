@@ -708,16 +708,10 @@ describe('execProcessWith', () => {
   describe('in a Job Object', () => {
     // A spawner that holds processes in jobs, as the real one does on Windows (ADR 0039).
     const jobSpawner = (child: FakeExitChild, jobObjects = true) => {
-      const asked: (boolean | undefined)[] = [];
-      const exec = execProcessWith({
-        spawn: (_file, _args, { jobObject }) => {
-          asked.push(jobObject);
-          return child;
-        },
-        killTree: () => {},
-        jobObjects,
-      });
-      return { asked, exec };
+      const { spawned, spawner } = fakeSpawner(child);
+      spawner.jobObjects = jobObjects;
+      const asked = () => spawned.map(({ jobObject }) => jobObject);
+      return { asked, exec: execProcessWith(spawner) };
     };
     // What the helper writes when it could not start the program inside a job.
     const refusal = 'foedrum job object: PowerShell runs in ConstrainedLanguage mode\r\n';
@@ -729,7 +723,7 @@ describe('execProcessWith', () => {
       const plain = exec('git', [], { cwd: '/work/tree' });
       child.close(0);
       await Promise.all([held, plain]);
-      assert.deepEqual(asked, [true, false]);
+      assert.deepEqual(asked(), [true, false]);
     });
 
     // Fail closed: a program that cannot be held in a job must not run outside one.
@@ -848,19 +842,8 @@ describe('execProcessWith', () => {
 // 4 MiB in total, but each line is one event (ADR 0046).
 describe('streamProcessWith', () => {
   const streamer = (child: FakeExitChild | Error = new FakeExitChild(), jobObjects = false) => {
-    const spawned: { file: string; args: string[]; stdin: boolean | undefined }[] = [];
-    const killed: number[] = [];
-    const spawner: Spawner = {
-      spawn: (file, args, { stdin }) => {
-        spawned.push({ file, args, stdin });
-        if (child instanceof Error) throw child;
-        return child;
-      },
-      killTree: (pid) => {
-        killed.push(pid);
-      },
-      jobObjects,
-    };
+    const { spawned, killed, spawner } = fakeSpawner(child);
+    spawner.jobObjects = jobObjects;
     const lines: string[] = [];
     const stream = streamProcessWith(spawner);
     const options = { cwd: '/work/tree', onLine: (line: string) => lines.push(line) };
