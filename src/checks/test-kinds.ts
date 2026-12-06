@@ -13,6 +13,7 @@ import {
   testFilesLine,
   unlistable,
 } from './gravity.ts';
+import { programOfLine } from './test-line.ts';
 import {
   areaOf,
   belowTestArea,
@@ -25,20 +26,18 @@ import {
 /** The extension a test glob ends with: a glob ending in `/*.py` gives `py`. */
 const GLOB_EXTENSION = /\.(\w+)$/;
 
-/** A `testFiles` command that names a Python test runner. */
-const PYTHON_RUNNER = /\b(?:pytest|python3?)\b/;
+/** The programs of a `testFiles` command that is a Python test runner. */
+const PYTHON_PROGRAMS = new Set(['pytest', 'python', 'python3']);
 
 /**
- * The extensions of a module's own languages: those its test globs end with, else that of the
- * runner its `testFiles` command names; none when neither tells (ADR 1487).
+ * The extensions of a module's own languages: those its test globs end with, else `py` when the
+ * runner of the `testFiles` command is Python's, which tells a language only of a map of one
+ * module; none when neither tells (ADR 1507).
  */
-const ownExtensions = (
-  module: TestMapModule,
-  testFiles: string | undefined,
-): string[] | undefined => {
+const ownExtensions = (module: TestMapModule, pythonRunner: boolean): string[] | undefined => {
   const globbed = testGlobs(module).flatMap((glob) => GLOB_EXTENSION.exec(glob)?.[1] ?? []);
   if (globbed.length > 0) return globbed.map((extension) => extension.toLowerCase());
-  return PYTHON_RUNNER.test(testFiles ?? '') ? ['py'] : undefined;
+  return pythonRunner ? ['py'] : undefined;
 };
 
 /**
@@ -46,7 +45,7 @@ const ownExtensions = (
  * each: a file whose name marks a test, or any file of the test area, of the module's own languages
  * when they are known, that is no helper, fixture, mock or data file (a runner given one would
  * report it as a failing test), that is no kind's, as a kind keeps its own run (ADR 0430, ADR 0512,
- * ADR 1345, ADR 1487).
+ * ADR 1345, ADR 1487, ADR 1507).
  */
 export const namedTestFiles = (
   modules: readonly EffectiveModule[],
@@ -55,8 +54,11 @@ export const namedTestFiles = (
   testFiles?: string,
 ): Map<string, string[]> => {
   const byModule = new Map<string, string[]>();
+  const program = programOfLine(testFiles ?? '');
+  const pythonRunner =
+    modules.length === 1 && program !== undefined && PYTHON_PROGRAMS.has(program);
   const languages = new Map(
-    modules.map(({ module }) => [module.name, ownExtensions(module, testFiles)]),
+    modules.map(({ module }) => [module.name, ownExtensions(module, pythonRunner)]),
   );
   for (const path of paths) {
     const area = areaOf(modules, path, foldCase);
