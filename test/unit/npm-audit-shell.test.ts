@@ -1,4 +1,4 @@
-// The audit:advisories shell with a fake process runner and a fake wait (ADR 0021): how many times
+// The audit:advisories shell with a fake process runner and a fake wait: how many times
 // it runs npm, what it passes, and when it waits. What npm's output means is in
 // npm-audit-core.test.ts; the fixtures are npm 11.19.0's own output.
 

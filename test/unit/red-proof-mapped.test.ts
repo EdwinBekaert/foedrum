@@ -403,7 +403,7 @@ describe('judgeMapped keeps what the name reading refused (ADR 0274)', () => {
 
 // A round the Cellarman's findings route sent back updates older tests only: the first round's red
 // tests, still failing on the tree without the code, are what shows the behaviour missing, so this
-// round is proven by checks 1 to 3 and 5, with no failing test asked for (ADR 0474).
+// round is proven by checks 1 to 3 and 5, with no failing test asked for.
 describe('judgeMapped: a Gauger round the Cellarman sent back (ADR 0474)', () => {
   const redTests = ['multiplies', 'multiplies by zero'];
   const calc = 'test/calc.test.ts';

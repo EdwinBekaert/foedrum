@@ -126,7 +126,7 @@ describe('namedTestFiles (ADR 0512)', () => {
   });
 });
 
-// A repository whose runner finds tests by folder: a name holds no mark (ADR 1345).
+// A repository whose runner finds tests by folder: a name holds no mark.
 const folderModule = (
   name: string,
   tests: EffectiveModule['module']['tests'],

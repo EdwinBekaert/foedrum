@@ -1,6 +1,6 @@
 // What the Gauger gets when the tests guard refused the Cellarman's attempt and the batch went back
 // to it (ADR 0528): the guard's reason and the Cellarman's out doc, which says which tests it wanted
-// changed and why. A check that failed sends no out doc, as before (ADR 0128).
+// changed and why. A check that failed sends no out doc.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

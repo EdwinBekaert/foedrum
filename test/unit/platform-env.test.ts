@@ -32,7 +32,7 @@ describe('userName', () => {
   });
 });
 
-// Foedrum reaches GitHub only through gh's own login (ADR 0073): gh prefers a token variable to
+// Foedrum reaches GitHub only through gh's own login: gh prefers a token variable to
 // it, also when git asks gh for a credential.
 describe('withoutGitHubTokens', () => {
   const tokens = {

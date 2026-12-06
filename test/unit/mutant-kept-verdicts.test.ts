@@ -26,7 +26,7 @@ const worktree = worktreeAt;
 
 /**
  * The batch when Brett's second attempt starts, after a Taster's round that asked for changes, and
- * the merge of the base the batch recorded when given (ADR 0164).
+ * the merge of the base the batch recorded when given.
  */
 const eventsOf = (mutants: MutantRecord[], merge?: { base: string; merged: string }): Event[] => [
   { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
@@ -138,8 +138,8 @@ const gitOf =
       return { code: onLine ? 0 : 1, stdout: '', stderr: '' };
     }
     if (args.includes('diff') && args.includes(first) && args.includes(second)) return ok(round);
-    // The whole batch's change, from where it started, where the batch's test files are read from
-    // (ADR 0489): it holds none unless a test gives it.
+    // The whole batch's change, from where it started, where the batch's test files are read from:
+    // it holds none unless a test gives it.
     if (
       args.includes('diff') &&
       args.includes(second) &&
@@ -260,8 +260,7 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
     assert.deepStrictEqual(ended.mutants, [{ ...earlier[0], keptFrom: 1 }]);
   });
 
-  // Review of #1257: a kept verdict ran in the round before, whose receipt has its time; this
-  // attempt never ran it (ADR 0436).
+  // A kept verdict ran in the round before, whose receipt has its time; this attempt never ran it.
   it('records no time for a kept verdict, whatever its run took in the round before', async () => {
     const earlier = [{ ...record(1, { kind: 'timedOut' }), durationMs: 30_000 }];
     const ended = await run({ earlier, git: gitOf(docs) });
@@ -361,7 +360,7 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
     assert.deepStrictEqual(withCode.ending, outputOf('Mutants'));
   });
 
-  // Review of #1260: a verdict is mapped to the new text by the round's hunks, so the line the round
+  // A verdict is mapped to the new text by the round's hunks, so the line the round
   // deleted is the one that goes, whichever identical line is left.
   it('drops the verdict of the first of two identical lines when the round deleted it, and keeps the verdict of the second', async () => {
     const dup = 'export const dup = 1;';
@@ -388,7 +387,7 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
     assert.deepStrictEqual(ended.mutants, [{ ...killed, line: 2, keptFrom: 1 }]);
   });
 
-  // Review of #1260: a round that only deletes code is not one that changed no line.
+  // A round that only deletes code is not one that changed no line.
   it('says in the summary of the attempt that a round that only deleted code deleted lines, and which kept verdicts it dropped', async () => {
     const dup = 'export const dup = 1;';
     const before = [dup, 'export const p = 1;', 'export const q = 1;', 'export const r = 1;'];
@@ -418,7 +417,7 @@ describe('mutated, the verdicts a later round keeps (ADR 0441)', () => {
     assert.doesNotMatch(output.summary, /changed no line of code/);
   });
 
-  // ADR 0164: the lines the base brought in are main's, not the batch's.
+  // The lines the base brought in are main's, not the batch's.
   it('keeps no verdict of the round before, and treats the attempt as a first one, when the base was merged since the round', async () => {
     const earlier = [record(1, { kind: 'timedOut' })];
     const git = gitOf(docs, {}, { line: [base, first, merged, second] });

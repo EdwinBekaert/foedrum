@@ -1,7 +1,6 @@
 // A Brett attempt whose step's deadline is near when its mutants are to run (ADR 0489): the unmutated
 // run of a set of files, which each mutant of it is judged against, has no time left to start, so
-// no run starts and the mutant is not judged. A fake git, fake scratch trees and a fake test run; no
-// process starts (ADR 0021).
+// no run starts and the mutant is not judged. A fake git, fake scratch trees and a fake test run.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

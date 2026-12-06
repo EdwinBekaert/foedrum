@@ -1,9 +1,8 @@
-// The screen of scripts/tasting-compare/harness.ts (#1156): the live line a run the harness brews
-// shows as `foedrum brew` does, given by the same live terminal and the same rule (ADR 0174, ADR
-// 0424), and the lines of the harness that go over it. A fake stream records the calls: no terminal
-// is touched. The harness's runs brew whole through runBrew on the fakes: fake worktrees, a fake
-// check exec, a git that answers every command, and the Nip fixture's scripted brewers; no process
-// starts (ADR 0021).
+// The screen of scripts/tasting-compare/harness.ts (ADR 0424): the live line a run the harness
+// brews shows as `foedrum brew` does, given by the same live terminal and the same rule, and the
+// lines of the harness that go over it. A fake stream records the calls: no terminal is touched.
+// The harness's runs brew whole through runBrew on the fakes: fake worktrees, a fake check exec, a
+// git that answers every command, and the Nip fixture's scripted brewers.
 
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -215,7 +214,7 @@ describe('liveShellOf: the shell a run brews with', () => {
 /**
  * A comparison of one setup, brewed with serve-brewery's porter: the Cellarman's scripted commit,
  * the repository's test check, and the pull request. Nip's red proof and guard would need a git of
- * real commits (ADR 0550), and no line of the harness depends on them.
+ * real commits, and no line of the harness depends on them.
  */
 const porterMode = (orderFile: string, more: Partial<Mode<'porter'>> = {}): Mode<'porter'> => ({
   folders: ['porter'],
@@ -347,7 +346,7 @@ describe('compare: the lines of the runs the harness brews', () => {
   const settings = { runs: 1, dryRun: true, claude: 'never started' };
 
   it('prints the start and end lines of a run, and the table, as plain lines where CI is set', async () => {
-    // The default screen is standard output's, and ADR 0174's rule fails there whatever it is.
+    // The default screen is standard output's, and the live line's rule fails there whatever it is.
     process.env.CI = 'true';
     const tools = fakeTools();
     await compare(porterMode(orderFile), { ...settings, folder, tools });

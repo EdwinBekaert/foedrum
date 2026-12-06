@@ -124,7 +124,7 @@ class FakeGit {
     if (locked !== undefined) {
       return exit(128, `fatal: cannot lock ref: Unable to create '${locked}': File exists.\n`);
     }
-    // Deleting a ref, packed or not, takes the clone's packed-refs.lock (#941).
+    // Deleting a ref, packed or not, takes the clone's packed-refs.lock.
     const packedLock = join(this.commonDir, 'packed-refs.lock');
     if (command === 'update-ref' && rest.includes('-d') && existsSync(packedLock)) {
       return exit(1, `error: Unable to create '${packedLock}': File exists.\n`);
@@ -409,7 +409,7 @@ describe('openStateBranch with a fake git', () => {
     });
 
     // The tree lists every event file of the branch, about 100 bytes each, so it would pass the
-    // runner's 4 MiB default at about 40,000 files and stop every sync (ADR 0035).
+    // runner's 4 MiB default at about 40,000 files and stop every sync.
     it('lists the remote tree with an output limit of 256 MiB, far above the default', async () => {
       fake.remote = sha(5);
       await branch().start();
@@ -432,7 +432,7 @@ describe('openStateBranch with a fake git', () => {
     });
 
     // The worktree was deleted, so start makes a new one from the remote: its head is the
-    // remote's, and the flush must check every log file in it (ADR 0024).
+    // remote's, and the flush must check every log file in it.
     it("stops a recovery flush when the remote has another engine's event with our id", async () => {
       append(ordered('b1'), scheduled('b1'));
       fake.remote = sha(5);
@@ -549,7 +549,7 @@ describe('openStateBranch with a fake git', () => {
   });
 
   // --no-verify skips pre-commit and pre-push only; post-commit, post-checkout, post-merge and
-  // reference-transaction would still run the clone's hooks (ADR 0024).
+  // reference-transaction would still run the clone's hooks.
   describe('git hooks', () => {
     const hooks = () => join(dir.path, 'no-hooks');
 
@@ -567,7 +567,7 @@ describe('openStateBranch with a fake git', () => {
       assert.deepEqual(readdirSync(hooks()), []);
     });
 
-    // ADR 0115: no auto gc or maintenance outlives the writer lock and takes the branch's ref lock.
+    // No auto gc or maintenance outlives the writer lock and takes the branch's ref lock.
     it('runs every git call with auto gc and maintenance off', async () => {
       fake.remote = sha(5);
       const state = branch();
@@ -746,7 +746,7 @@ describe('openStateBranch with a fake git', () => {
       return state;
     };
 
-    // ADR 0115: a user's pack-refs whose ref lock a flush removed can set the branch back to its
+    // A user's pack-refs whose ref lock a flush removed can set the branch back to its
     // packed value after the commit; the events are then not on the branch.
     it('fails without pushing or moving the marker when a commit leaves the branch where it was', async () => {
       const state = await started();
@@ -990,7 +990,7 @@ describe('openStateBranch with a fake git', () => {
     });
   });
 
-  // ADR 0107: a start and a flush hold the state worktree's writer lock, so an index.lock a killed
+  // A start and a flush hold the state worktree's writer lock, so an index.lock a killed
   // git left there is stale at once; one another writer holds is left alone.
   describe('a stale index.lock', () => {
     const indexLock = () => join(fake.gitDir, 'index.lock');
@@ -1174,9 +1174,9 @@ describe('openStateBranch with a fake git', () => {
     });
   });
 
-  // #306: a git commit killed while it updated the branch leaves the branch's ref lock in the
-  // clone's common git folder, and HEAD.lock in the worktree's git folder; under the writer lock
-  // (ADR 0107) both are stale at once, like index.lock.
+  // A git commit killed while it updated the branch leaves the branch's ref lock in the clone's
+  // common git folder, and HEAD.lock in the worktree's git folder; under the writer lock both are
+  // stale at once, like index.lock.
   describe('a stale ref lock and HEAD.lock', () => {
     const refLock = () => join(fake.commonDir, 'refs', 'heads', 'foedrum', 'state.lock');
     const headLock = () => join(fake.gitDir, 'HEAD.lock');
@@ -1296,7 +1296,7 @@ describe('openStateBranch with a fake git', () => {
     });
   });
 
-  // #320: a worktree add that creates the branch locks its ref too, and the signing check locks
+  // A worktree add that creates the branch locks its ref too, and the signing check locks
   // its own ref in the clone's common git folder; both are removed before the worktree is opened,
   // with the common folder asked of the clone, since the worktree may not exist yet.
   describe('a stale ref lock before the worktree, and the signing check ref lock', () => {
@@ -1382,9 +1382,9 @@ describe('openStateBranch with a fake git', () => {
     });
   });
 
-  // #941: a git killed while it deleted a ref, as the signing check does at every start, leaves
+  // A git killed while it deleted a ref, as the signing check does at every start, leaves
   // packed-refs.lock in the clone's common git folder. Under the writer lock it is stale at once,
-  // unless a local target's attempt worktrees use the same clone (ADR 0351).
+  // unless a local target's attempt worktrees use the same clone.
   describe('a stale packed-refs.lock', () => {
     const packedLock = () => join(fake.commonDir, 'packed-refs.lock');
     const leave = (): void => {
@@ -1539,7 +1539,7 @@ describe('openStateBranch with a fake git', () => {
       assert.deepEqual(await state.flush(), { kind: 'unchanged' });
     });
 
-    // ADR 0107: a flush of out docs alone holds the writer lock too, and removes a stale index.lock.
+    // A flush of out docs alone holds the writer lock too, and removes a stale index.lock.
     it('removes a stale index.lock before a flush of out docs alone, and pushes them', async () => {
       const state = branch();
       await state.start();
@@ -1713,7 +1713,7 @@ describe("the state branch on git's recorded answers, two machines over one orig
       stepId: 'plan',
       attempt: 1,
     });
-    // Kept before its step.finished, as keepOutDocs does (ADR 0103).
+    // Kept before its step.finished, as keepOutDocs does.
     const outDoc = '{ "status": "done" }\n# Plan\n';
     m.store.withTransaction((tx) =>
       tx.keepOutDoc({ batchId: 'b1', stepId: 'plan', attempt: 1, text: outDoc }),
@@ -1845,7 +1845,7 @@ describe("the state branch on git's recorded answers, two machines over one orig
     answeredAll(recordedA, recordedB);
   });
 
-  // #306, ADR 0111 and ADR 0115: the locks a git commit killed while it moved the branch leaves,
+  // The locks a git commit killed while it moved the branch leaves,
   // in the folders git names, go at the next flush, which pushes.
   it('removes a stale ref lock and HEAD.lock where git keeps them, and pushes', async () => {
     const recorded = gitOnRecording('state-branch/stale-locks', nextFolder());

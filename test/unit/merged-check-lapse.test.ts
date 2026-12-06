@@ -1,6 +1,6 @@
 // What the check of a merged tree's slot record leaves out of the queue once nothing will act on it
 // (ADR 0539): a record past its deadline, and the scheduled checks no driver starts. The state is
-// folded from events, and the command log is the real one on a store in memory (ADR 0021).
+// folded from events, and the command log is the real one on a store in memory.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';

@@ -1,6 +1,6 @@
 // A Cellarman that writes the code again after a Gauger round starts from the Gauger's tip, so the
-// Cellarman, Finer and merge commits of the attempts before it are left off the branch (ADR 0358).
-// It is given what those attempts did (#1305, ADR 0500): the Taster findings of every earlier
+// Cellarman, Finer and merge commits of the attempts before it are left off the branch.
+// It is given what those attempts did (ADR 0500): the Taster findings of every earlier
 // round of the current run with what was done with them, and the commits left out, by sha with
 // their diff, never a base merge's. A Taster's text says a fixed finding that is missing again after
 // a rewrite is a regression, named with the old finding.

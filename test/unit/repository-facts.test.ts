@@ -1,5 +1,5 @@
 // What `foedrum init` reads of a target repository (ADR 0199), through a fake `gh`: its default
-// branch, its package.json and whether it has a lockfile on that branch. No network (ADR 0021).
+// branch, its package.json and whether it has a lockfile on that branch. No network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

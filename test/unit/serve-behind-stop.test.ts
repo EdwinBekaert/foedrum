@@ -1,6 +1,6 @@
 // A stop of serve reaches the fetch it makes at its start (ADR 1376): runServe gives its stop signal
 // to the shell's `behind`, the shell to git, and a fetch the stop ended says nothing. A fake git and
-// a fake shell answer; no process starts (ADR 0021).
+// a fake shell answer.
 
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';

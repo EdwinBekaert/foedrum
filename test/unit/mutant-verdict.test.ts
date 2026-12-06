@@ -1,5 +1,5 @@
-// Whether a mutant's run killed it (ADR 0040, ADR 0313): the leaf tests of the mutant's module,
-// compared by name with the baseline's. Plain report data; no process starts (ADR 0021).
+// Whether a mutant's run killed it (ADR 0313): the leaf tests of the mutant's module, compared by
+// name with the baseline's. Plain report data.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

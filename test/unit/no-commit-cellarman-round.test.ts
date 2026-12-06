@@ -1,9 +1,9 @@
-// A Cellarman's `done` with no commit, settled with the limits the plan gives his round (ADR 1415,
-// which amends ADR 0514): it goes on after a Gauger round that committed, since the Gauger's new or changed
-// test passes on the code already, once a round of his before the Gauger's succeeded (ADR 1469), and after a failing check he judged not in the code, once; a
-// round where nobody committed and nothing failed outside the code stays the divergence stop. The
-// limits are the real ones of `createAttemptPlans` on the default deep-brew recipe, the end the
-// runner's `settleAttempt`.
+// A Cellarman's `done` with no commit, settled with the limits the plan gives his round (ADR 1469):
+// it goes on after a Gauger round that committed, since the Gauger's new or changed test passes on
+// the code already, once a round of his before the Gauger's succeeded, and after a failing check he
+// judged not in the code, once; a round where nobody committed and nothing failed outside the code
+// stays the divergence stop. The limits are the real ones of `createAttemptPlans` on the default
+// deep-brew recipe, the end the runner's `settleAttempt`.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -74,7 +74,7 @@ const implemented: Event[] = [
 
 /** What stopped the batch and sent it to the Gauger first, with the commit the Gauger started at. */
 const SOURCES = {
-  // Brett's surviving mutant (ADR 0319).
+  // Brett's surviving mutant.
   mutants: {
     at: FIRST,
     why: 'findings',
@@ -85,7 +85,7 @@ const SOURCES = {
       foundFindingsAttempt('mutants', 1),
     ],
   },
-  // The Taster's finding about a test the Gauger committed (ADR 0506).
+  // The Taster's finding about a test the Gauger committed.
   taste: {
     at: FIRST,
     why: 'findings',
@@ -100,7 +100,7 @@ const SOURCES = {
     ],
   },
   // The Cellarman's own round, refused by the tests-unchanged guard, which hands it over along a
-  // `failed` route (ADR 0358).
+  // `failed` route.
   implement: {
     at: TESTS,
     why: 'failed',
@@ -215,7 +215,7 @@ describe('a Cellarman round with no commit after a Gauger round that committed (
   /**
    * The Taster's two findings, one about a test the Gauger committed and one about the code; the
    * person's answer that fixes both, the Gauger's round that committed GAUGER, and the code round
-   * handed on from it along the Taster's findings route, which holds only the code finding (ADR 0506).
+   * handed on from it along the Taster's findings route, which holds only the code finding.
    */
   const testFinding = {
     file: 'test/add.test.ts',

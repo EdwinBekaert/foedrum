@@ -1,7 +1,6 @@
 // The pull requests of one order name each other and the merge order (ADR 0292): a section of each
 // sub-order pull request's body, revised through the ledger as its siblings open and end, and the
-// order's status comment, which lists them. Recorded events and a fake code host, no network
-// (ADR 0021).
+// order's status comment, which lists them. Recorded events and a fake code host, no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -122,7 +121,7 @@ const pass = async (
 
 describe('sibling pull requests (ADR 0292)', () => {
   it('names the second pull request in the first one once the second opens', async () => {
-    // As the intake brews them: #3 has no batch until #2's pull request merged (ADR 0211).
+    // As the intake brews them: #3 has no batch until #2's pull request merged.
     const libOnly = fold([...decomposed, ...opened('2-1', libPull)]);
     const { host, bodies } = fakeHost({ [libPull]: openedBody('2-1', 2) });
     const effects = siblingEffects({ host, visibility: allPublic });
@@ -133,7 +132,7 @@ describe('sibling pull requests (ADR 0292)', () => {
     await pass(effects, libMerged, ['2-1', '3-1']);
     assert.match(bodies[libPull] ?? '', /acme\/web#12/);
     assert.match(bodies[webPull] ?? '', /acme\/lib-core#7/);
-    // Still Foedrum's own, so a later round renders it again (ADR 0227).
+    // Still Foedrum's own, so a later round renders it again.
     assert.equal(bodyOwner('2-1', bodies[libPull] ?? '').kind, 'own');
   });
 
@@ -420,7 +419,7 @@ describe('sibling pull requests (ADR 0292)', () => {
           stepId: 'build',
           summary: 'Built it.',
           assumptions: [],
-          // What the review left is what grows the body now (#1200).
+          // What the review left is what grows the body.
           dismissed: [
             { file: 'src/a.ts', disposition: 'dismissed' as const, why: 'y'.repeat(100_000) },
           ],

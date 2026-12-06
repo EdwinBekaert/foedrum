@@ -1,6 +1,6 @@
 // models.jsonc's tasted list: the latest Flight of each brewer, recipe, level and effort, in the
 // claude block, which a Brewery's list merges over Foedrum's by that combination (ADR 0416). Pure:
-// the schema and serveSetup over the files' text, no process starts (ADR 0021).
+// the schema and serveSetup over the files' text.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

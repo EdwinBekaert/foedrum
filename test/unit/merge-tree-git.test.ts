@@ -1,7 +1,7 @@
-// The merge-tree of an open pull request's head and its base's tip (ADR 0198), the shell, with a
-// fake git that records every call (ADR 0021): it runs in a git directory of Foedrum's own with
-// the clone's objects, and reads git's exit code and NUL-separated output; and on git's answers
-// recorded once in test/fixtures/git/commit-reads/ (ADR 1472).
+// The merge-tree of an open pull request's head and its base's tip (ADR 0198), the shell: it runs
+// in a git directory of Foedrum's own with the clone's objects, and reads git's exit code and
+// NUL-separated output. On a fake git and on git's answers recorded once in
+// test/fixtures/git/commit-reads/ (docs/design/testing/unit.md).
 
 import assert from 'node:assert/strict';
 import {
@@ -289,7 +289,7 @@ describe('openMergedTree', () => {
 
   it('keeps only the refs it can read as a commit and a tag or remote-tracking ref', async () => {
     const root = nextFolder();
-    // A SHA-256 id is no commit Foedrum reads (ADR 0254).
+    // A SHA-256 id is no commit Foedrum reads.
     const listed = `${TAG} refs/tags/v1\nnot-a-sha refs/tags/v2\n${'d'.repeat(64)} refs/tags/v3\n${MAIN} refs/heads/main\n${MAIN} refs/remotes/origin/main\n`;
     const { git } = treeGit(ok(`${TREE}\0`), listed);
     const packed = await openMergedTree({ git, clone, own: { url, root, id: () => 'one' } })(

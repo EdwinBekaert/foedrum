@@ -1,7 +1,7 @@
-// node scripts/review-metrics.ts (#673): the /brew-review summary comments of merged pull requests,
-// read back. The fixtures are summaries posted on Foedrum's own pull requests, trimmed: each table
-// cell cut, and the stages other than the lens findings dropped. `no-table.md` is #509's summary
-// with its findings table taken out.
+// node scripts/review-metrics.ts: the /brew-review summary comments of merged pull requests, read
+// back. The fixtures are summaries posted on Foedrum's own pull requests, trimmed: each table cell
+// cut, and the stages other than the lens findings dropped. `no-table.md` is one such summary with
+// its findings table taken out.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

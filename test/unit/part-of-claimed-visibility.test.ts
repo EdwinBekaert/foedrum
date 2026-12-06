@@ -1,6 +1,6 @@
 // A sub-order's pull request names the claimed issue it is part of only where everyone who reads
-// that pull request can read the issue's repository (ADR 0300, ADR 0545). Events folded into a
-// state, and the function called with it: no loop, no network (ADR 0021).
+// that pull request can read the issue's repository (ADR 0300). Events folded into a state, and the
+// function called with it: no loop, no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

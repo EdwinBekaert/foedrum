@@ -1,7 +1,7 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: the strings are lines of code the check reads
 // A Brett mutant inside a JavaScript or TypeScript template literal (ADR 0341): its text and its
 // `${}` can be edited, with no new word and no text turned into code, a mutant that breaks the
-// literal is refused, and a line the check cannot read with confidence keeps ADR 0034's rule.
+// literal is refused, and a line the check cannot read with confidence keeps any line's word rule.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

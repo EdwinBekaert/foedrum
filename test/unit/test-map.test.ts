@@ -25,7 +25,7 @@ import type { TestMap, TestMapModule } from '../../src/schemas/test-map.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
-// ADR 0274's sketch: a Node module, a .NET solution of two test projects, a Rust crate.
+// An example map: a Node module, a .NET solution of two test projects, a Rust crate.
 const example = `{
   // Derived from the manifests; confirmed in the pull request that carries it.
   "derivedFrom": {

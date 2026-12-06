@@ -1,8 +1,7 @@
 // `foedrum resume` on a running batch (ADR 0127): runResumeRunning on serve's shell with an
 // in-memory store, fake worktrees, a fake GitHub and the scripted runner. The Cellar runs brew#1;
 // resume takes the batch over for that step, the Cellar stops its run (as the driver tests show),
-// and resume continues its session as brew#2, then lets the batch go once brew#2 ended. No process
-// starts (ADR 0021).
+// and resume continues its session as brew#2, then lets the batch go once brew#2 ended.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -101,7 +100,7 @@ describe('runResumeRunning (ADR 0127)', () => {
 
   /**
    * The Cellar at its next tick, once the batch was taken over to resume brew: it stops its run of
-   * brew#1, which ends cancelled after claude's init, and lets its lease go (ADR 0127). With
+   * brew#1, which ends cancelled after claude's init, and lets its lease go. With
    * `ending`, the run ended by itself that way first.
    */
   const cellarStops =

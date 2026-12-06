@@ -1,4 +1,4 @@
-// What the Gauger's tests of green's rounds per pass leave to be shown (#1223, ADR 0461): a route's
+// What the Gauger's tests of green's rounds per pass leave to be shown (ADR 0461): a route's
 // count where its attempt has not started, an onBlocked route's pass, and the branch a routed
 // attempt's kept merge names. The batches are folded from events, the recipes the loaded ones.
 
@@ -361,8 +361,7 @@ describe('a routed attempt a Stuck abandoned, by the route that scheduled it (#1
 });
 
 // A person's retry or answer after a Stuck schedules the step's next attempt as decide does: with
-// `retry: true` or `answered: true` and no route, which stands in for the routed attempt before it
-// (ADR 0117, ADR 0118, ADR 0325).
+// `retry: true` or `answered: true` and no route, which stands in for the routed attempt before it.
 const stuckEvent: Event = {
   type: 'batch.stuck',
   at: '2026-10-15T12:00:00.000Z',

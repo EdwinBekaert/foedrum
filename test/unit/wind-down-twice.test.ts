@@ -1,4 +1,4 @@
-// A second `foedrum wind-down` while the Brewery already winds down (#1239): decide refuses it, the
+// A second `foedrum wind-down` while the Brewery already winds down (ADR 0472): decide refuses it, the
 // command says why and appends nothing, and the first wind-down stays in force.
 
 import assert from 'node:assert/strict';

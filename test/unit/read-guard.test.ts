@@ -1,6 +1,6 @@
 // The read guard's decisions on the hook input, with the path resolver injected, for both path
 // styles on every platform. Real links, junctions and short names are in test/unit/real-path.test.ts
-// and test/integration/read-guard.test.ts (ADR 0021).
+// and test/integration/read-guard.test.ts.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -364,7 +364,7 @@ describe('readGuard: what it cannot check', () => {
     blocks(hookInput('Read', 'x'), /could not read its input/));
 });
 
-// Every agent that can only read gets the guard: for those the guard is the boundary (ADR 0049).
+// Every agent that can only read gets the guard: for those the guard is the boundary.
 describe('the read-only agents', () => {
   const agents = join(root, '.claude', 'agents');
   const all = readdirSync(agents)

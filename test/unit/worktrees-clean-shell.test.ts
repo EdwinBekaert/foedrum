@@ -103,7 +103,7 @@ describe('cleanWorktrees with a fake git', () => {
       [main, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
       [main, 'fetch', '--prune', '--quiet', 'origin'],
       [main, 'worktree', 'list', '--porcelain', '-z'],
-      // Against each worktree's record in the clone, never by its .git file (#263).
+      // Against each worktree's record in the clone, never by its .git file.
       [
         main,
         `--git-dir=${record('7-merged')}`,
@@ -560,7 +560,7 @@ describe('cleanupFolder with a fake git', () => {
   });
 });
 
-// The cleanup runs git through Foedrum's git, which kills git's whole tree at its deadline (#12).
+// The cleanup runs git through Foedrum's git, which kills git's whole tree at its deadline.
 describe('gitThrough', () => {
   const answering = (result: WorkspaceGitResult) => {
     const calls: Parameters<WorkspaceGit>[] = [];

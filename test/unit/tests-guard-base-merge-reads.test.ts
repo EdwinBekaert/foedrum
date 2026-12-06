@@ -1,4 +1,4 @@
-// The testsUnchanged guard's reads of the merges of the base on an attempt's line (#1306, ADR 0501):
+// The testsUnchanged guard's reads of the merges of the base on an attempt's line (ADR 0501):
 // what it makes of git failing on one of them, and which copies of a line main took out through the
 // merges it counts. The graph cases are in tests-guard-base-merges.test.ts.
 

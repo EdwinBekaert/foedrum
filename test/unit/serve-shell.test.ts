@@ -1,6 +1,6 @@
 // `foedrum serve` on the real machine (ADR 0063), with a fake git and fake signals: which signals
 // stop it, and where each repository's attempt worktrees come from (a local clone, or a managed
-// clone made from GitHub that borrows the local clone's objects). No process starts (ADR 0021).
+// clone made from GitHub that borrows the local clone's objects).
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -99,7 +99,7 @@ describe('serveShell', () => {
   });
 
   // The clone's objects reach a merged tree's check only from Foedrum's own git directories, never
-  // from an attempt's worktree (ADR 0203, review of #528).
+  // from an attempt's worktree.
   it("binds a repository's borrowed stores only from its own git directories", async () => {
     const { git } = fakeGit();
     const store = '/home/brewer/clones/acme.web/.git/objects';
@@ -117,7 +117,7 @@ describe('serveShell', () => {
           },
           platform: 'linux' as const,
           findBwrap: () => '/usr/bin/bwrap',
-          // The setup's user-mode network stack (ADR 0218), never looked up on this machine.
+          // The setup's user-mode network stack, never looked up on this machine.
           findStackTool: (name: string) => (name === 'pasta' ? '/usr/bin/pasta' : undefined),
           realPath: (path: string) => path,
           gitDirOf: () => repository,
@@ -167,14 +167,14 @@ describe('serveShell', () => {
     assert.equal(started[0]?.[0], '/usr/bin/bwrap');
     assert.ok(started[0]?.includes('/home/brewer'));
     // The network kept, through a namespace of its own that a user-mode network stack joins:
-    // only a setup's bwrap tells its child's pid and gets the stack's resolver (ADR 0218).
+    // only a setup's bwrap tells its child's pid and gets the stack's resolver.
     assert.ok(started[0]?.includes('--unshare-net'));
     assert.ok(started[0]?.includes('--info-fd'));
     assert.ok(started[0]?.includes('--ro-bind-data'));
     assert.deepStrictEqual(started[0]?.slice(-3), ['/bin/sh', '-c', 'npm ci']);
   });
 
-  // ADR 0163: a fresh brewer attempt's setup goes through the same sandbox, before claude starts.
+  // A fresh brewer attempt's setup goes through the same sandbox, before claude starts.
   it("runs a brewer attempt's setup in the OS sandbox with the network kept, before claude", async () => {
     const { git } = fakeGit();
     const started: string[][] = [];
@@ -226,7 +226,7 @@ describe('serveShell', () => {
     assert.equal(started.length, 1);
     assert.equal(started[0]?.[0], '/usr/bin/bwrap');
     // The network kept, through a namespace of its own that a user-mode network stack joins:
-    // only a setup's bwrap tells its child's pid and gets the stack's resolver (ADR 0218).
+    // only a setup's bwrap tells its child's pid and gets the stack's resolver.
     assert.ok(started[0]?.includes('--unshare-net'));
     assert.ok(started[0]?.includes('--info-fd'));
     assert.ok(started[0]?.includes('--ro-bind-data'));
@@ -482,7 +482,7 @@ describe('serveShell', () => {
     ]);
   });
 
-  // #941: a Brewery's clone with a packed-refs.lock that a killed git left, as a start meets it.
+  // A Brewery's clone with a packed-refs.lock that a killed git left, as a start meets it.
   const packedRefsStart = async (root: string, shellSetup: ServeSetup = setup) => {
     const common = join(workRoot, 'brewery-git');
     const packedLock = join(common, 'packed-refs.lock');

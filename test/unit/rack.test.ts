@@ -49,7 +49,7 @@ const at = (batchId: string, stepId: string): Event[] => [
 ];
 /**
  * A batch on tap with no pull request: a rack batch, finished once its issue is closed, whose close
- * the driver applied when it ran (ADR 0387).
+ * the driver applied when it ran.
  */
 const onTap = (batchId: string, issue: number, parentBatchId?: string): Event[] => [
   ...ordered(batchId, issue, parentBatchId),
@@ -80,7 +80,7 @@ const ranOnTap = (batchId: string, issue: number, ago: number): Event[] => {
   ];
 };
 const pullRequest = 'https://github.com/acme/api/pull/3';
-/** The status comment's revision that shows a batch ended (ADR 0345). */
+/** The status comment's revision that shows a batch ended. */
 const shown = (batchId: string): Event => ({
   type: 'effect.applied',
   key: JSON.stringify([batchId, 'status.1']),

@@ -1,5 +1,5 @@
 // The `release` input of a sub-order's batch (ADR 0291): the release that made it ready, its tag as
-// recorded, with the blocker's merged pull request. Recorded events folded, no network (ADR 0021).
+// recorded, with the blocker's merged pull request. Recorded events folded, no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

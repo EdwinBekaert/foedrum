@@ -1,5 +1,5 @@
 // What the attempt a rewind schedules gets (ADR 0470): the note a person gave the rewind, as one
-// tagged input of its own, as a route's input is (ADR 0128). Pure: the events are folded.
+// tagged input of its own, as a route's input is. Pure: the events are folded.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

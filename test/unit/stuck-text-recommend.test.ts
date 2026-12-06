@@ -1,4 +1,4 @@
-// What a stop recommends from the facts Foedrum recorded (#1283, amending ADR 0467): when the last
+// What a stop recommends from the facts Foedrum recorded (ADR 0494): when the last
 // two attempts of the step in the run failed for the same reason, retry is not recommended, since it
 // runs the same step on the same code. A stop that matches no rule keeps the line that says Foedrum
 // cannot tell which option is right.

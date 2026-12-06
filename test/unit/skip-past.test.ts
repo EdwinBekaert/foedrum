@@ -109,7 +109,7 @@ const brewed = async (scripts: Record<string, Behaviour[]>) => {
   });
   const driver = await openDriver({
     store,
-    // The test-design Taster between red and implement (ADR 0463) approves in every round unless a
+    // The test-design Taster between red and implement approves in every round unless a
     // test scripts it; any other step without a script just succeeds.
     runner: fakeBrewerRunner(
       (attempt) =>
@@ -284,7 +284,7 @@ describe('what a pull request says of a step a skip went past', () => {
       body,
       /`correctness` is left open by a skip: its attempt 4 was blocked by its findings/,
     );
-    // An approval with no finding leaves nothing in the body (#1200).
+    // An approval with no finding leaves nothing in the body.
     assert.doesNotMatch(body, /acceptance: |Nothing found|verdict: approve/);
   });
 
@@ -332,7 +332,7 @@ describe('what a pull request says of a step a skip went past', () => {
     const batch = await brewed({
       implement: [cellar, cellar, cellar, cellar, cellar],
       correctness: [
-        // An approval with no finding, as any finding would send it back (ADR 0354).
+        // An approval with no finding, as any finding would send it back.
         behave.succeedWith({ verdict: 'approve', riskLeft: ['A stale risk'] }, 'Nothing found'),
         changes('Round two'),
         changes('Round three'),
@@ -341,7 +341,7 @@ describe('what a pull request says of a step a skip went past', () => {
       ],
       ...others(5),
     });
-    // Every brewed pull request opens as a draft; its merge brief marks it ready (ADR 0350).
+    // Every brewed pull request opens as a draft; its merge brief marks it ready.
     assert.equal(batch.opened[0]?.draft, true);
     const head = batch.head();
     batch.log.issue(
@@ -412,7 +412,7 @@ describe('what a pull request says of a step a skip went past', () => {
       correctness: [approve, approve],
       ...others(2),
     });
-    // Every brewed pull request opens as a draft; its merge brief marks it ready (ADR 0350).
+    // Every brewed pull request opens as a draft; its merge brief marks it ready.
     assert.equal(batch.opened[0]?.draft, true);
     const head = batch.head();
     batch.log.issue(
@@ -443,7 +443,7 @@ describe('what a pull request says of a step a skip went past', () => {
     await batch.skip();
     assert.equal(batch.opened.length, 1);
     assert.equal(batch.updates.length, 1);
-    // Worded to hold of a ready pull request: nothing turns it back into a draft (ADR 0227).
+    // Worded to hold of a ready pull request: nothing turns it back into a draft.
     const text = JSON.stringify(batch.updates[0]);
     assert.match(text, /`implement` did not pass: its attempt 2 failed/);
     assert.doesNotMatch(text, /every Taster approved/);
@@ -456,7 +456,7 @@ describe('a status comment once its batch ended', () => {
   it("keeps saying what a skip went past in the merge's own last revision", async () => {
     const batch = await pastItsRounds('Round four');
     const before = batch.writes.length;
-    // No checks are recorded on its head, so its brief is still to come (#940).
+    // No checks are recorded on its head, so its brief is still to come.
     assert.match(batch.comment(), /Next: wait for <[^>]+>'s merge brief/);
     batch.merge();
     await batch.settle();
@@ -855,8 +855,8 @@ describe('what a skip records in the fold', () => {
   });
 });
 
-// A person's answer to the open findings of the stop a findings route that ran out of rounds makes
-// (ADR 0469), through the real driver and the default nip, whose Tasters sit in a parallel group.
+// A person's answer to the open findings of the stop a findings route that ran out of rounds makes,
+// through the real driver and the default nip, whose Tasters sit in a parallel group.
 describe('a person answers the open findings of a nip batch that ran out of rounds (ADR 0469)', () => {
   const last = 'Round four: an Ordered sub-order holds nothing';
   /** A batch whose correctness asked for changes in all four rounds: one finding open. */

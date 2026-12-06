@@ -1,6 +1,6 @@
 // `foedrum brew --new-window` (ADR 0222): the command line that opens a new terminal window running
 // `foedrum brew <issue> --take`, built per platform with argument arrays, and its start through a
-// fake process runner. No window opens and no process starts (ADR 0021).
+// fake process runner. No window opens and no process starts.
 
 import assert from 'node:assert/strict';
 import { win32 } from 'node:path';
