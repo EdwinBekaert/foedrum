@@ -102,7 +102,7 @@ import { formatLensReport, lensReport } from './lens-report.ts';
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import type { CliContext, CliResult } from './run.ts';
-import { NAME_THE_BREWERY, storePath } from './serve-config.ts';
+import { githubHostname, NAME_THE_BREWERY, storePath } from './serve-config.ts';
 import { describeLane, formatOrderStatus, formatStatus, orderBatches } from './status.ts';
 import { formatStuck } from './stuck.ts';
 
@@ -1264,8 +1264,15 @@ export const commands: readonly RegisteredCommand[] = [
       "A person's record of work done outside Foedrum, which the terminal checks on the code host",
     schema: MergedCommand,
     handler: async ({ issue: subOrders, 'pull-request': pullRequest }, context) => {
-      // Read as serve reads a pull request's end, before anything is recorded (ADR 1496).
-      const { tracker } = context.queue(context.config());
+      // Read as serve reads a pull request's end, before anything is recorded (ADR 1496), on gh's
+      // host only: the tracker reads the repository's pull request there, whatever host was typed.
+      const config = context.config();
+      const host = githubHostname(config);
+      const typed = new URL(pullRequest).hostname;
+      if (typed.toLowerCase() !== host.toLowerCase()) {
+        return failed('merged', `${pullRequest} is on ${typed}, not on ${host}, which gh reads`);
+      }
+      const { tracker } = context.queue(config);
       let state: Awaited<ReturnType<typeof tracker.pullRequest>>;
       try {
         state = await tracker.pullRequest(pullRequest);
