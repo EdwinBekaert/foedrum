@@ -1034,6 +1034,46 @@ describe('sandboxedChecks with the network kept, for a setup', () => {
     assert.equal(calls[0]?.options.env?.HOME, '/private/var/folders/x/T/foedrum-check-3');
   });
 
+  // What a setup reads, writes and reaches on Linux comes from bwrap's arguments, whichever stack
+  // joins its namespace: pasta's are pinned above (regression test).
+  it("gives a setup's bwrap the same arguments under slirp4netns as under pasta, the namespace its own, /run and the home folder hidden and the worktree writable (regression test)", async () => {
+    const withPasta = fakeSetup();
+    await linuxSetup(withPasta.exec, { findStackTool: stackTools('pasta') })(line, [], call);
+    const withSlirp = fakeSetup();
+    await linuxSetup(withSlirp.exec, { findStackTool: stackTools('slirp4netns') })(line, [], call);
+    assert.equal(withSlirp.calls[1]?.file, '/usr/bin/slirp4netns');
+    const args = withSlirp.calls[0]?.args ?? [];
+    assert.deepEqual(args, withPasta.calls[0]?.args);
+    assert.ok(args.includes('--unshare-net'));
+    const run = args.indexOf('/run');
+    assert.deepEqual(args.slice(run - 1, run + 12), [
+      ...['--tmpfs', '/run', '--tmpfs', home],
+      ...['--ro-bind-data', '5', '/etc/resolv.conf'],
+      ...['--ro-bind', gitDir, gitDir],
+      ...['--bind', worktree, worktree],
+    ]);
+  });
+
+  // Seatbelt's profile denies reads of HOME and writes outside WORKTREE and TEMP; a setup gives it
+  // the check's paths (regression test).
+  it("gives a setup under Seatbelt the check's home, worktree, repository and temporary folder as parameters (regression test)", async () => {
+    const temp = '/private/var/folders/x/T/foedrum-check-4';
+    const { calls, exec } = fake();
+    const made = { make: () => temp, remove: async () => {} };
+    await sandboxedChecks(options(exec, { platform: 'darwin', network: true, temp: made }))(
+      line,
+      [],
+      call,
+    );
+    assert.deepEqual(calls[0]?.args.slice(0, 8), [
+      ...['-D', `HOME=${home}`],
+      ...['-D', `WORKTREE=${worktree}`],
+      ...['-D', `GIT_DIR=${gitDir}`],
+      ...['-D', `TEMP=${temp}`],
+    ]);
+    assert.deepEqual(calls[0]?.args.slice(-3), ['/bin/sh', '-c', line]);
+  });
+
   it('does not run the line without bwrap or sandbox-exec, as a check', async () => {
     const { calls, exec } = fake();
     const linux = { platform: 'linux', network: true, findBwrap: () => undefined } as const;
