@@ -108,6 +108,11 @@ export const run = async (args: string[], deps: RunDeps): Promise<number> => {
   }
 };
 
+/** A file's text, or undefined when it is not there (ENOENT); any other read error is thrown. */
+export const readIfPresent = (_file: string): string | undefined => {
+  throw new Error('not implemented');
+};
+
 if (import.meta.main) {
   process.exitCode = await run(process.argv.slice(2), {
     git: runGit,

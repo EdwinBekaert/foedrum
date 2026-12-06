@@ -9,6 +9,7 @@
 import { parseArgs } from 'node:util';
 import { stopOnSignals, whyKilled } from '../src/platform/processes.ts';
 import type { Affected } from './affected-tests/core.ts';
+import type { ChangeOptions } from './affected-tests.ts';
 import { lowerOwnPriority } from './below-normal-priority.ts';
 import { outOfDate, type ReadText } from './deps-sync.ts';
 import type { ProcessOutcome, RunProcess } from './process-runner.ts';
@@ -273,6 +274,17 @@ export const checkTestsIn =
     const { affectedInCheckout } = await import('./affected-tests.ts');
     return affectedInCheckout(cwd, base, 'chain');
   };
+
+/**
+ * checkTestsIn with the git and file reads `checkout` gives for `cwd`, so a test can answer them.
+ */
+export const checkTestsFrom = async (
+  _checkout: (cwd: string) => Promise<ChangeOptions>,
+  _cwd: string,
+  _base?: string,
+): Promise<Affected> => {
+  throw new Error('not implemented');
+};
 
 if (import.meta.main) {
   const { spawnProcess } = await import('./process-runner.ts');

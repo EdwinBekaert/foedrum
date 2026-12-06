@@ -337,6 +337,25 @@ export const checkRealGh = (
     exceptions,
   );
 
+export interface GuardExceptions {
+  /** The exceptions of checkTestLayers. */
+  layers: ReadonlyMap<string, string>;
+  /** The exceptions of checkRealGh. */
+  realGh: ReadonlyMap<string, string>;
+}
+
+/**
+ * The command without the process: scans testDir, writes one line per problem, `test/<file>:<line>
+ * <problem>` (no `:<line>` where there is none), and returns the exit code: 1 with any problem, else 0.
+ */
+export const runLayerGuard = (
+  _testDir: string,
+  _exceptions: GuardExceptions,
+  _write: (text: string) => unknown,
+): number => {
+  throw new Error('not implemented');
+};
+
 if (import.meta.main) {
   const testDir = join(import.meta.dirname, '..', 'test');
   const problems = [

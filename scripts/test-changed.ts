@@ -6,6 +6,7 @@
 // prints the changed lines no test ran (untestedReport, ADR 0541); the exit code is the run's.
 
 import type { Affected, Reach } from './affected-tests/core.ts';
+import type { ChangeOptions } from './affected-tests.ts';
 
 /**
  * The test files the change since a commit reaches in the checkout at `cwd`, at the reach
@@ -19,6 +20,18 @@ export const changedTestsIn =
     const { affectedOrAll } = await import('./check.ts');
     return affectedOrAll(() => affectedInCheckout(cwd, base, reach));
   };
+
+/**
+ * changedTestsIn with the git and file reads `checkout` gives for `cwd`, so a test can answer them.
+ */
+export const changedTestsFrom = async (
+  _checkout: (cwd: string) => Promise<ChangeOptions>,
+  _cwd: string,
+  _base: string,
+  _reach: Reach,
+): Promise<Affected> => {
+  throw new Error('not implemented');
+};
 
 if (import.meta.main) {
   const { spawn } = await import('node:child_process');

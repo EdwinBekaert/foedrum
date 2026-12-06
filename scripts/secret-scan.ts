@@ -19,6 +19,14 @@ const isCommitHere: IsCommit = (sha) => {
   }
 };
 
+/**
+ * IsCommit through `exec`, which runs `git cat-file -e <sha>^{commit}` the way execFileSync does:
+ * a commit when it returns, not one when it throws.
+ */
+export const isCommitThrough = (_exec: (file: string, args: string[]) => unknown): IsCommit => {
+  throw new Error('not implemented');
+};
+
 export interface RunDeps {
   readFile: (file: string) => string;
   isCommit: IsCommit;

@@ -290,6 +290,17 @@ export const checkSessionRules = (
   return 1;
 };
 
+/**
+ * checkSessionRules for the checkout whose scripts/ folder is `scriptsDir`: its rules are in
+ * `<scriptsDir>/../.foedrum/house-yeast`, whatever the working folder (ADR 1380).
+ */
+export const checkCheckoutSessionRules = (
+  _scriptsDir: string,
+  _deps: Pick<RunDeps, 'readFile' | 'readDir' | 'out'>,
+): number => {
+  throw new Error('not implemented');
+};
+
 // The command without the process: the exit code for these arguments.
 export const run = (args: string[], deps: RunDeps): number => {
   const positional: string[] = [];

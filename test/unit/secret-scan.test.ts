@@ -1,5 +1,5 @@
 // The secret scan's matching and its exit codes, with file reading and the commit lookup
-// injected. The script with real node and git runs in test/integration/secret-scan.test.ts.
+// injected. The git command of the commit lookup is tested in secret-scan-commit.test.ts (#1530).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
