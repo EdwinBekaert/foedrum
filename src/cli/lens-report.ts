@@ -104,7 +104,7 @@ const samePlace = (a: Place, b: Place): boolean => fileOf(a) === fileOf(b) && a.
 type Tracked = Place &
   Pick<TastingFinding, 'severity' | 'introduced'> & {
     end?: Exclude<Disposition['disposition'], 'not-this-changes'>;
-    by: ModelTally;
+    by: Counted;
   };
 
 /**
@@ -137,18 +137,32 @@ interface Target {
   of: (finding: TastingFinding) => LensTally | undefined;
   usage: Usage;
   shared?: SharedTally;
-  /** The tally whose tokens `usage` is, which a model's tokens add to too (ADR 0847): none for a shared row. */
-  own?: LensTally;
+  /** The tally or shared row whose tokens `usage` is, which a model's tokens add to too (ADR 0847). */
+  row: LensTally | SharedTally;
 }
 
-/** Each tally's counts by the model of the attempts that made them, `undefined` for none recorded (ADR 0847). */
-type Split = Map<LensTally, Map<string | undefined, ModelTally>>;
+/** A model's tally as it is built: with the counts of what no event recorded, whatever they are. */
+type Counted = ModelTally & { notRecorded: { rounds: number; findings: number } };
 
-const modelTally = (split: Split, tally: LensTally, model: string | undefined): ModelTally => {
-  const byModel = split.get(tally) ?? new Map<string | undefined, ModelTally>();
-  split.set(tally, byModel);
+/** Each tally's counts by the model of the attempts that made them, `undefined` for none recorded (ADR 0847). */
+type Split = Map<LensTally | SharedTally, Map<string | undefined, Counted>>;
+
+const modelTally = (
+  split: Split,
+  row: LensTally | SharedTally,
+  model: string | undefined,
+): Counted => {
+  const byModel = split.get(row) ?? new Map<string | undefined, Counted>();
+  split.set(row, byModel);
   const { rounds, severity, ends, usage } = counts();
-  const found: ModelTally = byModel.get(model) ?? { model, rounds, severity, ends, usage };
+  const found: Counted = byModel.get(model) ?? {
+    model,
+    rounds,
+    severity,
+    ends,
+    usage,
+    notRecorded: { rounds: 0, findings: 0 },
+  };
   byModel.set(model, found);
   return found;
 };
@@ -172,19 +186,28 @@ const addRounds = (
   for (const [index, { attempt, ran, dispositions }] of lensRounds(batch, stepId).entries()) {
     const target = targetOf(attempt);
     if (target === undefined) continue;
-    if (target.shared !== undefined) target.shared.rounds += 1;
+    const model = ran.claude?.model;
+    if (target.shared !== undefined) {
+      target.shared.rounds += 1;
+      modelTally(split, target.shared, model).rounds += 1;
+    }
     if (!passed && approved(ran)) {
       passed = true;
       for (const tally of target.tallies) tally.passed.push(index + 1);
     }
     const found = findingsOf(ran);
-    const model = ran.claude?.model;
     for (const tally of target.tallies) {
+      const byModel = modelTally(split, tally, model);
       tally.rounds += 1;
-      modelTally(split, tally, model).rounds += 1;
-      if (found === undefined) tally.notRecorded.rounds += 1;
-      // Findings past the kept ones name no lens an event kept: each lens of the step counts them.
-      else tally.notRecorded.findings += found.more;
+      byModel.rounds += 1;
+      if (found === undefined) {
+        tally.notRecorded.rounds += 1;
+        byModel.notRecorded.rounds += 1;
+      } else {
+        // Findings past the kept ones name no lens an event kept: each lens of the step counts them.
+        tally.notRecorded.findings += found.more;
+        byModel.notRecorded.findings += found.more;
+      }
     }
     if (found === undefined) continue;
     const raised = new Set<Tracked>();
@@ -200,7 +223,10 @@ const addRounds = (
       // A lens the files no longer give its step: whose it is now is unknown, so each lens counts
       // it as not recorded, and it still takes the disposition the next round paired with it.
       if (tally === undefined) {
-        for (const each of target.tallies) each.notRecorded.findings += 1;
+        for (const each of target.tallies) {
+          each.notRecorded.findings += 1;
+          modelTally(split, each, model).notRecorded.findings += 1;
+        }
         const paired = left.findIndex((disposition) => samePlace(disposition, at));
         if (paired >= 0) left.splice(paired, 1);
         continue;
@@ -278,13 +304,14 @@ const build = (state: State, source: LensSource, ran: ReadonlyMap<string, string
             of: (finding) => byLens.get(lensOfFinding(finding, undefined) ?? ''),
             usage: row.usage,
             shared: row,
+            row,
           };
         }
         const one = (tally: LensTally): Target => ({
           tallies: [tally],
           of: () => tally,
           usage: tally.usage,
-          own: tally,
+          row: tally,
         });
         if (inFiles?.lens !== undefined) return one(lensTally(inFiles.lens));
         if (!tasted) return undefined;
@@ -298,8 +325,9 @@ const build = (state: State, source: LensSource, ran: ReadonlyMap<string, string
         const target = targetOf(attempt.attempt);
         if (target === undefined) continue;
         addUsage(target.usage, attempt.usage);
-        if (target.own !== undefined) {
-          addUsage(modelTally(split, target.own, attempt.claude?.model).usage, attempt.usage);
+        // An attempt that reported no usage and made no round adds no model to the split.
+        if (attempt.usage !== undefined) {
+          addUsage(modelTally(split, target.row, attempt.claude?.model).usage, attempt.usage);
         }
       }
       addRounds(batch, step.id, targetOf, split);
@@ -416,6 +444,8 @@ export interface ModelTally {
   severity: Severities;
   ends: Ends;
   usage: Usage;
+  /** The rounds and findings of this model no event recorded: absent when there are none. */
+  notRecorded?: { rounds: number; findings: number };
 }
 
 /** Each lens's tally split by the model its attempts ran on (ADR 0847). */
@@ -424,13 +454,19 @@ export interface LensModels {
   lenses: readonly { name: string; models: readonly ModelTally[] }[];
   /** The lens steps the recipe files no longer have, split the same way. */
   gone: readonly { recipe: string; stepId: string; models: readonly ModelTally[] }[];
+  /** The steps of lenses together, split the same way: their rounds and tokens only (ADR 0220). */
+  shared: readonly { lenses: readonly string[]; models: readonly ModelTally[] }[];
 }
 
 // The models of a tally by full id, the attempts with none last.
-const modelsOf = (split: Split, tally: LensTally): ModelTally[] =>
-  [...(split.get(tally)?.values() ?? [])].sort((a, b) =>
-    a.model === undefined ? 1 : b.model === undefined ? -1 : byName(a.model, b.model),
-  );
+const modelsOf = (split: Split, row: LensTally | SharedTally): ModelTally[] =>
+  [...(split.get(row)?.values() ?? [])]
+    .sort((a, b) =>
+      a.model === undefined ? 1 : b.model === undefined ? -1 : byName(a.model, b.model),
+    )
+    .map(({ notRecorded, ...each }) =>
+      notRecorded.rounds + notRecorded.findings === 0 ? each : { ...each, notRecorded },
+    );
 
 /** The split of `lensReport`'s tallies by the model each attempt recorded (ADR 0847). */
 export const lensModels = (
@@ -438,7 +474,7 @@ export const lensModels = (
   source: LensSource,
   ran: ReadonlyMap<string, string>,
 ): LensModels => {
-  const { lenses, gone, split } = build(state, source, ran);
+  const { lenses, gone, shared, split } = build(state, source, ran);
   return {
     lenses: lenses.map(([name, tally]) => ({ name, models: modelsOf(split, tally) })),
     gone: gone.map((step) => ({
@@ -446,25 +482,43 @@ export const lensModels = (
       stepId: step.stepId,
       models: modelsOf(split, step),
     })),
+    shared: shared.map((row) => ({ lenses: row.lenses, models: modelsOf(split, row) })),
   };
 };
 
-// Each model under its id, with the lines of its tally, which has no rounds-to-pass or unrecorded counts.
+// Each model under its id, with the lines of its tally, which has no rounds-to-pass count.
 const modelLines = (models: readonly ModelTally[]): string[] =>
   models.flatMap((each) => [
     `  ${each.model ?? 'model not recorded'}`,
-    ...tallyLines({ ...each, passed: [], notRecorded: { rounds: 0, findings: 0 } }).map(
-      (line) => `  ${line}`,
-    ),
+    ...tallyLines({
+      ...each,
+      passed: [],
+      notRecorded: each.notRecorded ?? { rounds: 0, findings: 0 },
+    }).map((line) => `  ${line}`),
   ]);
 
 /** What `foedrum lenses` prints after the report: each lens by model (ADR 0847), or nothing when none ran. */
-export const formatLensModels = ({ lenses, gone }: LensModels): string => {
+export const formatLensModels = ({ lenses, gone, shared }: LensModels): string => {
   const ran = lenses.filter(({ models }) => models.length > 0);
-  if (ran.length === 0 && gone.length === 0) return '';
+  const joint = shared.filter(({ models }) => models.length > 0);
+  if (ran.length === 0 && gone.length === 0 && joint.length === 0) return '';
   const lines = [
     'By model:',
     ...ran.flatMap(({ name, models }) => [name, ...modelLines(models)]),
+    ...(joint.length === 0
+      ? []
+      : [
+          '',
+          'Lenses together, their tokens not split (ADR 0220):',
+          ...joint.flatMap(({ lenses: names, models }) => [
+            names.join(' + '),
+            ...models.flatMap(({ model, rounds, usage }) => [
+              `  ${model ?? 'model not recorded'}`,
+              `    ${counted(rounds, 'round', 'rounds')}`,
+              `  ${tokensLine(usage)}`,
+            ]),
+          ]),
+        ]),
     ...(gone.length === 0
       ? []
       : [

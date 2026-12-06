@@ -11,7 +11,8 @@ Nothing removes or changes a lens by itself: a person decides.
 - **On real work:** `foedrum lenses` splits each lens's rounds, findings (by severity and by how they ended) and tokens by the model each attempt recorded in its init event, as the full model id, never the family.
   An attempt that recorded no model is counted under `model not recorded`.
   A finding raised again on another model counts once, under the model that raised it first, with its latest severity, so the models add up to the lens's own totals.
-  A lens that ran in a step of lenses together has its rounds and findings split too, and its tokens stay on the shared row ([ADR 0220](../adr/0220-a-taster-s-step-can-run-several-lenses-together.md)).
+  A round or finding whose findings no event recorded is counted under its model as `not recorded`, as the report counts it.
+  A lens that ran in a step of lenses together has its rounds and findings split too, and its tokens stay on the shared row ([ADR 0220](../adr/0220-a-taster-s-step-can-run-several-lenses-together.md)), which is split by model and listed after the lenses, with its rounds and tokens.
 - **On seeded work:** the seeded comparison ([evaluation](evaluation.md)) plants one defect per default diff lens.
   Under its table it prints a line per planted defect and setup: in how many scored runs the defect was found by its own lens (`own`), by other lenses only (`other`), or not found (`none`).
   Nothing new runs for it: each run's record already holds every finding with the lens it names.
