@@ -7,11 +7,14 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { inputsOf } from '../../src/brewers/attempt-plan.ts';
+import { createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { type LoadedRecipes, loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { PolishingOutDoc } from '../../src/schemas/out-doc.ts';
+import type { Git } from '../../src/workspace/git.ts';
+import { claudeModels } from '../helpers/models.ts';
 
 // A Brewery with no files of its own: only Foedrum's defaults load.
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
@@ -152,6 +155,114 @@ describe("the Taster's polish input (ADR 1510)", () => {
       path: join(worktree, 'polish.md'),
       root: worktree,
     });
+  });
+});
+
+describe("the polish's change input (ADR 1510)", () => {
+  // A round back to the polish: its first attempt committed, so its out doc covers the whole change
+  // only when it reads the change since the batch started, as the fine does (ADR 0166).
+  it('gives a polish attempt the change since the batch started, as the fine gets it', async () => {
+    const start = 'c'.repeat(40);
+    const worktree = (name: string, commit: string) => ({
+      repo: 'acme/api',
+      path: join('/work', name),
+      branch: `foedrum/40-1/${name}`,
+      commit,
+    });
+    const step = (stepId: string, attempt: number, commit: string): Event[] => [
+      {
+        type: 'step.scheduled',
+        batchId: '40-1',
+        stepId,
+        attempt,
+        deadlineAt: '2026-12-06T13:00:00.000Z',
+      },
+      {
+        type: 'step.started',
+        at: '2026-12-06T12:00:00.000Z',
+        batchId: '40-1',
+        stepId,
+        attempt,
+        worktree: worktree(`${stepId}-${attempt}`, commit),
+      },
+    ];
+    const events: Event[] = [
+      {
+        type: 'batch.ordered',
+        batchId: '40-1',
+        order: { issue: 40 },
+        routeBy: '2026-12-06T13:00:00.000Z',
+      },
+      {
+        type: 'batch.recipe_chosen',
+        batchId: '40-1',
+        recipe: 'dry-hop',
+        reason: 'label',
+        source: 'label',
+      },
+      ...step('map', 1, start),
+      {
+        type: 'step.finished',
+        at: '2026-12-06T12:05:00.000Z',
+        batchId: '40-1',
+        stepId: 'map',
+        attempt: 1,
+        outcome: {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Mapped', assumptions: [] },
+        },
+      },
+      ...step('polish', 1, start).map((event) =>
+        event.type === 'step.started'
+          ? {
+              ...event,
+              session: {
+                id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+                worktree: join('/work', 'polish-1'),
+              },
+            }
+          : event,
+      ),
+    ];
+    const git: Git = async (_cwd, args) => ({
+      code: 0,
+      stdout:
+        args[0] === 'log'
+          ? 'f00dfee Move the doctor checks to unit tests\n'
+          : 'diff --git a/test/x.ts\n',
+      stderr: '',
+    });
+    const plans = createAttemptPlans({
+      state: () => fold(events),
+      brewers: loaded().brewers,
+      models: claudeModels({
+        standard: 'claude-sonnet-5-5',
+        strong: 'claude-opus-5-5',
+        light: 'claude-haiku-5-5',
+      }),
+      repoTools: () => [],
+      clone: (repo) => join('/clones', repo),
+      sandbox: false,
+      workRoot: join('/root'),
+      env: { base: { PATH: '/usr/bin' }, forced: {} },
+      platform: 'linux',
+      orderText: async () => 'Move the doctor checks to unit tests.',
+      orderComments: async () => [],
+      git,
+      // The Maltster's map is the one out doc the polish reads.
+      files: {
+        read: (file) =>
+          file.endsWith('map.md') ? { kind: 'text', text: 'Code' } : { kind: 'missing' },
+        makeFolder: () => {},
+      },
+      random: () => Buffer.from('0123456789abcdef0123456789abcdef', 'hex'),
+    });
+    const ref = { batchId: '40-1', stepId: 'polish', attempt: 1 };
+    const { prompt } = await plans.plan({ ref, limits: plans.limits(ref) });
+    assert.ok(
+      prompt.includes(`source="the change since commit ${start}" name="change">`),
+      'the prompt does not hold the change as an input',
+    );
   });
 });
 
