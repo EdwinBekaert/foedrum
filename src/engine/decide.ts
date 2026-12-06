@@ -79,7 +79,6 @@ import { gaugerOf, handedBackOf, handOnOf, handOverOf, provenStepOf } from './gu
 import { same } from './issue-claims.ts';
 import { lostReason, lostToStoppedDriver } from './lost-reason.ts';
 import { ORDER_CHANGED_QUESTION, type OrderChanges } from './order-changes.ts';
-import { ownChangeOf } from './own-change.ts';
 import { latestPlan } from './plan-comment.ts';
 import { openedPullRequest } from './pull-request.ts';
 import {
@@ -98,7 +97,7 @@ import {
 } from './pull-request-fix.ts';
 import { PUSH_REFUSED_QUESTION, type PushRefusal, pushRefusedReason } from './push-refused.ts';
 import { rankRefusal } from './ranks.ts';
-import { ONLY_WHEN_SENT, type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
+import { type Recipe, type Recipes, skippedByWhen } from './recipes.ts';
 import { ranIn, unresumedAfterDriverStop } from './session-resume.ts';
 import { checkOf, FINDINGS_ANSWER } from './status-comment.ts';
 import { whyNoAnswer } from './stuck-text.ts';
@@ -2010,59 +2009,6 @@ function planStep(draft: Draft, batchId: string, stepId: string): string {
   return planned.stepId;
 }
 
-/** The place in the batch's path of the latest attempt of `stepId`, or -1 when none started. */
-function latestRunAt(batch: Batch, stepId: string): number {
-  const step = batch.steps.get(stepId);
-  const latest = step === undefined ? undefined : latestAttempt(step);
-  return (batch.path ?? []).findLastIndex(
-    (ref) => ref.stepId === stepId && ref.attempt === latest?.attempt,
-  );
-}
-
-/**
- * Whether `stepId`, the check that merges the base, follows a Blender that measured the batch's own
- * change the same, and every step between it and the pull request already read that tree, so
- * the batch may skip them (ADR 1402).
- */
-function followsSameBlend(batch: Batch, recipe: Recipe, stepId: string, opens: string): boolean {
-  // No check has run on the merged tree before the one that merges the base.
-  if (!recipe.mergesBase(stepId)) return false;
-  // The attempts of `stepId` right before its latest are its retries, which read nothing.
-  const path = batch.path ?? [];
-  let at = latestRunAt(batch, stepId) - 1;
-  while (path[at]?.stepId === stepId) at -= 1;
-  const before = path[at];
-  if (before === undefined || !recipe.has(before.stepId)) return false;
-  if (recipe.skip(batch, before.stepId) !== ONLY_WHEN_SENT) return false;
-  const sent = batch.steps.get(before.stepId)?.attempts.get(before.attempt);
-  if (
-    sent?.phase !== 'finished' ||
-    sent.outcome.kind !== 'succeeded' ||
-    ownChangeOf(sent.outcome.output) !== 'same'
-  ) {
-    return false;
-  }
-  const { steps } = recipe;
-  const fixedAt = Math.max(
-    ...steps
-      .slice(0, steps.indexOf(stepId))
-      .filter((id) => recipe.skip(batch, id) !== ONLY_WHEN_SENT)
-      .map((id) => latestRunAt(batch, id)),
-  );
-  const readAfter = (id: string) => latestRunAt(batch, id) > fixedAt;
-  const kept = (id: string) => {
-    const group = recipe.group(id);
-    return (
-      group !== undefined &&
-      foundNothing(batch, id) &&
-      (recipe.children(group) ?? []).some(readAfter)
-    );
-  };
-  return steps
-    .slice(steps.indexOf(stepId) + 1, steps.indexOf(opens))
-    .every((id) => recipe.skip(batch, id) !== undefined || readAfter(id) || kept(id));
-}
-
 /**
  * Enters the step that follows `stepId` in the batch's recipe, or puts the batch on tap. A check
  * step that follows is passed over when it already passed on `unchanged`, the commit `stepId`
@@ -2081,11 +2027,6 @@ function continueAfter(draft: Draft, batchId: string, stepId: string, unchanged?
   const next = recipe.after(batch, stepId);
   switch (next.kind) {
     case 'step': {
-      const opens = recipe.steps.find((id) => recipe.action(id) === 'openPullRequest');
-      if (opens !== undefined && followsSameBlend(batch, recipe, stepId, opens)) {
-        enter(draft, batchId, opens);
-        return;
-      }
       if (
         unchanged !== undefined &&
         recipe.check(next.stepId) &&
