@@ -1,8 +1,7 @@
-// The intake records the releases a `release` blocker waits on (ADR 0223): each pass reads the
+// The intake records the releases a `release` blocker waits on: each pass reads the
 // latest release of every repository with a merged blocker not yet released, and records it once it
 // holds a merge of every blocker waiting on it, so the sub-order it blocks starts in that pass.
-// Recorded `order.decomposed` and `pull_request.ended` events and a fake reader, no network
-// (ADR 0021): nothing produces sub-orders until mash (#388).
+// Recorded `order.decomposed` and `pull_request.ended` events and a fake reader, no network.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

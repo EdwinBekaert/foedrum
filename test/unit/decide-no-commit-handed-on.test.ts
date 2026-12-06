@@ -1,5 +1,5 @@
 // The step after a code round that committed nothing, when a Gauger's round came between it and the
-// Taster whose findings sent it (ADR 0506, ADR 0514): the Cellarman's worktree starts at the commit
+// Taster whose findings sent it: the Cellarman's worktree starts at the commit
 // the Gauger made, so a tip equal to its start is not the tree the Taster read. Played through
 // `decide` on the default nip recipe.
 

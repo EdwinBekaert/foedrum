@@ -1,14 +1,14 @@
-// The local gate's pre-filter (ADR 0056, ADR 0252): whether a hook input or a command may need
+// The local gate's pre-filter (.claude/rules/local-gate.md): whether a hook input or a command may need
 // the gate, and the quote folding it shares with the lexer in read.ts, so the two never drift.
 // scripts/precheck.ts imports it statically, so it imports nothing.
 
 // Case-insensitive because `GIT push` works on Windows; \u because JSON can escape any letter;
 // push, merge and ready for a git or gh whose name is computed at run time; pwsh and powershell
-// for an encoded command; npx, npm, dlx and bun for a package runner (#175).
+// for an encoded command; npx, npm, dlx and bun for a package runner.
 const MAY_NEED_THE_GATE = /git|gh|push|merge|ready|pwsh|powershell|npx|npm|dlx|bun|\\u/i;
 // A delete (rm, rd, ri, del, erase, Remove-Item) of a path that may hold a variable or a
 // substitution ($, %, a backtick or PowerShell's ( ), read before the shells' characters are
-// dropped) (#281), or a splat (@, #296).
+// dropped), or a splat (@).
 const MAY_DELETE = /rm|rd|ri|del|erase|remove/i;
 const MAY_COMPUTE = /[$%`(@]/;
 export const mayNeedTheGate = (text: string): boolean => {
@@ -23,14 +23,14 @@ export const foldQuotes = (text: string): string =>
 // The raw hook input, or its command, without the quotes and escape characters that bash,
 // PowerShell and cmd drop, so a name they split (gi''t, g\it, g`it, g^h) still matches the
 // pre-filter. A backslash before u stays, for a JSON escape. A line continuation (\, ` or ^ before
-// a newline, also \r\n) goes first (#158).
+// a newline, also \r\n) goes first.
 export const normalised = (input: string): string =>
   foldQuotes(input)
     .replace(/[\\`^]\r?\n/g, '')
     .replace(/["'`^]|\\(?!u)/g, '');
 
 // The raw hook input with JSON's \\, \n and \r escapes decoded, one escape at a time, so the
-// pre-filter sees the line breaks of the command and never takes the n of \\npx for one (#158).
+// pre-filter sees the line breaks of the command and never takes the n of \\npx for one.
 const JSON_ESCAPES = new Map([
   ['\\\\', '\\'],
   ['\\n', '\n'],

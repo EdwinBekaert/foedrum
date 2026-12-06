@@ -1,4 +1,4 @@
-// The close of a Brewery issue whose batch's pull requests merged (ADR 0296): a target
+// The close of a Brewery issue whose batch's pull requests merged: a target
 // repository's pull request names no Brewery issue, so the engine closes it, with a comment naming
 // what merged, through the ledger.
 
@@ -282,13 +282,13 @@ describe('breweryCloseEffects', () => {
     await driver.tick();
     assert.equal(order().state, 'closed');
     assert.match(order().comments[0]?.body ?? '', /^Merged as acme\/web#31; /);
-    // The order's own issue closes too: its one sub-order merged (ADR 0293).
+    // The order's own issue closes too: its one sub-order merged.
     assert.equal(github.issue(brewery, 1).state, 'closed');
   });
 
   it('leaves a claimed batch’s Brewery issue to its claim’s release', async () => {
     onTap('one', 'web-7', { issue: 7, repo: 'acme/web' });
-    // The driver opened #13 as the claimed issue's Brewery issue (ADR 0144).
+    // The driver opened #13 as the claimed issue's Brewery issue.
     store.withTransaction((tx) => {
       tx.append({
         type: 'effect.applied',

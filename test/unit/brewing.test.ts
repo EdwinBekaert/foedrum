@@ -1,4 +1,4 @@
-// End to end through the engine (#11): decide, the supervisor and the fake brewer runner against an
+// End to end through the engine: decide, the supervisor and the fake brewer runner against an
 // in-memory event store, with a clock the test moves. Each runner behaviour ends in its lane.
 
 import assert from 'node:assert/strict';
@@ -188,7 +188,7 @@ describe('brewing with the fake brewer runner', () => {
       assert.deepStrictEqual(runner.stopped, [
         attemptKey.encode({ batchId: 'b1', stepId: 'plan', attempt: 1 }),
       ]);
-      // The stopped attempt ends as cancelled, too late: Stuck abandoned it (ADR 0025).
+      // The stopped attempt ends as cancelled, too late: Stuck abandoned it.
       assert.deepStrictEqual(brewing.refusals, ['batch b1 is stuck; finish needs it brewing']);
     });
 

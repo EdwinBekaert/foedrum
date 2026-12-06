@@ -1,5 +1,5 @@
-// `foedrum doctor`'s shell with a fake PATH and a fake process runner (ADR 0021), which answers
-// with plain data and, at the end, with what the real tools printed, recorded once (ADR 1494).
+// `foedrum doctor`'s shell with a fake PATH and a fake process runner, which answers with plain
+// data and, at the end, with what the real tools printed, recorded once.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -56,7 +56,7 @@ const answers: Record<string, ExecResult> = {
   },
 };
 
-// The call doctor makes to read git's credential helpers (ADR 0073).
+// The call doctor makes to read git's credential helpers.
 const CREDENTIALS = ['config', '--null', '--get-regexp', '^credential\\.'];
 
 // What a fake shell finds on PATH and answers besides the tools above.
@@ -146,7 +146,7 @@ describe('gatherDoctorFacts', () => {
     });
   });
 
-  // Whether pasta can forward a setup's resolver (ADR 0400).
+  // Whether pasta can forward a setup's resolver.
   it("reads the host's /etc/resolv.conf on Linux, and nothing for it elsewhere", async () => {
     const { shell } = fakeShell();
     const read: string[] = [];
@@ -171,7 +171,7 @@ describe('gatherDoctorFacts', () => {
     assert.equal((await gatherDoctorFacts({ ...shell, readFile })).resolvConf, undefined);
   });
 
-  // Brewers run only in a Job Object on Windows (ADR 0039), so doctor tries one: node, doing
+  // Brewers run only in a Job Object on Windows, so doctor tries one: node, doing
   // nothing, held in a job by the runner.
   it('on Windows, holds node in a Job Object and records how it answered', async () => {
     const said =
@@ -209,7 +209,7 @@ describe('gatherDoctorFacts', () => {
   });
 });
 
-// Foedrum reaches GitHub only through gh's own login (ADR 0073).
+// Foedrum reaches GitHub only through gh's own login.
 describe("gatherDoctorFacts: gh's login and git's credential helpers", () => {
   const out = (stdout: string, exitCode = 0, stderr = ''): ExecResult => ({
     exitCode,
@@ -363,8 +363,8 @@ describe('gatherDoctorFacts: the Brewery config', () => {
         return config;
       },
     });
-    // And on Linux the host's resolver's file, for pasta (ADR 0400).
-    // And the Brewery's models.jsonc, for its tasted list (ADR 0419).
+    // And on Linux the host's resolver's file, for pasta, and the Brewery's models.jsonc, for its
+    // tasted list.
     assert.deepEqual(read, [
       join('/work/brewery', 'foedrum.jsonc'),
       '/etc/resolv.conf',
@@ -559,7 +559,7 @@ describe("gatherDoctorFacts: the address of brewers' model traffic (ADR 0063, AD
 
 // What the real tools printed for doctor's calls, recorded once by hand in
 // test/fixtures/doctor/answers.json, which says with which version, on which platform and how to
-// record them again; gh's login is canned-gh.ts's capture. No tool starts (ADR 0021).
+// record them again; gh's login is canned-gh.ts's capture. No tool starts.
 const Recorded = z.object({
   answers: z.array(
     z.object({

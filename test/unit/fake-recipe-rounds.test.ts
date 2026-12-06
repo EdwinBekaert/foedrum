@@ -1,6 +1,5 @@
 // The tests' fake recipe counts a route's rounds as the loaded recipe does, through the same
-// `routeRounds`: a failed check's route per pass (ADR 0461), an open pull request's over the
-// batch's life (ADR 0369).
+// `routeRounds`: a failed check's route per pass, an open pull request's over the batch's life.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

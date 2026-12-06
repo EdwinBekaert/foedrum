@@ -1,6 +1,5 @@
-// The task-tree branches the cleanup keeps, as `foedrum status` lists them (ADR 0084, ADR 0092):
-// the pure plan over the claims and git's readings, and the shell that reads git, with a fake git
-// (ADR 0021).
+// The task-tree branches the cleanup keeps, as `foedrum status` lists them: the pure plan over the
+// claims and git's readings, and the shell that reads git, with a fake git.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -39,7 +38,7 @@ describe('keptBranchLines', () => {
       ['foedrum/13-1/brew/1', START],
     ]);
     const readings = new Map<string, BranchReading>([
-      // A batch whose brewers committed nothing: the cleanup deletes its branch (ADR 0084).
+      // A batch whose brewers committed nothing: the cleanup deletes its branch.
       ['foedrum/12-1/review/1', read(0, START)],
       // Taken and dropped already.
       ['foedrum/13-1/brew/1', { kind: 'gone' }],

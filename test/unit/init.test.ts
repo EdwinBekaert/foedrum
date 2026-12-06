@@ -1,4 +1,4 @@
-// `foedrum init` (ADR 0199) through a fake terminal, an in-memory clone, a fake GitHub and a fake
+// `foedrum init` through a fake terminal, an in-memory clone, a fake GitHub and a fake
 // doctor: the questions and their defaults, the files it writes, each passing its schema, a Node
 // repository's checks from package.json, an existing file kept unless the user says yes, a second
 // run that changes nothing, and doctor's report at the end.
@@ -19,7 +19,7 @@ import { readJsonc } from '../../src/schemas/read.ts';
 
 const node = (scripts: Record<string, string>): string => JSON.stringify({ name: 'web', scripts });
 
-/** The flags init puts after a script's `node --test`: a JUnit report and LCOV coverage (ADR 0376). */
+/** The flags init puts after a script's `node --test`: a JUnit report and LCOV coverage. */
 const NODE_REPORTS =
   '--experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=junit.xml --test-reporter=lcov --test-reporter-destination=lcov.info';
 
@@ -103,7 +103,7 @@ interface Options {
   shimFiles?: Readonly<Record<string, string>>;
   /** The entry point of the Foedrum that runs; default a checkout's main.ts. */
   shimEntry?: string;
-  /** The answers given as options (ADR 0212), over the Clone's own; default none. */
+  /** The answers given as options, over the Clone's own; default none. */
   given?: InitAnswers;
   /** Whether the Clone's options for the questions of where the Brewery goes are given; default yes. */
   placed?: boolean;
@@ -252,7 +252,7 @@ const init = async (
       run.events.push(`doctor ${folder}`);
       return options.doctor ?? { ok: true, report: 'Doctor: ready\n' };
     },
-    // The foedrum command (ADR 0210) on a made-up Linux machine.
+    // The foedrum command on a made-up Linux machine.
     shim: {
       platform: options.platform ?? 'linux',
       env: { PATH: options.shimFolder ?? '/usr/bin' },
@@ -334,7 +334,7 @@ describe('foedrum init (ADR 0199)', () => {
   it("reads a Node repository's checks from its package.json scripts, as tools within the ceiling", async () => {
     const clone: Clone = { files: new Map() };
     const { questions } = await init(['', 'acme/web', '', ''], clone);
-    // The checks it read are proposed, and confirmed with one answer (ADR 0023).
+    // The checks it read are proposed, and confirmed with one answer.
     assert.deepStrictEqual(questions.slice(3), ['Use these for acme/web? [Y/n]: ']);
     const config = parsed(clone, 'foedrum.jsonc', BreweryConfig);
     const web = config.repositories['acme/web'] ?? assert.fail('no acme/web');
@@ -345,7 +345,7 @@ describe('foedrum init (ADR 0199)', () => {
       format: null,
       test: `node --test ${NODE_REPORTS}`,
     });
-    // The shapes the default Cellarman runs: lint with --write on a path, one test file (ADR 0163).
+    // The shapes the default Cellarman runs: lint with --write on a path, one test file.
     const rules = [
       'Bash(npm run build)',
       'Bash(npm run lint)',

@@ -1,9 +1,9 @@
 // `node scripts/mutant-coverage.ts <tree> <coverage-dir> <file>:<line>...`: prints, for each
 // mutated line, the test files of the wide list whose child process ran it in the baseline,
-// read from the V8 coverage files NODE_V8_COVERAGE wrote (#597, ADR 0303):
+// read from the V8 coverage files NODE_V8_COVERAGE wrote:
 // `covered <file>:<line>: <test>...` or `not covered <file>:<line>`, or one line
 // `fallback: <reason>` when the coverage cannot tell, and the mutation check runs its direct and
-// wide rounds instead (ADR 0171). mutant-coverage/core.ts decides.
+// wide rounds instead. mutant-coverage/core.ts decides.
 
 import { readdir, readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';

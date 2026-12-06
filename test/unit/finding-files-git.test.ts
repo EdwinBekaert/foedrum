@@ -1,6 +1,6 @@
-// The files a Taster's findings cite, read at the commit it reviewed (ADR 0421), with a fake git: the
-// calls it makes and what it reads from them; and on git's answers recorded once in
-// test/fixtures/git/commit-reads/ (ADR 1472).
+// The files a Taster's findings cite, read at the commit it reviewed, with a fake git: the calls it
+// makes and what it reads from them; and on git's answers recorded once in
+// test/fixtures/git/commit-reads/.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

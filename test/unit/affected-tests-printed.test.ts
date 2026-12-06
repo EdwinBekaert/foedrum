@@ -1,5 +1,5 @@
-// What node scripts/affected-tests.ts prints for its command line (#118), with git and the file
-// reads injected (ADR 0021), and green's direct reach for a changed helper nothing imports.
+// What node scripts/affected-tests.ts prints for its command line, with git and the file reads
+// injected, and green's direct reach for a changed helper nothing imports.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

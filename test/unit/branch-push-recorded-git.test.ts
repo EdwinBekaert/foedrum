@@ -1,7 +1,6 @@
-// The openPullRequest push on git's own output (ADR 0071, ADR 0557): openBranchPush on a git that
+// The openPullRequest push on git's own output: openBranchPush on a git that
 // answers with what git answered it once in real repositories (test/fixtures/git/push/), so the
-// lines the push parses are the ones git prints, not ones written by hand. No process starts
-// (ADR 0021).
+// lines the push parses are the ones git prints, not ones written by hand. No process starts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

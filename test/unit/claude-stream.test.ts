@@ -1,5 +1,5 @@
-// The brewer runner's reading of claude's stream (#11, ADR 0042, ADR 0046, ADR 0047): each
-// captured stream of #17 must come to the facts settleAttempt decides on.
+// The brewer runner's reading of claude's stream: each captured stream in
+// test/fixtures/claude-stream must come to the facts settleAttempt decides on.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -70,7 +70,7 @@ describe('readClaudeStream over the captured streams', () => {
     assert.equal(facts.streamError, undefined);
   });
 
-  // A bare deny rule removed Bash: the session is not the one asked for (ADR 0046).
+  // A bare deny rule removed Bash: the session is not the one asked for.
   it('stops at an init that is missing a tool, and reads nothing after it', () => {
     const { facts, answers } = readAll(lines('tool-removed-by-deny.jsonl'), {
       sessionId: session(14),
@@ -105,8 +105,8 @@ describe('readClaudeStream over the captured streams', () => {
     assert.equal(facts.denials, 2);
   });
 
-  // ADR 0042: is_error decides. The turns are the main thread's messages, one fewer than the 2
-  // that claude's num_turns counts for the call it refused (ADR 0457).
+  // is_error decides. The turns are the main thread's messages, one fewer than the 2 that
+  // claude's num_turns counts for the call it refused.
   it('reads the turns and the error of a run that reached its maximum turns', () => {
     const { facts } = readAll(lines('max-turns.jsonl'), {
       sessionId: session(59),
@@ -117,7 +117,7 @@ describe('readClaudeStream over the captured streams', () => {
     assert.equal(facts.environment, undefined);
   });
 
-  // The consultant's item 4 (#11): an unknown model is the environment, not a crash to retry.
+  // An unknown model is the environment, not a crash to retry.
   it('makes an error before the first model reply an environment failure', () => {
     const { facts } = readAll(lines('model-not-found.jsonl'), {
       sessionId: session(68),
@@ -155,7 +155,7 @@ describe('readClaudeStream over the captured streams', () => {
 });
 
 describe('readClaudeStream', () => {
-  // Seen with an API key or a new configuration folder (ADR 0046).
+  // Seen with an API key or a new configuration folder.
   it('skips system events before init', () => {
     const { facts, answers } = readAll([uiInvalidate, thinking, init(), result()], asked);
     assert.deepEqual(answers, ['go', 'go', 'go', 'go']);
@@ -196,7 +196,7 @@ describe('readClaudeStream', () => {
   });
 
   // An overloaded API may pass: only an error that names a cause the next attempt meets again
-  // is the environment (review of #133).
+  // is the environment.
   it('keeps an error result before the first model reply that names no lasting cause retryable', () => {
     const { facts } = readAll(
       [init(), result({ is_error: true, terminal_reason: 'api_error', result: 'Overloaded' })],
@@ -206,7 +206,7 @@ describe('readClaudeStream', () => {
     assert.equal(facts.streamError, 'api_error: Overloaded');
   });
 
-  // #238, ADR 0091: a run-out usage window, read only in the forms the docs give, from either arm
+  // A run-out usage window, read only in the forms the docs give, from either arm
   // of an error result, before the model replied or after; any other text stays a stream error.
   it('reads a usage limit from an error result only in a documented form', () => {
     const expected = new Map<string, unknown>([
@@ -232,7 +232,7 @@ describe('readClaudeStream', () => {
     }
   });
 
-  // Review of #252: the whole text is read trimmed, and the reset is cut like any stream text.
+  // The whole text is read trimmed, and the reset is cut like any stream text.
   it('reads a usage limit with whitespace around it, and cuts a long reset', () => {
     const padded = limitResults("  You've hit your weekly limit · resets Mon 12:00am\n");
     for (const end of padded) {
@@ -245,7 +245,7 @@ describe('readClaudeStream', () => {
     }
   });
 
-  // ADR 0091: only claude's own error result names a usage limit, never a reply of the model.
+  // Only claude's own error result names a usage limit, never a reply of the model.
   it('reads no usage limit from a result that reported no error, nor from the model', () => {
     for (const { text } of documentedUsageLimits) {
       for (const end of limitResults(text, false)) {
@@ -256,7 +256,7 @@ describe('readClaudeStream', () => {
     }
   });
 
-  // #257, ADR 0129: a spend limit or a too-low credit balance, read only in the documented
+  // A spend limit or a too-low credit balance, read only in the documented
   // forms, from either arm of an error result; any other text stays a stream error.
   it('reads a spend limit from an error result only in a documented form', () => {
     const expected = new Map<string, unknown>([
@@ -292,7 +292,7 @@ describe('readClaudeStream', () => {
     }
   });
 
-  // Review of #133: only a cause the next attempt meets again is the environment.
+  // Only a cause the next attempt meets again is the environment.
   it('makes an assistant error before the first reply the environment only for a lasting cause', () => {
     for (const [error, lasting] of [
       ['authentication_failed', true],
@@ -368,7 +368,7 @@ describe('readClaudeStream', () => {
   });
 });
 
-// The turns of a run (ADR 0457): the main thread's messages by id, before and after claude's result,
+// The turns of a run: the main thread's messages by id, before and after claude's result,
 // so the live line, the receipt and the facts the runner settles on read one count.
 describe('readClaudeStream turns', () => {
   /** A run that wrote a file and then answered: two messages, the last one text. */
@@ -411,7 +411,7 @@ describe('readClaudeStream turns', () => {
   });
 });
 
-// The stall's signal (ADR 0027 as amended by ADR 0457): the last line of claude's stream, of any
+// The stall's signal: the last line of claude's stream, of any
 // kind; a run that reads, thinks or waits on a long command is never stalled.
 describe('readClaudeStream progress', () => {
   // The watchdog's signal; the live line's fields are tested in claude-stream-live.test.ts.
@@ -468,12 +468,12 @@ describe('readClaudeStream progress', () => {
     assert.deepEqual(run([init(), assistant('msg_1', []), result()]), at(3));
   });
 
-  // The command is model output: a long one must not hold the engine (review of #133).
+  // The command is model output: a long one must not hold the engine.
   it('reads a long shell command in linear time', () => {
     const command = 'git '.repeat(16_000);
-    // In CPU time, which a loaded machine leaves alone (ADR 0070).
+    // In CPU time, which a loaded machine leaves alone.
     const t0 = cpuTimeMs();
-    // A loaded machine takes the CPU away for a while (#147).
+    // A loaded machine takes the CPU away for a while.
     descheduled(250);
     const progress = run([
       init(),

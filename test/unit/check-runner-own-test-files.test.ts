@@ -1,6 +1,6 @@
-// Which Gauger round the check runner proves by passing (ADR 0528): only in a runner told which
+// Which Gauger round the check runner proves by passing: only in a runner told which
 // steps are the Cellarman's, and a test file counts as the batch's own when any round of the proven
-// step added it, not only the first. On an injected process runner and git (ADR 0021).
+// step added it, not only the first. On an injected process runner and git.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

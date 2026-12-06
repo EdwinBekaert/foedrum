@@ -1,4 +1,4 @@
-// The Brewery issue that is the order of a claimed target-repository issue (ADR 0144): which one a
+// The Brewery issue that is the order of a claimed target-repository issue: which one a
 // batch has, from the ledger alone, how ordering again finds it, and how a batch is named.
 
 import assert from 'node:assert/strict';
@@ -227,7 +227,7 @@ describe('orderName', () => {
   });
 });
 
-// A batch id names no work (ADR 0450): a line offers the number of its issue's batches, the latest
+// A batch id names no work: a line offers the number of its issue's batches, the latest
 // or not, and `<alias>#<n>` until the Brewery issue is open.
 describe('how a line names a batch', () => {
   const state = stateOf(

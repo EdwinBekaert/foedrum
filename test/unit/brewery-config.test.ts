@@ -55,7 +55,7 @@ describe('BreweryConfig', () => {
     assert.equal(accepted(config({ tools: ['Bash(npm test*)', 'Bash(npm run lint*)'] })), true);
   });
 
-  // The ceiling bounds what a repository adds; it is not an allowlist (ADR 0062, ADR 0082).
+  // The ceiling bounds what a repository adds; it is not an allowlist.
   it('accepts a ceiling of every shell command, and rules that only look like gh', () => {
     assert.equal(
       accepted(config({ tools: ['Bash(npm test)'] }, { permissionCeiling: ['Bash(*)'] })),
@@ -297,8 +297,8 @@ describe('BreweryConfig', () => {
     });
   }
 
-  // #204: gh answers from the maintainer's login in the OS keyring, so neither the ceiling nor a
-  // repository's tools name it, even under a ceiling of every command (ADR 0082).
+  // gh answers from the maintainer's login in the OS keyring, so neither the ceiling nor a
+  // repository's tools name it, even under a ceiling of every command.
   const gh: [string, unknown, (string | number)[]][] = [
     [
       'gh in the ceiling',
@@ -320,7 +320,7 @@ describe('BreweryConfig', () => {
       config({}, { permissionCeiling: ['Bash(env /usr/bin/gh pr list)'] }),
       ['permissionCeiling', 0],
     ],
-    // A star right after the name still names gh (review of #225).
+    // A star right after the name still names gh.
     [
       'gh with a star in the ceiling',
       config({}, { permissionCeiling: ['Bash(gh*)'] }),
@@ -349,8 +349,8 @@ describe('BreweryConfig', () => {
     });
   }
 
-  // #439: a package manager's runner and its other subcommands are read as the program they run,
-  // so gh behind them is named; the ceiling stays no allowlist (ADR 0165).
+  // A package manager's runner and its other subcommands are read as the program they run, so gh
+  // behind them is named; the ceiling stays no allowlist.
   const refusesGh = (value: unknown, path: (string | number)[]): void => {
     const result = BreweryConfig.safeParse(value);
     assert.equal(result.success, false);
@@ -474,7 +474,7 @@ describe('BreweryConfig', () => {
   }
 });
 
-/** The fields `serve` reads (ADR 0063). */
+/** The fields `serve` reads. */
 interface ServeFields {
   brewery?: string;
   githubApi?: string;
@@ -526,7 +526,7 @@ describe('BreweryConfig for foedrum serve (ADR 0063)', () => {
     }
   });
 
-  // gh takes a host, not a URL (ADR 0073): only an API root gh works out from a host will do.
+  // gh takes a host, not a URL: only an API root gh works out from a host will do.
   it('takes only an API root gh reaches by its host, and names that host', () => {
     for (const [githubApi, host] of [
       ['https://api.github.com', 'github.com'],

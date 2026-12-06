@@ -1,6 +1,5 @@
 // A batch that keeps failing is given after an hour, and Stuck-worthy when its readings hide its
-// deadline (ADR 0335). The clock is the `now` each call is given, driven by hand: no timer, no wait
-// (ADR 0021, ADR 0070).
+// deadline. The clock is the `now` each call is given, driven by hand: no timer, no wait.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

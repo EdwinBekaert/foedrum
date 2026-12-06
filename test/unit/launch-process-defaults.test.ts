@@ -1,4 +1,4 @@
-// What a launch does without an environment or a pid, through a fake spawner (ADR 0021, #1419).
+// What a launch does without an environment or a pid, through a fake spawner.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

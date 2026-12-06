@@ -1,5 +1,5 @@
 // `foedrum answer <n> fix all` asks for the findings about a Gauger test file among every open
-// finding of the stop, by their numbers (ADR 0533, ADR 0506), through runCli with an in-memory
+// finding of the stop, by their numbers, through runCli with an in-memory
 // event store and a fake of the reader of the Gauger's commits.
 
 import assert from 'node:assert/strict';

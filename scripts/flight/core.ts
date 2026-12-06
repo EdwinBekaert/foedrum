@@ -1,7 +1,7 @@
-// The decisions of node scripts/flight.ts (#1083, ADR 0409): its options and their refusals, the
-// recipe a Flight brews with one brewer swapped, the model each step asks for, the dry run's
-// scripted brewers, a run's record and when it stops the Flight, and the one table. Nothing here
-// starts a process; scripts/flight.ts brews the runs through scripts/tasting-compare/harness.ts.
+// The decisions of node scripts/flight.ts: its options and their refusals, the recipe a Flight
+// brews with one brewer swapped, the model each step asks for, the dry run's scripted brewers, a
+// run's record and when it stops the Flight, and the one table. Nothing here starts a process. The
+// Flight: docs/design/evaluation.md.
 
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -127,8 +127,8 @@ export const brewerSteps = (recipe: Recipe): BrewerStep[] => {
 /**
  * The level a swapped brewer's steps name: the level `--model` is, or for a model id the first level
  * no other step of the recipe names, which models.jsonc maps to it alone, since a level is shared
- * Brewery-wide (ADR 0409); undefined when every level is taken. A step that runs only when sent
- * names no level in use.
+ * Brewery-wide; undefined when every level is taken. A step that runs only when sent names no
+ * level in use.
  */
 export const swapLevelOf = (swap: Swap, recipe: Recipe): ModelLevel | undefined => {
   const level = ModelLevel.safeParse(swap.model);
@@ -234,7 +234,7 @@ export const flightBreweryFiles = (
   if (swap === undefined && !dryRun) return config;
   const copy = recipeOf(recipeText);
   // A dry run skips the test-first steps: they are the engine's, tested there, and a scripted
-  // Gauger's tests would fail to load on the base (ADR 0409).
+  // Gauger's tests would fail to load on the base.
   if (dryRun) copy.testFirst = false;
   const level = swap === undefined ? undefined : swapLevelOf(swap, copy);
   if (swap !== undefined) {
@@ -299,7 +299,7 @@ export const dryRunScript = (
 /** How a run's hidden tests ended. */
 export type Hidden = 'passed' | 'failed' | 'timed out';
 
-/** What one run of a Flight measured (ADR 0409). */
+/** What one run of a Flight measured. */
 export interface FlightRun {
   recipe: string;
   swap?: Swap;
@@ -319,7 +319,7 @@ export interface FlightRun {
   models: Readonly<Record<string, readonly string[]>>;
   /** Why a transcript cannot say its model. */
   unreadable?: string;
-  /** A dry run's, whose scripted brewers taste nothing (ADR 0416). */
+  /** A dry run's, whose scripted brewers taste nothing. */
   dryRun?: true;
 }
 
@@ -378,7 +378,7 @@ const PLAIN_PATH = /^[A-Za-z0-9._/-]+$/;
 /** The exit codes of a shell that found no program, or could not run it: sh's 126 and 127, cmd.exe's 9009. */
 const NOT_STARTED_CODES: ReadonlySet<number> = new Set([126, 127, 9009]);
 
-/** How long the hidden tests may run, as the proof gives them (ADR 0404). */
+/** How long the hidden tests may run, as the proof gives them. */
 const HIDDEN_DEADLINE_MS = 120_000;
 
 /** The most of the hidden tests' output a record keeps: its end, where node --test sums up. */
@@ -386,7 +386,7 @@ const OUTPUT_KEPT = 4096;
 
 /**
  * Writes the hidden tests over the head in `clone`, outside the sandbox, after checking that no
- * folder on their paths and no file of theirs is a link the brewed head holds (ADR 0409); throws,
+ * folder on their paths and no file of theirs is a link the brewed head holds; throws,
  * writing nothing, when one is.
  */
 export const layHiddenTests = (
@@ -409,7 +409,7 @@ export const layHiddenTests = (
 
 /**
  * Runs `tests`, the hidden tests laid over the head in `clone`, as a check line through the check
- * sandbox (ADR 0076, ADR 0409); throws when the sandbox cannot start them.
+ * sandbox; throws when the sandbox cannot start them.
  */
 export const runHiddenTests = async (
   sandbox: SandboxedChecksOptions,
@@ -423,7 +423,7 @@ export const runHiddenTests = async (
     throw new Error(`the hidden test ${odd} is not a plain path, so no check line can name it`);
   }
   const platform = sandbox.platform ?? process.platform;
-  // A check step's environment: what a process needs to start, never a token (ADR 0063).
+  // A check step's environment: what a process needs to start, never a token.
   const checkEnv = checksEnv(
     { base: brewerBaseEnv(env, platform), forced: brewerForcedEnv() },
     platform,
@@ -506,7 +506,7 @@ export const nextFlightRun = (
 ): { setup: string; run: number; retry: boolean } | undefined =>
   nextRunOf(orders, records, runs, flightFailure);
 
-/** Tokens by kind: cache reads cost far less per token than output, so a sum alone overstates (ADR 0425). */
+/** Tokens by kind: cache reads cost far less per token than output, so a sum alone overstates. */
 export interface TokenKinds {
   output: number;
   cacheRead: number;
@@ -517,7 +517,7 @@ export interface TokenKinds {
 
 /**
  * How `scored` runs ended, grouped by the word before the colon of the record's ending, on tap first
- * and the rest in alphabetical order: "on tap 1 of 3, stuck 2 of 3" (ADR 0425).
+ * and the rest in alphabetical order: "on tap 1 of 3, stuck 2 of 3".
  */
 export const endingsOf = (scored: readonly FlightRecord[]): string => {
   const counts = new Map<string, number>();
@@ -556,7 +556,7 @@ export const scoredFigures = (scored: readonly FlightRecord[]) => {
 };
 
 /**
- * One row per order: its runs, hidden tests passed, how its runs ended beside them (ADR 0425), runs
+ * One row per order: its runs, hidden tests passed, how its runs ended beside them, runs
  * with outside changes, tokens in sum and by kind, and time.
  */
 export const flightTable = (records: readonly FlightRecord[]): string => {

@@ -1,4 +1,4 @@
-// The earlier-sections input (#947): what a Cellarman's later attempt reads of the sections its
+// The earlier-sections input: what a Cellarman's later attempt reads of the sections its
 // earlier attempts wrote, folded from plain events. The planner's tests show the input in a prompt;
 // these pin which attempt's sections it holds.
 

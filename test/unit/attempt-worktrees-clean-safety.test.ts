@@ -119,7 +119,7 @@ describe('openAttemptWorktrees with a fake git', () => {
 
       await open(git).clean({ batches: new Map([['12-1', 'ended' as const]]), leased: [] });
 
-      // As every engine call in the clone (ADR 0137).
+      // As every engine call in the clone.
       const config = { 'core.fsmonitor': 'false', 'core.hooksPath': devNull };
       assert.deepEqual(configs, [
         { command: 'status', config },

@@ -1,5 +1,5 @@
 // The house-yeast rules as path-scoped Claude Code rule files, which Foedrum's own sessions load
-// for the files they read or change (#677, ADR 0271). scripts/generate-house-yeast-rules.ts
+// for the files they read or change. scripts/generate-house-yeast-rules.ts
 // writes them.
 
 import {
@@ -22,7 +22,7 @@ const anywhere = (glob: string): string => (glob.startsWith('**/') ? glob : `**/
 
 // A rule's paths are its globs, which in every rule so far already pin the language when it names
 // one too: `paths` cannot ask for both. A rule with only a language matches its extensions, and
-// one with neither matches every file, as it matches every change (ADR 0015). It is named after
+// one with neither matches every file, as it matches every change. It is named after
 // its globs, its language, or `everywhere`.
 const pathsOf = ({ scope }: Rule['rule']): { name: string; paths: string[] } => {
   if (scope.globs !== undefined) {

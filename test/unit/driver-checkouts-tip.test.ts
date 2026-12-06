@@ -1,6 +1,6 @@
-// The tip a succeeded attempt records when it finishes (ADR 0478), for an attempt of a Brewery
+// The tip a succeeded attempt records when it finishes, for an attempt of a Brewery
 // order in a Brewery of several repositories: it runs in a folder of checkouts, which has no branch
-// to read (ADR 0301), so it records none and still finishes.
+// to read, so it records none and still finishes.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

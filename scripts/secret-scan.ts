@@ -2,7 +2,7 @@
 // Usage: node scripts/secret-scan.ts <file>, run from inside the repository.
 // Exit 0: nothing found. Exit 1: secrets found, one line each on stdout. Exit 2: usage or read error.
 // A 40-character hexadecimal string that is a commit in this repository is not a secret.
-// The patterns are in src/formats/secrets.ts, which gravity readings share (ADR 0069).
+// The patterns are in src/formats/secrets.ts, which gravity readings share.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

@@ -1,4 +1,4 @@
-// What a person should look at before merging (ADR 0384): `lookOf` finds it from a change's files
+// What a person should look at before merging: `lookOf` finds it from a change's files
 // and, for a manifest, its text at both ends; `lookLine` writes it as the merge brief's line.
 
 import assert from 'node:assert/strict';

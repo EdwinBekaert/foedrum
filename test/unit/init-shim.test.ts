@@ -1,4 +1,4 @@
-// The `foedrum` command `foedrum init` writes (ADR 0210), through a fake file system, PATH, home
+// The `foedrum` command `foedrum init` writes, through a fake file system, PATH, home
 // and platform: the folders it offers and in which order, the shim on POSIX and on Windows, an
 // existing shim or file, a no, a machine with no folder to offer, and the PATH lookup after it.
 

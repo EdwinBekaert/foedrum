@@ -1,4 +1,4 @@
-// What driverRuns does when the work root's drivers folder is not there, or is not a folder (#1174):
+// What driverRuns does when the work root's drivers folder is not there, or is not a folder:
 // the first says none runs, the second is an error to report, never a driver that is not running.
 
 import assert from 'node:assert/strict';

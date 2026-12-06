@@ -1,18 +1,8 @@
 // node scripts/flight.ts --recipe <name> [--brewer <name> --model <level or id> --effort <effort>]
-// [--runs <n>] [--dry-run] (#1083, ADR 0409): a Flight. It brews every order of the tasting room
-// (ADR 0404) 3 times with a default recipe as it ships, or with one brewer's steps on the model and
-// effort given, the whole batch on the real claude with no step scripted, on the fake code host
-// through the comparison's harness (scripts/tasting-compare/harness.ts). Each run's target is its
-// order's starting tree and its issue the order's order.md. After each batch, it lays the order's
-// hidden tests over a scratch clone of the head a person gets and runs them with `node --test`, and
-// records whether they passed, the changed files outside the order's allowed paths, and each step's
-// tokens, turns and time, one record per run in results.jsonl under
-// .foedrum/tmp/flight/<recipe>[-<brewer>-<model>-<effort>]; a stopped Flight goes on where it
-// stopped. A run on a model it did not ask for stops it. --dry-run scripts every brewer, in a
-// dry-run folder of its own, to show a Flight end to end before any token is spent; it skips the
-// recipe's test-first steps, which a real Flight runs. By hand only:
-// it needs claude's login, which no test layer reaches (ADR 0057). Its decisions are
-// scripts/flight/core.ts.
+// [--runs <n>] [--dry-run]: a Flight. It brews every order of the tasting room with a recipe on the
+// real claude, through the comparison's harness, then runs the order's hidden tests over the head a
+// person gets. By hand only: it needs claude's login. What it records and where:
+// docs/design/evaluation.md. Its decisions are scripts/flight/core.ts.
 
 import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -88,7 +78,7 @@ const mode: Mode<string, FlightRecord> = {
   breweryFiles: () =>
     flightBreweryFiles(settings, text, { brewery: BREWERY, target: TARGET, user: USER }),
   target: async (name, scratch, git) => {
-    // Only the starting tree: a brewer sees the base and order.md, never the hidden tests (ADR 0404).
+    // Only the starting tree: a brewer sees the base and order.md, never the hidden tests.
     await git(scratch, ['init', '-q', '--bare', '--initial-branch=main', 'web.git']);
     await git(scratch, ['clone', '-q', 'web.git', 'web']);
     const web = join(scratch, 'web');

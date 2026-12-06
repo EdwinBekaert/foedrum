@@ -1,6 +1,6 @@
 // A continued order whose only work left is sub-orders without a batch waits for a slot of the
-// open-order limit like any other: its ready sub-orders start once it has one (ADR 0464). Recorded
-// events and a fake listing, no network (ADR 0021).
+// open-order limit like any other: its ready sub-orders start once it has one. Recorded events and
+// a fake listing, no network.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

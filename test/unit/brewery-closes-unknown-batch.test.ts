@@ -1,4 +1,4 @@
-// The closes breweryCloseEffects finds due for one batch (ADR 0296): a batch the state does not hold
+// The closes breweryCloseEffects finds due for one batch: a batch the state does not hold
 // has none, where a finished rack batch beside it has its comment and its close.
 
 import assert from 'node:assert/strict';

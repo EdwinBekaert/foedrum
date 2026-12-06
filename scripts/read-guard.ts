@@ -1,5 +1,5 @@
 // Claude Code PreToolUse hook for Read, Grep and Glob: lets a call through only when every path
-// it reads resolves inside the checkout, `CLAUDE_PROJECT_DIR` (ADR 0049).
+// it reads resolves inside the checkout, `CLAUDE_PROJECT_DIR` (docs/design/security.md).
 // Wired in the frontmatter of the read-only agents (.claude/agents/Explore.md, taster.md, brett.md, auditor.md) as
 // `node "${CLAUDE_PROJECT_DIR}/scripts/read-guard.ts"`, failing closed like the local gate.
 // Exit 0 lets the tool call through; exit 2 blocks it and shows stderr to Claude.
@@ -12,7 +12,7 @@
 // real path (links, junctions, short names, case; src/platform/real-path.ts). On Windows a path
 // without a full drive, a network or device path, and a path on another drive than the checkout
 // (a mapped network drive) are blocked before they touch the disk. A link inside the checkout
-// whose target is a network path is still resolved (ADR 0049).
+// whose target is a network path is still resolved.
 
 export interface HookResult {
   exitCode: 0 | 2;

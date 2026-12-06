@@ -1,5 +1,5 @@
 // The steps after a Cellarman round that committed nothing, when a Gauger round that committed came
-// before it (ADR 1415, which amends ADR 0514): its worktree started at the commit the Gauger made, so no
+// before it: its worktree started at the commit the Gauger made, so no
 // check has passed on that tree, and the Finer and green run on it as after a round with a commit.
 // Played through `decide` on the default deep-brew recipe.
 

@@ -1,7 +1,7 @@
 // The claim of a claimed order whose plan is approved is held from the approval on, before the
-// driver records its breakdown (ADR 0545): `approve` records the batch on tap with no pull request,
+// driver records its breakdown: `approve` records the batch on tap with no pull request,
 // and the pass that opens the sub-issues is the one that would release the claim as 'ended without a
-// pull request'. The events come from the commands, in the order the intake records them (ADR 0021).
+// pull request'. The events come from the commands, in the order the intake records them.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

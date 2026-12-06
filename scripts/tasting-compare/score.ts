@@ -1,6 +1,7 @@
-// The unblinding of a scored comparison (ADR 0403): a scorer's marks of the blinded lists, run by
-// run, counted by setup through codes.md into the table #879's comments show. It counts marks and
-// judges nothing: whether a finding names a key item is the scorer's.
+// The unblinding of a scored comparison: a scorer's marks of the blinded lists, run by run, counted
+// by setup through codes.md into the table #879's comments show. It counts marks and judges
+// nothing: whether a finding names a key item is the scorer's. The skill around it:
+// docs/design/evaluation.md.
 
 import { join } from 'node:path';
 import { ModelLevel } from '../../src/schemas/models.ts';
@@ -103,7 +104,7 @@ const runsOf = (codes: string): Map<string, CodedRun> => {
   return runs;
 };
 
-/** The model a settings setup asks for: its level's family or its model id (ADR 0402); a fixed profile's is not read. */
+/** The model a settings setup asks for: its level's family or its model id; a fixed profile's is not read. */
 const askedOf = (label: string): string | undefined => {
   const settings = /^taster-(.+)-[a-z]+-(?:apart|together)-(?:reads|bare)$/.exec(label);
   if (settings?.[1] === undefined) return undefined;
@@ -225,7 +226,7 @@ export interface ScoreFiles {
 }
 
 /**
- * tasting-score.ts's command line (#1094): the table of `--folder`'s codes.md, `--key` and
+ * tasting-score.ts's command line: the table of `--folder`'s codes.md, `--key` and
  * `--marks`, written to the folder's scored.md, or the refusal that stops it with exit 2.
  */
 export const scoreRun = (

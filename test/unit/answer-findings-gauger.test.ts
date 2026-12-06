@@ -1,6 +1,6 @@
 // What a person's fix on a finding about a test file the batch's Gauger committed does: it goes to
 // the Gauger, as the Cellarman's findings route hands it on, and the other fixes go along the step's
-// findings route (ADR 0506, amending ADR 0469). Pure: the events the engine decides are folded.
+// findings route. Pure: the events the engine decides are folded.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

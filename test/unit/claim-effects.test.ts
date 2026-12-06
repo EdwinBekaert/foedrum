@@ -1,6 +1,6 @@
-// The claim marks and the release of a target-repository issue as the driver's effects (ADR 0043,
-// #103): due because of recorded events, the end of each pull request included, applied once
-// through the ledger while the driver holds the batch, each within its deadline (#130).
+// The claim marks and the release of a target-repository issue as the driver's effects: due
+// because of recorded events, the end of each pull request included, applied once through the
+// ledger while the driver holds the batch, each within its deadline.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';

@@ -1,6 +1,5 @@
-// The reviews of an open pull request on GitHub (ADR 0382): the reviews, then the comments of one,
-// from synthetic answers in the shape GitHub's REST API gives, through a fake `fetch`; no network
-// (ADR 0021).
+// The reviews of an open pull request on GitHub: the reviews, then the comments of one, from
+// synthetic answers in the shape GitHub's REST API gives, through a fake `fetch`; no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

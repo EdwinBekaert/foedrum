@@ -2,9 +2,9 @@
 // are merged into origin/main and whose remote branch GitHub has deleted, and records under
 // .git/worktrees/ that git no longer lists or whose folder is gone, wherever it was; empty
 // folders under .claude/worktrees/ that git does not list; and the main checkout's .foedrum/tmp
-// files older than two days (ADR 0389).
-// worktrees-clean/core.ts decides; this shell gathers the facts and carries out the plan (ADR 0021).
-// With --session-start (the SessionStart hook) it runs only in the main checkout. It never fails.
+// files older than two days. worktrees-clean/core.ts decides; this shell gathers the facts and
+// carries out the plan. With --session-start (the SessionStart hook) it runs only in the main
+// checkout. It never fails. What it may remove and why: .claude/rules/worktrees-clean.md.
 
 import { readdir, rmdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -37,10 +37,10 @@ export type Git = (cwd: string, args: string[], options?: GitOptions) => Promise
 export { gitThrough };
 
 // Foedrum's git never prompts and, at its deadline (60 s by default), kills git with every
-// process git started, such as a credential helper of a stalled fetch (#12).
+// process git started, such as a credential helper of a stalled fetch.
 export const runGit: Git = gitThrough(runFoedrumGit);
 
-// How old a file in the main checkout's .foedrum/tmp must be before it goes (ADR 0389).
+// How old a file in the main checkout's .foedrum/tmp must be before it goes.
 const TWO_DAYS = 2 * 86_400_000;
 
 const lines = (text: string): string[] => text.split(/\r?\n/).filter((line) => line !== '');
@@ -189,7 +189,7 @@ export const cleanWorktrees = async (
 ): Promise<string[]> => {
   const main = await mainCheckoutOf(git, cwd);
   if (main === undefined) return ['skipped: not inside a git repository'];
-  // Before the fetch, so a failed fetch still clears it (ADR 0389).
+  // Before the fetch, so a failed fetch still clears it.
   const tmp = join(main, '.foedrum', 'tmp');
   const { deleted, left } = await deleteOldFiles(temporary.files, tmp, temporary.now() - TWO_DAYS);
   const cleared = `files deleted from .foedrum/tmp, older than 2 days: ${deleted}, left: ${left}`;

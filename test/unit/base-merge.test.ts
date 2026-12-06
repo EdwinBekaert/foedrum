@@ -1,5 +1,5 @@
-// The base a batch's latest merge brought in (ADR 0164), read from the ledger: a merge whose
-// conflicts a brewer concluded counts as the base merged at its tip (ADR 0244); and why a done
+// The base a batch's latest merge brought in, read from the ledger: a merge whose conflicts a
+// brewer concluded counts as the base merged at its tip; and why a done
 // with that merge unconcluded fails; and the merge at the start of a routed fix, on a scripted
 // worktree. Pure.
 

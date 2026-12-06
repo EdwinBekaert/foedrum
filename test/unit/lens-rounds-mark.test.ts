@@ -1,5 +1,5 @@
 // Which findings of a round only a Taster's own mark leaves as there before the change, and which
-// a disposition answered (ADR 1434); the pull request lists the first as pre-existing and the
+// a disposition answered; the pull request lists the first as pre-existing and the
 // second as open. Pure: the events are folded.
 
 import assert from 'node:assert/strict';

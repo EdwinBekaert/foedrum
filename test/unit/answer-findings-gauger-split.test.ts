@@ -1,6 +1,6 @@
-// How a person's answer splits its fixes between the Gauger's round and the code round (ADR 0506,
-// amending ADR 0469): what the event records, the step whose findings route is the Gauger itself, a
-// skipped step, and the attempts in place of the Gauger's round that keep the code findings waiting.
+// How a person's answer splits its fixes between the Gauger's round and the code round: what the
+// event records, the step whose findings route is the Gauger itself, a skipped step, and the
+// attempts in place of the Gauger's round that keep the code findings waiting.
 // Pure: the events the engine decides are folded.
 
 import assert from 'node:assert/strict';

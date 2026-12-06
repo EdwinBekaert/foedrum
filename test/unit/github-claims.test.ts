@@ -1,7 +1,7 @@
-// The GitHub side of a claim (ADR 0043): the claim ref created through the REST API, read back
+// The GitHub side of a claim: the claim ref created through the REST API, read back
 // with its commit's message, and deleted through GraphQL `updateRefs` only while it still points
 // at the commit that was read. A fake `gh` over a fake `fetch` with canned answers; no process
-// and no network (ADR 0021).
+// and no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

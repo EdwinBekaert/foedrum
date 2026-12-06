@@ -41,7 +41,7 @@ describe('writeJsonSchemas', () => {
     ]);
   });
 
-  // Editors offer completion for a JSONC file through its "$schema" (ADR 0007).
+  // Editors offer completion for a JSONC file through its "$schema".
   for (const [file, schema] of [
     ['config/foedrum.jsonc', 'foedrum.json'],
     ['config/models.jsonc', 'models.json'],

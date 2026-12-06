@@ -1,4 +1,4 @@
-// JUnit XML as the red proof reads it (ADR 0078): each testcase with its result and what its
+// JUnit XML as the red proof reads it: each testcase with its result and what its
 // failure, error or skip said, and the suites' system output.
 
 import assert from 'node:assert/strict';

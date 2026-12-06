@@ -1,4 +1,4 @@
-// Which test files a Brett mutant can fail (#140): the ones in test/unit/, test/property/ and
+// Which test files a Brett mutant can fail: the ones in test/unit/, test/property/ and
 // test/chaos/ that import the mutated file directly or through one module in between. The
 // mutation check runs only those, instead of the whole suite once per mutant.
 
@@ -22,7 +22,7 @@ const importedBy = (sources: ReadonlyMap<string, string>, file: string): string[
     posix.normalize(posix.join(posix.dirname(file), specifier)),
   );
 
-// The two rounds of the mutation check (ADR 0171): the test files among `sources` that import
+// The two rounds of the mutation check: the test files among `sources` that import
 // one of `targets` directly, and the ones that import one only through one module, each sorted.
 export const testRounds = (
   sources: ReadonlyMap<string, string>,

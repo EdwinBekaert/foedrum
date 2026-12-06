@@ -1,4 +1,4 @@
-// A batch that keeps failing is marked after an hour, and Stuck when it brews (#883, ADR 0335): a
+// A batch that keeps failing is marked after an hour, and Stuck when it brews: a
 // driver on an in-memory store with a clock the test moves, and a throw at one site of one batch.
 
 import assert from 'node:assert/strict';

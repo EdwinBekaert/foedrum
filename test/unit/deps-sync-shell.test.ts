@@ -1,4 +1,4 @@
-// The deps:sync shell with fake files and a fake process runner (ADR 0021), and outOfDate on the
+// The deps:sync shell with fake files and a fake process runner, and outOfDate on the
 // files a real npm ci wrote. The staleness decisions are in deps-sync-core.test.ts; what the script
 // prints is in deps-sync-report.test.ts.
 
@@ -114,7 +114,7 @@ describe('syncDeps', () => {
   });
 
   // Outside Windows npm ci leads a process group of its own, which the end of the SessionStart
-  // hook does not reach: deps:sync passes its stop on and sets a deadline under the hook's (#12).
+  // hook does not reach: deps:sync passes its stop on and sets a deadline under the hook's.
   it("gives npm ci deps:sync's stop signal and a deadline under the hook's 600 s", async () => {
     const options: (RunOptions | undefined)[] = [];
     const runProcess: RunProcess = async (_file, _args, _cwd, given) => {
@@ -166,7 +166,7 @@ const repo = join(import.meta.dirname, '..', '..');
 // The record a real npm ci wrote (npm 11.19.0 on Windows, for this repository's lock file of
 // 2026-10-18), captured in test/fixtures/deps-sync, so this checks the core against what npm writes,
 // with the optional packages of other platforms skipped, whatever state this checkout's own
-// node_modules is in (#212). The record npm writes today is read on every CI leg anyway: CI runs
+// node_modules is in. The record npm writes today is read on every CI leg anyway: CI runs
 // npm ci and then npm run check, whose first step (scripts/check.ts) runs outOfDate on it.
 describe('outOfDate on a package tree npm ci installed', () => {
   let project: TempDir;

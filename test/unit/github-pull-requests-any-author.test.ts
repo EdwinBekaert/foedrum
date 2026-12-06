@@ -1,5 +1,5 @@
 // The pull requests a branch holds, whoever opened them: the first push of a batch onto a branch an
-// earlier batch left asks for them (ADR 0507); the open effect's find keeps the Brewery's own.
+// earlier batch left asks for them; the open effect's find keeps the Brewery's own.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

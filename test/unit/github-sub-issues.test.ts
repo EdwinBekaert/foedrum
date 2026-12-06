@@ -1,6 +1,6 @@
-// The Brewery's sub-issues and "blocked by" links on GitHub (#723), against the fake GitHub API,
-// which answers as spike #18 recorded (docs/design/intake/trackers.md), and a canned `fetch` for
-// what each request sends; no network (ADR 0021).
+// The Brewery's sub-issues and "blocked by" links on GitHub, against the fake GitHub API, which
+// answers as docs/design/intake/trackers.md records GitHub does, and a canned `fetch` for what each
+// request sends; no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
