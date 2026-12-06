@@ -16,21 +16,24 @@ import type { ChangeOptions } from './affected-tests.ts';
 export const changedTestsIn =
   (cwd: string) =>
   async (base: string, reach: Reach): Promise<Affected> => {
-    const { affectedInCheckout } = await import('./affected-tests.ts');
-    const { affectedOrAll } = await import('./check.ts');
-    return affectedOrAll(() => affectedInCheckout(cwd, base, reach));
+    const { inCheckout } = await import('./affected-tests.ts');
+    return changedTestsFrom(inCheckout, cwd, base, reach);
   };
 
 /**
  * changedTestsIn with the git and file reads `checkout` gives for `cwd`, so a test can answer them.
  */
 export const changedTestsFrom = async (
-  _checkout: (cwd: string) => Promise<ChangeOptions>,
-  _cwd: string,
-  _base: string,
-  _reach: Reach,
+  checkout: (cwd: string) => Promise<ChangeOptions>,
+  cwd: string,
+  base: string,
+  reach: Reach,
 ): Promise<Affected> => {
-  throw new Error('not implemented');
+  const { affectedByChange } = await import('./affected-tests.ts');
+  const { affectedOrAll } = await import('./check.ts');
+  return affectedOrAll(async () =>
+    affectedByChange({ ...(await checkout(cwd)), base }, undefined, reach),
+  );
 };
 
 if (import.meta.main) {

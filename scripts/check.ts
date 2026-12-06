@@ -271,19 +271,24 @@ export const runCheck = async ({
 export const checkTestsIn =
   (cwd: string) =>
   async (base?: string): Promise<Affected> => {
-    const { affectedInCheckout } = await import('./affected-tests.ts');
-    return affectedInCheckout(cwd, base, 'chain');
+    const { inCheckout } = await import('./affected-tests.ts');
+    return checkTestsFrom(inCheckout, cwd, base);
   };
 
 /**
  * checkTestsIn with the git and file reads `checkout` gives for `cwd`, so a test can answer them.
  */
 export const checkTestsFrom = async (
-  _checkout: (cwd: string) => Promise<ChangeOptions>,
-  _cwd: string,
-  _base?: string,
+  checkout: (cwd: string) => Promise<ChangeOptions>,
+  cwd: string,
+  base?: string,
 ): Promise<Affected> => {
-  throw new Error('not implemented');
+  const { affectedByChange } = await import('./affected-tests.ts');
+  return affectedByChange(
+    { ...(await checkout(cwd)), ...(base === undefined ? {} : { base }) },
+    undefined,
+    'chain',
+  );
 };
 
 if (import.meta.main) {

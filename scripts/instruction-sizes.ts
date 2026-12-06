@@ -109,22 +109,20 @@ export const run = async (args: string[], deps: RunDeps): Promise<number> => {
 };
 
 /** A file's text, or undefined when it is not there (ENOENT); any other read error is thrown. */
-export const readIfPresent = (_file: string): string | undefined => {
-  throw new Error('not implemented');
+export const readIfPresent = (file: string): string | undefined => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
 };
 
 if (import.meta.main) {
   process.exitCode = await run(process.argv.slice(2), {
     git: runGit,
     cwd: process.cwd(),
-    readFile: (file) => {
-      try {
-        return readFileSync(file, 'utf8');
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-        throw error;
-      }
-    },
+    readFile: readIfPresent,
     out: (text) => process.stdout.write(text),
     err: (text) => process.stderr.write(text),
   });
