@@ -1,8 +1,7 @@
-// The decisions of node scripts/tasting-compare.ts (#567, ADR 0224): the three setups and their
-// recipes, the seeded change's key, how a run's Taster attempts are scored against it, the sums
-// over runs, which run is next, the rule that picks a recipe's choice, the one table, and the
-// records a comparison's folder holds.
-// scripts/tasting-compare.ts brews the runs with the real claude; nothing here starts a process.
+// The decisions of node scripts/tasting-compare.ts's seeded comparison, and what its other modes
+// share: the setups and their recipes, how a run's Tasters are scored against the key, which run
+// is next, and the table. Nothing here starts a process. The comparison and its choice rule:
+// ADR 0224.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,7 +24,7 @@ const SEVEN = [
   'diff/test-design',
 ] as const;
 
-/** Nip's three lenses as ADR 0224's comparison measures them (ADR 0197, ADR 0306); nip has a fourth (ADR 0343). */
+/** The three lenses Nip had when the comparison was measured, kept so its setup means what it meant. */
 const NIP = ['diff/correctness', 'diff/acceptance', 'diff/security'] as const;
 
 /** A setup that runs, and its lenses. */
@@ -39,17 +38,17 @@ const SETUP_NAMES = Object.keys(SETUPS) as SetupName[];
 
 /**
  * The level a measured brewer's step names, which the run's models.jsonc maps to the given model:
- * no other step of its recipe runs on it (ADR 0397).
+ * no other step of its recipe runs on it.
  */
 export const MEASURED: ModelLevel = 'strong';
 
-/** The level Taster steps on `model` name: the level itself, or `strong`, which models.jsonc maps to an id (ADR 0402). */
+/** The level Taster steps on `model` name: the level itself, or `strong`, which models.jsonc maps to an id. */
 export const levelOf = (model: string): ModelLevel => {
   const level = ModelLevel.safeParse(model);
   return level.success ? level.data : MEASURED;
 };
 
-/** The models.jsonc of a run whose Tasters are on `model`: none for a level, `strong` mapped to an id (ADR 0402). */
+/** The models.jsonc of a run whose Tasters are on `model`: none for a level, `strong` mapped to an id. */
 export const modelsFileOf = (model: string): Record<string, string> =>
   ModelLevel.safeParse(model).success
     ? {}
@@ -57,7 +56,7 @@ export const modelsFileOf = (model: string): Record<string, string> =>
         'models.jsonc': `${JSON.stringify({ claude: { models: { [MEASURED]: model } } }, null, 2)}\n`,
       };
 
-/** `--model`, a level or a model id, and `--effort`, checked; throws on either (ADR 0402). */
+/** `--model`, a level or a model id, and `--effort`, checked; throws on either. */
 export const tasterModelOf = (model: string, effort: string): { model: string; effort: Effort } => {
   if (!ModelLevel.safeParse(model).success && !ModelId.safeParse(model).success) {
     throw new Error(
@@ -74,7 +73,7 @@ export const tasterModelOf = (model: string, effort: string): { model: string; e
 /** A run's scratch folder name: a setup's name with what Windows refuses in a folder's name replaced. */
 export const scratchNameOf = (name: string): string => name.replace(/[^A-Za-z0-9._-]/g, '_');
 
-/** The Tasters' model, a level or a model id, and effort, which a seeded run is given (ADR 0405). */
+/** The Tasters' model, a level or a model id, and effort, which a seeded run is given. */
 export interface SeededTaster {
   model: string;
   effort: Effort;
@@ -82,7 +81,7 @@ export interface SeededTaster {
 
 /**
  * The seeded mode's `--model` and `--effort`, or undefined without them, and with `--real` or
- * `--brewer`, whose runs read them; throws on a wrong combination (ADR 0405).
+ * `--brewer`, whose runs read them; throws on a wrong combination.
  */
 export const seededTasterOf = (given: {
   real?: boolean;
@@ -102,11 +101,11 @@ export const seededTasterOf = (given: {
   return tasterModelOf(model, effort);
 };
 
-/** The folders of a seeded run's records: none by default, `seeded/<model>-<effort>` given a Taster (ADR 0405). */
+/** The folders of a seeded run's records: none by default, `seeded/<model>-<effort>` given a Taster. */
 export const seededFolders = (taster?: SeededTaster): string[] =>
   taster === undefined ? [] : ['seeded', scratchNameOf(`${taster.model}-${taster.effort}`)];
 
-/** The line that heads the table of a run given a Taster: what it asked for, and what the receipts named (ADR 0405). */
+/** The line that heads the table of a run given a Taster: what it asked for, and what the receipts named. */
 export const tasterLine = (
   { model, effort }: SeededTaster,
   records: readonly RunRecord[],
@@ -125,7 +124,7 @@ export const TASTE = 'taste';
 
 /**
  * Where a run's Tasters send their findings: back to the scripted step, once, as every Taster's
- * findings go back (ADR 0354). That step's next turn ends the run, so a run measures one round.
+ * findings go back. That step's next turn ends the run, so a run measures one round.
  */
 export const backTo = (goto: string) => ({ onFindings: { goto, maxRounds: 1 } });
 
@@ -133,7 +132,7 @@ export const backTo = (goto: string) => ({ onFindings: { goto, maxRounds: 1 } })
 export const ROUND_ONE_END = 'tasting-compare ends the run after its first tasting round';
 
 /**
- * The scripted step's turn after the Tasters' first round sent the batch back (ADR 0354): it ends
+ * The scripted step's turn after the Tasters' first round sent the batch back: it ends
  * blocked, so the batch is Stuck and the run ends with round 1 alone, at no more Taster sessions.
  */
 export const AFTER_ROUND_ONE: Scripted = {
@@ -159,9 +158,9 @@ const tasterSteps = (setup: SetupName): Map<string, readonly string[]> => {
 
 /**
  * The recipe of `setup`: the scripted implementer, then its Tasters, each the default `taster`
- * on `standard` at `moderate`, or on the level and effort of `taster` (ADR 0405), and the pull request a recipe that commits must open (ADR 0084), on the fake
- * code host. No check runs, and Nip's Gauger is skipped as testFirst off skips it, so the
- * Cellarman's tests input is skipped too: the seeded change is not test-first (ADR 0064).
+ * on `standard` at `moderate`, or on the level and effort of `taster`, and the pull request a
+ * recipe that commits must open, on the fake code host. No check runs, and testFirst off skips
+ * the Gauger and the Cellarman's tests input: the seeded change is not test-first.
  */
 export const recipeText = (
   setup: SetupName,
@@ -214,7 +213,7 @@ export const recipeText = (
   return `// node scripts/tasting-compare.ts's setup ${setup} (ADR 0224).\n${JSON.stringify(recipe, null, 2)}\n`;
 };
 
-/** The Brewery's files of a seeded run beyond Nip's: its recipe, and with a model id its models.jsonc (ADR 0405). */
+/** The Brewery's files of a seeded run beyond Nip's: its recipe, and with a model id its models.jsonc. */
 export const seededBreweryFiles = (
   setup: SetupName,
   taster?: SeededTaster,
@@ -318,7 +317,7 @@ export interface FinishedAttempt {
   stepId: string;
   attempt: number;
   outcome: StepOutcome;
-  /** A Taster's findings, recorded when they blocked it (ADR 0221, ADR 0354). */
+  /** A Taster's findings, recorded when they blocked it. */
   findings?: { kept: readonly unknown[]; more: number } | undefined;
   usage?: Usage | undefined;
   receipt?:
@@ -344,7 +343,7 @@ export interface TasterAttempt {
   riskLeft?: readonly string[];
   /** The models it ran on, by claude's receipt. */
   models?: readonly string[];
-  /** The real mode's reading of its transcript (ADR 0332): the files it read, by path in its worktree. */
+  /** The real mode's reading of its transcript: the files it read, by path in its worktree. */
   opened?: readonly string[];
   /** What it reached outside its worktree, which fails its run. */
   outside?: readonly string[];
@@ -427,8 +426,8 @@ const attemptsIn = (
         break;
       }
       case 'failed': {
-        // A Taster blocked by its findings reviewed: every finding goes back (ADR 0354), and the
-        // event recorded them, its first ones when there were more.
+        // A Taster blocked by its findings reviewed: the event recorded them, its first ones when
+        // there were more.
         if (!onFindings(outcome)) {
           failure = `failed: ${outcome.reason}`;
           break;
@@ -585,7 +584,7 @@ export interface SetupSummary<Setup extends string = Shown> {
   meanFound: number;
   /** In how many scored runs each defect was found, by its id. */
   perDefect: Map<string, number>;
-  /** In how many of those runs a finding that names its own lens found each defect (ADR 0847). */
+  /** In how many of those runs a finding that names its own lens found each defect. */
   ownPerDefect: Map<string, number>;
   others: OtherFinding[][];
   meanTokens: Tokens;
@@ -747,7 +746,7 @@ export const nextRun = (records: readonly RunRecord[], runs: number) =>
 export type Choice = 'together' | 'apart';
 
 /**
- * ADR 0224's rule, written before the runs: together when it finds on average at least as many
+ * The choice rule, written before the runs: together when it finds on average at least as many
  * planted defects as apart, less half a defect, with at least 30 % fewer tokens (the four kinds
  * summed); otherwise apart. Undefined while either setup has no scored run.
  */
@@ -766,7 +765,7 @@ export const choiceBetween = (
   return asGood && cheaper ? 'together' : 'apart';
 };
 
-/** ADR 0224's choice for the seven lenses and for Nip's. */
+/** The choice for the seven lenses and for Nip's. */
 export const choiceOf = (
   summaries: readonly Pick<SetupSummary, 'setup' | 'meanFound' | 'meanTokens'>[],
 ): { seven: Choice | undefined; nip: Choice | undefined } => ({
@@ -814,7 +813,7 @@ const rowsPerItem = (
   ),
 ];
 
-/** The one table of ADR 0224: per setup, per planted item, the choice, and every other finding. */
+/** The one table: per setup, per planted item, the choice, and every other finding. */
 export const tableOf = (summaries: readonly SetupSummary<string>[], parts: TableParts): string => {
   const { planted, rows, choices, readFromAnother } = parts;
   const lines = [
@@ -867,7 +866,7 @@ export const tableOf = (summaries: readonly SetupSummary<string>[], parts: Table
 export const saidChoice = (made: Choice | undefined): string => made ?? 'not measured';
 
 /**
- * The line per planted defect (ADR 0847), as a table of its own: per setup, in how many of its scored
+ * The line per planted defect, as a table of its own: per setup, in how many of its scored
  * runs the defect was found by its own lens, found by others only, and not found.
  */
 const foundByTable = (summaries: readonly SetupSummary[], key: Key): string => {
@@ -885,7 +884,7 @@ const foundByTable = (summaries: readonly SetupSummary[], key: Key): string => {
   return `${lines.join('\n')}\n`;
 };
 
-/** The diff mode's table (ADR 0224), then its line per planted defect (ADR 0847). */
+/** The diff mode's table, then its line per planted defect. */
 export const tableMarkdown = (summaries: readonly SetupSummary[], key: Key): string => {
   const choice = choiceOf(summaries);
   const table = tableOf(summaries, {
@@ -900,11 +899,11 @@ export const tableMarkdown = (summaries: readonly SetupSummary[], key: Key): str
   return `${table}\n${foundByTable(summaries, key)}`;
 };
 
-/** The dry run's Tasters: each step reports the key's defects of its lenses (#567). */
+/** The dry run's Tasters: each step reports the key's defects of its lenses. */
 export const scriptedTastings = (setup: SetupName, key: Key): Record<string, readonly Scripted[]> =>
   Object.fromEntries(
     [...tasterSteps(setup)].map(([stepId, lenses]) => {
-      // A one-lens step's findings are its lens's; a lenses step's each name theirs (ADR 0220).
+      // A one-lens step's findings are its lens's; a lenses step's each name theirs.
       const findings = defectsOf(key, lenses).map(({ lens, file, lines, what }) => ({
         file,
         line: lines[0]?.[0] ?? 1,

@@ -1,6 +1,6 @@
-// The decisions of node scripts/flight-report.ts (#1084, ADR 0411): its options and their refusals,
-// each order's verdict between two Flights by ADR 0404's rule, the report with its summary line, and
-// the tasted entry with the pull request description (ADR 0416). Nothing here reads a file;
+// The decisions of node scripts/flight-report.ts: its options and their refusals, each order's
+// verdict between two Flights, the report with its summary line, and the tasted entry with the pull
+// request description; the rules they follow: docs/design/evaluation.md. Nothing here reads a file;
 // scripts/flight-report.ts reads the two Flights' records, a recipe and defaults/models.jsonc, and
 // writes what this decides.
 
@@ -46,7 +46,7 @@ export interface Passes {
   runs: number;
 }
 
-/** Which Flight did better on an order, by ADR 0404's rule. */
+/** Which Flight did better on an order. */
 export type Verdict = 'baseline better' | 'candidate better' | 'the same' | 'too close to call';
 
 /** Whether `passes` passed every run of its Flight. */
@@ -54,8 +54,7 @@ const passedEvery = ({ passed, runs }: Passes): boolean => passed === runs;
 
 /**
  * The verdict on an order that `baseline` and `candidate` passed: a difference only when one passes
- * every run and the other, which did not, at most one (ADR 0404, ADR 0411), the same on equal counts
- * of equal runs (ADR 0411).
+ * every run and the other, which did not, at most one, the same on equal counts of equal runs.
  */
 export const verdictOf = (baseline: Passes, candidate: Passes): Verdict => {
   if (baseline.passed === candidate.passed && baseline.runs === candidate.runs) return 'the same';
@@ -76,7 +75,7 @@ export const flightLabelOf = (records: readonly FlightRecord[]): string => {
     : `${recipe} with ${swap.brewer} on ${swap.model} at ${swap.effort}`;
 };
 
-/** The lowest and the highest of a figure over an order's measured runs (ADR 0445). */
+/** The lowest and the highest of a figure over an order's measured runs. */
 interface Range {
   low: number;
   high: number;
@@ -87,21 +86,21 @@ interface Measured extends Passes {
   /** The runs that measured something, and of those, the runs with changes outside its paths. */
   scored: number;
   outside: number;
-  /** The measured runs that reached a pull request, and how they all ended (ADR 0425). */
+  /** The measured runs that reached a pull request, and how they all ended. */
   reached: number;
   ended: string;
   /** Mean tokens, in sum and by kind, and brewers' milliseconds per measured run. */
   tokens: number;
   kinds: TokenKinds;
   ms: number;
-  /** The lowest and the highest run of the tokens in sum and of the brewers' milliseconds (ADR 0445). */
+  /** The lowest and the highest run of the tokens in sum and of the brewers' milliseconds. */
   tokensRange: Range;
   msRange: Range;
 }
 
 /**
  * What `records` measured of `order`, its passes out of the Flight's `runs`, so a run that measured
- * nothing did not pass (ADR 0411); undefined when no run of it measured anything.
+ * nothing did not pass; undefined when no run of it measured anything.
  */
 const measuredOf = (
   records: readonly FlightRecord[],
@@ -155,7 +154,7 @@ const seconds = (ms: number): string => String(Math.round(ms / 1000));
 /**
  * One summary figure, the candidate's mean sum against the baseline's, and, when the two sides' ranges
  * overlap and the Flights have a spread (`spread`), that the difference is within the spread of the
- * runs (ADR 0445). `show` writes a range's end.
+ * runs. `show` writes a range's end.
  */
 const figureOf = (
   what: string,
@@ -174,7 +173,7 @@ const figureOf = (
 
 /**
  * A figure summed over the orders both Flights measured: the sum of the orders' means, and the sums of
- * their lowest and of their highest run, which are the lowest and highest total the runs allow (ADR 0445).
+ * their lowest and of their highest run, which are the lowest and highest total the runs allow.
  */
 interface Sum extends Range {
   mean: number;
@@ -237,7 +236,6 @@ const comparisonOf = (baseline: readonly FlightRecord[], candidate: readonly Fli
     const against = (of: (m: Measured) => string) => `${of(b)} against ${of(c)}`;
     const count = (n: number) => String(Math.round(n));
     const tokens = (of: (m: Measured) => number) => against((m) => count(of(m)));
-    // The mean with the lowest and highest run beside it, for tokens in sum and for time (ADR 0445).
     const spread = (mean: number, { low, high }: Range, show: (n: number) => string, unit = '') =>
       `${show(mean)}${unit} (${show(low)}–${show(high)}${unit})`;
     rows.push(
@@ -273,13 +271,13 @@ export const flightReport = (
     baseline,
     candidate,
   );
-  // With one run per order a Flight has no spread to compare against (ADR 0445).
+  // With one run per order a Flight has no spread to compare against.
   const oneRun = Math.min(runs.baseline, runs.candidate) === 1;
   const millions = (tokens: number) => `${(tokens / 1_000_000).toFixed(1)}M`;
   const tokens = figureOf('tokens per order', sums.tokens, millions, '', !oneRun);
   const time = figureOf("brewers' time per order", sums.ms, seconds, ' s', !oneRun);
-  // A run stuck on the commit green read still passes (ADR 0409), so the runs that reached a pull
-  // request are counted beside the orders passed (ADR 0425).
+  // A run stuck on the commit green read still passes, so the runs that reached a pull request are
+  // counted beside the orders passed.
   const side = (of: 'baseline' | 'candidate') =>
     `${names[of]}: ${every[of]} of ${compared} orders (${reached[of]} of ${runs[of] * compared} runs reached a pull request)`;
   const summary = `${side('baseline')}, ${side('candidate')}, ${tooClose} too close to call, ${tokens}, ${time}${oneRun ? ', one run per order: no spread to compare against' : ''}`;
@@ -296,7 +294,7 @@ export const flightReport = (
   ].join('\n')}\n`;
 };
 
-/** What the report reads beyond the records to write the tasted entry (ADR 0416). */
+/** What the report reads beyond the records to write the tasted entry. */
 export interface TastedInputs {
   /** A default recipe's text by its name, undefined when there is none. */
   recipeText: (name: string) => string | undefined;
@@ -312,7 +310,7 @@ export type Tasted =
 
 /**
  * The one model id the transcripts of `steps` in `records` named, or why there is not one: an entry
- * names the exact id the Flight ran on (ADR 0416).
+ * names the exact id the Flight ran on.
  */
 const oneModelOf = (
   records: readonly FlightRecord[],
@@ -343,7 +341,7 @@ const oneModelOf = (
 /**
  * `modelsText`, a models.jsonc, with `entry` in place of the tasted entry of its combination, or
  * added last, and the entry it replaced: its leading comment lines as they are, the rest written
- * whole as Biome formats JSON, so a comment past them is dropped (ADR 0416).
+ * whole as Biome formats JSON, so a comment past them is dropped.
  */
 const withTasted = (
   modelsText: string,
@@ -371,7 +369,7 @@ const withTasted = (
 /**
  * The tasted entry two Flights' records give, with defaults/models.jsonc holding it and the pull
  * request that adds it, or why none is written: a dry run tastes nothing, and an entry is of one
- * swapped brewer, on one recipe, on one model id in each Flight (ADR 0416).
+ * swapped brewer, on one recipe, on one model id in each Flight.
  */
 export const tastedOf = (
   baseline: readonly FlightRecord[],
@@ -413,7 +411,7 @@ export const tastedOf = (
   const ranBefore = oneModelOf(baseline, steps, `the baseline's ${swap.brewer}`);
   if ('why' in ranBefore) return notWritten(ranBefore.why);
   const level = swapLevelOf(swap, read);
-  // flight.ts refuses a swap with no level free (ADR 0409), so its records never hold one.
+  // flight.ts refuses a swap with no level free, so its records never hold one.
   if (level === undefined) throw new Error(`no level of ${recipe} is free for ${swap.model}`);
   const perOrder = (tokens: number) => Math.round(tokens / compared);
   const split = {

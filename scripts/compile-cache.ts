@@ -1,4 +1,4 @@
-// Turns on Node's compile cache in a test process that collects no coverage (#1355, ADR 0521), so
+// Turns on Node's compile cache in a test process that collects no coverage, so
 // the modules it loads are stripped and compiled once per checkout instead of once per process.
 // The folder is .foedrum/compile-cache, outside the per-run .foedrum/tmp/tests folder that
 // scripts/with-checkout-tmp.ts removes; git ignores it, and a checkout without it starts cold.
@@ -17,7 +17,7 @@ export interface CompileCacheOptions {
 // A process that collects coverage (NODE_V8_COVERAGE set, as node --test's
 // --experimental-test-coverage sets it in the runner and in every test process) keeps the cache
 // off: V8 reports fewer branches in code it reads back from the cache, which would change the
-// coverage report and its thresholds (ADR 0521).
+// coverage report and its thresholds.
 export const useCompileCache = ({ env, enable }: CompileCacheOptions): void => {
   if (env.NODE_V8_COVERAGE !== undefined && env.NODE_V8_COVERAGE !== '') return;
   enable(COMPILE_CACHE);

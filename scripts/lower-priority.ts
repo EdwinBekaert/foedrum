@@ -1,7 +1,7 @@
 // Loaded with --import by npm run test:integration and by the coverage runs of /brew-review, which
 // cannot load npm test's preload (it refuses process starts): lowers the process's priority
-// outside CI, and every process it starts inherits it (scripts/below-normal-priority.ts, #140);
-// without coverage, it runs with Node's compile cache (scripts/compile-cache.ts, ADR 0521). What
+// outside CI, and every process it starts inherits it (scripts/below-normal-priority.ts);
+// without coverage, it runs with Node's compile cache (scripts/compile-cache.ts). What
 // it does is priorityPreload in scripts/test-preloads.ts; this file passes it node's functions.
 
 import { enableCompileCache } from 'node:module';

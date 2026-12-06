@@ -1,5 +1,5 @@
 // `node scripts/with-checkout-tmp.ts <node arguments…>`: runs this node with the arguments and
-// with the system temp directory moved into the checkout, then removes it (issue #70).
+// with the system temp directory moved into the checkout, then removes it.
 // npm test runs through it: node --test --experimental-test-coverage writes its coverage files
 // to mkdtempSync(join(os.tmpdir(), 'node-coverage-')), and NODE_V8_COVERAGE does not move them
 // (the runner only copies them there afterwards; lib/internal/test_runner/coverage.js). os.tmpdir()

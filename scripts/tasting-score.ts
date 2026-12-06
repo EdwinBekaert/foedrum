@@ -1,8 +1,8 @@
 // node scripts/tasting-score.ts --folder <comparison folder> --key <key.md> --marks <marks.json>
-// (#1081, ADR 0403): unblinds a scored comparison of tasting-compare --real. It reads the folder's
-// codes.md, the key the brew-tasting skill took from the issues at run time and the scorer's marks,
-// writes the table #879's comments show to scored.md in the folder and prints it. It refuses marks
-// that do not fit the key or codes.md. Its decisions are scripts/tasting-compare/score.ts.
+// unblinds a scored comparison of tasting-compare --real: writes the scorer's marks, counted by
+// setup through the folder's codes.md, to scored.md in the folder and prints it, and refuses marks
+// that do not fit the key or codes.md. Its decisions are scripts/tasting-compare/score.ts, the
+// skill that runs it: docs/design/evaluation.md.
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';

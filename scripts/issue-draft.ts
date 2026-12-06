@@ -1,5 +1,5 @@
 // `node scripts/issue-draft.ts <draft.json>`: checks a pre-existing issue draft before
-// /brew-review files it (issue #267). issue-draft/core.ts decides. Exit 0 prints the title the
+// /brew-review files it. issue-draft/core.ts decides. Exit 0 prints the title the
 // draft would file; exit 1 prints one line per problem; exit 2 is a usage error.
 
 import { readFileSync } from 'node:fs';

@@ -1,4 +1,4 @@
-// One life of npm run demo -- ladder's Cellar (ADR 0294): `foedrum serve`'s own runServe on the
+// One life of npm run demo -- ladder's Cellar: `foedrum serve`'s own runServe on the
 // ladder's Brewery, on serveShell's machine with the seams of scripts/demo/cellar.ts: the ladder's
 // scripted brewers for claude, the in-process code host for gh, and a wait that ends the life on a
 // condition read from its store (`ladderLifeEnd`), on the first tick after it with no new event, so
@@ -80,7 +80,7 @@ let seen = -1;
 const listening = listenWhileServing(process);
 const ended = new AbortController();
 let failed = false;
-// The demo reaches no network: no checkout to fetch and count (ADR 1376).
+// The demo reaches no network: no checkout to fetch and count.
 const machine = serveShell(setup, {
   root,
   git: runGit,

@@ -1,8 +1,8 @@
 // `node scripts/mutant-tests.ts <tree> <file>... [--direct]`: prints, one per line, the test files
-// of the tree that the mutation check of /brew-review runs for mutants of the given files (#140):
+// of the tree that the mutation check of /brew-review runs for mutants of the given files:
 // those in test/unit/, test/property/ and test/chaos/ that import one of them directly or
-// through one module, or with --direct only those that import one directly, the first round
-// (ADR 0171). mutant-tests/core.ts decides. Prints nothing when no test file does.
+// through one module, or with --direct only those that import one directly, the first round.
+// mutant-tests/core.ts decides. Prints nothing when no test file does.
 
 import type { Dirent } from 'node:fs';
 import { readdir, readFile, stat } from 'node:fs/promises';

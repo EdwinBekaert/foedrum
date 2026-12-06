@@ -1,7 +1,7 @@
-// Lowers a process's priority to below normal on a developer's machine (#140), so the test
+// Lowers a process's priority to below normal on a developer's machine, so the test
 // processes of npm test, npm run check and /brew-review leave the terminal and other sessions
 // room to take input. Child processes inherit the priority on Windows, macOS and Linux. CPU time,
-// which the per-file budget measures (ADR 0036), does not change with priority.
+// which the per-file budget measures, does not change with priority.
 
 import { constants, getPriority, setPriority } from 'node:os';
 
