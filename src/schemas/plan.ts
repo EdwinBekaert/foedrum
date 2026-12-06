@@ -15,7 +15,7 @@ import { lineOf, outDocFrontmatter } from './out-doc.ts';
 import { RelativePath } from './primitives.ts';
 import { z } from './zod.ts';
 
-/** The name of a plan's out doc schema (`output.schema`, ADR 0233). */
+/** The name of a plan's out doc schema (`output.schema`). */
 export const PLAN = 'plan';
 
 /** The most paths one sub-order touches, and the most other cuts a plan lists. */
@@ -41,23 +41,22 @@ export type Touch = z.infer<typeof Touch>;
 export const PlanDependency = z.strictObject({ on: PlanId, kind: Dependency.shape.kind });
 export type PlanDependency = z.infer<typeof PlanDependency>;
 
-/** One sub-order of a plan (ADR 0233). */
 export const PlannedSubOrder = z
   .strictObject({
     id: PlanId,
     title: lineOf(MAX_TITLE),
     repo: Repo,
-    // An estimate, with no cap: the sizing lens and the gate judge it (#802, #588).
+    // An estimate, with no cap: the sizing lens and the gate judge it.
     size: z.strictObject({ lines: z.int().positive(), mechanism: line }),
     doneWhen: line,
     touches: z.array(Touch).min(1).max(MOST_TOUCHES),
     dependencies: z.array(PlanDependency).default([]),
     recipe: PathSafeId,
     why: line,
-    // Off only with a reason (#219); left out, the recipe's own holds.
+    // Off only with a reason; left out, the recipe's own holds.
     testFirst: z.literal(false).exactOptional(),
     testFirstOff: line.exactOptional(),
-    // What outside input it lets in and what that reaches, as the Brewmaster read it (ADR 0322).
+    // What outside input it lets in and what that reaches, as the Brewmaster read it.
     securityMark: line.exactOptional(),
     ready: z.boolean(),
     refinement: line.exactOptional(),
@@ -77,8 +76,8 @@ export const PlannedSubOrder = z
         path: ['testFirst'],
       });
     }
-    // A change under `.claude/` is the plan's own entry for a person: no brewed sub-order touches it
-    // (ADR 1266).
+    // A change under `.claude/` is the plan's own entry for a person: no brewed sub-order touches
+    // it.
     const paths = subOrder.touches.map(({ path }) => path);
     if (!forAPerson(paths) && paths.some(inClaudeFolder)) {
       ctx.addIssue({
@@ -98,7 +97,7 @@ export const PlannedSubOrder = z
   });
 export type PlannedSubOrder = z.infer<typeof PlannedSubOrder>;
 
-/** Whether the plan's entry touches only `.claude/`: it is a person's, never brewed (ADR 1266). */
+/** Whether the plan's entry touches only `.claude/`: it is a person's, never brewed. */
 export const isPersons = ({ touches }: Pick<PlannedSubOrder, 'touches'>): boolean =>
   forAPerson(touches.map(({ path }) => path));
 
@@ -114,7 +113,7 @@ export type PlanAlternatives = z.infer<typeof PlanAlternatives>;
 
 /**
  * A plan's out doc: the contract's, with its sub-orders and alternatives on every status, so a
- * `needs_input` plan reads without them; a `done` needs its sub-orders (ADR 0233).
+ * `needs_input` plan reads without them; a `done` needs its sub-orders.
  */
 export const PlanOutDoc = outDocFrontmatter({
   subOrders: z.array(PlannedSubOrder).max(MOST_SUB_ORDERS).exactOptional(),
@@ -144,7 +143,7 @@ export const PlanOutDoc = outDocFrontmatter({
     return;
   }
   // A person's entry never gets a batch or a pull request, so a brewed sub-order that waits for one
-  // would wait forever (ADR 1266).
+  // would wait forever.
   const persons = new Set(subOrders.filter(isPersons).map(({ id }) => id));
   const named = new Set<string>();
   for (const { subOrder, blockedBy, at, each } of waits) {
@@ -176,13 +175,12 @@ export type PlanOutDoc = z.infer<typeof PlanOutDoc>;
 
 /**
  * The out doc of a plan attempt whose sub-orders may run with `recipes`, the Brewery's recipes of
- * type `brew`: a sub-order builds, and one that needs planning again is marked not ready instead
- * (ADR 0285, ADR 0365).
+ * type `brew`: a sub-order builds, and one that needs planning again is marked not ready instead.
  */
 export const planOutDocOf = (recipes: readonly string[]): z.ZodType<PlanOutDoc> =>
   PlanOutDoc.superRefine((doc, ctx) => {
     const { subOrders = [] } = doc;
-    // A person's entry is no row of its order, so a plan of those alone would never end (ADR 1266).
+    // A person's entry is no row of its order, so a plan of those alone would never end.
     if (doc.status === 'done' && subOrders.every(isPersons)) {
       ctx.addIssue({
         code: 'custom',
@@ -231,7 +229,7 @@ const itemOf = (line: string): string | undefined => {
 const collapsed = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 /**
- * Why the body of a done plan's out doc does not read as one (ADR 0275), or undefined: it must hold
+ * Why the body of a done plan's out doc does not read as one, or undefined: it must hold
  * the plan's summary and each of its assumptions as a list item of its own line, each as the
  * frontmatter has it, blanks collapsed, so the out doc a comment links reads on GitHub.
  */

@@ -1,4 +1,4 @@
-// Recipes: brewers, checks and actions in order, with loops (brewers-and-recipes §3).
+// Recipes: brewers, checks and actions in order, with loops (docs/design/recipes/recipes.md).
 
 import { LensName, PathSafeId } from './ids.ts';
 import { Effort, ModelLevel } from './models.ts';
@@ -6,7 +6,7 @@ import { CheckName, CommandObject, Duration } from './primitives.ts';
 import { NonEmpty } from './step-outcome.ts';
 import { z } from './zod.ts';
 
-/** A step id: a file name on the state branch (ADR 0024); `recipe` names the recipe's settings. */
+/** A step id: a file name on the state branch; `recipe` names the recipe's settings. */
 const StepId = PathSafeId.refine(
   (id) => id !== 'recipe',
   '"recipe" is reserved: expressions read the recipe settings through it',
@@ -44,13 +44,13 @@ const Route = z.strictObject({ goto: StepId, maxRounds: z.int().positive() });
 
 const when = Expression.optional().describe('Run the step only when this expression is true');
 
-/** A person's choice that schedules a step of its own (ADR 0286). */
+/** A person's choice that schedules a step of its own. */
 export const ChosenBy = z.enum(['lauter']);
 export type ChosenBy = z.infer<typeof ChosenBy>;
 
 const CHOSEN_INTERACTIVE = 'Only an interactive step is chosen by a person (ADR 0286)';
 
-/** The longest prompt of an interactive step, in UTF-16 units: about 4 KiB (ADR 0222). */
+/** The longest prompt of an interactive step, in UTF-16 units: about 4 KiB. */
 const MAX_PROMPT_LENGTH = 4096;
 
 const BrewerStep = z
@@ -88,7 +88,7 @@ const BrewerStep = z
       ),
     deadline: Duration.optional().describe("Overrides the brewer's deadline"),
     // Required on every brewer step: the recipe loader refuses a step without one, naming the step
-    // and the field, which a union of step kinds cannot (ADR 0397).
+    // and the field, which a union of step kinds cannot.
     model: ModelLevel.optional().describe(
       'Required: the model level the step runs on, which models.jsonc translates for the agent; every brewer step names one, and a brewer file none (ADR 0397)',
     ),
@@ -127,7 +127,7 @@ const BrewerStep = z
   )
   .refine((step) => step.chosenBy === undefined || step.interactive === true, CHOSEN_INTERACTIVE);
 
-/** A named check, or in a Brewery's own recipe a literal command (ADR 0023). */
+/** A named check, or in a Brewery's own recipe a literal command. */
 const CheckRef = z.union([CheckName, CommandObject]);
 export type CheckRef = z.infer<typeof CheckRef>;
 
@@ -150,7 +150,7 @@ const CheckStep = z.strictObject({
   deadline: Duration.optional(),
 });
 
-/** A red proof reads the structured test report, so it only runs the `test` check (ADR 0017). */
+/** A red proof reads the structured test report, so it only runs the `test` check. */
 const RedProofStep = z.strictObject({
   id: StepId,
   check: z.literal('test'),
@@ -215,11 +215,11 @@ const FanOutStep = z.strictObject({
   when,
 });
 
-/** Whether `input` is a step of ADR 0019's `session` kind, which ADR 0222 removed. */
+/** Whether `input` is a `session` step: no step kind, so it is refused with the step to write. */
 const retiredSession = (input: unknown): boolean =>
   typeof input === 'object' && input !== null && 'session' in input;
 
-/** Whether `input` is a step chosen by a person that is not interactive, which ADR 0286 refuses. */
+/** Whether `input` is a step chosen by a person that is not interactive, which is refused. */
 const unchosen = (input: unknown): boolean =>
   typeof input === 'object' &&
   input !== null &&
@@ -344,22 +344,22 @@ function misplaced(kind: Reference['kind'], from: Place, to: Place): string | un
 }
 
 /**
- * What kind of work a recipe does (ADR 0365): `mash` chooses a recipe or makes a plan and builds
+ * What kind of work a recipe does: `mash` chooses a recipe or makes a plan and builds
  * nothing, `brew` builds. A type arrives with the first recipe that uses it.
  */
 export const RecipeType = z.enum(['mash', 'brew']);
 export type RecipeType = z.infer<typeof RecipeType>;
 
-/** The longest line of a recipe's guidance, in UTF-16 units (ADR 0375). */
+/** The longest line of a recipe's guidance, in UTF-16 units. */
 const MAX_GUIDANCE_LINE = 300;
 
-// One line: a line break would forge a line of the recipes input it is shown in (ADR 0375).
+// One line: a line break would forge a line of the recipes input it is shown in.
 const GuidanceLine = NonEmpty.max(MAX_GUIDANCE_LINE).regex(
   /^[^\r\n\u2028\u2029]*$/,
   'Must be one line',
 );
 
-/** When to choose a recipe, when not, and how it is best used: what a model choosing it reads (ADR 0375). */
+/** When to choose a recipe, when not, and how it is best used: what a model choosing it reads. */
 export const RecipeGuidance = z
   .strictObject({
     chooseWhen: GuidanceLine.describe('The orders the recipe is for'),
@@ -386,7 +386,7 @@ const RecipeFields = z.strictObject({
     ),
   description: NonEmpty,
   guidance: RecipeGuidance.optional(),
-  // Gone (ADR 0194, ADR 0253): refused by name, so a recipe that still has one says why.
+  // Not recipe fields: refused by name, so a recipe that still has one says why.
   match: z
     .never({
       error:
@@ -399,8 +399,8 @@ const RecipeFields = z.strictObject({
         'a recipe has no "budget" any more: remove it, each step\'s deadline, stall limit and attempts bound the batch (ADR 0194)',
     })
     .optional(),
-  // No default here: ADR 0017 defaults it to true for recipes that write code, which depends on
-  // the brewers the recipe uses, so the loader decides when it is absent.
+  // No default here: it defaults to true for recipes that write code, which depends on the
+  // brewers the recipe uses, so the loader decides when it is absent (ADR 0017).
   testFirst: z
     .boolean()
     .optional()
@@ -447,7 +447,7 @@ export const Recipe = RecipeFields.superRefine((recipe, ctx) => {
     }
   }
   for (const [order, { step, path }] of steps.entries()) {
-    // The pull request the route is for is the one the openPullRequest action opens (ADR 0219).
+    // The pull request the route is for is the one the openPullRequest action opens.
     if ('action' in step && step.onPullRequestFail && step.action !== 'openPullRequest') {
       ctx.addIssue({
         code: 'custom',
@@ -471,7 +471,7 @@ export const Recipe = RecipeFields.superRefine((recipe, ctx) => {
 });
 export type Recipe = z.infer<typeof Recipe>;
 
-/** A recipe Foedrum ships: language-independent, so its checks are names only (ADR 0023). */
+/** A recipe Foedrum ships: language-independent, so its checks are names only. */
 export const DefaultRecipe = Recipe.superRefine((recipe, ctx) => {
   for (const { step, path } of walk(recipe.steps, ['steps'])) {
     if (!('check' in step)) continue;

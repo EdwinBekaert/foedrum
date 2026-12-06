@@ -1,4 +1,5 @@
-// Ids that become path segments on the state branch: batch and step ids (ADR 0024).
+// Ids that become path segments on the state branch: batch and step ids
+// (docs/design/engine/state-branch.md).
 
 import { z } from './zod.ts';
 
@@ -18,8 +19,8 @@ export const PathSafeId = z
   );
 
 /**
- * A lens by its folder and file name (ADR 0143): `diff/<name>` reviews a diff, `plan/<name>` a plan,
- * as `lenses/diff/<name>.md` and `lenses/plan/<name>.md` hold them.
+ * A lens by its folder and file name: `diff/<name>` reviews a diff, `plan/<name>` a plan, as
+ * `lenses/diff/<name>.md` and `lenses/plan/<name>.md` hold them.
  */
 export const LensName = z
   .string()
@@ -30,7 +31,7 @@ export const LensName = z
 
 /**
  * The short name of a target repository in the Brewery's config, the start of the batch ids of its
- * claimed issues (`<alias>-<issue>`, ADR 0050): a lower-case letter, then letters and digits, at
+ * claimed issues (`<alias>-<issue>`): a lower-case letter, then letters and digits, at
  * most 20 in all. It starts with a letter, so it never begins a Brewery issue's `<issue>-<n>`, and
  * has no hyphen, so the issue that follows it is never ambiguous.
  */

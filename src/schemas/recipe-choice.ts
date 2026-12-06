@@ -1,15 +1,15 @@
 // The recipe choice out doc (ADR 0232): the question of a step that chooses the batch's recipe,
 // whose options are among the Brewery's recipes it may offer. Built per step from those names, as
-// a Taster's is from its lenses (ADR 0220).
+// a Taster's is from its lenses.
 
 import { OutDocFrontmatter as Contract, type OutDocFrontmatter } from './out-doc.ts';
 import type { z } from './zod.ts';
 
-/** The name of a recipe choice's out doc schema (`output.schema`, ADR 0232). */
+/** The name of a recipe choice's out doc schema (`output.schema`). */
 export const RECIPE_CHOICE = 'recipeChoice';
 
 /**
- * The out doc of a step that chooses among `choices` (ADR 0232): `needs_input` with one question
+ * The out doc of a step that chooses among `choices`: `needs_input` with one question
  * whose options are among them, or `blocked` or `failed` as for any brewer; never `done`, since
  * only a person's answer chooses.
  */
