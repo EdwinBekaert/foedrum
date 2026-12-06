@@ -1,5 +1,5 @@
-// What a recipe may not say about its Blender step and its conflict routes (#1402, ADR 1402), and
-// how the pull request's route reads a recipe that has only a conflict route.
+// What a recipe may not say about its Blender step and its conflict routes, and the pull request's
+// route of a recipe with only a conflict route (ADR 1402).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -95,7 +95,7 @@ describe('loadRecipes: a conflict route on a check that merges no base (#1402, A
 
   it('refuses it on the last passing check of a recipe that opens no pull request', () => {
     const green = { id: 'green', check: 'test', onConflict: toBlend };
-    // Its writers' commits are refused too, as no step opens a pull request with them (ADR 0084).
+    // Its writers' commits are refused too, as no step opens a pull request with them.
     assert.deepEqual(
       problemsOf([implement, blend, green]).filter((line) => line.includes('"onConflict"')),
       [unmerged('green')],

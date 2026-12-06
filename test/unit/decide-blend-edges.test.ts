@@ -1,6 +1,5 @@
-// The edges of a conflict that goes to the Blender (#1402, ADR 1402): a person's retry of a pull
-// request Stuck on its conflict, a batch whose recipe has no pull request step, and a step of the
-// batch that its recipe no longer has.
+// The edges of a conflict that goes to the Blender: a person's retry of a pull request Stuck on
+// its conflict, and a recipe with a conflict route and no pull request step (ADR 1402).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

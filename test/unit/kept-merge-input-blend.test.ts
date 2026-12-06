@@ -1,6 +1,5 @@
-// What a step is told of a merge it must conclude, by whether it is the Blender (#1402, ADR 1402):
-// the batch first met the Blender along a route, as it passes it over in the normal order, and a
-// Blender has no Gauger to hand a test to.
+// What a step is told of a merge it must conclude: the Blender, which has no Gauger to hand a test
+// to, is told of none (ADR 1402).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

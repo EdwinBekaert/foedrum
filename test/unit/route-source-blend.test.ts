@@ -1,6 +1,5 @@
-// What the heading of a route input says when a conflict sends the batch to the Blender (#1402, ADR
-// 1402): the conflict, not the failed checks of the fix step's heading, and not that the step runs
-// again, since it has not run before. The fix step's heading stays as it was.
+// The heading of the Blender's route input names the conflict, and says it runs again only after
+// its first round (ADR 1402).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

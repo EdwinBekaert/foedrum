@@ -1,7 +1,4 @@
-// What the comment on a pull request says of the rounds Foedrum sends the batch back for (#1402,
-// ADR 1402): a conflict goes to the Blender with the rounds of its own onConflict route, a failure
-// on the merged tree along onPullRequestFail's, and a recipe without a Blender gives a conflict
-// the rounds it always had.
+// What a pull request's comment says of the rounds a conflict and a failure get (ADR 1402).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -75,7 +72,7 @@ describe('baseConflictEffects: the rounds a post names, with a Blender (#1402)',
   });
 
   it("says the batch stays On tap when the conflict route's step was skipped by its when, as before", async () => {
-    // A step skipped by its own when runs no round: the post says the batch stays On tap (ADR 0219).
+    // A step its when skipped runs no round: the post says the batch stays On tap.
     const conflict = baseChecked('b1', firstHead, baseTip, { conflicts: ['src/a.ts'] });
     const recipes = blenderRecipes([
       { id: 'implement', brewer: 'cellarman' },

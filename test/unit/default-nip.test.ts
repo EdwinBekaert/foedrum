@@ -187,7 +187,7 @@ describe('the default Nip', () => {
       assert.deepEqual(
         events.flatMap((event) => (event.type === 'step.skipped' ? [event.stepId] : [])),
         // The test-design Taster reads the Gauger's tests, so it is skipped with them. The Blender
-        // is passed over after the Finer, as no conflict sent the batch to it (#1402).
+        // is passed over after the Finer, as no conflict sent the batch to it.
         ['survey', 'survey-check', 'gauge', 'red', 'taste-tests', 'blend'],
       );
       assert.deepEqual(
@@ -502,7 +502,7 @@ describe('the default Nip', () => {
     const { brewers, recipes } = valid(loadRecipes(noFiles));
     const steps = recipes.find('nip')?.steps ?? [];
     assert.equal(steps.indexOf('fine'), steps.indexOf('implement') + 1, steps.join(', '));
-    // The Blender, which runs only when a conflict route sends the batch to it, sits between (#1402).
+    // The Blender, which runs only when a conflict route sends the batch to it, sits between.
     assert.equal(steps.indexOf('blend'), steps.indexOf('fine') + 1, steps.join(', '));
     assert.equal(steps.indexOf('green'), steps.indexOf('blend') + 1, steps.join(', '));
     const finer = brewers.find('nip', 'fine')?.brewer;

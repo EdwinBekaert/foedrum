@@ -1,6 +1,5 @@
-// A recipe with a Blender step as the engine loads it (#1402): the step runs only when a route
-// sends the batch to it, the conflict routes of green and of the open pull request go to it with
-// rounds of their own, and a recipe without the step keeps its routes.
+// A recipe with a Blender step as the engine loads it, and one without it, which keeps its routes
+// (ADR 1402).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

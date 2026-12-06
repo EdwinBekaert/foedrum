@@ -1,6 +1,5 @@
-// The Blender, Foedrum's default brewer for a merge conflict, and the Blender step of Nip and
-// deep-brew (#1402): one job, to conclude the merge in progress with the fewest changed lines, in a
-// step that runs only when a conflict route sends the batch to it.
+// The default Blender and its step in Nip and Deep-brew: one job, to conclude the merge in
+// progress with the fewest changed lines (ADR 1402).
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -50,7 +49,7 @@ describe('the default Blender (#1402)', () => {
     assert.equal(brewer.tree, 'task');
     assert.equal(brewer.git?.commit, true);
     assert.ok(brewer.guards.includes('requiresCommits'), JSON.stringify(brewer.guards));
-    // The guard has the exception for a merge commit's resolution (ADR 0485).
+    // The guard has the exception for a merge commit's resolution.
     assert.ok(brewer.guards.includes('testsUnchanged'), JSON.stringify(brewer.guards));
   });
 

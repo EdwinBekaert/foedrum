@@ -1,6 +1,4 @@
-// The keys a recipe names its Blender with (#1402): a step that runs only when a route sends the
-// batch to it (`onlyWhenSent`), and a conflict route apart from `onFail` and `onPullRequestFail`
-// (`onConflict`).
+// The keys a recipe names its Blender with: `onlyWhenSent` and `onConflict` (ADR 1402).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

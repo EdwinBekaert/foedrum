@@ -1,6 +1,5 @@
-// What the Blender step gets when a conflict route sends the batch to it (#1402, ADR 0244): the
-// conflict and the merge in progress, in the words of a brewer whose one job is to conclude it. It
-// has no Gauger to hand a test to, so the Cellarman's sentence about one is not in its input.
+// What the Blender gets when a conflict route sends the batch to it: the conflict and the merge
+// in progress, without the Cellarman's sentence about the Gauger (ADR 1402).
 // Pure: the events are folded, the merge's record is given.
 
 import assert from 'node:assert/strict';

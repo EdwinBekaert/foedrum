@@ -1,6 +1,4 @@
-// A loaded recipe with a Blender step (#1402, ADR 1402), for tests that read what a conflict route
-// of its steps does: the fix step, the Blender that runs only when sent, green with its conflict
-// route, and the openPullRequest action with its own.
+// A loaded recipe with a Blender step, for tests of where its conflict routes go (ADR 1402).
 
 import assert from 'node:assert/strict';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';

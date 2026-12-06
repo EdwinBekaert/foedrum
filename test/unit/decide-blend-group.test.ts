@@ -1,9 +1,5 @@
-// The short path after a Blender merge when the steps after green are a parallel group (#1402, ADR
-// 1402): a child that approved in an earlier round and was kept out of the round back for findings
-// (ADR 0357) has read the tree as the group's other children read it, so the batch goes on to its
-// pull request; a group none of whose children ran since the last fix round has not. And only the
-// check that merges the base starts it: a step between the Blender and green leaves the merged tree
-// unchecked.
+// The steps after green run again after a Blender's round when they are a parallel group, and a
+// step between the Blender and green runs before green (ADR 1402).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -139,7 +135,7 @@ const finished = (
 const same = { kind: 'succeeded', output: { ownChange: 'same' } } as const;
 const passed = { kind: 'succeeded', output: null } as const;
 
-/** The steps the batch goes on to once the Blender measured the merge as the same and green passed. */
+/** The steps the batch goes on to once the Blender succeeded and green passed. */
 const afterSameBlend = (events: readonly Event[]): string[] => {
   const sent = run(events, conflict);
   assert.equal(lastScheduled(sent).stepId, 'blend');
