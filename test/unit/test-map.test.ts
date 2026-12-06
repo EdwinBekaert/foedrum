@@ -347,6 +347,194 @@ describe('testMaps: where a map is kept (ADR 0018, ADR 0274)', () => {
   });
 });
 
+describe('testMaps: a map read at a full commit is read once', () => {
+  const sha = (n: number): string => n.toString(16).padStart(40, '0');
+  const mapNamed = (name: string): string =>
+    example.replace('"name": "web"', `"name": ${JSON.stringify(name)}`);
+  /** The first module's name in what a read found, or the kind of read when it found no map. */
+  const firstModule = (read: Awaited<ReturnType<ReturnType<typeof testMaps>>>): string =>
+    read.kind === 'map' ? (read.map.modules[0]?.name ?? '') : read.kind;
+  /** The result a failing git call answers instead of the real one. */
+  type Failure = (
+    command: string,
+    nth: number,
+    signal: AbortSignal | undefined,
+  ) => Awaited<ReturnType<Git>> | undefined;
+  /**
+   * git in the clone: the map `textAt` gives for a clone and a commit (none for undefined) in a blob
+   * of its own, and the names of the commands it ran in `calls`; `failure` may fail the nth call of
+   * a command.
+   */
+  const treeGit = (
+    textAt: (cwd: string, commit: string) => string | undefined = () => example,
+    failure: Failure = () => undefined,
+  ) => {
+    const calls: string[] = [];
+    const counts = new Map<string, number>();
+    const blobs = new Map<string, string>();
+    const git: Git = (cwd, args, options) => {
+      const command = args[0] ?? '';
+      calls.push(command);
+      const nth = (counts.get(command) ?? 0) + 1;
+      counts.set(command, nth);
+      const failed = failure(command, nth, options?.signal);
+      if (failed !== undefined) return Promise.resolve(failed);
+      if (command === 'ls-tree') {
+        const text = textAt(cwd, args[2] ?? '');
+        if (text === undefined) return Promise.resolve({ code: 0, stdout: '', stderr: '' });
+        const blob = sha(0xb10b000 + blobs.size);
+        blobs.set(blob, text);
+        const stdout = `100644 blob ${blob}\t.foedrum/test-map.jsonc\0`;
+        return Promise.resolve({ code: 0, stdout, stderr: '' });
+      }
+      return Promise.resolve({ code: 0, stdout: blobs.get(args[2] ?? '') ?? '', stderr: '' });
+    };
+    return { git, calls };
+  };
+  const reader = (git: Git) =>
+    testMaps({
+      git,
+      clone: (repo) => join('/work', repo, 'clone.git'),
+      keptIn: () => 'repo',
+      brewery: () => undefined,
+    });
+  const bothReads = ['ls-tree', 'cat-file'];
+
+  it('runs one ls-tree and one cat-file for two reads at one full commit', async () => {
+    const { git, calls } = treeGit();
+    const read = reader(git);
+    const first = await read('Acme/Web', sha(1));
+    const second = await read('Acme/Web', sha(1));
+    assert.equal(first.kind, 'map');
+    assert.deepEqual(second, first);
+    assert.deepEqual(calls, bothReads);
+  });
+
+  it('runs one ls-tree for two reads at a full commit that holds no map', async () => {
+    const { git, calls } = treeGit(() => undefined);
+    const read = reader(git);
+    assert.deepEqual(await read('Acme/Web', sha(1)), { kind: 'none' });
+    assert.deepEqual(await read('Acme/Web', sha(1)), { kind: 'none' });
+    assert.deepEqual(calls, ['ls-tree']);
+  });
+
+  it('reads each full commit once and answers each with its own map', async () => {
+    const { git, calls } = treeGit((_cwd, commit) => mapNamed(`web-${commit.slice(-2)}`));
+    const read = reader(git);
+    const answers: string[] = [];
+    for (const n of [1, 2, 1, 2]) answers.push(firstModule(await read('Acme/Web', sha(n))));
+    assert.deepEqual(answers, ['web-01', 'web-02', 'web-01', 'web-02']);
+    assert.deepEqual(calls, [...bothReads, ...bothReads]);
+  });
+
+  it("keeps one repository's map apart from another's at the same full commit", async () => {
+    const { git, calls } = treeGit((cwd) => mapNamed(cwd.includes('Other') ? 'other' : 'web'));
+    const read = reader(git);
+    const answers: string[] = [];
+    for (const repo of ['Acme/Web', 'Acme/Other', 'Acme/Web', 'Acme/Other']) {
+      answers.push(firstModule(await read(repo, sha(1))));
+    }
+    assert.deepEqual(answers, ['web', 'other', 'web', 'other']);
+    assert.deepEqual(calls, [...bothReads, ...bothReads]);
+  });
+
+  it('takes two spellings of one repository as one, as the driver matches it', async () => {
+    const { git, calls } = treeGit();
+    const read = reader(git);
+    assert.equal((await read('Acme/Web', sha(1))).kind, 'map');
+    assert.equal((await read('acme/web', sha(1))).kind, 'map');
+    assert.deepEqual(calls, bothReads);
+  });
+
+  it('keeps the maps of 64 full commits', async () => {
+    const { git, calls } = treeGit();
+    const read = reader(git);
+    for (let n = 0; n < 64; n++) await read('Acme/Web', sha(n));
+    assert.equal(calls.length, 128);
+    for (let n = 0; n < 64; n++) await read('Acme/Web', sha(n));
+    assert.equal(calls.length, 128);
+  });
+
+  it('drops the oldest map when a 65th full commit is read, and keeps the other 64', async () => {
+    const { git, calls } = treeGit();
+    const read = reader(git);
+    for (let n = 0; n <= 64; n++) await read('Acme/Web', sha(n));
+    assert.equal(calls.length, 130);
+    for (let n = 1; n <= 64; n++) await read('Acme/Web', sha(n));
+    assert.equal(calls.length, 130);
+    await read('Acme/Web', sha(0));
+    assert.deepEqual(calls.slice(130), bothReads);
+  });
+
+  // Regression: what the memo leaves as it is. Each passes before the memo exists.
+
+  it('reads a branch name again, and finds the map its tip moved to', async () => {
+    let moved = false;
+    const { git, calls } = treeGit(() => mapNamed(moved ? 'web-moved' : 'web-before'));
+    const read = reader(git);
+    const branch = 'refs/heads/foedrum/146-1/gauge/1';
+    assert.equal(firstModule(await read('Acme/Web', branch)), 'web-before');
+    moved = true;
+    assert.equal(firstModule(await read('Acme/Web', branch)), 'web-moved');
+    assert.deepEqual(calls, [...bothReads, ...bothReads]);
+  });
+
+  it('reads a short commit again, as it is no full commit', async () => {
+    const { git, calls } = treeGit();
+    const read = reader(git);
+    await read('Acme/Web', 'dddddd0');
+    await read('Acme/Web', 'dddddd0');
+    assert.deepEqual(calls, [...bothReads, ...bothReads]);
+  });
+
+  it('reads a full commit again after its ls-tree failed', async () => {
+    const { git, calls } = treeGit(undefined, (command, nth) =>
+      command === 'ls-tree' && nth === 1
+        ? { code: 128, stdout: '', stderr: 'fatal: not a tree object\n' }
+        : undefined,
+    );
+    const read = reader(git);
+    assert.equal((await read('Acme/Web', sha(1))).kind, 'unreadable');
+    assert.equal((await read('Acme/Web', sha(1))).kind, 'map');
+    assert.equal(calls.filter((call) => call === 'ls-tree').length, 2);
+  });
+
+  it('reads a full commit again after its cat-file failed', async () => {
+    const { git } = treeGit(undefined, (command, nth) =>
+      command === 'cat-file' && nth === 1
+        ? { code: 128, stdout: '', stderr: 'fatal: bad object\n' }
+        : undefined,
+    );
+    const read = reader(git);
+    assert.equal((await read('Acme/Web', sha(1))).kind, 'unreadable');
+    assert.equal((await read('Acme/Web', sha(1))).kind, 'map');
+  });
+
+  it('reads a full commit again after git timed out on it', async () => {
+    const { git } = treeGit(undefined, (command, nth) =>
+      command === 'ls-tree' && nth === 1
+        ? { code: null, stdout: '', stderr: 'git timed out after 10000 ms', killed: 'timed-out' }
+        : undefined,
+    );
+    const read = reader(git);
+    assert.equal((await read('Acme/Web', sha(1))).kind, 'unreadable');
+    assert.equal((await read('Acme/Web', sha(1))).kind, 'map');
+  });
+
+  it('reads a full commit again after a read stopped by its signal', async () => {
+    const { git } = treeGit(undefined, (_command, _nth, signal) =>
+      signal?.aborted === true
+        ? { code: null, stdout: '', stderr: '', killed: 'stopped' }
+        : undefined,
+    );
+    const read = reader(git);
+    const stopped = new AbortController();
+    stopped.abort();
+    assert.equal((await read('Acme/Web', sha(1), stopped.signal)).kind, 'unreadable');
+    assert.equal((await read('Acme/Web', sha(1))).kind, 'map');
+  });
+});
+
 describe('effectiveMap: the base governs what it lists (ADR 0274)', () => {
   it("the base's map governs a module the batch's map narrows", () => {
     const narrowed: TestMapModule = { ...web, code: ['web/src/new/**'], coverage: 'none' };

@@ -124,6 +124,13 @@ The change's `log` and `diff`, the house-yeast `diff --name-status` and the `ls-
 No process is counted in two rows.
 The state branch's `add -A` and `diff --cached --quiet` also run 32 times each with one argv, but the folder they read changes before each flush, so they are not repeats.
 
+## The test map memo
+
+`testMaps` (`src/checks/test-map.ts`) remembers a repository's test map, or that it has none, at a full 40-hex commit sha, for as long as the driver lives; the one reader the driver builds is shared by every reader serve wires ([ADR 1390c](../../adr/1390c-a-test-map-read-at-a-full-commit-is-read-once.md)).
+It holds 64 entries and drops the oldest read first.
+Nothing in that time can change the answer: a commit's tree is fixed by its sha, and the question names the commit only.
+A read by branch name or short sha, and a read that failed, timed out or was stopped, is never kept and asks again.
+
 ## What each planned fix takes away
 
 - `common-dir` remembers the common git directory per opened worktree manager, worktree merge, merge tree and branch push (`asked` and `ownNamesOf` in `src/workspace/clone-git.ts`): the 23 asks of 2 questions above, each opener asking once.
