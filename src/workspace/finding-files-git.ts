@@ -1,7 +1,7 @@
-// The files a Taster's findings cite, read at the commit it reviewed (ADR 0421), the shell: `git
-// ls-tree` and `git cat-file` in the clone, never the worktree, which the brewer can write. The
-// worktree checked that commit out, so its files are in the clone. Git runs only through the
-// injected `Git`, so unit tests pass a fake one (ADR 0021).
+// The files a Taster's findings cite, read at the commit it reviewed
+// (docs/design/recipes/tasting.md), the shell: `git ls-tree` and `git cat-file` in the clone, never
+// the worktree, which the brewer can write. The worktree checked that commit out, so its files are
+// in the clone. Git runs only through the injected `Git`, so unit tests pass a fake one.
 
 import { isPlainPath } from '../checks/citations.ts';
 import type { FilesRead, ReadFiles } from '../engine/finding-places.ts';
@@ -21,7 +21,6 @@ export const readFilesAt =
     // A path the citation check does not read as plain is no file of the tree: it never reaches
     // git, and the others are still read. A name only Windows refuses is looked up: git holds it.
     const plain = paths.filter(isPlainPath);
-    // No hook or fsmonitor of the clone's runs in the engine's git (ADR 0137).
     const git = inClone(shared);
     const options = signal === undefined ? {} : { signal };
     // The object of each path that is a regular file: `<mode> <type> <object>\t<path>`.

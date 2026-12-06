@@ -1,6 +1,6 @@
-// A reader of one ecosystem's manifests for the system map (ADR 0317): which paths it reads, and
-// what a manifest's text says the repository publishes and depends on. Repository content, so
-// untrusted input (ADR 0041). Pure; a reader of another ecosystem is one more file of this shape.
+// A reader of one ecosystem's manifests for the system map (docs/design/intake/system-map.md):
+// which paths it reads, and what a manifest's text says the repository publishes and depends on.
+// Repository content, so untrusted input. Pure; a reader of another ecosystem is one more file of this shape.
 
 import { posix } from 'node:path';
 import type { MapDependencyVia } from '../schemas/system-map.ts';

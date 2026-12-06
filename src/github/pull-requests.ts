@@ -1,6 +1,7 @@
-// The pull requests of the openPullRequest action on GitHub (ADR 0071): found by their head branch
-// among the pull requests the Brewery's own login opened, and opened through the REST API; a later
-// round reads and updates the body only (ADR 0227).
+// The pull requests of the openPullRequest action on GitHub
+// (docs/design/recipes/open-pull-request.md): found by their head branch among the pull requests
+// the Brewery's own login opened, and opened through the REST API; a later round reads and updates
+// the body only.
 
 import { same } from '../engine/issue-claims.ts';
 import type { FoundPullRequest, PullRequestHost } from '../engine/pull-request-actions.ts';
@@ -20,7 +21,7 @@ import { type GitHubReads, pageSize } from './reads.ts';
 export interface GitHubPullRequestsOptions {
   client: GitHubClient;
   reads: GitHubReads;
-  /** The login gh uses, read once when first needed (ADR 0073). */
+  /** The login gh uses, read once when first needed. */
   login: () => Promise<string>;
 }
 
@@ -46,8 +47,8 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
     return login;
   };
   return {
-    // Every pull request of the branch, newest first as GitHub lists them, closed ones too: whether
-    // one is the batch's own is for the action to say (ADR 0507).
+    // Every pull request of the branch, newest first as GitHub lists them, closed ones too: the
+    // action decides which one is the batch's own.
     find: async (repo, head, signal, anyAuthor = false) => {
       const [owner] = repo.split('/');
       const query = new URLSearchParams({
@@ -89,7 +90,7 @@ export const githubPullRequests = (options: GitHubPullRequestsOptions): PullRequ
         );
       let answer = await ask(draft);
       // A repository that cannot have drafts (a private one on GitHub Free) gets it ready: the
-      // body already says a person reviews it first (ADR 0167).
+      // body already says a person reviews it first.
       if (draft && answer.status === 422 && refusesDrafts(answer.body)) answer = await ask(false);
       if (answer.status !== 201) throw refused(answer.status, answer.body, what);
       return checked(GitHubOpenedPullRequest, answer.body, what).html_url;
@@ -126,7 +127,7 @@ const TO_DRAFT = `mutation($input: ConvertPullRequestToDraftInput!) {
 }`;
 
 /**
- * The draft state of the Brewery's pull requests on GitHub (ADR 0350): read through REST, and
+ * The draft state of the Brewery's pull requests on GitHub: read through REST, and
  * changed through GraphQL by the pull request's node id, since REST cannot change it.
  */
 export const githubPullRequestDrafts = (

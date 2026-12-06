@@ -28,7 +28,7 @@ export const userName = (lookup: () => string, env: NodeJS.ProcessEnv): string =
 };
 
 /**
- * `env` without the variables gh reads a GitHub token from (ADR 0073): gh would prefer any of them
+ * `env` without the variables gh reads a GitHub token from: gh would prefer any of them
  * to its own login, also when git asks it for a credential. Names compare as `platform` does.
  */
 export const withoutGitHubTokens = (

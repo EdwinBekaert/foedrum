@@ -1,10 +1,7 @@
-// The OS sandbox a check step's command line runs in (ADR 0076): bwrap on Linux and WSL2,
-// sandbox-exec on macOS, with no network, the home folder hidden and writes only in the worktree
-// and a temporary folder. A repository's setup runs in the same sandbox with the network kept
-// (ADR 0158), on Linux through a network namespace of its own that pasta or slirp4netns joins
-// (ADR 0218), pasta first where its resolver works, since it isolates itself (ADR 0400). Native
-// Windows has none (ADR 0010). A process runner that wraps another, so the deadline, the stop and
-// the output limit stay the process runner's (ADR 0035).
+// The OS sandbox a check step's command line runs in (docs/design/checks/sandbox.md): bwrap on
+// Linux and WSL2, sandbox-exec on macOS, with no network, the home folder hidden and writes only in
+// the worktree and a temporary folder; a repository's setup keeps the network. A process runner
+// that wraps another, so the deadline, the stop and the output limit stay the process runner's.
 
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
@@ -28,17 +25,17 @@ export interface CheckSandboxPaths {
   gitDir: string | undefined;
   /**
    * The object stores that repository borrows through its alternates, read-only: the clone's, for a
-   * worktree of Foedrum's own git directory (ADR 0203).
+   * worktree of Foedrum's own git directory.
    */
   borrowed?: readonly string[];
 }
 
-/** What a sandbox keeps of the machine beyond a check's: the network, for a setup (ADR 0158). */
+/** What a sandbox keeps of the machine beyond a check's: the network, for a setup. */
 interface SandboxKeeps {
   network?: boolean;
 }
 
-/** How many object stores the worktree's repository borrows, each a `BORROWED_<n>` (ADR 0203). */
+/** How many object stores the worktree's repository borrows, each a `BORROWED_<n>`. */
 interface Borrowed {
   borrowed?: number;
 }
@@ -46,8 +43,8 @@ interface Borrowed {
 /**
  * The profile every check runs under on macOS, its paths given as parameters (`-D`): `parents`
  * folders above the worktree and its repository in the home folder, as `PARENT_<n>`, whose
- * metadata a check may read, since node stats each folder above a file it loads (ADR 0142).
- * Without its denial of the network for a setup (ADR 0158).
+ * metadata a check may read, since node stats each folder above a file it loads. Without its
+ * denial of the network for a setup.
  */
 export const seatbeltProfile = (
   parents: number,
@@ -59,16 +56,16 @@ export const seatbeltProfile = (
     '(version 1)',
     '(allow default)',
     // network* covers Unix sockets too, such as launchd's ssh-agent under /private/tmp: a setup
-    // keeps IP and the resolver's socket only (review of #422).
+    // keeps IP and the resolver's socket only.
     ...(network
       ? [
           '(deny network-outbound (remote unix-socket))',
           '(allow network-outbound (remote unix-socket (path-literal "/private/var/run/mDNSResponder")))',
         ]
       : ['(deny network*)']),
-    // The Keychain's service, where gh keeps its login on macOS (ADR 0073).
+    // The Keychain's service, where gh keeps its login on macOS.
     '(deny mach-lookup (global-name "com.apple.SecurityServer"))',
-    // launchd and LaunchServices start what they are asked to outside the sandbox (review of #357).
+    // launchd and LaunchServices start what they are asked to outside the sandbox.
     '(deny job-creation)',
     '(deny lsopen)',
     '(deny appleevent-send)',
@@ -103,7 +100,7 @@ const foldersAbove = (home: string, paths: readonly string[]): string[] => {
   return [...folders];
 };
 
-/** Whether check steps run without an OS sandbox here: on native Windows only (ADR 0010). */
+/** Whether check steps run without an OS sandbox here: on native Windows only. */
 export const checksRunUnsandboxed = (platform: NodeJS.Platform): boolean => platform === 'win32';
 
 /** Where sandbox-exec is on macOS: by its full path, never looked up. */
@@ -115,7 +112,7 @@ const throughSh = (line: string) => ['/bin/sh', '-c', line];
 const RESOLV_CONF = '/etc/resolv.conf';
 
 /**
- * The descriptors a setup's bwrap gets (ADR 0218): it writes its child's pid to the first, its
+ * The descriptors a setup's bwrap gets: it writes its child's pid to the first, its
  * child waits for a byte on the second, and it reads the resolver's file from the third.
  */
 const INFO_FD = 3;
@@ -123,7 +120,7 @@ const BLOCK_FD = 4;
 const RESOLVER_FD = 5;
 
 /**
- * The setup namespace's addresses under either stack (ADR 0218): its own, never the host's, the
+ * The setup namespace's addresses under either stack: its own, never the host's, the
  * stack's gateway, and the stack's resolver, which slirp4netns answers and pasta forwards to the
  * host's.
  */
@@ -132,7 +129,7 @@ const NAMESPACE_GATEWAY = '10.0.2.2';
 const NAMESPACE_DNS = '10.0.2.3';
 
 /**
- * A setup's /dev, without devpts (ADR 0218). For `--dev /dev`, bwrap maps the user to root in one
+ * A setup's /dev, without devpts. For `--dev /dev`, bwrap maps the user to root in one
  * user namespace to mount devpts and nests a second one to map back, and the network namespace
  * belongs to the outer one, which no stack can join. So a setup has no pseudo-terminal.
  */
@@ -156,7 +153,7 @@ const SETUP_DEV = [
  * bwrap's arguments that run `line` through `/bin/sh` in the sandbox. With the network kept, a
  * network namespace of its own that a user-mode network stack joins once bwrap has told its
  * child's pid, the line waiting for it, a /dev without devpts, and the stack's resolver's file at
- * `resolver`, the real path of /etc/resolv.conf, read-only (ADR 0218).
+ * `resolver`, the real path of /etc/resolv.conf, read-only.
  */
 export function bwrapArgs(
   { home, worktree, gitDir, borrowed = [] }: CheckSandboxPaths,
@@ -224,7 +221,7 @@ const systemTemp: TempFolders = {
  * The repository a worktree's `.git` file names: a linked worktree's record sits in
  * `<repository>/worktrees/<name>`, and git reads the repository too. Only when that record's
  * `gitdir` file names the worktree's `.git` back: a check writes its worktree, `.git` included, and
- * must not name the home folder or /run for a later check's sandbox to let in (review of #357).
+ * must not name the home folder or /run for a later check's sandbox to let in.
  * Undefined otherwise.
  */
 export const worktreeGitDir = (worktree: string): string | undefined => {
@@ -247,7 +244,7 @@ export const worktreeGitDir = (worktree: string): string | undefined => {
 
 /**
  * The object stores a repository's `objects/info/alternates` names, a relative one against its
- * `objects` (ADR 0203); none without the file.
+ * `objects`; none without the file.
  */
 export const borrowedStores = (repository: string): string[] => {
   const objects = join(repository, 'objects');
@@ -267,9 +264,8 @@ export const borrowedStores = (repository: string): string[] => {
 
 /**
  * Whether a repository's real path is a `.git` directory directly in one of `roots`, each read by
- * its real path, for `borrowsFrom` (ADR 0203): Foedrum's own git directories. Nothing deeper
- * holds, since a merged tree's worktree, `<uuid>.tree` beside its directory, is its check's to
- * write (review of #528).
+ * its real path, for `borrowsFrom`: Foedrum's own git directories. Nothing deeper holds, since a
+ * merged tree's worktree, `<uuid>.tree` beside its directory, is its check's to write.
  */
 export const insideFolders =
   (roots: readonly string[], realPath: (path: string) => string) =>
@@ -280,7 +276,7 @@ export const insideFolders =
 export interface SandboxedChecksOptions {
   /** The process runner the sandbox is started through. */
   exec: ExecProcess;
-  /** The clock, in milliseconds, that a setup's second run takes its time left from (ADR 0408). */
+  /** The clock, in milliseconds, that a setup's second run takes its time left from. */
   now?: () => number;
   /** Default this process's. */
   platform?: NodeJS.Platform;
@@ -298,26 +294,26 @@ export interface SandboxedChecksOptions {
   borrowedOf?: (repository: string) => readonly string[];
   /**
    * Whether the sandbox binds the stores the repository at this real path borrows: one in a folder
-   * Foedrum alone writes (ADR 0203). Default none.
+   * Foedrum alone writes. Default none.
    */
   borrowsFrom?: (realRepository: string) => boolean;
   /** Default folders under `os.tmpdir()`. */
   temp?: TempFolders;
-  /** Whether the sandbox keeps the network, as a repository's setup needs (ADR 0158). */
+  /** Whether the sandbox keeps the network, as a repository's setup needs. */
   network?: boolean;
   /**
-   * Where a user-mode network stack is on the Cellar's PATH, or undefined (ADR 0218); default
+   * Where a user-mode network stack is on the Cellar's PATH, or undefined; default
    * `resolveExecutable`.
    */
   findStackTool?: (name: NetworkStackTool) => string | undefined;
   /**
    * The host's /etc/resolv.conf, or undefined when it cannot be read, for whether pasta can forward
-   * the setup's resolver (ADR 0400); default read from the file.
+   * the setup's resolver; default read from the file.
    */
   readResolvConf?: () => string | undefined;
 }
 
-/** The user-mode network stacks a Linux setup's namespace gets the network from (ADR 0218). */
+/** The user-mode network stacks a Linux setup's namespace gets the network from. */
 export type NetworkStackTool = 'pasta' | 'slirp4netns';
 
 /** A byte order mark, which a text file may start with. */
@@ -336,8 +332,8 @@ export const readResolvConfFile = (path = RESOLV_CONF): string | undefined => {
 /**
  * Why pasta has no resolver to forward a setup's 10.0.2.3 to, or undefined when it has one: it
  * forwards to the first nameserver of the host's /etc/resolv.conf, which must be an IPv4 address
- * since pasta runs with `-4`, and a loopback one, such as systemd-resolved's stub, gave it none
- * (ADR 0218, ADR 0400). `resolvConf` is undefined when the file cannot be read.
+ * since pasta runs with `-4`, and a loopback one, such as systemd-resolved's stub, gave it none.
+ * `resolvConf` is undefined when the file cannot be read.
  */
 export const pastaResolverGap = (resolvConf: string | undefined): string | undefined => {
   if (resolvConf === undefined) return `${RESOLV_CONF} cannot be read`;
@@ -353,7 +349,7 @@ export const pastaResolverGap = (resolvConf: string | undefined): string | undef
 };
 
 /**
- * The stack a setup's namespace gets the network from (ADR 0400): pasta, which isolates itself,
+ * The stack a setup's namespace gets the network from: pasta, which isolates itself,
  * where its resolver works; else slirp4netns; else pasta with its resolver gap; undefined with
  * neither.
  */
@@ -379,7 +375,7 @@ const resolverIn = (realPath: (path: string) => string): string => {
   }
 };
 
-/** What a check that could not start reads: no exit code, and why (ADR 0069's `unstarted`). */
+/** What a check that could not start reads: no exit code, and why, with the record behind it. */
 const unstarted = (why: string, adr = '0076'): ExecResult => {
   const output = `${why} (ADR ${adr})\n`;
   return { exitCode: null, stdout: '', stderr: output, output };
@@ -388,13 +384,13 @@ const unstarted = (why: string, adr = '0076'): ExecResult => {
 /**
  * What bwrap says when its child fails to give the loopback its address, before the line runs.
  * With a stack, that can be a race the stack won by bringing lo up first, which gave lo the
- * address already; bwrap prints a stale errno for it (ADR 0408).
+ * address already; bwrap prints a stale errno for it.
  */
 const LOOPBACK_FAILED = 'bwrap: loopback: Failed RTM_NEWADDR';
 const LOOPBACK_RACE = 'likely a race in which the network stack brought lo up first';
 
 /**
- * Whether a setup did not start because bwrap's loopback setup failed (ADR 0408): unstarted, as
+ * Whether a setup did not start because bwrap's loopback setup failed: unstarted, as
  * Foedrum reads bwrap's own failure, never a line that ran and was killed or signalled.
  */
 const lostLoopbackRace = (result: ExecResult): boolean =>
@@ -406,7 +402,7 @@ const lostLoopbackRace = (result: ExecResult): boolean =>
 /** What bwrap said, without the ADR `unstarted` added. */
 const bwrapSaid = (result: ExecResult): string => result.stderr.replace(/ \(ADR \d{4}\)\n$/, '');
 
-/** The arguments that attach a stack to the namespace of `pid`, closed to the host (ADR 0218). */
+/** The arguments that attach a stack to the namespace of `pid`, closed to the host. */
 const stackArgs = (tool: NetworkStackTool, pid: number): string[] => {
   switch (tool) {
     case 'pasta':
@@ -421,7 +417,7 @@ const stackArgs = (tool: NetworkStackTool, pid: number): string[] => {
     case 'slirp4netns':
       // It parses the setup's packets outside bwrap's sandbox, so it runs under a seccomp filter;
       // one that refuses it does not start. Not --enable-sandbox, which needs uid 0 in the setup's
-      // user namespace, where bwrap maps the Cellar's uid to itself (ADR 0277).
+      // user namespace, where bwrap maps the Cellar's uid to itself.
       return [
         ...['--configure', '--mtu=65520', '--disable-host-loopback', '--enable-seccomp'],
         ...['--ready-fd=3', '--exit-fd=4'],
@@ -475,7 +471,7 @@ const stackFailure = (tool: NetworkStackTool, result: ExecResult): string => {
 
 /**
  * Starts the stack against `pid` and answers when it is up, with undefined, or with how it ended
- * when it ended first; `ended` answers when it has ended (ADR 0218). pasta forks to the
+ * when it ended first; `ended` answers when it has ended. pasta forks to the
  * background once the namespace is configured; slirp4netns stays and says so on its ready pipe.
  */
 const startStack = (
@@ -513,7 +509,7 @@ const NO_PID = 'bwrap gave no child pid on its --info-fd';
 
 /**
  * A setup's line in bwrap with a network namespace of its own, which the stack joins before the
- * line runs, and which ends with bwrap (ADR 0218). A stack that fails before it is up stops bwrap
+ * line runs, and which ends with bwrap. A stack that fails before it is up stops bwrap
  * before the line runs, and the run reads `unstarted` with what it said.
  */
 const inOwnNamespace = async (
@@ -530,7 +526,7 @@ const inOwnNamespace = async (
   let failure: string | undefined;
   let attaching: Promise<unknown> = Promise.resolve();
   // Only while bwrap runs: a stack Foedrum stops once bwrap has ended, at its deadline too, did
-  // not fail (review of #564).
+  // not fail.
   let bwrapEnded = false;
   const fail = (why: string) => {
     if (bwrapEnded) return;
@@ -568,7 +564,7 @@ const inOwnNamespace = async (
   if (own !== result || call.signal?.aborted === true) return own;
   if (failure === undefined) return result;
   // bwrap that failed under its own name says why, also when Foedrum stopped it for want of a
-  // pid before the runner saw it end (review of #564).
+  // pid before the runner saw it end.
   return failure === NO_PID && result.stderr.startsWith('bwrap: ')
     ? unstarted(result.stderr.trim())
     : unstarted(failure, '0218');
@@ -613,7 +609,7 @@ export function sandboxedChecks(options: SandboxedChecksOptions): ExecProcess {
       const repository = gitDir === undefined ? undefined : realPath(gitDir);
       // Only a repository in a folder Foedrum alone writes names what it borrows: a brewer or a
       // check writes its worktree, and could plant a record and an alternates file there or in a
-      // sibling attempt's (review of #528).
+      // sibling attempt's.
       const borrows = repository !== undefined && borrowsFrom(repository);
       paths = {
         home: realPath(options.home ?? homedir()),
@@ -657,7 +653,7 @@ export function sandboxedChecks(options: SandboxedChecksOptions): ExecProcess {
       const first = await run();
       if (!lostLoopbackRace(first)) return first;
       // bwrap's loopback failure ends a run before its line, so it runs once more, with the time
-      // the first left (ADR 0408); a line that wrote those words itself and failed runs again too.
+      // the first left; a line that wrote those words itself and failed runs again too.
       const spent = now() - started;
       const second = await run(
         call.timeoutMs === undefined ? undefined : Math.max(0, call.timeoutMs - spent),

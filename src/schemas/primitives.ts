@@ -34,25 +34,25 @@ export const RelativePath = z
     'Must be a relative path with forward slashes, file names that are valid on Windows, and no "." or ".." segments',
   );
 
-/** The abstract checks recipes name; each repository maps them to commands (ADR 0023). */
+/** The abstract checks recipes name; each repository maps them to commands. */
 export const CheckName = z.enum(['build', 'typecheck', 'lint', 'format', 'test']);
 export type CheckName = z.infer<typeof CheckName>;
 
-/** A kind of tests the `test` check does not run, as a test map and foedrum.jsonc name it (ADR 0430). */
+/** A kind of tests the `test` check does not run, as a test map and foedrum.jsonc name it. */
 export const KindName = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, 'Must be a kind name such as "integration"');
 
 const CommandLine = NonEmpty.regex(/^[^\r\n]*$/, 'Must be one line');
 
-/** A command with optional per-OS overrides, run through the platform shell (architecture §13). */
+/** A command with optional per-OS overrides, run through the platform shell. */
 export const CommandObject = z.strictObject({
   run: CommandLine,
   windows: CommandLine.optional(),
   macos: CommandLine.optional(),
   linux: CommandLine.optional(),
   // A check that takes paths: the checks before a brewer's end add the changed files to a lint or
-  // format line, and the red step's test files to a test line (ADR 0381).
+  // format line, and the red step's test files to a test line.
   files: z.literal(true).optional(),
 });
 export type CommandObject = z.infer<typeof CommandObject>;
@@ -67,7 +67,7 @@ export const ToolRule = z
 
 // Claude Code checks file permissions against Read(path) and Edit(path) rules only: Edit rules
 // cover every tool that edits files, and Read rules, best-effort, Grep and Glob. It never consults
-// a path rule for Write, MultiEdit, NotebookEdit or Glob (ADR 0093).
+// a path rule for Write, MultiEdit, NotebookEdit or Glob.
 export const consultedFor: Readonly<Record<string, 'Read' | 'Edit'>> = {
   Read: 'Read',
   Grep: 'Read',
@@ -92,7 +92,7 @@ const unconsultedPathRule = (rule: string, ctx: z.RefinementCtx): void => {
 /** A deny rule of a brewer or an attempt: never a path rule Claude Code would not consult. */
 export const BrewerDeniedTool = ToolRule.superRefine(unconsultedPathRule);
 
-/** An allowlist entry: never AskUserQuestion, which is always denied (ADR 0006). */
+/** An allowlist entry: never AskUserQuestion, which is always denied. */
 export const AllowedTool = ToolRule.refine(
   (rule) => parseRule(rule).tool !== 'AskUserQuestion',
   'AskUserQuestion is always denied',
@@ -125,10 +125,10 @@ export const CeilingTool = AllowedTool.refine(
 
 // git subcommands that update a remote, and `submodule` (`submodule foreach` runs a command). Not
 // complete: a subcommand that runs a command from its own line (`rebase -x`, `fetch
-// --upload-pack`) is out of this check's reach, as is any such program (ADR 0062).
+// --upload-pack`) is out of this check's reach, as is any such program.
 const pushingSubcommands = ['push', 'send-pack', 'http-push', 'subtree', 'submodule'];
 // Common programs that run the rest of their command line as a command (Windows extensions
-// dropped); a known list, not a complete one (ADR 0062).
+// dropped); a known list, not a complete one.
 const wrappers = new Set([
   ...['env', 'command', 'exec', 'builtin', 'xargs', 'sudo', 'doas', 'nice', 'nohup', 'time'],
   ...[
@@ -146,7 +146,7 @@ const wrappers = new Set([
   ...['start-process', 'sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'cmd', 'pwsh', 'powershell'],
 ]);
 // The package managers read by their subcommand, each with whether a subcommand is a runner: it
-// runs the rest of the line as a command, as `npx` does (ADR 0165). npm resolves any start of
+// runs the rest of the line as a command, as `npx` does. npm resolves any start of
 // `exec` or `explore`. The others read any other subcommand as the program word of the rest.
 const packageManagers = new Map<string, (subcommand: string) => boolean>([
   ['npm', (word) => word === 'x' || 'exec'.startsWith(word) || 'explore'.startsWith(word)],
@@ -168,7 +168,7 @@ const gitSubcommand = /^\s+([a-z][a-z0-9-]*)(?=\s|$)/;
 const packageSubcommand = /^\s+([a-z0-9._][a-z0-9._-]*)(?=\s|$)/;
 // What follows a program can be read as written only in plain characters: anything else may be a
 // quote, an escape or an expansion of the shell a wrapper starts (`env g""h`, `env /usr/bin/g?`,
-// `cmd /c g^h`, `bash -c g\h` run gh), so it fails closed (review of #225).
+// `cmd /c g^h`, `bash -c g\h` run gh), so it fails closed.
 const plainRest = /^[\sa-z0-9._/:=@+,-]*$/;
 
 /**
@@ -177,8 +177,8 @@ const plainRest = /^[\sa-z0-9._/:=@+,-]*$/;
  * `&`, `$` or an assignment, or in Bash a backslash, which quotes there); or a program by its
  * name, without its path and Windows extension, with what follows it up to the first star, and
  * whether that can be read as written. `any` keeps the name of a plain program word with a star
- * right after it (`gh*`). Lower case, since PowerShell matches without case; `:*` is the older
- * spelling of ` *`.
+ * right after it (`gh*`). Lower case, since PowerShell matches without case; a trailing `:*` reads
+ * as ` *`.
  */
 type ShellProgram =
   | { kind: 'none' }
@@ -202,7 +202,7 @@ function shellProgramOf(rule: string): ShellProgram {
 
 /**
  * A program word with what follows it up to the first star. A package manager is read by its
- * subcommand (ADR 0165): a runner is read as `npx`; for pnpm, yarn, bun and corepack, any other
+ * subcommand: a runner is read as `npx`; for pnpm, yarn, bun and corepack, any other
  * subcommand is the program word of the rest; an option, a star or an unreadable word in its place
  * is any program.
  */
@@ -262,7 +262,7 @@ function mayBeSubcommandOf(
 /**
  * Whether a shell rule may start `git <subcommand>`, in any spelling of the rule: git by name or
  * path, with that subcommand, or with a star right after a start of it (`git re*`). A wrapper is not
- * read: `BrewerAllowedTool` refuses the ones that reach git (ADR 0062).
+ * read: `BrewerAllowedTool` refuses the ones that reach git.
  */
 export function mayStartGitSubcommand(rule: string, subcommand: string): boolean {
   const program = shellProgramOf(rule);
@@ -271,7 +271,7 @@ export function mayStartGitSubcommand(rule: string, subcommand: string): boolean
   return found !== null && mayBeSubcommandOf(found, program.rest, program.star, [subcommand]);
 }
 
-/** Whether a shell rule names gh: gh by name or path, or a wrapper with gh after it (ADR 0082). */
+/** Whether a shell rule names gh: gh by name or path, or a wrapper with gh after it. */
 function namesGh(rule: string): boolean {
   const program = shellProgramOf(rule);
   if (program.kind === 'none') return false;
@@ -282,7 +282,7 @@ function namesGh(rule: string): boolean {
 /**
  * Whether a shell rule may start gh, failing closed as `reachesAnyGitCommand` does: any program,
  * a rule that names gh with any arguments, a wrapper with a star or with what follows it
- * unreadable, or git asking its credential helper for the login (ADR 0082).
+ * unreadable, or git asking its credential helper for the login.
  */
 function reachesGh(rule: string): boolean {
   const program = shellProgramOf(rule);
@@ -297,7 +297,7 @@ const credential = 'credential';
 
 /**
  * Whether a git rule may ask git's credential helper, which on a Brewery is `gh auth
- * git-credential` (ADR 0073), for the login: `git credential`, `git credential-<helper>`,
+ * git-credential`, for the login: `git credential`, `git credential-<helper>`,
  * `git-credential-<helper>`, or a star that could make the subcommand into one (`git c*`).
  */
 function asksGitCredential(name: string, rest: string, star: boolean): boolean {

@@ -56,7 +56,7 @@ const names = (code: string, stripped: boolean): Set<string> => {
   return new Set([...quoted, ...bareWords(stripped ? unquoted.replace(comments, ' ') : unquoted)]);
 };
 
-// A template literal's text token by token: an escape, what ends or interrupts the text, a unit.
+// A template literal's text token by token, which is an escape, what ends or interrupts the text, a unit.
 const textTokens = /\\[\s\S]|`|\$\{|[\s\S]/y;
 // The code around it: a plain string, a comment, a backslash with what it escapes (which so opens
 // no literal, string or comment), a unit.

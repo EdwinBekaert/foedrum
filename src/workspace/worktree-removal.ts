@@ -1,4 +1,4 @@
-// How a worktree is removed, from the state of its folder and its record (ADR 0021): the rule the
+// How a worktree is removed, from the state of its folder and its record: the rule the
 // worktree cleanup and the attempt worktree manager share. worktree-removal-git.ts carries it out.
 
 // clean or dirty: the folder is a worktree; no-git: the folder is there without its .git
@@ -8,7 +8,7 @@ export type FolderState = 'clean' | 'dirty' | 'no-git' | 'gone' | 'foreign' | 'u
 
 export type Removal =
   // git worktree remove, then whatever a busy file left behind; `outDoc`, the worktree's only
-  // change, is deleted first (ADR 0081).
+  // change, is deleted first.
   | { kind: 'remove'; path: string; record: string | undefined; outDoc?: string }
   // A removal that stopped after deleting the .git file: the folder and the record go.
   | { kind: 'finish'; path: string; record: string }

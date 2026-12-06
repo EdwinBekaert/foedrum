@@ -1,4 +1,5 @@
-// Events: the append-only log that state is folded from (architecture §4.1, ADR 0002, ADR 0019).
+// Events: the append-only log that state is folded from, and the records they carry
+// (docs/design/engine/events.md).
 
 import { HouseYeastSelection } from './house-yeast.ts';
 import { PathSafeId } from './ids.ts';
@@ -17,7 +18,7 @@ import { SystemMapEntry } from './system-map.ts';
 import { z } from './zod.ts';
 
 const Id = NonEmpty;
-// Batch and step ids are path segments on the state branch (ADR 0024).
+// Batch and step ids are path segments on the state branch.
 const BatchId = PathSafeId;
 const StepId = PathSafeId;
 const Attempt = z.int().positive();
@@ -29,7 +30,7 @@ export const Repo = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[\w.][\w.-]*$/, 'Must be owner/name');
 
-/** The longest release notes a release record keeps (ADR 0291). */
+/** The longest release notes a release record keeps. */
 export const MAX_RELEASE_NOTES_LENGTH = 4000;
 
 /** An https URL without credentials. */
@@ -75,15 +76,15 @@ export const pullRequestOf = (url: string): { repo: string; number: number } => 
   return parts;
 };
 
-/** The most checks a record of a pull request's head keeps (ADR 0213). */
+/** The most checks a record of a pull request's head keeps. */
 export const MAX_HEAD_CHECKS = 100;
-/** The longest name of a check on a pull request's head that a record keeps (ADR 0213). */
+/** The longest name of a check on a pull request's head that a record keeps. */
 export const MAX_HEAD_CHECK_NAME_LENGTH = 200;
-/** The longest link of a check on a pull request's head that a record keeps (ADR 0213). */
+/** The longest link of a check on a pull request's head that a record keeps. */
 export const MAX_HEAD_CHECK_URL_LENGTH = 2000;
 
 /**
- * How a check on a pull request's head finished, as GitHub names it (ADR 0213): a check run's
+ * How a check on a pull request's head finished, as GitHub names it: a check run's
  * conclusion or a commit status's state; `unknown` for one Foedrum does not know.
  */
 export const CheckConclusion = z.enum([
@@ -101,23 +102,23 @@ export const CheckConclusion = z.enum([
 ]);
 export type CheckConclusion = z.infer<typeof CheckConclusion>;
 
-/** The most of a check's output a gravity reading keeps: its end, where failures show (ADR 0069). */
+/** The most of a check's output a gravity reading keeps: its end, where failures show. */
 export const MAX_TAIL_LENGTH = 4000;
-/** The most failing tests a reading names, and the longest name it keeps of each (#779). */
+/** The most failing tests a reading names, and the longest name it keeps of each. */
 export const MOST_FAILING_TESTS = 10;
 export const MAX_TEST_NAME_LENGTH = 200;
-/** The longest line a record keeps of why a failed job's log could not be read (ADR 0228). */
+/** The longest line a record keeps of why a failed job's log could not be read. */
 export const MAX_LOG_UNREAD_LENGTH = 200;
 /**
  * Why a log is unread when the job left none: GitHub answered 404, or the log came back empty. A
- * cancelled job with either never started, any other reason is a log that may exist (ADR 0530).
+ * cancelled job with either never started, any other reason is a log that may exist.
  */
 export const LOG_NOT_KEPT = 'GitHub has no log of it (404)';
 export const LOG_EMPTY = 'it came back empty';
 
 /**
- * A failed GitHub Actions job's log as a record keeps it (ADR 0228): the end of its failing step up
- * to its first error, read for secrets and cut to a tail, or one line why it could not be read.
+ * A failed GitHub Actions job's log as a record keeps it: the end of its failing step up to its
+ * first error, read for secrets and cut to a tail, or one line why it could not be read.
  */
 export const CheckLog = z.union([
   z.strictObject({ excerpt: z.string().max(MAX_TAIL_LENGTH) }),
@@ -126,8 +127,8 @@ export const CheckLog = z.union([
 export type CheckLog = z.infer<typeof CheckLog>;
 
 /**
- * A finished check on a pull request's head (ADR 0213); its link only when it is https; `log` only
- * on one of the first failed checks that is an Actions job (ADR 0228).
+ * A finished check on a pull request's head; its link only when it is https; `log` only on one of
+ * the first failed checks that is an Actions job.
  */
 export const HeadCheck = z.strictObject({
   name: z.string().min(1).max(MAX_HEAD_CHECK_NAME_LENGTH),
@@ -138,16 +139,16 @@ export const HeadCheck = z.strictObject({
 });
 export type HeadCheck = z.infer<typeof HeadCheck>;
 
-/** The most failed checks a batch Stuck on its pull request's checks names (ADR 0219). */
+/** The most failed checks a batch Stuck on its pull request's checks names. */
 export const MOST_FAILED_CHECKS = 5;
 
-/** A failed check a batch Stuck on its pull request's checks names (ADR 0219). */
+/** A failed check a batch Stuck on its pull request's checks names. */
 export const FailedCheck = HeadCheck.pick({ name: true, conclusion: true, url: true });
 export type FailedCheck = z.infer<typeof FailedCheck>;
 
 /**
  * The most reviews a record of an open pull request's requests for changes keeps, and a batch
- * Stuck on them names (ADR 0382).
+ * Stuck on them names.
  */
 export const MOST_REVIEWS = 5;
 /** The most comments a record keeps of one review, and the longest text of a body or comment. */
@@ -161,7 +162,7 @@ export const ReviewId = z.int().positive();
 
 /**
  * A comment of a review at its file and, unless outdated or on the whole file, its line: a
- * person's words, untrusted, read for secrets when recorded (ADR 0382).
+ * person's words, untrusted, read for secrets when recorded.
  */
 export const ReviewComment = z.strictObject({
   path: z.string().min(1).max(MAX_REVIEW_PATH_LENGTH),
@@ -171,7 +172,7 @@ export const ReviewComment = z.strictObject({
 export type ReviewComment = z.infer<typeof ReviewComment>;
 
 /**
- * A review that asks for changes, by `by`, someone in the Brewery's `users` (ADR 0382): its body,
+ * A review that asks for changes, by `by`, someone in the Brewery's `users`: its body,
  * empty when it has none, the commit it reviewed, its comments and how many more it had.
  */
 export const AskedReview = z.strictObject({
@@ -184,15 +185,14 @@ export const AskedReview = z.strictObject({
 });
 export type AskedReview = z.infer<typeof AskedReview>;
 
-/** Where a command or answer came from (ADR 0019). */
+/** Where a command or answer came from. */
 export const Surface = z.enum(['plugin', 'terminal', 'comment', 'dashboard']);
 export type Surface = z.infer<typeof Surface>;
 
 /**
- * The Claude Code session of a brewer's attempt, so any action can resume the right session
- * (ADR 0019): the id the driver chose before claude started, and the worktree it runs in
- * (ADR 0116). `resumes`: the session it continues; `fallback`: why it started a new session where
- * its brewer would have resumed one (ADR 0117).
+ * The Claude Code session of a brewer's attempt, so any action can resume the right session: the
+ * id the driver chose before claude started, and the worktree it runs in. `resumes`: the session it
+ * continues; `fallback`: why it started a new session where its brewer would have resumed one.
  */
 export const SessionRef = z.strictObject({
   id: Id,
@@ -202,7 +202,7 @@ export const SessionRef = z.strictObject({
 });
 export type SessionRef = z.infer<typeof SessionRef>;
 
-/** The highest id of an issue's comments that an attempt's prompt told its session (ADR 0338). */
+/** The highest id of an issue's comments that an attempt's prompt told its session. */
 export const HeardComments = z.strictObject({
   repo: NonEmpty,
   issue: z.number().int().positive(),
@@ -211,8 +211,8 @@ export const HeardComments = z.strictObject({
 export type HeardComments = z.infer<typeof HeardComments>;
 
 /**
- * What claude reported in its init event: its version and the model it ran, for diagnosis
- * (ADR 0116). A run that ended before the init has none.
+ * What claude reported in its init event: its version and the model it ran, for diagnosis. A run
+ * that ended before the init has none.
  */
 export const ClaudeReport = z.strictObject({
   version: NonEmpty,
@@ -221,10 +221,10 @@ export const ClaudeReport = z.strictObject({
 export type ClaudeReport = z.infer<typeof ClaudeReport>;
 
 /**
- * The worktree an attempt was given (ADR 0029): in which repository, where, on which branch and at
- * which commit, so it survives restarts and a resumed attempt can get it back (ADR 0019). The path
- * and branch say where it was and nothing acts on them: `recreate` builds both from the attempt
- * again and takes only the commit (ADR 0037).
+ * The worktree an attempt was given: in which repository, where, on which branch and at which
+ * commit, so it survives restarts and a resumed attempt can get it back. The path and branch say
+ * where it was and nothing acts on them: `recreate` builds both from the attempt again and takes
+ * only the commit.
  */
 export const WorktreeRef = z.strictObject({
   repo: Repo,
@@ -235,8 +235,8 @@ export const WorktreeRef = z.strictObject({
 export type WorktreeRef = z.infer<typeof WorktreeRef>;
 
 /**
- * A checkout a read-only attempt of a Brewery order was given, one per repository of the Brewery
- * (ADR 0301): which repository, where, and the commit it was at, so a resumed session gets the same
+ * A checkout a read-only attempt of a Brewery order was given, one per repository of the Brewery:
+ * which repository, where, and the commit it was at, so a resumed session gets the same
  * folder back. The path says where it was; the checkout is made again from the attempt and the
  * commit.
  */
@@ -249,19 +249,18 @@ export type CheckoutRef = z.infer<typeof CheckoutRef>;
 
 /**
  * The issue of an order or sub-order: an issue in the Brewery, or a claimed issue of the target
- * repository `repo`, whose order is a Brewery issue (ADR 0043, ADR 0144).
+ * repository `repo`, whose order is a Brewery issue.
  */
 export const OrderRef = z.strictObject({ issue: IssueNumber, repo: Repo.optional() });
 export type OrderRef = z.infer<typeof OrderRef>;
 
 /**
- * The route back that scheduled an attempt (ADR 0064): from the step whose check failed
- * (`onFail`) or whose brewer was blocked by findings (`onBlocked`), or from the openPullRequest
- * step whose pull request failed its checks on `head` (`onPullRequestFail`, ADR 0219), or on its
- * merged tree with the base at `tip` (`cause: 'merged_check'`, ADR 0226), or conflicts with the
- * base at `tip` (`cause: 'conflict'`, ADR 0244), or got changes asked for in the `reviews` of
- * someone in the Brewery's `users` (`cause: 'review'`, ADR 0382). A check step's failed route
- * names the `conflict` of its base merge at `tip` as its cause, when the merge conflicted (ADR 0461).
+ * The route back that scheduled an attempt: `failed` from a check step's `onFail`, with the
+ * conflict of its base merge at `tip` as its cause when that merge conflicted; `findings` from a
+ * brewer's `onBlocked`; `pull_request` from the openPullRequest step's `onPullRequestFail`: its
+ * pull request failed its checks on `head`, or, by `cause`, on its tree merged with the base at
+ * `tip`, conflicts with the base at `tip`, or got changes asked for in `reviews` of someone in the
+ * Brewery's `users`.
  */
 export const ScheduleRoute = z.discriminatedUnion('why', [
   z.strictObject({
@@ -292,10 +291,6 @@ export const ScheduleRoute = z.discriminatedUnion('why', [
 ]);
 export type ScheduleRoute = z.infer<typeof ScheduleRoute>;
 
-/**
- * A sub-order writes in exactly one repository (architecture §3.2). `touches`: the paths its plan
- * says it changes, at most as many as a plan lists (`MOST_TOUCHES`, ADR 0233).
- */
 /** A sub-order's name in its plan: dependencies and the graph name it, since no issue exists yet. */
 export const PlanId = z
   .string()
@@ -304,15 +299,19 @@ export const PlanId = z
     'Must be 1 to 40 lower-case letters, digits or "-", starting and ending with a letter or digit',
   );
 
+/**
+ * A sub-order writes in exactly one repository. `touches`: the paths its plan says it changes, at
+ * most as many as a plan lists (`MOST_TOUCHES`).
+ */
 export const SubOrderRef = z.strictObject({
   issue: IssueNumber,
   repo: Repo,
   touches: z.array(RelativePath).min(1).max(20).optional(),
-  // The id of the plan entry it was opened from (ADR 0285).
+  // The id of the plan entry it was opened from.
   entry: PlanId.optional(),
 });
 
-/** Where a sub-order's batch came from: the approved plan's batch, step and attempt, and its entry (ADR 0285). */
+/** Where a sub-order's batch came from: the approved plan's batch, step and attempt, and its entry. */
 export const PlanOrigin = z.strictObject({
   batchId: BatchId,
   stepId: StepId,
@@ -338,21 +337,21 @@ export const Usage = z.strictObject({
 });
 export type Usage = z.infer<typeof Usage>;
 
-/** The most command prefixes a receipt keeps of one denied tool family (ADR 0172). */
+/** The most command prefixes a receipt keeps of one denied tool family. */
 export const MOST_REFUSED = 5;
 /** A denied command's first one or two words: never its arguments, which are model output. */
 const RefusedPrefix = z
   .string()
   .regex(/^[A-Za-z0-9._-]{1,32}( [A-Za-z0-9._-]{1,32})?$/, 'Must be one or two plain words');
 
-/** claude's list price, which an event from before ADR 0181 holds: read, and dropped. */
+/** claude's list price, which some recorded events hold: read, so they still parse, and dropped. */
 const RecordedCost = z
   .number()
   .nonnegative()
   .optional()
   .describe('Recorded before ADR 0181, and never read');
 
-/** What an attempt took, from its stream (ADR 0172), never its cost (ADR 0181); its tokens are on `usage`. */
+/** What an attempt took, from its stream, never its cost; its tokens are on `usage`. */
 export const Receipt = z
   .strictObject({
     /** Whether claude's `result` event was read. */
@@ -391,11 +390,10 @@ export const Receipt = z
 export type Receipt = z.infer<typeof Receipt>;
 
 const Tail = z.string().max(MAX_TAIL_LENGTH);
-// A named check, or none for a Brewery's literal command or the repository's setup, which says so
-// (ADR 0140); whether the test check ran the repository's testChanged (ADR 0242); the command line
-// as it ran; and where no sandbox held it, that it ran unsandboxed: a check or a setup on native
-// Windows (ADR 0076, ADR 0158). A refresh of a lockfile after a release bump names the file
-// (ADR 0412).
+// `check` is left out for a Brewery's literal command or the repository's setup, which `setup`
+// says; `changed`: the test check ran the repository's testChanged; `lockfile`: the file a refresh
+// after a release bump wrote; `command`: the line as it ran; `unsandboxed`: a check or a setup on
+// native Windows, where no sandbox held it.
 const ran = {
   check: CheckName.optional(),
   setup: z.literal(true).optional(),
@@ -403,13 +401,13 @@ const ran = {
   lockfile: NonEmpty.optional(),
   command: NonEmpty,
   unsandboxed: z.literal(true).optional(),
-  // How long its run took, the engine's own work in the step (ADR 0436).
+  // How long its run took, the engine's own work in the step.
   durationMs: Count,
 };
 
-/** What one check of a check step did (ADR 0069). */
+/** What one check of a check step did. */
 export const GravityReading = z.discriminatedUnion('result', [
-  // The repository has no such check (null in foedrum.jsonc): skipped, never guessed (ADR 0023).
+  // The repository has no such check (null in foedrum.jsonc): skipped, never guessed.
   z.strictObject({ result: z.literal('skipped'), check: CheckName }),
   z.strictObject({
     result: z.literal('exited'),
@@ -417,7 +415,7 @@ export const GravityReading = z.discriminatedUnion('result', [
     exitCode: z.int(),
     tail: Tail,
     // The failing tests its test reports named, read through the test map: a command that writes
-    // its reports to files may print nothing to its tail (#779).
+    // its reports to files may print nothing to its tail.
     failing: z
       .strictObject({
         tests: z.array(NonEmpty.max(MAX_TEST_NAME_LENGTH)).min(1).max(MOST_FAILING_TESTS),
@@ -439,18 +437,18 @@ export const GravityReading = z.discriminatedUnion('result', [
 ]);
 export type GravityReading = z.infer<typeof GravityReading>;
 
-/** The longest reason a base check records for checks that did not run (ADR 0203). */
+/** The longest reason a base check records for checks that did not run. */
 export const MAX_UNCHECKED_LENGTH = 500;
 
 export const Answer = z.strictObject({ q: NonEmpty, answer: NonEmpty });
 export type Answer = z.infer<typeof Answer>;
 
-/** The most stale paths `step.finished` keeps of a stale test map (ADR 0282). */
+/** The most stale paths `step.finished` keeps of a stale test map. */
 export const MOST_STALE_PATHS = 10;
 
 /**
- * A test map a check step found stale and did not fail for (ADR 0274, ADR 0282): its repository, where it is kept,
- * the first stale paths (a manifest added or removed, a report outside the map, a module's missing
+ * A test map a check step found stale and did not fail for: its repository, where it is kept, the
+ * first stale paths (a manifest added or removed, a report outside the map, a module's missing
  * report), and how many more there were.
  */
 export const StaleMap = z.strictObject({
@@ -461,14 +459,14 @@ export const StaleMap = z.strictObject({
 });
 export type StaleMap = z.infer<typeof StaleMap>;
 
-/** The most open findings a Stuck reason keeps of a findings route that ran out (ADR 0192). */
+/** The most open findings a Stuck reason keeps of a findings route that ran out. */
 export const MOST_OPEN_FINDINGS = 10;
-/** An open finding's number in its stop's list, counted from 1 (ADR 0469). */
+/** An open finding's number in its stop's list, counted from 1. */
 const FindingNumber = z.int().positive();
-/** The most of a kept finding's file or `why`: what the status comment reads of it (ADR 0088). */
+/** The most of a kept finding's file or `why`: what the status comment reads of it. */
 export const MAX_OPEN_FINDING_TEXT = 1_000;
 
-/** An open finding of the last round, its texts cut to `MAX_OPEN_FINDING_TEXT` (ADR 0192). */
+/** An open finding of the last round, its texts cut to `MAX_OPEN_FINDING_TEXT`. */
 export const OpenFinding = TastingFinding.extend({
   file: TastingFinding.shape.file.unwrap().max(MAX_OPEN_FINDING_TEXT).optional(),
   why: NonEmpty.max(MAX_OPEN_FINDING_TEXT),
@@ -476,7 +474,7 @@ export const OpenFinding = TastingFinding.extend({
 export type OpenFinding = z.infer<typeof OpenFinding>;
 
 /**
- * A findings route that used its rounds (ADR 0192): how many it used, the first open findings of
+ * A findings route that used its rounds: how many it used, the first open findings of
  * its last round, and how many more there were.
  */
 export const RoundsOut = z.strictObject({
@@ -489,7 +487,7 @@ export type RoundsOut = z.infer<typeof RoundsOut>;
 /** The most findings `step.finished` keeps of an attempt blocked by findings: one per disposition. */
 export const MOST_RECORDED_FINDINGS = MOST_DISPOSITIONS;
 
-/** The most files or modules of each kind a check step's coverage listing keeps (ADR 0274). */
+/** The most files or modules of each kind a check step's coverage listing keeps. */
 export const MOST_LISTED = 10;
 
 /** Some of a kind of file the uncovered-line check did not judge: the first, and how many more. */
@@ -499,13 +497,13 @@ const ListedFiles = z.strictObject({
 });
 
 /**
- * What a check step's uncovered-line check did not measure (ADR 0274), for the status comment:
- * changed code files no LCOV report loaded, changed files outside every code and test area, and
- * the modules with `coverage: none` whose code the change touched.
+ * What a check step's uncovered-line check did not measure, for the status comment: changed code
+ * files no LCOV report loaded, changed files outside every code and test area, and the modules
+ * with `coverage: none` whose code the change touched.
  */
 export const CoverageListing = z.strictObject({
   notLoaded: ListedFiles.optional(),
-  /** Changed code files no Cobertura report lists, so with no executable lines (ADR 0288). */
+  /** Changed code files no Cobertura report lists, so with no executable lines. */
   noLines: ListedFiles.optional(),
   outside: ListedFiles.optional(),
   unmeasured: z.array(NonEmpty.max(MAX_OPEN_FINDING_TEXT)).min(1).max(MOST_LISTED).optional(),
@@ -513,8 +511,8 @@ export const CoverageListing = z.strictObject({
 export type CoverageListing = z.infer<typeof CoverageListing>;
 
 /**
- * The tests a Gauger named that a test run's reports hold under no name (ADR 0342): the first, each
- * kept as a failing test's name is, and how many more. None when the run's reports hold them all,
+ * The tests a Gauger named that a test run's reports hold under no name: the first, each kept as a
+ * failing test's name is, and how many more. None when the run's reports hold them all,
  * so a later run can take a line off; a run whose reports were not read records nothing.
  */
 export const UnreportedTests = z.strictObject({
@@ -524,22 +522,22 @@ export const UnreportedTests = z.strictObject({
 export type UnreportedTests = z.infer<typeof UnreportedTests>;
 
 /**
- * The most mutants an attempt records (ADR 0441): the verdicts it kept from the rounds before it, up
- * to twenty rounds of Brett's proposals, and its own.
+ * The most mutants an attempt records: the verdicts it kept from the rounds before it, up to twenty
+ * rounds of Brett's proposals, and its own.
  */
 const MOST_RECORDED_MUTANTS = 20 * MOST_MUTANTS;
 
-/** The most of a recorded mutant's file, description, reason or why (ADR 0313). */
+/** The most of a recorded mutant's file, description, reason or why. */
 export const MAX_MUTANT_TEXT = 500;
 
 const MutantText = NonEmpty.max(MAX_MUTANT_TEXT);
 
 /**
- * What the engine found of one of Brett's mutants (ADR 0040, ADR 0313): killed by the first test
- * the mutant makes fail (it fails more often or passes less often than at the baseline, or no
- * longer reports), survived, timed out (killed), invalid by the mutant check's reason, not
- * judged, with why, as a mutant that broke the build is, or not covered: no test Brett named and
- * no test file of the batch could catch it, so it never ran (ADR 0489).
+ * What the engine found of one of Brett's mutants: killed by the first test the mutant makes fail
+ * (it fails more often or passes less often than at the baseline, or no longer reports), survived,
+ * timed out (killed), invalid by the mutant check's reason, not judged, with why, as a mutant that
+ * broke the build is, or not covered: no test Brett named and no test file of the batch could catch
+ * it, so it never ran.
  */
 export const MutantVerdict = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('killed'), by: NonEmpty.max(MAX_TEST_NAME_LENGTH) }),
@@ -557,24 +555,24 @@ export const MutantRecord = z.strictObject({
   line: z.int().positive(),
   description: MutantText,
   // The edit of a survivor or of a mutant left unjudged, the line it replaced and the line that
-  // replaced it (empty to delete it), so the reports can show it (ADR 0319, ADR 0531); optional, so
-  // a store from before reads as today.
+  // replaced it (empty to delete it), so the reports can show it; optional, so a record without
+  // them still reads.
   original: z.string().max(MAX_MUTANT_TEXT).optional(),
   replacement: z.string().max(MAX_MUTANT_TEXT).optional(),
   verdict: MutantVerdict,
-  // A verdict a later round kept (ADR 0441): the round, as the attempt number of the Brett step,
+  // A verdict a later round kept: the round, as the attempt number of the Brett step,
   // that decided it; absent on a verdict the attempt's own round decided.
   keptFrom: z.int().positive().optional(),
-  // How long its test run took, 0 for a mutant that never ran (ADR 0436).
+  // How long its test run took, 0 for a mutant that never ran.
   durationMs: Count,
 });
 export type MutantRecord = z.infer<typeof MutantRecord>;
 
 /**
- * The findings of an attempt blocked by findings, a routed Taster's (ADR 0221, ADR 0354): the
- * first of them, cut as a Stuck reason's open findings are, and how many more there were; and the
- * numbers in `kept` of those that name a place the Gauger's tests guard keeps, which went back to
- * the Gauger (ADR 0528), absent when none did.
+ * The findings of an attempt blocked by findings, a routed Taster's: the first of them, cut as a
+ * Stuck reason's open findings are, and how many more there were; and the numbers in `kept` of
+ * those that name a place the Gauger's tests guard keeps, which went back to the Gauger, absent
+ * when none did.
  */
 export const RecordedFindings = z.strictObject({
   kept: z.array(OpenFinding).max(MOST_RECORDED_FINDINGS),
@@ -583,19 +581,19 @@ export const RecordedFindings = z.strictObject({
 });
 export type RecordedFindings = z.infer<typeof RecordedFindings>;
 
-/** The pass a driver's failure on a batch was last in (ADR 0328, ADR 0335). */
+/** The pass a driver's failure on a batch was last in. */
 export const FailingPass = z.enum(['supervisor', 'runs', 'drive', 'cleanup', 'effects']);
 export type FailingPass = z.infer<typeof FailingPass>;
-/** The first line of the failure, at most 120 characters, as a rejected run's (ADR 0099). */
+/** The first line of the failure, at most 120 characters, as a rejected run's. */
 const FailingSummary = NonEmpty.max(120);
 
-/** The most changes of an order a Stuck reason lists; the rest it counts (ADR 0368). */
+/** The most changes of an order a Stuck reason lists; the rest it counts. */
 export const MOST_ORDER_CHANGES = 5;
 
-/** The most findings of a refused push its Stuck reason keeps; it counts the rest (ADR 0418). */
+/** The most findings of a refused push its Stuck reason keeps; it counts the rest. */
 export const MOST_REFUSED_SHOWN = 10;
 
-/** A change of a claimed order's issue after its approval (ADR 0368); `by` absent for a deleted account. */
+/** A change of a claimed order's issue after its approval; `by` absent for a deleted account. */
 export const OrderChange = z.discriminatedUnion('what', [
   z.strictObject({ what: z.enum(['title', 'body']), by: NonEmpty.optional(), at: Timestamp }),
   z.strictObject({
@@ -618,21 +616,21 @@ export const StuckReason = z.discriminatedUnion('kind', [
     stepId: StepId,
     blockerKind: BlockerKind,
     summary: NonEmpty,
-    // Only when a findings route ran out of rounds; an older Foedrum cannot read it (ADR 0192).
+    // Only when a findings route ran out of rounds.
     roundsOut: RoundsOut.optional(),
-    // Only when the remote refused the push: a retry pushes it once more (ADR 0543).
+    // Only when the remote refused the push: a retry pushes it once more.
     pushRejected: z.literal(true).optional(),
   }),
   z.strictObject({
     kind: z.literal('attempts_exhausted'),
     stepId: StepId,
-    // Those of the round it ended in; one recorded before ADR 0325 counted the batch's life.
+    // Those of the round it ended in; some recorded reasons count the batch's life instead.
     attempts: Attempt,
     lastReason: NonEmpty,
   }),
   z.strictObject({ kind: z.literal('deadline_passed'), stepId: StepId, deadlineAt: Timestamp }),
   z.strictObject({ kind: z.literal('waiting_for_session'), stepId: StepId }),
-  // A step of a batch whose reading failed for an hour, so its deadline may not be readable (ADR 0335).
+  // A step of a batch whose reading failed for an hour, so its deadline may not be readable.
   z.strictObject({
     kind: z.literal('failing'),
     stepId: StepId,
@@ -640,21 +638,20 @@ export const StuckReason = z.discriminatedUnion('kind', [
     summary: FailingSummary,
     since: Timestamp,
   }),
-  // No line from the brewer's stream since `lastProgressAt` (ADR 0027 as amended by ADR 0457); the
-  // stall judges no turns, so `turnsWithoutProgress` is 0 for a brewer's attempt.
+  // No line from the brewer's stream since `lastProgressAt` (ADR 0457); the stall judges no turns,
+  // so `turnsWithoutProgress` is 0 for a brewer's attempt.
   z.strictObject({
     kind: z.literal('stalled'),
     stepId: StepId,
     lastProgressAt: Timestamp,
     turnsWithoutProgress: Count,
   }),
-  // An Ordered batch that nothing routed by its routing deadline (ADR 0032).
+  // An Ordered batch that nothing routed by its routing deadline.
   z.strictObject({ kind: z.literal('routing'), deadlineAt: Timestamp }),
   // The openPullRequest step `stepId`'s pull request failed its checks on `head` with its
-  // onPullRequestFail rounds used: the first failed checks, and how many more (ADR 0219); or,
-  // with `cause`, the check that fails on its merged tree with `branch` at `tip`, as the status
-  // line names it (ADR 0226); or the files it conflicts in with `branch` at `tip`, as the check
-  // recorded them (ADR 0244).
+  // onPullRequestFail rounds used: the first failed checks, and how many more; or, with `cause`,
+  // the check that fails on its merged tree with `branch` at `tip`, as the status line names it;
+  // or the files it conflicts in with `branch` at `tip`, as the check recorded them.
   z.strictObject({
     kind: z.literal('pull_request_failed'),
     stepId: StepId,
@@ -677,7 +674,7 @@ export const StuckReason = z.discriminatedUnion('kind', [
           tip: CommitSha,
           files: z.array(NonEmpty).min(1).max(MAX_CONFLICTS),
         }),
-        // The reviews that asked for changes, by whom, and how many more (ADR 0382).
+        // The reviews that asked for changes, by whom, and how many more.
         z.strictObject({
           kind: z.literal('review'),
           reviews: z
@@ -687,23 +684,22 @@ export const StuckReason = z.discriminatedUnion('kind', [
           more: Count,
         }),
         // The same checks failed again on the same head after their one rerun, which the round's
-        // brewer asked for by judging them not this change's (ADR 0432); `failed` names them.
+        // brewer asked for by judging them not this change's; `failed` names them.
         z.strictObject({ kind: z.literal('rerun') }),
         // A round already went back for these checks on this head, and a failed one has no Actions
-        // run to run again, so no round that judges them not this change's can follow (ADR 0508).
+        // run to run again, so no round that judges them not this change's can follow.
         z.strictObject({ kind: z.literal('no_rerun') }),
-        // A failed check that never ran the tests (a job cancelled, a job GitHub gave no runner) never
-        // ran them on its one rerun either; `failed` names them (ADR 0530).
+        // A failed check that never ran the tests (a job cancelled, a job GitHub gave no runner)
+        // never ran them on its one rerun either; `failed` names them.
         z.strictObject({ kind: z.literal('no_runner') }),
       ])
       .optional(),
   }),
   // The recipe ended with the plan attempt `attempt` of `stepId` wrote, and no pull request: the
-  // plan waits for a person's review (ADR 0275). An older Foedrum cannot read it.
+  // plan waits for a person's review.
   z.strictObject({ kind: z.literal('plan_review'), stepId: StepId, attempt: Attempt }),
-  // A claimed order's issue changed after its approval (ADR 0368): its title, its body or a
-  // comment, the first few of them and how many more, up to the latest; `stepId`'s attempt waits.
-  // An older Foedrum cannot read it.
+  // A claimed order's issue changed after its approval: its title, its body or a comment, the
+  // first few of them and how many more, up to the latest; `stepId`'s attempt waits.
   z.strictObject({
     kind: z.literal('order_changed'),
     stepId: StepId,
@@ -712,8 +708,7 @@ export const StuckReason = z.discriminatedUnion('kind', [
     upTo: Timestamp,
   }),
   // The secret scan refused the push of `commit` at the openPullRequest step `stepId`: the first
-  // findings, each with its line where it has one, and how many more the ledger keeps (ADR 0418).
-  // An older Foedrum cannot read it.
+  // findings, each with its line where it has one, and how many more the ledger keeps.
   z.strictObject({
     kind: z.literal('push_refused'),
     stepId: StepId,
@@ -721,7 +716,7 @@ export const StuckReason = z.discriminatedUnion('kind', [
     findings: z.array(ScanFinding).min(1).max(MOST_REFUSED_SHOWN),
     more: Count,
   }),
-  // A person stopped the batch's order (ADR 0205): `stepId` is the step a retry schedules again.
+  // A person stopped the batch's order: `stepId` is the step a retry schedules again.
   z.strictObject({
     kind: z.literal('stopped'),
     stepId: StepId,
@@ -760,7 +755,7 @@ export type WaitCondition = z.infer<typeof WaitCondition>;
 
 const step = { batchId: BatchId, stepId: StepId, attempt: Attempt };
 
-/** The most sub-orders and dependencies `order.decomposed` holds, and so a plan (ADR 0211). */
+/** The most sub-orders and dependencies `order.decomposed` holds, and so a plan. */
 export const MOST_SUB_ORDERS = 100;
 export const MOST_PLAN_DEPENDENCIES = 1_000;
 
@@ -771,7 +766,7 @@ const orderDecomposed = z
     // Limits for a model-written breakdown; they also bound the cost of the checks below.
     subOrders: z.array(SubOrderRef).min(1).max(MOST_SUB_ORDERS),
     dependencies: z.array(Dependency).max(MOST_PLAN_DEPENDENCIES),
-    // The approved plan it applies, by its step and attempt (ADR 0285); absent before it.
+    // The approved plan it applies, by its step and attempt; absent on a breakdown with none.
     plan: z.strictObject({ stepId: StepId, attempt: Attempt }).optional(),
   })
   .superRefine(({ subOrders, dependencies }, ctx) => {
@@ -798,7 +793,7 @@ const orderDecomposed = z
   });
 
 /**
- * Where a person put an order in the intake's queue (ADR 0208): marked to finish first, or at
+ * Where a person put an order in the intake's queue: marked to finish first, or at
  * `position`, kept as the `arrival` of the order that was there, which the queue sorts by, and a
  * `tie` that orders it among the ranked orders of that arrival, the lower ahead.
  */
@@ -813,8 +808,8 @@ export const RankPlace = z.discriminatedUnion('kind', [
 ]);
 export type RankPlace = z.infer<typeof RankPlace>;
 
-// A person moved an order of the intake's queue, or marked it to finish first (ADR 0208); a later
-// rank of the same order replaces it.
+// A person moved an order of the intake's queue, or marked it to finish first; a later rank of the
+// same order replaces it.
 const orderRanked = z.strictObject({
   type: z.literal('order.ranked'),
   order: OrderRef,
@@ -826,8 +821,7 @@ const orderRanked = z.strictObject({
 
 /**
  * Whether `dependencies` wait for each other in a cycle: it removes the ones that wait for nothing
- * still pending until none are left; whatever remains waits in a cycle. A plan's checks reuse it
- * (ADR 0233).
+ * still pending until none are left; whatever remains waits in a cycle. A plan's checks reuse it.
  */
 export function hasCycle<K>(
   dependencies: readonly { readonly subOrder: K; readonly blockedBy: K }[],
@@ -842,14 +836,13 @@ export function hasCycle<K>(
   }
 }
 
-// A human's choice records who issued it and from where (ADR 0019); a label's or the router's has neither.
+// A human's choice records who issued it and from where; a label's or the router's has neither.
 const chosen = {
   type: z.literal('batch.recipe_chosen'),
   batchId: BatchId,
   recipe: NonEmpty,
-  // What kind of work the recipe did when it was chosen (ADR 0365), so a later change of its file
-  // does not change what its attempts were; absent on events from before types, and an older
-  // Foedrum cannot read it.
+  // What kind of work the recipe did when it was chosen, so a later change of its file does not
+  // change what its attempts were; absent on events recorded without it.
   recipeType: RecipeType.optional(),
   reason: NonEmpty,
 };
@@ -860,24 +853,24 @@ const recipeChosen = z.discriminatedUnion('source', [
     source: z.literal('human'),
     by: NonEmpty,
     via: Surface,
-    // The step whose question the answer chose it by (ADR 0232); an older Foedrum cannot read it.
+    // The step whose question the answer chose it by.
     askedBy: StepId.optional(),
-    // The recipe that question recommended (ADR 0449), so the batch tells whether the answer agreed
+    // The recipe that question recommended, so the batch tells whether the answer agreed
     // with it; absent on a choice no question asked, which `foedrum recipe` makes.
     suggested: NonEmpty.optional(),
   }),
 ]);
 
-/** The usage windows of a Claude subscription that claude names when one runs out (ADR 0091). */
+/** The usage windows of a Claude subscription that claude names when one runs out. */
 export const UsageLimitName = z.enum(['session', 'weekly', 'Opus', 'Sonnet']);
 export type UsageLimitName = z.infer<typeof UsageLimitName>;
 /**
- * Whose brewers a closed usage window holds (ADR 0215): `all` for a session or weekly limit, a
+ * Whose brewers a closed usage window holds: `all` for a session or weekly limit, a
  * model family for an Opus or Sonnet limit.
  */
 export const UsageScope = z.enum(['all', 'Opus', 'Sonnet']);
 export type UsageScope = z.infer<typeof UsageScope>;
-/** claude's reset text is cut to 200 characters and an ellipsis, as any text its stream gives (ADR 0091). */
+/** claude's reset text is cut to 200 characters and an ellipsis, as any text its stream gives. */
 const MAX_RESETS_LENGTH = 201;
 
 export const Event = z.discriminatedUnion('type', [
@@ -887,14 +880,14 @@ export const Event = z.discriminatedUnion('type', [
       batchId: BatchId,
       order: OrderRef,
       parentBatchId: BatchId.optional(),
-      // A sub-order's plan entry, when the intake ordered it from an applied plan (ADR 0285).
+      // A sub-order's plan entry, when the intake ordered it from an applied plan.
       plan: PlanOrigin.optional(),
-      // An Ordered batch waits to be routed, never silently: this is its deadline (ADR 0032).
+      // An Ordered batch waits to be routed, never silently: this is its deadline.
       routeBy: Timestamp,
-      // When the engine ordered it (ADR 0179); absent on the orders from before it recorded this.
+      // When the engine ordered it; absent on orders recorded without it.
       at: Timestamp.optional(),
-      // Who ordered it by hand, and from where (`foedrum order`, ADR 0105); absent for the intake's
-      // orders and sub-orders.
+      // Who ordered it by hand, and from where (`foedrum order`); absent for the intake's orders and
+      // sub-orders.
       by: NonEmpty.optional(),
       via: Surface.optional(),
     })
@@ -905,11 +898,10 @@ export const Event = z.discriminatedUnion('type', [
   recipeChosen,
   // `route`: the onFail or onBlocked route that scheduled the attempt, which counts its rounds.
   // `retry`: it runs because the attempt before it failed, so a brewer that resumes continues
-  // that attempt's session (ADR 0117). `answered`: it runs because a human answered the
-  // questions of the attempt before it, so a brewer that resumes continues that session with the
-  // answers (ADR 0118). `rewound`: a resume scheduled it in place of an attempt in the round a
-  // rewind or a person's fix answer scheduled, so it is in that round and its brewer gets its note
-  // (ADR 0481, ADR 0491).
+  // that attempt's session. `answered`: it runs because a human answered the questions of the
+  // attempt before it, so a brewer that resumes continues that session with the answers.
+  // `rewound`: a resume scheduled it in place of an attempt in the round a rewind or a person's fix
+  // answer scheduled, so it is in that round and its brewer gets its note.
   z.strictObject({
     type: z.literal('step.scheduled'),
     ...step,
@@ -919,7 +911,7 @@ export const Event = z.discriminatedUnion('type', [
     answered: z.literal(true).optional(),
     rewound: z.literal(true).optional(),
   }),
-  // The step's `when` was false when the batch reached it, so it did not run (ADR 0064).
+  // The step's `when` was false when the batch reached it, so it did not run.
   z.strictObject({
     type: z.literal('step.skipped'),
     batchId: BatchId,
@@ -928,62 +920,62 @@ export const Event = z.discriminatedUnion('type', [
   }),
   // `session` is required for brewer steps; the schema cannot tell the step kind.
   // `worktree` is the one this attempt was given; a resumed session's attempt runs in the
-  // worktree of the attempt it continues, named by `session.worktree`, and has none (ADR 0029).
+  // worktree of the attempt it continues, named by `session.worktree`, and has none.
   // `checkouts`, in place of a worktree, are a Brewery order's read-only attempt's, one per
-  // repository, in the folder `session.worktree` names (ADR 0301).
+  // repository, in the folder `session.worktree` names.
   z.strictObject({
     type: z.literal('step.started'),
     ...step,
-    // When the engine started the attempt, by the driver's clock (ADR 0436).
+    // When the engine started the attempt, by the driver's clock.
     at: Timestamp,
     session: SessionRef.optional(),
     worktree: WorktreeRef.optional(),
     checkouts: z.array(CheckoutRef).min(2).optional(),
-    // An interactive step's: when its session opened, a person's wait (ADR 0222).
+    // An interactive step's: when its session opened, a person's wait.
     interactiveSince: Timestamp.optional(),
   }),
-  // `readings`: a check step's, one per check it read, in order (ADR 0069), or a brewer's, its
-  // repository's setup's (ADR 0163). `claude`: a brewer's, once claude's init came (ADR 0116).
+  // `readings`: a check step's, one per check it read, in order, or a brewer's, its repository's
+  // setup's. `claude`: a brewer's, once claude's init came.
   z.strictObject({
     type: z.literal('step.finished'),
     ...step,
-    // When the engine decided the attempt ended, by its clock (ADR 0436).
+    // When the engine decided the attempt ended, by its clock.
     at: Timestamp,
     outcome: StepOutcome,
     // The tip of the branch a brewer's attempt that succeeded committed on, which the commits of
-    // its step end at once the cleanup has removed the branch (ADR 0478).
+    // its step end at once the cleanup has removed the branch.
     tip: CommitSha.optional(),
     usage: Usage.optional(),
     readings: z.array(GravityReading).min(1).optional(),
     claude: ClaudeReport.optional(),
-    // What a brewer's attempt took, once its stream was read (ADR 0172).
+    // What a brewer's attempt took, once its stream was read.
     receipt: Receipt.optional(),
-    // The house-yeast rules a brewer's plan selected for it (ADR 0169).
+    // The house-yeast rules a brewer's plan selected for it.
     houseYeast: HouseYeastSelection.optional(),
-    // The highest comment id of each issue that its prompt told it (ADR 0338).
+    // The highest comment id of each issue that its prompt told it.
     commentsHeard: z.array(HeardComments).min(1).optional(),
-    // What the brewer's out doc handed over: proposals a person reads, in no later prompt (ADR 0340).
+    // What the brewer's out doc handed over: proposals a person reads, in no later prompt.
     handover: z.array(NonEmpty).max(MOST_HANDOVER_LINES).optional(),
     // Its runner read an out doc, which the state branch keeps: a failed attempt's line links it.
     outDoc: z.literal(true).optional(),
-    // Stopped when its batch's pause reached its stopAt: it counts against no retry (ADR 0202).
+    // Stopped when its batch's pause reached its stopAt: it counts against no retry.
     paused: z.literal(true).optional(),
     // The cancelled end of an attempt a person's stop abandoned, recorded while its batch stays
-    // Stuck: it counts against no retry, and a retry resumes its session (ADR 0302).
+    // Stuck: it counts against no retry, and a retry resumes its session.
     stopped: z.literal(true).optional(),
     // Ended as claude hit a usage limit: it counts against no retry, and its step runs again once
-    // the usage window reopens (ADR 0206).
+    // the usage window reopens.
     usageLimited: z.literal(true).optional(),
-    // A routed Taster's findings, whatever its verdict (ADR 0221, ADR 0354).
+    // A routed Taster's findings, whatever its verdict.
     findings: RecordedFindings.optional(),
-    // A check step's: the test map it found stale without failing for it (ADR 0282).
+    // A check step's: the test map it found stale without failing for it.
     staleMap: StaleMap.optional(),
-    // What a check step's uncovered-line check did not measure (ADR 0274).
+    // What a check step's uncovered-line check did not measure.
     coverage: CoverageListing.optional(),
-    // A check step's: the tests the Gauger named that its run's reports hold under no name (ADR 0342).
+    // A check step's: the tests the Gauger named that its run's reports hold under no name.
     unreported: UnreportedTests.optional(),
-    // A Brett attempt's mutants, each with what the engine's runs found (ADR 0313), and the verdicts
-    // an earlier round's it kept (ADR 0441).
+    // A Brett attempt's mutants, each with what the engine's runs found, and the verdicts an
+    // earlier round's it kept.
     mutants: z.array(MutantRecord).min(1).max(MOST_RECORDED_MUTANTS).optional(),
   }),
   z.strictObject({
@@ -1002,10 +994,9 @@ export const Event = z.discriminatedUnion('type', [
       .array(StuckOption)
       .min(1)
       .refine((options) => new Set(options).size === options.length, 'Must be unique'),
-    // A Stuck batch waits for a human, never silently: the reminder is its deadline (ADR 0025).
+    // A Stuck batch waits for a human, never silently: the reminder is its deadline.
     remindAt: Timestamp,
-    // When decide made it Stuck or reminded of it, by its clock: an attempt it stopped ends there
-    // (ADR 0436).
+    // When decide made it Stuck or reminded of it, by its clock: an attempt it stopped ends there.
     at: Timestamp,
   }),
   z
@@ -1015,13 +1006,13 @@ export const Event = z.discriminatedUnion('type', [
       by: NonEmpty,
       via: Surface,
       action: z.enum(['retry', 'skip', 'recipe', 'answer', 'lauter']),
-      // A retry of a batch Stuck on routing sends it back to Ordered with this deadline (ADR 0032).
+      // A retry of a batch Stuck on routing sends it back to Ordered with this deadline.
       routeBy: Timestamp.optional(),
-      // An answer to the open findings of a findings stop (ADR 0469): their numbers in the stop's
-      // list, each in exactly one of the two, and what the person wants from the fix round. Only an
-      // answer has them (ADR 0491). `gauger`: the numbers among `fix` about a test file the batch's
-      // Gauger committed, which go to its round first while the other `fix` numbers wait for the
-      // code round after it; only an answer that needs both rounds has it (ADR 0506).
+      // An answer to the open findings of a findings stop: their numbers in the stop's list, each
+      // in exactly one of the two, and what the person wants from the fix round. Only an answer has
+      // them. `gauger`: the numbers among `fix` about a test file the batch's Gauger committed,
+      // which go to its round first while the other `fix` numbers wait for the code round after it;
+      // only an answer that needs both rounds has it.
       findings: z
         .strictObject({
           fix: z.array(FindingNumber).max(MOST_OPEN_FINDINGS),
@@ -1045,8 +1036,7 @@ export const Event = z.discriminatedUnion('type', [
       }
     }),
   // A person signed off the plan attempt `attempt` of `stepId` wrote, the batch Stuck for its
-  // review; `plan`: the digest of that attempt's recorded out doc (ADR 0281). An older Foedrum
-  // cannot read it.
+  // review; `plan`: the digest of that attempt's recorded out doc.
   z.strictObject({
     type: z.literal('batch.approved'),
     batchId: BatchId,
@@ -1076,7 +1066,7 @@ export const Event = z.discriminatedUnion('type', [
     type: z.literal('release.observed'),
     repo: Repo,
     package: NonEmpty,
-    /** The release's tag as the code host has it, never parsed (ADR 0291). */
+    /** The release's tag as the code host has it, never parsed. */
     version: NonEmpty,
     /** The release's web page, and its notes cut to `MAX_RELEASE_NOTES_LENGTH`; a bare tag has neither. */
     url: HttpsUrl.optional(),
@@ -1085,7 +1075,7 @@ export const Event = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('system.mapped'),
     repo: Repo,
-    /** The base commit the manifests were read at (ADR 0317). */
+    /** The base commit the manifests were read at. */
     commit: CommitSha,
     entry: SystemMapEntry,
   }),
@@ -1096,13 +1086,13 @@ export const Event = z.discriminatedUnion('type', [
     by: NonEmpty,
     via: Surface,
     shas: z.record(Repo, CommitSha),
-    // What the person wants from the step, given to its next attempt as an input (ADR 0470).
+    // What the person wants from the step, given to its next attempt as an input.
     note: NonEmpty.optional(),
   }),
   z.strictObject({
     type: z.literal('batch.on_tap'),
     batchId: BatchId,
-    // None while recipes end without an openPullRequest action (ADR 0059).
+    // None when the recipe ends without an openPullRequest action.
     pullRequests: z.array(PullRequestUrl),
   }),
   z.strictObject({
@@ -1110,11 +1100,11 @@ export const Event = z.discriminatedUnion('type', [
     batchId: BatchId,
     by: NonEmpty,
     via: Surface,
-    // When decide recorded the cancel, by its clock: an attempt it stopped ends there (ADR 0436).
+    // When decide recorded the cancel, by its clock: an attempt it stopped ends there.
     at: Timestamp,
   }),
-  // A person's "continue" approved the batch's claimed issue as it was up to `upTo` (ADR 0368):
-  // a change after it asks again. An older Foedrum cannot read this event.
+  // A person's "continue" approved the batch's claimed issue as it was up to `upTo`: a change
+  // after it asks again.
   z.strictObject({
     type: z.literal('order.approved'),
     batchId: BatchId,
@@ -1123,7 +1113,7 @@ export const Event = z.discriminatedUnion('type', [
     via: Surface,
   }),
   // A person let the refused push of `commit` at the openPullRequest step `stepId` go, for that
-  // exact commit and all its findings, with why (ADR 0420). An older Foedrum cannot read this event.
+  // exact commit and all its findings, with why.
   z.strictObject({
     type: z.literal('push.allowed'),
     batchId: BatchId,
@@ -1133,8 +1123,7 @@ export const Event = z.discriminatedUnion('type', [
     by: NonEmpty,
     via: Surface,
   }),
-  // A driver's passes have failed on the batch for an hour, since `since`; it changes no lane
-  // (ADR 0335). An older Foedrum cannot read this event.
+  // A driver's passes have failed on the batch for an hour, since `since`; it changes no lane.
   z.strictObject({
     type: z.literal('batch.failing'),
     batchId: BatchId,
@@ -1142,9 +1131,9 @@ export const Event = z.discriminatedUnion('type', [
     summary: FailingSummary,
     since: Timestamp,
   }),
-  // A tick's passes went over the batch that carried the mark clean (ADR 0335).
+  // A tick's passes went over the batch that carried the mark clean.
   z.strictObject({ type: z.literal('batch.recovered'), batchId: BatchId }),
-  // A person handed the batch from the driver `from` to the driver `to` (ADR 0124). `until`: when
+  // A person handed the batch from the driver `from` to the driver `to`. `until`: when
   // `from`'s lease would have expired, before which no driver applies an effect of the batch.
   z.strictObject({
     type: z.literal('batch.taken_over'),
@@ -1154,13 +1143,13 @@ export const Event = z.discriminatedUnion('type', [
     from: NonEmpty,
     to: NonEmpty,
     until: Timestamp,
-    // The step whose session `to` resumes: `from` stops its run of that step (ADR 0127).
+    // The step whose session `to` resumes: `from` stops its run of that step.
     resumes: StepId.optional(),
   }),
   // A person's record that a sub-order's work merged in a pull request no batch of it opened
-  // (`foedrum merged`, ADR 1496): it counts as the sub-order's merged pull request. `batchId`: its
-  // order's latest batch when it was recorded, which it belongs to and whose effects close the
-  // sub-order's Brewery issue, so rack's archive forgets it with that batch (ADR 0383).
+  // (`foedrum merged`): it counts as the sub-order's merged pull request. `batchId`: its order's
+  // latest batch when it was recorded, which it belongs to and whose effects close the sub-order's
+  // Brewery issue, so rack's archive forgets it with that batch.
   z.strictObject({
     type: z.literal('sub_order.merged'),
     batchId: BatchId,
@@ -1170,7 +1159,7 @@ export const Event = z.discriminatedUnion('type', [
     via: Surface,
     at: Timestamp,
   }),
-  // A pull request of the batch was merged or closed, as the intake saw it; recorded once (#103).
+  // A pull request of the batch was merged or closed, as the intake saw it; recorded once.
   z.strictObject({
     type: z.literal('pull_request.ended'),
     batchId: BatchId,
@@ -1178,28 +1167,27 @@ export const Event = z.discriminatedUnion('type', [
     state: z.enum(['merged', 'closed']),
   }),
   // How an open pull request of the batch merges with its base's tip, as the intake's merge-tree
-  // saw it once the tip moved (ADR 0198): the files it conflicts in, none when clean.
+  // saw it once the tip moved: the files it conflicts in, none when clean.
   z.strictObject({
     type: z.literal('pull_request.base_checked'),
     batchId: BatchId,
     pullRequest: PullRequestUrl,
     branch: NonEmpty,
     tip: CommitSha,
-    // The head merged with the tip (ADR 0226); absent in a log written before it.
+    // The head merged with the tip; absent on records written without it.
     head: CommitSha.optional(),
     conflicts: z.array(NonEmpty).min(1).max(MAX_CONFLICTS).optional(),
     // The bottle branch's tip when someone else pushed to it: no merge-tree ran, and none will.
     branchMoved: CommitSha.optional(),
     // On a clean merge, the first reading of the checks on the merged tree that did not pass, or
-    // why they did not run (ADR 0203).
+    // why they did not run.
     failed: GravityReading.optional(),
     unchecked: z.string().min(1).max(MAX_UNCHECKED_LENGTH).optional(),
   }),
-  // The check of an open pull request's merged tree waits for a check slot, or holds one (ADR 0539).
+  // The check of an open pull request's merged tree waits for a check slot, or holds one.
   // `deadlineAt` is its place in the queue; the record lapses there too, unless `lapsesAt` is later:
   // a wait that outlasts a record writes it again with its first `deadlineAt` and a later `lapsesAt`.
-  // A run that stopped, or ended with no record of its own, records `released` to free its slot
-  // (ADR 1448).
+  // A run that stopped, or ended with no record of its own, records `released` to free its slot.
   z.strictObject({
     type: z.literal('pull_request.base_check_slot'),
     batchId: BatchId,
@@ -1210,7 +1198,7 @@ export const Event = z.discriminatedUnion('type', [
   }),
   // How the head of an open pull request of the batch merges with the head of another open
   // pull request of the Brewery's in the same repository, as the intake's merge-tree saw it once
-  // for that pair of heads (ADR 0230): the files they conflict in, none when clean. Recorded for
+  // for that pair of heads: the files they conflict in, none when clean. Recorded for
   // each of the two batches.
   z.strictObject({
     type: z.literal('pull_request.pair_checked'),
@@ -1222,7 +1210,7 @@ export const Event = z.discriminatedUnion('type', [
     conflicts: z.array(NonEmpty).min(1).max(MAX_CONFLICTS).optional(),
   }),
   // A check on an open pull request's head still runs, or none is there yet, as the first pass
-  // that saw it found (ADR 0213): when it began to wait; again on a head recorded finished once
+  // that saw it found: when it began to wait; again on a head recorded finished once
   // a check on it runs again.
   z.strictObject({
     type: z.literal('pull_request.checks_pending'),
@@ -1231,7 +1219,7 @@ export const Event = z.discriminatedUnion('type', [
     head: CommitSha,
     since: Timestamp,
   }),
-  // Every check on an open pull request's head finished (ADR 0213): each with its conclusion,
+  // Every check on an open pull request's head finished: each with its conclusion,
   // failed first, and how many more there were; again on the same head when its checks changed.
   z.strictObject({
     type: z.literal('pull_request.checks_finished'),
@@ -1243,7 +1231,7 @@ export const Event = z.discriminatedUnion('type', [
   }),
   // The reviews of an open pull request that ask for changes and have not sent the batch back, by
   // someone in the Brewery's `users`, each that person's latest review that approves, asks for
-  // changes or was dismissed (ADR 0382), oldest first, and how many more; again when they change,
+  // changes or was dismissed, oldest first, and how many more; again when they change,
   // none once they no longer ask.
   z.strictObject({
     type: z.literal('pull_request.reviews_read'),
@@ -1253,10 +1241,10 @@ export const Event = z.discriminatedUnion('type', [
     more: z.int().positive().optional(),
   }),
   // The failed checks on an open pull request's `head` are run again, once, because the brewer a
-  // failing-check round brought back judged them not this change's (ADR 0432): the checks run again
-  // are recorded after this one, and the same checks failing again on this head stop the batch.
+  // failing-check round brought back judged them not this change's: the checks run again are
+  // recorded after this one, and the same checks failing again on this head stop the batch.
   // `never`: the names of the failed checks that never ran the tests, run again with no round
-  // counted (ADR 0530); absent for checks a round judged not this change's.
+  // counted; absent for checks a round judged not this change's.
   z.strictObject({
     type: z.literal('pull_request.checks_rerun'),
     batchId: BatchId,
@@ -1264,9 +1252,9 @@ export const Event = z.discriminatedUnion('type', [
     head: CommitSha,
     never: z.array(HeadCheck.shape.name).min(1).max(MAX_HEAD_CHECKS).optional(),
   }),
-  // The idempotency ledger for external side effects (invariant I4).
+  // The idempotency ledger for external side effects: each is applied at most once.
   z.strictObject({ type: z.literal('effect.applied'), key: EffectKeyText, result: z.unknown() }),
-  // A person paused an order, or with no `order` the whole Brewery and its intake (ADR 0202): no
+  // A person paused an order, or with no `order` the whole Brewery and its intake: no
   // new attempt of it starts. `stopAt`: when what still runs of it is stopped, with the IANA zone
   // of the machine it was given on.
   z
@@ -1283,26 +1271,26 @@ export const Event = z.discriminatedUnion('type', [
       ({ stopAt, zone }) => (stopAt === undefined) === (zone === undefined),
       'Must name both when what runs is stopped (stopAt) and the zone it was given in, or neither',
     ),
-  // A person lifted the pause of an order, or with no `order` every pause (ADR 0202).
+  // A person lifted the pause of an order, or with no `order` every pause.
   z.strictObject({
     type: z.literal('order.continued'),
     order: OrderRef.optional(),
     by: NonEmpty,
     via: Surface,
   }),
-  // A person wound the Brewery down (ADR 0472): serve claims and starts nothing new, the batches
+  // A person wound the Brewery down: serve claims and starts nothing new, the batches
   // that brew go on, and serve stops once none brews.
   z.strictObject({
     type: z.literal('wind_down.started'),
     by: NonEmpty,
     via: Surface,
   }),
-  // The wind-down ended: serve stopped on it, or the next serve found it left over (ADR 0472).
+  // The wind-down ended: serve stopped on it, or the next serve found it left over.
   z.strictObject({ type: z.literal('wind_down.ended') }),
   // A scheduled attempt that had not started when its batch was paused gets a new deadline as
-  // its pause is lifted (ADR 0202).
+  // its pause is lifted.
   z.strictObject({ type: z.literal('step.rescheduled'), ...step, deadlineAt: Timestamp }),
-  // A brewer's attempt ended as claude hit a usage limit (ADR 0206): no brewer attempt starts
+  // A brewer's attempt ended as claude hit a usage limit: no brewer attempt starts
   // until `reopensAt`, the reset claude wrote (`resets`) read in the machine's zone with a margin,
   // or an hour on when it could not be `read`.
   z.strictObject({
@@ -1312,8 +1300,8 @@ export const Event = z.discriminatedUnion('type', [
     reopensAt: Timestamp,
     read: z.boolean(),
   }),
-  // The usage window of `scope` reopened at `at`: its brewer attempts start again (ADR 0206).
-  // Without a scope, as #543 wrote it, every closed window opened (ADR 0215).
+  // The usage window of `scope` reopened at `at`: its brewer attempts start again. Without a
+  // scope, every closed window opened.
   z.strictObject({
     type: z.literal('usage.window_opened'),
     at: Timestamp,

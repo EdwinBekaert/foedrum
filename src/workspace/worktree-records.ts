@@ -1,4 +1,4 @@
-// Reads the records under .git/worktrees/ for the cores (ADR 0021): the folder each record's
+// Reads the records under .git/worktrees/ for the cores: the folder each record's
 // gitdir file names, whether that folder is still there, and its lock.
 
 import { existsSync } from 'node:fs';

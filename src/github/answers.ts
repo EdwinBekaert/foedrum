@@ -43,7 +43,7 @@ export const assigneeLogins = (assignees: z.infer<typeof GitHubIssue>['assignees
 
 /**
  * Whether an answer says a person deleted the issue: GitHub answers 410 for that, and also for every
- * issue of a repository that turned issues off, which is no deletion (ADR 0144).
+ * issue of a repository that turned issues off, which is no deletion.
  */
 export const saysDeleted = (status: number, body: unknown): boolean => {
   const parsed = GitHubError.safeParse(body);

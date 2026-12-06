@@ -1,5 +1,6 @@
-// .NET's manifests for the system map (ADR 0317): a project file's package id, its package and
-// project references, and a solution's projects outside the repository.
+// .NET's manifests for the system map (docs/design/intake/system-map.md): a project file's
+// package id, its package and project references, and a solution's projects outside the
+// repository.
 
 import {
   fileName,

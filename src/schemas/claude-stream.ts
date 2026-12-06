@@ -59,15 +59,15 @@ export const ClaudeDenial = z.looseObject({
   subtype: z.literal('permission_denied'),
   tool_name: z.string(),
   /**
-   * The denied call, for the command it was refused (ADR 0172); one it cannot read is left out,
-   * so the denial is still counted.
+   * The denied call, for the command it was refused; one it cannot read is left out, so the
+   * denial is still counted.
    */
   tool_use_id: z.string().optional().catch(undefined),
 });
 
 const Tokens = z.int().nonnegative();
 
-/** `result`: how the run ended, always the last line. `is_error` decides (ADR 0042). */
+/** `result`: how the run ended, always the last line. `is_error` decides. */
 export const ClaudeResult = z.looseObject({
   type: z.literal('result'),
   subtype: z.string(),
@@ -91,8 +91,8 @@ export type ClaudeResult = z.infer<typeof ClaudeResult>;
 const kept = <T extends z.ZodType>(schema: T) => schema.optional().catch(undefined);
 
 /**
- * What a `result` says the run took (ADR 0172); read apart, so it never fails the result. Its cost
- * is claude's list price, which says nothing of what a user pays, so it is not read (ADR 0181).
+ * What a `result` says the run took; read apart, so it never fails the result. Its cost is
+ * claude's list price, which says nothing of what a user pays, so it is not read.
  */
 export const ClaudeResultReceipt = z.looseObject({
   duration_ms: kept(Tokens),
