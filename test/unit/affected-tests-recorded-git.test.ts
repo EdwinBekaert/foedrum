@@ -83,6 +83,14 @@ describe('the affected tests on git’s answers for a committed, an unstaged, a 
     });
   });
 
+  it("reaches only the test files closest to the change since the base test-changed's reader is given, not since the merge base", async () => {
+    // Since the merge base cli/format.test.ts is reached too: only the base given leaves it out.
+    assert.deepEqual(await changedTestsFrom(checkout, WHERE, LAST_COMMIT, 'direct'), {
+      kind: 'some',
+      files: ['test/unit/gone.test.ts', 'test/unit/new.test.ts', 'test/unit/order.test.ts'],
+    });
+  });
+
   it("reaches the whole chain through npm run check's reader, from the merge base with origin/main (ADR 0540)", async () => {
     // cli/status.test.ts reaches the changed deep/format.ts only through status.ts.
     assert.deepEqual(await checkTestsFrom(checkout, WHERE), {
