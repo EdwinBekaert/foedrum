@@ -1,0 +1,67 @@
+{"type":"test:enqueue","data":{"nesting":0,"name":"a.test.ts","type":"test","testId":1,"parentId":0,"tags":[],"line":1,"column":1,"file":"/work/app/a.test.ts"}}
+{"type":"test:dequeue","data":{"nesting":0,"name":"a.test.ts","type":"test","testId":1,"parentId":0,"tags":[],"line":1,"column":1,"file":"/work/app/a.test.ts"}}
+{"type":"test:enqueue","data":{"nesting":0,"name":"b.test.ts","type":"test","testId":2,"parentId":0,"tags":[],"line":1,"column":1,"file":"/work/app/b.test.ts"}}
+{"type":"test:dequeue","data":{"nesting":0,"name":"b.test.ts","type":"test","testId":2,"parentId":0,"tags":[],"line":1,"column":1,"file":"/work/app/b.test.ts"}}
+{"type":"test:enqueue","data":{"nesting":0,"name":"suite","type":"suite","testId":1,"parentId":0,"tags":[],"line":3,"column":1,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:dequeue","data":{"nesting":0,"name":"suite","type":"suite","testId":1,"parentId":0,"tags":[],"line":3,"column":1,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:enqueue","data":{"nesting":0,"name":"top level","type":"test","testId":7,"parentId":0,"tags":[],"line":11,"column":1,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:enqueue","data":{"nesting":1,"name":"inner","type":"suite","testId":2,"parentId":1,"tags":[],"line":4,"column":3,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:dequeue","data":{"nesting":1,"name":"inner","type":"suite","testId":2,"parentId":1,"tags":[],"line":4,"column":3,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:enqueue","data":{"nesting":1,"name":"skipped","type":"test","testId":5,"parentId":1,"tags":[],"line":8,"column":6,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:enqueue","data":{"nesting":1,"name":"todo","type":"test","testId":6,"parentId":1,"tags":[],"line":9,"column":6,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:complete","data":{"name":"b.test.ts","nesting":0,"testNumber":2,"testId":2,"parentId":0,"details":{"duration_ms":256.49,"type":"test","error":{"name":"Error","message":"test failed","code":"ERR_TEST_FAILURE","failureType":"testCodeFailure","cause":"test failed"},"passed":false},"tags":[],"line":1,"column":1,"file":"/work/app/b.test.ts"}}
+{"type":"test:enqueue","data":{"nesting":2,"name":"passes","type":"test","testId":3,"parentId":2,"tags":[],"line":5,"column":5,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:dequeue","data":{"nesting":2,"name":"passes","type":"test","testId":3,"parentId":2,"tags":[],"line":5,"column":5,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:enqueue","data":{"nesting":2,"name":"fails","type":"test","testId":4,"parentId":2,"tags":[],"line":6,"column":5,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:complete","data":{"name":"passes","nesting":2,"testNumber":1,"testId":3,"parentId":2,"details":{"duration_ms":1.6891,"type":"test","passed":true},"tags":[],"line":5,"column":5,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:start","data":{"nesting":0,"name":"suite","testId":1,"parentId":0,"tags":[],"line":3,"column":1,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:start","data":{"nesting":1,"name":"inner","testId":2,"parentId":1,"tags":[],"line":4,"column":3,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:start","data":{"nesting":2,"name":"passes","testId":3,"parentId":2,"tags":[],"line":5,"column":5,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:pass","data":{"name":"passes","nesting":2,"testNumber":1,"testId":3,"parentId":2,"details":{"duration_ms":1.6891,"type":"test"},"tags":[],"line":5,"column":5,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:dequeue","data":{"nesting":2,"name":"fails","type":"suite","testId":4,"parentId":2,"tags":[],"line":6,"column":5,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:complete","data":{"name":"fails","nesting":2,"testNumber":2,"testId":4,"parentId":2,"details":{"duration_ms":1.8589,"type":"test","error":{"name":"Error","message":"planted","code":"ERR_TEST_FAILURE","failureType":"testCodeFailure","cause":{"name":"AssertionError","message":"planted","code":"ERR_ASSERTION"}},"passed":false},"tags":[],"line":6,"column":5,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:start","data":{"nesting":2,"name":"fails","testId":4,"parentId":2,"tags":[],"line":6,"column":5,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:fail","data":{"name":"fails","nesting":2,"testNumber":2,"testId":4,"parentId":2,"details":{"duration_ms":1.8589,"type":"test","error":{"name":"Error","message":"planted","code":"ERR_TEST_FAILURE","failureType":"testCodeFailure","cause":{"name":"AssertionError","message":"planted","code":"ERR_ASSERTION"}}},"tags":[],"line":6,"column":5,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:complete","data":{"name":"inner","nesting":1,"testNumber":1,"testId":2,"parentId":1,"details":{"duration_ms":6.9482,"type":"suite","error":{"name":"Error","message":"1 subtest failed","code":"ERR_TEST_FAILURE","failureType":"subtestsFailed","cause":"1 subtest failed"},"passed":false},"tags":[],"line":4,"column":3,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:plan","data":{"nesting":2,"count":2,"line":4,"column":3,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:fail","data":{"name":"inner","nesting":1,"testNumber":1,"testId":2,"parentId":1,"details":{"duration_ms":6.9482,"type":"suite","error":{"name":"Error","message":"1 subtest failed","code":"ERR_TEST_FAILURE","failureType":"subtestsFailed","cause":"1 subtest failed"}},"tags":[],"line":4,"column":3,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:dequeue","data":{"nesting":1,"name":"skipped","type":"suite","testId":5,"parentId":1,"tags":[],"line":8,"column":6,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:complete","data":{"name":"skipped","nesting":1,"testNumber":2,"testId":5,"parentId":1,"details":{"duration_ms":0.325,"type":"test","passed":true},"tags":[],"line":8,"column":6,"file":"/work/app/a.test.ts","skip":true,"entryFile":"/work/app/a.test.ts"}}
+{"type":"test:start","data":{"nesting":1,"name":"skipped","testId":5,"parentId":1,"tags":[],"line":8,"column":6,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:pass","data":{"name":"skipped","nesting":1,"testNumber":2,"testId":5,"parentId":1,"details":{"duration_ms":0.325,"type":"test"},"tags":[],"line":8,"column":6,"file":"/work/app/a.test.ts","skip":true,"entryFile":"/work/app/a.test.ts"}}
+{"type":"test:dequeue","data":{"nesting":1,"name":"todo","type":"suite","testId":6,"parentId":1,"tags":[],"line":9,"column":6,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:complete","data":{"name":"todo","nesting":1,"testNumber":3,"testId":6,"parentId":1,"details":{"duration_ms":0.2561,"type":"test","passed":true},"tags":[],"line":9,"column":6,"file":"/work/app/a.test.ts","todo":true,"entryFile":"/work/app/a.test.ts"}}
+{"type":"test:start","data":{"nesting":1,"name":"todo","testId":6,"parentId":1,"tags":[],"line":9,"column":6,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:pass","data":{"name":"todo","nesting":1,"testNumber":3,"testId":6,"parentId":1,"details":{"duration_ms":0.2561,"type":"test"},"tags":[],"line":9,"column":6,"file":"/work/app/a.test.ts","todo":true,"entryFile":"/work/app/a.test.ts"}}
+{"type":"test:complete","data":{"name":"suite","nesting":0,"testNumber":1,"testId":1,"parentId":0,"details":{"duration_ms":9.3082,"type":"suite","error":{"name":"Error","message":"1 subtest failed","code":"ERR_TEST_FAILURE","failureType":"subtestsFailed","cause":"1 subtest failed"},"passed":false},"tags":[],"line":3,"column":1,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:plan","data":{"nesting":1,"count":3,"line":3,"column":1,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:fail","data":{"name":"suite","nesting":0,"testNumber":1,"testId":1,"parentId":0,"details":{"duration_ms":9.3082,"type":"suite","error":{"name":"Error","message":"1 subtest failed","code":"ERR_TEST_FAILURE","failureType":"subtestsFailed","cause":"1 subtest failed"}},"tags":[],"line":3,"column":1,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:dequeue","data":{"nesting":0,"name":"top level","type":"test","testId":7,"parentId":0,"tags":[],"line":11,"column":1,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:complete","data":{"name":"top level","nesting":0,"testNumber":2,"testId":7,"parentId":0,"details":{"duration_ms":0.3369,"type":"test","passed":true},"tags":[],"line":11,"column":1,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:start","data":{"nesting":0,"name":"top level","testId":7,"parentId":0,"tags":[],"line":11,"column":1,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:pass","data":{"name":"top level","nesting":0,"testNumber":2,"testId":7,"parentId":0,"details":{"duration_ms":0.3369,"type":"test"},"tags":[],"line":11,"column":1,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:summary","data":{"success":false,"counts":{"tests":5,"failed":1,"passed":2,"cancelled":0,"skipped":1,"todo":1,"topLevel":2,"suites":2},"duration_ms":44.0288,"file":"/work/app/a.test.ts","entryFile":"/work/app/a.test.ts"}}
+{"type":"test:complete","data":{"name":"a.test.ts","nesting":0,"testNumber":1,"testId":1,"parentId":0,"details":{"duration_ms":323.9628,"type":"test","error":{"name":"Error","message":"test failed","code":"ERR_TEST_FAILURE","failureType":"subtestsFailed","cause":"test failed"},"passed":false},"tags":[],"line":1,"column":1,"file":"/work/app/a.test.ts"}}
+{"type":"test:stderr","data":{"file":"b.test.ts","message":"file:////work/app/b.test.ts:1\n","entryFile":"/work/app/b.test.ts"}}
+{"type":"test:stderr","data":{"file":"b.test.ts","message":"throw new Error('fails to load');\n","entryFile":"/work/app/b.test.ts"}}
+{"type":"test:stderr","data":{"file":"b.test.ts","message":"      ^\n","entryFile":"/work/app/b.test.ts"}}
+{"type":"test:stderr","data":{"file":"b.test.ts","message":"\n","entryFile":"/work/app/b.test.ts"}}
+{"type":"test:stderr","data":{"file":"b.test.ts","message":"Error: fails to load\n","entryFile":"/work/app/b.test.ts"}}
+{"type":"test:stderr","data":{"file":"b.test.ts","message":"    at file:////work/app/b.test.ts:1:7\n","entryFile":"/work/app/b.test.ts"}}
+{"type":"test:stderr","data":{"file":"b.test.ts","message":"    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)\n","entryFile":"/work/app/b.test.ts"}}
+{"type":"test:stderr","data":{"file":"b.test.ts","message":"    at async node:internal/modules/esm/loader:647:26\n","entryFile":"/work/app/b.test.ts"}}
+{"type":"test:stderr","data":{"file":"b.test.ts","message":"    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5)\n","entryFile":"/work/app/b.test.ts"}}
+{"type":"test:stderr","data":{"file":"b.test.ts","message":"\n","entryFile":"/work/app/b.test.ts"}}
+{"type":"test:stderr","data":{"file":"b.test.ts","message":"Node.js v24.20.0\n","entryFile":"/work/app/b.test.ts"}}
+{"type":"test:start","data":{"nesting":0,"name":"b.test.ts","testId":2,"parentId":0,"tags":[],"line":1,"column":1,"file":"/work/app/b.test.ts"}}
+{"type":"test:fail","data":{"name":"b.test.ts","nesting":0,"testNumber":2,"testId":2,"parentId":0,"details":{"duration_ms":256.49,"type":"test","error":{"name":"Error","message":"test failed","code":"ERR_TEST_FAILURE","failureType":"testCodeFailure","cause":"test failed"}},"tags":[],"line":1,"column":1,"file":"/work/app/b.test.ts"}}
+{"type":"test:plan","data":{"nesting":0,"count":3}}
+{"type":"test:diagnostic","data":{"nesting":0,"message":"tests 6","level":"info"}}
+{"type":"test:diagnostic","data":{"nesting":0,"message":"suites 2","level":"info"}}
+{"type":"test:diagnostic","data":{"nesting":0,"message":"pass 2","level":"info"}}
+{"type":"test:diagnostic","data":{"nesting":0,"message":"fail 2","level":"info"}}
+{"type":"test:diagnostic","data":{"nesting":0,"message":"cancelled 0","level":"info"}}
+{"type":"test:diagnostic","data":{"nesting":0,"message":"skipped 1","level":"info"}}
+{"type":"test:diagnostic","data":{"nesting":0,"message":"todo 1","level":"info"}}
+{"type":"test:diagnostic","data":{"nesting":0,"message":"duration_ms 436.7109","level":"info"}}
+{"type":"test:summary","data":{"success":false,"counts":{"tests":6,"failed":2,"passed":2,"cancelled":0,"skipped":1,"todo":1,"topLevel":3,"suites":2},"duration_ms":436.7109}}
