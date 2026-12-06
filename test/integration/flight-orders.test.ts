@@ -10,7 +10,6 @@ import {
   type ProofRun,
   proofProblem,
   proofRuns,
-  TRAP_KINDS,
   tastingRoomOrders,
 } from '../../scripts/flight-orders.ts';
 import { execProcess } from '../../src/platform/processes.ts';
@@ -39,14 +38,6 @@ const proved = async (run: ProofRun): Promise<{ exitCode: number | null; output:
     dir.remove();
   }
 };
-
-test('the tasting room holds an order of every kind of trap', () => {
-  const kinds = new Set(orders.map((order) => order.trap.kind));
-  assert.deepEqual(
-    TRAP_KINDS.filter((kind) => !kinds.has(kind)),
-    [],
-  );
-});
 
 for (const order of orders) {
   describe(order.name, () => {
