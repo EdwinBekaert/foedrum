@@ -24,7 +24,7 @@ const defaults = new Map(
 );
 
 // What each brewer's maxTurns was before ADR 0457: the others' new limit is at least twice it.
-const writers = ['gauger', 'cellarman', 'finer', 'brewmaster'];
+const writers = ['gauger', 'cellarman', 'finer-fine', 'finer-polish', 'brewmaster'];
 const others = {
   brett: 60,
   innkeeper: 30,

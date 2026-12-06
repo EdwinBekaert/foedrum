@@ -337,8 +337,61 @@ export const pullRequestSectionsOf = (output: unknown): PullRequestSections | un
 };
 
 /**
+ * The name of the out doc schema of a brewer that does an order which keeps what the code does
+ * (`output.schema`, ADR 1510): the Finer's polish, in the dry-hop recipe.
+ */
+export const POLISHING = 'polishing';
+
+/** The most changes and removed checks a polish lists, and the longest line of one. */
+export const MOST_POLISHING_LINES = 100;
+export const MAX_POLISHING_LINE = 1_000;
+
+/** One change a polish made (ADR 1510): where, and what; `removed` when it took away a check a test made. */
+const PolishingChange = z.strictObject({
+  file: lineOf(MAX_POLISHING_LINE),
+  line: z.int().positive().optional(),
+  why: NonEmpty,
+  removed: z.literal(true).optional(),
+});
+
+/** A check a polish took away, and the test that holds it now (ADR 1510). */
+const RemovedCheck = z.strictObject({
+  check: lineOf(MAX_POLISHING_LINE),
+  heldBy: lineOf(MAX_POLISHING_LINE),
+  why: NonEmpty.optional(),
+});
+
+/**
+ * The out doc of a brewer whose schema is `polishing`: the contract's, with its changes and the
+ * checks it took away. A `done` lists at least one change, and a done whose change took away a check lists
+ * every check it took away with the test that holds it now, which the test-design Taster reads
+ * (ADR 1510).
+ */
+export const PolishingOutDoc = outDocFrontmatter({
+  changes: z.array(PolishingChange).max(MOST_POLISHING_LINES).default([]),
+  removed: z.array(RemovedCheck).max(MOST_POLISHING_LINES).default([]),
+}).superRefine((doc, ctx) => {
+  if (doc.status !== 'done') return;
+  if (doc.changes.length === 0) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'A done polish lists what it changed: an order with nothing to do is not done',
+      path: ['changes'],
+    });
+  }
+  if (doc.changes.some(({ removed }) => removed === true) && doc.removed.length === 0) {
+    ctx.addIssue({
+      code: 'custom',
+      message:
+        'A done polish whose change took away a check lists each one and the test that holds it',
+      path: ['removed'],
+    });
+  }
+});
+
+/**
  * The name of the out doc schema of a brewer that simplifies a batch's change (`output.schema`,
- * ADR 0166): the default Finer's.
+ * ADR 0166): the default Finer's fine.
  */
 export const FINING = 'fining';
 

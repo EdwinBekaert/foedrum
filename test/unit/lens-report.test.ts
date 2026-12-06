@@ -5,12 +5,16 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { recipesRun } from '../../src/cli/brewer-report.ts';
 import {
+  formatLensModels,
   formatLensReport,
+  type LensModels,
   type LensReport,
   type LensSource,
   type LensTally,
+  lensModels,
   lensReport,
   lensSource,
+  type ModelTally,
 } from '../../src/cli/lens-report.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
@@ -94,6 +98,8 @@ interface Ran {
   findings?: RecordedFindings;
   /** The step whose findings route scheduled it. */
   from?: string;
+  /** The model claude's init event named; none when the attempt ended before it. */
+  model?: string;
 }
 const attempt = (
   batchId: string,
@@ -120,6 +126,7 @@ const attempt = (
     outcome,
     ...(ran.usage === undefined ? {} : { usage: ran.usage }),
     ...(ran.findings === undefined ? {} : { findings: ran.findings }),
+    ...(ran.model === undefined ? {} : { claude: { version: '2.1.0', model: ran.model } }),
   },
 ];
 /** A Taster's success: advisory, or approving. */
@@ -945,6 +952,355 @@ describe('formatLensReport', () => {
 
   it('says so when no recipe has a lens step', () => {
     assert.equal(formatLensReport(report([], { ...source, lenses: [] })), 'No lenses.\n');
+  });
+});
+
+// The split by model (#847): each attempt counts under the model its init event recorded, as the
+// full id, never its family; an attempt with none counts under `undefined`, shown as "model not
+// recorded". A finding counts once, under the model of the round that raised it first.
+const opus = 'claude-opus-5-5';
+const sonnet = 'claude-sonnet-5-5';
+const split = (events: readonly Event[], from = source): LensModels =>
+  lensModels(fold(events), from, recipesRun(events));
+const modelsOf = (made: LensModels, name: string): readonly ModelTally[] | undefined =>
+  made.lenses.find((each) => each.name === name)?.models;
+const onModel = (
+  model: string | undefined,
+  counts: Partial<Omit<ModelTally, 'model'>> = {},
+): ModelTally => ({
+  model,
+  rounds: 0,
+  severity: { blocker: 0, major: 0, minor: 0 },
+  ends: { fixed: 0, dismissed: 0, 'pre-existing': 0, open: 0 },
+  usage: zero,
+  ...counts,
+});
+
+describe('lensReport with the models its attempts ran on (#847)', () => {
+  it("counts a lens's rounds, findings and tokens as it did before attempts recorded a model", () => {
+    const rounds = (model: string | undefined): Event[] => [
+      ...ordered('b1', 1),
+      ...attempt('b1', 'correctness', 1, blocked, {
+        ...(model === undefined ? {} : { model }),
+        usage: usage(10, 20, 30, 40),
+        findings: kept(finding('src/a.ts', 1, 'blocker'), finding('src/b.ts', 2)),
+      }),
+      ...attempt(
+        'b1',
+        'implement',
+        2,
+        disposed({ file: 'src/a.ts', line: 1, disposition: 'fixed' }),
+        { from: 'correctness' },
+      ),
+      ...attempt('b1', 'correctness', 2, tasted([]), {
+        ...(model === undefined ? {} : { model }),
+        usage: usage(1, 2, 3, 4),
+      }),
+    ];
+    assert.deepStrictEqual(
+      lens(report(rounds(opus)), 'diff/correctness'),
+      lens(report(rounds(undefined)), 'diff/correctness'),
+    );
+    assert.deepStrictEqual(
+      lens(report(rounds(opus)), 'diff/correctness'),
+      tally({
+        rounds: 2,
+        passed: [2],
+        severity: { blocker: 1, major: 1, minor: 0 },
+        ends: { fixed: 1, dismissed: 0, 'pre-existing': 0, open: 1 },
+        usage: usage(11, 22, 33, 44),
+      }),
+    );
+  });
+});
+
+describe('lensModels (#847)', () => {
+  it("splits a lens's rounds, findings by severity and end, and tokens by the model each attempt recorded", () => {
+    const events = [
+      ...ordered('b1', 1),
+      ...attempt('b1', 'correctness', 1, blocked, {
+        model: opus,
+        usage: usage(10, 20, 30, 40),
+        findings: kept(finding('src/a.ts', 1, 'blocker'), finding('src/b.ts', 2)),
+      }),
+      ...attempt(
+        'b1',
+        'implement',
+        2,
+        disposed({ file: 'src/a.ts', line: 1, disposition: 'fixed' }),
+        { from: 'correctness' },
+      ),
+      ...attempt('b1', 'correctness', 2, tasted([finding('src/c.ts', 3, 'minor')]), {
+        model: sonnet,
+        usage: usage(1, 2, 3, 4),
+      }),
+    ];
+    assert.deepStrictEqual(modelsOf(split(events), 'diff/correctness'), [
+      onModel(opus, {
+        rounds: 1,
+        severity: { blocker: 1, major: 1, minor: 0 },
+        ends: { fixed: 1, dismissed: 0, 'pre-existing': 0, open: 1 },
+        usage: usage(10, 20, 30, 40),
+      }),
+      onModel(sonnet, {
+        rounds: 1,
+        severity: { blocker: 0, major: 0, minor: 1 },
+        ends: { fixed: 0, dismissed: 0, 'pre-existing': 0, open: 1 },
+        usage: usage(1, 2, 3, 4),
+      }),
+    ]);
+  });
+
+  it('orders the models by their full id, never their family, and puts the attempts with none last', () => {
+    const events = [
+      ...ordered('b1', 1),
+      ...attempt('b1', 'acceptance', 1, tasted([]), { usage: usage(2, 0, 0, 0) }),
+      ...attempt('b1', 'acceptance', 2, tasted([]), { model: sonnet }),
+      ...attempt('b1', 'acceptance', 3, tasted([]), { model: opus }),
+      ...attempt('b1', 'acceptance', 4, tasted([]), { model: 'claude-opus-5-4' }),
+    ];
+    assert.deepStrictEqual(modelsOf(split(events), 'diff/acceptance'), [
+      onModel('claude-opus-5-4', { rounds: 1 }),
+      onModel(opus, { rounds: 1 }),
+      onModel(sonnet, { rounds: 1 }),
+      onModel(undefined, { rounds: 1, usage: usage(2, 0, 0, 0) }),
+    ]);
+  });
+
+  it("adds up, over the models, to the lens's own totals", () => {
+    const events = [
+      ...ordered('b1', 1),
+      ...attempt('b1', 'correctness', 1, blocked, {
+        model: opus,
+        usage: usage(10, 20, 30, 40),
+        findings: kept(finding('src/a.ts', 1, 'blocker'), finding('src/b.ts', 2)),
+      }),
+      ...attempt(
+        'b1',
+        'implement',
+        2,
+        disposed({ file: 'src/a.ts', line: 1, disposition: 'dismissed', why: 'see a.test.ts:2' }),
+        { from: 'correctness' },
+      ),
+      ...attempt('b1', 'correctness', 2, blocked, {
+        model: sonnet,
+        usage: usage(1, 2, 3, 4),
+        findings: kept(finding('src/c.ts', 3, 'minor')),
+      }),
+      ...attempt('b1', 'implement', 3, implemented, { from: 'correctness' }),
+      ...attempt('b1', 'correctness', 3, blocked, {
+        usage: usage(100, 0, 0, 0),
+        findings: kept(finding('src/d.ts', 4)),
+      }),
+    ];
+    const totals = lens(report(events), 'diff/correctness') ?? assert.fail();
+    const models = modelsOf(split(events), 'diff/correctness') ?? assert.fail();
+    assert.equal(models.length, 3);
+    const sum = (pick: (each: ModelTally) => number): number =>
+      models.reduce((all, each) => all + pick(each), 0);
+    assert.equal(
+      sum(({ rounds }) => rounds),
+      totals.rounds,
+    );
+    for (const key of ['blocker', 'major', 'minor'] as const) {
+      assert.equal(
+        sum(({ severity }) => severity[key]),
+        totals.severity[key],
+        key,
+      );
+    }
+    for (const key of ['fixed', 'dismissed', 'pre-existing', 'open'] as const) {
+      assert.equal(
+        sum(({ ends }) => ends[key]),
+        totals.ends[key],
+        key,
+      );
+    }
+    for (const key of [
+      'inputTokens',
+      'outputTokens',
+      'cacheReadTokens',
+      'cacheWriteTokens',
+    ] as const) {
+      assert.equal(
+        sum(({ usage: used }) => used[key]),
+        totals.usage[key],
+        key,
+      );
+    }
+  });
+
+  it('counts a finding raised again on another model once, under the model that raised it first, with its latest severity', () => {
+    const events = [
+      ...ordered('b1', 1),
+      ...attempt('b1', 'acceptance', 1, tasted([finding('src/a.ts', 1, 'minor')]), { model: opus }),
+      ...attempt('b1', 'acceptance', 2, tasted([finding('src/a.ts', 1, 'major')]), {
+        model: sonnet,
+      }),
+    ];
+    assert.deepStrictEqual(modelsOf(split(events), 'diff/acceptance'), [
+      onModel(opus, {
+        rounds: 1,
+        severity: { blocker: 0, major: 1, minor: 0 },
+        ends: { fixed: 0, dismissed: 0, 'pre-existing': 0, open: 1 },
+      }),
+      onModel(sonnet, { rounds: 1 }),
+    ]);
+  });
+
+  it('counts the tokens of an attempt that did not review under its model, with no round', () => {
+    const events = [
+      ...ordered('b1', 1),
+      ...attempt(
+        'b1',
+        'acceptance',
+        1,
+        { kind: 'failed', retryable: true, reason: 'the out doc is missing' },
+        { model: opus, usage: usage(5, 6, 7, 8) },
+      ),
+      ...attempt('b1', 'acceptance', 2, tasted([]), { model: sonnet, usage: usage(1, 1, 1, 1) }),
+    ];
+    assert.deepStrictEqual(modelsOf(split(events), 'diff/acceptance'), [
+      onModel(opus, { usage: usage(5, 6, 7, 8) }),
+      onModel(sonnet, { rounds: 1, usage: usage(1, 1, 1, 1) }),
+    ]);
+  });
+
+  it("splits the rounds and findings of lenses together by model, and leaves their shared tokens to no lens's", () => {
+    const events = [
+      ...ordered('b1', 1),
+      ...attempt('b1', 'together', 1, tasted([through('diff/security', finding('src/a.ts', 1))]), {
+        model: opus,
+        usage: usage(1, 2, 3, 4),
+      }),
+    ];
+    const made = split(events);
+    assert.deepStrictEqual(modelsOf(made, 'diff/correctness'), [onModel(opus, { rounds: 1 })]);
+    assert.deepStrictEqual(modelsOf(made, 'diff/security'), [
+      onModel(opus, {
+        rounds: 1,
+        severity: { blocker: 0, major: 1, minor: 0 },
+        ends: { fixed: 0, dismissed: 0, 'pre-existing': 0, open: 1 },
+      }),
+    ]);
+  });
+
+  it('lists every lens in use in the report order, with no models for one that never ran', () => {
+    const events = [
+      ...ordered('b1', 1),
+      ...attempt('b1', 'acceptance', 1, tasted([]), { model: opus }),
+    ];
+    const made = split(events);
+    assert.deepStrictEqual(
+      made.lenses.map(({ name }) => name),
+      ['diff/acceptance', 'diff/correctness', 'diff/security'],
+    );
+    assert.deepStrictEqual(modelsOf(made, 'diff/acceptance'), [onModel(opus, { rounds: 1 })]);
+    assert.deepStrictEqual(modelsOf(made, 'diff/correctness'), []);
+    assert.deepStrictEqual(modelsOf(made, 'diff/security'), []);
+    assert.deepStrictEqual(made.gone, []);
+  });
+
+  it('splits a lens step the recipe files no longer have by model too', () => {
+    const events = [
+      ...ordered('b1', 1, 'old'),
+      ...attempt('b1', 'review', 1, tasted([finding('src/c.ts', 3, 'minor')]), {
+        model: opus,
+        usage: usage(1, 1, 1, 1),
+      }),
+    ];
+    assert.deepStrictEqual(split(events).gone, [
+      {
+        recipe: 'old',
+        stepId: 'review',
+        models: [
+          onModel(opus, {
+            rounds: 1,
+            severity: { blocker: 0, major: 0, minor: 1 },
+            ends: { fixed: 0, dismissed: 0, 'pre-existing': 0, open: 1 },
+            usage: usage(1, 1, 1, 1),
+          }),
+        ],
+      },
+    ]);
+  });
+});
+
+describe('formatLensModels (#847)', () => {
+  it('prints each lens that ran under its models, a model with no record as "model not recorded", and the lens steps the files no longer have apart', () => {
+    const events = [
+      ...ordered('b1', 1),
+      ...attempt('b1', 'correctness', 1, blocked, {
+        model: opus,
+        usage: usage(1_234_567, 20, 30, 40),
+        findings: kept(finding('src/a.ts', 1, 'blocker'), finding('src/b.ts', 2)),
+      }),
+      ...attempt(
+        'b1',
+        'implement',
+        2,
+        disposed({ file: 'src/a.ts', line: 1, disposition: 'fixed' }),
+        { from: 'correctness' },
+      ),
+      ...attempt('b1', 'correctness', 2, tasted([])),
+      ...attempt('b1', 'acceptance', 1, tasted([]), { model: sonnet, usage: usage(1, 2, 3, 4) }),
+      ...ordered('b2', 2, 'old'),
+      ...attempt('b2', 'review', 1, tasted([finding('src/c.ts', 3, 'minor')]), { model: opus }),
+    ];
+    assert.equal(
+      formatLensModels(split(events)),
+      [
+        'By model:',
+        'diff/acceptance',
+        `  ${sonnet}`,
+        '    1 round, no findings',
+        '    tokens: 1 input, 2 output, 3 cache read, 4 cache write',
+        'diff/correctness',
+        `  ${opus}`,
+        '    1 round, 2 findings: 1 blocker, 1 major',
+        '    ended: 1 fixed, 1 open',
+        '    tokens: 1,234,567 input, 20 output, 30 cache read, 40 cache write',
+        '  model not recorded',
+        '    1 round, no findings',
+        '    tokens: none reported',
+        '',
+        'Lens steps the recipe files no longer have (ADR 0059):',
+        'old/review',
+        `  ${opus}`,
+        '    1 round, 1 finding: 1 minor',
+        '    ended: 1 open',
+        '    tokens: none reported',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('prints the tokens of a model whose attempts never reviewed', () => {
+    const events = [
+      ...ordered('b1', 1),
+      ...attempt(
+        'b1',
+        'acceptance',
+        1,
+        { kind: 'failed', retryable: true, reason: 'the out doc is missing' },
+        { model: opus, usage: usage(5, 6, 7, 8) },
+      ),
+    ];
+    assert.equal(
+      formatLensModels(split(events)),
+      [
+        'By model:',
+        'diff/acceptance',
+        `  ${opus}`,
+        '    no rounds',
+        '    tokens: 5 input, 6 output, 7 cache read, 8 cache write',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('prints nothing when no lens has a round or tokens', () => {
+    assert.equal(formatLensModels(split(ordered('b1', 1))), '');
   });
 });
 

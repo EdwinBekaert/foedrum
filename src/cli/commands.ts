@@ -98,7 +98,7 @@ import { diagnose, formatDiagnosis } from './doctor.ts';
 import { brewOwner } from './driver-owner.ts';
 import { findingsWords } from './findings-words.ts';
 import { keptBranchLines } from './kept-branches.ts';
-import { formatLensReport, lensReport } from './lens-report.ts';
+import { formatLensModels, formatLensReport, lensModels, lensReport } from './lens-report.ts';
 import { stopInstant } from './pause-time.ts';
 import { formatReplay } from './replay.ts';
 import type { CliContext, CliResult } from './run.ts';
@@ -901,10 +901,13 @@ export const commands: readonly RegisteredCommand[] = [
     handler: async (_input, context) => {
       // Files that do not load refuse it with doctor's line, before the store is opened.
       const source = context.lenses();
-      const show = (state: State, events: readonly StoredEvent[]) =>
-        done(
-          formatLensReport(lensReport(state, source, recipesRun(events.map(({ event }) => event)))),
+      const show = (state: State, events: readonly StoredEvent[]) => {
+        const ran = recipesRun(events.map(({ event }) => event));
+        const models = formatLensModels(lensModels(state, source, ran));
+        return done(
+          `${formatLensReport(lensReport(state, source, ran))}${models === '' ? '' : `\n${models}`}`,
         );
+      };
       // A fresh Brewery: every lens, none with a round yet.
       return readBrewery(
         'lenses',

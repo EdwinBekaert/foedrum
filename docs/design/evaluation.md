@@ -47,7 +47,9 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   ```
 
   It tastes `seeded/`'s change in three setups: the seven default diff lenses apart, the seven together, and Nip's three as measured together ([ADR 0224](../adr/0224-the-default-recipes-taste-apart-or-together-as-a-seeded-comparison-measured.md)).
-  It prints a table of the planted defects each setup found, the other findings, tokens and time, and writes `results.jsonl` and `table.md` under `.foedrum/tmp/tasting-compare/`.
+  It prints a table of the planted defects each setup found, the other findings, tokens and time, and under it a line per planted defect: in how many of a setup's scored runs the defect was found by its own lens, found by other lenses only, or not found.
+  It writes `results.jsonl` and `table.md` under `.foedrum/tmp/tasting-compare/`.
+  The line per defect is one of the two measures of [lens cost](lens-cost.md), and nothing new runs for it.
 
   On another model and effort:
 
@@ -202,7 +204,7 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   Until it comes, the comparisons above are its pieces.
 - **More tasting suggestions** (#1148): the other three kinds, a lower effort that might be enough, a level that could switch model, and a result older than its recipe, wait for tasting results from real Flights.
 - **Real batches as samples:** a batch that went Stuck or needed a person's fixes is to be exported into the tasting room as an order.
-- **Metrics per recipe, brewer and model:** hidden-test pass rate, first-attempt gravity pass rate, retries, Stuck rate, tokens, duration, diff size and planted-defect recall; today each comparison prints its own table.
+- **Metrics per recipe, brewer and model:** hidden-test pass rate, first-attempt gravity pass rate, retries, Stuck rate, tokens, duration, diff size and planted-defect recall; today each comparison prints its own table, `foedrum lenses` splits each lens by model, and the seeded comparison shows which lens found each planted defect ([lens cost](lens-cost.md)).
 - Planted bugs for Infection check and pull requests with planted defects for Guest tasting.
 - The same Flight gating a change to Foedrum's own default brewers and recipes, as the lens samples do by hand today.
 

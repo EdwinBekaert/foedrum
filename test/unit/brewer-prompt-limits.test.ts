@@ -20,6 +20,7 @@ import {
   MAX_MUTANT_DESCRIPTION,
   MAX_MUTANT_FILE,
   MAX_MUTANT_LINE,
+  MAX_POLISHING_LINE,
   MAX_RISK_LEFT,
   MAX_SEE_IT,
   MAX_SURVEY_PATH,
@@ -30,12 +31,15 @@ import {
   MOST_FINING_CHANGES,
   MOST_HANDOVER_LINES,
   MOST_MUTANTS,
+  MOST_POLISHING_LINES,
   MOST_RISKS_LEFT,
   MOST_SURVEY_PATHS,
   MOST_TESTS,
   MUTANTS,
   MutantsOutDoc,
   OutDocFrontmatter,
+  POLISHING,
+  PolishingOutDoc,
   PULL_REQUEST,
   PullRequestOutDoc,
   SURVEY,
@@ -149,7 +153,7 @@ const brewers: Record<string, Expected> = {
         "it copies the Taster's file exactly and cannot shorten it; a finding's file has no cap of its own yet",
     },
   },
-  finer: {
+  'finer-fine': {
     name: FINING,
     schema: FiningOutDoc,
     stated: [
@@ -159,6 +163,25 @@ const brewers: Record<string, Expected> = {
       ['unchanged', MAX_UNCHANGED, 'characters'],
     ],
     unstated: noDispositions,
+  },
+  'finer-polish': {
+    name: POLISHING,
+    schema: PolishingOutDoc,
+    stated: [
+      ...handover,
+      ['changes', MOST_POLISHING_LINES, 'changes'],
+      ['file', MAX_POLISHING_LINE, 'characters'],
+      ['removed', MOST_POLISHING_LINES, 'checks'],
+      ['check', MAX_POLISHING_LINE, 'characters'],
+      ['heldBy', MAX_POLISHING_LINE, 'characters'],
+      ['dispositions', MOST_DISPOSITIONS, 'entries'],
+      ['why', MAX_DISPOSITION_WHY, 'characters'],
+    ],
+    // Dry-hop's findings route goes back to the polish, which disposes of them as Cellarman does.
+    unstated: {
+      'dispositions.file':
+        "it copies the Taster's file exactly and cannot shorten it; a finding's file has no cap of its own yet",
+    },
   },
   gauger: {
     name: GAUGE,
