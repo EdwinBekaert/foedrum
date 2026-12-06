@@ -13,6 +13,8 @@ A commit's tree never changes, so the answer to a question that names a full sha
 - **Only a full commit is kept.** A branch name (the attempt's tip, read by the step's refusal and its checks) moves, and a short sha is no name the memo can trust.
 - **64 entries, the oldest read dropped first.** The memo lives as long as its `testMaps`, the driver's life. The Brewery's own map is read without git and is not kept.
 
+- **Only a read that has ended is shared.** Two readers that ask for one commit while the first read is still running each start git: a read in flight carries its caller's signal, so sharing it would hand one caller another's stop as an `unreadable` answer.
+
 ## Consequences
 - A repeated question at a full commit runs no git; the reads by branch name still do.
 - A wrong answer would reach every check that shares the reader, so a failure is never kept and the key holds the whole sha.
