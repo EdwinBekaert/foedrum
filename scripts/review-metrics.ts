@@ -1,4 +1,4 @@
-// node scripts/review-metrics.ts [--from <pr>] [--to <pr>] [--repo <owner/name>] (#673): reads the
+// node scripts/review-metrics.ts [--from <pr>] [--to <pr>] [--repo <owner/name>]: reads the
 // /brew-review summary comments of the merged pull requests from --from (default 1) to --to (default
 // the newest) through gh's GraphQL API (src/github/client.ts: gh's own login, no token), and prints
 // the findings by lens and severity, how they ended, and the rounds, in Markdown. Read-only: it

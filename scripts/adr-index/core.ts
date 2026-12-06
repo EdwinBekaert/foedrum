@@ -1,7 +1,7 @@
-// The ADR index, rebuilt from the records (issue #312): the table in docs/adr/README.md and the
+// The ADR index, rebuilt from the records: the table in docs/adr/README.md and the
 // "Amended by" / "Superseded by" part of each record's status line, worked out by reversing every
 // record's `Amends [NNNN](…)` / `Supersedes [NNNN](…)` links. Pure: file texts in, new texts out;
-// scripts/adr-index.ts reads and writes the folder (ADR 0021).
+// scripts/adr-index.ts reads and writes the folder.
 
 export interface AdrFile {
   /** The file's name in docs/adr/, such as `0024-state-branch.md`. */
@@ -36,7 +36,7 @@ const FORWARD: Record<string, Kind> = {
 };
 
 // A record's id: four digits or more, then a letter for a second record of one issue (`0024`,
-// `1452`, `1452b`, ADR 1455).
+// `1452`, `1452b`).
 const ID = String.raw`\d{4,}[a-z]?`;
 const RECORD_NAME = new RegExp(String.raw`^(${ID})-.+\.md$`);
 
@@ -46,7 +46,7 @@ const idOf = (name: string): string | undefined => RECORD_NAME.exec(name)?.[1];
 /** Whether a file in docs/adr/ is a record, by its name (`0024-state-branch.md`). */
 export const isRecordName = (name: string): boolean => RECORD_NAME.test(name);
 
-// Ids and names in number order: `1452` before `1452b`, and `10000` after both (ADR 1455).
+// Ids and names in number order: `1452` before `1452b`, and `10000` after both.
 const byNumber = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true });
 
 /** One problem per record that takes a number an earlier one (by name) has: `a.md and b.md: two records numbered N`. */

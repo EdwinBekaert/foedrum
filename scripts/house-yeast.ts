@@ -1,5 +1,5 @@
 // `node scripts/house-yeast.ts select|list|recurring|record …`: the house-yeast rules of /brew-review
-// (issue #32, ADR 0122). house-yeast/core.ts decides; this file reads and writes the files.
+// (docs/design/house-yeast.md). house-yeast/core.ts decides; this file reads and writes the files.
 
 import {
   appendFileSync,
@@ -220,7 +220,7 @@ const record = ([store, file, dir]: string[], asked: boolean, deps: RunDeps): nu
 
 /**
  * Rewrites the session rule files of the rules in `<checkout>/.foedrum/house-yeast/` (`dir`), in
- * `<checkout>/.claude/rules/house-yeast/`, and removes the ones no rule makes any more (ADR 0271);
+ * `<checkout>/.claude/rules/house-yeast/`, and removes the ones no rule makes any more;
  * writes nothing and exits 1 while a rule file is invalid.
  */
 export const regenerateSessionRules = (dir: string, deps: RunDeps): number => {
@@ -267,7 +267,7 @@ const plannedSessionRules = (
 };
 
 /**
- * Part of `npm run check` (#1380, ADR 1380): 0 while the session rule files in
+ * Part of `npm run check`: 0 while the session rule files in
  * `<checkout>/.claude/rules/house-yeast/` are what `regenerateSessionRules` would write for the rules
  * in `dir`; else 1, saying which command to run. Writes and removes nothing.
  */

@@ -1,4 +1,4 @@
-// Which test files can kill a Brett mutant (#597, ADR 0303): those whose child process ran its
+// Which test files can kill a Brett mutant: those whose child process ran its
 // line in the wide baseline, read from the V8 coverage each child wrote, and the file's own test
 // file. A test file with no coverage record counts as running every line.
 
@@ -6,7 +6,7 @@ import { posix } from 'node:path';
 import { listable, quoted, unlistable } from '../../src/checks/gravity.ts';
 import { type Range, runsLine } from '../../src/checks/mutant-reach.ts';
 
-// The rule for a line that ran and the names a covered line can carry are the engine's (ADR 0431),
+// The rule for a line that ran and the names a covered line can carry are the engine's,
 // so the review and the mutant step cannot read the same coverage differently.
 export { listable, quoted, type Range, runsLine };
 

@@ -2,7 +2,7 @@
 // Usage: node scripts/check-deps.ts [--offline], run from the repository root.
 // Exit 0: the lockfile passes. Exit 1: problems found, one line each on stdout. Exit 2: usage or read error.
 // --offline skips the publish dates, which need the registry: npm only applies min-release-age
-// when it resolves a version, so a version already in the lockfile is checked here (spike #16).
+// when it resolves a version, so a version already in the lockfile is checked here.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -162,9 +162,9 @@ const declaredBinaries = (lock: Lockfile, admitted: ReadonlySet<string>): Set<st
       .flatMap(([, entry]) => Object.keys(entry.optionalDependencies ?? {})),
   );
 
-// The budget and the admission list cover the installed tree (ADR 0004: "about 7 packages in
-// node_modules"), counting each package name once and leaving out platform binaries. Admission is
-// the human gate: a platform binary passes it only when an admitted package declares it.
+// The budget and the admission list cover the installed tree, the packages in node_modules,
+// counting each package name once and leaving out platform binaries. Admission is the human gate:
+// a platform binary passes it only when an admitted package declares it.
 export const checkLockfile = (lock: Lockfile, policy: Policy): string[] => {
   const problems = installed(lock).flatMap(([key, entry]) => entryProblems(key, entry));
   const declared = declaredBinaries(lock, policy.admitted);

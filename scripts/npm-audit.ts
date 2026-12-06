@@ -1,6 +1,6 @@
 // `npm run audit:advisories`: npm audit --omit=dev against the advisory endpoint, once per CI run
 // (ADR 0119). npm-audit/core.ts reads npm's JSON and decides; this shell runs npm and waits before
-// the one retry a failing endpoint gets (ADR 0021). It exits 0 only on a clean report.
+// the one retry a failing endpoint gets. It exits 0 only on a clean report.
 
 import { setTimeout as delay } from 'node:timers/promises';
 import { type ExecProcess, whyKilled } from '../src/platform/processes.ts';
@@ -10,7 +10,7 @@ export type Wait = (ms: number) => Promise<void>;
 
 // Long enough for a load balancer to send the request elsewhere, short against the run.
 export const RETRY_WAIT_MS = 30_000;
-// Above npm's own fetch-timeout of 300 s, which the outage of #330 ran into, and under the job's.
+// Above npm's own fetch-timeout of 300 s, which an outage can run into, and under the job's.
 const NPM_TIMEOUT_MS = 360_000;
 
 export interface AuditRun {

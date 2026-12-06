@@ -1,7 +1,7 @@
-// The pure part of `node scripts/review-metrics.ts` (#673): reads the /brew-review summary comments
+// The pure part of `node scripts/review-metrics.ts`: reads the /brew-review summary comments
 // of merged pull requests (`.claude/skills/brew-review/summary-template.md`) and counts their lens
 // findings by lens, severity and disposition, and their rounds. The shell (review-metrics.ts) reads
-// the comments through gh (ADR 0021). It measures; nothing fails on what it finds.
+// the comments through gh. It measures; nothing fails on what it finds.
 
 export type Severity = 'blocker' | 'major' | 'minor';
 

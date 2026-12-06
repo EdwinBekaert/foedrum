@@ -1,6 +1,6 @@
 // Decides which house-yeast rules a lens of /brew-review reads, and when a lesson becomes a
-// proposed rule (issue #32, ADR 0122). scripts/house-yeast.ts reads and writes the files. The
-// selection is src/brewers/house-yeast.ts, where src/ can use it too (#453).
+// proposed rule (docs/design/house-yeast.md). scripts/house-yeast.ts reads and writes the files.
+// The selection is src/brewers/house-yeast.ts, where src/ can use it too.
 
 import { byCodeUnits, type Selection, section } from '../../src/brewers/house-yeast.ts';
 import { HouseYeastCandidate, type HouseYeastRule } from '../../src/schemas/house-yeast.ts';
@@ -90,10 +90,10 @@ export const proposeRule = (
   };
 };
 
-/** The reviews after which a rule is listed as a candidate for a promotion review (#685, ADR 0315). */
+/** The reviews after which a rule is listed as a candidate for a promotion review. */
 export const minReviews = 10;
 
-/** The day Foedrum's own sessions started loading the rules (#677), the report's second column. */
+/** The day Foedrum's own sessions started loading the rules, the report's second column. */
 export const defaultSince = '2026-10-30';
 
 export interface Recurrence {
@@ -109,7 +109,7 @@ export interface Recurrence {
 }
 
 /**
- * How often reviews recorded each active rule's lesson again after it was proposed (#685), most
+ * How often reviews recorded each active rule's lesson again after it was proposed, most
  * recorded first; a rule whose id no candidate ever named is `unnamed`, so a renamed lesson never
  * reads as a rule that works.
  */

@@ -1,7 +1,7 @@
 // `node scripts/mutant-verdict.ts <baseline.jsonl> <run.jsonl> [<test file>...]`: says whether a
 // mutant was killed, from the outcomes scripts/test-outcomes-reporter.ts wrote for a run without
-// the mutant and a run with it (issue #43, ADR 0040). Given the test files the run ran, it reads
-// only their outcomes in the baseline (ADR 0303). mutant-verdict/core.ts decides. Exits 1 when
+// the mutant and a run with it. Given the test files the run ran, it reads only their outcomes in
+// the baseline. mutant-verdict/core.ts decides. Exits 1 when
 // an outcome file cannot be read or the baseline has no passing test.
 
 import { readFile } from 'node:fs/promises';

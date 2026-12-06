@@ -1,5 +1,5 @@
 // The permission rules Claude Code warns about at startup, or skips, because they never match
-// what they seem to (#42). The list follows the Claude Code docs, which can change:
+// what they seem to. The list follows the Claude Code docs, which can change:
 // https://code.claude.com/docs/en/permissions#match-by-input-parameter
 // https://code.claude.com/docs/en/permissions#tool-name-wildcards
 // https://code.claude.com/docs/en/permissions#read-and-edit

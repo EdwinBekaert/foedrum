@@ -13,8 +13,7 @@ export interface PriorityPreloadOptions extends PriorityOptions {
 }
 
 // scripts/lower-priority.ts, loaded by npm run test:integration and the coverage runs of
-// /brew-review: below normal priority outside CI (#140), and Node's compile cache without
-// coverage (ADR 0521).
+// /brew-review: below normal priority outside CI, and Node's compile cache without coverage.
 export const priorityPreload = (options: PriorityPreloadOptions): void => {
   lowerPriority(options);
   useCompileCache({ env: options.env, enable: options.enableCompileCache });
@@ -28,7 +27,7 @@ export type TestProcessPreloadOptions = PriorityPreloadOptions &
   };
 
 // scripts/test-cpu-time.ts, npm test's preload: what scripts/lower-priority.ts does, and each test
-// process reports its CPU time (ADR 0036) and refuses process starts (ADR 0021, ADR 0038).
+// process reports its CPU time and refuses process starts.
 export const testProcessPreload = (options: TestProcessPreloadOptions): void => {
   priorityPreload(options);
   recordCpuTime(options);
