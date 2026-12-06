@@ -27,7 +27,14 @@ describe('runApplyEffects (ADR 0355)', () => {
   let store: EventStore;
   let api: FakeGitHubApi;
   let started: string[];
-  const request = { batchId: '12-1', owner: 'recipe-4242' };
+  // What each command names as waiting: `foedrum recipe`'s label and comment, and `foedrum merged`'s
+  // close of the issue and comment of the order.
+  const request = {
+    batchId: '12-1',
+    owner: 'recipe-4242',
+    waiting: 'the recipe label and status comment',
+  };
+  const mergedRequest = { ...request, waiting: "the issue's close and the order's status comment" };
 
   const setupOf = (): ServeSetup => {
     const files = serveInputs().files;
@@ -185,5 +192,64 @@ describe('runApplyEffects (ADR 0355)', () => {
       'the recipe label and status comment go up at the next foedrum brew or foedrum serve: the driver recipe-4242 is already running',
     ]);
     assert.deepStrictEqual(api.issue('acme/brewery', 12)?.labels, []);
+  });
+
+  describe('for foedrum merged (ADR 1496)', () => {
+    it("names the issue's close and the order's status comment when another driver holds the batch", async () => {
+      const setup = setupOf();
+      chosen(setup);
+      const expiresAt = new Date(t0.getTime() + 60_000);
+      store.withTransaction((tx) =>
+        tx.putBatchLease({ batchId: '12-1', owner: 'cellar', expiresAt }),
+      );
+      const lines = await runApplyEffects(setup, shell(), mergedRequest);
+      assert.deepStrictEqual(lines, [
+        "the issue's close and the order's status comment go up at the next tick of cellar, which holds the batch",
+      ]);
+      assert.deepStrictEqual(
+        store.batchLeases(t0).map(({ owner }) => owner),
+        ['cellar'],
+      );
+    });
+
+    it("names the issue's close and the order's status comment when no driver runs and GitHub cannot be reached", async () => {
+      const setup = setupOf();
+      chosen(setup);
+      const offline = () => Promise.reject(new Error('getaddrinfo ENOTFOUND api.github.com'));
+      const lines = await runApplyEffects(setup, shell({ gh: offline }), mergedRequest);
+      assert.deepStrictEqual(lines, [
+        "the issue's close and the order's status comment go up at the next foedrum brew or foedrum serve: getaddrinfo ENOTFOUND api.github.com",
+      ]);
+    });
+
+    it("names the issue's close and the order's status comment when an effect failed", async () => {
+      const setup = setupOf();
+      chosen(setup);
+      const { exec } = ghOver(api.fetch);
+      const gh: ServeShell['gh'] = (file, args, options) =>
+        args.some((arg) => /issues\/12\/labels/.test(arg))
+          ? Promise.reject(new Error('the labels cannot be read'))
+          : exec(file, args, options);
+      const lines = await runApplyEffects(setup, shell({ gh }), mergedRequest);
+      assert.equal(
+        lines.at(-1),
+        "the issue's close and the order's status comment go up at the next foedrum brew or foedrum serve: an effect failed",
+      );
+      assert.ok(
+        lines.slice(0, -1).some((line) => line.includes('the labels cannot be read')),
+        lines.join('\n'),
+      );
+    });
+
+    it("names the issue's close and the order's status comment when its driver cannot take its lock", async () => {
+      const setup = setupOf();
+      chosen(setup);
+      const lock = () => {
+        throw new Error('the driver recipe-4242 is already running');
+      };
+      assert.deepStrictEqual(await runApplyEffects(setup, shell({ lock }), mergedRequest), [
+        "the issue's close and the order's status comment go up at the next foedrum brew or foedrum serve: the driver recipe-4242 is already running",
+      ]);
+    });
   });
 });

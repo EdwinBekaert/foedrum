@@ -149,11 +149,11 @@ export interface CliContext {
    */
   resume: (input: ResumeInput, issued: { by: string; via: Surface }) => Promise<CliResult>;
   /**
-   * Applies the due effects of `batchId`, its recipe label and status comment among them, for
-   * `foedrum recipe` once its choice is recorded (ADR 0355); the lines to say, none when they all
-   * went out.
+   * Applies the due effects of `batchId` for a command once its record is made (ADR 0355); the
+   * lines to say, none when they all went out. `waiting` names, for the command, the effects a line
+   * says go up later.
    */
-  applyEffects: (batchId: string) => Promise<string[]>;
+  applyEffects: (batchId: string, waiting: string) => Promise<string[]>;
   /**
    * Whether a driver, `foedrum serve` or a `foedrum brew <n>`, holds the Brewery's work root now
    * (ADR 0037); `recipe`, `retry`, `skip` and `answer` say on their last line that nothing runs the

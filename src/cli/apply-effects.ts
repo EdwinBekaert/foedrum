@@ -1,6 +1,6 @@
-// `foedrum recipe`'s effects at once (ADR 0355): the batch's due effects, its recipe label and
-// status comment among them, applied by a driver of its own on the wiring `foedrum serve` and
-// `foedrum brew` share, which starts no attempt and lets the batch go.
+// The effects of `foedrum recipe` (ADR 0355) and `foedrum merged` (ADR 1496) at once: the batch's
+// due effects applied by a driver of its own on the wiring `foedrum serve` and `foedrum brew`
+// share, which starts no attempt and lets the batch go.
 
 import { releaseBatch } from '../engine/batch-leases.ts';
 import type { DriverNotice } from '../engine/driver.ts';
@@ -13,19 +13,19 @@ import type { ServeSetup } from './serve-config.ts';
 interface EffectsRequest {
   batchId: string;
   owner: string;
+  /** What is waiting, as the command names it: the subject of the line that says when it goes up. */
+  waiting: string;
 }
 
-const SHOWN = 'the recipe label and status comment go up at';
-
 /** The line of effects that did not go out, and why. */
-export const later = (why: string): string =>
-  `${SHOWN} the next foedrum brew or foedrum serve: ${why}`;
+export const later = (waiting: string, why: string): string =>
+  `${waiting} go up at the next foedrum brew or foedrum serve: ${why}`;
 
 /** Applies `batchId`'s due effects; the lines to say, none when they all went out. */
 export const runApplyEffects = async (
   setup: ServeSetup,
   shell: ServeShell,
-  { batchId, owner }: EffectsRequest,
+  { batchId, owner, waiting }: EffectsRequest,
 ): Promise<string[]> => {
   const lines: string[] = [];
   let failed = false;
@@ -37,7 +37,7 @@ export const runApplyEffects = async (
   try {
     opened = { lock: shell.lock(setup.workRoot, { brewery: setup.brewery, owner }) };
   } catch (error) {
-    return [later(messageOf(error))];
+    return [later(waiting, messageOf(error))];
   }
   try {
     const { store, driver } = await wireDriver(setup, shell, opened, {
@@ -51,7 +51,10 @@ export const runApplyEffects = async (
       .batchLeases(shell.clock())
       .find((lease) => lease.batchId === batchId && lease.owner !== owner);
     if (holder !== undefined) {
-      return [...lines, `${SHOWN} the next tick of ${holder.owner}, which holds the batch`];
+      return [
+        ...lines,
+        `${waiting} go up at the next tick of ${holder.owner}, which holds the batch`,
+      ];
     }
     try {
       // The effects alone: no tick, so nothing is driven and no attempt starts.
@@ -59,9 +62,9 @@ export const runApplyEffects = async (
     } finally {
       store.withTransaction((tx) => releaseBatch(tx, batchId, owner));
     }
-    return failed ? [...lines, later('an effect failed')] : lines;
+    return failed ? [...lines, later(waiting, 'an effect failed')] : lines;
   } catch (error) {
-    return [...lines, later(messageOf(error))];
+    return [...lines, later(waiting, messageOf(error))];
   } finally {
     closeOpened(opened);
   }

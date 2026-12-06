@@ -50,8 +50,11 @@ describe('foedrum merged (ADR 1496)', () => {
   let store: EventStore;
   let read: string[];
   let applied: string[];
+  /** What each call of applyEffects named as waiting. */
+  let named: (string | undefined)[];
 
   beforeEach(() => {
+    named = [];
     store = openSqliteEventStore(':memory:');
     store.withTransaction((tx) => {
       for (const event of split) tx.append(event);
@@ -100,8 +103,9 @@ describe('foedrum merged (ADR 1496)', () => {
     watch: async () => assert.fail('no watch here'),
     resume: async () => assert.fail('no session to resume'),
     // What the driver of each batch said as it applied its effects.
-    applyEffects: async (batchId) => {
+    applyEffects: async (batchId, waiting) => {
       applied.push(batchId);
+      named.push(waiting);
       return [`effects of ${batchId} applied`];
     },
     driverRuns: () => true,
@@ -209,6 +213,23 @@ describe('foedrum merged (ADR 1496)', () => {
     });
     assert.equal((await run(['merged', '144', '201', byHand])).exitCode, 0);
     assert.deepEqual(applied, ['136-1', '200-1']);
+  });
+
+  it("names the issue's close and the order's status comment as what its effects wait on, for each batch", async () => {
+    store.withTransaction((tx) => {
+      tx.append({ type: 'batch.ordered', batchId: '200-1', order: { issue: 200 }, routeBy });
+      tx.append({
+        type: 'order.decomposed',
+        batchId: '200-1',
+        subOrders: [{ issue: 201, repo: 'acme/web' }],
+        dependencies: [],
+      });
+    });
+    assert.equal((await run(['merged', '144', '201', byHand])).exitCode, 0);
+    assert.deepEqual(named, [
+      "the issue's close and the order's status comment",
+      "the issue's close and the order's status comment",
+    ]);
   });
 
   it('is listed by --help with its issues before its pull request', async () => {

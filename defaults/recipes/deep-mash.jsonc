@@ -17,7 +17,7 @@
   // It commits nothing, so there is no test to write first.
   "testFirst": false,
   "steps": [
-    { "id": "plan", "brewer": "brewmaster", "model": "strong", "effort": "larger" },
+    { "id": "plan", "brewer": "brewmaster", "model": "strong", "effort": "moderate" },
     {
       // Every lens's findings send the plan back to the Brewmaster once all of them ended, two
       // rounds in each run, then the batch is Stuck with them open (ADR 0192, ADR 0354, ADR 0369).
@@ -80,7 +80,7 @@
       "id": "lauter",
       "brewer": "brewmaster",
       "model": "strong",
-      "effort": "larger",
+      "effort": "moderate",
       "interactive": true,
       "chosenBy": "lauter",
       "prompt": "The person in this session reviews the plan in {plan} and chose to correct it with you. Greet them, sum the plan up in a few lines, and ask what they want to change. Then correct it together, as your instructions say, and end with the whole corrected plan as your out doc."
