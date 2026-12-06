@@ -1,6 +1,6 @@
 # 1510. Dry-hop polishes an order that keeps what the code does
 
-Date: 2026-12-06 · Status: Accepted · Amends [0166](0166-the-finer-simplifies-a-batch-s-change-before-green.md) (the Finer's file is `finer-fine.md`, and the Finer gets a second file, `finer-polish.md`), [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (in Dry-hop, which has no red proof, the polish changes older test files) and [0395](0395-the-maltster-maps-the-code-an-order-touches-before-the-gauger-on-the-explorer-alias.md) (the Maltster's map also runs before Dry-hop's polish)
+Date: 2026-12-06 · Status: Accepted · Amends [0166](0166-the-finer-simplifies-a-batch-s-change-before-green.md) (the Finer's file is `finer-fine.md`, the Finer gets a second file, `finer-polish.md`, and Dry-hop, whose polish is its Finer step, has no `fine` step), [0358](0358-an-older-test-changes-only-in-the-gauger-s-red-commit.md) (in Dry-hop, which has no red proof, the polish changes older test files) and [0395](0395-the-maltster-maps-the-code-an-order-touches-before-the-gauger-on-the-explorer-alias.md) (the Maltster's map also runs before Dry-hop's polish)
 
 ## Context
 Every default recipe that writes code is test-first: the Gauger writes failing tests, red proves they fail, then Cellarman makes them pass.
@@ -21,6 +21,7 @@ The Finer's promise, "simplifies the change without changing what it does", is t
   No survey, Gauger, red proof, test-design Taster of the Gauger's tests, fine or Brett.
   Its guidance, which the Innkeeper, the Brewmaster and `plan/recipe-fit` read (ADR 0375): choose it when no test can fail before the change, because the order moves, rewrites or shares tests or cleans up comments or docs and changes nothing the code does; not when it fixes a bug, adds or changes behaviour, adds a seam to the code, or refactors `src`.
 - **The polish reads the batch's whole change** (the input `change`, as the fine does): on a round back, after a check, a review or the pull request sent the batch to it again, its out doc still lists every round's changes and removed checks, since the Tasters read only its latest out doc.
+- **The polish disposes of each Taster finding** a round back brings, as Cellarman does (ADR 0191): `fixed`, `dismissed` or `pre-existing` with a `why`, and a round that dismisses every finding ends done with no commit.
 - **The Taster asks for the input `polish`** (`step:polish`): the polish's out doc, which a recipe with no `polish` step leaves out.
   The test-design lens checks each removed check against its holder: a removed check with no holder, a holder that asserts less, and a deleted test the table leaves out are each a finding.
 
@@ -32,8 +33,7 @@ The Finer's promise, "simplifies the change without changing what it does", is t
 - Dry-hop has no correctness or security Taster: the order names its three lenses, and its changes are to tests, comments and docs. A polish that changed what the code does anyway is a finding of acceptance and design conformance, the sensitive paths still mark the pull request, and a person merges it.
 
 ## Existing Brewery
-Nothing by hand: serve loads the defaults at its start, so Dry-hop is offered after the next start.
-A Brewery's own recipe that names the brewer `finer` must name `finer-fine`; Foedrum's defaults do.
+A Brewery's own recipe that names the brewer `finer` must name `finer-fine`, since loading it is refused otherwise; a Brewery on Foedrum's defaults needs nothing, and Dry-hop is offered after serve's next start.
 
 ## Alternatives considered
 - **An engine guard that compares the table with the test files the attempt deleted** (`removedChecksListed`): the out doc's table is the brewer's own word, and the engine knows the attempt's changed paths and the test map's test areas. It is left out: a new safeguard needs an observed failure or a concrete path first (CLAUDE.md, Security), and the test-design Taster reads the table and the files the change deletes, which covers it until a batch shows otherwise.

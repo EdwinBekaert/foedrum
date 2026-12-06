@@ -20,6 +20,7 @@ It does the order itself, an order that keeps what the code does: it moves, rewr
 It gets the input `change` as the fine does, the batch's whole change so far, so on a round back its out doc lists the changes and removed checks of every round, since the reviews read only its latest out doc.
 It has the guards `requiresOutDoc` and `requiresCommits` and checks before it ends, as the fine does, but no `testsUnchanged` guard, and Dry-hop has no red proof whose tests it would keep.
 An order with nothing to do is not done: it ends `blocked`.
+A round back from the Tasters it answers as Cellarman does, with a disposition for each finding, and a round that dismisses every finding needs no commit ([how a brewer runs](how-a-brewer-runs.md)).
 Its out doc schema is `polishing`: `changes`, at least one and at most 100 of `{ file, line, why, removed }`, `removed` marking a change that took away a check, by deleting a test or by rewriting one, and `removed`, at most 100 of `{ check, heldBy, why }`, each check it took away with the test that holds it now; a `done` with a change marked `removed` and no such row is refused.
 Every Taster reads that out doc as the input `polish` (`step:polish`), which a recipe with no `polish` step leaves out; the test-design lens checks each removed check against its holder.
 No engine guard compares the table with the files the attempt deleted: the test-design Taster reads both.
