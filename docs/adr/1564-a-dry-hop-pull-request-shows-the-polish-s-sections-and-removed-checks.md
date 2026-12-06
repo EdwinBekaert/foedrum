@@ -1,6 +1,6 @@
 # 1564. A dry-hop pull request shows the polish's sections and removed checks
 
-Date: 2026-12-06 · Status: Accepted · Amends [1510](1510-dry-hop-polishes-an-order-that-keeps-what-the-code-does.md) (the `polishing` out doc takes the pull request's sections, the polish reads its earlier sections, and the pull request shows its removed checks)
+Date: 2026-12-06 · Status: Accepted · Amends [1510](1510-dry-hop-polishes-an-order-that-keeps-what-the-code-does.md) (the `polishing` out doc takes the pull request's sections, the polish reads its earlier sections, and the pull request shows its removed checks), [0167](0167-a-brewed-pull-request-follows-one-layout-and-opens-as-a-draft-unless-every-taster-approves.md) (the body's layout gains `## Removed checks`, and a polish writes the sections as a `pullRequest` brewer does) and [0353](0353-a-fix-round-s-cellarman-reads-its-earlier-sections-and-returns-them-for-the-whole-change.md) (the polish reads its earlier sections as the Cellarman does)
 
 ## Context
 A pull request's How it works, See it and Before/After come from the Cellarman's out doc (`pullRequest`, ADR 0167).
