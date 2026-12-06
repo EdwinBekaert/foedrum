@@ -43,7 +43,7 @@ const pathOf = (ref: AttemptRef) => join(workRoot, 'attempts', ref.batchId, ref.
 
 const recipes = fakeRecipes({
   pint: fakeRecipe({ steps: ['plan', 'implement'], maxAttempts: 1 }),
-  // talk is a person's session (ADR 0222).
+  // talk is a person's session.
   sip: fakeRecipe({ steps: ['plan', 'talk'], interactive: ['talk'] }),
   flight: fakeRecipe({ steps: ['look'], groups: { look: ['eye', 'talk'] }, interactive: ['talk'] }),
 });
@@ -308,8 +308,6 @@ describe('foedrum resume (ADR 0126)', () => {
     assert.doesNotMatch(JSON.stringify(settings[0]?.settings), /npm test/);
   });
 
-  // ADR 0162: and re-open the toolchain folders of serve's PATH under its home.
-  // ADR 0414: and hide from sandboxed commands the agent keys serve passes to claude.
   it('writes the settings again hiding the agent keys serve passes to claude', async () => {
     const base = { PATH: '/bin', ANTHROPIC_AUTH_TOKEN: 'token-test' };
     const withKey = { ...setup, brewerEnv: { ...setup.brewerEnv, base } };
@@ -343,7 +341,7 @@ describe('foedrum resume (ADR 0126)', () => {
     assert.deepEqual(settings, [
       { file, settings: attemptSettings({ ...permissions, sandbox: true }) },
     ]);
-    // ADR 0183: the engine's rules beside the settings, as the attempt had them.
+    // The engine's rules beside the settings, as the attempt had them.
     const system = join(
       workRoot,
       'attempt-settings',

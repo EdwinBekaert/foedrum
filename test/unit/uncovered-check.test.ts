@@ -1,8 +1,6 @@
-// The uncovered-line check of a check step (ADR 0274), through createUncoveredCheck alone: git, the
-// test map's reads of coverage and report paths, and the test report files are fakes that answer as
-// the real ones do, so its verdicts are tested without the check runner and without starting a
-// process (ADR 0021). judgeCoverage's own cases are empty-report-judgement.test.ts's and
-// uncovered-reason.test.ts's; this file tests what the factory reads and how it ends the step.
+// The uncovered-line check of a check step (ADR 0274), through createUncoveredCheck alone on
+// fakes: what the factory reads and how it ends the step. judgeCoverage's own cases are
+// empty-report-judgement.test.ts's and uncovered-reason.test.ts's.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -26,7 +24,7 @@ const base = 'a'.repeat(40);
 /** The commit the step's worktree started at: the branch holds the base merge made after it. */
 const tip = 'c'.repeat(40);
 const branch = 'foedrum/12-1/green/1';
-/** What the change is read up to: the attempt's branch, never the commit it started at (ADR 0452). */
+/** What the change is read up to: the attempt's branch, never the commit it started at. */
 const head = `refs/heads/${branch}`;
 const where = { repo: 'acme/api', path: worktree, branch, commit: tip };
 
@@ -53,7 +51,7 @@ const mapOf = (...modules: TestMapModule[]): TestMap => ({
 const read = (map: TestMap): MapRead => ({ kind: 'map', map });
 
 const exited = { exitCode: 0, stdout: '', stderr: '', output: '', durationMs: 0 };
-/** The reading of a passing test check, whole or `testChanged`'s (ADR 0242). */
+/** The reading of a passing test check, whole or `testChanged`'s. */
 const testReading = (changed = false) =>
   readingOn(
     changed

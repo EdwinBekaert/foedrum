@@ -1,4 +1,4 @@
-// The task-tree branches the cleanup keeps (ADR 0084, ADR 0092), as `foedrum status` lists them:
+// The task-tree branches the cleanup keeps (ADR 0084), as `foedrum status` lists them:
 // pure, from the claims and what git says of each branch. kept-branches-git.ts reads git.
 
 import { parseAttemptBranch } from '../workspace/attempt-worktrees.ts';
@@ -36,7 +36,7 @@ export const keptBranchLines = (
       case 'unread':
         return [[batchId, branch, `not read${reading.reason === '' ? '' : `: ${reading.reason}`}`]];
       case 'read':
-        // As the cleanup decides: a branch at the start holds nothing (ADR 0084).
+        // As the cleanup decides: a branch at the start holds nothing.
         if (reading.tip === start) return [];
         return [
           [batchId, branch, commits(reading.ahead), `in ${reading.clone}: git branch -D ${branch}`],

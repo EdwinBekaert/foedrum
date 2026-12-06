@@ -1,7 +1,6 @@
 // The reply on a pull request after a review round and the rerun of a failed check, through
-// `foedrum serve`'s driver wiring (#1177, ADR 0432): a driver whose effect list lacks either never
-// posts the reply nor asks for the rerun. A fake GitHub behind a fake `fetch`; no process starts
-// (ADR 0021).
+// `foedrum serve`'s driver wiring (ADR 0432): a driver whose effect list lacks either never posts
+// the reply nor asks for the rerun. A fake GitHub behind a fake `fetch`.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

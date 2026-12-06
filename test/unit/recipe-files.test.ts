@@ -23,7 +23,7 @@ const recipe = (name: string, steps: readonly unknown[], fields = {}): BreweryFi
   path: `recipes/${name}.jsonc`,
   text: recipeText(name, steps, fields),
 });
-// A recipe whose brewers commit opens its pull request last (ADR 0084).
+// A recipe whose brewers commit opens its pull request last.
 const opened = (name: string, steps: readonly unknown[], fields = {}): BreweryFile =>
   recipe(name, [...steps, { action: 'openPullRequest' }], fields);
 const brewer = (name: string, fields = {}): BreweryFile => ({
@@ -1559,7 +1559,7 @@ describe('loadRecipes: lens steps with a Taster (ADR 0161)', () => {
     produces: 'commits',
   });
   const security = { path: 'defaults/lenses/diff/security.md', text: 'Look for secrets.' };
-  // Every Taster's findings go back to cellarman (ADR 0354).
+  // Every Taster's findings go back to cellarman.
   const routed = (step: unknown) =>
     typeof step === 'object' && step !== null && 'brewer' in step && step.brewer === 'taster'
       ? { ...step, onFindings: { goto: 'cellarman', maxRounds: 1 } }
@@ -1590,9 +1590,9 @@ describe('loadRecipes: lens steps with a Taster (ADR 0161)', () => {
       path: 'defaults/lenses/diff/security.md',
       text: 'Look for secrets.',
     });
-    // Its findings route makes it block on any of them (ADR 0354).
+    // Its findings route makes it block on any of them.
     assert.equal(found?.blocking, true);
-    // The lens is in use, so doctor does not report it as unused (ADR 0141).
+    // The lens is in use, so doctor does not report it as unused.
     assert.ok(result.catalog.named.lenses.has('diff/security'));
   });
 
@@ -1664,7 +1664,7 @@ describe('loadRecipes: a parallel group of lens steps (ADR 0168)', () => {
   }));
   const correctness = brewerStep('correctness', 'taster', { lens: 'diff/correctness' });
   const security = brewerStep('security', 'taster', { lens: 'diff/security' });
-  // Its Tasters' findings go back to cellarman (ADR 0354).
+  // Its Tasters' findings go back to cellarman.
   const onFindings = { goto: 'cellarman', maxRounds: 1 };
   const grouped = (children: readonly unknown[], brewers = [committer, taster]): BreweryFiles => ({
     recipes: [
@@ -2025,7 +2025,7 @@ describe('loadRecipes: a plan step counts its attempts since its latest plan (AD
       ],
     ]),
   });
-  // Both brewers have two attempts; the planner writes a plan (ADR 0233), the scribe does not.
+  // Both brewers have two attempts; the planner writes a plan, the scribe does not.
   const mash = (steps: readonly unknown[]) => {
     const brewers = [
       brewer('planner', { output: { doc: 'plan.md', schema: 'plan' } }),
@@ -2274,9 +2274,9 @@ describe('loadRecipes: a Taster step that names several lenses together (#560, A
     assert.deepEqual([...(found?.lenses?.keys() ?? [])], ['diff/security', 'diff/correctness']);
     assert.deepEqual(found?.together, ['diff/security', 'diff/correctness']);
     assert.equal(found?.lens, undefined);
-    // Its findings route makes it block on any of them (ADR 0354).
+    // Its findings route makes it block on any of them.
     assert.equal(found?.blocking, true);
-    // Each lens is in use, so doctor does not report it as unused (ADR 0141).
+    // Each lens is in use, so doctor does not report it as unused.
     assert.ok(result.catalog.named.lenses.has('diff/security'));
     assert.ok(result.catalog.named.lenses.has('diff/correctness'));
     assert.ok(!result.catalog.named.lenses.has('diff/acceptance'));
@@ -2403,7 +2403,7 @@ describe("loadRecipes: a check that reads a survey's test map (ADR 0298)", () =>
     ...committing,
     output: { doc: 'survey.md', schema: 'survey' },
   });
-  // A survey that commits the test map only, as the default Maltster does (ADR 0298).
+  // A survey that commits the test map only, as the default Maltster does.
   const mapOnly = brewer('surveyor', {
     ...committing,
     output: { doc: 'survey.md', schema: 'survey' },

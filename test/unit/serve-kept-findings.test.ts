@@ -1,8 +1,8 @@
 // A Taster's findings that name a test the Gauger wrote go back to the Gauger through `foedrum
 // serve` (ADR 0528): the driver wiring reads the tests the guard keeps from git, in the recipe the
 // Taster's attempt was scheduled under, and the engine sends the batch to the Gauger along the
-// Taster's route. An in-memory store, fake worktrees, a fake GitHub, a fake test command and git
-// that answers before any process starts (ADR 0021).
+// Taster's route. An in-memory store, fake worktrees, a fake GitHub, a fake test command and a fake
+// git.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';

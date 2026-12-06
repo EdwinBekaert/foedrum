@@ -1,8 +1,7 @@
-// `foedrum brew` on the real machine (ADR 0123): its owner from `--as`, the Claude Code session or
-// else `terminal` (ADR 0259), the Brewery's files read as serve reads them, and runBrew (brew.ts) on
-// serve's shell (serve-shell.ts) with the real git until the batch stops or a stop signal. On a
-// terminal outside Claude Code, an interactive step's session opens in the foreground (ADR 0222).
-// cli-main.ts loads it.
+// `foedrum brew` on the real machine: runBrew (brew.ts) on serve's shell (serve-shell.ts) with the
+// real git until the batch stops or a stop signal. On a terminal outside Claude Code, an
+// interactive step's session opens in the foreground. cli-main.ts loads it; the rules are
+// docs/design/humans/brew.md's.
 
 import { existsSync } from 'node:fs';
 import { interactiveBrewerRunner } from '../brewers/interactive-runner.ts';
@@ -34,7 +33,7 @@ import { readServeSetup, type StartOptions, thisMachineAwake } from './serve-mai
 import { listenWhileServing, serveShell } from './serve-shell.ts';
 
 /**
- * Why brew opens no interactive step's session here (ADR 0222): claude needs the terminal, which a
+ * Why brew opens no interactive step's session here: claude needs the terminal, which a
  * Claude Code session keeps, and stdin must be one.
  */
 export const noSessionsOf = (
@@ -48,7 +47,7 @@ export const noSessionsOf = (
 
 /**
  * brew's shell: with sessions, a runner that opens an interactive step's session in the foreground
- * and runs every other attempt headless, a resumed one too, as serve's (ADR 0222); without, serve's.
+ * and runs every other attempt headless, a resumed one too, as serve's; without, serve's.
  */
 export const brewShellOf = (
   base: ServeShell,
@@ -74,7 +73,7 @@ export const brewRequestOf = (
 ): BrewRequest => {
   if (input.command !== 'lauter') return brewOrMash(input, owner, issued, noSessions);
   if (found === undefined) throw new Error('foedrum lauter needs its batch');
-  // A lauter takes the batch over from the driver that holds it, as brew --take (ADR 0286).
+  // A lauter takes the batch over from the driver that holds it, as brew --take.
   return {
     target: found.target,
     owner,
@@ -107,8 +106,8 @@ export interface LauterTarget {
 }
 
 /**
- * The batch `foedrum lauter` names, or why it has none (ADR 0286): an issue's latest (ADR 0329); a
- * batch id is refused with the number to use (ADR 0450). Brew takes it by its number once it has one.
+ * The batch `foedrum lauter` names, or why it has none: an issue's latest; a batch id is refused
+ * with the number to use. Brew takes it by its number once it has one.
  */
 export const lauterTarget = (
   state: State,
@@ -177,7 +176,7 @@ export const thisMachine = (env: Readonly<Record<string, string | undefined>>): 
 
 /**
  * Opens a new terminal window that runs `foedrum brew <issue> --take` with this node and program,
- * for the plugin's session, which cannot hand its terminal to claude (ADR 0222). Where none can
+ * for the plugin's session, which cannot hand its terminal to claude. Where none can
  * open, it says the line to run in a terminal (exit 5).
  */
 export const brewInNewWindow = async (
@@ -235,7 +234,7 @@ export const brewFromCheckout = async (
     // On a terminal every lasting line, the state branch's too, goes over the live line.
     const print = terminal?.print ?? ((line: string) => process.stdout.write(`${line}\n`));
     // While claude has the terminal, brew's lines wait, its live line is not drawn, and Ctrl+C is
-    // claude's, as for resume (ADR 0127, ADR 0222).
+    // claude's, as for resume.
     const gate = foregroundGate(print, listening.listen);
     let foreground = false;
     const live: LiveTerminal | undefined = terminal && {
@@ -259,7 +258,7 @@ export const brewFromCheckout = async (
       keepAwake: thisMachineAwake(options),
     });
     const shell = brewShellOf(
-      // A live line only where standard output is a terminal that takes it (ADR 0174).
+      // A live line only where standard output is a terminal that takes it.
       live === undefined ? base : { ...base, terminal: live },
       noSessions,
       (claude, plan, opensResumed) =>

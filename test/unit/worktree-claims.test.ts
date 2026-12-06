@@ -791,7 +791,7 @@ describe('worktreeClaims: resumed sessions (ADR 0029)', () => {
   });
 
   it('claims only back along the chain: a lease of the resumed attempt claims no later one', () => {
-    // Stuck abandoned attempt 1, whose lease is live until its run has stopped (ADR 0055).
+    // Stuck abandoned attempt 1, whose lease is live until its run has stopped.
     const state = fold([
       ordered,
       ...started(1, { id: 's1' }),
@@ -802,8 +802,8 @@ describe('worktreeClaims: resumed sessions (ADR 0029)', () => {
   });
 
   it('claims every attempt of a session that kept its id, later ones too: one session, one worktree', () => {
-    // A lease covers its attempt's session (ADR 0019); attempt 2, abandoned by Stuck, still holds
-    // one while attempt 3 waits to resume the same session in the same worktree (ADR 0055).
+    // A lease covers its attempt's session; attempt 2, abandoned by Stuck, still holds one while
+    // attempt 3 waits to resume the same session in the same worktree.
     const state = fold([
       ordered,
       ...started(1, { id: 's1' }),

@@ -1,7 +1,6 @@
 // An approved plan as Brewery sub-issues (ADR 0285): the driver applies each issue, its place under
 // the order and its "blocked by" links through the ledger, once, also after a kill, and records
-// `order.decomposed` after the last; the adapter of #723 against the fake GitHub API, no network
-// (ADR 0021).
+// `order.decomposed` after the last; the GitHub adapter against the fake GitHub API.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -103,7 +102,7 @@ const losing = (
 
 describe('planIssueEffects (ADR 0285)', () => {
   const recipes = fakeRecipes({
-    // One plan step and no pull request: its plan waits for review (ADR 0275).
+    // One plan step and no pull request: its plan waits for review.
     pale: fakeRecipe({ steps: ['plan'], pullRequests: [] }),
     half: fakeRecipe({ steps: ['build'] }),
   });
@@ -189,7 +188,7 @@ describe('planIssueEffects (ADR 0285)', () => {
   const posts = (path: string) =>
     api.requests.filter((request) => request === `POST /repos/alice/brewery/${path}`).length;
   const failed = () => notices.filter(({ kind }) => kind === 'effect_failed');
-  /** The line of a sub-issue's body that names the id its records take (ADR 1455). */
+  /** The line of a sub-issue's body that names the id its records take. */
   const adrLine = (id: string): string =>
     `- ADR id \`${id}\`: a new record of this sub-order is \`docs/adr/${id}-<slug>.md\`, titled \`# ${id}. <title>\` (ADR 1455)`;
   const lines = (number: number): string[] => (api.issue(brewery, number)?.body ?? '').split('\n');
@@ -643,7 +642,7 @@ describe('planIssueEffects (ADR 0285)', () => {
 
   /**
    * The claimed issue `acme/web#target` planned as `three` and the plan approved, its Brewery issue
-   * `order` recorded by the batch's effect (ADR 0144): batch `batchId` is on tap.
+   * `order` recorded by the batch's effect: batch `batchId` is on tap.
    */
   const claimedApproved = (batchId: string, target: number, order: number): void => {
     issue({ kind: 'order', batchId, order: { issue: target, repo: 'acme/web' } });

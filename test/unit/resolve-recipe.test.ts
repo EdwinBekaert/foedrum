@@ -40,7 +40,7 @@ const review = {
   },
 };
 
-// ADR 0017: test-first by default for recipes that write code; the schema leaves it unset.
+// Test-first by default for recipes that write code; the schema leaves it unset.
 describe('resolveRecipe', () => {
   it('turns testFirst on when it is unset and a brewer produces commits', () => {
     assert.equal(resolveRecipe(recipe([plan, implement]), brewers).testFirst, true);

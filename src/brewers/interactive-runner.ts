@@ -1,8 +1,7 @@
-// The brewer runner of `foedrum resume` on a running batch (ADR 0127) and of `foedrum brew` on a
-// terminal (ADR 0222): an interactive step's attempt opens a new session, and with resume an attempt
-// that resumes a session opens it, as the person's interactive `claude` in the foreground, with the
-// attempt's settings, guards and environment; each ends by the out doc the session wrote, through
-// settleAttempt as every run does. Every other attempt runs headless, as its driver would.
+// The brewer runner of `foedrum resume` and `foedrum brew` on a terminal: an interactive step's
+// session, or with resume a resumed one, opens as the person's `claude` in the foreground with the
+// attempt's guards, and ends by the out doc it wrote, as every run does; every other attempt runs
+// headless. The rules are docs/design/recipes/interactive-steps.md's.
 
 import { resolve } from 'node:path';
 import { passed, settleReadings } from '../checks/gravity.ts';
@@ -50,13 +49,13 @@ export interface InteractiveRunnerDeps {
   claude: string;
   /**
    * Whether an attempt that resumes a session opens it in the foreground: `foedrum resume`'s, by
-   * default; `foedrum brew`'s runs it headless and opens only interactive steps (ADR 0222).
+   * default; `foedrum brew`'s runs it headless and opens only interactive steps.
    */
   opensResumed?: boolean;
   plan: (attempt: AttemptStart) => Promise<ClaudeAttemptPlan>;
   /**
    * The process runner a resumed session's setup runs through before claude opens: the check
-   * sandbox, network kept (ADR 0158, ADR 0163).
+   * sandbox, network kept.
    */
   setup?: ExecProcess;
   /** The headless runner of an attempt that starts fresh, given its plan. */
@@ -74,32 +73,29 @@ export interface InteractiveRunnerDeps {
   platform: NodeJS.Platform;
   files: {
     writeSettings: (file: string, settings: AttemptSettings) => void;
-    /** Writes the attempt's system prompt file (ADR 0183). */
+    /** Writes the attempt's system prompt file. */
     writeSystemPrompt: (file: string, text: string) => void;
-    /** Writes an interactive step's prompt file (ADR 0222). */
+    /** Writes an interactive step's prompt file. */
     writePrompt: (file: string, text: string) => void;
     /** Reads the out doc only inside `root`, the worktree. */
     readOutDoc: (file: string, maxBytes: number, root: string) => OutDocRead;
-    /** Removes the out doc a run before left, only inside `root` (ADR 0118). */
+    /** Removes the out doc a run before left, only inside `root`. */
     clearOutDoc: (file: string, root: string) => void;
-    /** Puts back the copy of the out doc of a session that ran out of turns (ADR 0175). */
+    /** Puts back the copy of the out doc of a session that ran out of turns. */
     restoreOutDoc: (file: string, root: string, copy: string) => void;
   };
   /** The commits on the attempt's branch in its clone after the limits' `commitsSince`. */
   commits: CountCommits;
-  /**
-   * Scans a done attempt's commits after the limits' `commitsSince` for secrets, as the push does
-   * (ADR 0187).
-   */
+  /** Scans a done attempt's commits after the limits' `commitsSince` for secrets, as a push does. */
   scan: ScanCommits;
-  /** Reads which paths of a done plan exist at a commit in a repository's clone (ADR 0233). */
+  /** Reads which paths of a done plan exist at a commit in a repository's clone. */
   touches: ReadPaths;
   now: () => Date;
   /** Writes a line to the terminal, before claude has it. */
   say: (line: string) => void;
 }
 
-/** As the headless runner reads it: the out doc's text reaches the event log (ADR 0028). */
+/** As the headless runner reads it: the out doc's text reaches the event log. */
 const MAX_OUT_DOC_BYTES = 1024 * 1024;
 
 /** What the runner saw of a session the engineer ran: its exit, its out doc and its commits. */
@@ -124,14 +120,14 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
     let stopped = false;
     let fresh: { stop(): void } | undefined;
     // A stop reaches the setup before a resumed session, which is the attempt's, not the
-    // engineer's (ADR 0163).
+    // engineer's.
     const settingUp = new AbortController();
     const unstartable = (error: unknown): AttemptEnd => {
       const exit = { kind: 'unstartable', reason: messageOf(error) } as const;
       return { ending: settleAttempt(factsOf(exit, undefined), limits) };
     };
     // As a headless run that was stopped: the engine stopped the attempt, so no session opens
-    // for it, since nothing the person did there would be read (ADR 0222).
+    // for it, since nothing the person did there would be read.
     const cancelled = (): AttemptEnd => ({
       ending: settleAttempt(factsOf({ kind: 'stopped' }, undefined), limits),
     });
@@ -179,7 +175,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
         return unstartable(error);
       }
       // The repository's setup first: the driver may have added the worktree again, without its
-      // install (ADR 0163). The session is open meanwhile, so its lease is renewed.
+      // install. The session is open meanwhile, so its lease is renewed.
       const before: GravityReading[] = [];
       if (plan.setup !== undefined) {
         open.add(key);
@@ -209,8 +205,8 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
       deps.say(
         `foedrum ${command}: opening session ${plan.call.session.id} of ${label} in ${plan.cwd}: ${what}, then exit claude; the batch goes on from its next step`,
       );
-      // The terminal's own variables under the attempt's environment (ADR 0109's forced variables
-      // included), by name as the platform reads it, as for a finished attempt (ADR 0126).
+      // The terminal's own variables under the attempt's environment, its forced variables
+      // included, by name as the platform reads it.
       const env = buildBrewerEnv({
         base: deps.terminalEnv,
         brewer: Object.fromEntries(
@@ -236,7 +232,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
         plan.cwd,
       );
       const facts = factsOf({ kind: 'exited', code }, out);
-      // Counted on the attempt's branch in the clone, as for every run (ADR 0074).
+      // Counted on the attempt's branch in the clone, as for every run.
       const commits = await commitsOf(
         deps.commits,
         plan,
@@ -245,8 +241,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
       );
       if (commits !== undefined) facts.commits = commits;
       const outDoc = facts.outDoc === undefined ? {} : { outDoc: facts.outDoc };
-      // Scanned for secrets on the attempt's branch, and a plan's paths read, as for every run
-      // (ADR 0187, ADR 0233).
+      // Scanned for secrets on the attempt's branch, and a plan's paths read, as for every run.
       const ending = await touchesChecked(
         deps.touches,
         await scannedIfDone(deps.scan, facts, limits, plan, new AbortController().signal),
@@ -258,8 +253,8 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
     const ended = run().finally(() => headless.delete(key));
     return {
       ended,
-      // The engineer's session is theirs to end: a stop reaches only a headless run (ADR 0127),
-      // the setup before a resumed session (ADR 0163), and an attempt whose session has not opened.
+      // The engineer's session is theirs to end: a stop reaches only a headless run, the setup
+      // before a resumed session, and an attempt whose session has not opened.
       stop: () => {
         stopped = true;
         fresh?.stop();
@@ -279,10 +274,7 @@ export function interactiveBrewerRunnerWith(deps: InteractiveRunnerDeps): Brewer
   };
 }
 
-/**
- * The headless runner of a fresh attempt on the real machine, which runs the attempt's setup
- * through `setup` (ADR 0163).
- */
+/** The headless runner of a fresh attempt on the real machine, its setup run through `setup`. */
 export const headlessRunner =
   (claude: string, setup: ExecProcess, checks?: ExecProcess) =>
   (plan: (attempt: AttemptStart) => Promise<ClaudeAttemptPlan>): BrewerRunner =>
@@ -294,9 +286,9 @@ export function interactiveBrewerRunner(
     InteractiveRunnerDeps,
     'claude' | 'opensResumed' | 'plan' | 'foreground' | 'terminalEnv' | 'platform' | 'say'
   > & {
-    /** The process runner every attempt's setup runs through (ADR 0158, ADR 0163). */
+    /** The process runner every attempt's setup runs through. */
     setup: ExecProcess;
-    /** The process runner a headless attempt's checks before its end run through (ADR 0381). */
+    /** The process runner a headless attempt's checks before its end run through. */
     checks?: ExecProcess;
   },
 ): BrewerRunner {

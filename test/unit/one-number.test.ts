@@ -1,7 +1,7 @@
 // One number per piece of work (ADR 0329): every command on a claimed order takes its Brewery issue's
 // number, through runCli with an in-memory event store. Its target issue's `<alias>#<n>` is refused
 // once that issue is alive, read from the fold alone. A batch id is refused the same way, with the
-// number to use, and no line Foedrum prints offers one (ADR 0450).
+// number to use, and no line Foedrum prints offers one.
 
 import assert from 'node:assert/strict';
 import { join, sep } from 'node:path';
@@ -27,9 +27,9 @@ const SHA = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const WEB = 'acme/web';
 const recipes = fakeRecipes({
   pint: fakeRecipe({ steps: ['plan', 'implement'], maxAttempts: 1 }),
-  // talk is a person's session (ADR 0222).
+  // talk is a person's session.
   sip: fakeRecipe({ steps: ['talk'], interactive: ['talk'] }),
-  // One plan step and no pull request: its plan waits for review (ADR 0275).
+  // One plan step and no pull request: its plan waits for review.
   mash: fakeRecipe({ steps: ['plan'], pullRequests: [] }),
 });
 const plan = {
@@ -87,7 +87,7 @@ describe('one number per piece of work (ADR 0329)', () => {
       },
     });
   };
-  /** The effects of the release of a cancelled claimed batch whose Brewery issue is open (ADR 0466). */
+  /** The effects of the release of a cancelled claimed batch whose Brewery issue is open. */
   const cancelReleased = [
     'release.label',
     'release.comment',
@@ -282,7 +282,7 @@ describe('one number per piece of work (ADR 0329)', () => {
   });
 
   it("foedrum stuck offers an older batch's options by no id", async () => {
-    // A batch on tap can come back Stuck past a later batch of its issue (ADR 0334).
+    // A batch on tap can come back Stuck past a later batch of its issue.
     store.withTransaction((tx) =>
       tx.append({
         type: 'batch.ordered',
@@ -518,7 +518,7 @@ describe('one number per piece of work (ADR 0329)', () => {
   });
 
   describe('a target issue ordered again: regression tests', () => {
-    // A cancel closes its Brewery issue, which no later batch reopens (ADR 0466): the batch ordered
+    // A cancel closes its Brewery issue, which no later batch reopens: the batch ordered
     // again has an order only once it opened its own.
     const orderedAgain = () => {
       issue({ kind: 'cancel', batchId: 'web-7', by: 'ada', via: 'terminal' });

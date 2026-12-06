@@ -1,7 +1,6 @@
 // The default plan lenses in `mash` and `deep-mash` (ADR 0321), from Foedrum's own defaults/: which
 // lenses taste a plan side by side, on which model, and what their findings do, with serve's shell
-// over an in-memory store, fake worktrees, a fake GitHub and scripted Tasters. No process starts
-// (ADR 0021).
+// over an in-memory store, fake worktrees, a fake GitHub and scripted Tasters.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -174,7 +173,7 @@ describe('the default recipes that plan (ADR 0321)', () => {
   });
 });
 
-/** A sub-order, as the Brewmaster's plan names it (ADR 0233). */
+/** A sub-order, as the Brewmaster's plan names it. */
 const subOrder = (id: string, recipe = 'nip') => ({
   id,
   title: `The ${id}`,
@@ -257,7 +256,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
             prompts.set(key, made.prompt);
             models.set(key, made.call.model);
             const end = await inner.start(start).ended;
-            // The out doc stays in its worktree, which the route and a later round read (ADR 0128).
+            // The out doc stays in its worktree, which the route and a later round read.
             if (end.outDoc !== undefined) {
               mkdirSync(made.cwd, { recursive: true });
               writeFileSync(join(made.cwd, start.limits.outDoc.file), end.outDoc);
@@ -290,7 +289,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       exec: () => Promise.reject(new Error('no check step runs here')),
       setup: () => Promise.reject(new Error('no repository setup runs here')),
       gh: ghOver(api.fetch).exec,
-      // The Taster's house yeast is read at the commit it reviews (ADR 0169): the clone has none.
+      // The Taster's house yeast is read at the commit it reviews: the clone has none.
       git: (_cwd, args) =>
         args[0] === 'ls-tree'
           ? Promise.resolve({ code: 0, stdout: '', stderr: '' })
@@ -398,7 +397,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
       'naive-reader': [approves, approves],
     };
     assert.equal(await runBrew(setup, shell(script), request), 3, lines.join('\n'));
-    // Only coverage, whose findings sent the plan back, reads the corrected plan (ADR 0357).
+    // Only coverage, whose findings sent the plan back, reads the corrected plan.
     assert.deepStrictEqual([...started].sort(), [
       'coverage#1',
       'coverage#2',
@@ -465,7 +464,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const script = {
       plan: [planned, replanned()],
       coverage: [asksChanges(guide), approves],
-      // Findings in round 1, so sizing runs again in round 2 (ADR 0357).
+      // Findings in round 1, so sizing runs again in round 2.
       sizing: [asksChanges(big), behave.fail(true), approves],
       'naive-reader': [approves, approves],
     };
@@ -490,7 +489,7 @@ describe('foedrum brew on recipe:mash and recipe:deep-mash, through the default 
     const script = {
       plan: [planned, replanned()],
       coverage: [asksChanges(guide), approves],
-      // Findings in round 1, so sizing runs again in round 2 (ADR 0357).
+      // Findings in round 1, so sizing runs again in round 2.
       sizing: [asksChanges(big), behave.fail(true), behave.fail(true)],
       'naive-reader': [approves, approves],
     };

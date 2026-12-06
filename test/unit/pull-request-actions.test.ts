@@ -53,7 +53,7 @@ const fakePush = (
   sized: ChangedFile[] = [],
   /**
    * The commits that are in the batch's history already, and what the remote answers a push or a
-   * replace with when it refuses it (ADR 0507).
+   * replace with when it refuses it.
    */
   remotely: { history?: string[]; refuses?: string; replaceRefuses?: string } = {},
 ) => {
@@ -882,7 +882,7 @@ describe('pullRequestActions: the pull request', () => {
     const linking = await openedAfter(subOrderOff('it fixes #12\tfor @someone'), ['gauge']);
     const [line, ...more] = linking.split('\n').filter((each) => each.startsWith('Test-first'));
     assert.deepStrictEqual(more, []);
-    // No closing keyword and no mention, as in the rest of the body (ADR 0184).
+    // No closing keyword and no mention, as in the rest of the body.
     assert.equal(
       line,
       'Test-first was off, as the approved plan says: it #12 for someone. Not run: `gauge`.',
@@ -969,7 +969,7 @@ describe('pullRequestActions: the pull request', () => {
     assert.equal(request?.base, 'main');
     assert.equal(request?.title, 'Add a --json flag');
     assert.doesNotMatch(request?.body ?? '', /implement: Added --json|What each step reported/);
-    // Its last line is the marker of the open's key, after its draft line (ADR 0227, ADR 0296).
+    // Its last line is the marker of the open's key, after its draft line.
     assert.match(
       request?.body ?? '',
       /\nOpens as a draft: [^\n]*\n\n<!-- foedrum:\["12-1","pull_request"\] sha256:[0-9a-f]{16} -->$/,
@@ -1500,7 +1500,7 @@ describe('pullRequestActions: the secret scan before the push (ADR 0079)', () =>
     );
   });
 
-  // Review of #253: `token: GitHub token` reads as a credential assignment.
+  // A place named like a key, followed by a colon and the finding's kind, reads as a key's value.
   it('names each place so that a file named like a credential reads as no secret itself', () => {
     const { actions } = actionsWith();
     const named = ['token', 'header secret', 'password'].map((place) => ({
@@ -1988,7 +1988,7 @@ describe('pullRequestActions: the sensitive paths the change touches (ADR 0201)'
   const sensitivePaths = ['.github/workflows/**', 'src/auth/**'];
   const touched = ['src/auth/login.ts', 'README.md', '.github/workflows/ci.yml'];
   const sensitive = { count: 2, files: ['src/auth/login.ts', '.github/workflows/ci.yml'] };
-  // The CI file is also one to look at before merging (ADR 0384).
+  // The CI file is also one to look at before merging.
   const look = { ci: { count: 1, files: ['.github/workflows/ci.yml'] } };
 
   it('records the files that match, as git named them, from where the change starts to the commit pushed', async () => {
@@ -2142,7 +2142,7 @@ describe('pullRequestActions: where the sensitive-path diff starts, and when it 
       ordered({ issue: 12 }),
       ...brewed,
       ...opening,
-      // The merge is the commit the push publishes, so it is on the line to it (ADR 0452).
+      // The merge is the commit the push publishes, so it is on the line to it.
       applied(mergeKey, { base: merged, merged: tip }),
     ]);
     const { actions, diffs } = actionsWith({ sensitivePaths, touched });
@@ -2519,7 +2519,7 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
     const { actions } = withRemote({ [branch]: fixed });
     const recorded = applied(push2, { branch, commit: fixed, from: from2 });
     const state = fold([...onTap, ...round, recorded, ended]);
-    // Nor a body: the pull request ended before it was rendered again (ADR 0227).
+    // Nor a body: the pull request ended before it was rendered again.
     assert.deepEqual(keysOf(state, actions), [push2, open]);
   });
 

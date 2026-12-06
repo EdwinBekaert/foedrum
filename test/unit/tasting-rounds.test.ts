@@ -1,4 +1,4 @@
-// A later tasting round reviews the change since the round before (#500, ADR 0190, ADR 0196): a
+// A later tasting round reviews the change since the round before (ADR 0196): a
 // lens step's attempt after an earlier attempt of it that reviewed (a verdict, or blocked by
 // findings, whatever sent the batch back) gets the change from the commit that round reviewed to
 // HEAD beside the whole change, and the engine's fixed text says to review only that. The first
@@ -204,7 +204,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
 
   it('gives round 2 after a findings route the change since the commit round 1 reviewed, beside the whole change', async () => {
     const { prompt, calls, dirs } = await planRound(ROUND_TWO, 2);
-    // Every read, the merge-base checks too, in the clone, never in a worktree (ADR 0137).
+    // Every read, the merge-base checks too, in the clone, never in a worktree.
     assert.ok(dirs.includes(join('/clones', 'acme/api')));
     assert.deepEqual(
       dirs.filter((dir) => dir !== join('/clones', 'acme/api')),

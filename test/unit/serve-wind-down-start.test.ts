@@ -1,6 +1,6 @@
-// A wind-down a person types while serve is still starting (#1239, ADR 0472): serve holds its lock
-// from the start, so it is this serve's, not one a serve that ended another way left over. An
-// in-memory store and a fake GitHub; no process starts (ADR 0021).
+// A wind-down a person types while serve is still starting (ADR 0472): serve holds its lock from
+// the start, so it is this serve's, not one a serve that ended another way left over. An in-memory
+// store and a fake GitHub.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

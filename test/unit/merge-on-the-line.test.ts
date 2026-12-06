@@ -1,7 +1,7 @@
 // Git's answer whether a commit is on the line to a head (ADR 0452): `isAncestorIn` reads exit 0
 // and 1 and refuses any other end; the red tests read the map at the base merged on the line to the
 // attempt's branch, else where the batch started; and an attempt plan that must ask git for a
-// merge says so when it has none. A fake git and test map (ADR 0021).
+// merge says so when it has none.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -99,7 +99,7 @@ const started = (stepId: string, commit: string): Event[] => {
   ];
 };
 const gaugeTip = 'e'.repeat(40);
-/** A succeeded step; the Gauger's records the tip its commits end at (ADR 0478). */
+/** A succeeded step; the Gauger's records the tip its commits end at. */
 const finished = (stepId: string, output: object, tip?: string): Event => ({
   type: 'step.finished',
   at: '2026-10-15T12:00:00.000Z',

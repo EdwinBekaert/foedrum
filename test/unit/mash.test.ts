@@ -1,8 +1,7 @@
 // The Brewmaster and the `mash` recipe (ADR 0234): `foedrum brew` on an issue labelled recipe:mash
 // plans it and shows the plan on the issue, with the default Brewmaster and a mash of the test's own
-// without lenses, which mash-lenses.test.ts covers, with serve's shell over an
-// in-memory store, fake worktrees, a fake GitHub and the scripted runner. No process starts
-// (ADR 0021).
+// without lenses, which mash-lenses.test.ts covers, with serve's shell over an in-memory store, fake
+// worktrees, a fake GitHub and the scripted runner.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
@@ -38,7 +37,7 @@ import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const t0 = new Date('2026-10-28T12:00:00.000Z');
 
-/** Three sub-orders, every field of the plan among them (ADR 0233). */
+/** Three sub-orders, every field of the plan among them. */
 const subOrders = [
   {
     id: 'schema',
@@ -104,7 +103,6 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
     const files = serveInputs().files;
     // No Brewery brewer of its own named brewmaster: it comes from defaults/.
     const { defaults } = readBreweryFiles(dir.path);
-    // Without the default mash's lenses, which test/unit/mash-lenses.test.ts covers (ADR 0321).
     const mash = recipeText(
       'mash',
       [
@@ -167,7 +165,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
     const runnerOf = (plan: (start: AttemptStart) => Promise<ClaudeAttemptPlan>): BrewerRunner => {
       const inner = fakeBrewerRunner(
         () => queue.shift(),
-        // claude's init, so a retry and an answer can resume the session (ADR 0117).
+        // claude's init, so a retry and an answer can resume the session.
         { session: () => ({ sessionId: 's', model: 'claude-opus-5-5', claudeVersion: '2.1.301' }) },
       );
       return {
@@ -179,7 +177,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
             cwds.push(made.cwd);
             const end = await inner.start(start).ended;
             // The out doc stays in its worktree, as the real session leaves it: a plan lens step's
-            // Taster's under its own name, which the route and a later round read (ADR 0128).
+            // Taster's under its own name, which the route and a later round read.
             if (end.outDoc !== undefined) {
               mkdirSync(made.cwd, { recursive: true });
               const doc = start.ref.stepId === 'naive' ? 'taste.md' : 'plan.md';
@@ -276,7 +274,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
 
   it('links the plan comment from the status comment, on the Brewery issue (#658)', async () => {
     assert.equal(await runBrew(setup, shell([planned]), request), 3, lines.join('\n'));
-    // Two minutes on, past the status comment's limit of one revision a minute (ADR 0072).
+    // Two minutes on, past the status comment's limit of one revision a minute.
     now = new Date(t0.getTime() + 2 * 60_000);
     assert.equal(await runBrew(setup, shell([]), request), 3, lines.join('\n'));
     const id = comments().find(({ body }) => body.includes('plan of batch'))?.id;
@@ -532,7 +530,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       const gits: string[] = [];
       const tasting: ServeShell = {
         ...shell([planned, tasted, planned, tasted]),
-        // The Taster's house yeast is read at the commit it reviews (ADR 0169): the clone has none.
+        // The Taster's house yeast is read at the commit it reviews: the clone has none.
         git: (_cwd, args) => {
           gits.push(args.join(' '));
           return args[0] === 'ls-tree'
@@ -542,7 +540,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       };
       assert.equal(await runBrew(setup, tasting, request), 3, lines.join('\n'));
       assert.deepStrictEqual(started, ['plan#1', 'naive#1', 'plan#2', 'naive#2']);
-      // Its house yeast, and the bases the system map is read at (ADR 0317), and no change: no
+      // Its house yeast, and the bases the system map is read at, and no change: no
       // diff is read for a plan.
       assert.deepStrictEqual(
         [...new Set(gits.map((call) => call.split(' ')[0]))],
@@ -628,7 +626,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       { verdict: 'changes', findings: [flag, guide] },
       'Two entries leave a guess',
     );
-    // An approval with no finding: any finding would send the plan back again (ADR 0354).
+    // An approval with no finding: any finding would send the plan back again.
     const approves = behave.succeedWith(
       { verdict: 'approve', findings: [] },
       'Each entry reads alone',
@@ -943,7 +941,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       assert.equal(await runBrew(setup, shell([planned]), request), 3, lines.join('\n'));
       assert.match(status(), /^- [^\n]*`plan`/m);
       assert.doesNotMatch(status(), /^- [^\n]*`lauter`/m);
-      // Two minutes on, past the status comment's limit of one revision a minute (ADR 0072).
+      // Two minutes on, past the status comment's limit of one revision a minute.
       now = new Date(t0.getTime() + 2 * 60_000);
       assert.equal(await runBrew(setup, shell([corrected]), lauter), 3, lines.join('\n'));
       assert.match(status(), /^- [^\n]*`lauter`/m);
@@ -1028,7 +1026,7 @@ describe('foedrum brew on recipe:mash, with the default Brewmaster (ADR 0234)', 
       const invalid = behave.succeedWith({ subOrders: [missing, ...rest] }, 'Corrected');
       assert.equal(await runBrew(setup, shell([planned]), request), 3, lines.join('\n'));
       assert.equal(await runBrew(setup, shell([invalid]), lauter), 3, lines.join('\n'));
-      // brew finds the batch waiting for a session and reopens it (ADR 0222).
+      // brew finds the batch waiting for a session and reopens it.
       assert.equal(await runBrew(setup, shell([corrected]), request), 3, lines.join('\n'));
       assert.deepStrictEqual(started, ['plan#1', 'lauter#1', 'lauter#2']);
       assert.ok(

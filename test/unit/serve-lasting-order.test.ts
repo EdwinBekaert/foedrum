@@ -1,6 +1,6 @@
 // The order of serve's lasting lines within a tick (ADR 0434): the cleanup of a batch that ended in
 // the tick follows the lines of the work it cleans. serve's shell of serve.test.ts over a virtual
-// clock, with a runner that ends each attempt itself; no process starts (ADR 0021).
+// clock, with a runner that ends each attempt itself.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

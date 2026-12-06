@@ -1,7 +1,7 @@
 // What `foedrum serve` says of its checkout at its start, and the heartbeat it records for
-// `foedrum status` (#1376), through runServe with the shell of serve.test.ts: the shell's `behind`
-// stands for the fetch and the count, which checkout-behind.test.ts and serve-shell.test.ts test.
-// A clock only the waits move; no process starts (ADR 0021).
+// `foedrum status` (ADR 1376), through runServe with the shell of serve.test.ts: the shell's
+// `behind` stands for the fetch and the count, which checkout-behind.test.ts and
+// serve-shell.test.ts test. A clock only the waits move.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

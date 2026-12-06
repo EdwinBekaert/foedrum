@@ -1,12 +1,8 @@
-// `foedrum init` (ADR 0199, ADR 0207): asks a few questions on the terminal, builds a Brewery's
-// files from the answers and from what GitHub says of each target repository, and checks each
-// against its schema. Inside a Brewery, from any depth, it updates that Brewery; elsewhere it asks
-// whether and in which folder to create one, never inside another repository, and creates and
-// clones its repository, or clones one GitHub has after a yes (ADR 0393). It writes the
-// new files and asks before changing one that is there, offers the intake label in each target
-// repository, commits and pushes after asking, offers the foedrum command on the PATH (ADR 0210),
-// then runs doctor. The ports are the terminal, the files, GitHub through gh, git, doctor and the
-// machine the command goes on; init-main.ts gives the real ones.
+// `foedrum init`: builds a Brewery's files from a few answers and what GitHub says of each target
+// repository, in the Brewery it runs in or a new one it creates, never inside another repository,
+// and asks before it changes a file, labels, commits or pushes. The ports are the terminal, the
+// files, GitHub through gh, git, doctor and the machine the command goes on; init-main.ts gives the
+// real ones. The rules are docs/design/humans/commands.md's.
 
 import { posix } from 'node:path';
 import { npmTestLine, npmTestNotes, readTestLine, testLineNotes } from '../checks/test-line.ts';
@@ -35,16 +31,16 @@ export interface InitPorts {
   /** Files and folders, by their path from the working directory with `/`. */
   files: {
     exists: (path: string) => boolean;
-    /** The names in the folder `path`; `undefined` when it is not a folder (ADR 0393). */
+    /** The names in the folder `path`; `undefined` when it is not a folder. */
     entries: (path: string) => string[] | undefined;
     read: (path: string) => string | undefined;
     write: (path: string, text: string) => void;
   };
-  /** The login gh uses (ADR 0073). */
+  /** The login gh uses. */
   login: () => Promise<string>;
   /** What GitHub says of `repo`. */
   repository: (repo: string) => Promise<RepositoryFacts>;
-  /** What init does on GitHub through gh's login (ADR 0207). */
+  /** What init does on GitHub through gh's login. */
   github: {
     exists: (repo: string) => Promise<boolean>;
     /** Creates `repo`, empty, under `login` when it is the owner, else under the organization. */
@@ -56,17 +52,17 @@ export interface InitPorts {
   git: (folder: string, args: readonly string[]) => Promise<GitResult>;
   /** doctor's report on the clone in `folder`, and whether it found the machine ready. */
   doctor: (folder: string) => Promise<{ ok: boolean; report: string }>;
-  /** The machine the `foedrum` command is written on (ADR 0210). */
+  /** The machine the `foedrum` command is written on. */
   shim: ShimPorts;
 }
 
-/** The plugin the Brewery's sessions enable, from this repository as its marketplace (ADR 0125). */
+/** The plugin the Brewery's sessions enable, from this repository as its marketplace. */
 const PLUGIN = 'foedrum@foedrum';
 const PLUGIN_COMMANDS = [
   'claude plugin marketplace add EdwinBekaert/foedrum',
   `claude plugin install ${PLUGIN} --scope project`,
 ];
-/** The label the intake claims a target repository's issues by (ADR 0068). */
+/** The label the intake claims a target repository's issues by. */
 const INTAKE_LABEL = 'foedrum:brew';
 const LABEL_DESCRIPTION = 'Foedrum brews an issue with this label into a pull request';
 const COMMIT_MESSAGE = 'Set up the Brewery with foedrum init';
@@ -74,7 +70,7 @@ const PUSH = ['push', '-u', 'origin', 'HEAD'];
 const IGNORED = '.foedrum/';
 /** A name Windows keeps for a device, before any dot: no folder can have it (CON, NUL, COM1, …). */
 const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
-/** No levels or efforts of its own: every one is Foedrum's default (ADR 0153, ADR 0397). */
+/** No levels or efforts of its own: every one is Foedrum's default. */
 const MODELS = `// What a model level or an effort runs as, over Foedrum's defaults (ADR 0153, ADR 0397),
 // such as { "claude": { "efforts": { "larger": "xhigh" } } }.
 { "claude": {} }
@@ -88,7 +84,7 @@ class Refused extends Error {}
 
 export type Parsed<T> = { value: T } | { refused: string };
 
-/** The options a question may be keyed by a repository or file in, `<key>=<answer>` (ADR 0212). */
+/** The options a question may be keyed by a repository or file in, `<key>=<answer>`. */
 const KEYED = ['alias', 'use-checks', 'check', 'change', 'label'] as const;
 
 /** The option that answers a question: its name, and the repository or file it is keyed by. */
@@ -199,7 +195,7 @@ const passes = <T>(path: string, text: string, schema: z.ZodType<T>): void => {
 
 /**
  * The five checks of a Node repository: its scripts by name, and for `test` a line that saves its
- * reports where Foedrum knows its runner, else `npm test` (ADR 0376).
+ * reports where Foedrum knows its runner, else `npm test`.
  */
 const nodeChecks = (scripts: Json): Record<CheckName, string | null> =>
   Object.fromEntries(
@@ -210,19 +206,18 @@ const nodeChecks = (scripts: Json): Record<CheckName, string | null> =>
     }),
   ) as Record<CheckName, string | null>;
 
-/** Whether npm runs a `pretest` or `posttest` script around the test script (ADR 0376). */
+/** Whether npm runs a `pretest` or `posttest` script around the test script. */
 const hooksOf = (scripts: Json): boolean =>
   typeof scripts.pretest === 'string' || typeof scripts.posttest === 'string';
 
-/** What init says it could not set up of a test line (ADR 0376). */
+/** What init says it could not set up of a test line. */
 const sayTestLine = (say: (line: string) => void, notes: readonly string[]): void => {
   for (const note of notes) say(`  test line: ${note}`);
 };
 
 /**
  * The rules that let a brewer run a Node repository's checks, in the shapes the default Cellarman
- * runs them: each script, lint with `--write` on the files it changed, and one test file at a time
- * (ADR 0163, ADR 0199).
+ * runs them: each script, lint with `--write` on the files it changed, and one test file at a time.
  */
 const nodeTools = (checks: Record<string, string | null>): string[] =>
   CheckName.options.flatMap((check) => {
@@ -256,10 +251,10 @@ const suggestedAlias = (repo: string): string =>
     .replace(/^[0-9]+/, '')
     .slice(0, 20);
 
-/** The answers given as options, each as it would be typed (ADR 0212). */
+/** The answers given as options, each as it would be typed. */
 export type InitAnswers = Omit<InitCommand, 'command'>;
 
-/** Where a folder is: in no repository, or in one whose top is `top`, a Brewery or not (ADR 0393). */
+/** Where a folder is: in no repository, or in one whose top is `top`, a Brewery or not. */
 type Place = { kind: 'none' } | { kind: 'brewery' | 'repository'; top: string };
 
 /** A folder from the working directory in one form: `/` between names, none at the end, `''` for itself. */
@@ -275,8 +270,8 @@ const folderPath = (path: string): string => {
 const shown = (folder: string): string => (folder === '' ? '.' : folder);
 
 /**
- * The repository `folder` is in, from git's `rev-parse --show-cdup`, which says its top from there
- * (ADR 0393): a Brewery when `foedrum.jsonc` is at its top. A git that fails otherwise is a line.
+ * The repository `folder` is in, from git's `rev-parse --show-cdup`, which says its top from
+ * there: a Brewery when `foedrum.jsonc` is at its top. A git that fails otherwise is a line.
  */
 const placeOf = async (ports: InitPorts, folder: string): Promise<Place | string> => {
   const shownCdup = await ports.git(folder, ['rev-parse', '--show-cdup']);
@@ -298,16 +293,16 @@ interface Chosen {
 }
 
 /**
- * The folder a Brewery goes in, as answered (ADR 0393): a Brewery's clone is used at its top; a
+ * The folder a Brewery goes in, as answered: a Brewery's clone is used at its top; a
  * folder in another repository, a missing one whose nearest folder is in one, a file and a folder
  * with files are refused, so init never writes into another project; on Windows, so is a network
- * or device path (ADR 0401).
+ * or device path.
  */
 const chooseFolder = async (ports: InitPorts, answer: string): Promise<Parsed<Chosen>> => {
   const { files } = ports;
   const windows = ports.shim.platform === 'win32';
   const typed = windows ? answer.replaceAll('\\', '/') : answer;
-  // A network or device path would fold into a folder on the current drive (ADR 0401).
+  // A network or device path would fold into a folder on the current drive.
   if (windows && typed.startsWith('//')) {
     return {
       refused: `${answer} is a network or device path; these are not supported: give a folder on a drive`,
@@ -348,7 +343,7 @@ const chooseFolder = async (ports: InitPorts, answer: string): Promise<Parsed<Ch
   return { value: { folder, brewery: false } };
 };
 
-/** A foedrum.jsonc that reads but does not pass is the user's to fix (ADR 0199): its reason. */
+/** A foedrum.jsonc that reads but does not pass is the user's to fix: its reason. */
 const configProblem = (config: Existing, text: string | undefined): string | undefined => {
   if (config.kind !== 'read') return undefined;
   const checked = readJsonc(text ?? '', BreweryConfig);
@@ -372,7 +367,7 @@ const cdLine = (folder: string): string | undefined => {
 /** Runs `foedrum init` through `ports`, with the answers `given` as options. */
 export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promise<CliResult> => {
   const { say, files } = ports;
-  // Where init runs: in a Brewery, in another repository, or in none (ADR 0393).
+  // Where init runs: in a Brewery, in another repository, or in none.
   const here = await placeOf(ports, '');
   if (typeof here === 'string') return refuse(here);
   // The Brewery's folder from the working directory, `''` for itself; known once it is asked.
@@ -380,7 +375,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
   const at = (path: string): string => posix.join(folder, path);
   const noInput = given['no-input'] === true;
 
-  // The keyed options' answers, by option and key, each given once (ADR 0212).
+  // The keyed options' answers, by option and key, each given once.
   const keyed = new Map<string, string>();
   for (const name of KEYED) {
     for (const item of given[name] ?? []) {
@@ -398,7 +393,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
   };
 
   // The answer `option` gives, or else asks until one passes `parse`, which says why it does not.
-  // An option's answer that does not pass, or none under --no-input, refuses init (ADR 0212).
+  // An option's answer that does not pass, or none under --no-input, refuses init.
   const answer = async <T>(
     question: string,
     option: Option,
@@ -449,7 +444,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
     await check();
   };
 
-  // Whether each target has the intake label, read once (ADR 0207).
+  // Whether each target has the intake label, read once.
   const labels = new Map<string, Promise<boolean>>();
   const labelled = (repo: string): Promise<boolean> => {
     const read = labels.get(repo) ?? ports.github.hasLabel(repo, INTAKE_LABEL);
@@ -478,7 +473,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
   }
   try {
     const login = await ports.login();
-    // The repository init creates after every question, when it creates one (ADR 0207).
+    // The repository init creates after every question, when it creates one.
     let create: { isPrivate: boolean } | undefined;
     // The name a new or cloned folder's Brewery was given; a Brewery's own is read from its file.
     let asked: string | undefined;
@@ -495,7 +490,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
         say('Nothing is created');
         return { exitCode: 0, stdout: '', stderr: '' };
       }
-      // Beside the repository init is in, else where it runs (ADR 0393).
+      // Beside the repository init is in, else where it runs.
       const byDefault =
         here.kind === 'repository' ? folderPath(posix.join(here.top, '../foedrum-brewery')) : '';
       const chosen = await ask(
@@ -515,7 +510,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
         asked = named.brewery;
         if (chosen.clone === true) {
           // An empty clone is init's own earlier one only for the repository GitHub has and the
-          // user took (ADR 0393), its origin as configured, before any url.insteadOf rewrites it,
+          // user took, its origin as configured, before any url.insteadOf rewrites it,
           // and without case, as GitHub reads names. A read that fails prints nothing to match.
           const origin = await ports.git(folder, ['config', '--get', 'remote.origin.url']);
           const url = origin.stdout.trim().toLowerCase();
@@ -527,7 +522,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
           say(`${shown(folder)} is the clone of ${asked} made before`);
           created = `; ${asked} is cloned into the folder ${shown(folder)}`;
         } else if (named.isPrivate === undefined) {
-          // A repository GitHub has is cloned now, to read what it holds (ADR 0393).
+          // A repository GitHub has is cloned now, to read what it holds.
           const cloned = await ports.git('', ['clone', '--', urlOf(asked), shown(folder)]);
           if (cloned.code !== 0) return refuse(`git clone failed: ${gitFailure(cloned)}`);
           say(`Cloned ${asked} into ${shown(folder)}`);
@@ -629,7 +624,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
         },
       );
       aliases.add(alias);
-      // What it read of a Node repository, proposed for the user to confirm (ADR 0023).
+      // What it read of a Node repository, proposed for the user to confirm.
       let scripts = readScripts;
       if (scripts !== undefined) {
         const proposed = nodeChecks(scripts);
@@ -656,7 +651,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
             },
           );
         }
-        // A typed line of a runner Foedrum knows gets the flags that save its report (ADR 0376).
+        // A typed line of a runner Foedrum knows gets the flags that save its report.
         const typed = checks.test;
         if (typeof typed === 'string') {
           checks.test = readTestLine(typed).withReport ?? typed;
@@ -666,7 +661,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
       } else {
         checks = nodeChecks(scripts);
       }
-      // A brewer runs a Node repository's checks itself before it commits (ADR 0163).
+      // A brewer runs a Node repository's checks itself before it commits.
       const tools = scripts === undefined ? [] : nodeTools(checks);
       for (const tool of tools) if (!ceiling.includes(tool)) ceiling.push(tool);
       repositories[repo] = {
@@ -706,7 +701,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
     ];
 
     // The questions after the repository is created, answered from their options now, or refused
-    // under --no-input, so nothing is created or written before a refusal (ADR 0212).
+    // under --no-input, so nothing is created or written before a refusal.
     for (const plan of plans) {
       if (plan.changes === undefined || plan.changes.length === 0) continue;
       const option = { name: 'change', key: plan.path } as const;
@@ -730,7 +725,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
     }
 
     // Every question about the files is answered: the repository is created only now, so input
-    // that ended early leaves none behind (ADR 0207).
+    // that ended early leaves none behind.
     if (create !== undefined) {
       const { isPrivate } = create;
       try {
@@ -769,7 +764,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
     say(`Written: ${written.length === 0 ? 'none' : written.join(', ')}`);
 
     for (const repo of targets) await intakeLabel(ports, confirm, labelled, repo);
-    // Who labels counts, not who opens: a team's colleagues go in users (ADR 0359).
+    // Who labels counts, not who opens: a team's colleagues go in users.
     if (targets.length > 0) {
       say(
         `An issue is brewed once someone in foedrum.jsonc's users adds ${INTAKE_LABEL} to it, whoever opened it; a team adds its colleagues to users`,
@@ -781,7 +776,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
       folder,
       plans.map(({ path }) => path),
     ));
-    // The foedrum command on the PATH, before doctor's report (ADR 0210).
+    // The foedrum command on the PATH, before doctor's report.
     await offerShim(ports.shim, {
       say,
       ask: (question, name, parse) => answer(question, { name }, parse),
@@ -800,7 +795,7 @@ export const runInit = async (ports: InitPorts, given: InitAnswers = {}): Promis
   say('');
   say('Each machine runs these once, in the Brewery, for the plugin:');
   for (const command of PLUGIN_COMMANDS) say(command);
-  // A command cannot change its terminal's folder: the line to type next (ADR 0393).
+  // A command cannot change its terminal's folder: the line to type next.
   if (folder !== '') {
     say(`The Brewery is in the folder ${folder}`);
     const cd = cdLine(folder);
@@ -821,9 +816,9 @@ type Ask = <T>(
 const urlOf = (repo: string): string => `https://github.com/${repo}.git`;
 
 /**
- * The name of a new folder's Brewery (ADR 0393): one GitHub has is used after a yes, its
- * `isPrivate` undefined, and another is asked after a no; one it has not is created after every
- * question (ADR 0207), private unless answered public.
+ * The name of a new folder's Brewery: one GitHub has is used after a yes, its `isPrivate`
+ * undefined, and another is asked after a no; one it has not is created after every question,
+ * private unless answered public.
  */
 const nameNew = async (
   ports: InitPorts,
@@ -886,7 +881,7 @@ const labelCommand = (repo: string): string =>
   `gh label create ${INTAKE_LABEL} --repo ${repo} --description "${LABEL_DESCRIPTION}" --color ${LABEL_COLOR}`;
 
 /**
- * The intake label in `repo`, after asking (ADR 0207): one that is there is left alone; a no, or a
+ * The intake label in `repo`, after asking: one that is there is left alone; a no, or a
  * label it cannot read or create, prints the command that creates it, and init goes on.
  */
 const intakeLabel = async (
@@ -915,7 +910,7 @@ const intakeLabel = async (
 };
 
 /**
- * Commits and pushes the Brewery's files git lists as new or changed, after asking (ADR 0207). A no
+ * Commits and pushes the Brewery's files git lists as new or changed, after asking. A no
  * leaves them written and says how; false when a git call failed.
  */
 const commitAndPush = async (

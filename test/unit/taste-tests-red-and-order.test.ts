@@ -1,7 +1,7 @@
-// The Taster that reads the Gauger's tests before any code is written knows two things (#1282,
-// ADR 0493, amending ADR 0463): a new test that fails at HEAD is the red step working, never a
-// finding by itself, and a test is judged against the order, never against an ADR or design page the
-// batch itself added. Read from the default recipes as loaded, no process starts (ADR 0021).
+// The Taster that reads the Gauger's tests before any code is written knows two things (ADR 0493):
+// a new test that fails at HEAD is the red step working, never a finding by itself, and a test is
+// judged against the order, never against an ADR or design page the batch itself added. Read from
+// the default recipes as loaded.
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';

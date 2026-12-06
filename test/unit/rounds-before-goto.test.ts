@@ -1,4 +1,4 @@
-// A route's rounds where its goto step has no attempt at all (#1261, ADR 0480): a batch that has
+// A route's rounds where its goto step has no attempt at all (ADR 0480): a batch that has
 // not reached it counts none, for the pass and the per-run counts alike.
 
 import assert from 'node:assert/strict';

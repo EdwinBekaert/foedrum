@@ -1,6 +1,6 @@
 // Test-first recipes through `foedrum serve` (ADR 0078): the Gauger's tests, the red proof that
 // reads them, and the guards on the brewer after it. An in-memory store, fake worktrees, a fake
-// GitHub and a fake test command; no process starts (ADR 0021).
+// GitHub and a fake test command.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -41,7 +41,7 @@ describe('runServe', () => {
       '"maxAttempts": 1,\n  "guards": ["testsUnchanged"]',
     );
     const gauger = brewer.replace('"name": "cellarman"', '"name": "gauger"');
-    // A survey ahead of the Gauger, whose check reads its map against one run (ADR 0298).
+    // A survey ahead of the Gauger, whose check reads its map against one run.
     const surveying = JSON.stringify({
       name: 'nip',
       type: 'brew',
@@ -67,7 +67,7 @@ describe('runServe', () => {
       web: Record<string, unknown>,
       recipeText = nip,
       gaugerText = gauger,
-      /** The Brewery's test maps, for a repository whose map it keeps (ADR 0018). */
+      /** The Brewery's test maps, for a repository whose map it keeps. */
       testMaps: { path: string; text: string }[] = [],
     ) => {
       const files = serveInputs().files;
@@ -98,7 +98,7 @@ describe('runServe', () => {
       "diff --git a/add.test.mjs b/add.test.mjs\n--- /dev/null\n+++ b/add.test.mjs\n@@ -0,0 +1 @@\n+test('adds two numbers', () => assert.equal(add(1, 2), 3));\n";
 
     // The commit each of the Gauger's attempt branches is at once it ran, none of them the commit
-    // it started at, so a range that ends at a branch's tip says which tip it took (ADR 0478).
+    // it started at, so a range that ends at a branch's tip says which tip it took.
     const gaugeTips = {
       'foedrum/14-1/gauge/1': 'c'.repeat(40),
       'foedrum/14-1/gauge/2': 'd'.repeat(40),
@@ -110,13 +110,13 @@ describe('runServe', () => {
       testFirst: ServeSetup,
       taps: string[] = [],
       clonedGit?: Git,
-      /** The text of the clone's test map at every commit, when it has one (ADR 0274). */
+      /** The text of the clone's test map at every commit, when it has one. */
       testMap?: string,
-      /** Where in its worktree the test run also writes its TAP, as a test map names it (ADR 0274). */
+      /** Where in its worktree the test run also writes its TAP, as a test map names it. */
       reportAt?: string,
       /** The brewers' runner; default one whose every attempt succeeds. */
       brewing?: BrewerRunner,
-      /** The commit each attempt branch is at once its brewer ran, by branch name (ADR 0478). */
+      /** The commit each attempt branch is at once its brewer ran, by branch name. */
       tips: Record<string, string> = gaugeTips,
     ) => {
       const log = createCommandLog({ store: f.store, recipes: testFirst.recipes });
@@ -157,7 +157,7 @@ describe('runServe', () => {
           exec,
           git: async (cwd, args) => {
             if (clonedGit !== undefined) return clonedGit(cwd, args);
-            // The clone has no test map unless the test gives one, and nothing deleted (ADR 0274).
+            // The clone has no test map unless the test gives one, and nothing deleted.
             if (args[0] === 'ls-tree') {
               const entry = `100644 blob ${'e'.repeat(40)}\t.foedrum/test-map.jsonc\u0000`;
               return { code: 0, stdout: testMap === undefined ? '' : entry, stderr: '' };
@@ -165,7 +165,7 @@ describe('runServe', () => {
             if (args[0] === 'cat-file' && testMap !== undefined) {
               return { code: 0, stdout: testMap, stderr: '' };
             }
-            // The worktree's manifests, as the map records them: the map is fresh (ADR 0282).
+            // The worktree's manifests, as the map records them: the map is fresh.
             if (args[0] === 'ls-files' && testMap !== undefined) {
               const { paths } = (JSON.parse(testMap) as { derivedFrom: { paths: string[] } })
                 .derivedFrom;
@@ -221,7 +221,7 @@ describe('runServe', () => {
     });
 
     it('a test-first recipe with a survey and no test map does not stick before its first step', async () => {
-      // The repository keeps its test map, and has none: the survey proposes one (ADR 0298).
+      // The repository keeps its test map, and has none: the survey proposes one.
       const { brewed, batch } = await brewTestFirst(testFirstSetup({}, surveying));
       assert.equal(brewed[0], 'survey');
       const reason = batch?.lane.kind === 'stuck' ? batch.lane.reason : undefined;
@@ -232,7 +232,7 @@ describe('runServe', () => {
     });
 
     it('still sticks a surveying batch before its first step when the Brewery keeps the test map: regression test', async () => {
-      // A survey cannot write the Brewery, so no map would come of it (ADR 0298).
+      // A survey cannot write the Brewery, so no map would come of it.
       const { brewed, batch } = await brewTestFirst(
         testFirstSetup({ testMap: 'brewery' }, surveying),
       );
@@ -309,7 +309,7 @@ describe('runServe', () => {
         testMap,
         'test-results.tap',
       );
-      // No Maltster ran: the survey ended before its session (ADR 0298).
+      // No Maltster ran: the survey ended before its session.
       assert.equal(brewed[0], 'gauge');
       const survey = batch?.steps.get('survey')?.attempts.get(1);
       assert.equal(
@@ -323,8 +323,8 @@ describe('runServe', () => {
     });
 
     // A clone with a test map at every commit, whose one module keeps add.test.mjs, and on each
-    // attempt branch the test file as the Gauger committed it; the map is fresh by its manifests
-    // (ADR 0274, ADR 0282). It records where it read each diff, and its range.
+    // attempt branch the test file as the Gauger committed it; the map is fresh by its manifests.
+    // It records where it read each diff, and its range.
     const webMap = JSON.stringify({
       derivedFrom: { globs: ['package.json'], paths: ['package.json'] },
       modules: [
@@ -357,7 +357,7 @@ describe('runServe', () => {
           );
         }
         if (args[0] === 'ls-files') return ok('package.json\0');
-        // The attempt made no merge: its own change is one stretch (ADR 0358).
+        // The attempt made no merge: its own change is one stretch.
         if (args[0] === 'rev-list') return ok('');
         if (args.includes('--diff-filter=D') || args.includes('--name-only')) return ok('');
         const end = args.indexOf('--');
@@ -499,15 +499,15 @@ describe('runServe', () => {
       assert.equal(batch?.lane.kind, 'on_tap');
       assert.deepStrictEqual([brewed, checks], [['gauge', 'implement'], ['npm test']]);
       // The red proof and the guard read the Gauger's commits, in the local clone the worktrees
-      // were added to, never in a worktree (#210): from where it started to the tip its step
-      // recorded, a commit and not its branch (ADR 0478).
+      // were added to, never in a worktree: from where it started to the tip its step recorded, a
+      // commit and not its branch.
       assert.deepStrictEqual(
         read.map(({ cwd }) => cwd),
         [clone, clone, clone],
       );
       const [proof, guard, own] = read.map(({ range }) => range);
       for (const range of [proof, guard]) assert.equal(range, `${FAKE_COMMIT} ${gaugeTip}`);
-      // Then the Cellarman's own change, against the test files the base holds (ADR 0358).
+      // Then the Cellarman's own change, against the test files the base holds.
       assert.match(own ?? '', /^[0-9a-f]{40} refs\/heads\/foedrum\/14-1\/implement\/1$/);
     });
 
@@ -527,7 +527,7 @@ describe('runServe', () => {
       const importLine = "import { add } from './add.mjs';";
       const test = "test('adds two numbers', () => assert.equal(add(1, 2), 3));";
       const gauged = `diff --git a/add.test.mjs b/add.test.mjs\n--- /dev/null\n+++ b/add.test.mjs\n@@ -0,0 +1,2 @@\n+${importLine}\n+${test}\n`;
-      // The cellarman edits only the import line, which ADR 0078's rule lets change.
+      // The cellarman edits only the import line, which the guard lets change.
       const edited = importLine.replace('./add.mjs', './sum.mjs');
       const own = `diff --git a/add.test.mjs b/add.test.mjs\n--- a/add.test.mjs\n+++ b/add.test.mjs\n@@ -1 +1 @@\n-${importLine}\n+${edited}\n`;
       const [mapBlob, testBlob] = ['a'.repeat(40), 'b'.repeat(40)];
@@ -542,7 +542,7 @@ describe('runServe', () => {
           return ok(`100644 blob ${blob}\t${path}\0`);
         }
         if (args[0] === 'cat-file') return ok(path === mapBlob ? map : `${edited}\n${test}\n`);
-        // The worktree's manifests, as the map records them: the map is fresh (ADR 0282).
+        // The worktree's manifests, as the map records them: the map is fresh.
         if (args[0] === 'ls-files') return ok('package.json\0');
         const end = args.indexOf('--');
         // Every attempt of the cellarman makes the same edit: the second one is refused too.
@@ -556,7 +556,7 @@ describe('runServe', () => {
         undefined,
         'report.tap',
       );
-      // The first refusal goes to the Gauger once (ADR 0528); the second one stops the batch.
+      // The first refusal goes to the Gauger once; the second one stops the batch.
       assert.deepStrictEqual(brewed, ['gauge', 'implement', 'gauge', 'implement']);
       assert.deepStrictEqual(batch?.lane.kind === 'stuck' && batch.lane.reason, {
         kind: 'attempts_exhausted',
@@ -620,15 +620,15 @@ describe('runServe', () => {
       assert.equal(batch?.lane.kind, 'on_tap');
       assert.deepStrictEqual(brewed, ['gauge', 'gauge', 'implement']);
       // Two red proofs, then the guard of the cellarman, which reads the Gauger's commits and its
-      // own change (ADR 0358): nothing for the Gauger's second attempt. The guard's range ends at
-      // the tip of the latest success, not of the first attempt (ADR 0478).
+      // own change: nothing for the Gauger's second attempt. The guard's range ends at the tip of
+      // the latest success, not of the first attempt.
       const ranges = read.map(({ range }) => range);
       assert.equal(ranges.length, 4, ranges.join('\n'));
       assert.match(ranges[1] ?? '', new RegExp(` ${secondTip}$`));
     });
 
     it('a failed red proof still takes its onFail route', async () => {
-      // regression test: in a repository with a test map, whose module wrote no report (ADR 0274).
+      // regression test: in a repository with a test map, whose module wrote no report.
       const routed = JSON.stringify({
         name: 'nip',
         type: 'brew',

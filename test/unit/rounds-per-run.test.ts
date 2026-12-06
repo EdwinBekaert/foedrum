@@ -2,8 +2,8 @@
 // attempts it scheduled since the batch's latest recipe choice or rewind, so a later run gets its
 // own `maxRounds`; an `onPullRequestFail` route counts over the batch's life, since its rounds
 // belong to the one pull request. An `onFail` or `onBlocked` route counts only those of its
-// current pass, since the batch last came back through its step from a later step's route (#1223).
-// The recipes are the loaded ones, the command log the real one on a store in memory (ADR 0021).
+// current pass, since the batch last came back through its step from a later step's route.
+// The recipes are the loaded ones, the command log the real one on a store in memory.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -419,7 +419,7 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
       assert.equal(lane()?.kind, 'stuck');
       rewind('implement');
       run('implement', done);
-      // The task tree pushed at round 2 is recorded already: the rewind's own push is refused (ADR 0219).
+      // The task tree pushed at round 2 is recorded already: the rewind's own push is refused.
       openedAndFailed(undefined, 'b'.repeat(40));
       const after = lane();
       assert.equal(after?.kind, 'stuck', JSON.stringify(after));

@@ -1,4 +1,4 @@
-// The attempt worktree cleanup in the engine (ADR 0029, ADR 0037): which batches an event ends,
+// The attempt worktree cleanup in the engine (ADR 0037): which batches an event ends,
 // what each repository's manager is asked to clean and with which claims, and what a driver does
 // at its start. The managers are fakes; the real one is tested in attempt-worktrees*.test.ts.
 
@@ -85,7 +85,7 @@ describe('createWorktreeCleanup', () => {
         ['b-off', 'ended'],
       ]),
       leased: [ref],
-      // No ended batch here has a task tree (ADR 0084).
+      // No ended batch here has a task tree.
       unpushed: new Map(),
       open: new Set(),
     };

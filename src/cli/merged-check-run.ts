@@ -1,6 +1,7 @@
-// One run of the checks on an open pull request's merged tree, for `foedrum serve` (ADR 0203): the
+// One run of the checks on an open pull request's merged tree, for `foedrum serve`: the
 // checks of the batch's recipe's step that merges the base, read by the check runner in a worktree
-// of the merged tree, as a check step's attempt reads its own.
+// of the merged tree, as a check step's attempt reads its own. The rules are
+// docs/design/intake/open-pull-requests.md's.
 
 import type { CheckTree } from '../checks/check-runner.ts';
 import { passed } from '../checks/gravity.ts';

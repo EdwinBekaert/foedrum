@@ -1,5 +1,5 @@
-// The edges of what a Cellarman that writes the code again after a Gauger round is given (#1305,
-// ADR 0500): no Taster round to give, an earlier attempt that never ended, and a brewer that is no
+// The edges of what a Cellarman that writes the code again after a Gauger round is given
+// (ADR 0500): no Taster round to give, an earlier attempt that never ended, and a brewer that is no
 // Cellarman. The main cases are in rewrite-after-gauger-round.test.ts.
 
 import assert from 'node:assert/strict';

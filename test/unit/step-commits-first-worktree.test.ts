@@ -1,7 +1,7 @@
 // The worktree of a step's first attempt that started (`firstWorktree`): an attempt only scheduled
 // has none yet, so it is passed over. The guard reads the step's commits and the test map it
-// committed in the clone the worktrees were added to (#210, ADR 0274), on git's answers recorded
-// once in test/fixtures/git/tests-guard/ (ADR 0556).
+// committed in the clone the worktrees were added to, on git's answers recorded once in
+// test/fixtures/git/tests-guard/ (ADR 0556).
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -41,7 +41,7 @@ describe('firstWorktree', () => {
 
 describe("the guard reads the proven step's commits and map in the clone (#210)", () => {
   it('the guard reads the test map the proven step committed, in the clone (ADR 0274)', async () => {
-    // An import line, which only the map's rule keeps: ADR 0078's let it change.
+    // An import line, which only the map's rule keeps; a guard by test lines would let it change.
     const { ending, outsideClone } = await guardOnRecording('import-edited', 'gauged');
     assert.deepEqual(ending, {
       kind: 'failed',

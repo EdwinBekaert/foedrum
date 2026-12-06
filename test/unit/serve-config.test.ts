@@ -77,7 +77,7 @@ describe('serveSetup', () => {
     });
     assert.notEqual(setup.recipes.find('stout'), undefined);
     assert.equal(setup.brewers.find('stout', 'brew')?.brewer.name, 'cellarman');
-    // The check steps of the recipes, which the check runner runs (ADR 0069).
+    // The check steps of the recipes, which the check runner runs.
     assert.deepStrictEqual(setup.checks.find('porter', 'green'), ['test']);
     assert.equal(setup.checks.find('porter', 'brew'), undefined);
   });
@@ -249,7 +249,7 @@ describe('serveSetup', () => {
   });
 
   it('refuses with one line per problem, all at once', () => {
-    // models.jsonc is optional (ADR 0153), so the second problem is a file that does not read.
+    // models.jsonc is optional, so the second problem is a file that does not read.
     const problems = refused(
       inputs({
         env: {},
@@ -330,7 +330,7 @@ describe('serveSetup', () => {
     );
   });
 
-  // Foedrum reaches GitHub only through gh's own login (ADR 0073).
+  // Foedrum reaches GitHub only through gh's own login.
   it('refuses without a gh login for its host, with the line to run', () => {
     const facts = linux();
     facts.github = {
@@ -352,7 +352,7 @@ describe('serveSetup', () => {
     assert.match(problems[0] ?? '', /^claude/);
   });
 
-  // Foedrum reaches GitHub only through gh's own login (ADR 0073).
+  // Foedrum reaches GitHub only through gh's own login.
   it('needs no GitHub token, and keeps none that the environment has', () => {
     const without = ready(inputs({ env: {} }));
     assert.deepStrictEqual(without.github, { hostname: 'github.com' });
@@ -524,8 +524,8 @@ describe('serveSetup: the isolation level of check steps (ADR 0076)', () => {
     );
   });
 
-  // A setup runs in the check sandbox, network kept, wherever a check does (ADR 0158); on Linux
-  // in a network namespace of its own, away from the host's abstract Unix sockets (ADR 0218).
+  // A setup runs in the check sandbox, network kept, wherever a check does; on Linux in a network
+  // namespace of its own, away from the host's abstract Unix sockets.
   it("meets a sandboxed minimum with a repository's setup on macOS and Linux, and refuses it with the checks' line on Windows", () => {
     const files = inputs().files;
     const sandboxed = config(
@@ -562,7 +562,7 @@ describe('serveSetup: the isolation level of check steps (ADR 0076)', () => {
   });
 
   // A setup also runs before every fresh brewer attempt, so a recipe without a check step runs it
-  // too (ADR 0163).
+  // too.
   it("refuses a sandboxed minimum with a repository's setup on native Windows without a check step, and meets it on Linux and macOS", () => {
     const files = inputs().files;
     const stoutOnly = { ...files.brewery, recipes: files.brewery.recipes.slice(0, 1) };
@@ -596,11 +596,11 @@ describe('serveSetup: the isolation level of check steps (ADR 0076)', () => {
 });
 
 // Foedrum's defaults map their own model levels and efforts, and a Brewery's models.jsonc merges
-// over them entry by entry (ADR 0153, ADR 0397).
+// over them entry by entry.
 describe("serveSetup: Foedrum's default models (ADR 0153)", () => {
   // A default Gauger that names `model`, brewing the one step of a Brewery recipe.
   const gauger = cellarman.replace('"name": "cellarman"', '"name": "gauger"');
-  // Recipe stout's one step, the Gauger's on `model` (ADR 0397).
+  // Recipe stout's one step, the Gauger's on `model`.
   const gaugerRecipe = (model: ModelLevel) =>
     JSON.stringify({
       ...JSON.parse(recipe),

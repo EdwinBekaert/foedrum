@@ -1,4 +1,4 @@
-// Which attempts the recommendation of a stop reads (#1283, ADR 0494): only two that finished failed,
+// Which attempts the recommendation of a stop reads (ADR 0494): only two that finished failed,
 // and the reason it prints is shown as the surface shows a failure reason.
 
 import assert from 'node:assert/strict';

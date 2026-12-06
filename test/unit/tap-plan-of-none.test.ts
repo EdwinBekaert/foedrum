@@ -1,4 +1,4 @@
-// The plan of a run of no tests, `1..0`, as parseTap reads it (#1344, ADR 0544): only the whole
+// The plan of a run of no tests, `1..0`, as parseTap reads it (ADR 0544): only the whole
 // line is the plan, so each text beside it that is not one still has no test point and is refused.
 
 import assert from 'node:assert/strict';

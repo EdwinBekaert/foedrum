@@ -105,7 +105,7 @@ const approved: Ending = {
   output: { status: 'done', summary: 'Tasted', assumptions: [], verdict: 'approve', findings: [] },
 };
 
-/** A Taster's approval that kept `findings` and sent no round (#1434). */
+/** A Taster's approval that kept `findings` and sent no round. */
 const approvedWith = (findings: TastingFinding[]): Ending => ({
   kind: 'succeeded',
   // The round trip leaves an out doc's JSON: the findings' optional keys are not `undefined` there.
@@ -327,7 +327,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
     ended('merged');
     const { comments, latest } = commentsInMemory();
     const quiet = breweryInMemory();
-    // A driver from before ADR 0356: the comment shows the end, and nothing opens the issue.
+    // A driver that kept no such record: the comment shows the end, and nothing opens the issue.
     const status = await openDriver({
       store,
       runner: { start: () => assert.fail('no attempt starts'), progress: () => undefined },
@@ -377,7 +377,7 @@ describe('preExistingIssueEffects (ADR 0356)', () => {
       summary: 'down',
       since,
     } as const;
-    // What a driver records of a batch whose passes kept failing, and of its recovery (ADR 0335).
+    // What a driver records of a batch whose passes kept failing, and of its recovery.
     store.withTransaction((tx) => {
       tx.append(failing);
       tx.append({ type: 'batch.recovered', batchId: '12-1' });

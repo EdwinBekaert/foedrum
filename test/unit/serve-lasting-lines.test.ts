@@ -1,8 +1,7 @@
 // The lasting lines `foedrum serve` prints for what a person must know (ADR 0434), through
 // runServe: a step ended, a pull request opened, a batch Stuck, the cleanup of a batch and a failed
 // read of GitHub, with a live line on a terminal and without one. serve's shell of serve.test.ts over
-// a fake screen and a virtual clock, with a runner that ends each attempt itself; no process starts
-// (ADR 0021).
+// a fake screen and a virtual clock, with a runner that ends each attempt itself.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

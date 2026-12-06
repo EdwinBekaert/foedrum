@@ -1,6 +1,6 @@
-// House-yeast rules (ADR 0015, ADR 0018): reads rule files and selects those whose scope matches a
-// change and a lens, within a token budget (ADR 0122). Pure: /brew-review selects through it
-// (scripts/house-yeast.ts), and in src/ a batch can too (#434).
+// House-yeast rules: reads rule files and selects those whose scope matches a change and a lens,
+// within a budget. Pure, so /brew-review selects through it too (scripts/house-yeast.ts). The rules
+// are docs/design/house-yeast.md's.
 
 import { posix } from 'node:path';
 import { HouseYeastRule, type HouseYeastSelection } from '../schemas/house-yeast.ts';
@@ -76,7 +76,7 @@ export const changedFiles = (nameStatus: string): string[] =>
 
 /**
  * The files of `git diff --name-status -z` the change adds, alters or renames (new path), as git
- * wrote them, never quoted; not deleted ones (ADR 0169).
+ * wrote them, never quoted; not deleted ones.
  */
 export const changedFilesZ = (nameStatus: string): string[] => {
   // Each entry is its status, then its path, or for a rename or a copy its old and new paths.
@@ -120,12 +120,12 @@ const fileMatches = (scope: Scope, file: string): boolean =>
   (scope.globs === undefined || scope.globs.some((glob) => posix.matchesGlob(file, glob))) &&
   (scope.language === undefined || languageOf(file) === scope.language);
 
-/** A rule with neither globs nor a language: it matches every change, so curation is due (ADR 0015). */
+/** A rule with neither globs nor a language: it matches every change, so curation is due. */
 export const unscoped = ({ scope }: HouseYeastRule): boolean =>
   scope.globs === undefined && scope.language === undefined;
 
 // A rule's lens by its name matches that lens in either folder: diff/<name> or plan/<name>. A lens
-// given without its folder, as /brew-review gives its own, is the diff lens of that name (ADR 0169).
+// given without its folder, as /brew-review gives its own, is the diff lens of that name.
 const lensMatches = (ruleLens: string | undefined, given: string | undefined): boolean => {
   const lens = given === undefined || given.includes('/') ? given : `diff/${given}`;
   return (
@@ -168,12 +168,12 @@ const byPriority = (a: Rule, b: Rule): number => {
 export const section = ({ rule, body }: Rule): string =>
   `## ${rule.id} (${rule.kind})\n\n${body}\n`;
 
-// An estimate, about four characters per token, so a budget of this size needs no tokenizer (ADR 0122).
+// An estimate, about four characters per token, so a budget of this size needs no tokenizer.
 const price = (rule: Rule): number => Math.ceil(section(rule).length / 4);
 
 /**
  * The active rules whose scope matches the change and the lens, or with `everyLens` whatever lens
- * they name (ADR 0268), in order of priority, within the budget: a rule that would pass what is left
+ * they name, in order of priority, within the budget: a rule that would pass what is left
  * is cut, and the next one is tried.
  */
 export const selectRules = (
@@ -209,7 +209,7 @@ export type RuleSource = RuleFile | UnreadRuleFile;
 
 /**
  * The rule files `git ls-tree -z <commit> -- .foedrum/house-yeast/` lists: the regular `.md` files
- * directly in the folder, by path and blob id; never a link or a folder (ADR 0169).
+ * directly in the folder, by path and blob id; never a link or a folder.
  */
 export const ruleBlobs = (lsTree: string): { path: string; blob: string }[] =>
   lsTree.split('\0').flatMap((entry) => {
@@ -219,7 +219,7 @@ export const ruleBlobs = (lsTree: string): { path: string; blob: string }[] =>
 
 /**
  * The text of each of `blobs`, from what `git cat-file --batch` printed for their ids, in order,
- * or why it is not a rule's (ADR 0169); throws when the output does not hold them.
+ * or why it is not a rule's; throws when the output does not hold them.
  */
 export const blobTexts = (
   blobs: readonly { path: string; blob: string }[],
@@ -252,7 +252,7 @@ export const blobTexts = (
 };
 
 /**
- * The Brewery's rule files by layer (ADR 0169): those directly in `house-yeast/` are the Brewery
+ * The Brewery's rule files by layer: those directly in `house-yeast/` are the Brewery
  * layer, and for a repository whose rules are kept in the Brewery, those in
  * `house-yeast/<owner>/<name>/` are its repository layer.
  */
@@ -278,7 +278,7 @@ export const breweryRules = (
   };
 };
 
-/** The rules one attempt gets: its inputs, and what it records (ADR 0169). */
+/** The rules one attempt gets: its inputs, and what it records. */
 export interface PickedRules {
   inputs: PromptInput[];
   record: HouseYeastSelection;
@@ -300,10 +300,9 @@ const readLayer = (files: readonly RuleSource[]): Rules => {
 };
 
 /**
- * The rules of both layers whose scope matches `change`, within `budget` (none for `everyLens`,
- * ADR 0437): a repository rule over a Brewery rule of its id (ADR 0018), each selected one as an
- * input named `houseYeast`, and the ids selected and cut and the files left out as invalid, which
- * the attempt records (ADR 0169).
+ * The rules of both layers whose scope matches `change`, within `budget` (none for `everyLens`): a
+ * repository rule over a Brewery rule of its id, each selected one as an input named `houseYeast`,
+ * and the ids selected and cut and the files left out as invalid, which the attempt records.
  */
 export const pickRules = (
   layers: { repository: readonly RuleSource[]; brewery: readonly RuleSource[] },
@@ -320,8 +319,8 @@ export const pickRules = (
   const own = new Set(repository.rules.map(({ rule }) => rule.id));
   const rules = [...repository.rules, ...brewery.rules.filter(({ rule }) => !own.has(rule.id))];
   // A step's lenses together get the rules each would get apart, each once, in their order, and
-  // a rule one lens cut and another selected counts as selected (ADR 0220). A step that writes
-  // gets every rule that matches the change, none cut for a budget (ADR 0268, ADR 0437).
+  // a rule one lens cut and another selected counts as selected. A step that writes gets every
+  // rule that matches the change, none cut for a budget.
   const each = change.everyLens
     ? [selectRules(rules, change, Infinity)]
     : (change.lenses ?? [change.lens]).map((lens) =>

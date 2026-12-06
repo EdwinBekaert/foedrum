@@ -2,7 +2,7 @@
 // issue's status comment: for every reason the engine records, in this order, what happened and why
 // in one sentence, what the person decides, each option the stop offers with what it does and its
 // line with the arguments Foedrum knows filled in, and that Foedrum cannot tell which option is
-// right, with what to read. The recommendation rules are another order's (#1283).
+// right, with what to read. The recommendation rules are tested in stuck-text-recommend*.test.ts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -26,7 +26,7 @@ import {
 interface Surface {
   name: string;
   read: (each: StuckCase) => { parts: StuckParts; called: string };
-  /** Who a stop by a person names: the recorded user name in the terminal, the gh login in the comment (ADR 0497). */
+  /** Who a stop by a person names: the recorded user name in the terminal, the gh login in the comment. */
   who: string;
   /** The recorded user name, which the status comment never writes. */
   neverNames?: string;

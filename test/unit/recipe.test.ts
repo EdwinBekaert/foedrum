@@ -46,7 +46,7 @@ describe('Recipe', () => {
     }
   });
 
-  // ADR 0017: the default is true only for recipes that write code, which the schema cannot see.
+  // The default is true only for recipes that write code, which the schema cannot see.
   it('leaves testFirst unset when the recipe does not say', () => {
     const parsed = Recipe.parse(recipe([plan])) as { testFirst?: boolean };
     assert.equal(parsed.testFirst, undefined);
@@ -299,7 +299,7 @@ describe('step ids', () => {
     assert.equal(accepted(recipe([brewerStep('x'.repeat(64), 'brewmaster')])), true);
   });
 
-  // One case per PathSafeId rule (src/schemas/ids.ts): step ids become file names (ADR 0024).
+  // One case per PathSafeId rule (src/schemas/ids.ts): step ids become file names.
   const notPathSafe: [string, string][] = [
     ['an id of 65 characters', 'x'.repeat(65)],
     ['an upper-case letter', 'Plan'],

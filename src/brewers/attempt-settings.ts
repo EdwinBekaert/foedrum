@@ -1,5 +1,6 @@
-// Writing an attempt's `claude --settings` file (ADR 0046): always from an AttemptSettings that
-// passed its schema, so the file is never one claude would drop.
+// Writing an attempt's `claude --settings` file: always from an AttemptSettings that passed its
+// schema, so the file is never one claude would drop. The rules are
+// docs/design/recipes/how-a-brewer-runs.md's.
 
 import { writeFileSync } from 'node:fs';
 import { posix } from 'node:path';
@@ -7,19 +8,19 @@ import { AttemptSettings, alwaysDenied, scopedRule } from '../schemas/attempt-se
 import { z } from '../schemas/zod.ts';
 
 export interface AttemptPermissions {
-  /** The brewer's tools.allow with the repository's toolchain commands (ADR 0023). */
+  /** The brewer's tools.allow with the repository's toolchain commands. */
   allow: readonly string[];
   /** The brewer's tools.deny. */
   deny: readonly string[];
-  /** Whether the isolation level relies on Claude Code's sandbox (ADR 0010). */
+  /** Whether the isolation level relies on Claude Code's sandbox. */
   sandbox: boolean;
-  /** The driver's home and PATH, whose toolchain folders sandboxed commands may read (ADR 0162). */
+  /** The driver's home and PATH, whose toolchain folders sandboxed commands may read. */
   toolchain?: Toolchain;
-  /** The agent's variables the driver passes to claude, which sandboxed commands lose (ADR 0414). */
+  /** The agent's variables the driver passes to claude, which sandboxed commands lose. */
   agentKeys?: readonly string[];
 }
 
-/** The variables of the driver's environment the toolchain's folders are found from (ADR 0162). */
+/** The variables of the driver's environment the toolchain's folders are found from. */
 export interface Toolchain {
   HOME?: string;
   PATH?: string;
@@ -39,7 +40,7 @@ const LINUXBREW = '/home/linuxbrew/.linuxbrew';
 
 /**
  * The layouts whose PATH folder under the home links into an install prefix around it: the folder,
- * `*` for any one name, and how many of its names the prefix keeps (ADR 0162).
+ * `*` for any one name, and how many of its names the prefix keeps.
  */
 const LAYOUTS: readonly (readonly [string, number])[] = [
   // nvm: node, npm and npx, which link into the version's lib/node_modules, and global packages.
@@ -68,11 +69,10 @@ const folderOf = (path: string): string =>
   posix.isAbsolute(path) ? posix.normalize(path).replace(/\/+$/, '') : '';
 
 /**
- * The folders of the driver's toolchain that sandboxed commands may read under the block (ADR 0162):
+ * The folders of the driver's toolchain that sandboxed commands may read under the block:
  * Homebrew's prefix on Linux, and each PATH folder under the home, as a layout's prefix or as it is,
  * never its parent nor the home itself. Not a folder with a glob character, which a sandbox path
- * reads as a wildcard. The PATH is the person's own: a folder on it is re-opened whatever it holds
- * (ADR 0414).
+ * reads as a wildcard. The PATH is the person's own: a folder on it is re-opened whatever it holds.
  */
 const toolchainReads = ({ HOME = '', PATH = '' }: Toolchain): string[] => {
   const home = folderOf(HOME);
@@ -88,8 +88,7 @@ const toolchainReads = ({ HOME = '', PATH = '' }: Toolchain): string[] => {
 
 /**
  * npm's configuration files anywhere in a re-opened folder: a prefix's global `etc/npmrc` and the
- * npm package's builtin `npmrc` can hold an npm login, which the read block hides as `~/.npmrc`
- * (ADR 0162).
+ * npm package's builtin `npmrc` can hold an npm login, which the read block hides as `~/.npmrc`.
  * A deny holds inside a wider allow, a wildcard one too.
  */
 const npmConfigsIn = (folder: string): string[] => [`${folder}/**/npmrc`, `${folder}/**/.npmrc`];
@@ -102,7 +101,7 @@ const valid = (settings: unknown): AttemptSettings => {
 };
 
 /**
- * The settings of an attempt: its rules, each bare file tool scoped to the worktree (ADR 0093),
+ * The settings of an attempt: its rules, each bare file tool scoped to the worktree,
  * the rules every attempt denies, and the sandbox. `--tools` still decides which tools exist.
  */
 export function attemptSettings({
@@ -117,16 +116,15 @@ export function attemptSettings({
     permissions: {
       allow: [...new Set(allow.map(scopedRule))],
       deny: [...new Set([...deny, ...alwaysDenied(allow)])],
-      // ADR 0160: sandboxed commands lose the home directory and the other user roots.
+      // Sandboxed commands lose the home directory and the other user roots.
       ...(sandbox ? { blockReadsOutsideWorkingDirectories: true } : {}),
     },
-    // ADR 0151: no Co-Authored-By trailer, pull request footer or session URL from the tool.
+    // No Co-Authored-By trailer, pull request footer or session URL from the tool.
     attribution: { commit: '', pr: '', sessionUrl: false },
-    // ADR 0042: by default a sandbox that cannot start lets commands run unsandboxed. ADR 0087: by
-    // default it runs every sandboxed command whatever the allow rules say. ADR 0414: it names no
-    // login place, and hides by name the agent keys claude's environment holds, which a sandboxed
-    // command inherits. ADR 0162: the block's command part takes a toolchain under the home, whose
-    // folders `allowRead` re-opens.
+    // By default a sandbox that cannot start lets commands run unsandboxed, and it runs every
+    // sandboxed command whatever the allow rules say. It names no login file, and hides by name the
+    // agent keys claude's environment holds, which a sandboxed command inherits. The block also
+    // takes a toolchain under the home, whose folders `allowRead` re-opens.
     ...(sandbox
       ? {
           sandbox: {

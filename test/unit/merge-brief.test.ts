@@ -1,6 +1,6 @@
 // The merge brief on a ready pull request (ADR 0225): the command log is the real one on a store in
 // memory, a batch brews through a fake recipe to On tap, the intake's records are issued as it
-// issues them, and a fake code host takes the comments (ADR 0021).
+// issues them, and a fake code host takes the comments.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -57,7 +57,7 @@ const recipes = fakeRecipes({
     routes: { [OPEN]: { pull_request: 'implement' } },
     pullRequests: [],
   }),
-  // Nip with the Maltster's survey ahead of the Gauger (ADR 0298).
+  // Nip with the Maltster's survey ahead of the Gauger.
   surveyed: fakeRecipe({
     steps: ['survey', 'survey-check', 'gauge', 'red', 'implement', 'green', 'taste', OPEN],
     checks: ['survey-check', 'red', 'green'],
@@ -76,7 +76,7 @@ const recipes = fakeRecipes({
     skips: { gauge: 'recipe.testFirst', red: 'recipe.testFirst' },
     pullRequests: [],
   }),
-  // One plan step and no pull request: its plan waits for review (ADR 0275).
+  // One plan step and no pull request: its plan waits for review.
   planning: fakeRecipe({ steps: ['plan'], pullRequests: [] }),
   // One blocking Taster in a line, whose findings go back to implement once.
   lined: fakeRecipe({
@@ -86,7 +86,7 @@ const recipes = fakeRecipes({
     maxRounds: 1,
     pullRequests: [],
   }),
-  // Two Tasters side by side whose findings go back to implement, none every round (ADR 0357).
+  // Two Tasters side by side whose findings go back to implement, none every round.
   parted: fakeRecipe({
     steps: ['implement', 'taste', OPEN],
     groups: taste,
@@ -122,7 +122,7 @@ const recipes = fakeRecipes({
     routes: { [OPEN]: { pull_request: 'fix' } },
     pullRequests: [],
   }),
-  // A Brett step after the change, advisory (ADR 0319).
+  // A Brett step after the change, advisory.
   mutated: fakeRecipe({
     steps: ['implement', 'mutants', OPEN],
     actions: { [OPEN]: 'openPullRequest' },
@@ -489,7 +489,7 @@ describe('the merge brief (ADR 0225)', () => {
         head,
         cause: { kind: 'checks' },
       });
-      // No pass records the checks of a batch that brews (ADR 0219): it is not On tap.
+      // No pass records the checks of a batch that brews: it is not On tap.
       assert.equal(batch().lane.kind, 'brewing');
       assert.equal(readyOf(log.state(), batch()), undefined);
       assert.deepStrictEqual(await post(effectsOf(fakeHost().host)), []);
@@ -624,7 +624,6 @@ describe('the merge brief (ADR 0225)', () => {
       });
       nipFromImplement(2, fixed);
       finished([passed('ci/test'), passed('ci/late')], fixed);
-      // The first head's brief is outdated (ADR 0229).
       assert.deepStrictEqual(await post(effects), ['brief.1.hidden', 'brief.2']);
     });
 
@@ -932,7 +931,7 @@ describe('the merge brief (ADR 0225)', () => {
       finished([passed('ci/build')]);
       return await brief();
     };
-    /** The look-before-merging line, right under the verdict (ADR 0384). */
+    /** The look-before-merging line, right under the verdict. */
     const lookAt = (body: string): string | undefined =>
       /\*\*Ready to merge\.\*\*[^\n]*\n\n(\*\*Look at before merging:\*\*[^\n]*)\n/.exec(body)?.[1];
 
@@ -2464,7 +2463,7 @@ describe('the merge brief (ADR 0225)', () => {
 
     it('says the open pull request has no merge brief while none is current (ADR 0229)', async () => {
       nip();
-      // On the pull request's one line, after what its checks say (#662).
+      // On the pull request's one line, after what its checks say.
       const notReady = (text: string): boolean =>
         text
           .split('\n')
@@ -2663,7 +2662,7 @@ describe('the merge brief (ADR 0225)', () => {
     });
 
     it('the look-before-merging line holds the pull request a draft in no case: regression test', async () => {
-      // Every kind recorded at once, sensitive paths too (ADR 0384).
+      // Every kind recorded at once, sensitive paths too.
       nip(
         {},
         { count: 1, files: ['src/auth/login.ts'] },
@@ -2685,7 +2684,7 @@ describe('the merge brief (ADR 0225)', () => {
 
     it('records as ready, without marking it, a pull request that is no draft', async () => {
       nip();
-      // A repository that cannot have drafts opened it ready (ADR 0167).
+      // A repository that cannot have drafts opened it ready.
       const { drafts, asked } = fakeDrafts(true);
       finished([passed('ci/test')]);
       assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);

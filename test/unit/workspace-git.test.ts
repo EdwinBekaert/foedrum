@@ -50,7 +50,7 @@ describe('gitEnv', () => {
     assert.equal(gitEnv({ GIT_SSH_COMMAND: 'ssh -i key' }).GIT_SSH_COMMAND, 'ssh -i key');
   });
 
-  // gh auth git-credential answers with a token variable before gh's own login (ADR 0073).
+  // gh auth git-credential answers with a token variable before gh's own login.
   it('removes the GitHub token variables, so git gets the credential of gh login', () => {
     const env = gitEnv(
       { PATH: '/bin', GH_TOKEN: 'a', GITHUB_TOKEN: 'b', GH_ENTERPRISE_TOKEN: 'c' },
@@ -100,7 +100,7 @@ describe('runGitWith', () => {
     assert.deepEqual(options?.env, gitEnv(process.env, { 'user.name': 'Brewer' }));
   });
 
-  // A command whose output grows with the data, such as ls-tree over the state branch (#91).
+  // A command whose output grows with the data, such as ls-tree over the state branch.
   it("passes the call's output limit on, and names it when git passes it", async () => {
     const limit = 256 * 1024 * 1024;
     const { calls, git } = answering({
@@ -115,7 +115,7 @@ describe('runGitWith', () => {
     assert.equal(result.stderr, 'git wrote more than 256 MiB of output');
   });
 
-  // The secret scan reads history as committed, whatever the clone holds besides (ADR 0079).
+  // The secret scan reads history as committed, whatever the clone holds besides.
   it("adds the call's own environment after git's, and writes its input to git's stdin", async () => {
     const { calls, git } = answering(exited(0));
     await git('/work/repo', ['cat-file', '--batch-check'], {
@@ -164,7 +164,7 @@ describe('runGitWith', () => {
     });
   });
 
-  // A diff of untrusted content, or a hook that writes without end (#91).
+  // A diff of untrusted content, or a hook that writes without end.
   it('answers without an exit code, saying so, when git wrote more than the output limit', async () => {
     const { git } = answering({
       exitCode: null,

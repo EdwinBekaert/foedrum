@@ -1,4 +1,4 @@
-// A wind-down and a person's pause (ADR 0472, ADR 0202): a batch a pause holds with no attempt
+// A wind-down and a person's pause (ADR 0472): a batch a pause holds with no attempt
 // started waits for a person's continue, so it does not keep the wind-down going; one whose attempt
 // runs does, since serve's stop would end that attempt unrecorded.
 

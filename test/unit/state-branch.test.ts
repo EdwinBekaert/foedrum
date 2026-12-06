@@ -251,12 +251,12 @@ describe('logPathOf', () => {
       { type: 'order.continued', order: { issue: 12 }, by: 'ada', via: 'terminal' },
       'events.jsonl',
     ],
-    // A sub-order merged by hand goes with its order's batch, which rack archives (ADR 1496).
+    // A sub-order merged by hand goes with its order's batch, which rack archives.
     'sub_order.merged': [
       subOrderMerged(144, 'https://github.com/acme/web/pull/1489', 'b1'),
       'batches/b1/events.jsonl',
     ],
-    // A wind-down names no batch: it holds the whole Brewery's intake (#1239).
+    // A wind-down names no batch: it holds the whole Brewery's intake.
     'wind_down.started': [windDownStarted(), 'events.jsonl'],
     'wind_down.ended': [windDownEnded(), 'events.jsonl'],
     'step.rescheduled': [
@@ -269,7 +269,7 @@ describe('logPathOf', () => {
       },
       'batches/b1/events.jsonl',
     ],
-    // The usage window holds every batch's brewers: it names none (ADR 0206).
+    // The usage window holds every batch's brewers: it names none.
     'usage.window_closed': [
       {
         type: 'usage.window_closed',
@@ -572,8 +572,8 @@ describe('planFlush', () => {
     ]);
   });
 
-  // Review of #489: a crashed flush of an older Foedrum left a receipt with its cost, which the
-  // store now reads without it (ADR 0181).
+  // A crashed flush of an older Foedrum can leave a receipt with its cost, which the store reads
+  // without it (ADR 0181).
   it('replaces a line a crashed flush left that differs from its pending event only in what the schema drops', () => {
     const receipt = { complete: true, turns: 1, edits: 0, toolErrors: 0, denied: [] };
     const recorded = { ...finished('b1'), receipt: { ...receipt, costUsd: 0.82 } };
@@ -858,8 +858,7 @@ describe('planCatchUp', () => {
     stops(() => planCatchUp(branch, [stored(1, ordered('b9'))]), /event 1/);
   });
 
-  // Review of #489: a pushed receipt of an older Foedrum holds its cost, which both sides drop
-  // as they read it (ADR 0181).
+  // A pushed receipt of an older Foedrum can hold its cost, which both sides drop as they read it.
   it('catches up from a branch whose old receipt holds a cost the local event lacks', () => {
     const model = {
       model: 'claude-haiku-5-5',

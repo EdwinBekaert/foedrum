@@ -1,5 +1,5 @@
 // A merged-tree run that serve's own stop ended (ADR 1448): it writes no record of its slot, which
-// lapses with its deadline as ADR 0539 says. The command log is the real one on a store in memory.
+// lapses with its deadline. The command log is the real one on a store in memory.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';

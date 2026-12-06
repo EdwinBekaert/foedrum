@@ -1,7 +1,7 @@
 // A Brewery recipe's Brett step through `foedrum serve`'s wiring (ADR 0313): Brett's mutants run
 // in scratch trees of the attempt's commit, and its step.finished records each verdict, which
 // `foedrum replay` prints. Fake scratch trees in a test folder and a fake test command that writes
-// a TAP report there; no process starts (ADR 0021).
+// a TAP report there.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -193,7 +193,7 @@ describe('runServe: a Brett step (ADR 0313)', () => {
       if (args.includes('cat-file') && args.includes(`${FAKE_COMMIT}:src/add.mjs`)) {
         return { code: 0, stdout: code, stderr: '' };
       }
-      // The test files Brett names exist at the commit, however the engine asks (ADR 0489).
+      // The test files Brett names exist at the commit, however the engine asks.
       if (args.includes('ls-tree') || args.includes('ls-files')) {
         const named = args.findLast((arg) => arg.endsWith('.test.ts')) ?? '';
         return { code: 0, stdout: `${named}\n`, stderr: '' };
@@ -265,7 +265,7 @@ describe('runServe: a Brett step (ADR 0313)', () => {
       },
     ]);
     // The unmutated run, the two valid mutants, and the survivor's confirming run each ran in a
-    // tree of their own (ADR 0489).
+    // tree of their own.
     assert.equal(trees, 4);
     const replay = formatReplay(
       batch,

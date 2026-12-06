@@ -1,6 +1,6 @@
-// The status comment of a batch of a Brewery issue (architecture §8, ADR 0072): its text rendered
-// from plain folded batches, and its revisions applied through the ledger by a driver, with a fake
-// of the comments host. Nothing reaches GitHub (ADR 0021).
+// The status comment of a batch of a Brewery issue (ADR 0072): its text rendered from plain folded
+// batches, and its revisions applied through the ledger by a driver, with a fake of the comments
+// host. Nothing reaches GitHub.
 
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -96,7 +96,7 @@ const stuck = (reason: StuckReason, remindAt = at): Lane => ({
   remindAt,
 });
 const steps = ['plan', 'brew', 'taste'];
-/** What a Stuck batch's Next line offers of `retry` and `cancel`, each with its whole command (#1173). */
+/** What a Stuck batch's Next line offers of `retry` and `cancel`, each with its whole command. */
 const retryOrCancel = (called: string, lead = 'Next: get it moving with'): string =>
   `${lead} \`foedrum retry ${called}\` (give the step another attempt), \`foedrum cancel ${called}\` (end the batch)`;
 /** The line of `text` that names the step `id`. */
@@ -205,7 +205,7 @@ describe('renderStatus', () => {
     );
   });
 
-  // ADR 0175: a retry after the turn budget ran out goes on in the same session.
+  // A retry after the turn budget ran out goes on in the same session.
   it('says a running attempt resumed after the turn budget, and only then', () => {
     const overran: Attempt = {
       phase: 'finished',
@@ -833,7 +833,7 @@ describe('renderStatus', () => {
 
   /**
    * The path of a check step whose first attempt failed with `reading`, its reason settled from it
-   * as a check step's is (ADR 0307) unless `reason` is given.
+   * as a check step's is unless `reason` is given.
    */
   const checkedPath = (reading: GravityReading, reason?: string): string => {
     const settled = settleReadings([reading]);
@@ -1046,7 +1046,7 @@ describe('renderStatus', () => {
     assert.match(text, /`foedrum retry 7`.*`foedrum cancel 7`/);
   });
 
-  // An event written before ADR 0192, or by a step with no findings route, has no roundsOut.
+  // An older event, or one of a step with no findings route, has no roundsOut.
   it('shows a findings blocker without rounds as it always did, with no open findings or step-back', () => {
     const reason: StuckReason = {
       kind: 'blocked',
@@ -1152,7 +1152,7 @@ describe('renderStatus', () => {
     assert.ok(text.includes('foedrum answer 7 fix') && text.includes('ignore'), text);
   });
 
-  // #238, ADR 0091: the reset is claude's text, shown as plain text like any summary (ADR 0072).
+  // The reset is claude's text, shown as plain text like any summary.
   it('says which usage limit a batch is Stuck on and when it resets, as plain text', () => {
     const summary = 'claude hit its session limit, which resets 3:45pm: retry the step after that';
     const text = renderStatus(
@@ -1471,7 +1471,7 @@ describe('renderStatus', () => {
         },
         /`open-pull-request`: <https:\/\/github\.com\/acme\/api\/pull\/12> fails its checks on the merged tree with `main` at `eeeeeeee` after 2 rounds: the check "&lt;b&gt;test&lt;\/b&gt;" \(npm test\)$/,
       ],
-      // The files are the repository's names, shown as plain text (ADR 0244).
+      // The files are the repository's names, shown as plain text.
       [
         {
           kind: 'pull_request_failed',
@@ -1619,7 +1619,7 @@ describe('renderStatus', () => {
           status: 'done',
           summary: 'Tasted',
           assumptions: [],
-          // The verdict follows from the findings (ADR 0161).
+          // The verdict follows from the findings.
           verdict: findings.some(({ severity, introduced }) => introduced && severity !== 'minor')
             ? 'changes'
             : 'approve',
@@ -1949,7 +1949,7 @@ describe('renderStatus', () => {
         },
       },
     };
-    // A store from before ADR 0319 kept no survivor's edit.
+    // An older store may keep no survivor's edit.
     const mutated: Attempt = {
       phase: 'finished',
       finishedAt: '2026-10-15T12:00:00.000Z',
@@ -2474,7 +2474,7 @@ describe('statusEffects', () => {
     const asks = { kind: 'needs_input' as const, questions: [which] };
     issue({ kind: 'finish', batchId: '7-1', stepId: 'plan', attempt: 1, ending: asks });
     // A batch on tap counts as ended, so a later batch can be ordered, and a failed pull request
-    // can then bring the earlier one back to a question (ADR 0334).
+    // can then bring the earlier one back to a question.
     store.withTransaction((tx) =>
       tx.append({ type: 'batch.ordered', batchId: '7-2', order: { issue: 7 }, routeBy: at }),
     );
@@ -2798,7 +2798,7 @@ describe('statusEffects', () => {
     const attempt = log.state().batches.get('7-1')?.steps.get('plan')?.attempts.get(1);
     const deadline = Date.parse(attempt?.deadlineAt ?? assert.fail('plan has a deadline'));
     now = new Date(deadline - 30_000);
-    // A pause edits the comment, and the attempt that has started keeps its deadline (ADR 0202).
+    // A pause edits the comment, and the attempt that has started keeps its deadline.
     issue({ kind: 'pause', order: { issue: 7 }, by: 'ada', via: 'terminal', why: 'lunch' });
     await driver.tick();
     assert.match(only().body, /Paused/);
@@ -3333,7 +3333,7 @@ describe('statusEffects: the body the latest round left, from the ledger (ADR 02
     await status.target.apply(effectKey.encode(due ?? assert.fail('no revision due')));
     return comments.comments[0]?.body ?? assert.fail('no status comment');
   };
-  // On its one line, after the brief it has not got yet (#662).
+  // On its one line, after the brief it has not got yet.
   const line = `- <${pr}> is not ready to merge yet: no merge brief; is left as it is: its description was edited since Foedrum wrote it`;
 
   it("shows the line when the latest round's body was left", async () => {
@@ -3433,7 +3433,7 @@ describe('statusEffects: the checks of a pull request its latest push left alone
     const lines = body.split('\n');
     assert.ok(lines.includes(`- <${other}>`), body);
     assert.ok(!lines.some((line) => line.startsWith(`- <${other}> `)), body);
-    // On its one line (#662).
+    // On its one line.
     assert.ok(
       lines.some((line) =>
         line.startsWith(
@@ -3860,7 +3860,7 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
   });
 
   it('links no out doc of a step that wrote none, as a check step (#658)', () => {
-    // A check step and the red proof end with no output, and keep no out doc (ADR 0069).
+    // A check step and the red proof end with no output, and keep no out doc.
     const checked: Attempt = {
       phase: 'finished',
       finishedAt: '2026-10-15T12:00:00.000Z',
@@ -3880,7 +3880,7 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
   });
 
   it('links no out doc of an action step, which writes none, as openPullRequest (#658)', () => {
-    // The driver ends an action's attempt with what it did, never an out doc (ADR 0071).
+    // The driver ends an action's attempt with what it did, never an out doc.
     const opened: Attempt = {
       phase: 'finished',
       finishedAt: '2026-10-15T12:00:00.000Z',
@@ -4141,7 +4141,7 @@ describe('the Next line of a status comment that waits on the person (#777)', ()
 
   it('an on-tap status comment with a pull request ends with Next: review and merge it', () => {
     const lane: Lane = { kind: 'on_tap', pullRequests: [pr, other] };
-    // With no brief and none Foedrum follows, each is merged without one (#940).
+    // With no brief and none Foedrum follows, each is merged without one.
     const none = ': review and merge it without a merge brief, or mark it ready yourself';
     assert.equal(
       nextOf(render(batch({ lane }))),

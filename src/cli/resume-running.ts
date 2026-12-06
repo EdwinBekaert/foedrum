@@ -1,6 +1,6 @@
-// `foedrum resume` on a running batch (ADR 0127): the interactive driver of that batch, on the
+// `foedrum resume` on a running batch: the interactive driver of that batch, on the
 // wiring `foedrum serve` and `foedrum brew` share, under an owner of its own. It takes the batch
-// over for the step whose session it continues (ADR 0124's takeover, naming the step, so the
+// over for the step whose session it continues (a takeover naming the step, so the
 // driver that held it stops its run there), drives the batch until the attempt that continues
 // the session has ended (the shell's runner runs it in the foreground, resume-main.ts), and lets
 // the batch go, so the driver that takes it next goes on from the next step.
@@ -30,7 +30,7 @@ import { describeLane } from './status.ts';
 export interface RunningResume {
   batchId: string;
   stepId: string;
-  /** The driver's owner: its lock's and its leases' (ADR 0037). */
+  /** The driver's owner: its lock's and its leases'. */
   owner: string;
   by: string;
   via: Surface;
@@ -63,7 +63,7 @@ const resumedAttempt = (batch: Batch | undefined, stepId: string): number => {
 };
 
 /**
- * The step's latest attempt when the step's run is over for resume (ADR 0127): the attempt that
+ * The step's latest attempt when the step's run is over for resume: the attempt that
  * continues the session has ended, or the run before it ended by itself, not by the stop, so no
  * attempt will continue its session. Undefined while it waits or runs.
  */
@@ -93,7 +93,7 @@ export const runResumeRunning = async (
 ): Promise<number> => {
   const { out, signal, clock, wait, intervalMs = INTERVAL_MS } = shell;
   const { batchId, stepId, owner, by, via } = request;
-  // Notices may carry text a model wrote: one line each, as brew's (ADR 0123).
+  // Notices may carry text a model wrote: one line each, as brew's.
   const say = (line: string): void => out(oneLine(printable(`foedrum resume: ${line}`)));
   const report = (notice: DriverNotice): void => say(formatNotice(notice));
   let lock: Opened['lock'];
@@ -114,10 +114,10 @@ export const runResumeRunning = async (
       // The batch's retries and answers continue their sessions, whatever the brewer's retryMode:
       // the engineer took it over to continue one.
       resumes: (ref) => ref.batchId === batchId,
-      // Its session opens in the foreground, which no prompt reaches: it reads no comments (ADR 0338).
+      // Its session opens in the foreground, which no prompt reaches: it reads no comments.
       opensResumed: true,
       // Nothing more once the step's run is over: in the pass that records its end, the next
-      // attempt is the batch's next driver's to start (ADR 0127).
+      // attempt is the batch's next driver's to start.
       holds: (id) => id !== batchId || ranOut(now?.(), stepId, attempt) === undefined,
       say,
       report,
@@ -131,7 +131,7 @@ export const runResumeRunning = async (
     attempt = resumedAttempt(log.state().batches.get(batchId), stepId);
     const label = `${stepId}#${attempt}`;
     try {
-      // The driver that holds the batch stops its run of the step at its next tick (ADR 0127). A
+      // The driver that holds the batch stops its run of the step at its next tick. A
       // lease that lapsed meanwhile leaves nothing to take over: the driver holds it at its tick.
       const handover = { batchId, owner, by, via, now: clock(), leaseMs, resumes: stepId };
       const decision = takeOver(log, handover);

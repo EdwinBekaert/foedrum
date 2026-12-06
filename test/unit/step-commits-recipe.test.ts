@@ -1,5 +1,5 @@
-// Which recipe a Gauger round the findings route sent back was scheduled under no longer decides
-// whether the red proof proves it by passing (ADR 0474, ADR 0528): whichever step's findings sent
+// Which recipe a Gauger round the findings route sent back was scheduled under does not decide
+// whether the red proof proves it by passing (ADR 0528): whichever step's findings sent
 // it back, so a callback that names no step the Cellarman's changes nothing; a failed route's round,
 // the guard's hand-over, counts only when the step it came from is the Cellarman's in the recipe the
 // round was scheduled under.

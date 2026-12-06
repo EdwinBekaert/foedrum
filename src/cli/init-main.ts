@@ -1,6 +1,6 @@
-// `foedrum init` on the real machine, in the Brewery's clone `cwd` or the folder it clones it into
-// (ADR 0199, ADR 0207): the terminal, the files, GitHub through gh's own login, git, doctor and the
-// PATH and home the foedrum command goes on (ADR 0210), given to init.ts.
+// `foedrum init` on the real machine, in the Brewery's clone `cwd` or the folder it clones it into:
+// the terminal, the files, GitHub through gh's own login, git, doctor and the PATH and home the
+// foedrum command goes on, given to init.ts.
 
 import {
   accessSync,
@@ -75,7 +75,7 @@ const linesOf = (input: NodeJS.ReadableStream) => {
 /**
  * Runs `foedrum init` in `cwd`: gh and doctor's tools run through `exec` and `resolve`, default the
  * real runner and PATH, the questions `given` does not answer on `terminal`, default standard input
- * and output (ADR 0212).
+ * and output.
  */
 export const initFromCheckout = async (
   cwd: string,
@@ -87,9 +87,9 @@ export const initFromCheckout = async (
   given: InitAnswers = {},
 ): Promise<CliResult> => {
   const { input, output } = options?.terminal ?? { input: process.stdin, output: process.stdout };
-  // A path from the working directory, or a full one a person typed (ADR 0393).
+  // A path from the working directory, or a full one a person typed.
   const at = (path: string) => resolve(cwd, path);
-  // gh's own login, never a token (ADR 0073), on github.com: the Brewery names no other host yet.
+  // gh's own login, never a token, on github.com: the Brewery names no other host yet.
   const github = createGitHubClient({
     ...(options?.exec === undefined ? {} : { exec: options.exec }),
     cwd,
@@ -129,8 +129,8 @@ export const initFromCheckout = async (
           hasLabel: (repo, label) => labelExists(github, repo, label),
           createLabel: (repo, label, description) => createLabel(github, repo, label, description),
         },
-        // The git Foedrum runs: no prompt, no token variable, gh as git's credential helper (ADR 0073),
-        // in English, since init reads its "not a git repository" line (ADR 0393).
+        // The git Foedrum runs: no prompt, no token variable, gh as git's credential helper, in
+        // English, since init reads its "not a git repository" line.
         git: (folder, args) =>
           git(at(folder), args, { timeoutMs: GIT_TIMEOUT_MS, env: { LC_ALL: 'C' } }),
         doctor: async (folder) => {
@@ -146,7 +146,7 @@ export const initFromCheckout = async (
   }
 };
 
-/** This machine, for the foedrum command (ADR 0210); `given` stands in for its PATH and home. */
+/** This machine, for the foedrum command; `given` stands in for its PATH and home. */
 const machineShim = (given: Partial<Pick<ShimPorts, 'env' | 'home'>> | undefined): ShimPorts => {
   const env = given?.env ?? process.env;
   const platform = process.platform;

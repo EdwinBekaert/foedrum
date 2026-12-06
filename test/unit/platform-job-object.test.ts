@@ -1,4 +1,4 @@
-// The Job Object helper's command (#92, ADR 0039) as plain data: how a command becomes the
+// The Job Object helper's command (ADR 0039) as plain data: how a command becomes the
 // command line CreateProcess gets, and how PowerShell is started with it. The helper itself runs
 // in test/integration/processes.test.ts.
 
@@ -50,7 +50,7 @@ describe('jobObjectLine', () => {
   });
 
   // As node starts a shell command: cmd.exe /d /s /c "<line>", the line checked by
-  // windowsCommandLine (ADR 0031).
+  // windowsCommandLine.
   it('starts a .cmd file through cmd.exe by its full path', () => {
     const npm = 'C:\\Program Files\\nodejs\\npm.cmd';
     assert.deepEqual(jobObjectLine(spawnCommand(npm, ['--version'], 'win32', env)), {
@@ -104,7 +104,7 @@ describe('jobObjectCommand', () => {
 
   // The program gets the caller's environment as a block of its own (CREATE_UNICODE_ENVIRONMENT),
   // which reaches the helper in a variable of the helper's environment: on the command line it
-  // would take about 3.6 characters of the 32,767 for each of its own (ADR 0039).
+  // would take about 3.6 characters of the 32,767 for each of its own.
   it("gives the helper the command's environment as a block, beside its own", () => {
     const helper = jobObjectCommand(git, 'D:\\work\\tree');
     const { FOEDRUM_JOB_ENVIRONMENT: block, ...rest } = helper.env;
@@ -166,7 +166,7 @@ describe('jobObjectCommand', () => {
 
   // BELOW_NORMAL_PRIORITY_CLASS (0x4000) at creation, beside CREATE_SUSPENDED and
   // CREATE_UNICODE_ENVIRONMENT (0x404): the program never runs at normal, and every process it
-  // starts inherits the class (ADR 0413).
+  // starts inherits the class.
   it('has the helper create the program below normal priority only when asked (ADR 0413)', () => {
     const flags = (options?: { belowNormal?: boolean }): string => {
       const text = script(jobObjectCommand(git, 'D:\\work\\tree', options).args);

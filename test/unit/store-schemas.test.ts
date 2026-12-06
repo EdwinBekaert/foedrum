@@ -28,7 +28,7 @@ describe('EffectKey', () => {
     ['a missing effect', { batchId: 'b1', stepId: 'open-pr', attempt: 1 }],
     ['an unknown field', { ...key, extra: true }],
     ['a tuple', ['b1', 'open-pr', 1, 'pull_request']],
-    // Batch and step ids are path segments on the state branch (ADR 0024).
+    // Batch and step ids are path segments on the state branch.
     ['an upper-case batch id', { ...key, batchId: 'B1' }],
     ['a step id with a slash', { ...key, stepId: 'open/pr' }],
   ];
@@ -36,7 +36,7 @@ describe('EffectKey', () => {
     it(`rejects ${name}`, () => rejects(EffectKey, value));
   }
 
-  // Effects of a batch rather than one of its attempts: a claim's marks and release (ADR 0043).
+  // Effects of a batch rather than one of its attempts: a claim's marks and release.
   const batchKey = { batchId: 'b1', effect: 'claim.label' };
 
   it('accepts a key of a batch and effect', () => {

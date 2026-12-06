@@ -4,8 +4,7 @@
 // refusal of the chain (resume.ts), before resume-main reaches serve's setup, a worktree, the
 // session folders, the terminal or claude. What it leaves to the chain, tested with fakes in
 // resume.test.ts and resume-running.test.ts: everything from the terminal check on, the running
-// batch's takeover (runResumeRunning) and the foreground path (runResume's claude). No process
-// starts (ADR 0021).
+// batch's takeover (runResumeRunning) and the foreground path (runResume's claude).
 
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
