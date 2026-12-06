@@ -49,3 +49,29 @@ describe('sameOwnChange: the shape of a hunk (#1402)', () => {
     assert.equal(sameOwnChange(before, after), true);
   });
 });
+
+describe('sameOwnChange: the function a hunk sits in (#1402)', () => {
+  /** One hunk at `at` whose header names the function git found above it. */
+  const inFunction = (at: number, where: string, ...lines: string[]): string =>
+    [
+      'diff --git a/src/a.ts b/src/a.ts',
+      'index 1111111..2222222 100644',
+      '--- a/src/a.ts',
+      '+++ b/src/a.ts',
+      `@@ -${at},4 +${at},5 @@ ${where}`,
+      ...lines,
+      '',
+    ].join('\n');
+
+  it('differs when the merge moved the batch lines into another function', () => {
+    const before = inFunction(10, 'export function guarded() {', '   check();', '+  purge();');
+    const after = inFunction(10, 'export function open() {', '   check();', '+  purge();');
+    assert.equal(sameOwnChange(before, after), false);
+  });
+
+  it('is the same when main moved the function the hunk sits in to other lines', () => {
+    const before = inFunction(10, 'export function guarded() {', '   check();', '+  purge();');
+    const after = inFunction(42, 'export function guarded() {', '   check();', '+  purge();');
+    assert.equal(sameOwnChange(before, after), true);
+  });
+});
