@@ -115,8 +115,9 @@ export interface Recipe {
   /** When an attempt at `stepId` stalls, or `undefined` when it has no stall limit. */
   stall(stepId: string): Stall | undefined;
   /**
-   * The `when` of `stepId` that is false for `batch`, so the batch skips the step when it reaches
-   * it, or `undefined` when the step runs (ADR 0064).
+   * Why the batch passes `stepId` over when it reaches it: its `when` that is false for `batch`
+   * (ADR 0064), or `ONLY_WHEN_SENT` for a step that runs only when a route sends the batch to it
+   * (ADR 1402); `undefined` when the step runs.
    */
   skip(batch: Batch, stepId: string): string | undefined;
   /** What follows `stepId` in `batch` once it succeeded or was skipped. */
@@ -126,9 +127,9 @@ export interface Recipe {
   /** How many attempts `stepId` has had in the round its latest attempt ends in (ADR 0325). */
   roundAttempts(batch: Batch, stepId: string): number;
   /**
-   * The step an `onFail` route (a failed check), an `onBlocked: findings` route or an
-   * `onPullRequestFail` route (ADR 0219) sends `batch` back to, or `undefined` when `stepId` has no
-   * such route or its rounds are used up.
+   * The step an `onFail` route (a failed check), an `onBlocked: findings` route, an
+   * `onPullRequestFail` route (ADR 0219) or an `onConflict` route (ADR 1402) sends `batch` back to,
+   * or `undefined` when `stepId` has no such route or its rounds are used up.
    */
   loopBack(batch: Batch, stepId: string, why: RouteWhy): string | undefined;
   /** The step the `why` route of `stepId` goes back to, whatever its rounds; `undefined` without one. */
