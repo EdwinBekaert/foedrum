@@ -13,7 +13,7 @@ ADR 0523 names the file as the test of the real driver lock.
 ## Decision
 - **A worker thread stands for the other process** in `test/unit/driver-lock.test.ts`, which takes the lock through `lockDriver` as a driver does, so it keeps to the rule that nothing else opens a lock file ([ADR 0429](0429-a-brewing-batch-no-step-of-which-has-started-reads-as-ready-and-recipe-and-order-check-the-brewery-s-files-first.md)).
   SQLite keeps the locks of two connections apart within a process as between processes, as the file's other tests already rely on.
-  - The wait: the thread holds the lock, this thread is refused with `waitMs: 0`, then waits with only `hangGuardMs` as a guard while the thread lets go a second later; it takes the lock, and the thread had let go first.
+  - The wait: the thread holds the lock, this thread is refused with `waitMs: 0`, then waits with only `hangGuardMs` as a guard while the thread lets go 5 s later, as the deleted test's child did: more than the default wait (2 s, about 3 s on Windows), so the test fails if `waitMs` is not kept to. It takes the lock, and the thread had let go first.
   - The takeover: the thread holds the lock and is terminated without releasing it; the lock is taken, and the holder file names the new holder.
 - The refusal while the lock is held and the take after a release were already held by the unit tests `refuses a second process of the same driver while the first holds the lock, naming it` and `can be taken again once released, and a second release does nothing` (the pull request lists each check with where it is held).
 - `test/integration/driver-lock.test.ts` is deleted.
@@ -21,7 +21,7 @@ ADR 0523 names the file as the test of the real driver lock.
 ## Consequences
 - No test of the driver lock starts a process. The two new tests run in `npm test`, on every leg.
 - What only a real child showed is no longer run by any test: that the operating system drops a process's SQLite file lock when the process dies, which is SQLite's and the operating system's, not Foedrum's. The takeover test shows that the lock of a thread that ended without releasing it is free, which node's teardown of the thread's database gives, not the operating system.
-- The wait test still lets go a second after this thread starts waiting, a delay, not a limit: a loaded machine that starts the wait later only makes the wait shorter, and the test passes either way (ADR 0070).
+- The wait test still lets go 5 s after this thread starts waiting, a delay, not a limit: a loaded machine that starts the wait later only makes the wait shorter, and the test passes either way (ADR 0070). It adds those 5 s to `npm test`, as the deleted test did to the integration run.
 
 ## Existing Brewery
 Nothing by hand: no Brewery file, setting or behaviour changes.
