@@ -110,6 +110,20 @@ describe('loadRecipes: a conflict route on a check that merges no base (#1402, A
       'blend',
     );
   });
+
+  it("loads it on the check that merges the base when a later passing check's when is false", () => {
+    const green = { id: 'green', check: 'test', onConflict: toBlend };
+    const late = { id: 'late', check: 'lint', when: 'recipe.testFirst' };
+    const pint = recipeOf([implement, blend, green, late, opens]);
+    assert.equal(pint.mergesBase('green'), true);
+    assert.equal(pint.routesTo('green', 'conflict'), 'blend');
+  });
+
+  it('refuses it on a later passing check whose when is false, which merges no base', () => {
+    const green = { id: 'green', check: 'test' };
+    const late = { id: 'late', check: 'lint', when: 'recipe.testFirst', onConflict: toBlend };
+    assert.deepEqual(problemsOf([implement, blend, green, late, opens]), [unmerged('late')]);
+  });
 });
 
 describe('loadRecipes: a conflict route back to a parallel group (#1402, ADR 1402)', () => {
