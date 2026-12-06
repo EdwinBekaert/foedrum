@@ -77,6 +77,12 @@ const BrewerStep = z
       ),
     // Only findings are routed: an environment or divergence blocker always makes the batch Stuck.
     onBlocked: z.strictObject({ findings: Route }).optional(),
+    onlyWhenSent: z
+      .literal(true)
+      .optional()
+      .describe(
+        "Runs only when a route sends the batch to it, as a conflict route sends it to the Blender's step, and is passed over in the normal order (ADR 1402)",
+      ),
     onFindings: Route.optional().describe(
       "A Taster's step on its own: where its findings send the batch back, and how often (ADR 0354)",
     ),
@@ -147,6 +153,9 @@ const CheckStep = z.strictObject({
   ),
   when,
   onFail: Route.optional(),
+  onConflict: Route.optional().describe(
+    "The step that merges the base: where a conflict at its base merge sends the batch, and how often, apart from onFail's rounds (ADR 1402)",
+  ),
   deadline: Duration.optional(),
 });
 
@@ -202,6 +211,9 @@ const ActionStep = z.strictObject({
   when,
   onPullRequestFail: Route.optional().describe(
     'openPullRequest only: where a failing check on the open pull request sends the batch, and how often (ADR 0219)',
+  ),
+  onConflict: Route.optional().describe(
+    "openPullRequest only: where the open pull request's conflict with its base sends the batch, and how often, apart from onPullRequestFail's rounds (ADR 1402)",
   ),
 });
 
@@ -302,6 +314,9 @@ function references(step: Step): Reference[] {
   }
   if ('onFail' in step && step.onFail) {
     found.push({ id: step.onFail.goto, path: ['onFail', 'goto'], kind: 'route' });
+  }
+  if ('onConflict' in step && step.onConflict) {
+    found.push({ id: step.onConflict.goto, path: ['onConflict', 'goto'], kind: 'route' });
   }
   if ('onBlocked' in step && step.onBlocked) {
     const path = ['onBlocked', 'findings', 'goto'];
@@ -420,8 +435,8 @@ const RecipeFields = z.strictObject({
 
 /**
  * A recipe: step ids are unique, every goto, red proof and expression names a step, only the
- * openPullRequest action has an onPullRequestFail route, a route goes
- * back to an earlier step at the same level or in an enclosing loop, and a red proof reads an
+ * openPullRequest action has an onPullRequestFail or, of the actions, an onConflict route, a route
+ * goes back to an earlier step at the same level or in an enclosing loop, and a red proof reads an
  * earlier step's tests.
  */
 export const Recipe = RecipeFields.superRefine((recipe, ctx) => {
@@ -453,6 +468,16 @@ export const Recipe = RecipeFields.superRefine((recipe, ctx) => {
         code: 'custom',
         message: 'Only the openPullRequest action has onPullRequestFail (ADR 0219)',
         path: [...path, 'onPullRequestFail'],
+      });
+      continue;
+    }
+    // Only the openPullRequest action has a pull request to conflict.
+    if ('action' in step && step.onConflict && step.action !== 'openPullRequest') {
+      ctx.addIssue({
+        code: 'custom',
+        message:
+          "Only the openPullRequest action has onConflict, of its pull request's conflict (ADR 1402)",
+        path: [...path, 'onConflict'],
       });
       continue;
     }

@@ -21,6 +21,21 @@ export const brewerText = (name: string, fields: Record<string, unknown> = {}): 
     2,
   )}\n---\nDo the work of the ${name}.\n`;
 
+/** The file `brewers/<name>.md` of a brewer that commits in its task's worktree, `fields` on top. */
+export const writerFile = (
+  name: string,
+  fields: Record<string, unknown> = {},
+): { path: string; text: string } => ({
+  path: `brewers/${name}.md`,
+  text: brewerText(name, {
+    access: 'write',
+    tree: 'task',
+    git: { commit: true },
+    produces: 'commits',
+    ...fields,
+  }),
+});
+
 /** Guidance for a test recipe: every recipe offered as a choice carries some (ADR 0375). */
 export const testGuidance = {
   chooseWhen: 'An order a test brews',

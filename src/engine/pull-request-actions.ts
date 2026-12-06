@@ -173,6 +173,11 @@ export interface PullRequestActionsOptions {
   visibility: VisibilityOf;
   /** The GitHub login gh uses, which the body names for who answered; none says "a person". */
   login?: string;
+  /**
+   * The brewer a recipe has write How it works, as the body names it after "the"; none when the
+   * recipe cannot tell.
+   */
+  writerOf?: (recipe: string) => string | undefined;
 }
 
 /** What the pull request's body is rendered from, read when the effect applies (ADR 0167). */
@@ -309,7 +314,7 @@ const pushOfRound = (
 };
 
 export const pullRequestActions = (options: PullRequestActionsOptions): DriverActions => {
-  const { brewery, repositories, host, orderTitle, visibility, login } = options;
+  const { brewery, repositories, host, orderTitle, visibility, login, writerOf } = options;
 
   const plan = (state: State, batchId: string): Plan => {
     const batch = state.batches.get(batchId);
@@ -410,6 +415,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
 
   const render = async (from: BodyFrom, signal?: AbortSignal) => {
     const { order, partOf, reports, isCommit, recipe, brewed, key, siblings, testFirstOff } = from;
+    const writer = recipe === undefined ? undefined : writerOf?.(recipe);
     return pullRequestText({
       title: await orderTitle(order, signal),
       // Only a claimed target issue: a Brewery issue is private (ADR 0296).
@@ -418,6 +424,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
       reports,
       isCommit,
       ...(recipe === undefined ? {} : { recipe }),
+      ...(writer === undefined ? {} : { writer }),
       ...(brewed === undefined ? {} : { brewed }),
       key,
       ...(siblings === undefined ? {} : { siblings }),

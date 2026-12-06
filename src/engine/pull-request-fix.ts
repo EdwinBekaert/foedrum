@@ -265,9 +265,20 @@ export const fixHeld = (state: State, batch: Batch): boolean =>
   state.windDown !== undefined ||
   state.pauses.orders.has(orderKey(orderOfBatch(state, batch)));
 
-/** The step of `recipe` that opens the pull request, when it has an onPullRequestFail route. */
+/** The step of `recipe` that opens the pull request, when it has a route back. */
 export const pullRequestRoute = (recipe: Recipe): string | undefined => {
   const from = recipe.steps.find((stepId) => recipe.action(stepId) === 'openPullRequest');
   if (from === undefined) return undefined;
-  return recipe.routesTo(from, 'pull_request') === undefined ? undefined : from;
+  const routed =
+    recipe.routesTo(from, 'pull_request') !== undefined ||
+    recipe.routesTo(from, 'conflict') !== undefined;
+  return routed ? from : undefined;
 };
+
+/** The route a pull request's problem takes from `from`: a conflict's own, if any (ADR 1402). */
+export const pullRequestWhy = (
+  recipe: Recipe,
+  from: string,
+  conflict: boolean,
+): 'pull_request' | 'conflict' =>
+  conflict && recipe.routesTo(from, 'conflict') !== undefined ? 'conflict' : 'pull_request';

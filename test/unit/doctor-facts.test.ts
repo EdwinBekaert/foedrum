@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
 import { type DoctorShell, gatherDoctorFacts } from '../../src/cli/doctor-facts.ts';
 import type { ExecOptions, ExecProcess, ExecResult } from '../../src/platform/processes.ts';
+import { breweryConfig } from '../helpers/brewery-config.ts';
 import { GH_LOGGED_IN_ANSWER, MADE_UP_HOST } from '../helpers/canned-gh.ts';
 
 const onPath: Record<string, string> = {
@@ -236,7 +237,9 @@ describe("gatherDoctorFacts: gh's login and git's credential helpers", () => {
       ),
     },
   };
-  const ghe = '{ "repositories": {}, "githubApi": "https://ghe.example/api/v3" }';
+  const ghe = JSON.stringify(
+    breweryConfig({ repositories: {}, githubApi: 'https://ghe.example/api/v3' }),
+  );
 
   it('asks gh about the host foedrum.jsonc names, and git for its credential settings', async () => {
     const { calls, shell } = fakeShell(withGh);
@@ -352,11 +355,12 @@ describe('gatherDoctorFacts: the Brewery config', () => {
   it('reads foedrum.jsonc in the working directory', async () => {
     const { shell } = fakeShell();
     const read: string[] = [];
+    const config = JSON.stringify(breweryConfig({ repositories: {} }));
     const facts = await gatherDoctorFacts({
       ...shell,
       readFile: (path) => {
         read.push(path);
-        return '{ "repositories": {} }';
+        return config;
       },
     });
     // And on Linux the host's resolver's file, for pasta (ADR 0400).
@@ -366,7 +370,7 @@ describe('gatherDoctorFacts: the Brewery config', () => {
       '/etc/resolv.conf',
       join('/work/brewery', 'models.jsonc'),
     ]);
-    assert.equal(facts.config, '{ "repositories": {} }');
+    assert.equal(facts.config, config);
   });
 
   it('reads the Brewery’s models.jsonc in the working directory (ADR 0419)', async () => {

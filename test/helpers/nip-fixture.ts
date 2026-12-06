@@ -17,6 +17,7 @@ import { attemptKey } from '../../src/engine/attempt-key.ts';
 import type { AttemptEnd, AttemptStart, BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import type { TestMap } from '../../src/schemas/test-map.ts';
 import type { Git, GitOptions } from '../../src/workspace/git.ts';
+import { breweryConfig, repositoryChecks, repositoryConfig } from './brewery-config.ts';
 import { behave, fakeBrewerRunner, outDoc } from './fake-brewer-runner.ts';
 
 /** The order: an issue of the Brewery, labelled for Nip. */
@@ -217,15 +218,12 @@ export const scriptedOutDoc = ({ summary, tasting, fining, dispositions, doc }: 
  * shows it, and to the report file the test map names. No `testReport`: the repository keeps its
  * test map, which the survey proposes and the red proof reads (ADR 0274, ADR 0298).
  */
-export const nipTargetConfig = () => ({
-  checks: {
-    build: null,
-    typecheck: null,
-    lint: null,
-    format: null,
-    test: `node --test --test-reporter=tap --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=${NIP_TEST_REPORT}`,
-  },
-});
+export const nipTargetConfig = () =>
+  repositoryConfig({
+    checks: repositoryChecks({
+      test: `node --test --test-reporter=tap --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=${NIP_TEST_REPORT}`,
+    }),
+  });
 
 /**
  * The Brewery's files, by path relative to its checkout: no recipe or brewer of its own, so Nip,
@@ -239,7 +237,7 @@ export const nipBreweryFiles = (options: {
   'foedrum.jsonc': json({
     brewery: options.brewery,
     users: [options.user],
-    repositories: { [options.target]: nipTargetConfig() },
+    ...breweryConfig({ repositories: { [options.target]: nipTargetConfig() } }),
   }),
   'models.jsonc': json({ claude: { models: { standard: 'claude-haiku-5-5' } } }),
   '.gitignore': '.foedrum/\n',

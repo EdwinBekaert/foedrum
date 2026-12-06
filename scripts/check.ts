@@ -9,6 +9,7 @@
 import { parseArgs } from 'node:util';
 import { stopOnSignals, whyKilled } from '../src/platform/processes.ts';
 import type { Affected } from './affected-tests/core.ts';
+import type { ChangeOptions } from './affected-tests.ts';
 import { lowerOwnPriority } from './below-normal-priority.ts';
 import { outOfDate, type ReadText } from './deps-sync.ts';
 import type { ProcessOutcome, RunProcess } from './process-runner.ts';
@@ -265,14 +266,31 @@ export const runCheck = async ({
 
 /**
  * The test files the change in the checkout at `cwd` reaches through the whole chain of imports,
- * since `base` or the merge base with origin/main: npm run check's reach (ADR 0540).
+ * since `base` or the merge base with origin/main: npm run check's reach (ADR 0540). `checkout`
+ * gives the git and file reads, so a test can answer them.
  */
+export const checkTestsFrom = async (
+  checkout: (cwd: string) => Promise<ChangeOptions>,
+  cwd: string,
+  base?: string,
+): Promise<Affected> => {
+  const { affectedByChange } = await import('./affected-tests.ts');
+  return affectedByChange(
+    { ...(await checkout(cwd)), ...(base === undefined ? {} : { base }) },
+    undefined,
+    'chain',
+  );
+};
+
+/** The real git and file reads of the checkout at `cwd`, loaded when they are first asked for. */
+export const realCheckout = async (cwd: string): Promise<ChangeOptions> =>
+  (await import('./affected-tests.ts')).inCheckout(cwd);
+
+/** `checkTestsFrom` for the checkout at `cwd`, in the shape npm run check's mode takes. */
 export const checkTestsIn =
-  (cwd: string) =>
-  async (base?: string): Promise<Affected> => {
-    const { affectedInCheckout } = await import('./affected-tests.ts');
-    return affectedInCheckout(cwd, base, 'chain');
-  };
+  (cwd: string, checkout = realCheckout) =>
+  (base?: string): Promise<Affected> =>
+    checkTestsFrom(checkout, cwd, base);
 
 if (import.meta.main) {
   const { spawnProcess } = await import('./process-runner.ts');

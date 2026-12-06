@@ -13,6 +13,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
+import { breweryConfig } from '../helpers/brewery-config.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
@@ -82,7 +83,9 @@ describe('foedrum merged (ADR 1496)', () => {
     readKeptBranches: async () => assert.fail('no kept branch to read'),
     resolveRewindCommits: async () => assert.fail('no commit to resolve'),
     config: () =>
-      BreweryConfig.parse({ brewery: 'acme/brewery', users: ['ada'], repositories: {} }),
+      BreweryConfig.parse(
+        breweryConfig({ brewery: 'acme/brewery', users: ['ada'], repositories: {} }),
+      ),
     claims: () => assert.fail('no claim host to reach'),
     queue: () => ({
       tracker: {

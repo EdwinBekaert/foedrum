@@ -170,6 +170,11 @@
               ],
               "additionalProperties": false
             },
+            "onlyWhenSent": {
+              "description": "Runs only when a route sends the batch to it, as a conflict route sends it to the Blender's step, and is passed over in the normal order (ADR 1402)",
+              "type": "boolean",
+              "const": true
+            },
             "onFindings": {
               "description": "A Taster's step on its own: where its findings send the batch back, and how often (ADR 0354)",
               "type": "object",
@@ -439,6 +444,26 @@
               ],
               "additionalProperties": false
             },
+            "onConflict": {
+              "description": "The step that merges the base: where a conflict at its base merge sends the batch, and how often, apart from onFail's rounds (ADR 1402)",
+              "type": "object",
+              "properties": {
+                "goto": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                },
+                "maxRounds": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "goto",
+                "maxRounds"
+              ],
+              "additionalProperties": false
+            },
             "deadline": {
               "type": "string",
               "pattern": "^[1-9][0-9]*[smhd]$",
@@ -581,6 +606,11 @@
                       "findings"
                     ],
                     "additionalProperties": false
+                  },
+                  "onlyWhenSent": {
+                    "description": "Runs only when a route sends the batch to it, as a conflict route sends it to the Blender's step, and is passed over in the normal order (ADR 1402)",
+                    "type": "boolean",
+                    "const": true
                   },
                   "onFindings": {
                     "description": "A Taster's step on its own: where its findings send the batch back, and how often (ADR 0354)",
@@ -806,6 +836,26 @@
             },
             "onPullRequestFail": {
               "description": "openPullRequest only: where a failing check on the open pull request sends the batch, and how often (ADR 0219)",
+              "type": "object",
+              "properties": {
+                "goto": {
+                  "type": "string",
+                  "pattern": "^(?!(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$))[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$"
+                },
+                "maxRounds": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "goto",
+                "maxRounds"
+              ],
+              "additionalProperties": false
+            },
+            "onConflict": {
+              "description": "openPullRequest only: where the open pull request's conflict with its base sends the batch, and how often, apart from onPullRequestFail's rounds (ADR 1402)",
               "type": "object",
               "properties": {
                 "goto": {
