@@ -16,7 +16,6 @@ import type { Ending } from './decide.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import { type Attempt, type Batch, roundRouteOf, type State, type Step } from './fold.ts';
-import { sameOwnChange } from './own-change.ts';
 import type { BranchPush } from './pull-request-actions.ts';
 import { ranIn } from './session-resume.ts';
 
@@ -57,8 +56,6 @@ export interface WorktreeMerge {
     signal?: AbortSignal,
     keep?: boolean,
   ): Promise<WorktreeMerged>;
-  /** `git diff base...to`: what a batch at `to` changed since it left the base (ADR 1402). */
-  diff?(path: string, base: string, to: string, signal?: AbortSignal): Promise<string>;
 }
 
 /** How a repository's check attempts merge its base. */
@@ -213,27 +210,6 @@ export const unconcludedMerge = async (
   const head = await worktree.head(path, signal);
   if (await push.isAncestor(result.base, head, signal)) return undefined;
   return `${merging} is not in the worktree's HEAD: conclude it with git commit, never abort it`;
-};
-
-/**
- * Whether the merge of the base at `tip` left the batch's own change as it was at `start`;
- * `undefined` when git gave no diff, which the caller reads as a change.
- */
-export const measuredOwnChange = async (
-  { worktree }: BaseMerge,
-  path: string,
-  start: string,
-  tip: string,
-  signal?: AbortSignal,
-): Promise<'same' | 'differs' | undefined> => {
-  if (worktree.diff === undefined) return undefined;
-  try {
-    const before = await worktree.diff(path, tip, start, signal);
-    const after = await worktree.diff(path, tip, await worktree.head(path, signal), signal);
-    return sameOwnChange(before, after) ? 'same' : 'differs';
-  } catch {
-    return undefined;
-  }
 };
 
 /**

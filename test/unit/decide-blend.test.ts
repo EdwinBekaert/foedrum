@@ -419,30 +419,6 @@ describe('decide: a conflict on an open pull request goes to the Blender (#1402)
     assert.equal(lastScheduled(events).stepId, 'mutants');
   });
 
-  it("runs the mutants and the taste again before the pull request when the merge changed the batch's own lines", () => {
-    const context = contextOf(withBlender);
-    const merging = begin(run(context, onTap, fix));
-    const merged = begin(
-      run(
-        context,
-        merging,
-        finish('blend', 1, { kind: 'succeeded', output: { ownChange: 'differs' } }),
-      ),
-    );
-    const events = run(context, merged, finish('green', 2, succeeded));
-    assert.equal(lastScheduled(events).stepId, 'mutants');
-  });
-
-  it('runs the mutants and the taste again when the merge measured nothing: a change not known to be the same differs', () => {
-    const context = contextOf(withBlender);
-    const merging = begin(run(context, onTap, fix));
-    const merged = begin(
-      run(context, merging, finish('blend', 1, { kind: 'succeeded', output: null })),
-    );
-    const events = run(context, merged, finish('green', 2, succeeded));
-    assert.equal(lastScheduled(events).stepId, 'mutants');
-  });
-
   it('sends the conflict to the fix step in a recipe without a Blender, as before: regression test', () => {
     const context = contextOf(withoutBlender);
     const plain = onTap.filter((event) => event.type !== 'step.skipped');

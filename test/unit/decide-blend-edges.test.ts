@@ -136,36 +136,6 @@ describe("decide: a person's retry of a pull request Stuck on its conflict (#140
 });
 
 describe('decide: the steps after green once the Blender merged, in the edges of a recipe (#1402)', () => {
-  const started = (stepId: string, attempt: number): Event => ({
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: 'b1',
-    stepId,
-    attempt,
-  });
-  const sentFromGreen = {
-    from: 'green',
-    why: 'failed',
-    cause: { kind: 'conflict', tip: baseTip },
-  } as const;
-  /** The batch whose green #2 runs right after `before`, a step that measured the merge as the same. */
-  const greenAfter = (before: string): Event[] => [
-    ...orderedWith('b1', 'pint'),
-    scheduledOf('b1', 'implement', 1),
-    ...stepOf('b1', 'implement', 1),
-    scheduledOf('b1', before, 1, before === 'blend' ? sentFromGreen : undefined),
-    ...stepOf('b1', before, 1, { ownChange: 'same' }),
-    scheduledOf('b1', 'green', 2),
-    started('green', 2),
-  ];
-  const finishGreen: Command = {
-    kind: 'finish',
-    batchId: 'b1',
-    stepId: 'green',
-    attempt: 2,
-    ending: { kind: 'succeeded', output: null },
-  };
-
   it('has no recipe with a conflict route and no pull request step to go to: the loader refuses it', () => {
     assert.throws(
       () =>
@@ -182,22 +152,5 @@ describe('decide: the steps after green once the Blender merged, in the edges of
         ]),
       /step "green" has "onConflict", which only the last passing check before the openPullRequest action follows/,
     );
-  });
-
-  it("does not take a step the recipe no longer has for the Blender's, and goes on to the next step", () => {
-    const context = contextOf([
-      implement,
-      blend,
-      {
-        id: 'green',
-        check: 'test',
-        onFail: { goto: 'implement', maxRounds: 2 },
-        onConflict: toBlend,
-      },
-      { id: 'mutants', brewer: 'sniffer' },
-      { action: 'openPullRequest' },
-    ]);
-    const sent = lastScheduled(accepted(context, greenAfter('retired'), finishGreen));
-    assert.equal(sent.stepId, 'mutants');
   });
 });

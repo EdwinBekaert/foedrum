@@ -131,21 +131,5 @@ export const openWorktreeMerge = ({ git, clone }: WorktreeMergeOptions): Worktre
       if (files.length === 0) throw new Error(`git merge failed: ${gitFailure(result)}`);
       return { kind: 'conflicts', files };
     },
-    // No rename detection: a file main's merge moved would read as a rename of the batch's own.
-    diff: (path, base, to, signal) =>
-      gitOutput(
-        local,
-        path,
-        [
-          'diff',
-          '--no-ext-diff',
-          '--no-textconv',
-          '--no-color',
-          '--no-renames',
-          `${fullSha(base)}...${fullSha(to)}`,
-          '--',
-        ],
-        aborts(signal),
-      ),
   };
 };
