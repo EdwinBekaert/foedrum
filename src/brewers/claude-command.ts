@@ -1,5 +1,6 @@
-// The `claude` command line of a brewer attempt (ADR 0042, ADR 0046). The prompt is not part of
-// it: it goes on stdin, so the line stays short enough for the Job Object helper (ADR 0039).
+// The `claude` command line of a brewer attempt. The prompt is not part of it: it goes on stdin, so
+// the line stays short enough for the Job Object helper. The rules are
+// docs/design/recipes/how-a-brewer-runs.md's.
 
 import { type ClaudeEffort, ModelId } from '../schemas/models.ts';
 
@@ -9,7 +10,7 @@ export type ClaudeSession = { kind: 'new'; id: string } | { kind: 'resume'; id: 
 export interface ClaudeCall {
   /** The model id behind the level of the brewer's step (models.jsonc). */
   model: string;
-  /** Claude Code's word for the effort of the brewer's step (models.jsonc, ADR 0397). */
+  /** Claude Code's word for the effort of the brewer's step (models.jsonc). */
   effort: ClaudeEffort;
   maxTurns?: number | undefined;
   /** The attempt's settings file, written by the runner. */
@@ -28,19 +29,19 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isSessionId = (id: string): boolean => uuid.test(id);
 
 // The values come from validated brewers and the runner itself, so a bad one is a defect; it
-// must never reach cmd.exe for npm's claude.cmd (ADR 0031) or read as an option.
+// must never reach cmd.exe for npm's claude.cmd or read as an option.
 const refuse = (what: string, value: unknown): never => {
   throw new Error(`claude ${what} is not valid: ${JSON.stringify(value)}`);
 };
 
-/** An attempt's session as an engineer opens it (ADR 0126): its model and guards, interactive. */
+/** An attempt's session as an engineer opens it: its model and guards, interactive. */
 export interface ResumeCall {
   model: string;
   effort: ClaudeEffort;
   settingsFile: string;
   tools: readonly string[];
   sessionId: string;
-  /** The attempt's system prompt file (ADR 0183). */
+  /** The attempt's system prompt file. */
   appendSystemPromptFile?: string | undefined;
 }
 
@@ -61,7 +62,7 @@ export function resumeArgs(call: ResumeCall): string[] {
   ];
 }
 
-/** A new interactive session of an interactive step (ADR 0222): resume's guards, a first message. */
+/** A new interactive session of an interactive step: resume's guards, a first message. */
 export interface InteractiveCall extends ResumeCall {
   /** The engine's fixed line that points the session at its prompt file. */
   firstMessage: string;
@@ -86,7 +87,7 @@ const checkCall = (model: string, tools: readonly string[], sessionId: string): 
   if (!isSessionId(sessionId)) refuse('session id', sessionId);
 };
 
-// The engine's fixed rules, appended to claude's own system prompt (ADR 0183).
+// The engine's fixed rules, appended to claude's own system prompt.
 const systemPromptArgs = (file: string | undefined): string[] =>
   file === undefined ? [] : ['--append-system-prompt-file', file];
 
@@ -94,7 +95,7 @@ const systemPromptArgs = (file: string | undefined): string[] =>
 const guards = (settingsFile: string, tools: readonly string[]): string[] => [
   '--settings',
   settingsFile,
-  // No user, project or local settings file: only --settings, which is the runner's (ADR 0046).
+  // No user, project or local settings file: only --settings, which is the runner's.
   '--setting-sources',
   '',
   '--tools',

@@ -1,6 +1,7 @@
-// The real brewer runner (ADR 0003, ADR 0028, ADR 0047): runs an attempt as one `claude` process
-// with the runner's own settings file, its prompt on stdin, inside a Job Object on Windows, and
-// reads its stream line by line. What it saw goes through settleAttempt, as with the fake.
+// The real brewer runner: runs an attempt as one `claude` process with the runner's own settings
+// file, its prompt on stdin, inside a Job Object on Windows, and reads its stream line by line. What
+// it saw goes through settleAttempt, as with the fake. The rules are
+// docs/design/recipes/how-a-brewer-runs.md's.
 
 import { lstatSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -73,9 +74,9 @@ import {
 export interface ClaudeAttemptPlan {
   /** The attempt's worktree; the out doc's path is relative to it. */
   cwd: string;
-  /** The brewer's environment (buildBrewerEnv, ADR 0028). */
+  /** The brewer's environment (buildBrewerEnv). */
   env: NodeJS.ProcessEnv;
-  /** Only a prompt from assembleBrewerPrompt (ADR 0041); it goes on stdin. */
+  /** Only a prompt from assembleBrewerPrompt; it goes on stdin. */
   prompt: BrewerPrompt;
   call: Omit<ClaudeCall, 'settingsFile'>;
   permissions: AttemptPermissions;
@@ -83,21 +84,21 @@ export interface ClaudeAttemptPlan {
   settingsFile: string;
   /**
    * The engine's fixed rules, which the runner writes to their file and passes with
-   * `--append-system-prompt-file` (ADR 0183); every plan `planAttempt` makes has them.
+   * `--append-system-prompt-file`; every plan `planAttempt` makes has them.
    */
   systemPrompt?: AttemptSystemPrompt;
   /**
    * For a brewer that produces commits: the clone its worktree was added to and the attempt's
-   * branch, where its commits are counted, never what its worktree says (ADR 0074).
+   * branch, where its commits are counted, never what its worktree says.
    */
   commits?: { clone: string; branch: string };
   /**
    * The repository's setup: the runner runs it in the worktree before claude starts, in the checks'
-   * environment, killed before the attempt's deadline (ADR 0163).
+   * environment, killed before the attempt's deadline.
    */
   setup?: { run: SetupRun; deadlineAt: string; env: Env };
   /**
-   * For a brewer with checks before its end (ADR 0381): the repository's quick checks, run once
+   * For a brewer with checks before its end: the repository's quick checks, run once
    * its session ended done with commits, and a failure sent back to that session once.
    */
   sendBack?: SendBackPlan;
@@ -105,31 +106,30 @@ export interface ClaudeAttemptPlan {
    * For a brewer that produces commits in a batch that waited for a release: its repository as
    * Foedrum's own git directories reach it, and the setup's environment and the attempt's
    * deadline, under which the lockfiles its commits left behind are refreshed and committed
-   * once it ends succeeded (ADR 0412, ADR 0415).
+   * once it ends succeeded.
    */
   refresh?: { own: OwnRemote; deadlineAt: string; env: Env; unsandboxed: boolean };
-  /** The house-yeast rules the plan gave the brewer, which its end records (ADR 0169). */
+  /** The house-yeast rules the plan gave the brewer, which its end records. */
   houseYeast?: HouseYeastSelection;
-  /** The highest comment id per issue the prompt holds, which its end records (ADR 0338). */
+  /** The highest comment id per issue the prompt holds, which its end records. */
   commentsHeard?: readonly HeardComments[];
   /**
    * For a brewer whose out doc is a plan: each repository of the Brewery, its clone and the commit
-   * the plan's paths in it are checked at once it is done (ADR 0233).
+   * the plan's paths in it are checked at once it is done.
    */
   touches?: readonly PlanRepository[];
   /**
    * For a Taster of a change: its repository's clone and the commit its worktree started at, the
-   * head it reviewed, where each finding's file and line are checked once it ends (ADR 0421).
+   * head it reviewed, where each finding's file and line are checked once it ends.
    */
   reviewed?: ReviewedTree;
   /**
    * For a resumed run after a turn overrun or a limit stop: the copy of the out doc the run before
-   * left. The runner keeps the out doc in the worktree, or puts this copy back there (ADR 0175,
-   * ADR 0457).
+   * left. The runner keeps the out doc in the worktree, or puts this copy back there.
    */
   outDocFrom?: string;
   /**
-   * An interactive step's (ADR 0222): the file the runner writes the prompt to, and claude's first
+   * An interactive step's: the file the runner writes the prompt to, and claude's first
    * message, which points the session at it.
    */
   interactive?: { file: string; firstMessage: string };
@@ -144,59 +144,53 @@ export interface ClaudeRunnerDeps {
   plan: (attempt: AttemptStart) => Promise<ClaudeAttemptPlan>;
   stream: StreamProcess;
   /**
-   * The process runner a repository's setup runs through: the check sandbox, network kept (ADR
-   * 0158). A plan with a setup and no runner for it is blocked on its environment.
+   * The process runner a repository's setup runs through: the check sandbox, network kept. A plan
+   * with a setup and no runner for it is blocked on its environment.
    */
   setup?: ExecProcess;
   /**
    * A scratch tree of an attempt's branch in `clone`, from a git directory of Foedrum's own for the
-   * repository `own` names, whose refreshed lockfiles are committed on that branch (ADR 0412). A
-   * plan with a refresh and none is blocked on its environment.
+   * repository `own` names, whose refreshed lockfiles are committed on that branch. A plan with a
+   * refresh and none is blocked on its environment.
    */
   branchCommit?: (clone: string, own: OwnRemote) => BranchCommit;
   files: {
     writeSettings: (file: string, settings: AttemptSettings) => void;
-    /** Writes the attempt's system prompt file (ADR 0183). */
+    /** Writes the attempt's system prompt file. */
     writeSystemPrompt: (file: string, text: string) => void;
     /** Reads the out doc only inside `root`, the worktree. */
     readOutDoc: (file: string, maxBytes: number, root: string) => OutDocRead;
     /**
      * Removes the out doc a run before left, only inside `root`, the worktree, before a run that
-     * resumes its session there (ADR 0118); throws when it cannot.
+     * resumes its session there; throws when it cannot.
      */
     clearOutDoc: (file: string, root: string) => void;
     /**
      * Puts the copy of the out doc a run that ran out of turns or was stopped by a limit left back
-     * in `root`, the worktree, when it has none (ADR 0175, ADR 0457); throws when it cannot.
+     * in `root`, the worktree, when it has none; throws when it cannot.
      */
     restoreOutDoc: (file: string, root: string, copy: string) => void;
-    /**
-     * Keeps the copy of the out doc of an attempt that ran out of turns or a limit stopped (ADR
-     * 0175, ADR 0457).
-     */
+    /** Keeps the copy of the out doc of an attempt that ran out of turns or a limit stopped. */
     copyOutDoc: (file: string, text: string) => void;
   };
   now: () => Date;
   /** Resolves after `ms`, or at once when `signal` aborts. */
   wait: (ms: number, signal: AbortSignal) => Promise<void>;
-  /** The commits on the attempt's branch in its clone after the limits' `commitsSince` (ADR 0074). */
+  /** The commits on the attempt's branch in its clone after the limits' `commitsSince`. */
   commits: CountCommits;
-  /**
-   * Scans a done attempt's commits after the limits' `commitsSince` for secrets, as the push does
-   * (ADR 0187).
-   */
+  /** Scans a done attempt's commits after the limits' `commitsSince` for secrets, as the push does. */
   scan: ScanCommits;
-  /** Reads which paths of a done plan exist at a commit in a repository's clone (ADR 0233). */
+  /** Reads which paths of a done plan exist at a commit in a repository's clone. */
   touches: ReadPaths;
   /**
-   * The process runner the checks before a brewer's end run through: the check sandbox, as green's
-   * (ADR 0076, ADR 0381). Without it, no checks run before the end.
+   * The process runner the checks before a brewer's end run through: the check sandbox, as green's.
+   * Without it, no checks run before the end.
    */
   checks?: ExecProcess;
-  /** The paths an attempt's commits changed, for the checks before its end (ADR 0381). */
+  /** The paths an attempt's commits changed, for the checks before its end. */
   changed?: ChangedPaths;
   /**
-   * Reads the files a Taster's findings cite at the head it reviewed (ADR 0421). Without it, no
+   * Reads the files a Taster's findings cite at the head it reviewed. Without it, no
    * finding's place is checked.
    */
   places?: ReadFiles;
@@ -204,15 +198,15 @@ export interface ClaudeRunnerDeps {
 
 /**
  * One stream line, an event, may hold a whole file the brewer read: well above any file it reads,
- * well below what the engine can hold (ADR 0046).
+ * well below what the engine can hold.
  */
 const MAX_LINE_BYTES = 8 * 1024 * 1024;
-/** The out doc's text reaches the event log (ADR 0028). */
+/** The out doc's text reaches the event log. */
 const MAX_OUT_DOC_BYTES = 1024 * 1024;
 
 /**
  * The ending settleAttempt gives the facts, for a `done` with commits once the push's scan read
- * them on the attempt's branch in the clone (ADR 0187); any other ending with no git run.
+ * them on the attempt's branch in the clone; any other ending with no git run.
  */
 export async function scannedIfDone(
   scan: ScanCommits,
@@ -234,14 +228,14 @@ export async function scannedIfDone(
   return scannedEnding(ending, scanned, since);
 }
 
-/** Writes an attempt's system prompt file (ADR 0183). */
+/** Writes an attempt's system prompt file. */
 export function writeSystemPromptFile(file: string, text: string): void {
   writeFileSync(file, text);
 }
 
 /**
  * Removes the out doc `file` a run before left in `root`, the worktree, so a resumed run is read by
- * what it writes itself (ADR 0118); nothing when there is none. Throws when it cannot.
+ * what it writes itself; nothing when there is none. Throws when it cannot.
  */
 export function clearOutDocFile(file: string, root: string): void {
   const found = lstatSync(file, { throwIfNoEntry: false });
@@ -258,7 +252,7 @@ export function clearOutDocFile(file: string, root: string): void {
 
 /**
  * Writes `copy`, the out doc a run that ran out of turns or was stopped by a limit left, to `file`
- * in `root`, the worktree, when the worktree has none: it was recreated (ADR 0175, ADR 0457).
+ * in `root`, the worktree, when the worktree has none: it was recreated.
  * Nothing when there is no copy.
  */
 export function restoreOutDocFile(file: string, root: string, copy: string): void {
@@ -305,7 +299,7 @@ const exitOf = (result: StreamResult): ProcessExit => {
 
 /**
  * Why the session is not what was asked: the stream's reason, or arguments claude refused, which
- * it says on stderr before it writes any event (ADR 0042).
+ * it says on stderr before it writes any event.
  */
 const environmentOf = (
   seen: StreamFacts,
@@ -331,7 +325,7 @@ export function waitFor(
   timers: Timers = { set: setTimeout, clear: (timer) => clearTimeout(timer as NodeJS.Timeout) },
 ): Promise<void> {
   return new Promise<void>((done) => {
-    // A stop that came before the wait began costs no wait (review of #136).
+    // A stop that came before the wait began costs no wait.
     if (signal.aborted) {
       done();
       return;
@@ -353,7 +347,7 @@ const RETRY_MS = 5000;
 
 /**
  * What claude says on stderr when it refuses for a cause the next start meets again: its
- * arguments, its session id, its login (ADR 0042, #134).
+ * arguments, its session id, its login.
  */
 const LASTING_REFUSALS = [
   /\bunknown option\b/i,
@@ -361,7 +355,7 @@ const LASTING_REFUSALS = [
   /\bmissing required argument\b/i,
   /\brequires --/i,
   /\binvalid session id\b/i,
-  // A session id a start that wrote its stream has taken (review of #136, claude 2.1.301).
+  // A session id a start that wrote its stream has taken (claude 2.1.301).
   /\bsession id\b.*\balready in use\b/i,
   /\bnot logged in\b/i,
   /\binvalid api key\b/i,
@@ -387,7 +381,7 @@ const noFacts = (exit: ProcessExit): AttemptFacts => ({
 
 /**
  * The reading of a plan's setup, run in its worktree `cwd` through `through`; read as unstarted when
- * the runner has no process runner for it (ADR 0163).
+ * the runner has no process runner for it.
  */
 export function setUpFor(
   setup: NonNullable<ClaudeAttemptPlan['setup']>,
@@ -411,8 +405,8 @@ export function setUpFor(
 }
 
 /**
- * The commits on the attempt's branch in the clone the plan names, after `since`, counted by `count`
- * (ADR 0074); none without a start.
+ * The commits on the attempt's branch in the clone the plan names, after `since`, counted by
+ * `count`; none without a start.
  */
 export async function commitsOf(
   count: CountCommits,
@@ -433,8 +427,8 @@ export async function commitsOf(
 /**
  * Readies the out doc `outDoc` in the plan's worktree for a session that resumes or opens there: a
  * session is read by the out doc it writes, never the one the run before left, such as its
- * needs_input (ADR 0118); after a turn overrun or a limit stop that out doc stays, or its copy
- * comes back, since it is the work the session finishes (ADR 0175, ADR 0457).
+ * needs_input; after a turn overrun or a limit stop that out doc stays, or its copy comes back,
+ * since it is the work the session finishes.
  */
 export function outDocBefore(
   files: Pick<ClaudeRunnerDeps['files'], 'clearOutDoc' | 'restoreOutDoc'>,
@@ -457,9 +451,9 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
     const stopping = new AbortController();
     let reader: StreamReader | undefined;
     // The stall limit judges claude, so the repository's setup is progress while it runs, and
-    // claude's clock starts when it ends (ADR 0027, ADR 0163).
+    // claude's clock starts when it ends.
     let settingUp = false;
-    // The checks before a brewer's end are progress while they run, as the setup is (ADR 0381).
+    // The checks before a brewer's end are progress while they run, as the setup is.
     let checking = false;
     let claudeFrom = startedAt;
     running.set(key, () => {
@@ -510,7 +504,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
       }
       if (stopping.signal.aborted) return cancelled();
       // The repository's setup first, so the brewer finds its dependencies; one that does not
-      // pass ends the attempt before claude spends a token (ADR 0163).
+      // pass ends the attempt before claude spends a token.
       settingUp = true;
       const before =
         plan.setup === undefined
@@ -524,7 +518,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
       settingUp = false;
       if (!before.every(passed)) return { ending: settleReadings(before), readings: before };
       if (before.length > 0) claudeFrom = deps.now();
-      // The readings of what ran after claude: a lockfile's refresh (ADR 0412).
+      // The readings of what ran after claude: a lockfile's refresh.
       const after: GravityReading[] = [];
       const withReadings = (end: AttemptEnd): AttemptEnd => {
         const readings = [...before, ...after];
@@ -537,7 +531,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
         line: readonly string[] = args,
         stdin: BrewerPrompt = prompt,
         resumes = session.kind === 'resume',
-        // When the stall clock starts: claude's first start, or a send-back's resume (ADR 0381).
+        // When the stall clock starts: claude's first start, or a send-back's resume.
         from = claudeFrom,
       ): Promise<{ stream: StreamReader; result: StreamResult }> => {
         const stream = readClaudeStream(
@@ -549,7 +543,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
           cwd,
           env,
           stdin,
-          // On Windows the tree must not outlive a kill (ADR 0039, #128); ignored elsewhere.
+          // On Windows the tree must not outlive a kill; ignored elsewhere.
           jobObject: true,
           signal: stopping.signal,
           maxLineBytes: MAX_LINE_BYTES,
@@ -564,7 +558,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
       let result: StreamResult;
       try {
         ({ stream, result } = await once());
-        // A failure before the first line that names no lasting cause may pass (#134): start
+        // A failure before the first line that names no lasting cause may pass: start
         // claude once more, and call it the environment only when that fails too.
         if (passingPreStreamFailure(stream.facts(), result)) {
           await deps.wait(RETRY_MS, stopping.signal);
@@ -587,7 +581,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
           plan.cwd,
         );
         // What the next step starts from is the attempt's branch in the clone, not the stream,
-        // nor the worktree's own git files, which the brewer can write (ADR 0074).
+        // nor the worktree's own git files, which the brewer can write.
         // Not after a stop: the runner's own (a limit it saw in the stream) settles before any count.
         const stopped = stopping.signal.aborted;
         const commits = stopped
@@ -596,7 +590,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
         // What the stream reported stays with the attempt however it ends from here.
         const reported = {
           ...(seen.usage === undefined ? {} : { usage: seen.usage }),
-          // A claude that never started took nothing (ADR 0172).
+          // A claude that never started took nothing.
           ...(exit.kind === 'unstartable' ? {} : { receipt }),
           ...(seen.session === undefined ? {} : { session: seen.session }),
         };
@@ -618,8 +612,8 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
           sessionStarted: seen.session !== undefined,
           ...(commits === undefined ? {} : { commits }),
         };
-        // Its retry can write another way what the push would refuse (ADR 0187), or a plan with
-        // the paths that exist (ADR 0233).
+        // Its retry can write another way what the push would refuse, or a plan with the paths
+        // that exist.
         const touched = await touchesChecked(
           deps.touches,
           await scannedIfDone(deps.scan, facts, limits, plan, stopping.signal),
@@ -627,7 +621,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
           stopping.signal,
         );
         // A Taster's findings whose place does not exist at the head it reviewed are marked,
-        // never dropped (ADR 0421).
+        // never dropped.
         const ending =
           deps.places === undefined
             ? touched
@@ -635,13 +629,13 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
         // A stop while scanning or reading the plan's paths or the findings' files kills git: the
         // attempt was stopped, git did not fail.
         if (!stopped && stopping.signal.aborted) return { end: { ...cancelled(), ...reported } };
-        // The text as read, valid or not, for the state branch (ADR 0103).
+        // The text as read, valid or not, for the state branch.
         const outDoc = facts.outDoc === undefined ? {} : { outDoc: facts.outDoc };
         return { end: { ending, ...reported, ...outDoc }, facts };
       };
       /**
        * The first check before the end that fails, when the brewer has them and its session ended
-       * done with commits (ADR 0381); none when all pass or none run, `stopped` at a stop.
+       * done with commits; none when all pass or none run, `stopped` at a stop.
        */
       const checkedBeforeEnd = async ({
         end,
@@ -683,9 +677,9 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
         }
       };
       /**
-       * Refreshes the lockfiles the attempt's commits left behind (ADR 0415), in a scratch tree of
-       * its branch, and commits those that changed there, when its plan has a refresh and it
-       * ended succeeded (ADR 0412): the readings, and the ending when one did not pass.
+       * Refreshes the lockfiles the attempt's commits left behind, in a scratch tree of its branch,
+       * and commits those that changed there, when its plan has a refresh and it ended succeeded:
+       * the readings, and the ending when one did not pass.
        */
       const lockfilesRefreshed = async ({
         end,
@@ -720,7 +714,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
           if (branchCommit === undefined || exec === undefined) {
             return unrefreshed('the brewer runner has no scratch tree or process runner for them');
           }
-          // Which lockfiles a refresh finds is known only in its scratch tree (ADR 0415).
+          // Which lockfiles a refresh finds is known only in its scratch tree.
           const message = 'Refresh the lockfiles after the release bump (ADR 0412)';
           const run = { ...refresh, exec, now: deps.now, signal: stopping.signal };
           let readings: GravityReading[] = [];
@@ -751,7 +745,7 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
       const first = { facts: stream.facts(), receipt: stream.receipt() };
       let settled = await settle(first.facts, first.receipt, result);
       // A brewer that writes code is sent back once, in its session, when a check fails on what
-      // it committed (ADR 0381); its second end is the attempt's, and green is still the gate.
+      // it committed; its second end is the attempt's, and green is still the gate.
       const failure = await checkedBeforeEnd(settled);
       const stoppedNow = () => ({ end: { ...settled.end, ending: cancelled().ending } });
       if (failure === 'stopped') settled = stoppedNow();
@@ -775,15 +769,15 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
         }
       }
       // The lockfiles its commits left behind, refreshed and committed once it succeeded: nothing
-      // resumes in its worktree after a success (ADR 0117, ADR 0412).
+      // resumes in its worktree after a success.
       const refreshed = await lockfilesRefreshed(settled);
       if (refreshed.ending !== undefined) {
         settled = { ...settled, end: { ...settled.end, ending: refreshed.ending } };
       }
       after.push(...refreshed.readings);
       const { end, facts } = settled;
-      // Its retry resumes in a worktree that may have to be recreated without it (ADR 0175): after
-      // a turn overrun, and after a stop at the deadline or for a hung process (ADR 0457).
+      // Its retry resumes in a worktree that may have to be recreated without it: after a turn
+      // overrun, and after a stop at the deadline or for a hung process.
       const { ending } = end;
       const limited =
         ending.kind === 'cancelled' || (ending.kind === 'failed' && ending.overran === 'turns');
@@ -797,8 +791,8 @@ export function claudeBrewerRunnerWith(deps: ClaudeRunnerDeps): BrewerRunner {
       return withReadings(end);
     };
 
-    // However it ends once it has a plan, the rules the plan gave the brewer go with it (ADR 0169),
-    // and the comments its prompt held (ADR 0338).
+    // However it ends once it has a plan, the rules the plan gave the brewer go with it, and the
+    // comments its prompt held.
     const ended = run()
       .then((end) => (given === undefined ? end : { ...end, houseYeast: given }))
       .then((end) => (heard === undefined ? end : { ...end, commentsHeard: heard }))
@@ -835,7 +829,7 @@ export function realRunnerDeps(
     touches: readPathsAt(git),
     places: readFilesAt(git),
     changed: changedPaths(git),
-    // A lockfile's refresh in a scratch tree of the attempt's branch (ADR 0412).
+    // A lockfile's refresh in a scratch tree of the attempt's branch.
     branchCommit: (clone, own) => openBranchCommit({ git, clone, own }),
   };
 }

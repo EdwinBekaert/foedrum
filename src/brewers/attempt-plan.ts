@@ -1,6 +1,6 @@
-// The attempt plan's core (#148, ADR 0059): what the brewer of an attempt's step asks for, as the
-// plan the claude runner takes (ADR 0047) and the limits the driver gives the attempt. Pure:
-// attempt-plans.ts reads the state, the inputs and the files.
+// The attempt plan's core: what the brewer of an attempt's step asks for, as the plan the claude
+// runner takes and the limits the driver gives the attempt. Pure: attempt-plans.ts reads the state,
+// the inputs and the files. The rules are docs/design/recipes/how-a-brewer-runs.md's.
 
 import { basename, dirname, join } from 'node:path';
 import { checkName, failingText, passed } from '../checks/gravity.ts';
@@ -89,7 +89,7 @@ import {
 
 /**
  * Where the text of an input is read from: the order's issue, a file inside `root`, or nowhere,
- * since the brewer's loader read it (a lens, ADR 0098).
+ * since the brewer's loader read it (a lens).
  */
 export type InputRead =
   | { kind: 'order'; issue: number; repo?: string }
@@ -113,52 +113,51 @@ export interface PlanFacts {
   /** The brewer's inputs with their text, in its order. */
   inputs: readonly PromptInput[];
   models: ModelsConfig;
-  /** The repository's toolchain rules (`foedrum.jsonc`, ADR 0023). */
+  /** The repository's toolchain rules (`foedrum.jsonc`). */
   repoTools: readonly string[];
-  /** Whether the isolation level relies on Claude Code's sandbox (ADR 0010). */
+  /** Whether the isolation level relies on Claude Code's sandbox. */
   sandbox: boolean;
   settingsFile: string;
-  /** The id of the new session, which the driver chose and recorded (ADR 0047, ADR 0116). */
+  /** The id of the new session, which the driver chose and recorded. */
   sessionId: string;
   /**
    * Why it resumes that session, if it does: after a failure, or after a human answered its
    * questions. Its prompt is then a short one, since the session holds the instructions and the
-   * inputs, with only the answers as an input (ADR 0117, ADR 0118).
+   * inputs, with only the answers as an input.
    */
   resumes?: Resumed;
   /**
    * After a turn overrun or a limit stop: the copy of the out doc the run before left, which the
-   * runner puts back in a worktree that lost it (ADR 0175, ADR 0457).
+   * runner puts back in a worktree that lost it.
    */
   outDocFrom?: string;
-  /** For a later round of a lens step that reviews a diff, what it is told (ADR 0190). */
+  /** For a later round of a lens step that reviews a diff, what it is told. */
   laterRound?: LaterRound;
   /**
-   * When its inputs hold the earlier rounds' findings, which the fixed text explains (ADR 0191):
-   * of a step that reviews a change, or a plan (ADR 0318).
+   * When its inputs hold the earlier rounds' findings, which the fixed text explains: of a step
+   * that reviews a change, or a plan.
    */
   earlierFindings?: Reviewed;
   /**
    * When a Cellarman writes the code again after a Gauger round, and its inputs hold the commits
-   * that round left out, which the fixed text explains (ADR 0500).
+   * that round left out, which the fixed text explains.
    */
   writesAgain?: true;
-  /** On a step of several lenses together, its lenses in its order, which the fixed text names (ADR 0220). */
+  /** On a step of several lenses together, its lenses in its order, which the fixed text names. */
   together?: readonly string[];
   env: { base: Env; forced: Env; platform: NodeJS.Platform };
   random?: RandomBytes;
-  /** An interactive step's: the recipe's first message to its session (ADR 0222). */
+  /** An interactive step's: the recipe's first message to its session. */
   interactive?: { prompt: string };
 }
 
 /**
  * The limits the runner enforces for an attempt of `brewer` in a worktree that started at
- * `start`: a brewer that produces commits needs one after it for a `done` (ADR 0074). A Taster's
- * out doc is read with its findings and verdict, and on a `blocking` step, one with a findings route,
- * a `changes` verdict blocks it by findings (ADR 0161, ADR 0354, ADR 1434). Each finding that names
- * a lens names one of the step's `lenses`, and on a step of several together each finding names one
- * (ADR 0220). A recipe choice's question offers only the step's `choices` (ADR 0232), and a plan's
- * sub-orders run only with them, the recipes of type `brew` (ADR 0365).
+ * `start`: a brewer that produces commits needs one after it for a `done`. A Taster's out doc is
+ * read with its findings and verdict, and on a `blocking` step, one with a findings route, a
+ * `changes` verdict blocks it by findings. Each finding that names a lens names one of the step's
+ * `lenses`. A recipe choice's question offers only the step's `choices`, and a plan's sub-orders
+ * run only with them.
  */
 export function attemptLimits(
   brewer: BrewerFrontmatter,
@@ -168,10 +167,8 @@ export function attemptLimits(
   choices: readonly string[] = [],
 ): AttemptLimits {
   const { maxTurns, maxDenials } = brewer;
-  // A pullRequest brewer's out doc is read with its sections (ADR 0167), a Finer's with its
-  // changes (ADR 0166), a Gauger's with its tests (ADR 0170), a plan with its sub-orders (ADR 0233),
-  // a recipe choice with its one question (ADR 0232), a survey with why its map changed (ADR 0298),
-  // Brett's with its mutants (ADR 0311); every other out doc against the contract's schema.
+  // Each out doc schema a brewer names is read with what it holds beyond the contract
+  // (docs/design/recipes/out-doc.md); every other out doc against the contract's schema.
   const { schema: name } = brewer.output;
   const schema =
     name === TASTING
@@ -219,7 +216,7 @@ export function modelOf(
   return model;
 }
 
-/** The word `claude --effort` gets for the effort of the brewer's step; throws when models.jsonc has none (ADR 0397). */
+/** The word `claude --effort` gets for the effort of the brewer's step; throws when models.jsonc has none. */
 export function effortOf(
   models: ModelsConfig,
   brewer: Pick<BrewerOnStep, 'name' | 'effort'>,
@@ -239,7 +236,7 @@ const own = <V>(record: Readonly<Partial<Record<string, V>>>, key: string): V | 
 
 /**
  * The model family the brewer runs on, read from the level of its step as its attempt runs it;
- * undefined when it cannot be told, also when models.jsonc has no model for its level (ADR 0215).
+ * undefined when it cannot be told, also when models.jsonc has no model for its level.
  */
 export function familyOfBrewer(
   models: ModelsConfig,
@@ -256,15 +253,15 @@ export function familyOfBrewer(
 }
 
 /**
- * The git rules `git.commit: true` grants (ADR 0074): fixed subcommands that never push (ADR 0062),
- * in Bash, `git rm` among them since a brewer has no tool that deletes a file (ADR 0435), and `git
- * restore` since it has none that undoes a change (ADR 0487); none for any other brewer.
+ * The git rules `git.commit: true` grants: fixed subcommands that never push, in Bash, `git rm`
+ * among them since a brewer has no tool that deletes a file, and `git restore` since it has none
+ * that undoes a change; none for any other brewer.
  */
 export function gitRulesOf(brewer: BrewerFrontmatter): string[] {
   // `git diff --no-index` and `git log --output` reach any file: a brewer names them itself. So
   // does `--pathspec-from-file` of `git add`, `rm`, `commit` and `restore`, which every attempt
-  // denies (ADR 0487), and `git commit`'s `-F`/`--file` and `-t`/`--template`, which read a message
-  // or a template from any file, so a brewer writes its message with `-m` (ADR 0498).
+  // denies, and `git commit`'s `-F`/`--file` and `-t`/`--template`, which read a message or a
+  // template from any file, so a brewer writes its message with `-m`.
   return commits(brewer)
     ? [
         'Bash(git status *)',
@@ -281,8 +278,8 @@ const commits = (brewer: BrewerFrontmatter): boolean =>
 
 /**
  * The shell commands `rules` allow, once each, in the order first named: each Bash rule's command
- * without its trailing star (#222); none when one of them allows any program. PowerShell rules
- * are left out: the runner's sessions have no PowerShell tool (ADR 0074).
+ * without its trailing star; none when one of them allows any program. PowerShell rules are left
+ * out: the runner's sessions have no PowerShell tool.
  */
 function shellCommandsOf(rules: readonly string[]): string[] {
   const commands = rules.flatMap((rule) => {
@@ -298,7 +295,7 @@ export function toolsOf(rules: readonly string[]): string[] {
   return [...new Set(rules.map((rule) => parseRule(rule).tool))];
 }
 
-/** The worktree a finished attempt ran in, a resumed one its session's (ADR 0117). */
+/** The worktree a finished attempt ran in, a resumed one its session's. */
 const worktreeOf = (ran: Attempt | undefined): string | undefined =>
   ran?.phase === 'finished' ? (ran.worktree?.path ?? ran.session?.worktree) : undefined;
 
@@ -312,7 +309,7 @@ const succeededIn = (batch: Batch, stepId: string): Attempt | undefined => {
 
 /**
  * Where the state branch keeps the out doc that the input `step:<step>` reads, once the batch's
- * worktrees are cleaned (ADR 0465): that of the latest attempt of `step` that succeeded, which
+ * worktrees are cleaned: that of the latest attempt of `step` that succeeded, which
  * `inputsOf` found before it came here.
  */
 export const keptOutDocOf = (batch: Batch, step: string): string =>
@@ -324,20 +321,20 @@ export const keptOutDocOf = (batch: Batch, step: string): string =>
 
 /**
  * The Brewery's repositories and their bases, and the one an attempt's worktree holds: none for a
- * Brewery order's folder of checkouts (ADR 0301), whose `checkouts` say where each one is.
+ * Brewery order's folder of checkouts, whose `checkouts` say where each one is.
  */
 interface BreweryRepositories {
   repositories: readonly { repo: string; base: string; description?: string }[];
-  /** Each repository's recorded system map entry, by lower-case name (ADR 0317). */
+  /** Each repository's recorded system map entry, by lower-case name. */
   map?: State['systemMap'];
   own: string | undefined;
   checkouts?: readonly { repo: string; path: string }[];
 }
 
 /**
- * The text of an input `from: "repositories"` (ADR 0234): one line per repository, its own marked,
- * or in a folder of checkouts the folder each one is read in (ADR 0301), each followed by its lines
- * of the system map, held to its size (ADR 0317).
+ * The text of an input `from: "repositories"`: one line per repository, its own marked, or in a
+ * folder of checkouts the folder each one is read in, each followed by its lines of the system map,
+ * held to its size.
  */
 const repositoriesText = ({ repositories, map, own, checkouts }: BreweryRepositories): string => {
   const line = ({ repo, base }: { repo: string; base: string }): string => {
@@ -369,7 +366,7 @@ const repositoriesText = ({ repositories, map, own, checkouts }: BreweryReposito
   return [heading, ...cappedMap(blocks)].join('\n');
 };
 
-/** The input `name`: the Brewery's repositories, one line each (ADR 0234, ADR 0301). */
+/** The input `name`: the Brewery's repositories, one line each. */
 const repositoriesInput = (name: string, brewery: BreweryRepositories): PlannedInput => ({
   name,
   source: { kind: 'repositories' },
@@ -377,7 +374,7 @@ const repositoriesInput = (name: string, brewery: BreweryRepositories): PlannedI
 });
 
 /**
- * The input `name` of the batch's latest plan (ADR 0286, ADR 0312): the out doc of the plan
+ * The input `name` of the batch's latest plan: the out doc of the plan
  * attempt that wrote it, read where that attempt ran; throws while the batch has none.
  */
 const planInput = (
@@ -401,13 +398,13 @@ const planInput = (
   throw new Error(`the input "${name}" needs the batch's plan, which it has none of yet`);
 };
 
-/** The test line `foedrum.jsonc` gives an attempt's repository (ADR 0376). */
+/** The test line `foedrum.jsonc` gives an attempt's repository. */
 export interface TestLineInput {
   repo: string;
   command: Command;
 }
 
-/** A repository's testChanged line on this platform from `base`, `{base}` replaced (ADR 0417). */
+/** A repository's testChanged line on this platform from `base`, `{base}` replaced. */
 export interface TestChangedInput {
   repo: string;
   base: string;
@@ -424,7 +421,7 @@ const testLineText = (command: Command): string =>
 
 /**
  * The recipes input `name`: a line per recipe, its name, type and description, and under it its
- * guidance, a line each (ADR 0232, ADR 0365, ADR 0375).
+ * guidance, a line each.
  */
 const recipesInput = (name: string, choices: readonly RecipeChoice[]): PlannedInput => ({
   name,
@@ -444,9 +441,9 @@ const recipesInput = (name: string, choices: readonly RecipeChoice[]): PlannedIn
 });
 
 /**
- * What the engine gives a step whose lenses review a plan (ADR 0312), after its brewer's own
- * inputs: the batch's latest plan as `plan`, the Brewery's repositories as `repositories`, and its
- * recipes as `recipes`, the list the Brewmaster reads (ADR 0321).
+ * What the engine gives a step whose lenses review a plan, after its brewer's own inputs: the
+ * batch's latest plan as `plan`, the Brewery's repositories as `repositories`, and its recipes as
+ * `recipes`, the list the Brewmaster reads.
  */
 export const planLensInputs = (
   batch: Batch,
@@ -460,22 +457,14 @@ export const planLensInputs = (
 ];
 
 /**
- * Where each of `inputs` is read from, leaving out those of a step the batch skipped (ADR 0064) or
- * that `recipeHas` says its recipe does not have (#774); throws when a step it names is no
- * brewer's, or has no out doc yet. `stepBrewer` finds a step's brewer in the recipe the attempt
- * `attempt` of it was scheduled under, the attempt whose out doc an input reads (ADR 0309); without
- * one, in the planned attempt's. A lens input's text is in `lenses`, the lenses
- * the loader found for the brewer (ADR 0098); a repositories input's in `brewery` (ADR 0234), and
- * the recipes input's in `choices`, the Brewery's recipes but those that choose one (ADR 0232), or
- * on a step that does not choose the recipe those of type `brew` (ADR 0365), and
- * a sub-order's plan entry input's in `planEntry` (ADR 0290), and the release input's in `release`,
- * left out when the batch waited on no release (ADR 0291), and the checks input's in `checks`,
- * left out when no check ran on the commit the attempt starts at (ADR 0308). `breweryIssue` is the
- * Brewery issue that is a claimed batch's order, which its order input's source names (ADR 0334).
- * The earlier-sections input's text is in `earlierSections`, left out when no earlier attempt of
- * the step wrote any (ADR 0353), and the test-line input's in `testLine`, left out when the
- * attempt's repository has none (ADR 0376), and the test-changed input's in `testChanged`, left
- * out when the repository sets no testChanged (ADR 0417).
+ * Where each of `inputs` is read from, leaving out those of a step the batch skipped or that
+ * `recipeHas` says its recipe does not have; throws when a step it names is no brewer's, or has no
+ * out doc yet. `stepBrewer` finds a step's brewer in the recipe the attempt `attempt` of it was
+ * scheduled under, the attempt whose out doc an input reads; without one, in the planned
+ * attempt's. A lens input's text is in `lenses`, a repositories input's in `brewery`, the recipes
+ * input's in `choices`, and each other input the engine fills in the parameter of its name, left
+ * out when that is undefined. `breweryIssue` is the Brewery issue that is a claimed batch's order,
+ * which its order input's source names. The inputs are docs/design/recipes/brewers.md's.
  */
 export function inputsOf(
   inputs: BrewerFrontmatter['inputs'],
@@ -495,12 +484,12 @@ export function inputsOf(
   testLine?: TestLineInput,
   testChanged?: TestChangedInput,
 ): PlannedInput[] {
-  // A step the batch skipped, or one its recipe does not have (#774), gives the input nothing.
+  // A step the batch skipped, or one its recipe does not have, gives the input nothing.
   const stepLeftOut = (step: string): boolean =>
     (batch.skipped?.has(step) ?? false) || !recipeHas(step);
-  // A plan input is for a step that corrects the plan: one a person chose (ADR 0286), or one a
-  // findings route sent back (ADR 0318); left out elsewhere. A
-  // plan entry input is a sub-order's (ADR 0290): left out of a batch that is none.
+  // A plan input is for a step that corrects the plan: one a person chose, or one a findings route
+  // sent back; left out elsewhere. A plan entry input is a sub-order's: left out of a batch that is
+  // none.
   const skipped = (from: string): boolean =>
     (from === 'plan' && !corrects) ||
     (from === 'plan-entry' && batch.plan === undefined) ||
@@ -585,7 +574,7 @@ export function inputsOf(
         };
       }
       if (from.startsWith('lens:')) {
-        // A step's lenses together are one input that names each (ADR 0220).
+        // A step's lenses together are one input that names each.
         const named = from.slice('lens:'.length).split(',');
         const each = named.flatMap((lens) => lenses.get(lens) ?? []);
         const [first] = each;
@@ -622,12 +611,12 @@ export function inputsOf(
 }
 
 /**
- * What an attempt that starts a new session after an answer is told, before the answers (ADR 0486):
- * the session that asked could not be got back, whether the answered attempt found none or a retry
- * of it starts fresh, so it starts again from the task tree's commit, without the asking run's
- * commits and changes; a fresh retry of an answered attempt that did resume it and failed says that
- * instead (ADR 0505); none for an attempt no answer led to, and none for an interactive step,
- * whose session opens anew with the whole prompt (ADR 0222).
+ * What an attempt that starts a new session after an answer is told, before the answers: the
+ * session that asked could not be got back, whether the answered attempt found none or a retry of
+ * it starts fresh, so it starts again from the task tree's commit, without the asking run's commits
+ * and changes; a fresh retry of an answered attempt that did resume it and failed says that
+ * instead; none for an attempt no answer led to, and none for an interactive step, whose session
+ * opens anew with the whole prompt.
  */
 export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const attempt = batch.steps.get(ref.stepId)?.attempts.get(ref.attempt);
@@ -644,9 +633,8 @@ export function startsAgainOf(batch: Batch, ref: AttemptRef): PromptInput | unde
 
 /**
  * The answers a human gave to the questions of `stepId`, every round in order, as the in-doc of
- * an attempt that starts a new session (ADR 0006, ADR 0486); or only the latest round's, for an
- * attempt that resumes the session that holds the rounds before (ADR 0118). None when nobody
- * answered.
+ * an attempt that starts a new session; or only the latest round's, for an attempt that resumes
+ * the session that holds the rounds before. None when nobody answered.
  */
 export function answersOf(
   batch: Batch,
@@ -664,8 +652,8 @@ export function answersOf(
 
 /**
  * What a person's fix answer to a findings stop sent attempt `ref` back for, when it scheduled the
- * round the attempt is in, a retry or answer of it included (ADR 0469, ADR 0325), and so is the
- * attempt a resume schedules in its place (ADR 0491); none for another.
+ * round the attempt is in, a retry or answer of it included, and so is the attempt a resume
+ * schedules in its place; none for another.
  */
 const fixedFor = (batch: Batch, ref: AttemptRef): Fixing | undefined => {
   return inFixRound(batch, ref.stepId, ref.attempt) ? batch.fixing : undefined;
@@ -673,9 +661,9 @@ const fixedFor = (batch: Batch, ref: AttemptRef): Fixing | undefined => {
 
 /**
  * The note of the rewind or of the fix answer that scheduled the round attempt `ref` is in, as one
- * input of its own, after the route's (ADR 0470, ADR 0469); none for an attempt of another round or
- * step, or one that gave no note. A fresh retry or answer of the attempt gets it too, as it gets a
- * route's (ADR 0325), and so does the attempt a resume schedules in a rewind's round (ADR 0481).
+ * input of its own, after the route's; none for an attempt of another round or step, or one that
+ * gave no note. A fresh retry or answer of the attempt gets it too, as it gets a route's, and so
+ * does the attempt a resume schedules in a rewind's round.
  */
 export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
   const { stepId, attempt } = ref;
@@ -684,7 +672,7 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
   const note = fixed === undefined ? rewound : fixed.note;
   if (note === undefined) return undefined;
   // A person's words, read for secrets line by line; a commit hash is no secret in them, as in a
-  // review's (ADR 0470, ADR 0481).
+  // review's.
   const text = note
     .split(/\r?\n/)
     .map((line) => (findSecrets(line, () => true).length > 0 ? leftOutLine : line))
@@ -699,25 +687,24 @@ export function rewindNoteOf(batch: Batch, ref: AttemptRef): PromptInput | undef
 const leftOutLine = '[left out: a line that looks like a secret]';
 
 /**
- * Where the change a Taster's step that reviews a diff is given starts (ADR 0161): the commit
- * `batch` started at in `repo`; none before any attempt recorded one.
+ * Where the change a Taster's step that reviews a diff is given starts: the commit `batch` started
+ * at in `repo`; none before any attempt recorded one.
  */
 export const changeStart = (batch: Batch, repo: string): string | undefined =>
   batch.starts?.[repo.toLowerCase()]?.commit;
 
-/** The most of a change input a prompt holds, in UTF-8 bytes (ADR 0161). */
+/** The most of a change input a prompt holds, in UTF-8 bytes. */
 export const MAX_CHANGE_INPUT_BYTES = 256 * 1024;
 
-/** The regression tests a step of the batch named (ADR 0170): model text, untrusted. */
+/** The regression tests a step of the batch named: model text, untrusted. */
 export interface RegressionTests {
   step: string;
   names: readonly string[];
 }
 
 /**
- * The change input of a Taster that reviews a diff (ADR 0161): the commits after `since`, the
- * regression tests the batch's steps named (ADR 0170), and the commits' diff, as git printed it,
- * held to its limit. The engine reads them, so the Taster runs no git; the lists come before the
+ * The change input of a Taster that reviews a diff: the commits after `since`, the regression
+ * tests the batch's steps named, and the commits' diff, as git printed it, held to its limit. The engine reads them, so the Taster runs no git; the lists come before the
  * diff, which the limit cuts.
  */
 export function changeInput(
@@ -743,8 +730,8 @@ ${diff}`;
 }
 
 /**
- * The latest round of a lens step before attempt `ref` that reviewed (ADR 0190, ADR 0196): the
- * commit its worktree started at, or `unfound` when nothing records one. None for a first round:
+ * The latest round of a lens step before attempt `ref` that reviewed: the commit its worktree
+ * started at, or `unfound` when nothing records one. None for a first round:
  * a retry, or an attempt after an answer, belongs to the round of the attempt it follows, so it
  * reviews what that round reviews.
  */
@@ -756,7 +743,7 @@ export function roundBefore(batch: Batch, ref: AttemptRef): RoundBefore | undefi
   while (first !== undefined && (first.retry === true || first.answered === true)) {
     first = before(first.attempt);
   }
-  // A failed, cancelled or lost attempt reviewed nothing: the one before it may have (ADR 0196).
+  // A failed, cancelled or lost attempt reviewed nothing: the one before it may have.
   let earlier = first === undefined ? undefined : before(first.attempt);
   while (earlier !== undefined && !(earlier.phase === 'finished' && reviewed(earlier.outcome))) {
     earlier = before(earlier.attempt);
@@ -774,14 +761,14 @@ type RoundBefore =
   | { kind: 'unfound'; attempt: number };
 
 /**
- * What a later round of a lens step that reviews a diff is told (ADR 0190): with the change since
- * the round before, to review only that; without it, why, and to review the whole change.
+ * What a later round of a lens step that reviews a diff is told: with the change since the round
+ * before, to review only that; without it, why, and to review the whole change.
  */
 export type LaterRound =
   | { kind: 'since'; step: string; commit: string }
   | { kind: 'unread'; step: string; why: string };
 
-/** The engine's fixed text for every `diff/` lens of a later round (ADR 0190). */
+/** The engine's fixed text for every `diff/` lens of a later round. */
 function laterRoundText(round: LaterRound): string {
   switch (round.kind) {
     case 'since':
@@ -808,30 +795,27 @@ function laterRoundText(round: LaterRound): string {
 }
 
 /**
- * One earlier round of a lens step (ADR 0191): its attempt, its findings, with how many more its
- * event did not record (ADR 0423), or why they could not be read, and the dispositions the brewer
- * its findings route brought back wrote.
+ * One earlier round of a lens step: its attempt, its findings, with how many more its event did
+ * not record, or why they could not be read, and the dispositions the brewer its findings route
+ * brought back wrote.
  */
 export type EarlierRound = {
   step: string;
   dispositions: readonly Disposition[];
-  /** The findings a person ignored in their answer to a findings stop of the batch, and who (ADR 0469). */
+  /** The findings a person ignored in their answer to a findings stop of the batch, and who. */
   ignored?: readonly { by: string; finding: OpenFinding }[];
 } & (
   | { findings: readonly TastingFinding[]; more?: number }
   | { unread: string }
-  /** A review round: each remark of the reviews that sent the batch back, and its answer (ADR 0432). */
+  /** A review round: each remark of the reviews that sent the batch back, and its answer. */
   | { remarks: ReviewAnswer['remarks'] }
 );
 
 /**
- * The earlier rounds of the lens step of attempt `ref` (ADR 0191), in the order they started: each
- * attempt of it that reviewed (`reviewed`), with the findings of a success from its event, and of
- * one blocked by findings as its event records them, with the engine's marks and how many more it
- * did not keep (ADR 0423). Each gets the dispositions of the attempt its findings route brought back, or of a
- * retry or an answered attempt that continued that one; a route of another step is never its own.
- * Each review round the batch ran before attempt `ref` is one more round, at its place among them,
- * with its remarks and what its brewer did with each (ADR 0432).
+ * The earlier rounds of the lens step of attempt `ref`, in the order they started: each attempt of
+ * it that reviewed, and each review round the batch ran before `ref`, at its place among them. Each
+ * gets the dispositions of the attempt its findings route brought back, or of a retry or an
+ * answered attempt that continued that one; a route of another step is never its own.
  */
 export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
   return roundsOf(batch, [ref.stepId], ref);
@@ -839,7 +823,7 @@ export function earlierRoundsOf(batch: Batch, ref: AttemptRef): EarlierRound[] {
 
 /**
  * The rounds of the current run of several lens steps together, in the order they started, with
- * each review round once (ADR 0500).
+ * each review round once.
  */
 export const earlierRoundsOfSteps = (batch: Batch, stepIds: readonly string[]): EarlierRound[] =>
   roundsOf(batch, stepIds, undefined);
@@ -853,7 +837,7 @@ function roundsOf(
   before: AttemptRef | undefined,
 ): EarlierRound[] {
   const currentRun = before === undefined;
-  // What a person ignored at a findings stop is settled for the rounds after it (ADR 0469). A stop
+  // What a person ignored at a findings stop is settled for the rounds after it. A stop
   // of a parallel group is recorded at its first child, so every step's rounds see all of them.
   const ignored = batch.ignored ?? [];
   const path = batch.path ?? [];
@@ -871,7 +855,7 @@ function roundsOf(
         if (ran.outcome.kind === 'succeeded') {
           return { at, round: { step, dispositions, ignored, findings: roundFindings(ran) } };
         }
-        // A blocked round's findings as its event records them, with the engine's marks (ADR 0423).
+        // A blocked round's findings as its event records them, with the engine's marks.
         const round =
           ran.findings === undefined
             ? { step, dispositions, ignored, unread: 'no findings of it are recorded' }
@@ -888,15 +872,15 @@ function roundsOf(
   return [...lens, ...reviews].sort((a, b) => a.at - b.at).map(({ round }) => round);
 }
 
-/** The most of the earlier findings input a prompt holds, in UTF-8 bytes (ADR 0191). */
+/** The most of the earlier findings input a prompt holds, in UTF-8 bytes. */
 export const MAX_EARLIER_FINDINGS_BYTES = 64 * 1024;
 
 /** Model text on one line. */
 const flatLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 /**
- * Whether `round` holds the finding a stop recorded as `stopped` (ADR 0469): the same place, lens,
- * severity and why, the file and the why read as the stop cut them (ADR 0192).
+ * Whether `round` holds the finding a stop recorded as `stopped`: the same place, lens, severity
+ * and why, the file and the why read as the stop cut them.
  */
 const sameFinding = (stopped: OpenFinding, round: TastingFinding): boolean =>
   stopped.file === (round.file === undefined ? undefined : cutFindingText(round.file)) &&
@@ -905,13 +889,13 @@ const sameFinding = (stopped: OpenFinding, round: TastingFinding): boolean =>
   stopped.severity === round.severity &&
   stopped.why === cutFindingText(round.why);
 
-/** What a lens step reviews: a change, or a plan (ADR 0312). */
+/** What a lens step reviews: a change, or a plan. */
 export type Reviewed = 'change' | 'plan';
 
 /**
  * One finding on one line: its lens, how bad, where, with the engine's note when that place does
- * not exist in the reviewed code (ADR 0421), and why; one with no file is about the change, or the
- * plan, as a whole (ADR 0318).
+ * not exist in the reviewed code, and why; one with no file is about the change, or the plan, as
+ * a whole.
  */
 function findingLine(finding: TastingFinding, of: Reviewed): string {
   const where =
@@ -924,8 +908,7 @@ function findingLine(finding: TastingFinding, of: Reviewed): string {
 
 /**
  * One round's findings, each with the first disposition at its place not already taken, and how
- * many more its event did not record (ADR 0423); a finding with no file is about the change, or the
- * plan, as a whole (ADR 0318).
+ * many more its event did not record.
  */
 function roundLines(
   findings: readonly TastingFinding[],
@@ -953,7 +936,7 @@ function roundLines(
 
 /**
  * The remarks of a review round, each on a line with its reviewer and place, a person's words on
- * one line, and under it what the brewer did with it, or open (ADR 0432).
+ * one line, and under it what the brewer did with it, or open.
  */
 function remarkLines(remarks: ReviewAnswer['remarks']): string[] {
   return remarks.flatMap(({ remark, disposition }) => {
@@ -973,9 +956,9 @@ function remarkLines(remarks: ReviewAnswer['remarks']): string[] {
 }
 
 /**
- * The input of a later round of `stepId` (ADR 0191): the earlier rounds' findings in the order the
- * rounds ran, each with the disposition at its place, or open, held to its limit; `of` says what
- * the step reviews, a change or a plan (ADR 0318).
+ * The input of a later round of `stepId`: the earlier rounds' findings in the order the rounds
+ * ran, each with the disposition at its place, or open, held to its limit; `of` says what the step
+ * reviews, a change or a plan.
  */
 export function earlierFindingsInput(
   stepId: string,
@@ -1001,10 +984,10 @@ export function earlierFindingsInput(
   };
 }
 
-/** The engine's fixed text for a step of several lenses together (ADR 0220). */
+/** The engine's fixed text for a step of several lenses together. */
 function togetherText(lenses: readonly string[]): string {
-  // A step's lenses are of one folder (ADR 0220); a plan's Taster has no change, and ties a finding
-  // to its sub-order (ADR 0312, ADR 0323).
+  // A step's lenses are of one folder; a plan's Taster has no change, and ties a finding to its
+  // sub-order.
   const plan = lenses[0]?.startsWith('plan/') === true;
   const place = plan
     ? `"severity": …, "why": "<the sub-order's id>: …"`
@@ -1021,7 +1004,7 @@ function togetherText(lenses: readonly string[]): string {
   ].join('\n');
 }
 
-/** The engine's fixed text for a later round of a lens step with earlier findings (ADR 0191, ADR 0204). */
+/** The engine's fixed text for a later round of a lens step with earlier findings. */
 const EARLIER_CHANGE_FINDINGS_TEXT = [
   "## The earlier rounds' findings",
   '',
@@ -1034,7 +1017,7 @@ const EARLIER_CHANGE_FINDINGS_TEXT = [
   '- Judge an open finding again, as you judge the rest of the change.',
 ].join('\n');
 
-/** One commit a Gauger round left off the branch, as the Cellarman writing the code again is given it (ADR 0500). */
+/** One commit a Gauger round left off the branch, as the Cellarman writing the code again is given it. */
 export interface LeftOutCommit {
   sha: string;
   subject: string;
@@ -1043,7 +1026,7 @@ export interface LeftOutCommit {
 
 /**
  * The byte that opens a commit's line in the log `commitsOfLog` reads. Git prints a path with a
- * control character quoted, so no file name starts a line with it (ADR 0500).
+ * control character quoted, so no file name starts a line with it.
  */
 export const LOG_COMMIT_MARK = '\u0001';
 
@@ -1063,8 +1046,8 @@ export function commitsOfLog(text: string): { sha: string; subject: string; afte
 }
 
 /**
- * The commits the attempts before a rewrite made, left off the branch by a Gauger round (ADR 0500),
- * oldest first: `diffs`, git log's text of them, each commit with its sha, subject and diff, or
+ * The commits the attempts before a rewrite made, left off the branch by a Gauger round, oldest
+ * first: `diffs`, git log's text of them, each commit with its sha, subject and diff, or
  * when that is past the limit, each commit with its files alone.
  */
 export function leftOutInput(
@@ -1089,7 +1072,7 @@ export function leftOutInput(
   };
 }
 
-/** The engine's fixed text for a Cellarman that writes the code again after a Gauger round (ADR 0500). */
+/** The engine's fixed text for a Cellarman that writes the code again after a Gauger round. */
 const WRITES_AGAIN_TEXT = [
   '## The code written again',
   '',
@@ -1101,7 +1084,7 @@ const WRITES_AGAIN_TEXT = [
 ].join('\n');
 
 /**
- * The engine's fixed text for a later round of a plan lens step (ADR 0318): the plan step records
+ * The engine's fixed text for a later round of a plan lens step: the plan step records
  * fixed or dismissed, and a plan's dismissal names a line of the order, a repository's file and
  * line, or a field of the plan.
  */
@@ -1120,13 +1103,10 @@ const EARLIER_PLAN_FINDINGS_TEXT = [
 const earlierFindingsText = (of: Reviewed): string =>
   of === 'plan' ? EARLIER_PLAN_FINDINGS_TEXT : EARLIER_CHANGE_FINDINGS_TEXT;
 
-/** The most of a route input a prompt holds, in UTF-8 bytes (ADR 0128). */
+/** The most of a route input a prompt holds, in UTF-8 bytes. */
 export const MAX_ROUTE_INPUT_BYTES = 64 * 1024;
 
-/**
- * A Taster's step in a parallel group, as a findings route reads it (ADR 0349): its group and its
- * lenses.
- */
+/** A Taster's step in a parallel group, as a findings route reads it: its group and its lenses. */
 export interface GroupedTaster {
   group: string;
   lenses: readonly string[];
@@ -1143,13 +1123,13 @@ export const groupOfStep = (found: StepBrewer | undefined): GroupedTaster | unde
 };
 
 /**
- * Another child of the routing step's group, in the round that sent the batch back (ADR 0349):
- * its findings, and how many more its blocked attempt did not record.
+ * Another child of the routing step's group, in the round that sent the batch back: its findings,
+ * and how many more its blocked attempt did not record.
  */
 export interface GroupStepFindings {
   step: string;
   lenses: readonly string[];
-  /** Whether its Taster asked for changes, rather than approved (ADR 0354). */
+  /** Whether its Taster asked for changes, rather than approved. */
   asksChanges: boolean;
   findings: readonly TastingFinding[];
   more: number;
@@ -1162,15 +1142,16 @@ export interface PlannedRoute {
   text: string;
   /** The out doc of the attempt that blocked with findings, in its worktree. */
   outDoc?: { path: string; root: string };
-  /** The other children of the routing step's parallel group, in the same round (ADR 0349). */
+  /** The other children of the routing step's parallel group, in the same round. */
   group?: readonly GroupStepFindings[];
 }
 
 /**
  * What sent attempt `ref` back, from the latest finished attempt of the step its route came from;
- * none when no route scheduled it, or the attempt a retry or an answer of it continues (ADR 0128,
- * ADR 0325). `outDocOf` names the out doc file of an attempt of a step, in the recipe it was
- * scheduled under (ADR 0309), and `mergeOf` reads what the merge at an attempt's start recorded.
+ * none when no route scheduled it, or the attempt a retry or an answer of it continues. `outDocOf`
+ * names the out doc file of an attempt of a step, in the recipe it was scheduled under, and
+ * `mergeOf` reads what the merge at an attempt's start recorded. The route inputs are
+ * docs/design/recipes/recipes.md's.
  */
 export function routeOf(
   batch: Batch,
@@ -1213,7 +1194,7 @@ export function routeOf(
   };
   const routing = routingAttempt(batch, from);
   if (routing === undefined) return { source, text: `Step ${from} sent this step back.` };
-  // A round a person's fix answer sent back reads only the findings it marked fix (ADR 0469).
+  // A round a person's fix answer sent back reads only the findings it marked fix.
   const fixed = fixedFor(batch, ref);
   if (fixed !== undefined) {
     const marked = fixedBy(batch, routing, from, fixed, groupOf);
@@ -1235,10 +1216,10 @@ export function routeOf(
   }
   const { outcome, readings = [] } = routing;
   const reason = outcome.kind === 'failed' ? outcome.reason : outcome.kind;
-  // A red proof's reason quotes its test run, whose tail alone was filtered (#188).
+  // A red proof's reason quotes its test run, whose tail alone was filtered.
   const said = findSecrets(reason, () => false).length > 0 ? leftOutReason : reason;
   // The findings it recorded whose place does not exist in the reviewed code: its out doc, which
-  // the route input quotes, does not say so (ADR 0421).
+  // the route input quotes, does not say so.
   const missing = (routing.findings?.kept ?? []).filter((found) => found.missing !== undefined);
   const unfound =
     missing.length === 0
@@ -1250,14 +1231,13 @@ export function routeOf(
           ].join('\n'),
         ];
   // A conflict at the base merge of the step that routed, which this attempt's start merge kept
-  // for it to resolve (ADR 0461); where it kept none, what became of the base (ADR 0480). A failed
-  // check's round merges the base at its start too, which it names once the ledger recorded it
-  // (ADR 0502).
+  // for it to resolve; where it kept none, what became of the base. A failed check's round merges
+  // the base at its start too, which it names once the ledger recorded it.
   const merge = mergeOf(ref);
   const checkFailed = route.why === 'failed' && (route.cause !== undefined || merge !== undefined);
   // Of the findings it recorded, those that name tests the guard keeps are the Gauger's: the Gauger
   // reads the rest as waiting for the step the Taster's route goes to, and that step reads these as
-  // answered (ADR 0528).
+  // answered.
   const { kept = [], ofGauger = [] } = routing.findings ?? {};
   const mine = kept.filter((_, number) => ofGauger.includes(number));
   const ofMine = guarded
@@ -1266,7 +1246,7 @@ export function routeOf(
   const group =
     why === 'findings' ? groupRoundOf(batch, from, routing.attempt, groupOf) : undefined;
   // The findings under `.claude/`, which no brewer may change, wait for a person; the round answers
-  // the others (ADR 1266).
+  // the others.
   const person = [
     ...roundFindings(routing),
     ...(group ?? []).flatMap(({ findings }) => findings),
@@ -1296,11 +1276,11 @@ export function routeOf(
         : []),
   ].join('\n\n');
   const doc = outDocOf(from, routing.attempt);
-  // A resumed attempt ran in the worktree of the session it continues (ADR 0117).
+  // A resumed attempt ran in the worktree of the session it continues.
   const root = routing.worktree?.path ?? routing.session?.worktree;
   const others = group === undefined ? {} : { group };
   // A check's failure sends no out doc, but a refusal of the tests guard does: it names the tests
-  // the refused attempt wanted changed (ADR 0528).
+  // the refused attempt wanted changed.
   const refused = outcome.kind === 'failed' && outcome.reason.startsWith(TESTS_GUARD_REFUSAL);
   if ((why === 'failed' && !refused) || root === undefined || doc === undefined)
     return { source, text, ...others };
@@ -1317,7 +1297,7 @@ const routingAttempt = (batch: Batch, from: string) =>
 
 /**
  * The findings a person marked fix at the stop of step `from`, each with the other child of its
- * parallel group that raised it (ADR 0469, ADR 0349), so its brewer names that step as it does for
+ * parallel group that raised it, so its brewer names that step as it does for
  * a group's own round. The stop keeps no step per finding: it is the child whose attempt of the
  * round recorded the same finding, none when `from` itself did.
  */
@@ -1340,11 +1320,11 @@ const fixedBy = (
 
 /**
  * The step whose findings route brought attempt `ref` back and the findings of its route input,
- * each at its place and, for another child of the routing step's group, that step (ADR 0349); none
- * for an attempt no findings route scheduled, and none when its event did not record every finding
- * (ADR 0423), since the brewer cannot be shown to have answered each. What the runner reads to
- * settle a `done` with no commit (ADR 0435). A round sent back from the open pull request has its
- * own findings (ADR 0432): `pullRequestFindingsOf`.
+ * each at its place and, for another child of the routing step's group, that step; none for an
+ * attempt no findings route scheduled, and none when its event did not record every finding, since
+ * the brewer cannot be shown to have answered each. What the runner reads to settle a `done` with
+ * no commit. A round sent back from the open pull request has its own findings:
+ * `pullRequestFindingsOf`.
  */
 export function findingsRouteOf(
   batch: Batch,
@@ -1365,10 +1345,10 @@ export function findingsRouteOf(
   });
   const routing = routingAttempt(batch, from);
   if (routing === undefined) return undefined;
-  // The remarks of the reviews this round took on (ADR 0534), judged beside the Taster's findings.
+  // The remarks of the reviews this round took on, judged beside the Taster's findings.
   const joined = joinedFindingsOf(batch, step, ref.attempt);
   if (joined === undefined) return undefined;
-  // A round a person's fix answer sent back answers only the findings it marked fix (ADR 0469).
+  // A round a person's fix answer sent back answers only the findings it marked fix.
   const fixed = fixedFor(batch, ref);
   if (fixed !== undefined) {
     const findings = fixedBy(batch, routing, from, fixed, groupOf).map(({ step, finding }) =>
@@ -1376,7 +1356,7 @@ export function findingsRouteOf(
     );
     return { from, findings: [...findings, ...joined] };
   }
-  // A finding under `.claude/` is a person's: the round answers the others (ADR 1266).
+  // A finding under `.claude/` is a person's: the round answers the others.
   const own = roundFindings(routing)
     .filter((finding) => !findingInClaudeFolder(finding))
     .map(place);
@@ -1392,10 +1372,10 @@ export function findingsRouteOf(
 }
 
 /**
- * The dispositions that answer a finding of attempt `ref`'s findings route with no commit (ADR
- * 0432): `not-this-changes` for the one finding of a round sent back for its failing checks, which
- * the engine then reruns, none when no rerun follows (ADR 0508); `dismissed` and `pre-existing` for
- * the findings of any other route, which act on nothing a rerun reaches.
+ * The dispositions that answer a finding of attempt `ref`'s findings route with no commit:
+ * `not-this-changes` for the one finding of a round sent back for its failing checks, which the
+ * engine then reruns, none when no rerun follows; `dismissed` and `pre-existing` for the findings
+ * of any other route, which act on nothing a rerun reaches.
  */
 export function noCommitAnswersOf(
   batch: Batch,
@@ -1412,13 +1392,13 @@ export function noCommitAnswersOf(
 
 /**
  * Whether the round attempt `ref` is in is the Cellarman's round right after a Gauger round that
- * committed (ADR 1415, amended by ADR 1469): the Gauger's latest round before it succeeded on a tip
- * past its start, one of his attempts before the Gauger's succeeded, none of his attempts ran since,
- * and no route brought the round back, so a findings round answers its findings or commits. His
- * first round is not one, since the red proof showed its tests failing, and a round the tests guard
- * refused is not one that succeeded, since the Gauger started from the tests and none of its code is
- * on the tree; a retry belongs to its round. `isGauger` tells whether an attempt of the path is the
- * Gauger's, by the recipe that attempt ran under.
+ * committed: the Gauger's latest round before it succeeded on a tip past its start, one of his
+ * attempts before the Gauger's succeeded, none of his attempts ran since, and no route brought the
+ * round back, so a findings round answers its findings or commits. His first round is not one,
+ * since the red proof showed its tests failing, and a round the tests guard refused is not one that
+ * succeeded, since the Gauger started from the tests and none of its code is on the tree; a retry
+ * belongs to its round. `isGauger` tells whether an attempt of the path is the Gauger's, by the
+ * recipe that attempt ran under.
  */
 export function startsAfterCommittedRound(
   batch: Batch,
@@ -1458,7 +1438,7 @@ export function startsAfterCommittedRound(
 /**
  * The one finding about the change as a whole that a round sent back for a failing check of the
  * batch carries, for the Cellarman to answer with `not-this-changes` when he judges the failure not
- * in the code (ADR 1415, amending ADR 0514): given for the check's first failure on its tree only, so
+ * in the code: given for the check's first failure on its tree only, so
  * a second failure of the same check on the same commit leaves none and stops his `done` with no
  * commit. A failure the engine retries, such as a check killed at its deadline, is no failure of the
  * tree, and a check with no readings is no failing check.
@@ -1473,7 +1453,7 @@ export function failedCheckRouteOf(batch: Batch, ref: AttemptRef): AttemptLimits
 
 /**
  * How the latest attempt of the check `check` failed, when it failed on its tree and the engine does
- * not retry it, with whether an earlier attempt of the check failed so on the same tree (ADR 1469).
+ * not retry it, with whether an earlier attempt of the check failed so on the same tree.
  */
 function checkFailedOn(check: Step | undefined): { again: boolean } | undefined {
   const latest = check === undefined ? undefined : latestAttempt(check);
@@ -1494,12 +1474,11 @@ function checkFailedOn(check: Step | undefined): { again: boolean } | undefined 
 }
 
 /**
- * The findings of a round sent back from the open pull request (ADR 0432): each remark of its
+ * The findings of a round sent back from the open pull request: each remark of its
  * reviews at its file and line, a review's body at the change as a whole; one finding about the
  * change as a whole for failing checks; none for a conflict or a merged-tree check, and none when
  * the record left a review's comments out or no longer holds a review, since the brewer cannot be
- * shown to have answered what it cannot read. A review `joined` to the round (ADR 0534) is one of
- * its reviews.
+ * shown to have answered what it cannot read. A review `joined` to the round is one of its reviews.
  */
 function pullRequestFindingsOf(
   batch: Batch,
@@ -1526,7 +1505,7 @@ function pullRequestFindingsOf(
 }
 
 /**
- * The place of each remark of the reviews the round attempt `n` of `step` took on (ADR 0534): none
+ * The place of each remark of the reviews the round attempt `n` of `step` took on: none
  * when it took none on, and `undefined` when the record left a review's comments out, since the
  * brewer cannot be shown to have answered what it cannot read. A review it took on is recorded: the
  * record keeps every review it read.
@@ -1550,10 +1529,10 @@ function joinedFindingsOf(
 
 /**
  * The other children of the group of step `from`, whose attempt `attempt` sent the batch back, in
- * that round (ADR 0349): the attempts of the group's steps on the batch's path around it, with no
- * attempt of another step between, since entering the group schedules every child at once and a
- * round back leaves it. Each child's latest attempt there that reviewed gives its findings,
- * children that asked for changes first, each in the order the batch scheduled them (ADR 0354).
+ * that round: the attempts of the group's steps on the batch's path around it, with no attempt of
+ * another step between, since entering the group schedules every child at once and a round back
+ * leaves it. Each child's latest attempt there that reviewed gives its findings, children that
+ * asked for changes first, each in the order the batch scheduled them.
  */
 function groupRoundOf(
   batch: Batch,
@@ -1582,7 +1561,7 @@ function groupRoundOf(
     if (!reviewed(ran.outcome)) continue;
     const more = ran.outcome.kind === 'succeeded' ? 0 : (ran.findings?.more ?? 0);
     // Blocked as the runner words a changes verdict, or an older Foedrum's advisory step that
-    // succeeded with one (ADR 0354).
+    // succeeded with one.
     const { outcome } = ran;
     const asksChanges =
       outcome.kind === 'failed'
@@ -1603,7 +1582,7 @@ function groupRoundOf(
 const checkKind = { check_run: 'check run', status: 'commit status' } as const;
 
 /**
- * A failed Actions job's log under its check (ADR 0228): its excerpt, read for secrets when it was
+ * A failed Actions job's log under its check: its excerpt, read for secrets when it was
  * recorded, or why it could not be read; indented, so each check's lines stay together.
  */
 const logLines = (log: HeadCheck['log']): string[] => {
@@ -1616,9 +1595,9 @@ const logLines = (log: HeadCheck['log']): string[] => {
 };
 
 /**
- * What a failing-check round's brewer is told of its one finding, the failure as a whole (ADR
- * 0432): fix it, or judge it not this change's with its evidence, and commit nothing; with no
- * rerun to follow, only fix it or ask (ADR 0508), and the text says why.
+ * What a failing-check round's brewer is told of its one finding, the failure as a whole: fix it,
+ * or judge it not this change's with its evidence, and commit nothing; with no rerun to follow,
+ * only fix it or ask, and the text says why.
  */
 const judgingChecks = (noRerun: ReturnType<typeof noRerunWhy>): string[] => {
   const finding =
@@ -1645,9 +1624,9 @@ const judgingChecks = (noRerun: ReturnType<typeof noRerunWhy>): string[] => {
 };
 
 /**
- * What sent a step back from its open pull request (ADR 0219): each check that failed on the head
- * of the record the route names, from the event log. A name and a link are whoever runs CI's
- * words: untrusted, as every route input is (ADR 0128). No pass changes the record while the batch
+ * What sent a step back from its open pull request: each check that failed on the head of the
+ * record the route names, from the event log. A name and a link are whoever runs CI's words:
+ * untrusted, as every route input is. No pass changes the record while the batch
  * brews, since the checks are read only of a batch on tap.
  */
 function pullRequestRouteOf(
@@ -1686,7 +1665,7 @@ const indented = (text: string): string[] =>
   text.split(/\r\n|[\n\r\u2028\u2029]/).map((line) => `    ${line}`);
 
 /**
- * What a review round's brewer is told of its remarks (ADR 0432): each is a finding to judge, not
+ * What a review round's brewer is told of its remarks: each is a finding to judge, not
  * to apply as written, since a review may come from another AI agent under a person's login.
  */
 const JUDGING_REMARKS = [
@@ -1698,10 +1677,10 @@ const JUDGING_REMARKS = [
 ];
 
 /**
- * What sent a step back from its open pull request's reviews (ADR 0382): each review the route
- * names, as the batch recorded it, its body and each comment at its file and line. A person's
- * words, untrusted, as every route input is (ADR 0128), read for secrets when they were recorded.
- * The reviews the round's retries and answers took on (ADR 0534) follow those the route names.
+ * What sent a step back from its open pull request's reviews: each review the route names, as the
+ * batch recorded it, its body and each comment at its file and line. A person's words, untrusted,
+ * as every route input is, read for secrets when they were recorded. The reviews the round's
+ * retries and answers took on follow those the route names.
  */
 function reviewRouteOf(
   batch: Batch,
@@ -1741,7 +1720,7 @@ function reviewLines(batch: Batch, pullRequest: string, ids: readonly number[]):
 }
 
 /**
- * What an attempt of a review round is told of the reviews it took on (ADR 0534): a resumed one
+ * What an attempt of a review round is told of the reviews it took on: a resumed one
  * read the round's route input before, so it gets those it took on alone, as an input of its own;
  * a findings round, or a retry of one, on a fresh session (`all`) gets those of its whole round,
  * since its route input is the Taster's. None for an attempt that took none on.
@@ -1776,9 +1755,9 @@ export function joinedRouteOf(
 }
 
 /**
- * What sent a step back from its open pull request's merged tree (ADR 0226): the base check of
- * that pull request, head and tip, from the event log, its tail as recorded, already cut and read
- * for secrets (ADR 0209). Untrusted, as every route input is (ADR 0128).
+ * What sent a step back from its open pull request's merged tree: the base check of that pull
+ * request, head and tip, from the event log, its tail as recorded, already cut and read for
+ * secrets. Untrusted, as every route input is.
  */
 function mergedCheckRouteOf(
   batch: Batch,
@@ -1805,7 +1784,7 @@ function mergedCheckRouteOf(
   const text = [
     `Pull request ${pullRequest} merges cleanly with ${check.branch} at ${tip} but fails its checks there:`,
     ...failedReading(check.failed),
-    // The base moved again into a conflict, which the start merge kept for the brewer (ADR 0244).
+    // The base moved again into a conflict, which the start merge kept for the brewer.
     ...(merge?.kept === undefined
       ? [
           "The base is merged into this worktree. The recipe's own checks run on your change after this step.",
@@ -1821,14 +1800,14 @@ const baseBranchOf = (batch: Batch, pullRequest: string): string =>
 
 /**
  * The base branch a routed attempt's kept merge merges: its pull request's; a check step's conflict
- * names none, which the route input words as the base (ADR 0461).
+ * names none, which the route input words as the base.
  */
 export const mergeBranchOf = (batch: Batch, route: ScheduleRoute): string =>
   route.why === 'pull_request' ? baseBranchOf(batch, route.pullRequest) : 'its base';
 
 /**
- * What a brewer does with a merge its start kept in progress (ADR 0244): a test file's conflict
- * is resolved in the merge commit too, which the tests guard does not read (ADR 0485).
+ * What a brewer does with a merge its start kept in progress: a test file's conflict is resolved
+ * in the merge commit too, which the tests guard does not read.
  */
 const CONCLUDE =
   'Resolve each file, git add it, and git commit to conclude the merge; never abort it. Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves';
@@ -1837,7 +1816,7 @@ const RESOLVE = `${CONCLUDE}; only a test the batch's own change breaks goes to 
 /** RESOLVE without the Gauger, which the Blender has no route to. */
 const BLEND = `${CONCLUDE}. ${CHECKS_AFTER}`;
 
-/** Whether `stepId` runs only when sent (ADR 1402): its first attempt was a routed one. */
+/** Whether `stepId` runs only when sent: its first attempt was a routed one. */
 export const metByRoute = (batch: Batch, stepId: string): boolean =>
   batch.steps.get(stepId)?.attempts.get(1)?.route !== undefined;
 
@@ -1860,7 +1839,7 @@ const keptLine = ({ path, status, unmarked }: KeptFile): string => {
 const keptFiles = ({ files, more }: NonNullable<MergeResult['kept']>): string =>
   [...files.map(keptLine), ...(more > 0 ? [`- and ${more} more`] : [])].join('\n');
 
-/** The files a merge kept in progress left unmerged, as a route input names them (ADR 0244). */
+/** The files a merge kept in progress left unmerged, as a route input names them. */
 const keptLines = (kept: NonNullable<MergeResult['kept']>): string =>
   `The merge is in progress in this worktree, with conflict markers in the files git could mark. It left these files unmerged:\n${keptFiles(kept)}`;
 
@@ -1873,9 +1852,9 @@ const baseMergeOf = (merge: MergeResult | undefined): string =>
       : `the base at ${merge.base} is in this worktree already`;
 
 /**
- * What sent a step back from its open pull request's conflict with its base (ADR 0244): the files
- * its start merge left unmerged, from the ledger's record of that merge, whose tip may be newer
- * than the check's. A file's name is whoever wrote the branch's words: untrusted (ADR 0128).
+ * What sent a step back from its open pull request's conflict with its base: the files its start
+ * merge left unmerged, from the ledger's record of that merge, whose tip may be newer than the
+ * check's. A file's name is whoever wrote the branch's words: untrusted.
  */
 function conflictRouteOf(
   batch: Batch,
@@ -1913,8 +1892,8 @@ function conflictRouteOf(
 }
 
 /**
- * What a resumed session is told of the merge its start merge kept in progress (ADR 0244): the
- * files still unmerged, and to conclude it; none when the merge kept nothing.
+ * What a resumed session is told of the merge its start merge kept in progress: the files still
+ * unmerged, and to conclude it; none when the merge kept nothing.
  */
 export function keptMergeInput(
   merge: MergeResult | undefined,
@@ -1950,7 +1929,7 @@ function failedBefore(batch: Batch, ref: AttemptRef) {
 }
 
 /**
- * What a retry is told when the secret scan failed the attempt before it (ADR 0187): its reason,
+ * What a retry is told when the secret scan failed the attempt before it: its reason,
  * and to write that text another way; none for any other attempt.
  */
 export function scanRetryOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
@@ -1971,7 +1950,7 @@ export function scanRetryOf(batch: Batch, ref: AttemptRef): PromptInput | undefi
 }
 
 /**
- * What a retry is told when the attempt before it failed (ADR 0248): that attempt's reason; none
+ * What a retry is told when the attempt before it failed: that attempt's reason; none
  * for any other attempt, nor a retry after the secret scan or a turn overrun, which have their own.
  */
 export function retryInputOf(batch: Batch, ref: AttemptRef): PromptInput | undefined {
@@ -2008,7 +1987,7 @@ function failedReading(reading: GravityReading): string[] {
       }
     }
   })();
-  // A command that writes its reports to files may print nothing: its reports name the tests (#779).
+  // A command that writes its reports to files may print nothing: its reports name the tests.
   const failing = reading.result === 'exited' ? reading.failing : undefined;
   const named = failing === undefined ? '' : ` Failing tests: ${failingText(failing)}.`;
   const output =
@@ -2032,15 +2011,14 @@ function bounded(text: string, limit: number, what: string): string {
 }
 
 /**
- * The lines of each other child of a group in a round back, a section per step (ADR 0349), each
- * with how many findings it stands for: a finding's line one, the line of those its attempt did
- * not record that many. A finding with no file is about the change, or a plan lens's about the
- * plan, as a whole (ADR 0318).
+ * The lines of each other child of a group in a round back, a section per step, each with how
+ * many findings it stands for: a finding's line one, the line of those its attempt did not record
+ * that many.
  */
 function groupSections(others: readonly GroupStepFindings[]) {
   return others.map(({ step, lenses, asksChanges, findings, more }) => {
     const through = lenses.length === 0 ? '' : `, through ${lenses.join(' and ')}`;
-    // Its verdict, as the runner wrote it on the attempt (ADR 0354).
+    // Its verdict, as the runner wrote it on the attempt.
     const verdict = asksChanges
       ? 'asks for changes'
       : findings.length + more > 0
@@ -2074,8 +2052,8 @@ const groupCut = (left: readonly { step: string; count: number }[]): string =>
     .join(', ')}]`;
 
 /**
- * The other children's findings after the routing step's text `head`, to the route input's limit
- * (ADR 0349): whole lines in order, then a line naming how many findings of each step it left out.
+ * The other children's findings after the routing step's text `head`, to the route input's limit:
+ * whole lines in order, then a line naming how many findings of each step it left out.
  * The head is held first, leaving room for that line, so a cut takes the group's lines, never it.
  */
 function withGroup(head: string, others: readonly GroupStepFindings[]): string {
@@ -2106,7 +2084,7 @@ function withGroup(head: string, others: readonly GroupStepFindings[]): string {
   return left.length === 0 ? text : `${text}\n\n${groupCut(left)}`;
 }
 
-/** The route input of `planned`, with the out doc as it was read, held to its limit (ADR 0128). */
+/** The route input of `planned`, with the out doc as it was read, held to its limit. */
 export function routeInput(planned: PlannedRoute, outDoc?: OutDocRead): PromptInput {
   const doc = (() => {
     switch (outDoc?.kind) {
@@ -2142,12 +2120,11 @@ function example(status: string, ownKey?: string): string[] {
 }
 
 /**
- * The out doc contract every prompt ends its instructions with (brewers-and-recipes §2): one
- * example per status, so a brewer that copies one as it is writes a valid out doc (#195). A brewer
- * that commits is told to commit before it writes the out doc, and never the out doc (ADR 0074).
- * Every brewer claims only what its session did or read (ADR 0308), and takes its keys from its
- * prompt alone, never from a schema or example of the repository it works on (ADR 0492).
- * Its shell commands and the push rule are in the system prompt (`attemptSystemPrompt`, ADR 0183).
+ * The out doc contract every prompt ends its instructions with: one example per status, so a
+ * brewer that copies one as it is writes a valid out doc. A brewer takes its keys from its prompt
+ * alone, never from a schema or example of the repository it works on, which describes that
+ * repository's code. Its shell commands and the push rule are in the system prompt
+ * (`attemptSystemPrompt`). The contract is docs/design/recipes/out-doc.md's.
  */
 export function outDocContract(file: string, commits = false): string {
   return [
@@ -2194,17 +2171,17 @@ export function settingsFileOf(workRoot: string, ref: AttemptRef): string {
   return join(workRoot, 'attempt-settings', batchId, stepId, `${attempt}.json`);
 }
 
-/** The attempt's system prompt file, beside its settings file: `<attempt>.system.md` (ADR 0183). */
+/** The attempt's system prompt file, beside its settings file: `<attempt>.system.md`. */
 export function systemPromptFileOf(settingsFile: string): string {
   return join(dirname(settingsFile), `${basename(settingsFile, '.json')}.system.md`);
 }
 
-/** An interactive step's prompt file, beside its settings file: `<attempt>.prompt.md` (ADR 0222). */
+/** An interactive step's prompt file, beside its settings file: `<attempt>.prompt.md`. */
 export function promptFileOf(settingsFile: string): string {
   return join(dirname(settingsFile), `${basename(settingsFile, '.json')}.prompt.md`);
 }
 
-/** A Read rule for the one file at the absolute `path`, as Claude Code matches it (ADR 0222). */
+/** A Read rule for the one file at the absolute `path`, as Claude Code matches it. */
 export function absoluteReadRule(path: string): string {
   // Claude Code matches a Windows path in POSIX form, `C:\x` as `/c/x`; `//` makes it absolute.
   const posixPath = path
@@ -2215,20 +2192,20 @@ export function absoluteReadRule(path: string): string {
 
 /**
  * Where the runner keeps a copy of the out doc of an attempt that ran out of turns or a limit
- * stopped, beside its settings file: `<attempt>.out.md` (ADR 0175, ADR 0457).
+ * stopped, beside its settings file: `<attempt>.out.md`.
  */
 export function outDocCopyOf(settingsFile: string): string {
   return join(dirname(settingsFile), `${basename(settingsFile, '.json')}.out.md`);
 }
 
-/** An attempt's appended system prompt: its file and the engine's fixed rules (ADR 0183). */
+/** An attempt's appended system prompt: its file and the engine's fixed rules. */
 export interface AttemptSystemPrompt {
   file: string;
   text: string;
 }
 
 // git's read-only commands, which claude allows without a rule in a plain repository but not in an
-// attempt's worktree of a bare clone (ADR 0183).
+// attempt's worktree of a bare clone.
 const READ_ONLY_GIT = ['git log', 'git diff', 'git show'];
 
 /** `a`, `a and b`, `a, b and c`. */
@@ -2237,7 +2214,7 @@ const listed = (items: readonly string[]): string =>
 
 /**
  * The engine's fixed rules for an attempt of `brewer` with the rules `allow`, which no input
- * changes, and their file beside `settingsFile` (ADR 0183): its shell commands and that a command
+ * changes, and their file beside `settingsFile`: its shell commands and that a command
  * joined to a refused one is refused whole, to write files with the file tools, how to commit, and
  * not to push. From the brewer and its rules alone, the same on every platform.
  */
@@ -2250,7 +2227,7 @@ export function attemptSystemPrompt(
   const commands = shellCommandsOf(allow);
   const tools = toolsOf(allow);
   const writers = ['Edit', 'Write'].filter((tool) => tools.includes(tool));
-  // Only `git` itself could start one, and no rule may allow it (ADR 0062).
+  // Only `git` itself could start one, and no rule may allow it.
   const refused = READ_ONLY_GIT.filter((example) => !commands.includes(example));
   const shell =
     commands.length === 0
@@ -2293,30 +2270,28 @@ export function attemptPermissions(
   sandbox: boolean,
   base: Env,
 ): AttemptPermissions {
-  // The brewer's own rules, then what git.commit grants (ADR 0074), then the repository's, once each.
   const allow = [...new Set([...brewer.tools.allow, ...gitRulesOf(brewer), ...repoTools])];
   return {
     allow,
     deny: brewer.tools.deny,
     sandbox,
-    // ADR 0162: from the driver's base environment, never the brewer's own `env`.
+    // From the driver's base environment, never the brewer's own `env`.
     toolchain: toolchainOf(base),
-    // ADR 0414: the agent keys the base passes to claude, which sandboxed commands lose.
+    // The agent keys the base passes to claude, which sandboxed commands lose.
     agentKeys: Object.keys(base).filter(isAgentVariable),
   };
 }
 
 /**
- * Why an attempt resumes the session before it: a retry (ADR 0117), an answer (ADR 0118), or a
- * retry after the run before ran out of turns (ADR 0175).
+ * Why an attempt resumes the session before it: a retry, an answer, or a retry after the run before
+ * ran out of turns.
  */
 export type Resumed = 'retry' | 'answered' | 'turns';
 
 /**
- * What a resumed attempt is told: to go on in the session that holds the rest (ADR 0117), with the
- * answers below when a human answered its questions (ADR 0118), and what the comments below are
- * when some were made since (ADR 0338): a claimed issue's may be anyone's its approval approved
- * (ADR 0373), so each source says who wrote it.
+ * What a resumed attempt is told: to go on in the session that holds the rest, with the answers
+ * below when a human answered its questions, and what the comments below are when some were made
+ * since: a claimed issue's may be anyone's its approval approved, so each source says who wrote it.
  */
 export function goOn(doc: string, why: Resumed, commentsNamed?: string): string {
   const told = goOnWith(doc, why);
@@ -2345,7 +2320,7 @@ export function planAttempt(facts: PlanFacts): ClaudeAttemptPlan {
   const { brewer, worktree, models, env, sessionId, resumes, outDocFrom } = facts;
   const granted = attemptPermissions(brewer, facts.repoTools, facts.sandbox, env.base);
   // An interactive session reads its prompt from its file beside the settings, and no other file
-  // outside the worktree (ADR 0222).
+  // outside the worktree.
   const promptFile = facts.interactive && promptFileOf(facts.settingsFile);
   const permissions =
     promptFile === undefined
@@ -2353,7 +2328,7 @@ export function planAttempt(facts: PlanFacts): ClaudeAttemptPlan {
       : { ...granted, allow: [...granted.allow, absoluteReadRule(promptFile)] };
   const { allow } = permissions;
   const contract = outDocContract(brewer.output.doc, commits(brewer));
-  // The engine's text for a later round, for every lens alike, never one lens's file (ADR 0190).
+  // The engine's text for a later round, for every lens alike, never one lens's file.
   const round = [
     ...(facts.together === undefined ? [] : [togetherText(facts.together)]),
     ...(facts.laterRound === undefined ? [] : [laterRoundText(facts.laterRound)]),
