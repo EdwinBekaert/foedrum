@@ -124,7 +124,7 @@ export const recipeText = (): string =>
           effort: 'larger',
           onBlocked: { findings: { goto: 'gauge', maxRounds: 1 } },
         },
-        { id: 'fine', brewer: 'finer', model: 'standard', effort: 'larger' },
+        { id: 'fine', brewer: 'finer-fine', model: 'standard', effort: 'larger' },
         {
           id: 'green',
           check: ['build', 'typecheck', 'lint', 'format', 'test'],

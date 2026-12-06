@@ -2,7 +2,9 @@
 // change of tasting-room/seeded 3 times in each of three setups, the seven default diff
 // lenses apart, the seven together and the three lenses Nip had when this was measured together
 // (Nip has a fourth since ADR 0343), and prints one table of the planted
-// defects found, the other findings, the tokens and the time. Each run brews one order with
+// defects found, the other findings, the tokens and the time, and under it a line per planted
+// defect: in how many runs of each setup its own lens found it, only others did, or none (ADR 0847).
+// Each run brews one order with
 // foedrum brew's own runBrew in a scratch Brewery and target repository under
 // .foedrum/tmp/tasting-compare/<setup>-<run>, on npm run demo's seams (ADR 0097): the fake code
 // host for gh, and a git configuration of its own whose insteadOf sends the target's GitHub URL

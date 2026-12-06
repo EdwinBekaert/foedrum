@@ -1,0 +1,63 @@
+// Dry-hop, an order that keeps what the code does: it moves, rewrites or shares tests, or cleans
+// up comments and docs, so no test can fail before it and the recipe is not test-first (ADR 1510).
+// The Maltster maps the code the order touches, read-only (ADR 0395); the Finer polishes, doing the
+// order's work, and lists every check it took away with the test that holds it now; the checks
+// read the result; three Tasters review the change side by side, through the acceptance, test
+// design and design conformance lenses, the test-design one with the Finer's table, and every
+// finding goes back to the Finer (ADR 0354); the pull request opens with what came of them.
+{
+  "$schema": "../../schemas/recipe.json",
+  "name": "dry-hop",
+  "type": "brew",
+  "description": "Moves, rewrites or shares tests, or cleans up comments and docs, without changing what the code does",
+  "guidance": {
+    "chooseWhen": "No test can fail before the change: the order moves, rewrites or shares tests, or cleans up comments or docs, and changes nothing the code does.",
+    "notWhen": "The order fixes a bug, adds or changes behaviour, adds a seam to the code, or refactors src.",
+    "bestUsed": "With the order's list of what moves where. The test-design Taster checks that every check the change removes is held by the test the Finer names."
+  },
+  "testFirst": false,
+  "steps": [
+    { "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },
+    { "id": "polish", "brewer": "finer-polish", "model": "strong", "effort": "moderate" },
+    {
+      // A failure goes back to the Finer, twice at most.
+      "id": "green",
+      "check": ["build", "typecheck", "lint", "format", "test"],
+      "deadline": "60m",
+      "onFail": { "goto": "polish", "maxRounds": 2 }
+    },
+    // Every finding of every Taster goes back to the Finer once all three ended, when one asked for
+    // changes, three rounds in each run, then the batch is Stuck with the findings still open
+    // (ADR 0354, ADR 0369); test design reads the whole change again after every round back.
+    {
+      "id": "taste",
+      "parallel": [
+        {
+          "id": "acceptance",
+          "brewer": "taster",
+          "model": "standard",
+          "lens": "diff/acceptance",
+          "effort": "larger"
+        },
+        {
+          "id": "test-design",
+          "brewer": "taster",
+          "model": "standard",
+          "lens": "diff/test-design",
+          "effort": "larger",
+          "everyRound": true
+        },
+        {
+          "id": "design-conformance",
+          "brewer": "taster",
+          "model": "standard",
+          "effort": "moderate",
+          "lens": "diff/design-conformance"
+        }
+      ],
+      "onFindings": { "goto": "polish", "maxRounds": 3 }
+    },
+    // A check that fails on the pull request's head sends the batch back to the Finer, twice at most.
+    { "action": "openPullRequest", "onPullRequestFail": { "goto": "polish", "maxRounds": 2 } }
+  ]
+}
