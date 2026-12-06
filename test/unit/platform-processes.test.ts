@@ -14,6 +14,7 @@ import {
   type Kill,
   killProcessTree,
   nicedCommand,
+  nodeSpawnOptions,
   runProcessThrough,
   type Spawner,
   shellCommand,
@@ -1639,6 +1640,80 @@ describe('startCommand (ADR 0413)', () => {
       cwd: 'D:\\work\\tree',
     });
     assert.deepEqual(asked, []);
+  });
+});
+
+// What the real spawner gives node's `spawn`, as data, so no program starts (ADR 0021, #1419).
+describe('nodeSpawnOptions', () => {
+  const start = {
+    file: '/usr/bin/git',
+    args: ['status'],
+    shell: false as const,
+    env: { PATH: '/usr/bin', FOEDRUM_START: 'start' },
+    cwd: '/work/started',
+  };
+
+  it('gives node the started command folder, environment and shell', () => {
+    const options = nodeSpawnOptions(start, {}, 'linux');
+    assert.equal(options.cwd, '/work/started');
+    assert.deepEqual(options.env, { PATH: '/usr/bin', FOEDRUM_START: 'start' });
+    assert.equal(options.shell, false);
+    const shelled = nodeSpawnOptions({ ...start, shell: '/bin/sh' }, {}, 'linux');
+    assert.equal(shelled.shell, '/bin/sh');
+  });
+
+  it('pipes output, and stdin only when asked, for a program the runner reads', () => {
+    assert.deepEqual(nodeSpawnOptions(start, {}, 'linux').stdio, ['ignore', 'pipe', 'pipe']);
+    assert.deepEqual(nodeSpawnOptions(start, { stdin: true }, 'linux').stdio, [
+      'pipe',
+      'pipe',
+      'pipe',
+    ]);
+  });
+
+  it('adds the extra pipes after the first three', () => {
+    assert.deepEqual(nodeSpawnOptions(start, { pipes: 2 }, 'linux').stdio, [
+      'ignore',
+      'pipe',
+      'pipe',
+      'pipe',
+      'pipe',
+    ]);
+  });
+
+  it('hides the window of a program the runner reads', () => {
+    assert.equal(nodeSpawnOptions(start, {}, 'win32').windowsHide, true);
+    assert.equal(nodeSpawnOptions(start, { stdin: true, pipes: 1 }, 'win32').windowsHide, true);
+  });
+
+  it('gives a launch the ignored stdio it asked for, and leaves its window showing', () => {
+    const options = nodeSpawnOptions(start, { stdio: 'ignore', detached: true }, 'win32');
+    assert.equal(options.stdio, 'ignore');
+    assert.equal(options.windowsHide, false);
+  });
+
+  it('gives the foreground the inherited stdio it asked for, and leaves its window showing', () => {
+    const options = nodeSpawnOptions(start, { stdio: 'inherit', detached: false }, 'win32');
+    assert.equal(options.stdio, 'inherit');
+    assert.equal(options.windowsHide, false);
+  });
+
+  it('detaches when asked to, on every platform', () => {
+    for (const platform of ['win32', 'linux', 'darwin'] as const) {
+      assert.equal(nodeSpawnOptions(start, { detached: true }, platform).detached, true);
+    }
+  });
+
+  it('keeps a program in our process group when it asked not to be detached, on every platform', () => {
+    for (const platform of ['win32', 'linux', 'darwin'] as const) {
+      assert.equal(nodeSpawnOptions(start, { detached: false }, platform).detached, false);
+    }
+  });
+
+  it('leaves detaching to the kill options when it asked nothing: its own group outside Windows only', () => {
+    assert.equal(nodeSpawnOptions(start, {}, 'linux').detached, true);
+    assert.equal(nodeSpawnOptions(start, {}, 'darwin').detached, true);
+    assert.equal(nodeSpawnOptions(start, {}, 'win32').detached, false);
   });
 });
 

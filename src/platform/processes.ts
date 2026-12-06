@@ -3,7 +3,7 @@
 // foreground start of a program a person drives (ADR 0126) and the launch of a new terminal
 // window, which returns without waiting for the window (`launchProcess`, ADR 0222).
 
-import { execFile, spawn } from 'node:child_process';
+import { execFile, type SpawnOptions, spawn } from 'node:child_process';
 import { join, win32 } from 'node:path';
 import type { Duplex, Readable, Writable } from 'node:stream';
 import { errorCode, messageOf } from './errors.ts';
@@ -254,6 +254,10 @@ export interface ChildHandle {
   readonly stdio?: readonly unknown[];
   on(event: 'error', listener: (error: Error) => void): unknown;
   on(
+    event: 'exit',
+    listener: (code: number | null, signal: NodeJS.Signals | null) => void,
+  ): unknown;
+  on(
     event: 'close',
     listener: (code: number | null, signal: NodeJS.Signals | null) => void,
   ): unknown;
@@ -286,6 +290,10 @@ export interface Spawner {
       pipes?: number;
       /** `file` is a command line for the platform shell. */
       shell?: boolean;
+      /** What the program's stdio is: ignored (a launch) or this process's own (the foreground). */
+      stdio?: 'ignore' | 'inherit';
+      /** Out of this process's group, and on Windows out of the kill-on-close job (ADR 0222). */
+      detached?: boolean;
     },
   ) => ChildHandle;
   killTree: (pid: number) => void;
@@ -714,29 +722,41 @@ export const startCommand = (
   return { ...(belowNormal && !jobObjects ? nicedCommand(command, findNice) : command), cwd };
 };
 
+/**
+ * The options the real spawner gives node's `spawn` for a started command on `platform`: its
+ * folder, environment and shell; the stdio asked for, or pipes (stdin only when asked, `pipes`
+ * more after the first three); `detached` as asked, else as `killableSpawnOptions` says; and the
+ * window hidden only for a program whose stdio is ours to pipe, never for a launch or the foreground.
+ */
+export const nodeSpawnOptions = (
+  start: JobObjectSpawn,
+  asked: Pick<Parameters<Spawner['spawn']>[2], 'stdin' | 'pipes' | 'stdio' | 'detached'>,
+  platform: NodeJS.Platform,
+): SpawnOptions => {
+  const { stdin = false, pipes = 0 } = asked;
+  const extra = Array.from({ length: pipes }, () => 'pipe' as const);
+  return {
+    cwd: start.cwd,
+    env: start.env,
+    shell: start.shell,
+    windowsHide: asked.stdio === undefined,
+    detached: asked.detached ?? killableSpawnOptions(platform).detached,
+    stdio: asked.stdio ?? [stdin ? 'pipe' : 'ignore', 'pipe', 'pipe', ...extra],
+  };
+};
+
 /** The real spawner. Unit tests use a fake one instead (ADR 0021). */
 export const processSpawner: Spawner = {
   spawn: (file, args, asked) => {
-    const { env, stdin = false, shell = false, pipes = 0 } = asked;
+    const { env, shell = false } = asked;
     const command = shell
       ? shellCommand(file, process.platform, env)
       : spawnCommand(file, args, process.platform, env);
     const start = startCommand(command, asked, process.platform, (found) =>
       resolveExecutable('nice', { env: found }),
     );
-    const options = {
-      cwd: start.cwd,
-      env: start.env,
-      shell: start.shell,
-      windowsHide: true,
-      ...killableSpawnOptions(),
-    };
-    const extra = Array.from({ length: pipes }, () => 'pipe' as const);
-    const child = spawn(start.file, start.args, {
-      ...options,
-      stdio: [stdin ? 'pipe' : 'ignore', 'pipe', 'pipe', ...extra],
-    });
-    // Pipes, so never null.
+    const child = spawn(start.file, start.args, nodeSpawnOptions(start, asked, process.platform));
+    // Pipes, so never null; a launch or the foreground has none, and never reads them.
     return child as typeof child & { stdout: Readable; stderr: Readable };
   },
   killTree: killProcessTree,
@@ -786,23 +806,25 @@ export const spawnProcess: RunProcess = runProcessThrough(execProcess);
  * so the terminal's Ctrl+C reaches it; no deadline, since the person ends it. It gets `env`, not
  * this process's environment. Its exit code, 1 when a signal ended it; rejects when it cannot start.
  */
-export const foregroundProcess = (
+export type ForegroundProcess = (
   file: string,
   args: readonly string[],
   cwd: string,
   env: NodeJS.ProcessEnv,
-): Promise<number> =>
-  new Promise((resolve, reject) => {
-    const command = spawnCommand(file, args, process.platform, env);
-    const child = spawn(command.file, command.args, {
-      cwd,
-      env: command.env,
-      shell: command.shell,
-      stdio: 'inherit',
+) => Promise<number>;
+
+/** `foregroundProcess` through the given spawner. Unit tests pass a fake spawner (ADR 0021). */
+export const foregroundProcessWith =
+  ({ spawn }: Spawner): ForegroundProcess =>
+  (file, args, cwd, env) =>
+    new Promise((resolve, reject) => {
+      // Asked not to be detached: the real spawner detaches outside Windows when not told.
+      const child = spawn(file, [...args], { cwd, env, stdio: 'inherit', detached: false });
+      child.on('error', reject);
+      child.on('exit', (code) => resolve(code ?? 1));
     });
-    child.once('error', reject);
-    child.once('exit', (code) => resolve(code ?? 1));
-  });
+
+export const foregroundProcess: ForegroundProcess = foregroundProcessWith(processSpawner);
 
 /**
  * Starts a launcher that hands a program to another process and returns, such as a new terminal
@@ -816,35 +838,44 @@ export type LaunchProcess = (
   options: { cwd: string; env?: NodeJS.ProcessEnv | undefined; timeoutMs: number },
 ) => Promise<Pick<ExecResult, 'exitCode' | 'stderr' | 'killed'>>;
 
-export const launchProcess: LaunchProcess = (file, args, { cwd, env, timeoutMs }) =>
-  new Promise((resolve) => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const done = (
-      exitCode: number | null,
-      more: { stderr?: string; killed?: Killed } = {},
-    ): void => {
-      clearTimeout(timer);
-      resolve({ exitCode, stderr: '', ...more });
-    };
-    const command = spawnCommand(file, args, process.platform, env);
-    const child = spawn(command.file, command.args, {
-      cwd,
-      env: command.env,
-      shell: command.shell,
-      // Never a pipe: the window it opens would hold it, and the launch would wait for the window.
-      stdio: 'ignore',
-      // Out of this process's group, and on Windows out of the kill-on-close job node puts its
-      // children in, which would end the window cmd.exe's start opens when this process exits.
-      detached: true,
+/** `launchProcess` through the given spawner and clock. Unit tests pass a fake spawner (ADR 0021). */
+export const launchProcessWith =
+  ({ spawn, killTree }: Spawner, timers: Timers = realTimers): LaunchProcess =>
+  (file, args, { cwd, env = process.env, timeoutMs }) =>
+    new Promise((resolve) => {
+      let timer: unknown;
+      const done = (
+        exitCode: number | null,
+        more: { stderr?: string; killed?: Killed } = {},
+      ): void => {
+        if (timer !== undefined) timers.clear(timer);
+        resolve({ exitCode, stderr: '', ...more });
+      };
+      let child: ChildHandle;
+      try {
+        child = spawn(file, [...args], {
+          cwd,
+          env,
+          // Never a pipe: the window it opens would hold it, and the launch would wait for the window.
+          stdio: 'ignore',
+          // Out of this process's group, and on Windows out of the kill-on-close job node puts its
+          // children in, which would end the window cmd.exe's start opens when this process exits.
+          detached: true,
+        });
+      } catch (error) {
+        done(null, { stderr: messageOf(error) });
+        return;
+      }
+      child.on('error', (error) => done(null, { stderr: error.message }));
+      // Its exit, not the close of its stdio, which what it started may share.
+      child.on('exit', (code) => done(code));
+      timer = timers.set(() => {
+        if (child.pid !== undefined) killTree(child.pid);
+        done(null, { killed: 'timed-out' });
+      }, timeoutMs);
     });
-    child.once('error', (error) => done(null, { stderr: error.message }));
-    // Its exit, not the close of its stdio, which what it started may share.
-    child.once('exit', (code) => done(code));
-    timer = setTimeout(() => {
-      if (child.pid !== undefined) killProcessTree(child.pid);
-      done(null, { killed: 'timed-out' });
-    }, timeoutMs);
-  });
+
+export const launchProcess: LaunchProcess = launchProcessWith(processSpawner);
 
 // A byte count as a person would write it: 4 MiB, 64 KiB, 1500 bytes.
 const inUnits = (bytes: number): string => {
