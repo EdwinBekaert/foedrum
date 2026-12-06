@@ -585,7 +585,7 @@ export interface SetupSummary<Setup extends string = Shown> {
   meanFound: number;
   /** In how many scored runs each defect was found, by its id. */
   perDefect: Map<string, number>;
-  /** In how many of those runs a finding that names its own lens found each defect (#847). */
+  /** In how many of those runs a finding that names its own lens found each defect (ADR 0847). */
   ownPerDefect: Map<string, number>;
   others: OtherFinding[][];
   meanTokens: Tokens;
@@ -857,7 +857,7 @@ export const tableOf = (summaries: readonly SetupSummary<string>[], parts: Table
 export const saidChoice = (made: Choice | undefined): string => made ?? 'not measured';
 
 /**
- * The line per planted defect (#847), as a table of its own: per setup, in how many of its scored
+ * The line per planted defect (ADR 0847), as a table of its own: per setup, in how many of its scored
  * runs the defect was found by its own lens, found by others only, and not found.
  */
 const foundByTable = (summaries: readonly SetupSummary[], key: Key): string => {
@@ -877,7 +877,7 @@ const foundByTable = (summaries: readonly SetupSummary[], key: Key): string => {
   return `${lines.join('\n')}\n`;
 };
 
-/** The diff mode's table (ADR 0224), then its line per planted defect (#847). */
+/** The diff mode's table (ADR 0224), then its line per planted defect (ADR 0847). */
 export const tableMarkdown = (summaries: readonly SetupSummary[], key: Key): string => {
   const choice = choiceOf(summaries);
   const table = tableOf(summaries, {

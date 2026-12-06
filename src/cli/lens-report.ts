@@ -99,7 +99,7 @@ const samePlace = (a: Place, b: Place): boolean => fileOf(a) === fileOf(b) && a.
 
 /**
  * One finding of a lens step across its rounds: its latest severity, and its disposition once it has
- * one, and the model's tally of the round that raised it first (#847).
+ * one, and the model's tally of the round that raised it first (ADR 0847).
  */
 type Tracked = Place &
   Pick<TastingFinding, 'severity' | 'introduced'> & {
@@ -137,11 +137,11 @@ interface Target {
   of: (finding: TastingFinding) => LensTally | undefined;
   usage: Usage;
   shared?: SharedTally;
-  /** The tally whose tokens `usage` is, which a model's tokens add to too (#847): none for a shared row. */
+  /** The tally whose tokens `usage` is, which a model's tokens add to too (ADR 0847): none for a shared row. */
   own?: LensTally;
 }
 
-/** Each tally's counts by the model of the attempts that made them, `undefined` for none recorded (#847). */
+/** Each tally's counts by the model of the attempts that made them, `undefined` for none recorded (ADR 0847). */
 type Split = Map<LensTally, Map<string | undefined, ModelTally>>;
 
 const modelTally = (split: Split, tally: LensTally, model: string | undefined): ModelTally => {
@@ -241,7 +241,7 @@ const addRounds = (
 
 /**
  * The tallies over `state`, each attempt under its recipe in `ran` (`recipesRun` of the events
- * `state` folds) and each step's lens from `source`, and each tally's split by model (#847).
+ * `state` folds) and each step's lens from `source`, and each tally's split by model (ADR 0847).
  */
 const build = (state: State, source: LensSource, ran: ReadonlyMap<string, string>) => {
   const split: Split = new Map();
@@ -413,7 +413,7 @@ export const formatLensReport = ({ lenses, gone, shared }: LensReport): string =
   return `${lines.join('\n')}\n`;
 };
 
-/** What the rounds and attempts that ran on one model found and cost (#847). */
+/** What the rounds and attempts that ran on one model found and cost (ADR 0847). */
 export interface ModelTally {
   /** The full model id of the attempts' init event, or `undefined` for attempts that recorded none. */
   model: string | undefined;
@@ -423,7 +423,7 @@ export interface ModelTally {
   usage: Usage;
 }
 
-/** Each lens's tally split by the model its attempts ran on (#847). */
+/** Each lens's tally split by the model its attempts ran on (ADR 0847). */
 export interface LensModels {
   /** Every lens in use, in the report's order, with its models by id and the unrecorded one last. */
   lenses: readonly { name: string; models: readonly ModelTally[] }[];
@@ -437,7 +437,7 @@ const modelsOf = (split: Split, tally: LensTally): ModelTally[] =>
     a.model === undefined ? 1 : b.model === undefined ? -1 : byName(a.model, b.model),
   );
 
-/** The split of `lensReport`'s tallies by the model each attempt recorded (#847). */
+/** The split of `lensReport`'s tallies by the model each attempt recorded (ADR 0847). */
 export const lensModels = (
   state: State,
   source: LensSource,
@@ -463,7 +463,7 @@ const modelLines = (models: readonly ModelTally[]): string[] =>
     ),
   ]);
 
-/** What `foedrum lenses` prints after the report: each lens by model (#847), or nothing when none ran. */
+/** What `foedrum lenses` prints after the report: each lens by model (ADR 0847), or nothing when none ran. */
 export const formatLensModels = ({ lenses, gone }: LensModels): string => {
   const ran = lenses.filter(({ models }) => models.length > 0);
   if (ran.length === 0 && gone.length === 0) return '';

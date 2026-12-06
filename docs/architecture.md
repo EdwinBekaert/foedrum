@@ -105,7 +105,7 @@ Windows, macOS and Linux: [isolation levels](design/platform/isolation.md), [cro
 **[Security model](design/security.md).**
 A brewer reads untrusted text, so it runs as the least trusted part; [`trust-boundaries.md`](trust-boundaries.md) says which mechanism owns each boundary.
 
-**Also:** [token economy](design/token-economy.md), [evaluation](design/evaluation.md), [extensibility](design/extensibility.md), [house yeast](design/house-yeast.md), [delivery](design/delivery.md), [layout](design/layout.md).
+**Also:** [token economy](design/token-economy.md), [evaluation](design/evaluation.md), [lens cost](design/lens-cost.md), [extensibility](design/extensibility.md), [house yeast](design/house-yeast.md), [delivery](design/delivery.md), [layout](design/layout.md).
 
 ## 5. Where the old sections went
 
@@ -132,7 +132,7 @@ Those numbers lead here:
 | §8 Humans in the loop | [engine/drivers.md](design/engine/drivers.md), [humans/](design/humans/README.md) |
 | §9 Testing strategy | [testing/](design/testing/README.md) |
 | §10 Security model | [security.md](design/security.md) |
-| §11 Evaluation | [evaluation.md](design/evaluation.md) |
+| §11 Evaluation | [evaluation.md](design/evaluation.md), [lens-cost.md](design/lens-cost.md) |
 | §12 Extensibility | [extensibility.md](design/extensibility.md) |
 | §12b House yeast | [house-yeast.md](design/house-yeast.md) |
 | <a name="13-platform-support-and-isolation"></a>§13 Platform support and isolation | [platform/](design/platform/README.md) |
