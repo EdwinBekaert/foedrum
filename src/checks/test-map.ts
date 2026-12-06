@@ -87,17 +87,21 @@ const gitFailed = (result: GitResult): MapRead =>
     ? { kind: 'unreadable', reason: `it is larger than ${MAX_MAP_BYTES} bytes` }
     : { kind: 'unreadable', reason: `git could not read it: ${gitFailedWhy(result)}` };
 
+/** A commit named by its whole sha: its tree never changes, unlike a branch name or a short sha. */
+const FULL_COMMIT = /^[0-9a-f]{40}$/;
+
+/** How many full commits' maps a reader keeps; the oldest read goes first. */
+const MEMO_ENTRIES = 64;
+
 /**
  * Reads a repository's test map at a commit, from where it is kept: with git in the clone, as
  * committed (a link or a folder at its path is a reason), or the Brewery's, the same at every commit.
+ * A map, or no map, read at a full commit is kept, since that commit's tree cannot change; a failed
+ * read and a read at any other name are asked again (docs/design/engine/git-use.md, ADR 1390c).
  */
-export const testMaps =
-  ({ git, clone, keptIn, brewery }: TestMapSources): ReadTestMapAt =>
-  async (repo, commit, signal) => {
-    if (keptIn(repo) === 'brewery') {
-      const text = brewery(repo);
-      return text === undefined ? { kind: 'none' } : readTestMap(text);
-    }
+export const testMaps = ({ git, clone, keptIn, brewery }: TestMapSources): ReadTestMapAt => {
+  const memo = new Map<string, MapRead>();
+  const readAt = async (repo: string, commit: string, signal?: AbortSignal): Promise<MapRead> => {
     const cwd = clone(repo);
     const options = {
       timeoutMs: MAP_READ_MS,
@@ -115,6 +119,24 @@ export const testMaps =
     const read = await git(cwd, ['cat-file', 'blob', blob], options);
     return read.code === 0 ? readTestMap(read.stdout) : gitFailed(read);
   };
+  return async (repo, commit, signal) => {
+    if (keptIn(repo) === 'brewery') {
+      const text = brewery(repo);
+      return text === undefined ? { kind: 'none' } : readTestMap(text);
+    }
+    if (!FULL_COMMIT.test(commit)) return readAt(repo, commit, signal);
+    // The driver matches a repository without regard to case.
+    const key = `${repo.toLowerCase()}\0${commit}`;
+    const known = memo.get(key);
+    if (known !== undefined) return known;
+    const read = await readAt(repo, commit, signal);
+    if (read.kind !== 'unreadable') {
+      if (memo.size >= MEMO_ENTRIES) memo.delete(memo.keys().next().value as string);
+      memo.set(key, read);
+    }
+    return read;
+  };
+};
 
 /** A module of the effective map, and whether only the batch's map lists it. */
 export interface EffectiveModule {
