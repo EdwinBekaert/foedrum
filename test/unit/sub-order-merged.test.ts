@@ -244,6 +244,19 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
     assert.equal(merged([144], 'https://github.com/Acme/Web/pull/1489').kind, 'accepted');
   });
 
+  it("refuses a person's entry, which has no pull request in the order's end (ADR 1266)", () => {
+    append([
+      ordered('150-1', 150),
+      {
+        type: 'order.decomposed',
+        batchId: '150-1',
+        subOrders: [{ issue: 151, repo: web, touches: ['.claude/rules/house.md'] }],
+        dependencies: [],
+      },
+    ]);
+    assert.match(refusal([151]), /#151 is a person's entry/);
+  });
+
   it('refuses a sub-order named twice', () => {
     append(split);
     assert.match(refusal([144, 144]), /#144 is named twice/);
