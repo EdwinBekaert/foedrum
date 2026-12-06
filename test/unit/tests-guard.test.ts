@@ -1,7 +1,7 @@
-// The testsUnchanged guard around the brewer runner (ADR 0017, ADR 0274): once an attempt of a
-// guarded step succeeded, it reads from git what the proven step committed and the test files at
-// the attempt's branch, and fails the attempt when it changed or removed a line the step added to
-// a test file of the test map. Runs with the fake brewer runner and a fake git (ADR 0021).
+// The testsUnchanged guard around the brewer runner (ADR 0274): once an attempt of a guarded step
+// succeeded, it reads from git what the proven step committed and the test files at the attempt's
+// branch, and fails the attempt when it changed or removed a line the step added to a test file of
+// the test map. Runs with the fake brewer runner and a fake git.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -24,7 +24,7 @@ const clone = join('/work', 'acme.api', 'clone.git');
 const deadlineAt = '2026-10-18T12:30:00.000Z';
 const gaugeStart = 'a'.repeat(40);
 const implementStart = 'c'.repeat(40);
-/** The tip of the branch the Gauger's succeeded attempt committed on, recorded when it finished (ADR 0478). */
+/** The tip of the branch the Gauger's succeeded attempt committed on, recorded when it finished. */
 const gaugeTip = 'd'.repeat(40);
 const ref: AttemptRef = { batchId: '12-1', stepId: 'implement', attempt: 1 };
 
@@ -144,13 +144,13 @@ const setup = ({
   before?: Readonly<Record<string, readonly string[]>>;
   /** The files `ls-tree` lists at another commit, by commit, in place of `before` and `tip`. */
   listings?: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
-  /** The diff of the attempt's own change: every range but the proven step's (ADR 0358). */
+  /** The diff of the attempt's own change: every range but the proven step's. */
   changed?: string;
-  /** What rev-list lists of the attempt's commits: none, so its change is one stretch (ADR 0358). */
+  /** What rev-list lists of the attempt's commits: none, so its change is one stretch. */
   revList?: string;
   /** Whose case rule the guard matches the map's globs by. */
   platform?: NodeJS.Platform;
-  /** The commits that are no ancestor of the attempt's branch: every other commit is one (ADR 0452). */
+  /** The commits that are no ancestor of the attempt's branch: every other commit is one. */
   offLine?: readonly string[];
   /** The refs the cleanup removed: git cannot read a revision that names one, as in a clone after it. */
   gone?: readonly string[];
@@ -304,7 +304,7 @@ describe('guardTests (ADR 0078)', () => {
     const { calls, runner } = setup({ events });
     const end = await runner.start({ ref: { ...ref, attempt: 2 }, limits: defaultLimits }).ended;
     assert.equal(end.ending.kind, 'failed');
-    // The branch of the attempt that made each worktree (ADR 0117).
+    // The branch of the attempt that made each worktree.
     const [proven, tip] = calls.map(({ args }) => args.join(' '));
     assert.match(proven ?? '', / -- *$/);
     assert.ok(proven?.includes(`${gaugeStart} ${gaugeTip} --`), proven);
@@ -747,7 +747,7 @@ describe('guardTests: regression tests', () => {
       end.ending.kind === 'failed' && end.ending.reason,
       'the guard testsUnchanged: the attempt changed or removed a line of the tests of step gauge, test/add.test.mjs: assert.equal(add(1, 2), 3);',
     );
-    // The red test file at the Finer's own branch (ADR 0166).
+    // The red test file at the Finer's own branch.
     assert.ok(
       calls.some(
         ({ args }) => args.includes('ls-tree') && args.includes('refs/heads/foedrum/12-1/fine/1'),
@@ -987,7 +987,7 @@ describe('guardTests after a start merge that kept a conflict (ADR 0358, ADR 024
   });
 
   // The fake clone shows the older test in every diff read from the start commit: a read of the
-  // merge's own range, or of the whole branch, would see the conflict's resolution (#1267, ADR 0358).
+  // merge's own range, or of the whole branch, would see the conflict's resolution.
   it("passes an attempt whose merge commit resolves a conflict in an older test file, never reading the merge's own diff", async () => {
     const merge = 'f'.repeat(40);
     const { calls, git } = cloneWith(ok(`${merge} ${implementStart} ${moved}\n`), implementStart);

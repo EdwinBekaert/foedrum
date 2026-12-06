@@ -1,4 +1,4 @@
-// How a worktree is removed, from the state of its folder and its record (ADR 0021): one decision
+// How a worktree is removed, from the state of its folder and its record: one decision
 // for each state, with and without a record under .git/worktrees/. Pure; no process starts.
 
 import assert from 'node:assert/strict';

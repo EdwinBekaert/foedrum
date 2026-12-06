@@ -1,7 +1,7 @@
-// Tasting through lenses (#26, ADR 0017, ADR 0161): a recipe's lens step runs the default Taster
-// with the lens's text as an input, and its findings reach the pull request and the status
-// comment. Every finding sends the batch back along the step's onFindings route, then makes it
-// Stuck (ADR 0354). Played on the fake brewer runner: no model.
+// Tasting through lenses (ADR 0354): a recipe's lens step runs the default Taster with the lens's
+// text as an input, and its findings reach the pull request and the status comment. Every finding
+// sends the batch back along the step's onFindings route, then makes it Stuck. Played on the fake
+// brewer runner: no model.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -102,7 +102,7 @@ const tasted = (verdict: string, findings: readonly unknown[], summary = 'Tasted
 /**
  * Brews `recipe` from `files` on the fake runner, with each step's limits from its brewer; with
  * `advisory`, every Taster settles as an older Foedrum's advisory step did, succeeding with its
- * findings, which this version's every Taster sends back instead (ADR 0354).
+ * findings instead of sending them back.
  */
 const brew = async (
   files: BreweryFiles,
@@ -132,7 +132,7 @@ const brew = async (
     });
     assert.ok(brewing.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
     // The fake runner plays the openPullRequest action; the ledger has the pull request it opened,
-    // as the driver records it, without which decide keeps the batch from going on tap (ADR 0071).
+    // as the driver records it, without which decide keeps the batch from going on tap.
     store.withTransaction((tx) => {
       tx.append({
         type: 'effect.applied',
@@ -284,7 +284,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     assert.equal(brewer.access, 'read');
     assert.equal(brewer.produces, 'report');
     assert.equal(brewer.output.schema, 'tasting');
-    // No Bash: git diff --output and --no-index reach any file outside a sandbox (ADR 0161).
+    // No Bash: git diff --output and --no-index reach any file outside a sandbox.
     assert.deepEqual(brewer.tools.allow, ['Read', 'Grep', 'Glob', `Edit(${brewer.output.doc})`]);
   });
 
@@ -416,7 +416,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
       assert.ok(start >= 0, "the prompt has no section on the repository's rules");
       return prompt.slice(start, prompt.indexOf('## Out doc'));
     };
-    /** The design-conformance lens, which asks for the rules itself (ADR 0352). */
+    /** The design-conformance lens, which asks for the rules itself. */
     const conformanceLens = () =>
       readFileSync(join(FOEDRUM_DEFAULTS, 'lenses', 'diff', 'design-conformance.md'), 'utf8');
 
@@ -613,14 +613,14 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     const change = prompt.slice(prompt.indexOf('name="change">'));
     assert.ok(change.includes(LOG) && change.includes(DIFF), change.slice(0, 400));
     // In the clone, never by discovery in the worktree, with no hook, external diff or textconv a
-    // brewer could have planted (ADR 0029, ADR 0096): from the commit the batch started at to the
+    // brewer could have planted: from the commit the batch started at to the
     // commit the Taster's worktree started at.
     const head = 'b'.repeat(40);
     const inClone = { 'core.hooksPath': devNull, 'core.fsmonitor': 'false' };
     assert.deepEqual(calls, [
       {
         cwd: join('/clones', 'acme/api'),
-        // The batch's own line: no commit a merge of the base brought in (ADR 0164).
+        // The batch's own line: no commit a merge of the base brought in.
         args: [
           'log',
           '--no-show-signature',
@@ -676,14 +676,14 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
       },
     ];
     // The Taster commits nothing: its head is the commit its worktree is at, and no other head
-    // has the merge on its line (ADR 0452).
+    // has the merge on its line.
     const { plan, calls } = await planTaster(onTheLineTo(answers, head), room, checked);
     const { prompt } = await plan;
     assert.ok(
       prompt.includes(`source="the change since commit ${merged}" name="change">`),
       'the change does not start at the merged base',
     );
-    // The merge is on the line to the head, which git is asked (ADR 0452): not the change's own reads.
+    // The merge is on the line to the head, which git is asked: not the change's own reads.
     assert.deepEqual(
       calls
         .filter(({ args }) => args.includes('log') || args.includes('diff'))
@@ -967,7 +967,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
   });
 
   it('keeps the start of a change git was stopped for, past its output limit, and cuts it', async () => {
-    // As the runner answers when it kills git for its output (ADR 0035).
+    // As the runner answers when it kills git for its output.
     const stopped: Git = async (_cwd, args) =>
       args[0] === 'log'
         ? { code: 0, stdout: `${LOG}\n`, stderr: '' }
@@ -1170,14 +1170,14 @@ describe('a step of several lenses together, brewed (#560, ADR 0220)', () => {
       roundsOut: { rounds: 1, open: [correctness, security], more: 0 },
     });
     // The one step routed back by its findings, so the route input is its whole out doc, every
-    // lens's findings at once (ADR 0128); the fake runner records no worktree to read it from.
+    // lens's findings at once; the fake runner records no worktree to read it from.
     assert.deepEqual(routes[1]?.source, {
       kind: 'route',
       step: 'implement',
       from: 'taste',
       why: 'findings',
     });
-    // The stop waits for an answer to its open findings (ADR 0469): it offers answer first, numbers
+    // The stop waits for an answer to its open findings: it offers answer first, numbers
     // each finding in the order of the reason, and says the line to type.
     assert.equal(batch.lane.kind === 'stuck' && batch.lane.options[0], 'answer');
     const status = renderStatus(batch, recipes.find('porter')?.steps);

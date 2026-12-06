@@ -601,8 +601,8 @@ describe('the diff mode beside plan mode', () => {
     },
   ];
 
-  // The table of ADR 0224 stays as plan mode found it; the line per planted defect (#847) comes
-  // after it, as a second table of its own.
+  // Plan mode's table stays unchanged; the line per planted defect comes after it, as a second
+  // table of its own.
   it('prints the table it printed before plan mode, then the line per planted defect (#847)', () => {
     const text = tableMarkdown(summarize(records, key), key);
     const [before, ...after] = text.split('\n| Defect found by |');

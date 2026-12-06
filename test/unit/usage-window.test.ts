@@ -231,7 +231,7 @@ describe('the usage window (ADR 0206)', () => {
       );
     });
 
-    // Review of #543: the runner cuts claude's text to 200 characters and an ellipsis.
+    // The runner cuts claude's text to 200 characters and an ellipsis.
     it('takes a reset as long as the runner cuts it', () => {
       order(12);
       start('b12');
@@ -548,7 +548,7 @@ describe('the usage window (ADR 0206)', () => {
       assert.deepStrictEqual(log.state().usageWindows, {});
     });
 
-    // Review of #555: the window that closed first is not the first to reopen.
+    // The window that closed first is not the first to reopen.
     it('reopens the earlier window when it closed after the later one', () => {
       order(12);
       order(13);
@@ -644,7 +644,7 @@ describe('reopenOf (ADR 0206)', () => {
     });
   });
 
-  // Review of #543: the end may be handled minutes after claude wrote it, or claude may round the
+  // The end may be handled minutes after claude wrote it, or claude may round the
   // reset to the minute; a day's hold would be wrong, and no person could lift it.
   it('reads 3:45pm as today when it passed within the hour, so the window reopens after the margin', () => {
     // 15:47 and 16:45 there.
@@ -653,7 +653,7 @@ describe('reopenOf (ADR 0206)', () => {
     }
   });
 
-  // Review of #543: the hour before may be yesterday's, or last week's weekday.
+  // The hour before may be yesterday's, or last week's weekday.
   it('reads 11:58pm read just after midnight as yesterday, not tonight', () => {
     // 00:02 on Monday 26 October there.
     assert.deepStrictEqual(read('11:58pm', '2026-10-25T23:02:00.000Z'), {

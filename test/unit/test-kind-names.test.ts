@@ -1,4 +1,4 @@
-// The name of a test kind (#1175, ADR 0430), as the test map lists it and checks.kinds of
+// The name of a test kind (ADR 0430), as the test map lists it and checks.kinds of
 // foedrum.jsonc gives it a command: one name form for both, so each finds the other.
 
 import assert from 'node:assert/strict';

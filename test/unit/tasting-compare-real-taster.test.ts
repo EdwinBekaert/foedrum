@@ -35,7 +35,7 @@ import { nipBreweryFiles } from '../helpers/nip-fixture.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
 const root = resolve(import.meta.dirname, '..', '..');
-/** The Taster that reads the rules, which the reads and bare Tasters start from (ADR 0352). */
+/** The Taster that reads the rules, which the reads and bare Tasters start from. */
 const READS = readFileSync(join(root, 'tasting-room', 'real', 'taster-reads.md'), 'utf8');
 const TASTERS = { today: 'the old text', reads: READS };
 const NAMES = { brewery: BREWERY, target: TARGET, user: USER };
@@ -419,9 +419,9 @@ describe('tasting-compare --real --brewer taster (ADR 0402)', () => {
         realRecipeOf(setup),
         realBreweryFiles(setup, TASTERS),
       ]);
-      // The digest of main's files before ADR 0402, which a fixed profile's run keeps, but for the
-      // Taster's stall rule: ADR 0457 changes it from turns and minutes to minutes, so the rule's
-      // text is left out of what is hashed (the next test pins what it says).
+      // The digest a fixed profile's run keeps of the files it was made from, but for the Taster's
+      // stall rule, whose text differs from those files', so it is left out of what is hashed (the
+      // next test pins what it says).
       const text = JSON.stringify(all).replace(/\\"stall\\": \{[^}]*\}/g, '\\"stall\\": {}');
       assert.match(text, /\\"stall\\": \{\}/);
       // Written in parts so that it is not taken for a secret.

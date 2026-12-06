@@ -1,6 +1,6 @@
 // A house-yeast rule was learned from earlier reviews and can be wrong or out of date, so the
 // default Taster reports the rule itself as a finding, with its id, instead of holding a change
-// to it (#1162, ADR 0437). Read from the default recipes as loaded, no process starts (ADR 0021).
+// to it (ADR 0437). Read from the default recipes as loaded.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
