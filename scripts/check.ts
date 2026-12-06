@@ -266,29 +266,31 @@ export const runCheck = async ({
 
 /**
  * The test files the change in the checkout at `cwd` reaches through the whole chain of imports,
- * since `base` or the merge base with origin/main: npm run check's reach (ADR 0540).
- */
-export const checkTestsIn =
-  (cwd: string) =>
-  async (base?: string): Promise<Affected> => {
-    const { affectedByChange, inCheckout } = await import('./affected-tests.ts');
-    return affectedByChange(
-      { ...(await inCheckout(cwd)), ...(base === undefined ? {} : { base }) },
-      undefined,
-      'chain',
-    );
-  };
-
-/**
- * checkTestsIn with the git and file reads `checkout` gives for `cwd`, so a test can answer them.
+ * since `base` or the merge base with origin/main: npm run check's reach (ADR 0540). `checkout`
+ * gives the git and file reads, so a test can answer them.
  */
 export const checkTestsFrom = async (
-  _checkout: (cwd: string) => Promise<ChangeOptions>,
-  _cwd: string,
-  _base?: string,
+  checkout: (cwd: string) => Promise<ChangeOptions>,
+  cwd: string,
+  base?: string,
 ): Promise<Affected> => {
-  throw new Error('not implemented');
+  const { affectedByChange } = await import('./affected-tests.ts');
+  return affectedByChange(
+    { ...(await checkout(cwd)), ...(base === undefined ? {} : { base }) },
+    undefined,
+    'chain',
+  );
 };
+
+/** The real git and file reads of the checkout at `cwd`, loaded when they are first asked for. */
+export const realCheckout = async (cwd: string): Promise<ChangeOptions> =>
+  (await import('./affected-tests.ts')).inCheckout(cwd);
+
+/** `checkTestsFrom` for the checkout at `cwd`, in the shape npm run check's mode takes. */
+export const checkTestsIn =
+  (cwd: string, checkout = realCheckout) =>
+  (base?: string): Promise<Affected> =>
+    checkTestsFrom(checkout, cwd, base);
 
 if (import.meta.main) {
   const { spawnProcess } = await import('./process-runner.ts');

@@ -349,11 +349,18 @@ export interface GuardExceptions {
  * <problem>` (no `:<line>` where there is none), and returns the exit code: 1 with any problem, else 0.
  */
 export const runLayerGuard = (
-  _testDir: string,
-  _exceptions: GuardExceptions,
-  _write: (text: string) => unknown,
+  testDir: string,
+  exceptions: GuardExceptions,
+  write: (text: string) => unknown,
 ): number => {
-  throw new Error('not implemented');
+  const problems = [
+    ...checkTestLayers(testDir, exceptions.layers),
+    ...checkRealGh(testDir, exceptions.realGh),
+  ];
+  for (const { file, line, problem } of problems) {
+    write(`test/${file}${line === undefined ? '' : `:${line}`} ${problem}\n`);
+  }
+  return problems.length > 0 ? 1 : 0;
 };
 
 /**
@@ -361,19 +368,13 @@ export const runLayerGuard = (
  * script's last line has no branch of its own and both cases run under a test.
  */
 export const exitCodeWhenMain = (
-  _isMain: boolean,
-  ..._args: Parameters<typeof runLayerGuard>
-): number | undefined => {
-  throw new Error('not implemented');
-};
+  isMain: boolean,
+  ...args: Parameters<typeof runLayerGuard>
+): number | undefined => (isMain ? runLayerGuard(...args) : undefined);
 
-if (import.meta.main) {
-  const problems = [
-    ...checkTestLayers(join(import.meta.dirname, '..', 'test'), EXCEPTIONS),
-    ...checkRealGh(join(import.meta.dirname, '..', 'test'), REAL_GH_EXCEPTIONS),
-  ];
-  for (const { file, line, problem } of problems) {
-    process.stdout.write(`test/${file}${line === undefined ? '' : `:${line}`} ${problem}\n`);
-  }
-  process.exitCode = problems.length > 0 ? 1 : 0;
-}
+process.exitCode = exitCodeWhenMain(
+  import.meta.main,
+  join(import.meta.dirname, '..', 'test'),
+  { layers: EXCEPTIONS, realGh: REAL_GH_EXCEPTIONS },
+  process.stdout.write.bind(process.stdout),
+);

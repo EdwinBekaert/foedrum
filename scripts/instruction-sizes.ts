@@ -109,8 +109,13 @@ export const run = async (args: string[], deps: RunDeps): Promise<number> => {
 };
 
 /** A file's text, or undefined when it is not there (ENOENT); any other read error is thrown. */
-export const readIfPresent = (_file: string): string | undefined => {
-  throw new Error('not implemented');
+export const readIfPresent = (file: string): string | undefined => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
 };
 
 /**
@@ -118,26 +123,15 @@ export const readIfPresent = (_file: string): string | undefined => {
  * last line has no branch of its own and both cases run under a test.
  */
 export const exitCodeWhenMain = async (
-  _isMain: boolean,
-  _args: string[],
-  _deps: RunDeps,
-): Promise<number | undefined> => {
-  throw new Error('not implemented');
-};
+  isMain: boolean,
+  args: string[],
+  deps: RunDeps,
+): Promise<number | undefined> => (isMain ? run(args, deps) : undefined);
 
-if (import.meta.main) {
-  process.exitCode = await run(process.argv.slice(2), {
-    git: runGit,
-    cwd: process.cwd(),
-    readFile: (file) => {
-      try {
-        return readFileSync(file, 'utf8');
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-        throw error;
-      }
-    },
-    out: process.stdout.write.bind(process.stdout),
-    err: process.stderr.write.bind(process.stderr),
-  });
-}
+process.exitCode = await exitCodeWhenMain(import.meta.main, process.argv.slice(2), {
+  git: runGit,
+  cwd: process.cwd(),
+  readFile: readIfPresent,
+  out: process.stdout.write.bind(process.stdout),
+  err: process.stderr.write.bind(process.stderr),
+});
