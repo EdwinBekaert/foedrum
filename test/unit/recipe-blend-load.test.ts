@@ -83,6 +83,31 @@ describe('loadRecipes: a step that runs only when sent, in a parallel group (#14
   });
 });
 
+describe('loadRecipes: a conflict route on a check that merges no base (#1402, ADR 1402)', () => {
+  const unmerged = (name: string) =>
+    `recipes/pint.jsonc: step "${name}" has "onConflict", which only the last passing check before the openPullRequest action follows, since the base merges there (ADR 1402)`;
+
+  it('refuses it on a passing check that is not the last before the pull request', () => {
+    const lint = { id: 'lint', check: 'lint', onConflict: toBlend };
+    const green = { id: 'green', check: 'test', onConflict: toBlend };
+    assert.deepEqual(problemsOf([implement, blend, lint, green, opens]), [unmerged('lint')]);
+  });
+
+  it('refuses it on the last passing check of a recipe that opens no pull request', () => {
+    const green = { id: 'green', check: 'test', onConflict: toBlend };
+    assert.deepEqual(problemsOf([implement, blend, green]), [unmerged('green')]);
+  });
+
+  it('loads it on the last passing check before the pull request', () => {
+    const lint = { id: 'lint', check: 'lint' };
+    const green = { id: 'green', check: 'test', onConflict: toBlend };
+    assert.equal(
+      recipeOf([implement, blend, lint, green, opens]).routesTo('green', 'conflict'),
+      'blend',
+    );
+  });
+});
+
 describe('loadRecipes: a conflict route back to a parallel group (#1402, ADR 1402)', () => {
   const steps = (...after: unknown[]) => [implement, blend, tasting, ...after];
   const route = (name: string) =>
