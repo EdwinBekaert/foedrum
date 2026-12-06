@@ -1,4 +1,4 @@
-// `foedrum resume <issue> [<step>[#<n>]]` (ADR 0126): opens a finished brewer attempt's own Claude
+// `foedrum resume <issue> [<step>[#<n>]]`: opens a finished brewer attempt's own Claude
 // Code session in its worktree, with its settings file written again and the brewer's
 // environment, while the attempt's lease claims it. resume-main.ts gives it the real machine; unit
 // tests give fakes.
@@ -66,7 +66,7 @@ export interface ResumeShell {
   sessionFound: (id: string) => boolean;
   /** Writes an attempt's settings file, making its folder. */
   writeSettings: (file: string, settings: AttemptSettings) => void;
-  /** Writes an attempt's system prompt file beside its settings file (ADR 0183). */
+  /** Writes an attempt's system prompt file beside its settings file. */
   writeSystemPrompt: (file: string, text: string) => void;
   /**
    * Whether this runs inside a Claude Code session (`CLAUDE_CODE_CHILD_SESSION=1`), which cannot
@@ -95,13 +95,13 @@ export interface ResumeShell {
   pid: number;
   /**
    * Takes a running batch over and continues the session of step `stepId` in it, as the batch's
-   * driver until that attempt ended (ADR 0127); serve's setup and wiring, so the real machine's.
+   * driver until that attempt ended; serve's setup and wiring, so the real machine's.
    */
   running: (request: { batchId: string; stepId: string }) => Promise<CliResult>;
 }
 
 /**
- * Claude Code's config directory (ADR 0116): `CLAUDE_CONFIG_DIR` when set, by any case on Windows,
+ * Claude Code's config directory: `CLAUDE_CONFIG_DIR` when set, by any case on Windows,
  * else `.claude` in the home folder.
  */
 export const claudeConfigDir = (
@@ -151,7 +151,7 @@ export const terminalEnv = (
 
 /**
  * The attempt resume opens: its session and the worktree it ran in, or a Brewery order's checkouts
- * of every repository (ADR 0301).
+ * of every repository.
  */
 type Target = { ref: AttemptRef; session: SessionRef } & (
   | { worktree: WorktreeRef }
@@ -180,7 +180,7 @@ const finishedTarget = (state: State, ref: AttemptRef): Target | Refused => {
 
 /**
  * Where a resumed session runs again: its worktree, recreated at its commit, or a Brewery order's
- * folder, each checkout made again at its commit (ADR 0301).
+ * folder, each checkout made again at its commit.
  */
 const placeOf = async (
   ref: AttemptRef,
@@ -202,7 +202,7 @@ const placeOf = async (
   return dirname(first);
 };
 
-/** The step of a running batch whose session resume continues as the batch's driver (ADR 0127). */
+/** The step of a running batch whose session resume continues as the batch's driver. */
 interface Running {
   running: true;
   /** The attempt whose session it continues: the one that runs, or the one before a retry. */
@@ -210,7 +210,7 @@ interface Running {
   session: string;
 }
 
-/** An interactive step's attempt whose session is open in a person's terminal (ADR 0231). */
+/** An interactive step's attempt whose session is open in a person's terminal. */
 interface Open {
   open: true;
   ref: AttemptRef;
@@ -218,17 +218,17 @@ interface Open {
   since: string;
 }
 
-/** Whether a driver brews `batchId` now: resume then takes it over (ADR 0127). */
+/** Whether a driver brews `batchId` now: resume then takes it over. */
 const isRunning = (state: State, batchId: string): boolean => {
   const lane = state.batches.get(batchId)?.lane.kind;
   return lane === 'ordered' || lane === 'brewing';
 };
 
 /**
- * The step of the running `batch` whose session resume continues (ADR 0127): of `stepId`, or the
+ * The step of the running `batch` whose session resume continues: of `stepId`, or the
  * first step of the batch that has one, whose latest attempt runs a brewer's session, or waits
  * to resume the session of the attempt before it (a retry or an answer, `resumeOf`). An interactive
- * step whose session is open, of `stepId` or of any step, is refused instead (ADR 0231).
+ * step whose session is open, of `stepId` or of any step, is refused instead.
  */
 const runningTarget = (
   state: State,
@@ -246,7 +246,7 @@ const runningTarget = (
     return { refused: `${said} is ${batch.lane.kind}: ${latest}` };
   }
   const steps = stepId === undefined ? [...batch.steps.values()] : [batch.steps.get(stepId)];
-  // A person's session cannot be stopped from outside, so it is never taken over (ADR 0231), also
+  // A person's session cannot be stopped from outside, so it is never taken over, also
   // when no step is named and a headless step before it runs.
   for (const step of steps) {
     if (step === undefined) continue;
@@ -281,9 +281,9 @@ const runningTarget = (
 };
 
 /**
- * The attempt `foedrum resume` opens (ADR 0126): the one `step` names as `<step>#<n>`, else the
+ * The attempt `foedrum resume` opens: the one `step` names as `<step>#<n>`, else the
  * latest that started with a session and finished, in the order of the log, of the step or of
- * the batch. On a running batch, the step whose session it continues as its driver (ADR 0127).
+ * the batch. On a running batch, the step whose session it continues as its driver.
  */
 const targetOf = (
   events: readonly StoredEvent[],
@@ -328,7 +328,7 @@ const failed = (line: string): CliResult => ({
 });
 
 /**
- * Why an open interactive session is refused (ADR 0231): it must close so it reports, and brew
+ * Why an open interactive session is refused: it must close so it reports, and brew
  * opens it again when it closed without its out doc. Open for sure only while its attempt's lease
  * lives, which brew renews while it waits on claude; the batch's may be another driver's.
  */
@@ -398,7 +398,7 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
       return { exitCode: 1, stdout: '', stderr };
     }
     const { setup } = ready;
-    // Its worktree's repository, or every repository a Brewery order's checkouts hold (ADR 0301).
+    // Its worktree's repository, or every repository a Brewery order's checkouts hold.
     const recorded = 'worktree' in target ? [target.worktree] : target.checkouts;
     const places: { repository: ServeRepository; commit: string }[] = [];
     for (const { repo, commit } of recorded) {
@@ -406,13 +406,13 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
       if (repository === undefined) return failed(`${repo} is no repository of this Brewery`);
       places.push({ repository, commit });
     }
-    // The recipe the attempt ran under, which the batch may have left since (ADR 0265).
+    // The recipe the attempt ran under, which the batch may have left since.
     const recipe = attemptRecipeOf(state, ref) ?? '';
     const found = setup.brewers.find(recipe, ref.stepId);
     if (found === undefined) return failed(`recipe ${recipe} has no step ${ref.stepId}`);
 
     // The attempt's lease alone: the cleanup keeps its worktree, also of an ended batch
-    // (worktreeClaims), a driver starts no other attempt of its step meanwhile (ADR 0055), and a
+    // (worktreeClaims), a driver starts no other attempt of its step meanwhile, and a
     // second resume of the session is refused. The batch stays free for its driver.
     const owner = `resume-${shell.pid}`;
     const key = attemptKey.encode(ref);
@@ -484,7 +484,7 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
         sessionId: session,
         appendSystemPromptFile: systemPrompt.file,
       });
-      // The attempt's environment (ADR 0109's forced variables included) with the terminal's own.
+      // The attempt's environment, its forced variables included, with the terminal's own.
       const env = buildBrewerEnv({
         base: { ...setup.brewerEnv.base, ...terminalEnv(shell.env, shell.platform) },
         brewer: found.brewer.env,

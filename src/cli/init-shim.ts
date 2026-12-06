@@ -1,6 +1,6 @@
-// The `foedrum` command `foedrum init` writes into a user folder on the PATH (ADR 0210): a shim
-// that runs this checkout's entry point with the node on the PATH, offered only from a checkout
-// (ADR 0390). The ports are the platform, its environment and home, the files, and the PATH lookup.
+// The `foedrum` command `foedrum init` writes into a user folder on the PATH: a shim that runs this
+// checkout's entry point with the node on the PATH, offered only from a checkout. The ports are the
+// platform, its environment and home, the files, and the PATH lookup.
 
 import { extname, join, posix, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,10 +39,10 @@ export interface ShimTerminal {
 /** The comment line by which init knows a shim it wrote. */
 const MARK = 'The foedrum command, written by foedrum init (ADR 0210)';
 const QUESTION = 'Write the foedrum command into which folder? [1, or n for none]: ';
-/** Said from the installed package when no foedrum is on the PATH (ADR 0390). */
+/** Said from the installed package when no foedrum is on the PATH. */
 const FROM_PACKAGE =
   'foedrum is not on the PATH: install it with npm install --global foedrum, or run npx foedrum <command>';
-/** Said after a script to write by hand on Windows, where editors save CRLF (ADR 0212). */
+/** Said after a script to write by hand on Windows, where editors save CRLF. */
 const LF_NOTE = 'Save it with LF line ends, not CRLF: Git Bash reads a CR as part of the line';
 
 /** The shim for `entry` on a platform: its file name, its text, and how its line names `entry`. */
@@ -66,7 +66,7 @@ const SHELLS: Readonly<Record<'posix' | 'windows', Shell>> = {
   windows: {
     name: 'foedrum.cmd',
     // A Windows path holds no `"`; cmd reads `%` as a variable unless it is doubled. cmd looks for
-    // `node` in the working directory first unless told not to, as Foedrum's runner does (ADR 0031).
+    // `node` in the working directory first unless told not to, as Foedrum's runner does.
     text: (entry) =>
       [
         '@echo off',
@@ -90,8 +90,8 @@ const managed = (segments: readonly string[]): boolean =>
   ) || segments.at(-1) === 'scripts';
 
 /**
- * What init does about the `foedrum` command on this machine, read before any question (ADR 0210,
- * ADR 0212): only say lines, ask whether to point init's shim of another checkout here, or ask
+ * What init does about the `foedrum` command on this machine, read before any question: only say
+ * lines, ask whether to point init's shim of another checkout here, or ask
  * which folder to write it into.
  */
 export type ShimChoice =
@@ -120,7 +120,7 @@ export interface ShimFile {
 /**
  * The shim on the platform of `ports`: whether it is Windows, its paths, and its shells. On Windows
  * a `foedrum` script for Git Bash goes beside `foedrum.cmd`, since the plugin's skills run `foedrum`
- * through Git Bash, which runs no `.cmd` by its bare name (ADR 0212).
+ * through Git Bash, which runs no `.cmd` by its bare name.
  */
 const shimOf = (ports: ShimPorts) => {
   const windows = ports.platform === 'win32';
@@ -145,7 +145,7 @@ export const shimChoice = (ports: ShimPorts): ShimChoice => {
       : path.resolve(a) === path.resolve(b);
   // Only a checkout gets the shim: the package's main.js may lie in npx's cache, and a global
   // install puts npm's own foedrum on the PATH. npm exec puts the `.bin` beside the package it
-  // runs first on the PATH, and that foedrum goes with npx (ADR 0390).
+  // runs first on the PATH, and that foedrum goes with npx.
   if (extname(entry).toLowerCase() !== '.ts') {
     const runs = ports.resolve('foedrum');
     const npx = path.resolve(entry, '..', '..', '..', '..', '.bin');
@@ -229,7 +229,7 @@ export const shimChoice = (ports: ShimPorts): ShimChoice => {
   }
 
   // A foedrum there already decides: init's own shim is kept, completed or pointed here, another
-  // file is left. On Windows its two files are kept and pointed together (ADR 0212).
+  // file is left. On Windows its two files are kept and pointed together.
   for (const folder of folders) {
     const files = filesIn(folder);
     const there: (string | undefined)[] = [];
@@ -292,14 +292,14 @@ export const shimChoice = (ports: ShimPorts): ShimChoice => {
 
 /**
  * The entry point beside the module at `moduleUrl`, with that module's extension: `main.ts` in
- * the checkout, `main.js` in the emitted package (ADR 0377).
+ * the checkout, `main.js` in the emitted package.
  */
 export const mainBeside = (moduleUrl: string): string => {
   const module = fileURLToPath(moduleUrl);
   return join(module, '..', `main${extname(module)}`);
 };
 
-/** Offers the `foedrum` command after asking, or says how to write it by hand (ADR 0210). */
+/** Offers the `foedrum` command after asking, or says how to write it by hand. */
 export const offerShim = async (ports: ShimPorts, terminal: ShimTerminal): Promise<void> => {
   const { say } = terminal;
   const { windows } = shimOf(ports);

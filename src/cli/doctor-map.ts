@@ -1,6 +1,6 @@
-// `foedrum doctor`'s system map (ADR 0317): each repository of foedrum.jsonc read in its clone at
+// `foedrum doctor`'s system map: each repository of foedrum.jsonc read in its clone at
 // `origin/<base>` with the readers the planners' map is recorded with, so a person sees what they
-// read, and at which commit.
+// read, and at which commit. The rules are docs/design/intake/system-map.md's.
 
 import { join } from 'node:path';
 import { breweryMapPath, testMaps } from '../checks/test-map.ts';

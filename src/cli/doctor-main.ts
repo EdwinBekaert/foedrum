@@ -21,9 +21,9 @@ import { storePath } from './serve-config.ts';
 
 /**
  * The models the Brewery's brewer attempts reported, read from its event log without creating or
- * changing one (ADR 0030, ADR 0419); none where it has no log yet, and why where it cannot be read,
- * so a log this Foedrum cannot read never stops the rest of doctor's report. A log in an older
- * format is told by its version, not its refusal: the next brew or serve upgrades it (ADR 0438).
+ * changing one; none where it has no log yet, and why where it cannot be read, so a log this
+ * Foedrum cannot read never stops the rest of doctor's report. A log in an older format is told by
+ * its version, not its refusal: the next brew or serve upgrades it.
  */
 const readTasting = (cwd: string): TastingFact => {
   const at = new Date();
@@ -46,7 +46,7 @@ const readTasting = (cwd: string): TastingFact => {
 /**
  * On Linux, whether AppArmor restricts unprivileged user namespaces, as
  * `sysctl kernel.apparmor_restrict_unprivileged_userns` reads it; undefined where the key is not
- * there or cannot be read (ADR 0076).
+ * there or cannot be read.
  */
 const restrictsUserns = (platform: NodeJS.Platform): boolean | undefined => {
   if (platform !== 'linux') return undefined;
@@ -61,7 +61,7 @@ const restrictsUserns = (platform: NodeJS.Platform): boolean | undefined => {
 /**
  * The facts doctor reports for the checkout `cwd`; they come through `exec` and `resolve`,
  * default the real runner and PATH, so a test gives fakes or a canned answer for gh's login, and
- * `denylist`, default the user's list (ADR 0114), which a test never reads.
+ * `denylist`, default the user's list, which a test never reads.
  */
 export const doctorFromCheckout = (
   cwd: string,
@@ -78,7 +78,7 @@ export const doctorFromCheckout = (
     cwd,
     readFile: (path) => (existsSync(path) ? readFileSync(path, 'utf8') : undefined),
     readBrewery: () => readBreweryFiles(cwd),
-    // The map's clones are read with git alone, at each repository's base (ADR 0317).
+    // The map's clones are read with git alone, at each repository's base.
     systemMap: () =>
       readDoctorMap({
         git: runGitWith(options?.exec ?? execProcess),

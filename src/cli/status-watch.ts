@@ -20,9 +20,9 @@ import { boardRow } from './status.ts';
 
 /** What the board needs from the machine. */
 export interface WatchShell {
-  /** The terminal the board is drawn on; none where `status --watch` is refused (ADR 0188). */
+  /** The terminal the board is drawn on; none where `status --watch` is refused. */
   terminal: BoardTerminal | undefined;
-  /** The Brewery's store, folded from the events after the last one read (ADR 1523): no git, no kept branches. */
+  /** The Brewery's store, folded from the events after the last one read: no git, no kept branches. */
   state: () => State;
   /** Aborts on Ctrl+C or a stop. */
   signal: AbortSignal;
@@ -31,24 +31,24 @@ export interface WatchShell {
   wait: (ms: number, signal: AbortSignal) => Promise<void>;
   /**
    * The Brewery's cap on check steps, whose waiting checks the rows name, counted at each board for
-   * the state it draws, as `foedrum status` counts it (ADR 0526, ADR 1399).
+   * the state it draws, as `foedrum status` counts it.
    */
   slots?: (state: State) => CheckSlots | undefined;
-  /** How the lines under a row name a repository, read once from foedrum.jsonc (ADR 0553). */
+  /** How the lines under a row name a repository, read once from foedrum.jsonc. */
   names?: () => BoardNames | undefined;
   /**
    * When a serve last recorded that it was alive, read afresh at each board as `state` is; the board
-   * starts with a line when no serve drives the Brewery (ADR 1376). Absent, the board says nothing of it.
+   * starts with a line when no serve drives the Brewery. Absent, the board says nothing of it.
    */
   serveSeen?: () => Date | undefined;
   /**
    * The line that says how far the checkout of Foedrum's code is behind origin's main, from the last fetch
-   * serve made (ADR 1376); read once, before the first board. Absent, the board says nothing of it.
+   * serve made; read once, before the first board. Absent, the board says nothing of it.
    */
   behind?: () => Promise<string | undefined>;
 }
 
-/** What the board names a repository by (ADR 0553), from foedrum.jsonc. */
+/** What the board names a repository by, from foedrum.jsonc. */
 export interface BoardNames {
   /** The Brewery's `owner/name`. */
   brewery: string;
@@ -75,7 +75,7 @@ const PULL_REQUEST_URL = /^https:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/(\d+)$/;
 const ownerOf = (repo: string): string => repo.slice(0, repo.indexOf('/')).toLowerCase();
 
 /**
- * How the lines under a row say `repo` (ADR 0553): a repository of the Brewery's owner by its alias,
+ * How the lines under a row say `repo`: a repository of the Brewery's owner by its alias,
  * the batch id's as `foedrum status` reads it, else foedrum.jsonc's, else its name; any other in full.
  */
 const repoSaid = (repo: string, names: BoardNames | undefined, alias?: string): string => {
@@ -84,7 +84,7 @@ const repoSaid = (repo: string, names: BoardNames | undefined, alias?: string): 
 };
 
 /**
- * What the issue line names (ADR 0553): a claimed batch's issue once its Brewery issue is open (the
+ * What the issue line names: a claimed batch's issue once its Brewery issue is open (the
  * row names it before), a sub-order's parent order and the issue that order claims, if any; nothing
  * for a Brewery order, which the row names.
  */
@@ -104,8 +104,8 @@ const issueOf = (state: State, batch: Batch, names: BoardNames | undefined): str
 };
 
 /**
- * The lines under a batch's row that name the issue it builds and its pull requests (ADR 0520, ADR
- * 0553): `  sub-order of #105 | foedrum #1385`, then `  PR foedrum #1438`, each only when it has
+ * The lines under a batch's row that name the issue it builds and its pull requests:
+ * `  sub-order of #105 | foedrum #1385`, then `  PR foedrum #1438`, each only when it has
  * something to name. A pull request in the batch's own repository, the Brewery's for a Brewery
  * issue, is `PR #<n>`; several are on the one line, in the order they opened.
  */
@@ -138,7 +138,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
   const { terminal, state, signal, clock, wait } = shell;
   if (terminal === undefined) return { exitCode: 1, stdout: '', stderr: `${refusal}\n` };
   const names = shell.names?.();
-  // Read once: serve's fetch is the last one made, and a board redrawn each second runs no git (ADR 1376).
+  // Read once: serve's fetch is the last one made, and a board redrawn each second runs no git.
   const behind = await behindOrNothing(shell.behind);
   // When this board first saw each running attempt run, as `brew` counts `seenAt`.
   let seenAt = new Map<string, number>();
@@ -149,10 +149,8 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
     const slots = shell.slots?.(folded);
     const batches = [...folded.batches.values()].filter(({ lane }) => laneStatus(lane) === 'live');
     const seen = new Map<string, number>();
-    // A batch's row: its Brewery issue's number, its state, what it does or waits for in a few
-    // words, what its attempts took and its brewed time (ADR 1210), all short, so the columns stay in view; under it
-    // the issue it builds and its pull requests (ADR 0520, ADR 0553), the rest, such as a Stuck reason, on a
-    // line a narrow terminal cuts at its end, and a line for each attempt that runs (ADR 0475).
+    // A batch's row is all short, so the columns stay in view; the rest, such as a Stuck reason,
+    // goes on a line under it that a narrow terminal cuts at its end.
     const groups = batches.map((batch) => {
       const brewed = brewedMs(batch, at);
       const age = brewed === undefined ? '-' : elapsed(brewed);
@@ -167,7 +165,6 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
       const { cells, message, paused } = boardRow(folded, batch, now, slots);
       const issue = breweryIssueOf(folded, batch);
       const number = issue === undefined ? orderName(folded, batch) : `#${issue}`;
-      // The issue the batch builds, then its pull requests, then the rest (ADR 0520, ADR 0553).
       const lines = [
         ...issueLine(folded, batch, names),
         ...(message === '' ? [] : [`  ${message}`]),
@@ -176,7 +173,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
       ];
       const [stateCell, short, total] = cells;
       // A running attempt's line says what the row's few words would, so with it the cell stays
-      // empty (ADR 0558); a board too tall for the lines keeps them.
+      // empty; a board too tall for the lines keeps them.
       return {
         row: [number, stateCell, short, total, age],
         bare: [number, stateCell, attempts.length === 0 ? short : '', total, age],
@@ -196,7 +193,6 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
       batches.length === 0
         ? 'No live batches.'
         : `${batches.length} live ${batches.length === 1 ? 'batch' : 'batches'}`;
-    // What the board says of the serve and the checkout comes before the header (ADR 1376).
     const above = [
       shell.serveSeen === undefined ? undefined : notRunningLine(shell.serveSeen(), now),
       behind,
@@ -228,7 +224,7 @@ export const watchStatus = async (shell: WatchShell): Promise<CliResult> => {
     } catch (error) {
       // A read that fails, such as a store busy while a driver writes, ends no watch: the last
       // board stays, cut where it must be so that it and the line that says so fit in the height
-      // less one, and the next board reads again (ADR 0189). From a resize it would be uncaught.
+      // less one, and the next board reads again. From a resize it would be uncaught.
       const message = messageOf(error);
       const height = terminal.rows();
       const kept = height === undefined ? last : last.slice(0, Math.max(0, height - 2));

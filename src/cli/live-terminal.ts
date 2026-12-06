@@ -1,4 +1,4 @@
-// The terminal `foedrum brew` and `foedrum serve` keep a live line on (ADR 0174, ADR 0427): Node's
+// The terminal `foedrum brew` and `foedrum serve` keep a live line on: Node's
 // `tty.WriteStream` behind `LiveTerminal`, given only when standard output is a TTY, `TERM` is not
 // `dumb` and `CI` is not set.
 
@@ -18,7 +18,7 @@ export interface TerminalStream {
   write(text: string): boolean;
 }
 
-/** The terminal `foedrum status --watch` keeps a board of lines on (ADR 0188). */
+/** The terminal `foedrum status --watch` keeps a board of lines on. */
 export interface BoardTerminal {
   /** The terminal's width in characters, when it is known. */
   columns: () => number | undefined;
@@ -32,7 +32,7 @@ export interface BoardTerminal {
   finish: () => void;
 }
 
-/** The board terminal over `stream` when the rule of ADR 0174 holds in `env`, else none. */
+/** The board terminal over `stream` when the rule above holds in `env`, else none. */
 export const boardTerminal = (
   stream: TerminalStream,
   env: Readonly<Record<string, string | undefined>>,
@@ -50,9 +50,9 @@ export const boardTerminal = (
       };
     },
     // Back up to the first line, then each line over the old one and clear what is left to its
-    // right, and everything below the last: never a blank frame between two boards (ADR 0179).
+    // right, and everything below the last: never a blank frame between two boards.
     // A terminal that got narrower has rewrapped the old lines, so the way up counts the screen
-    // rows each takes at the width now (ADR 0189).
+    // rows each takes at the width now.
     redraw: (lines) => {
       const width = stream.columns;
       const up = shown.reduce(
@@ -77,13 +77,13 @@ export const boardTerminal = (
   };
 };
 
-/** The frames of `gh`'s moving mark (ADR 0346). */
+/** The frames of `gh`'s moving mark. */
 export const BRAILLE_MARKS: readonly string[] = [...'⣾⣽⣻⢿⡿⣟⣯⣷'];
 
-/** The frames of the moving mark on a terminal not known to show `gh`'s (ADR 0174). */
+/** The frames of the moving mark on a terminal not known to show `gh`'s. */
 export const ASCII_MARKS: readonly string[] = ['|', '/', '-', '\\'];
 
-/** The frames this terminal shows properly (ADR 0346). */
+/** The frames this terminal shows properly. */
 export const marksOf = (
   env: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform,
@@ -107,7 +107,7 @@ export interface StdoutTerminal extends LiveTerminal {
   print: (line: string) => void;
 }
 
-/** The live terminal over `stream` when the rule of ADR 0174 holds in `env`, else none. */
+/** The live terminal over `stream` when the rule above holds in `env`, else none. */
 export const liveTerminal = (
   stream: TerminalStream,
   env: Readonly<Record<string, string | undefined>>,
@@ -122,7 +122,7 @@ export const liveTerminal = (
     shown = undefined;
   };
   // Over the old line in place, then clear what is left to its right: never a blank frame
-  // between two lines (ADR 0179).
+  // between two lines.
   const rewrite = (text: string): void => {
     stream.cursorTo(0);
     stream.write(text);

@@ -1,4 +1,4 @@
-// Reads the task-tree branches the cleanup keeps (ADR 0084, ADR 0092) for `foedrum status`: each
+// Reads the task-tree branches the cleanup keeps for `foedrum status`: each
 // branch's tip and its commits past the batch's start, through the engine's git in the clone the
 // attempt worktrees are added to, never in a worktree a brewer wrote. kept-branches.ts decides.
 
@@ -45,7 +45,7 @@ const readOne = async (
   const batchId = attemptRef?.batchId ?? '';
   const batch = state.batches.get(batchId);
   const { taskTree } = batch ?? {};
-  // A rewound task tree is held by attempt branches, each in the repository it wrote in (ADR 0101).
+  // A rewound task tree is held by attempt branches, each in the repository it wrote in.
   const attempt =
     attemptRef && batch?.steps.get(attemptRef.stepId)?.attempts.get(attemptRef.attempt);
   const repo =

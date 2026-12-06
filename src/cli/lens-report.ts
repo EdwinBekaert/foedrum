@@ -1,5 +1,5 @@
 // `foedrum lenses` (ADR 0221): per lens, the findings of its steps' rounds by severity and by how
-// they ended, the rounds its steps took to pass (#673), and the tokens of its steps' attempts, from
+// they ended, the rounds its steps took to pass, and the tokens of its steps' attempts, from
 // the folded events. A step's lens comes from the recipe its batch chose, as the files are now; a
 // step they no longer have, or no longer give a lens, is listed apart when a round of it shows a
 // Taster (a verdict, or recorded findings).
@@ -23,7 +23,7 @@ export interface LensSource {
   lenses: readonly { name: string; path: string }[];
   /**
    * Step `stepId` of recipe `recipe` as the files have it, with the lens it reviews through when it
-   * is a lens step, or its lenses together (ADR 0220), or `undefined` when no recipe of that name
+   * is a lens step, or its lenses together, or `undefined` when no recipe of that name
    * has that step.
    */
   step: (
@@ -52,7 +52,7 @@ export interface LensTally {
   /** The attempts that reviewed: a Taster's verdict, or blocked by findings. */
   rounds: number;
   /**
-   * The rounds each of its steps took to pass (#673): per step of a batch that approved, the
+   * The rounds each of its steps took to pass: per step of a batch that approved, the
    * number of its first round with an `approve` verdict, in the order the steps were counted.
    */
   passed: number[];
@@ -65,7 +65,7 @@ export interface LensTally {
   usage: Usage;
 }
 
-/** The rounds and tokens of steps that run the same lenses together: tokens no lens's own (ADR 0220). */
+/** The rounds and tokens of steps that run the same lenses together: tokens no lens's own. */
 export interface SharedTally {
   lenses: readonly string[];
   rounds: number;
@@ -92,14 +92,14 @@ const counts = (): LensTally => ({
 
 type Place = { file?: string | undefined; line?: number | undefined };
 // A file as step.finished keeps a finding's, so a recorded finding meets the disposition written
-// against the Taster's own out doc (ADR 0221).
+// against the Taster's own out doc.
 const fileOf = ({ file }: Place): string | undefined =>
   file === undefined ? undefined : cutFindingText(file);
 const samePlace = (a: Place, b: Place): boolean => fileOf(a) === fileOf(b) && a.line === b.line;
 
 /**
  * One finding of a lens step across its rounds: its latest severity, and its disposition once it has
- * one, and the model's tally of the round that raised it first (ADR 0847).
+ * one, and the model's tally of the round that raised it first.
  */
 type Tracked = Place &
   Pick<TastingFinding, 'severity' | 'introduced'> & {
@@ -109,7 +109,7 @@ type Tracked = Place &
 
 /**
  * The findings of a round and how many more it did not keep: a success's from its out doc, one
- * blocked by findings from its event, or `undefined` for one recorded before ADR 0221.
+ * blocked by findings from its event, or `undefined` for one whose event recorded no findings.
  */
 const findingsOf = (
   ran: Extract<Attempt, { phase: 'finished' }>,
@@ -122,15 +122,15 @@ const findingsOf = (
     : { findings: ran.findings.kept, more: ran.findings.more };
 };
 
-/** A round whose Taster approved: the step passed (#673). */
+/** A round whose Taster approved: the step passed. */
 const approved = (ran: Extract<Attempt, { phase: 'finished' }>): boolean =>
   ran.outcome.kind === 'succeeded' && tastingOf(ran.outcome.output)?.verdict === 'approve';
 
 /**
  * Where an attempt of a lens step counts: the tallies of the lenses it reviewed through, which each
- * of its rounds counts in, the tally a finding goes to, and the row its tokens add to, also by model
- * (ADR 0847). A step of lenses together gives each finding to the lens it names and its tokens to a
- * shared row, never to a lens (ADR 0220).
+ * of its rounds counts in, the tally a finding goes to, and the row its tokens add to, also by
+ * model. A step of lenses together gives each finding to the lens it names and its tokens to a
+ * shared row, never to a lens.
  */
 interface Target {
   tallies: readonly LensTally[];
@@ -142,7 +142,7 @@ interface Target {
 /** A model's tally as it is built: with the counts of what no event recorded, whatever they are. */
 type Counted = ModelTally & { notRecorded: { rounds: number; findings: number } };
 
-/** Each tally's counts by the model of the attempts that made them, `undefined` for none recorded (ADR 0847). */
+/** Each tally's counts by the model of the attempts that made them, `undefined` for none recorded. */
 type Split = Map<LensTally | SharedTally, Map<string | undefined, Counted>>;
 
 const modelTally = (
@@ -167,9 +167,8 @@ const modelTally = (
 
 /**
  * Adds the rounds of `stepId` in `batch` to the tallies `targetOf` gives each attempt. Each finding
- * counts once (ADR 0221): one at the place of a finding still open is the same finding raised
- * again, with its latest severity; one at the place of a disposed finding is a contest of it
- * (ADR 0191), a new finding. A finding ends with the disposition paired to it as the next round is
+ * counts once: one at the place of a finding still open is the same finding raised again, with its
+ * latest severity; one at the place of a disposed finding is a contest of it, a new finding. A finding ends with the disposition paired to it as the next round is
  * told (`roundLines`: one per finding, by place, the first not taken), or pre-existing when the
  * Taster said it was there before the change, or open.
  */
@@ -209,7 +208,7 @@ const addRounds = (
     }
     if (found === undefined) continue;
     const raised = new Set<Tracked>();
-    // A failing check's disposition says nothing of a finding of a Taster (ADR 0432).
+    // A failing check's disposition says nothing of a finding of a Taster.
     const left = dispositions.filter(
       (each): each is Exclude<Disposition, { disposition: 'not-this-changes' }> =>
         each.disposition !== 'not-this-changes',
@@ -260,7 +259,7 @@ const addRounds = (
 
 /**
  * The tallies over `state`, each attempt under its recipe in `ran` (`recipesRun` of the events
- * `state` folds) and each step's lens from `source`, and each tally's split by model (ADR 0847).
+ * `state` folds) and each step's lens from `source`, and each tally's split by model.
  */
 const build = (state: State, source: LensSource, ran: ReadonlyMap<string, string>) => {
   const split: Split = new Map();
@@ -432,7 +431,7 @@ export const formatLensReport = ({ lenses, gone, shared }: LensReport): string =
   return `${lines.join('\n')}\n`;
 };
 
-/** What the rounds and attempts that ran on one model found and cost (ADR 0847). */
+/** What the rounds and attempts that ran on one model found and cost. */
 export interface ModelTally {
   /** The full model id of the attempts' init event, or `undefined` for attempts that recorded none. */
   model: string | undefined;
@@ -444,13 +443,13 @@ export interface ModelTally {
   notRecorded?: { rounds: number; findings: number };
 }
 
-/** Each lens's tally split by the model its attempts ran on (ADR 0847). */
+/** Each lens's tally split by the model its attempts ran on. */
 export interface LensModels {
   /** Every lens in use, in the report's order, with its models by id and the unrecorded one last. */
   lenses: readonly { name: string; models: readonly ModelTally[] }[];
   /** The lens steps the recipe files no longer have, split the same way. */
   gone: readonly { recipe: string; stepId: string; models: readonly ModelTally[] }[];
-  /** The steps of lenses together, split the same way: their rounds and tokens only (ADR 0220). */
+  /** The steps of lenses together, split the same way: their rounds and tokens only. */
   shared: readonly { lenses: readonly string[]; models: readonly ModelTally[] }[];
 }
 
@@ -464,7 +463,7 @@ const modelsOf = (split: Split, row: LensTally | SharedTally): ModelTally[] =>
       notRecorded.rounds + notRecorded.findings === 0 ? each : { ...each, notRecorded },
     );
 
-/** The split of `lensReport`'s tallies by the model each attempt recorded (ADR 0847). */
+/** The split of `lensReport`'s tallies by the model each attempt recorded. */
 export const lensModels = (
   state: State,
   source: LensSource,
@@ -495,7 +494,7 @@ const modelLines = (models: readonly ModelTally[]): string[] =>
     }).map((line) => `  ${line}`),
   ]);
 
-/** What `foedrum lenses` prints after the report: each lens by model (ADR 0847), or nothing when none ran. */
+/** What `foedrum lenses` prints after the report: each lens by model, or nothing when none ran. */
 export const formatLensModels = ({ lenses, gone, shared }: LensModels): string => {
   const ran = lenses.filter(({ models }) => models.length > 0);
   const joint = shared.filter(({ models }) => models.length > 0);
@@ -528,7 +527,7 @@ export const formatLensModels = ({ lenses, gone, shared }: LensModels): string =
   return `${lines.join('\n')}\n`;
 };
 
-/** A step's lens, or its lenses together (ADR 0220). */
+/** A step's lens, or its lenses together. */
 const together = (
   found: { lens?: string; together?: readonly string[] } | undefined,
 ): { lens: string | undefined; together?: readonly string[] } =>
