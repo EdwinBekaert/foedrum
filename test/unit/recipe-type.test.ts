@@ -15,6 +15,7 @@ import {
   loadRecipes,
 } from '../../src/engine/recipe-files.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 // The defaults under a Brewery with no files of its own.
 const defaults = (): BreweryFiles =>
@@ -23,7 +24,7 @@ const defaults = (): BreweryFiles =>
 /** A Brewery recipe that plans under a name of its own: the Brewmaster alone. */
 const wort: BreweryFile = {
   path: 'recipes/wort.jsonc',
-  text: recipeText('wort', [{ id: 'plan', brewer: 'brewmaster' }], {
+  text: recipeText('wort', [brewerStep('plan', 'brewmaster')], {
     type: 'mash',
     testFirst: false,
   }),
@@ -43,7 +44,7 @@ const problemsOf = (files: BreweryFiles): readonly string[] => {
 /** The recipe file `name` as `recipeText` writes it, with no `type`. */
 const untyped = (name: string): BreweryFile => {
   const { type: _, ...rest } = JSON.parse(
-    recipeText(name, [{ brewer: 'brewmaster' }]).replace(/^\/\/.*\n/, ''),
+    recipeText(name, [brewerStep(undefined, 'brewmaster')]).replace(/^\/\/.*\n/, ''),
   );
   return { path: `recipes/${name}.jsonc`, text: JSON.stringify(rest) };
 };
@@ -59,7 +60,7 @@ describe('a recipe file and its type (ADR 0365)', () => {
   });
 
   it('refuses a type other than mash or brew, naming the two', () => {
-    const text = recipeText('stout', [{ brewer: 'brewmaster' }], { type: 'plan' });
+    const text = recipeText('stout', [brewerStep(undefined, 'brewmaster')], { type: 'plan' });
     const problems = problemsOf({
       ...defaults(),
       recipes: [{ path: 'recipes/stout.jsonc', text }],
@@ -110,7 +111,7 @@ describe('what a step is offered, by type (ADR 0365)', () => {
     };
     const sketch: BreweryFile = {
       path: 'recipes/sketch.jsonc',
-      text: recipeText('sketch', [{ id: 'plan', brewer: 'sketcher' }], { type: 'mash' }),
+      text: recipeText('sketch', [brewerStep('plan', 'sketcher')], { type: 'mash' }),
     };
     const loaded = valid(loadRecipes({ ...defaults(), recipes: [sketch], brewers: [sketcher] }));
     const step = loaded.brewers.find('sketch', 'plan');

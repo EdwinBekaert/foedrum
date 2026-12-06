@@ -24,6 +24,7 @@ import type { GravityReading, HeadCheck, UnreportedTests } from '../../src/schem
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import type { ChangeSize, PushResult } from '../../src/schemas/store.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
 const now = new Date('2026-10-26T09:00:00.000Z');
@@ -35,22 +36,22 @@ const batchId = 'web-7';
 const porter = recipeText(
   'porter',
   [
-    { id: 'implement', brewer: 'cellarman' },
+    brewerStep('implement', 'cellarman'),
     { id: 'open', action: 'openPullRequest' },
   ],
   { testFirst: false },
 );
 // A Taster before its batch moved on: of a plan, since no step before it commits, whose findings
 // go back to that plan (ADR 0354).
-const first = { id: 'plan', brewer: 'brewmaster' };
-const earlierTaster = {
-  brewer: 'taster',
-  lens: 'plan/naive-reader',
-  onFindings: { goto: 'plan', maxRounds: 1 },
-};
-const ask = { id: 'ask', brewer: 'cellarman' };
+const first = brewerStep('plan', 'brewmaster');
+const earlierTaster = (id: string) =>
+  brewerStep(id, 'taster', {
+    lens: 'plan/naive-reader',
+    onFindings: { goto: 'plan', maxRounds: 1 },
+  });
+const ask = brewerStep('ask', 'cellarman');
 const open = { id: 'open', action: 'openPullRequest' };
-const diffTaster = (id: string) => ({ id, brewer: 'taster', lens: 'diff/correctness' });
+const diffTaster = (id: string) => brewerStep(id, 'taster', { lens: 'diff/correctness' });
 const building = (name: string, steps: readonly unknown[]) => ({
   path: `recipes/${name}.jsonc`,
   text: recipeText(name, steps, { testFirst: false }),
@@ -59,16 +60,16 @@ const loaded = loadRecipes({
   ...readBreweryFiles(join(import.meta.dirname, '..', '..', 'no-brewery')),
   recipes: [
     { path: 'recipes/porter.jsonc', text: porter },
-    building('reviewed', [first, { id: 'old-taster', ...earlierTaster }, ask, open]),
+    building('reviewed', [first, earlierTaster('old-taster'), ask, open]),
     building('tasted', [
-      { id: 'implement', brewer: 'cellarman' },
+      brewerStep('implement', 'cellarman'),
       { ...diffTaster('new-taster'), onFindings: { goto: 'implement', maxRounds: 1 } },
       open,
     ]),
-    building('built-first', [{ id: 'implement', brewer: 'cellarman' }, ask, open]),
-    building('plain-taste', [first, { id: 'taste', ...earlierTaster }, ask, open]),
+    building('built-first', [brewerStep('implement', 'cellarman'), ask, open]),
+    building('plain-taste', [first, earlierTaster('taste'), ask, open]),
     building('group-taste', [
-      { id: 'implement', brewer: 'cellarman' },
+      brewerStep('implement', 'cellarman'),
       {
         id: 'taste',
         parallel: [diffTaster('one'), diffTaster('two')],
@@ -78,7 +79,7 @@ const loaded = loadRecipes({
     ]),
     // Recipes that share plain-taste's step id `taste` with another meaning (#871).
     building('when-taste', [
-      { id: 'implement', brewer: 'cellarman' },
+      brewerStep('implement', 'cellarman'),
       {
         ...diffTaster('taste'),
         when: 'recipe.testFirst',
@@ -87,12 +88,12 @@ const loaded = loadRecipes({
       open,
     ]),
     building('plain-built', [
-      { id: 'implement', brewer: 'cellarman' },
-      { id: 'taste', brewer: 'cellarman' },
+      brewerStep('implement', 'cellarman'),
+      brewerStep('taste', 'cellarman'),
       open,
     ]),
     building('retaste', [
-      { id: 'implement', brewer: 'cellarman' },
+      brewerStep('implement', 'cellarman'),
       { ...diffTaster('taste'), onFindings: { goto: 'implement', maxRounds: 1 } },
       open,
     ]),

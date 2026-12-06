@@ -37,6 +37,7 @@ import {
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import {
   baseChecked,
   checksFinished,
@@ -409,7 +410,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
           path: 'recipes/ale.jsonc',
           text: recipeText(
             'ale',
-            [{ id: 'plan', brewer: 'brewmaster' }, { action: 'openPullRequest' }],
+            [brewerStep('plan', 'brewmaster'), { action: 'openPullRequest' }],
             { testFirst: false },
           ),
         },
