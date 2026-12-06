@@ -737,6 +737,23 @@ describe('pullRequestActions: the pull request', () => {
       assert.match(body, /\nNo How it works\.\n/);
       assert.doesNotMatch(body, /wrote none/);
     });
+
+    it('names no brewer, and asks for none, when the batch has chosen no recipe', async () => {
+      const asked: string[] = [];
+      const { actions, requests } = actionsWith({
+        writerOf: (recipe) => {
+          asked.push(recipe);
+          return 'Finer';
+        },
+      });
+      const unchosen = brewed.filter((event) => event.type !== 'batch.recipe_chosen');
+      keysOf(fold([ordered({ issue: 12 }), ...unchosen, ...opening]), actions);
+      await actions.target.apply(open);
+      const body = requests[0]?.request.body ?? '';
+      assert.match(body, /\nNo How it works\.\n/);
+      assert.doesNotMatch(body, /wrote none|Finer/);
+      assert.deepEqual(asked, []);
+    });
   });
 
   it("says in a claimed order's sub-order pull request which claimed issue it is part of, and closes nothing there (ADR 0296)", async () => {
