@@ -1,14 +1,7 @@
-// Deep-brew, the build stage of the full recipe, for a change that can reach a lot, whatever its
-// size (ADR 0366): Nip's steps from the Maltster's survey to green (ADR 0017, ADR 0166, ADR 0298),
-// with a Taster through the test-design lens on the Gauger's tests before the code, whose findings
-// go back to the Gauger (ADR 0463), then a blocking Brett step whose surviving mutants go back to
-// the Gauger, who adds the tests that catch them before the code is written again (ADR 0319,
-// ADR 0358), then one Taster on the strong level through all seven diff lenses together
-// (ADR 0220), its findings going back to Cellarman only when it asks for changes
-// (ADR 0354, ADR 1434), those that name a test the tests guard keeps from Cellarman
-// to the Gauger first (ADR 0528), and the pull request. Brett
-// comes before the Taster, so a survivor round, which writes the code again from the red proof's
-// tip, never throws away a Taster's fixes (ADR 0366).
+// Deep-brew: the build stage of the full recipe, for a change that can reach a lot, whatever its
+// size. Nip's steps to green, then Brett's mutants and one Taster through every diff lens; Brett
+// comes first, so a survivor round, which writes the code again from the red proof's tip, never
+// throws away a Taster's fixes. docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
   "name": "deep-brew",
@@ -20,7 +13,7 @@
     "bestUsed": "On an order clear enough to build in one repository. Brett's surviving mutants go back to the Gauger, and one Taster on the strong model reads every diff lens, so it costs more than nip."
   },
   "steps": [
-    // Without a session when the base's map is fresh, or the Brewery keeps it (ADR 0298).
+    // Ends without a session when the base's map is fresh, or the Brewery keeps it.
     {
       "id": "survey",
       "brewer": "maltster-survey",
@@ -29,16 +22,14 @@
       "when": "recipe.testFirst"
     },
     {
-      // A run that disagrees with the proposed map goes back to the Maltster once, then the batch
-      // is Stuck on its environment (ADR 0298).
+      // A run that still disagrees after its round back leaves the batch Stuck on its environment.
       "id": "survey-check",
       "check": "test",
       "of": "survey",
       "when": "recipe.testFirst",
       "onFail": { "goto": "survey", "maxRounds": 1 }
     },
-    // The Maltster maps the code the order touches, read-only, for the Gauger, Cellarman and the
-    // Finer to start from, also with test-first off (ADR 0395).
+    // Not test-first only: Cellarman and the Finer start from the map too.
     { "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },
     {
       "id": "gauge",
@@ -56,9 +47,7 @@
       "onFail": { "goto": "gauge", "maxRounds": 1 }
     },
     {
-      // A Taster through the test-design lens on the Gauger's tests alone, before any code is
-      // written against them: every finding goes back to the Gauger, two rounds in each run, then
-      // the batch is Stuck with the findings still open (ADR 0354, ADR 0369, ADR 0463).
+      // Reads the Gauger's tests alone, before any code is written against them.
       "id": "taste-tests",
       "brewer": "taster",
       "model": "standard",
@@ -72,13 +61,12 @@
       "brewer": "cellarman",
       "model": "standard",
       "effort": "larger",
-      // A test Cellarman finds wrong goes back to the Gauger, once (ADR 0017, ADR 0064).
+      // Cellarman may not change the Gauger's tests: one it finds wrong goes back to the Gauger.
       "onBlocked": { "findings": { "goto": "gauge", "maxRounds": 1 } }
     },
     { "id": "fine", "brewer": "finer-fine", "model": "standard", "effort": "larger" },
     {
-      // Only a conflict with the base sends the batch here, for the Blender to conclude the merge
-      // (ADR 1402).
+      // Only the onConflict routes below send the batch here.
       "id": "blend",
       "brewer": "blender",
       "model": "strong",
@@ -86,21 +74,18 @@
       "onlyWhenSent": true
     },
     {
-      // A failure goes back to Cellarman, whichever step broke it; the Finer then runs again. A
-      // conflict at its base merge goes to the Blender, with rounds of its own.
+      // A failure goes back to Cellarman even when the Finer broke it; the Finer then runs again.
       "id": "green",
       "check": ["build", "typecheck", "lint", "format", "test"],
       // A change to a core engine file reaches most of the suite, which runs past 30 minutes while
-      // checks share the machine; a killed check starts again from zero (ADR 0511, #1475).
+      // checks share the machine; a killed check starts again from zero (ADR 0511).
       "deadline": "60m",
       "onFail": { "goto": "implement", "maxRounds": 2 },
       "onConflict": { "goto": "blend", "maxRounds": 3 }
     },
     {
-      // Each mutant the tests let survive is a finding that goes back to the Gauger, whose round
-      // starts at its own latest success, without the code (ADR 0358): it adds the tests that catch
-      // them, the red proof checks they fail, and Cellarman writes the code again. Two rounds in each
-      // run, then the batch is Stuck with the survivors open (ADR 0319, ADR 0369).
+      // A survivor round starts at the Gauger's own latest success, without the code: it adds the
+      // tests that catch the survivors, and Cellarman writes the code again.
       "id": "mutants",
       "brewer": "brett",
       "model": "standard",
@@ -109,13 +94,8 @@
       "onBlocked": { "findings": { "goto": "gauge", "maxRounds": 2 } }
     },
     {
-      // One Taster on Opus through every diff lens, at moderate effort, the setup three
-      // lenses together were measured in (ADR 0347, ADR 0366). Every finding goes back to Cellarman, when
-      // the Taster asks for changes (ADR 1434), except those that name a test the tests guard
-      // keeps from Cellarman, which go to the Gauger first (ADR 0528), through the Finer,
-      // green and Brett again, unless Cellarman commits nothing (every finding dismissed), when the batch goes
-      // straight back to the Taster (ADR 0514): three rounds in each run, then the batch is Stuck with the findings
-      // still open (ADR 0192, ADR 0354, ADR 0369, ADR 0479).
+      // Moderate effort is the setup several lenses together were measured in. A finding that
+      // names a test the tests guard keeps from Cellarman goes to the Gauger first.
       "id": "taste",
       "brewer": "taster",
       "effort": "moderate",
@@ -131,9 +111,7 @@
       ],
       "onFindings": { "goto": "implement", "maxRounds": 3 }
     },
-    // A check that fails on the pull request's head sends the batch back to Cellarman, twice at most,
-    // and the fix is pushed to the same pull request (ADR 0219). A conflict with the base that moved
-    // goes to the Blender, with rounds of its own.
+    // The fix of a check that fails on the pull request's head is pushed to the same pull request.
     {
       "action": "openPullRequest",
       "onPullRequestFail": { "goto": "implement", "maxRounds": 2 },
