@@ -49,20 +49,20 @@ export interface AttemptLimits {
   maxDenials?: number;
   /**
    * For a brewer that produces commits: the commit its worktree started at. A `done` out doc then
-   * needs a commit after it (ADR 0074).
+   * needs a commit after it.
    */
   commitsSince?: string;
   /**
    * For a brewer a findings route brought back: the step whose route it was and the findings of its
-   * route input, each at its place and, when another step of the group found it, that step
-   * (ADR 0349). A `done` with no commit then succeeds when its out doc dismisses or marks
-   * pre-existing every one of them.
+   * route input, each at its place and, when another step of the group found it, that step. A
+   * `done` with no commit then succeeds when its out doc dismisses or marks pre-existing every one
+   * of them.
    */
   findingsRoute?: { from: string; findings: readonly RouteFinding[] };
   /**
    * For a brewer a findings route brought back: the dispositions that answer one of its findings
    * with no commit, `not-this-changes` for the one finding of a failing check, `dismissed` and
-   * `pre-existing` for a Taster's finding or a review's remark (ADR 0432). Without it, any but
+   * `pre-existing` for a Taster's finding or a review's remark. Without it, any but
    * `fixed` answers.
    */
   answers?: readonly Disposition['disposition'][];
@@ -74,7 +74,7 @@ export interface AttemptLimits {
   afterCommittedRound?: true;
   /**
    * For a plan: a `done` out doc's body must hold its summary and assumptions, so the out doc the
-   * comments link reads on GitHub (ADR 0275).
+   * comments link reads on GitHub.
    */
   readableBody?: true;
   /**
@@ -85,8 +85,7 @@ export interface AttemptLimits {
   blocking?: boolean;
   /**
    * The driver can resume the attempt's session: a claude step with a worktree manager that
-   * recreates worktrees. A run claude stopped at `maxTurns` after its init then fails retryably
-   * (ADR 0457).
+   * recreates worktrees. A run claude stopped at `maxTurns` after its init then fails retryably.
    */
   resumable?: boolean;
 }
@@ -104,25 +103,25 @@ export interface AttemptEnd {
   receipt?: Receipt;
   /** What a check step read, one per check; a brewer's attempt, its repository's setup's when it has one. */
   readings?: readonly GravityReading[];
-  /** A check step's: the test map it found stale without failing for it (ADR 0282). */
+  /** A check step's: the test map it found stale without failing for it. */
   staleMap?: StaleMap;
-  /** What a check step's uncovered-line check did not measure (ADR 0274). */
+  /** What a check step's uncovered-line check did not measure. */
   coverage?: CoverageListing;
-  /** A check step's: the tests the Gauger named that its run's reports hold under no name (ADR 0342). */
+  /** A check step's: the tests the Gauger named that its run's reports hold under no name. */
   unreported?: UnreportedTests;
-  /** A Brett attempt's mutants, with what the engine's runs found (ADR 0313). */
+  /** A Brett attempt's mutants, with what the engine's runs found. */
   mutants?: readonly MutantRecord[];
-  /** The house-yeast rules the attempt's plan gave it (ADR 0169). */
+  /** The house-yeast rules the attempt's plan gave it. */
   houseYeast?: HouseYeastSelection;
-  /** The highest comment id per issue the attempt's plan told it (ADR 0338). */
+  /** The highest comment id per issue the attempt's plan told it. */
   commentsHeard?: readonly HeardComments[];
-  /** What its out doc handed over, read as the text comes off the end (ADR 0340). */
+  /** What its out doc handed over, read as the text comes off the end. */
   handover?: readonly string[];
-  /** The session claude set up, when its init matched what was asked (ADR 0047). */
+  /** The session claude set up, when its init matched what was asked. */
   session?: { sessionId: string; model: string; claudeVersion: string };
   /**
    * The out doc's text as the runner read it, valid or not; model output, which the state branch
-   * keeps and nothing follows (ADR 0103).
+   * keeps and nothing follows.
    */
   outDoc?: string;
   /** The runner read an out doc: set by `markOutDocs`, since `keepOutDocs` takes the text off. */
@@ -139,7 +138,7 @@ export interface RunningAttempt {
   stop(): void;
 }
 
-/** Runs brewer attempts; `progress` reports each running one to the supervisor (ADR 0027). */
+/** Runs brewer attempts; `progress` reports each running one to the supervisor. */
 export interface BrewerRunner extends ProgressSource {
   start(attempt: AttemptStart): RunningAttempt;
 }
@@ -156,7 +155,7 @@ export type ProcessExit =
   /** The runner stopped it because its output passed a limit: a stream line, or stderr. */
   | { kind: 'overflowed'; what: string };
 
-/** What git said of the commits an attempt made after its worktree's start (ADR 0074). */
+/** What git said of the commits an attempt made after its worktree's start. */
 export type CommitsSeen =
   | { kind: 'counted'; count: number }
   /** The start commit is no ancestor of HEAD: the brewer rewrote it. */
@@ -164,17 +163,14 @@ export type CommitsSeen =
   /** git could not answer. */
   | { kind: 'uncounted'; reason: string };
 
-/**
- * What the push's secret scan found in an attempt's commits after its start (ADR 0187): no
- * finding when they may go on.
- */
+/** What the push's secret scan found in an attempt's commits after its start: none when they may go on. */
 export type CommitsScanned =
   | { kind: 'scanned'; findings: readonly ScanFinding[] }
   /** git could not answer. */
   | { kind: 'unscanned'; reason: string };
 
 /**
- * A usage window of claude's subscription that ran out, as claude named it (ADR 0091): which
+ * A usage window of claude's subscription that ran out, as claude named it: which
  * limit, and its reset as claude wrote it (`3:45pm`, `Mon 12:00am`).
  */
 export interface UsageLimit {
@@ -183,7 +179,7 @@ export interface UsageLimit {
 }
 
 /**
- * A spend limit or a credit balance that refuses every request until a human acts (ADR 0129):
+ * A spend limit or a credit balance that refuses every request until a human acts:
  * which spend limit claude named, or a credit balance that is too low.
  */
 export type SpendLimit =
@@ -199,7 +195,7 @@ export type SpendLimit =
     }
   | { kind: 'credit' };
 
-/** How the failure of an attempt that claude could not resume begins (ADR 0117). */
+/** How the failure of an attempt that claude could not resume begins. */
 export const UNRESUMED_REASON = 'claude could not resume the session: ';
 
 /** What the runner saw of one attempt. */
@@ -207,18 +203,18 @@ export interface AttemptFacts {
   /**
    * Why claude did not set up the session the runner asked for: its init event (tools, permission
    * mode, MCP servers, skills; the runner stops the attempt when it sees it), a result before
-   * init, a lasting error before the first model reply, or refused arguments (ADR 0047).
+   * init, a lasting error before the first model reply, or refused arguments.
    */
   environment?: string | undefined;
   /**
    * Why claude could not resume the session the runner asked it to: a result before init when it
-   * resumes one, as when the transcript is gone. The next attempt starts fresh (ADR 0117).
+   * resumes one, as when the transcript is gone. The next attempt starts fresh.
    */
   unresumed?: string | undefined;
   exit: ProcessExit;
   /** The out doc's text, or `undefined` when the brewer did not write it. */
   outDoc: string | undefined;
-  /** Why the result event reported an error (`is_error`, ADR 0042), when it did. */
+  /** Why the result event reported an error (`is_error`), when it did. */
   streamError?: string | undefined;
   /** The usage window the error result said ran out, in one of the documented messages. */
   usageLimit?: UsageLimit | undefined;
@@ -234,7 +230,7 @@ export interface AttemptFacts {
   deniedTools: readonly string[];
   /** Turns the brewer took. */
   turns: number;
-  /** Whether claude's init report came, so the session it set up can be resumed (ADR 0175). */
+  /** Whether claude's init report came, so the session it set up can be resumed. */
   sessionStarted?: boolean;
   /** The commits since the limits' `commitsSince`, when they name one. */
   commits?: CommitsSeen;
@@ -358,31 +354,31 @@ const MAX_TURNS_ERROR = /^(?:error_)?max_turns(?:: |$)/;
 
 /**
  * The outcome of an attempt from what the runner saw, the first rule that applies winning: a
- * limit the runner enforced, then how the process ended, then the stream, then the out doc
- * (ADR 0005: a missing or invalid out doc is a failure, never success).
+ * limit the runner enforced, then how the process ended, then the stream, then the out doc: a
+ * missing or invalid out doc is a failure, never success.
  */
 export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Ending {
   const { exit, denials } = facts;
   const { maxDenials, outDoc } = limits;
-  // Another attempt would meet the same environment; a human must fix it (ADR 0046).
+  // Another attempt would meet the same environment; a human must fix it.
   if (facts.environment !== undefined) {
     const summary = `claude did not set up the session the runner asked for: ${facts.environment}`;
     return { kind: 'blocked', blockerKind: 'environment', summary };
   }
   // claude refuses every request until the window resets: another attempt now would be refused
-  // too, so the engine holds the brewers until the reset claude named (ADR 0206).
+  // too, so the engine holds the brewers until the reset claude named.
   if (facts.usageLimit !== undefined) {
     const { limit, resets } = facts.usageLimit;
     const summary = `claude hit its ${limit} limit, which resets ${resets}`;
     return { kind: 'blocked', blockerKind: 'environment', summary, usageLimit: facts.usageLimit };
   }
-  // Nothing resets by itself: no request goes through until a human acts (ADR 0129).
+  // Nothing resets by itself: no request goes through until a human acts.
   if (facts.spendLimit !== undefined) {
     const summary = spendSummary(facts.spendLimit);
     return { kind: 'blocked', blockerKind: 'environment', summary };
   }
   // The session it resumes is gone: the next attempt starts a fresh one. After the limits, which
-  // a fresh attempt would meet too (ADR 0117).
+  // a fresh attempt would meet too.
   if (facts.unresumed !== undefined) {
     return failed(true, `${UNRESUMED_REASON}${facts.unresumed}`);
   }
@@ -407,7 +403,7 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
       if (facts.streamError !== undefined) {
         const reason = `claude reported an error: ${facts.streamError}`;
         // A fresh attempt would meet --max-turns again; one that resumes the session starts with
-        // the work done, so the stop is retryable when the session can be resumed (ADR 0457).
+        // the work done, so the stop is retryable when the session can be resumed.
         if (!MAX_TURNS_ERROR.test(facts.streamError)) return failed(true, reason);
         return limits.resumable === true && facts.sessionStarted === true
           ? { kind: 'failed', retryable: true, reason, overran: 'turns' }
@@ -477,12 +473,12 @@ export function settleAttempt(facts: AttemptFacts, limits: AttemptLimits): Endin
   }
 }
 
-/** The findings a failed scan names; it counts the rest, as the refused push does (ADR 0079). */
+/** The findings a failed scan names; it counts the rest, as the refused push does. */
 const NAMED_FINDINGS = 3;
 
 /**
  * A commit as a failed scan names it: no state knows a failed attempt's commits, so a full hash
- * would read as a key, and the status comment would leave the whole reason out (ADR 0088).
+ * would read as a key, and the status comment would leave the whole reason out.
  */
 const SHORT_COMMIT = 12;
 
@@ -497,7 +493,7 @@ export function scannedEnding(ending: Ending, scanned: CommitsScanned, since: st
     case 'scanned': {
       const { findings } = scanned;
       if (findings.length === 0) return ending;
-      // The place comes last, so a file named `token` never reads as an assignment (ADR 0088).
+      // The place comes last, so a file named `token` never reads as an assignment.
       const named = findings
         .slice(0, NAMED_FINDINGS)
         .map(

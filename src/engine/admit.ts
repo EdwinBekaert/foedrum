@@ -77,7 +77,7 @@ export function notAllowed(batch: Batch, what: string, allowed: readonly Lane['k
 
 export const nonTerminal: readonly Lane['kind'][] = ['ordered', 'brewing', 'conditioning', 'stuck'];
 
-/** Whether the fold holds `version` of `repo`, in any case (ADR 0223). */
+/** Whether the fold holds `version` of `repo`, in any case. */
 export const releaseRecorded = (state: State, repo: string, version: string): boolean =>
   state.releases.some(
     (release) => release.repo.toLowerCase() === repo.toLowerCase() && release.version === version,
@@ -90,19 +90,19 @@ function rule(state: State, event: Event): string | undefined {
     case 'effect.applied':
       return undefined;
     case 'release.observed':
-      // Once per version, so two writers record a release once (ADR 0223).
+      // Once per version, so two writers record a release once.
       return releaseRecorded(state, event.repo, event.version)
         ? `the release ${event.version} of ${event.repo} is already recorded`
         : undefined;
     case 'system.mapped':
-      // Once per base commit, so two writers record a repository's map once (ADR 0317).
+      // Once per base commit, so two writers record a repository's map once.
       return state.systemMap.get(event.repo.toLowerCase())?.commit === event.commit
         ? `the map of ${event.repo} at ${event.commit} is already recorded`
         : undefined;
     case 'batch.recipe_chosen':
       return lanes(state, event, ['ordered', 'conditioning', 'stuck']);
     case 'step.scheduled':
-      // From on tap only back along the route of its open pull request (ADR 0219).
+      // From on tap only back along the route of its open pull request.
       return sentBack(state, event)
         ? undefined
         : lanes(state, event, ['ordered', 'brewing', 'conditioning']);
@@ -125,9 +125,9 @@ function rule(state: State, event: Event): string | undefined {
         : `batch ${event.batchId} is not waiting for answers to step ${event.stepId}`;
     }
     case 'batch.stuck': {
-      // Stuck on routing only before a recipe, and on a step only after one (ADR 0032).
+      // Stuck on routing only before a recipe, and on a step only after one.
       const routing = event.reason.kind === 'routing';
-      // Stuck from on tap only on the checks of its pull request (ADR 0219).
+      // Stuck from on tap only on the checks of its pull request.
       const allowed: Lane['kind'][] = routing
         ? ['ordered', 'stuck']
         : event.reason.kind === 'pull_request_failed'
@@ -164,7 +164,7 @@ function rule(state: State, event: Event): string | undefined {
       return bottleable(state, event);
     case 'batch.on_tap':
       return lanes(state, event, ['brewing']);
-    // Any lane, since a batch's reading can fail in any; once each (ADR 0335).
+    // Any lane, since a batch's reading can fail in any; once each.
     case 'batch.failing':
       return state.batches.get(event.batchId)?.failing === undefined
         ? undefined
@@ -188,26 +188,26 @@ function rule(state: State, event: Event): string | undefined {
     case 'pull_request.checks_pending':
     case 'pull_request.checks_finished':
       return checkable(state, event) ?? unrecorded(state, event);
-    // The fold refuses a continue of what is not paused; a pause holds any order (ADR 0202).
+    // The fold refuses a continue of what is not paused; a pause holds any order.
     case 'order.paused':
     case 'order.continued':
     case 'wind_down.started':
     case 'wind_down.ended':
-    // decide refuses a rank of an order that left the queue (ADR 0208).
+    // decide refuses a rank of an order that left the queue.
     case 'order.ranked':
-    // decide refuses a record of what is no sub-order, or merged already (ADR 1496).
+    // decide refuses a record of what is no sub-order, or merged already.
     case 'sub_order.merged':
       return undefined;
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);
-    // The fold refuses an open of a window that is not closed (ADR 0206).
+    // The fold refuses an open of a window that is not closed.
     case 'usage.window_closed':
     case 'usage.window_opened':
       return undefined;
-    // A continue answers the question of a batch whose issue changed (ADR 0368).
+    // A continue answers the question of a batch whose issue changed.
     case 'order.approved':
       return lanes(state, event, ['stuck']);
-    // An allow answers the question of a batch whose push was refused (ADR 0420).
+    // An allow answers the question of a batch whose push was refused.
     case 'push.allowed':
       return lanes(state, event, ['stuck']);
     case 'pull_request.reviews_read':
@@ -243,7 +243,7 @@ function offered(state: State, batchId: string, option: string): string | undefi
   const batch = state.batches.get(batchId);
   if (batch?.lane.kind !== 'stuck') return undefined;
   if (batch.lane.options.some((offer) => offer === option)) return undefined;
-  // A findings stop that lists only some of its findings says why, and what to type (ADR 0491).
+  // A findings stop that lists only some of its findings says why, and what to type.
   return (
     (option === 'answer' ? whyNoAnswer(batch, calledAs(state, batch)) : undefined) ??
     `batch ${batchId} does not offer ${option}`
@@ -261,7 +261,7 @@ function stuckOn(state: State, batchId: string, routing: boolean): string | unde
 
 /**
  * The digest of the out doc attempt `attempt` of `stepId` recorded, as `batch.approved` names its
- * plan (ADR 0281); undefined when that attempt did not succeed.
+ * plan; undefined when that attempt did not succeed.
  */
 export function planDigest(batch: Batch, stepId: string, attempt: number): string | undefined {
   const ended = batch.steps.get(stepId)?.attempts.get(attempt);
@@ -298,7 +298,7 @@ function approvable(
 
 /**
  * A retry of a batch Stuck on routing sends it back to Ordered, so it needs a new routing deadline;
- * every other resume goes on brewing and has none (ADR 0032).
+ * every other resume goes on brewing and has none.
  */
 function reordered(
   state: State,
@@ -383,10 +383,7 @@ function rewindable(
     : undefined;
 }
 
-/**
- * Whether `event` schedules a step of a batch on tap back along the route of its open pull request
- * (ADR 0219).
- */
+/** Whether `event` schedules a step of a batch on tap back along the route of its open pull request. */
 function sentBack(state: State, event: Extract<Event, { type: 'step.scheduled' }>): boolean {
   const batch = state.batches.get(event.batchId);
   const { route } = event;
@@ -400,7 +397,7 @@ function sentBack(state: State, event: Extract<Event, { type: 'step.scheduled' }
 
 /**
  * A batch records the end of a pull request it opened (on tap), waits for (Conditioning), or brews
- * a fix of, Stuck or not (ADR 0219).
+ * a fix of, Stuck or not.
  */
 function endable(
   state: State,
@@ -444,12 +441,12 @@ function checkable(
   const batch = state.batches.get(event.batchId);
   if (batch === undefined) return undefined;
   const { lane } = batch;
-  // The reviews of the pull request a round brews for are recorded too (ADR 0534).
+  // The reviews of the pull request a round brews for are recorded too.
   const brewing =
     event.type === 'pull_request.reviews_read' &&
     lane.kind === 'brewing' &&
     openedPullRequest(state, batch.id) === event.pullRequest;
-  // A run that stopped after its batch left tap releases the slot it still held (ADR 1468).
+  // A run that stopped after its batch left tap releases the slot it still held.
   const releasing =
     event.type === 'pull_request.base_check_slot' &&
     event.phase === 'released' &&
@@ -467,7 +464,7 @@ function checkable(
 }
 
 /**
- * A record of the checks on a pull request's head says something new (ADR 0213): a pending
+ * A record of the checks on a pull request's head says something new: a pending
  * record after anything but a pending one, a finished record whose checks differ from the latest.
  */
 function unrecorded(
@@ -486,7 +483,7 @@ function unrecorded(
 }
 
 /**
- * A record of the reviews that ask for changes says something new (ADR 0382): other reviews than
+ * A record of the reviews that ask for changes says something new: other reviews than
  * the latest record's, or a first record that names any.
  */
 function unreviewed(
@@ -499,7 +496,7 @@ function unreviewed(
     : undefined;
 }
 
-/** A pair of heads is recorded once on each batch (ADR 0230). */
+/** A pair of heads is recorded once on each batch. */
 function unpaired(
   state: State,
   event: Extract<Event, { type: 'pull_request.pair_checked' }>,
@@ -516,7 +513,7 @@ function unpaired(
 
 /**
  * Whether `event` records the breakdown of the plan its batch's approval signed off, which waits
- * on tap (ADR 0285): its plan names that approval's step and attempt.
+ * on tap: its plan names that approval's step and attempt.
  */
 function appliesApproval(
   state: State,
@@ -546,7 +543,7 @@ function keepsRepositories(
   return undefined;
 }
 
-/** A bottle bundles finished sub-orders of its own repository (ADR 0013). */
+/** A bottle bundles finished sub-orders of its own repository. */
 function bottleable(
   state: State,
   event: Extract<Event, { type: 'bottle.opened' }>,

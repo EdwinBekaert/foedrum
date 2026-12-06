@@ -23,7 +23,7 @@ export type Resumption =
   | {
       kind: 'resume';
       session: string;
-      /** The attempt that made the checkouts of a Brewery order the session ran in (ADR 0301). */
+      /** The attempt that made the checkouts of a Brewery order the session ran in. */
       from: AttemptRef;
       checkouts: readonly CheckoutRef[];
     }
@@ -32,7 +32,7 @@ export type Resumption =
 /**
  * The attempt of `step` that made the worktree session `id` runs in, and that worktree: the one
  * of the attempts with that session id that recorded a worktree. A resumed session keeps its id,
- * and only the attempt that started it had a worktree of its own (ADR 0029).
+ * and only the attempt that started it had a worktree of its own.
  */
 export function worktreeOf(
   step: Step,
@@ -46,7 +46,7 @@ export function worktreeOf(
   return undefined;
 }
 
-/** The attempt of `step` that made the checkouts session `id` runs in, and those (ADR 0301). */
+/** The attempt of `step` that made the checkouts session `id` runs in, and those. */
 export function checkoutsOf(
   step: Step,
   id: string,
@@ -64,7 +64,7 @@ export const heardKey = ({ repo, issue }: { repo: string; issue: number }): stri
   `${repo.toLowerCase()}#${issue}`;
 
 /**
- * The highest comment id per issue that the attempts of session `id` were told (ADR 0338): a resumed
+ * The highest comment id per issue that the attempts of session `id` were told: a resumed
  * attempt records only what it was told itself, so the mark is over them all.
  */
 export function commentsHeardBy(step: Step, id: string): ReadonlyMap<string, number> {
@@ -81,7 +81,7 @@ export function commentsHeardBy(step: Step, id: string): ReadonlyMap<string, num
 
 /**
  * The worktree `attempt` of `step` runs or ran in, and the attempt that made it: its own, or for a
- * resumed attempt the one whose session it continues (ADR 0117); none before it started.
+ * resumed attempt the one whose session it continues; none before it started.
  */
 export function ranIn(
   step: Step,
@@ -94,9 +94,8 @@ export function ranIn(
 }
 
 /**
- * The attempt whose worktree and branch `ref` ran in (ADR 0478): its own, or for a
- * resumed attempt the one whose session it continues; `ref` itself when `batch` holds no worktree
- * for it.
+ * The attempt whose worktree and branch `ref` ran in: its own, or for a resumed attempt the one
+ * whose session it continues; `ref` itself when `batch` holds no worktree for it.
  */
 export function madeBy(batch: Batch | undefined, ref: AttemptRef): AttemptRef {
   const step = batch?.steps.get(ref.stepId);
@@ -107,8 +106,7 @@ export function madeBy(batch: Batch | undefined, ref: AttemptRef): AttemptRef {
 
 /**
  * Whether `ref` of `batch` is the retry of an attempt that ran out of its turns, by the mark on
- * that attempt's outcome: then `ref` resumes its session whatever the brewer's `retryMode`
- * (ADR 0175).
+ * that attempt's outcome: then `ref` resumes its session whatever the brewer's `retryMode`.
  */
 export function afterOverrun(batch: Batch, ref: AttemptRef): boolean {
   const step = batch.steps.get(ref.stepId);
@@ -149,7 +147,7 @@ export function afterDriverStop(batch: Batch, ref: AttemptRef): boolean {
  * Whether the finished `attempt` of `step` is the retry of an attempt lost because its driver
  * stopped, and claude could not resume its session: the stop came before claude set the session up,
  * while the repository's setup ran. The loss spent no attempt, so this failure spends none either;
- * the attempt after it starts fresh, as it has no claude report (ADR 0529).
+ * the attempt after it starts fresh, as it has no claude report.
  */
 export function unresumedAfterDriverStop(
   step: Step,
@@ -176,16 +174,15 @@ export function afterAnswer(batch: Batch, ref: AttemptRef): boolean {
 
 /**
  * Whether `ref` of `batch` is the attempt an answer scheduled, or a retry of it, through the
- * retries between: when such an attempt starts a new session, the run that asked is not continued
- * (ADR 0486).
+ * retries between: when such an attempt starts a new session, the run that asked is not continued.
  */
 export function followsAnswer(batch: Batch, ref: AttemptRef): boolean {
   return answeredAttemptOf(batch, ref)?.answered === true;
 }
 
 /**
- * Whether the answered attempt that `ref` of `batch` is or retries resumed the session that asked
- * (ADR 0505): then a fresh `ref` follows an attempt that ran in the asking run's work and failed,
+ * Whether the answered attempt that `ref` of `batch` is or retries resumed the session that asked:
+ * then a fresh `ref` follows an attempt that ran in the asking run's work and failed,
  * not one that never had it. A resume that found no session never continued the run, so the
  * attempt must also have a session claude started, as `resumeOf` asks.
  */
@@ -221,7 +218,7 @@ const answeredAttemptOf = (batch: Batch, ref: AttemptRef): Attempt | undefined =
 
 /**
  * Whether `ref` of `batch` resumed the session of an attempt that ran out of its turns, as the
- * status comment says it (ADR 0175).
+ * status comment says it.
  */
 export function resumedAfterOverrun(batch: Batch, ref: AttemptRef): boolean {
   const step = batch.steps.get(ref.stepId);
@@ -246,7 +243,7 @@ const overranBefore = (step: Step, n: number): boolean => {
  * route comes after its step succeeded, and that session's branch holds the task tree, which a
  * failure resumed on it would move: so only a retry or an answered attempt resumes, and never one
  * after a success. An answered attempt looks past the attempts never started (abandoned when the
- * batch got Stuck, then scheduled again) to the one that asked (ADR 0486).
+ * batch got Stuck, then scheduled again) to the one that asked.
  */
 export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined {
   const step = batch.steps.get(ref.stepId);
@@ -274,13 +271,13 @@ export function resumeOf(batch: Batch, ref: AttemptRef): Resumption | undefined 
     return { kind: 'fresh', why: `${name} succeeded, and its branch holds the task tree` };
   }
   // A retry after the tests guard refused its attempt comes after the Gauger's round, whose commits
-  // the refused session's worktree lacks (ADR 0552).
+  // the refused session's worktree lacks.
   if (previous.phase === 'finished' && refusedByGuard(previous.outcome)) {
     return { kind: 'fresh', why: `${name} was refused by the tests guard, and the tests moved on` };
   }
   const made = worktreeOf(step, session.id);
   if (made === undefined) {
-    // A Brewery order's read-only session ran in checkouts of every repository (ADR 0301).
+    // A Brewery order's read-only session ran in checkouts of every repository.
     const checked = checkoutsOf(step, session.id);
     if (checked === undefined) {
       return { kind: 'fresh', why: `no attempt of session ${session.id} has a worktree` };

@@ -66,9 +66,9 @@ const row = (subOrder: PlannedSubOrder, told: Told): string => {
 };
 
 /**
- * A sub-order's section: what it builds, when it is done, why its recipe, its security mark
- * (ADR 0322), why it is not ready, the `more` lines its caller adds, and its touched paths folded
- * away, since a list of twenty paths is read only on demand.
+ * A sub-order's section: what it builds, when it is done, why its recipe, its security mark, why
+ * it is not ready, the `more` lines its caller adds, and its touched paths folded away, since a
+ * list of twenty paths is read only on demand.
  */
 const section = (subOrder: PlannedSubOrder, told: Told, more: readonly string[] = []): string[] => {
   const { repo, size, doneWhen, touches, recipe, why } = subOrder;
@@ -133,7 +133,7 @@ const alternativesOf = (alternatives: PlanAlternatives, told: Told): string[] =>
 ];
 
 /**
- * The text of the plan entry `origin` names, for a sub-order's brewers (ADR 0290): its section as
+ * The text of the plan entry `origin` names, for a sub-order's brewers: its section as
  * the plan comment shows it, with what it depends on, then the plan's alternatives. Read from the
  * attempt's recorded out doc, which the approval signed, never from a worktree; throws
  * when that attempt wrote no plan holding the entry.
@@ -160,7 +160,7 @@ export const planEntryText = (state: State, origin: PlanOrigin): string => {
   ].join('\n');
 };
 
-/** Who chose the session that wrote a plan, from where, and when it opened (ADR 0286). */
+/** Who chose the session that wrote a plan, from where, and when it opened. */
 export interface ChangedInSession {
   by: string;
   via: Surface;
@@ -168,7 +168,7 @@ export interface ChangedInSession {
 }
 
 /**
- * A note a plan lens step left at gate 1 (ADR 0318): a finding of its round `attempt`, advisory or
+ * A note a plan lens step left at gate 1: a finding of its round `attempt`, advisory or
  * still open after the rounds, or one the plan dismissed or left as there before, with its `why`.
  */
 export interface ReviewNote {
@@ -183,7 +183,7 @@ export interface ReviewNote {
 const mostReviewNotes = 10;
 
 /**
- * The notes the plan lens steps left on the plan `stepId#attempt` of `batch` (ADR 0318): of each
+ * The notes the plan lens steps left on the plan `stepId#attempt` of `batch`: of each
  * step whose latest round reviewed after that plan, in the order the steps ran, each finding the
  * plan dismissed or left as there before in an earlier round, with its why, then the latest
  * round's findings, advisory when it succeeded, still open when it ended blocked; undefined while
@@ -229,7 +229,7 @@ export const reviewNotes = (
 };
 
 /**
- * The Review section's lines (ADR 0318): `mostReviewNotes` notes of each step, then how many more,
+ * The Review section's lines: `mostReviewNotes` notes of each step, then how many more,
  * a finding as its step's Taster wrote it, a why as the plan's step `planStep` wrote it, each left
  * out when it looks like a secret.
  */
@@ -260,22 +260,22 @@ export interface FullPlan {
 export interface PlanCommentParts {
   /** Whether a text that looks like a secret is a commit of the batch's, kept as it is. */
   isCommit?: IsCommit;
-  /** The out doc of the plan on the state branch, linked at the top (ADR 0275). */
+  /** The out doc of the plan on the state branch, linked at the top. */
   fullPlan?: FullPlan | undefined;
   /**
    * Set while the batch waits Stuck for a review of this plan, which the last line says what to
    * do with: the options of its lane, of which that line names those besides the plan's own.
    */
   waitsForReview?: { options: readonly string[] } | undefined;
-  /** The sign-off of this plan, which the Gate section shows (ADR 0281). */
+  /** The sign-off of this plan, which the Gate section shows. */
   approval?: Approval | undefined;
-  /** The session a person's lauter opened, which wrote this plan (ADR 0286). */
+  /** The session a person's lauter opened, which wrote this plan. */
   changed?: ChangedInSession | undefined;
-  /** The sub-issues the approved plan opened so far, which the Gate section names (ADR 0285). */
+  /** The sub-issues the approved plan opened so far, which the Gate section names. */
   opened?: readonly OpenedSubIssue[];
-  /** The notes its plan lenses left (ADR 0318); undefined while no plan lens reviewed it. */
+  /** The notes its plan lenses left; undefined while no plan lens reviewed it. */
   review?: readonly ReviewNote[] | undefined;
-  /** How its commands name its work (`calledAs`, ADR 0329); its batch id when left out. */
+  /** How its commands name its work (`calledAs`); its batch id when left out. */
   called?: string;
   /** The GitHub login gh uses, which the comment names for who approved and who changed the plan; none says "a person". */
   login?: string | undefined;
@@ -341,7 +341,7 @@ export const renderPlan = (
           ...(notReady.length === 0 ? [] : ['', `Not ready: ${notReady.join(', ')}.`]),
         ]
       : [
-          // The state its status comment shows too (ADR 0385).
+          // The state its status comment shows too.
           waitsForReview !== undefined
             ? `Waiting for you: ${waitingWords({ kind: 'approve' }, plain)} with ${code(`foedrum approve ${called}`)}.`
             : 'None yet.',
@@ -432,7 +432,7 @@ const orderRevision = (state: State, batch: Batch, issue: number): StatusRevisio
 
 /**
  * Whether a batch of the same Brewery issue, ordered after `batch`, has a succeeded plan: the
- * plan the order's comment shows from then on, so `batch`'s own is never due again (ADR 0361).
+ * plan the order's comment shows from then on, so `batch`'s own is never due again.
  */
 const laterPlanned = (state: State, batch: Batch, issue: number): boolean => {
   let after = false;
@@ -460,7 +460,7 @@ export const planCommentOf = (state: State, batchId: string): number | undefined
 /**
  * The revision of the plan comment of `batchId` that the recorded events call for: the next one
  * when its latest plan's text is not the one the comment shows, else none; none either once a
- * later batch of the order has a plan, so a changed text never puts an older plan back (ADR 0361).
+ * later batch of the order has a plan, so a changed text never puts an older plan back.
  */
 const planDue = (
   state: State,
@@ -516,7 +516,7 @@ export interface PlanEffectsOptions {
   /** The Brewery's repository, `owner/name`, where its issues are. */
   brewery: string;
   comments: StatusComments;
-  /** The state branch on the code host, `https://<host>/<brewery>/blob/foedrum/state` (ADR 0266). */
+  /** The state branch on the code host, `https://<host>/<brewery>/blob/foedrum/state`. */
   stateBranchUrl?: string;
   /** The GitHub login gh uses, which the comment names for who approved and who changed the plan; none says "a person". */
   login?: string;

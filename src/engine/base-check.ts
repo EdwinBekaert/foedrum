@@ -24,7 +24,7 @@ export interface BaseCheckRepository {
   repo: string;
   /** The branch the pull requests go into, as the remote names it (`main`). */
   base: string;
-  /** The commit the remote's `base` points at now (`BranchPush.baseTip`, ADR 0090). */
+  /** The commit the remote's `base` points at now, as `BranchPush.baseTip` reads it. */
   tip(base: string, signal?: AbortSignal): Promise<string>;
   /** How `head` and `tip`, both full shas the clone has, merge. */
   mergeTree(head: string, tip: string, signal?: AbortSignal): Promise<MergeTreeResult>;
@@ -34,7 +34,7 @@ export interface BaseCheckRepository {
    */
   branchTip(branch: string, signal?: AbortSignal): Promise<string | undefined>;
   /**
-   * The run of the checks on the merged tree (ADR 0203): whether `batch` has checks to run, and
+   * The run of the checks on the merged tree: whether `batch` has checks to run, and
    * the hand-off of a clean merge, which the pass then does not record.
    */
   checks?: { wants(batch: Batch): boolean; due(due: MergedCheckDue): void };
@@ -98,7 +98,7 @@ export const checkBases = async (options: BaseCheckOptions, signal: AbortSignal)
   };
   for (const batchId of [...log.state().batches.keys()]) {
     if (signal.aborted) return;
-    // Each batch as the log has it now: other writers append beside the pass (ADR 0044).
+    // Each batch as the log has it now: other writers append beside the pass.
     const state = log.state();
     const batch = state.batches.get(batchId);
     const open = batch === undefined ? undefined : openOf(state, batch);
@@ -114,7 +114,7 @@ export const checkBases = async (options: BaseCheckOptions, signal: AbortSignal)
     if (tip === undefined || signal.aborted) continue;
     if (lastTip(state, batch, open.url, open.head) === tip) continue;
     // A bottle branch someone else pushed to holds what Foedrum never read: recorded once, and
-    // checked no more (ADR 0198).
+    // checked no more.
     let branchTip: string | undefined;
     try {
       branchTip = await repository.branchTip(open.branch, signal);
@@ -143,7 +143,7 @@ export const checkBases = async (options: BaseCheckOptions, signal: AbortSignal)
     }
     // A pass given up at its deadline records nothing more.
     if (signal.aborted) return;
-    // A clean merge with checks to run is the merged-check run's to record (ADR 0203).
+    // A clean merge with checks to run is the merged-check run's to record.
     if (merged.kind === 'clean' && repository.checks?.wants(batch) === true) {
       repository.checks.due({
         batchId: batch.id,
@@ -167,7 +167,7 @@ export const checkBases = async (options: BaseCheckOptions, signal: AbortSignal)
 };
 
 /**
- * The checks of `batch` that post a comment, each with its number from 1 (ADR 0198): a conflict
+ * The checks of `batch` that post a comment, each with its number from 1: a conflict
  * of a pull request whose check before it was clean, or none, or conflicted in other files.
  */
 export const conflictPosts = (batch: Batch): { n: number; check: BaseCheck }[] => {
@@ -184,12 +184,12 @@ export const conflictPosts = (batch: Batch): { n: number; check: BaseCheck }[] =
   return posts;
 };
 
-/** A check of a pull request whose run on the merged tree failed (ADR 0203). */
+/** A check of a pull request whose run on the merged tree failed. */
 type FailedCheck = BaseCheck & { failed: GravityReading };
 
 /**
- * The checks of `batch` whose run on the merged tree posts a comment, each with its number from 1
- * (ADR 0209): a failure of a pull request whose check before it was clean, conflicted, unchecked,
+ * The checks of `batch` whose run on the merged tree posts a comment, each with its number from 1:
+ * a failure of a pull request whose check before it was clean, conflicted, unchecked,
  * failed another check, or none. A check is the one the status line names (`checkOf`).
  */
 export const failurePosts = (batch: Batch): { n: number; check: FailedCheck }[] => {
@@ -239,7 +239,7 @@ const conflictText = (
 
 /**
  * `text` in a fenced code block whose fence is longer than any run of backticks in it, each `<!--`
- * opened as `<!- -`: a marker a check printed would let a later post be found as posted (ADR 0033).
+ * opened as `<!- -`: a marker a check printed would let a later post be found as posted.
  */
 const fenced = (text: string): string => {
   const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length));
@@ -249,7 +249,7 @@ const fenced = (text: string): string => {
 
 /**
  * The comment a failure on the merged tree posts, without its marker. Its tail is the one recorded,
- * already cut and with the lines that look like a secret left out (`readingOf`, ADR 0209).
+ * already cut and with the lines that look like a secret left out (`readingOf`).
  */
 const failureText = (
   batchId: string,
@@ -269,22 +269,22 @@ const failureText = (
 
 export interface BaseConflictEffectsOptions {
   marks: Pick<IssueMarks, 'findComment' | 'comment'>;
-  /** The Brewery's recipes: a batch whose recipe has the route back is fixed (ADR 0226). */
+  /** The Brewery's recipes: a batch whose recipe has the route back is fixed. */
   recipes: Recipes;
   /** How long one effect may take; the driver's default when left out (`DriverEffects`). */
   deadlineMs?: number;
 }
 
 /**
- * The rounds the recipe of `batch` gives a pull request that failed, when it has the route back
- * (ADR 0219); `undefined` when it stays On tap.
+ * The rounds the recipe of `batch` gives a pull request that failed, when it has the route back;
+ * `undefined` when it stays On tap.
  */
 const fixRounds = (recipes: Recipes, batch: Batch): number | undefined => {
   const name = batch.recipe?.name;
   const recipe = name === undefined ? undefined : recipes.find(name);
   const from = recipe === undefined ? undefined : pullRequestRoute(recipe);
   if (recipe === undefined || from === undefined) return undefined;
-  // A step its when skipped runs no round: the batch goes Stuck instead (ADR 0219).
+  // A step its when skipped runs no round: the batch goes Stuck instead.
   const goto = recipe.routesTo(from, 'pull_request');
   if (goto === undefined || batch.skipped?.has(goto) === true) return undefined;
   return recipe.maxRounds(from, 'pull_request');
@@ -321,10 +321,10 @@ export const baseConflictEffects = (options: BaseConflictEffectsOptions): Driver
       const batch = state.batches.get(batchId);
       if (batch === undefined) return [];
       // On tap, or brewing or Stuck after a failure sent it back from the pull request: a tick that
-      // sent it back before the post loses no post (ADR 0226).
+      // sent it back before the post loses no post.
       const { kind } = batch.lane;
       const { lane } = batch;
-      // Stuck on its pull request from on tap too, when no round ran (ADR 0219).
+      // Stuck on its pull request from on tap too, when no round ran.
       const stuckOn =
         lane.kind === 'stuck' && lane.reason.kind === 'pull_request_failed'
           ? [lane.reason.pullRequest]

@@ -77,7 +77,7 @@ export interface MergeBriefHost {
 export interface MergeBriefEffectsOptions {
   host: MergeBriefHost;
   recipes: Recipes;
-  /** The red proof step of the recipe `recipe`, when it has one (ADR 0078). */
+  /** The red proof step of the recipe `recipe`, when it has one. */
   redProof?: (recipe: string) => string | undefined;
   /** The GitHub login gh uses, which the brief names for who answered; none says "a person". */
   login?: string;
@@ -94,7 +94,7 @@ type Told = (text: string, stepId: string) => string;
 
 /**
  * The output of the latest attempt of `stepId` when it finished and succeeded, with the mutants
- * the engine judged when it was Brett's (ADR 0313).
+ * the engine judged when it was Brett's.
  */
 const succeededOutput = (
   batch: Batch,
@@ -111,7 +111,7 @@ const succeededOutput = (
 const placeOnPath = (batch: Batch, stepId: string, attempt: number): number =>
   (batch.path ?? []).findIndex((each) => each.stepId === stepId && each.attempt === attempt);
 
-/** The attempts a pull request's failure sent back, in the order they started (ADR 0219). */
+/** The attempts a pull request's failure sent back, in the order they started. */
 const fixRounds = (batch: Batch): { step: Step; attempt: Attempt; at: number }[] =>
   [...batch.steps.values()]
     .flatMap((step) =>
@@ -136,14 +136,14 @@ const changedLines = (state: State, batch: Batch): string[] => {
     const after = pushed.success
       ? `it pushed ${code(shortSha(pushed.data.commit))}`
       : 'it pushed nothing yet';
-    // A review round names the reviews that asked for changes, those it took on too (ADR 0534).
+    // A review round names the reviews that asked for changes, those it took on too.
     if (route?.cause === 'review') {
       const ids = route.reviews ?? [];
       const all = [...ids, ...joinedOfRound(step, attempt.attempt), ...joinedAfter(batch, at)];
       const named = `${all.length === 1 ? 'review' : 'reviews'} ${all.join(', ')}`;
       return `- Round ${round}: ${named} asked for changes on ${code(shortSha(failed))}, and ${after}.`;
     }
-    // A merged-tree failure names its base check, which names its branch (ADR 0226).
+    // A merged-tree failure names its base check, which names its branch.
     const check =
       route?.tip === undefined
         ? undefined
@@ -158,8 +158,8 @@ const changedLines = (state: State, batch: Batch): string[] => {
 };
 
 /**
- * The checks of the ready record in one line, each of which passed since the pull request is ready
- * (ADR 0451): GitHub shows them with their links.
+ * The checks of the ready record in one line, each of which passed since the pull request is
+ * ready: GitHub shows them with their links.
  */
 const checkLine = ({ checks, more = 0 }: ReadyRecord, head: string): string => {
   const count = checks.length + more;
@@ -167,7 +167,7 @@ const checkLine = ({ checks, more = 0 }: ReadyRecord, head: string): string => {
   return count === 1 ? `- 1 check passed on ${head}.` : `- All ${count} checks passed on ${head}.`;
 };
 
-/** How the pull request merges with its base, by its latest base check of `head` (ADR 0226). */
+/** How the pull request merges with its base, by its latest base check of `head`. */
 const baseLine = (batch: Batch, url: string, head: string): string => {
   const latest = baseChecksOn(batch, url, head).at(-1);
   if (latest === undefined) return '- Not checked against its base since it was pushed.';
@@ -183,7 +183,7 @@ const baseLine = (batch: Batch, url: string, head: string): string => {
 };
 
 /**
- * How the head merges with the other open pull requests of its repository (ADR 0230): each it
+ * How the head merges with the other open pull requests of its repository: each it
  * conflicts with, else that it merges cleanly with all once every one was checked; else nothing.
  */
 const pairLines = (state: State, batch: Batch): string[] => {
@@ -234,7 +234,7 @@ const ofCurrentRecipe = (state: State, batch: Batch): Batch => {
 
 /**
  * The `when` that was false for `stepId`, or its group's, when the batch skipped it, and the
- * approved plan's reason, model text of its plan step, when it turned test-first off (ADR 0371).
+ * approved plan's reason, model text of its plan step, when it turned test-first off.
  */
 const skippedBy = (
   { batch, recipe }: Steps,
@@ -322,7 +322,7 @@ const tastingSteps = ({ batch, ids }: Steps): string[] =>
   );
 
 /**
- * The last tasting step in the recipe's order, or each child of its parallel group (ADR 0214): the
+ * The last tasting step in the recipe's order, or each child of its parallel group: the
  * steps whose risk left the brief shows.
  */
 const lastTasters = (steps: Steps): string[] => {
@@ -335,7 +335,7 @@ const lastTasters = (steps: Steps): string[] => {
 
 /**
  * Where the last Taster tasted, and the fix rounds since, from the log alone: of a group, the child
- * that tasted latest on the path, since a round back runs only some of them again (ADR 0357).
+ * that tasted latest on the path, since a round back runs only some of them again.
  */
 const tastedLine = (steps: Steps, ready: ReadyRecord): string => {
   const onPath = (stepId: string): number => {
@@ -361,7 +361,7 @@ const tastedLine = (steps: Steps, ready: ReadyRecord): string => {
 /**
  * What the step each findings route went back to did with each finding, round by round in the
  * order they ran, each after the lens of the finding at its place, the first not already taken, as
- * a later round's input pairs them (ADR 0220).
+ * a later round's input pairs them.
  */
 const dispositionLines = (steps: Steps, told: Told): string[] => {
   const lines = tastingSteps(steps).flatMap((stepId) =>
@@ -373,7 +373,7 @@ const dispositionLines = (steps: Steps, told: Told): string[] => {
         const lens = finding === undefined ? '' : lensFirst(finding);
         const why = found.why === undefined ? '' : `: ${told(found.why, stepId)}`;
         // A pre-existing finding opens a Brewery issue once the pull request merges, one with no
-        // finding at its place none (ADR 0356).
+        // finding at its place none.
         const filed =
           found.disposition === 'pre-existing' && finding !== undefined
             ? ', filed in the Brewery once this merges'
@@ -389,7 +389,7 @@ const dispositionLines = (steps: Steps, told: Told): string[] => {
 /**
  * The findings of each Taster's step whose latest attempt succeeded: advisory, left open, except
  * one the approving Taster marked as there before the change, which is filed in the Brewery once the
- * pull request merges (ADR 1434).
+ * pull request merges.
  */
 const openLines = (steps: Steps, told: Told): string[] =>
   steps.ids.flatMap((stepId) => {
@@ -432,7 +432,7 @@ const skippedOpenLines = (steps: Steps, told: Told): string[] => {
 
 /**
  * The findings a person ignored in their answers to findings stops, with who ignored each, as the
- * login names them: the first of each step, and a count of the rest (ADR 0497).
+ * login names them: the first of each step, and a count of the rest.
  */
 const ignoredLines = ({ batch }: Steps, told: Told, login: string | undefined): string[] => {
   const ignored = batch.ignored ?? [];
@@ -449,7 +449,7 @@ const ignoredLines = ({ batch }: Steps, told: Told, login: string | undefined): 
 
 /**
  * The file of each finding every finished attempt of a Taster's step recorded, once per round, as
- * a later round's input reads them (ADR 0422).
+ * a later round's input reads them.
  */
 const findingFiles = (steps: Steps): (string | undefined)[] =>
   tastingSteps(steps).flatMap((stepId) =>
@@ -458,7 +458,7 @@ const findingFiles = (steps: Steps): (string | undefined)[] =>
     ),
   );
 
-/** The last Taster's risk left, each item after its step (ADR 0214). */
+/** The last Taster's risk left, each item after its step. */
 const riskLines = (steps: Steps, told: Told): string[] =>
   lastTasters(steps).flatMap((stepId) =>
     (tastingOf(succeededOutput(steps.batch, stepId)?.output)?.riskLeft ?? []).map(
@@ -489,7 +489,7 @@ const survivorLines = (steps: Steps, told: Told): string[] =>
     ];
   });
 
-/** The tests the Gauger named that the latest run's reports hold under no name (ADR 0342). */
+/** The tests the Gauger named that the latest run's reports hold under no name. */
 const unreportedLines = ({ batch }: Steps, told: Told): string[] => {
   const found = unreportedOf(batch, batch.recipe?.name);
   if (found === undefined) return [];
@@ -517,7 +517,7 @@ const briefRest = (
   const name = batch.recipe?.name;
   const recipe = name === undefined ? undefined : recipes.find(name);
   // A merge brief is about this head: what a step's latest attempt says reads only the current
-  // recipe's attempts, also of a step id an earlier recipe shares (ADR 0327).
+  // recipe's attempts, also of a step id an earlier recipe shares.
   const current = ofCurrentRecipe(state, batch);
   const ran = [...current.steps.keys()].filter((stepId) => ofRecipe(recipe, stepId));
   const steps: Steps = {
@@ -526,7 +526,7 @@ const briefRest = (
     ids: [...new Set([...(recipe?.steps ?? []), ...ran])],
   };
   // A recipe choice keeps the task tree, so the commits of every run the batch brewed are on this
-  // head: the rounds that fixed them and the map a survey committed read the whole batch (ADR 0363).
+  // head: the rounds that fixed them and the map a survey committed read the whole batch.
   const onHead: Steps = {
     batch,
     recipe,

@@ -22,7 +22,7 @@ import type { State } from './fold.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { findingText } from './pull-request.ts';
 
-/** The engine must stop: the state branch and this engine's store disagree (ADR 0024). */
+/** The engine must stop: the state branch and this engine's store disagree. */
 export class StateBranchStopError extends Error {
   override readonly name = 'StateBranchStopError';
 }
@@ -49,10 +49,10 @@ export const batchOf = (event: Event): string | undefined => {
     case 'order.paused':
     case 'order.continued':
     case 'order.ranked':
-    // A wind-down holds the whole Brewery's intake (ADR 0472).
+    // A wind-down holds the whole Brewery's intake.
     case 'wind_down.started':
     case 'wind_down.ended':
-    // The usage window holds every batch's brewers (ADR 0206).
+    // The usage window holds every batch's brewers.
     case 'usage.window_closed':
     case 'usage.window_opened':
       return undefined;
@@ -85,7 +85,7 @@ export const batchOf = (event: Event): string | undefined => {
     case 'step.rescheduled':
     case 'order.approved':
     case 'push.allowed':
-    // A sub-order's merge by hand goes with its order's batch (ADR 1496).
+    // A sub-order's merge by hand goes with its order's batch.
     case 'sub_order.merged':
       return event.batchId;
     default: {
@@ -95,7 +95,7 @@ export const batchOf = (event: Event): string | undefined => {
   }
 };
 
-// The schema already refuses such ids; this is the one check where a path is built (ADR 0024).
+// The schema already refuses such ids; this is the one check where a path is built.
 const segment = (id: string, what: string): string => {
   if (!PathSafeId.safeParse(id).success) {
     throw new Error(`Invalid ${what} ${JSON.stringify(id)}: it is not a safe path segment`);
@@ -141,7 +141,7 @@ export const outDocPath = (ref: { batchId: string; stepId: string; attempt: numb
  * (`?plain=1`), since the rendered view does not show its JSON frontmatter readably. The branch,
  * not a commit: an attempt's path is its own, and a flush writes it with the same text. The
  * driver applies its effects after the tick's flush, so a link a comment shows for a
- * `step.finished` just recorded works from the next tick's push (ADR 0266).
+ * `step.finished` just recorded works from the next tick's push.
  */
 export const outDocLink = (
   stateBranchUrl: string,
@@ -150,14 +150,14 @@ export const outDocLink = (
 ): string => `${stateBranchUrl}/${outDocPath(ref)}${readable ? '' : '?plain=1'}`;
 
 /**
- * The most bytes of an out doc's text the state branch keeps (ADR 0103); past it, a fixed line
+ * The most bytes of an out doc's text the state branch keeps; past it, a fixed line
  * takes the text's place.
  */
 export const MAX_BRANCH_OUT_DOC_BYTES = 256 * 1024;
 
 /**
  * Whether `name` is a folder of the archive, `archive/<date>/`, which holds the batches rack
- * archived that day (ADR 0383): a date as `YYYY-MM-DD`. Foedrum reads only these folder names.
+ * archived that day: a date as `YYYY-MM-DD`. Foedrum reads only these folder names.
  */
 export const isArchiveDate = (name: string): boolean => {
   const time = Date.parse(`${name}T00:00:00Z`);
@@ -245,7 +245,7 @@ export const mergeLogs = (files: readonly BranchFile[]): LoggedEvent[] => {
 
 /**
  * A full commit hash in an out doc: out docs name the commits they made and read, and a hash is no
- * key a brewer can choose (ADR 0378). `findSecrets` asks this only of a 40-character hexadecimal word.
+ * key a brewer can choose. `findSecrets` asks this only of a 40-character hexadecimal word.
  */
 const namedCommit = (): boolean => true;
 
@@ -275,7 +275,7 @@ const withoutSecretLines = (text: string, stepId: string, attempt: number): stri
 
 /**
  * The findings of a Taster's out doc `text` as numbered lines, in the out doc's order, which is the
- * order `foedrum answer` numbers them in for a Taster alone (ADR 0542): each item is one line, with
+ * order `foedrum answer` numbers them in for a Taster alone: each item is one line, with
  * a text that looks like a secret left out in its place, so the numbering holds. Empty for an out
  * doc that is no Taster's, or has no findings.
  */
@@ -307,7 +307,7 @@ const outDocFile = (doc: KeptOutDoc): BranchFile => {
   return { path, text };
 };
 
-/** Whether a logged `event` is `ours` as the store reads it: the schema drops an old receipt's cost (ADR 0181). */
+/** Whether a logged `event` is `ours` as the store reads it: the schema drops a receipt's cost. */
 const sameAsRead = (event: unknown, ours: Event): boolean => {
   const read = Event.safeParse(event);
   return read.success && isDeepStrictEqual(read.data, ours);
@@ -315,7 +315,7 @@ const sameAsRead = (event: unknown, ours: Event): boolean => {
 
 /**
  * The new text of every log file the pending events go to, then every out doc in `outDocs` at its
- * `outDocPath`, so each goes into the commit of the step.finished that records it (ADR 0103).
+ * `outDocPath`, so each goes into the commit of the step.finished that records it.
  * `current` holds the files to check, as they are in the worktree (missing when absent): at least
  * those the pending events go to. Lines after `pushedThrough` that a crashed flush left behind are
  * replaced; one that differs from the pending event with its id, also as the store reads it, means
@@ -409,7 +409,7 @@ export const planCatchUp = (
 
 /**
  * Whether appending `event` (which took the state from `before` to `after`) ends a step: it is
- * `step.finished`, or it changes a batch's lane kind (ADR 0024).
+ * `step.finished`, or it changes a batch's lane kind.
  */
 export const isStepBoundary = (event: Event, before: State, after: State): boolean => {
   if (event.type === 'step.finished') return true;
@@ -475,7 +475,7 @@ export const decideStart = (facts: StartFacts): StartDecision => {
 
 /**
  * The paths in `git ls-tree -r -z` output that are not plain files: symbolic links and
- * submodules, which could lead reads and writes outside the state worktree (ADR 0024).
+ * submodules, which could lead reads and writes outside the state worktree.
  */
 export const unsafeEntries = (lsTree: string): string[] =>
   lsTree
@@ -513,7 +513,7 @@ const PUSH_PROTECTION = /push protection|push cannot contain secrets|secrets det
 
 /**
  * Reads `git push --porcelain`: rejected means the remote moved (non-fast-forward); secret, that
- * the remote refused it and its stderr names push protection (ADR 0378).
+ * the remote refused it and its stderr names push protection.
  */
 export const classifyPush = ({
   code,

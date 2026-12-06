@@ -52,7 +52,7 @@ export interface PullRequestRequest {
   base: string;
   title: string;
   body: string;
-  /** Opened as a draft (ADR 0167); ready for review when absent. */
+  /** Opened as a draft; ready for review when absent. */
   draft?: boolean;
 }
 
@@ -80,13 +80,13 @@ export interface PullRequestHost {
   ): Promise<readonly FoundPullRequest[]>;
   /** Opens the pull request; its URL. */
   open(repo: string, request: PullRequestRequest, signal?: AbortSignal): Promise<string>;
-  /** The body of the pull request at `url`, empty when it has none (ADR 0227). */
+  /** The body of the pull request at `url`, empty when it has none. */
   body(url: string, signal?: AbortSignal): Promise<string>;
-  /** Replaces the body of the pull request at `url`, and nothing else of it (ADR 0227). */
+  /** Replaces the body of the pull request at `url`, and nothing else of it. */
   update(url: string, body: string, signal?: AbortSignal): Promise<void>;
 }
 
-/** What a push answers: nothing when it went, or the reason the remote refused it (ADR 0507). */
+/** What a push answers: nothing when it went, or the reason the remote refused it. */
 // biome-ignore lint/suspicious/noConfusingVoidType: a push that went answers nothing, and its fakes return no value
 export type PushAnswer = void | { rejected: string };
 
@@ -122,22 +122,22 @@ export interface BranchPush {
   ): Promise<PushAnswer>;
   /**
    * What the commits from `base` to `commit` (both full shas) would publish that looks like a
-   * secret, or that the scan cannot read: nothing when they may go (ADR 0079).
+   * secret, or that the scan cannot read: nothing when they may go.
    */
   secretScan(base: string, commit: string, signal?: AbortSignal): Promise<ScanFinding[]>;
   /**
    * Every path the diff from `since` to `commit` (both full shas) names: added, altered, deleted,
-   * and a rename at both paths (ADR 0201).
+   * and a rename at both paths.
    */
   touchedFiles(since: string, commit: string, signal?: AbortSignal): Promise<string[]>;
   /**
    * Every path the diff from `since` to `commit` (both full shas) names, as `touchedFiles` does,
-   * with the lines it adds and deletes there; none for a binary file (ADR 0422).
+   * with the lines it adds and deletes there; none for a binary file.
    */
   changedLines(since: string, commit: string, signal?: AbortSignal): Promise<ChangedFile[]>;
   /**
    * The text of the file at `path` in `commit` (a full sha), as committed: `undefined` when the
-   * commit has no such file, or why it cannot be read, such as one too large (ADR 0384).
+   * commit has no such file, or why it cannot be read, such as one too large.
    */
   fileAt(commit: string, path: string, signal?: AbortSignal): Promise<FileAt>;
 }
@@ -148,43 +148,43 @@ export interface PullRequestRepository {
   /** The branch the pull request goes into, as the remote names it (`main`). */
   base: string;
   push: BranchPush;
-  /** The path globs whose files the pull request names when its change touches them (ADR 0201). */
+  /** The path globs whose files the pull request names when its change touches them. */
   sensitivePaths?: readonly string[];
   /**
    * The modules the batch's test map adds with `coverage: none`, from where its change starts to
-   * `commit`, read when the change touches the map (ADR 0274).
+   * `commit`, read when the change touches the map.
    */
   unmeasured?: (since: string, commit: string, signal?: AbortSignal) => Promise<string[]>;
 }
 
 export interface PullRequestActionsOptions {
-  /** The Brewery, `owner/name`: its pushed branches carry it (ADR 0043). */
+  /** The Brewery, `owner/name`: its pushed branches carry it. */
   brewery: string;
   repositories: readonly PullRequestRepository[];
   host: PullRequestHost;
   /** The title of the order's issue, read as the effect applies. */
   orderTitle: (order: OrderIssue, signal?: AbortSignal) => Promise<string>;
-  /** Which target repositories a sibling section may name in a public pull request (ADR 0300). */
+  /** Which target repositories a sibling section may name in a public pull request. */
   visibility: VisibilityOf;
   /** The GitHub login gh uses, which the body names for who answered; none says "a person". */
   login?: string;
 }
 
-/** What the pull request's body is rendered from, read when the effect applies (ADR 0167). */
+/** What the pull request's body is rendered from, read when the effect applies. */
 interface BodyFrom {
   order: OrderIssue;
-  /** The claimed target issue a sub-order of its order is part of (ADR 0545). */
+  /** The claimed target issue a sub-order of its order is part of. */
   partOf?: PullRequestTextInput['partOf'];
   reports: readonly StepReport[];
   isCommit: IsCommit;
   recipe?: string;
-  /** What the batch took, for the one line of how it was brewed (ADR 0451). */
+  /** What the batch took, for the one line of how it was brewed. */
   brewed?: Brewed;
-  /** The effect that writes it, which its marker names (ADR 0227). */
+  /** The effect that writes it, which its marker names. */
   key: BatchEffectKey;
-  /** The section that names the order's other pull requests, for a sub-order's (ADR 0292). */
+  /** The section that names the order's other pull requests, for a sub-order's. */
   siblings?: string;
-  /** Why the approved plan turned test-first off, and what the batch skipped for it (ADR 0371). */
+  /** Why the approved plan turned test-first off, and what the batch skipped for it. */
   testFirstOff?: PullRequestTextInput['testFirstOff'];
 }
 
@@ -204,12 +204,12 @@ type ActionEffect =
       change?: {
         /** Where the batch started: the change starts here when no merge of the base is on the line. */
         start: string;
-        /** The base the latest merge on the line to `commit` brought in (ADR 0452). */
+        /** The base the latest merge on the line to `commit` brought in. */
         merged: (commit: string, signal?: AbortSignal) => Promise<string | undefined>;
         paths: readonly string[];
         unmeasured?: PullRequestRepository['unmeasured'];
       };
-      /** A later round's: the commit the round before pushed, where it expects the branch (ADR 0219). */
+      /** A later round's: the commit the round before pushed, where it expects the branch. */
       previous?: string;
       /** The commit a person allowed (ADR 0420): pushed without a scan, and only that commit. */
       allowed?: string;
@@ -218,11 +218,11 @@ type ActionEffect =
       kind: 'open';
       repo: string;
       request: Omit<PullRequestRequest, 'title' | 'body' | 'draft'>;
-      /** The commit the batch pushed, when the ledger recorded it: its closed pull request is its own (ADR 0507). */
+      /** The commit the batch pushed, when the ledger recorded it: its closed pull request is its own. */
       pushed?: string;
       from: BodyFrom;
     }
-  /** A later round's body, rendered again on the pull request at `url` (ADR 0227). */
+  /** A later round's body, rendered again on the pull request at `url`. */
   | { kind: 'body'; url: string; from: BodyFrom };
 
 /** Where the action pushes from and opens into, or why it cannot run. */
@@ -231,11 +231,11 @@ type Plan =
       kind: 'run';
       repository: PullRequestRepository;
       revision: string;
-      /** The round of the pull request this push is (ADR 0219). */
+      /** The round of the pull request this push is. */
       round: number;
-      /** The push's key: the round's, or its push after an allowance (ADR 0420). */
+      /** The push's key: the round's, or its push after an allowance. */
       key: BatchEffectKey;
-      /** The commit a person allowed, which this push sends without a scan (ADR 0420). */
+      /** The commit a person allowed, which this push sends without a scan. */
       allowed?: string;
       /** A later round's: the commit the round before pushed, where it expects the branch. */
       previous?: string;
@@ -286,7 +286,7 @@ const pullRequestUrl = (url: string): string => {
 
 /**
  * The key of the push of `round`: the push after an allowance once the round's push of the commit a
- * person allowed was refused, with that commit; the round's own otherwise (ADR 0420).
+ * person allowed was refused, with that commit; the round's own otherwise.
  */
 const pushOfRound = (
   state: State,
@@ -376,7 +376,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         ...(allowed === undefined ? {} : { allowed }),
       };
       if (round === 1) return run;
-      // A later round pushes on top of the round before, to the same pull request (ADR 0219).
+      // A later round pushes on top of the round before, to the same pull request.
       const before = PushResult.safeParse(recordedPushes(state, batchId)[round - 2]);
       if (!before.success) {
         return {
@@ -404,7 +404,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
     const { order, partOf, reports, isCommit, recipe, brewed, key, siblings, testFirstOff } = from;
     return pullRequestText({
       title: await orderTitle(order, signal),
-      // Only a claimed target issue: a Brewery issue is private (ADR 0296).
+      // Only a claimed target issue: a Brewery issue is private.
       ...(order.repo === undefined ? {} : { closes: { repo: order.repo, issue: order.issue } }),
       ...(partOf === undefined ? {} : { partOf }),
       reports,
@@ -632,7 +632,7 @@ export const pullRequestActions = (options: PullRequestActionsOptions): DriverAc
         key,
         ...(siblings === undefined ? {} : { siblings }),
         // Only a batch that skipped a step for it: one that ran them before the plan could turn
-        // them off says nothing of it (ADR 0371).
+        // them off says nothing of it.
         ...(batch.testFirstOff === undefined ||
         batch.plan === undefined ||
         batch.skipped === undefined
