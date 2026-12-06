@@ -1,8 +1,8 @@
-// A survey's check (ADR 0282, ADR 0298): one run of the confirmed test line against the test map
+// A survey's check: one run of the confirmed test line against the test map
 // the Maltster proposed, before the Gauger starts. A run that disagrees with the map fails the check
 // back to the survey while its route has rounds, then sticks the batch on its environment, naming
 // what disagreed; a survey that found the map fresh needs no run. Through injected maps, report
-// paths and process runner (ADR 0021).
+// paths and process runner.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -171,7 +171,7 @@ const setup = ({
     clock: () => now,
     platform: 'linux',
     testMap: {
-      // A branch holds what the commit its attempt started at holds: no merge here (ADR 0452).
+      // A branch holds what the commit its attempt started at holds: no merge here.
       at: async (_repo, rev) => maps[rev.startsWith('refs/heads/') ? tip : rev] ?? { kind: 'none' },
       reports: (pattern) => ({ paths: found[pattern] ?? [] }),
       keptIn: () => 'repo',

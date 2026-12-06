@@ -1,6 +1,5 @@
-// The `foedrum` command line through runCli with fake facts and an in-memory event store
-// (ADR 0021): the command registry, argument errors, and each command's output as a snapshot
-// (cli.test.ts.snapshot; `node --test --test-update-snapshots` rewrites it, so review the diff).
+// The `foedrum` command line through runCli with fake facts and an in-memory event store: the
+// command registry, argument errors, and each command's output as a snapshot (cli.test.ts.snapshot; `node --test --test-update-snapshots` rewrites it, so review the diff).
 // doctor's facts from the real tools' recorded answers are in doctor-facts.test.ts.
 
 import assert from 'node:assert/strict';
@@ -30,7 +29,7 @@ const storeWith = (events: readonly Event[]): EventStore => {
   store.withTransaction((tx) => {
     for (const event of events) tx.append(event);
   });
-  // A serve drives this Brewery, so no line above the batches says that none does (#1376).
+  // A serve drives this Brewery, so no line above the batches says that none does.
   return { ...store, serveSeen: () => new Date(D1) };
 };
 
@@ -52,7 +51,7 @@ const watchedStore = (events: readonly Event[]) => {
   return { store, afterRun };
 };
 
-/** A foedrum.jsonc with room for every order, so no limit line comes above the board (ADR 0217). */
+/** A foedrum.jsonc with room for every order, so no limit line comes above the board. */
 const roomy = (): BreweryConfig =>
   ({ ...BreweryConfig.parse({ repositories: {} }), openOrders: 20 }) as BreweryConfig;
 
@@ -283,7 +282,7 @@ describe('foedrum: the command line', () => {
     assert.equal(help.stderr, '');
     snapshot(t, help.stdout);
     assert.deepEqual(await run(['-h']), help);
-    // The option every command of the registry takes (ADR 0125).
+    // The option every command of the registry takes.
     assert.match(help.stdout, /^Every command takes --via <plugin\|terminal>/m);
   });
 
@@ -434,7 +433,7 @@ describe('foedrum: the command line', () => {
   it('refuses an argument to foedrum serve, which takes none', async () => {
     assertUsageError(await run(['serve', 'now']), 'foedrum serve: unexpected argument "now"');
     assertUsageError(await run(['serve', '--now']), 'foedrum serve: unknown option "--now"');
-    // --via is the registry's commands' (ADR 0125).
+    // --via is the registry's commands'.
     assertUsageError(
       await run(['serve', '--via', 'plugin']),
       'foedrum serve: unknown option "--via"',
@@ -632,7 +631,7 @@ describe('foedrum status', () => {
     );
   });
 
-  // The Brewery issue that is the order of a claimed issue (ADR 0144).
+  // The Brewery issue that is the order of a claimed issue.
   const opened: Event = {
     type: 'effect.applied',
     key: '["app-11","order.issue"]',
@@ -675,7 +674,7 @@ describe('foedrum status', () => {
     assert.match(replayed.stdout, /^Batch app-11, issue acme\/app#11$/m);
   });
 
-  // #238, ADR 0091: the limit and its reset, as claude gave them, tell a human when to retry.
+  // The limit and its reset, as claude gave them, tell a human when to retry.
   it('shows the usage limit a batch is Stuck on, with its reset', async () => {
     const summary =
       'claude hit its weekly limit, which resets Mon 12:00am: retry the step after that';
@@ -827,7 +826,7 @@ describe('foedrum status', () => {
 });
 
 describe('foedrum status <order> (ADR 0295)', () => {
-  // A choice of one of Foedrum's default recipes, with the type it records (ADR 0365).
+  // A choice of one of Foedrum's default recipes, with the type it records.
   const chosen = (batchId: string, recipe: string): Event => ({
     type: 'batch.recipe_chosen',
     batchId,
@@ -942,7 +941,7 @@ describe('foedrum status <order> (ADR 0295)', () => {
   });
 
   it('status of a claimed order finds its batch by its Brewery issue (ADR 0329)', async () => {
-    // app-11 brews acme/app#11, whose order is the Brewery issue #200 (ADR 0144); 11-1 is the
+    // app-11 brews acme/app#11, whose order is the Brewery issue #200; 11-1 is the
     // Brewery's own #11, which neither form names.
     const claimed: Event[] = [
       ordered(11),
@@ -991,7 +990,7 @@ describe('foedrum status <order> (ADR 0295)', () => {
     );
   });
 
-  // A choice that recorded its recipe's type (ADR 0365).
+  // A choice that recorded its recipe's type.
   const typed = (batchId: string, recipe: string, recipeType: 'mash' | 'brew'): Event => ({
     type: 'batch.recipe_chosen',
     batchId,
@@ -1111,7 +1110,7 @@ describe('foedrum status <order> (ADR 0295)', () => {
   });
 
   it('status of a target issue leaves out the sub-orders of the Brewery issue with its number', async () => {
-    // Before its Brewery issue opens, the target issue is all there is (ADR 0329).
+    // Before its Brewery issue opens, the target issue is all there is.
     const unopened = beside.filter(({ type }) => type !== 'effect.applied');
     const result = await run(['status', 'app#11'], {
       openStore: () => storeWith(unopened),
@@ -1127,7 +1126,7 @@ describe('foedrum status <order> (ADR 0295)', () => {
   });
 
   it("status of a claimed order leaves out its claimed issue's batches of another Brewery issue", async () => {
-    // app-11's Brewery issue #200 was found gone at its release, so app-11-2 opened #250 (ADR 0144).
+    // app-11's Brewery issue #200 was found gone at its release, so app-11-2 opened #250.
     const twice: Event[] = [
       {
         type: 'batch.ordered',
@@ -1209,7 +1208,7 @@ describe('foedrum status <order> (ADR 0295)', () => {
   });
 
   it('status of an order counts the sub-orders a later breakdown cancelled', async () => {
-    // #21 brewed, then a new breakdown of #11 left it out: its tokens were still spent (ADR 0014).
+    // #21 brewed, then a new breakdown of #11 left it out: its tokens were still spent.
     const replanned: Event[] = [
       ordered(11),
       {

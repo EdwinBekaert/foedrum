@@ -1,4 +1,4 @@
-// The orders a continue makes wait for a slot of the open-order limit (ADR 0464): what the fold
+// The orders a continue makes wait for a slot of the open-order limit: what the fold
 // keeps of them, what the driver does when their slot comes, and what `foedrum continue` says.
 
 import assert from 'node:assert/strict';
@@ -317,7 +317,7 @@ describe('foedrum continue at the open-order limit (ADR 0464)', () => {
     runCli(argv, {
       cwd,
       gatherDoctorFacts: async () => linux(),
-      // A serve drives this Brewery, so no line above the batches says that none does (#1376).
+      // A serve drives this Brewery, so no line above the batches says that none does.
       openStore: () => ({ ...store, serveSeen: () => t0, close: () => {} }),
       openWritableStore: () => ({ ...store, close: () => {} }),
       recipes: () => recipes,

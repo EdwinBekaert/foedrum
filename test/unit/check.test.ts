@@ -1,5 +1,5 @@
 // npm run check's runner, with the process runner injected; the real steps run in every
-// `npm run check` and in CI (ADR 0021).
+// `npm run check` and in CI.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -120,7 +120,7 @@ describe('checkSteps', () => {
   });
 });
 
-// The test command of npm test, without coverage and without its glob (ADR 0241).
+// The test command of npm test, without coverage and without its glob.
 const testRun = [
   'scripts/with-checkout-tmp.ts',
   '--import',
@@ -171,7 +171,7 @@ describe('checkSteps for the test files a change reaches', () => {
     ]);
   });
 
-  // node's coverage of the files run, as LCOV, for a check step's uncovered-line check (ADR 0242).
+  // node's coverage of the files run, as LCOV, for a check step's uncovered-line check.
   const lcov = [
     '--experimental-test-coverage',
     '--test-reporter=lcov',
@@ -230,7 +230,7 @@ describe('checkSteps for the test files a change reaches', () => {
 });
 
 // The check runs the files a change reaches with npm test's own command, so the two must not
-// drift apart: the same preload and reporters, coverage only in npm test (ADR 0241).
+// drift apart: the same preload and reporters, coverage only in npm test.
 describe("npm test's script", () => {
   const { scripts } = JSON.parse(
     readFileSync(join(import.meta.dirname, '..', '..', 'package.json'), 'utf8'),
@@ -654,7 +654,7 @@ describe('runCheck', () => {
   }
 
   // A worktree without node_modules of its own would otherwise run every step against the
-  // packages of the checkout above it (#86).
+  // packages of the checkout above it.
   for (const [name, record, reason] of [
     ['missing', undefined, 'node_modules/.package-lock.json is missing'],
     [

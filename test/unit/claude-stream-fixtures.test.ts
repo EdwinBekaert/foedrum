@@ -1,4 +1,4 @@
-// The captured claude streams of #17 (ADR 0042): they hold what the brewer runner's parser will
+// The captured claude streams in test/fixtures/claude-stream: they hold what the brewer runner's parser will
 // rely on, so a recapture that breaks one of these facts is a change of the CLI to look at first.
 
 import assert from 'node:assert/strict';

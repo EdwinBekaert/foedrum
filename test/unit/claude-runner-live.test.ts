@@ -1,5 +1,5 @@
-// What the claude runner reports of a running attempt for the live line of `foedrum brew`
-// (ADR 0174): `settingUp` from the runner itself while the repository's setup runs, and the turn,
+// What the claude runner reports of a running attempt for the live line of `foedrum brew`:
+// `settingUp` from the runner itself while the repository's setup runs, and the turn,
 // the latest tool and the denial from the stream reader once claude runs, with the attempt's
 // worktree given to the reader (a fake stream process and fake files; no process starts).
 

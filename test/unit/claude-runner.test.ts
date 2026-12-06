@@ -1,5 +1,5 @@
-// The real brewer runner's shell (#11, ADR 0047) with a fake stream process that plays the
-// captured streams of #17: what it starts, what it writes, and how each attempt ends.
+// The real brewer runner's shell with a fake stream process that plays the captured streams in
+// test/fixtures/claude-stream: what it starts, what it writes, and how each attempt ends.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -71,7 +71,7 @@ const plan = (id = 1, tools = ['Read']): ClaudeAttemptPlan => ({
     tools,
     session: { kind: 'new', id: session(id) },
   },
-  // A shell is allowed one command, as a brewer's tools.allow scopes it (ADR 0062).
+  // A shell is allowed one command, as a brewer's tools.allow scopes it.
   permissions: {
     allow: tools.map((tool) => (tool === 'Bash' ? 'Bash(npm test)' : tool)),
     deny: [],
@@ -103,19 +103,19 @@ const setup = (
     outDoc?: string | undefined | { unread: string };
     /** A wait that never ends, so the attempt can be stopped while it waits. */
     waitForever?: boolean;
-    /** What git says of the commits after the start (ADR 0074); default one. */
+    /** What git says of the commits after the start; default one. */
     commits?: CommitsSeen;
-    /** What the secret scan finds in the commits after the start (ADR 0187); default nothing. */
+    /** What the secret scan finds in the commits after the start; default nothing. */
     scanned?: CommitsScanned;
     /** Runs while the commits are scanned, before the scan answers. */
     whileScanning?: () => void;
-    /** The paths git finds at a plan's commit (ADR 0233); default every path asked for. */
+    /** The paths git finds at a plan's commit; default every path asked for. */
     touched?: PathsRead;
-    /** Runs while a plan's paths are read, before the read answers (ADR 0233). */
+    /** Runs while a plan's paths are read, before the read answers. */
     whileReading?: () => void;
-    /** The files git finds at the head a Taster reviewed (ADR 0421); default none. */
+    /** The files git finds at the head a Taster reviewed; default none. */
     cited?: FilesRead;
-    /** Runs while those files are read, before the read answers (ADR 0421). */
+    /** Runs while those files are read, before the read answers. */
     whileCiting?: () => void;
     /** Runs while the commits are counted, before the count answers. */
     whileCounting?: () => void;
@@ -159,9 +159,9 @@ const setup = (
   const read: { file: string; maxBytes: number; root: string }[] = [];
   /** Each out doc cleared, with how many starts of claude came before it. */
   const cleared: { file: string; root: string; starts: number }[] = [];
-  /** Each out doc put back from a copy, with how many starts of claude came before it (ADR 0175). */
+  /** Each out doc put back from a copy, with how many starts of claude came before it. */
   const restored: { file: string; root: string; copy: string; starts: number }[] = [];
-  /** Each copy of an out doc kept as an attempt ended (ADR 0175). */
+  /** Each copy of an out doc kept as an attempt ended. */
   const copied: { file: string; text: string }[] = [];
   let clock = 0;
   const deps: ClaudeRunnerDeps = {
@@ -301,7 +301,7 @@ describe('claudeBrewerRunner', () => {
     );
   });
 
-  // Review of #380: a resumed run that writes no out doc would otherwise be read by the one the
+  // A resumed run that writes no out doc would otherwise be read by the one the
   // run before left, such as its needs_input, and ask its questions again.
   it('removes the out doc a run before left before claude resumes its session, and only then (ADR 0118)', async () => {
     const resuming = plan();
@@ -323,7 +323,7 @@ describe('claudeBrewerRunner', () => {
     assert.deepEqual(fresh.cleared, []);
   });
 
-  // ADR 0175: the out doc is the work the resumed session is told to finish.
+  // The out doc is the work the resumed session is told to finish.
   it('keeps the out doc a run that ran out of turns left, putting its copy back, instead of removing it', async () => {
     const resuming = plan();
     const outDocFrom = join('/work', 'attempt', '1.out.md');
@@ -360,7 +360,7 @@ describe('claudeBrewerRunner', () => {
     assert.match(ending.kind === 'failed' ? ending.reason : '', /outside the worktree/);
   });
 
-  // ADR 0175: a recreated worktree would have lost it.
+  // A recreated worktree would have lost it.
   it('keeps a copy of the out doc beside the settings file when the attempt ran out of turns and can resume', async () => {
     const overrun = { ...attempt, limits: { ...limits, maxTurns: 1, resumable: true } };
     const ran = setup(
@@ -400,7 +400,7 @@ describe('claudeBrewerRunner', () => {
     assert.equal(end.ending.kind === 'failed' && end.ending.overran, 'turns');
   });
 
-  // ADR 0457 amends ADR 0175: the supervisor stops an attempt at its deadline or for a hung
+  // The supervisor stops an attempt at its deadline or for a hung
   // process, and its retry resumes the session, which needs the out doc the stopped run left.
   describe('an attempt that is stopped while claude runs (ADR 0457)', () => {
     const hung = { lines: fixture('success.jsonl').slice(0, 2), hang: true } as const;
@@ -451,7 +451,7 @@ describe('claudeBrewerRunner', () => {
     assert.match(ending.kind === 'failed' ? ending.reason : '', /EBUSY/);
   });
 
-  // What success.jsonl took (ADR 0172).
+  // What success.jsonl took.
   const cleanReceipt = {
     complete: true,
     durationMs: 1568,
@@ -482,7 +482,7 @@ describe('claudeBrewerRunner', () => {
       usage: { inputTokens: 2, outputTokens: 4, cacheReadTokens: 1670, cacheWriteTokens: 2452 },
       receipt: cleanReceipt,
       session: { sessionId: session(1), model: 'claude-haiku-5-5', claudeVersion: '2.1.301' },
-      // Its text as read, for the state branch (ADR 0103).
+      // Its text as read, for the state branch.
       outDoc: done,
     });
     assert.deepEqual(
@@ -770,7 +770,7 @@ describe('claudeBrewerRunner', () => {
       blockerKind: 'environment',
       summary: '2 permission denials, maxDenials is 2; denied: Write, Bash',
     });
-    // Stopped before its result: what was seen, the refused rule named (ADR 0172).
+    // Stopped before its result: what was seen, the refused rule named.
     assert.equal(end.receipt?.complete, false);
     assert.deepEqual(end.receipt?.denied, [
       { tool: 'Write', count: 1, refused: [] },
@@ -778,7 +778,7 @@ describe('claudeBrewerRunner', () => {
     ]);
   });
 
-  // ADR 0047: the process is stopped at that line, so it spends no more turns.
+  // The process is stopped at that line, so it spends no more turns.
   it('stops the process at a mismatched init or at maxDenials, and not at a clean run', async () => {
     for (const [file, id, tools, maxDenials, stopped] of [
       ['tool-removed-by-deny.jsonl', 14, ['Read', 'Bash'], 5, true],
@@ -809,7 +809,7 @@ describe('claudeBrewerRunner', () => {
     });
   });
 
-  // The consultant's item 4 (#11): never spend another attempt on the same wrong model.
+  // Never spend another attempt on the same wrong model.
   it('blocks on the environment when claude fails before the model replied', async () => {
     const { runner } = setup(
       { lines: fixture('model-not-found.jsonl'), result: exited(1) },
@@ -823,7 +823,7 @@ describe('claudeBrewerRunner', () => {
     );
   });
 
-  // #134: a refusal claude says it will repeat is the environment at once, without a retry.
+  // A refusal claude says it will repeat is the environment at once, without a retry.
   it('blocks on a lasting refusal from the first start, without starting claude again', async () => {
     for (const said of [
       "error: unknown option '--bogus'",
@@ -844,7 +844,7 @@ describe('claudeBrewerRunner', () => {
     }
   });
 
-  // #134: a network blip at startup must not get the batch Stuck.
+  // A network blip at startup must not get the batch Stuck.
   it('starts claude once more after a failure before its first line that names no lasting cause', async () => {
     const { calls, waits, runner } = setup([
       { lines: [], result: exited(1, 'Error: connect ECONNRESET 160.79.104.10:443\n') },
@@ -872,7 +872,7 @@ describe('claudeBrewerRunner', () => {
     });
   });
 
-  // Review of #136: claude 2.1.301 refuses a session id that a start which wrote its stream has
+  // claude 2.1.301 refuses a session id that a start which wrote its stream has
   // taken; it would refuse it again, so it is a lasting refusal, not one to retry.
   it('blocks on a session id that is already in use, without starting claude again', async () => {
     const { calls, waits, runner } = setup(
@@ -916,7 +916,7 @@ describe('claudeBrewerRunner', () => {
     }
   });
 
-  // ADR 0046, ADR 0048: only an exit before any stream line gets one more start.
+  // Only an exit before any stream line gets one more start.
   it('never starts claude again after it wrote a line', async () => {
     for (const [file, id, tools, result] of [
       ['tool-removed-by-deny.jsonl', 14, ['Read', 'Bash'], exited(0)],
@@ -1014,7 +1014,7 @@ describe('claudeBrewerRunner', () => {
   });
 
   // On Windows a crash before the first line exits with an NTSTATUS code, past any code claude
-  // exits with: a crash to retry, not the environment (review of #133).
+  // exits with: a crash to retry, not the environment.
   it('fails, retryably, when claude crashed before its first line with a Windows crash status', async () => {
     const { runner } = setup({ lines: [], result: exited(3221225477) }, { outDoc: undefined });
     const end = await runner.start(attempt).ended;
@@ -1032,7 +1032,7 @@ describe('claudeBrewerRunner', () => {
     );
     const running = runner.start(attempt);
     running.stop();
-    // It ends before the event loop turns once more: no wall time to compare (ADR 0070).
+    // It ends before the event loop turns once more: no wall time to compare.
     const late = new Promise<'still running'>((answer) =>
       setImmediate(() => answer('still running')),
     );
@@ -1042,7 +1042,7 @@ describe('claudeBrewerRunner', () => {
     assert.equal(runner.progress(attempt.ref), undefined);
   });
 
-  // ADR 0047: an event may hold a whole file the brewer read.
+  // An event may hold a whole file the brewer read.
   it('allows a stream line of 8 MiB', async () => {
     const { calls, runner } = setup({ lines: fixture('success.jsonl'), result: exited(0) });
     await runner.start(attempt).ended;
@@ -1062,7 +1062,6 @@ describe('claudeBrewerRunner', () => {
     });
   });
 
-  // Review of #459: claude never ran, so there is nothing it took (ADR 0172).
   it('ends with no receipt when claude could not start', async () => {
     const { runner } = setup(
       { lines: [], result: { exitCode: null, stderr: 'claude: not found on PATH (ENOENT)' } },
@@ -1092,7 +1091,7 @@ describe('claudeBrewerRunner', () => {
   });
 
   // A repository's toolchain rules reach the attempt unchecked by the brewer schema, and Claude
-  // Code never consults a Write path rule (ADR 0093).
+  // Code never consults a Write path rule.
   it('fails, not retryably, and starts nothing, when a rule names a Write path', async () => {
     const writing = plan();
     const { calls, runner } = setup(
@@ -1146,7 +1145,7 @@ describe('claudeBrewerRunner', () => {
     assert.equal(end.ending.kind === 'failed' && end.ending.retryable, true);
   });
 
-  // ADR 0042, ADR 0457: claude's own stop is the turn limit; a fresh attempt would meet it again.
+  // claude's own stop is the turn limit; a fresh attempt would meet it again.
   it('fails, not retryably, when claude stopped at its maximum turns and the run cannot be resumed', async () => {
     const { runner } = setup(
       { lines: fixture('max-turns.jsonl'), result: exited(1) },
@@ -1177,7 +1176,7 @@ describe('claudeBrewerRunner', () => {
     assert.equal(end.receipt?.turns, 1);
   });
 
-  // #238, ADR 0091, ADR 0206: claude refuses every request until the window resets, so retrying
+  // claude refuses every request until the window resets, so retrying
   // now would spend the step's attempts on the same refusal. The engine holds the brewers.
   it('blocks on the environment when a usage window ran out, naming the limit and its reset', async () => {
     const [initLine] = fixture('success.jsonl');
@@ -1199,7 +1198,7 @@ describe('claudeBrewerRunner', () => {
     }
   });
 
-  // #257, ADR 0129: no request goes through until a human raises the limit, so retrying now
+  // No request goes through until a human raises the limit, so retrying now
   // would spend the step's attempts on the same refusal.
   it('blocks on the environment when a spend limit refused it', async () => {
     const [initLine] = fixture('success.jsonl');
@@ -1238,7 +1237,7 @@ describe('claudeBrewerRunner', () => {
     const running = runner.start(attempt);
     await new Promise((settled) => setImmediate(settled));
     const progress = runner.progress(attempt.ref);
-    // Its sign of life is the last line it read, after the start at(1) (ADR 0457), and one turn.
+    // Its sign of life is the last line it read, after the start at(1), and one turn.
     assert.ok(progress !== undefined && progress.lastProgressAt.getTime() > at(1).getTime());
     assert.equal(progress.turn, 1);
     running.stop();
@@ -1470,7 +1469,7 @@ describe('restoreOutDocFile (ADR 0175)', () => {
     assert.equal(readFileSync(join(worktree, 'plan.md'), 'utf8'), 'written since');
   });
 
-  // Review of #496: an untracked folder is not in a worktree recreated from its branch.
+  // An untracked folder is not in a worktree recreated from its branch.
   it('does nothing when the out doc folder is not in the worktree, so the session resumes without it', () => {
     const copy = join(dir.path, '1.out.md');
     writeFileSync(copy, 'the gauge so far');
@@ -1478,7 +1477,7 @@ describe('restoreOutDocFile (ADR 0175)', () => {
     assert.equal(existsSync(join(dir.path, 'notes')), false);
   });
 
-  // Review of #496: only a missing copy is skipped; one that cannot be read stops the attempt.
+  // Only a missing copy is skipped; one that cannot be read stops the attempt.
   it('throws, writing nothing, when the copy cannot be read', () => {
     const copy = join(dir.path, '1.out.md');
     mkdirSync(copy);
@@ -1512,7 +1511,7 @@ describe('restoreOutDocFile (ADR 0175)', () => {
   });
 });
 
-// The runner's real wait before it starts claude once more (ADR 0048).
+// The runner's real wait before it starts claude once more.
 describe('waitFor', () => {
   it('resolves after its time', async () => {
     const started = performance.now();
@@ -1521,13 +1520,13 @@ describe('waitFor', () => {
   });
 
   // The clock stands still, so only the abort can end the wait, and it ends before the event loop
-  // turns once more: no wall time to compare, so load cannot fail it (ADR 0070).
+  // turns once more: no wall time to compare, so load cannot fail it.
   it('resolves at once when the signal aborts, before its time', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const stop = new AbortController();
     const waited = waitFor(60_000, stop.signal);
     stop.abort();
-    // A loaded machine takes the CPU away for a while (#147).
+    // A loaded machine takes the CPU away for a while.
     descheduled(1100);
     const first = await Promise.race([
       waited.then(() => 'resolved' as const),
@@ -1536,8 +1535,8 @@ describe('waitFor', () => {
     assert.equal(first, 'resolved');
   });
 
-  // Review of #136: a stop that came before the wait began must not cost the wait.
-  // Review of #136: a wait cut short leaves no timer behind.
+  // A stop that came before the wait began must not cost the wait, and a wait cut short leaves
+  // no timer behind.
   it('clears its timer when the signal aborts', async () => {
     const cleared: unknown[] = [];
     const timers = {
@@ -1556,7 +1555,7 @@ describe('waitFor', () => {
   it('resolves at once when the signal had already aborted', async () => {
     const stop = new AbortController();
     stop.abort();
-    // It resolves before the event loop turns once more: no wall time to compare (ADR 0070).
+    // It resolves before the event loop turns once more: no wall time to compare.
     const late = new Promise<'late'>((answer) => setImmediate(() => answer('late')));
     const first = await Promise.race([
       waitFor(60_000, stop.signal).then(() => 'now' as const),
@@ -1566,7 +1565,6 @@ describe('waitFor', () => {
   });
 });
 
-// ADR 0183: the engine's fixed rules reach claude as an appended system prompt file.
 describe('claudeBrewerRunner: the system prompt file (ADR 0183)', () => {
   const settingsFile = '/work/attempt/settings.json';
   const systemPrompt = {
@@ -1610,7 +1608,6 @@ describe('claudeBrewerRunner: the system prompt file (ADR 0183)', () => {
     assert.ok(calls[0]?.args.includes('--resume'));
   });
 
-  // Review of #491: claude never starts without its rules.
   it('does not start claude when the file cannot be written', async () => {
     const { calls, runner } = setup(
       { lines: fixture('success.jsonl'), result: exited(0) },

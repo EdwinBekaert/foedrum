@@ -1,7 +1,7 @@
-// `foedrum merged <issue>... <pull-request>` through runCli (ADR 1496): it reads the pull request's
+// `foedrum merged <issue>... <pull-request>` through runCli: it reads the pull request's
 // state through the intake's tracker, as serve reads it, and records through the command log one
 // event per sub-order, or nothing when one is refused. An in-memory store and a fake tracker, no
-// network (ADR 0021).
+// network.
 
 import assert from 'node:assert/strict';
 import { join, sep } from 'node:path';

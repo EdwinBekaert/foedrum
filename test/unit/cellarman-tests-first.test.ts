@@ -1,7 +1,7 @@
-// The Cellarman's rules for the code the Gauger's tests do not reach (#1396): a failing test of his
+// The Cellarman's rules for the code the Gauger's tests do not reach: a failing test of his
 // own first, in a test file the batch added, and a run of the testChanged input after his last code
-// commit that he fixes before he ends. The rule that an older test file's test is a finding for the
-// Gauger, and the whole-suite rule, stay as they were (ADR 0482).
+// commit that he fixes before he ends, beside the rule that an older test file's test is a finding
+// for the Gauger, and the whole-suite rule.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

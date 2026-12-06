@@ -1,4 +1,4 @@
-// The schemas of the events of `claude --output-format stream-json` (ADR 0042): a regression test of
+// The schemas of the events of `claude --output-format stream-json`: a regression test of
 // what each accepts and refuses, parsed from synthetic events. They are loose objects, so a field
 // claude adds passes; the near misses are the literals and the fields the runner reads.
 

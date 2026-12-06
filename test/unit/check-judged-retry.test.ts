@@ -1,7 +1,7 @@
-// A person's retry of a batch the same check stopped, after its one rerun failed again (#1323, ADR
-// 0432): the retried round has no rerun to offer, so it may not judge the failure not this change's
+// A person's retry of a batch the same check stopped, after its one rerun failed again: the
+// retried round has no rerun to offer, so it may not judge the failure not this change's
 // with no commit, and its prompt says no rerun comes. The command log is the real one on a store in
-// memory, and no test reaches GitHub (ADR 0021).
+// memory, and no test reaches GitHub.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';

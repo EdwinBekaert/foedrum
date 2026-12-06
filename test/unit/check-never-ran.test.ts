@@ -1,9 +1,8 @@
 // A failing check on a batch's open pull request that never ran the tests (a job cancelled, a job
 // GitHub gave no runner): the engine runs it again and counts no fix round, the batch stays On tap;
 // the same check never running twice in a row on the same head stops the batch with `no_runner`.
-// A check that ran its tests and failed sends the batch back for a round, as before (#1373, amends
-// ADR 0432 and ADR 0219). The command log is the real one on a store in memory, and no test reaches
-// GitHub (ADR 0021).
+// A check that ran its tests and failed sends the batch back for a round. The command log is the
+// real one on a store in memory, and no test reaches GitHub.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';

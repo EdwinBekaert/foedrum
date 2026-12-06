@@ -1,5 +1,5 @@
-// The coverage report files of a worktree (ADR 0274): LCOV by file, Cobertura merged from every
-// `coverage.cobertura.xml` under a folder pattern, each file read as a test report is (ADR 0078).
+// The coverage report files of a worktree: LCOV by file, Cobertura merged from every
+// `coverage.cobertura.xml` under a folder pattern, each file read as a test report is.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
