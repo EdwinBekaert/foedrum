@@ -20,7 +20,7 @@ export interface ReadySubOrder {
 
 /**
  * The merged pull requests of `issue`, by URL: of one of its batches, or of a bottle it is in,
- * which its bottled batches record as theirs (ADR 0211).
+ * which its bottled batches record as theirs (ADR 0211), or the one a person recorded (ADR 1496).
  */
 export const mergedOf = (state: State, issue: number): string[] =>
   [
@@ -32,6 +32,8 @@ export const mergedOf = (state: State, issue: number): string[] =>
     ...[...state.bottles.values()]
       .filter((bottle) => bottle.subOrders.includes(issue))
       .map((bottle) => bottle.pullRequest),
+    // A person's record that its work merged in a pull request none of its batches opened (ADR 1496).
+    ...[state.subOrders.get(issue)?.merged?.pullRequest ?? []].flat(),
   ].filter((url) => state.merges.has(url));
 
 /** The merged pull requests of `issue` whose merge the fold recorded before position `seq`. */
@@ -98,6 +100,8 @@ export const readySubOrders = (state: State): ReadySubOrder[] => {
     if (state.batches.get(parentBatchId)?.lane.kind === 'cancelled') continue;
     for (const issue of subOrders) {
       if ((state.subOrders.get(issue)?.batchIds.length ?? 0) > 0) continue;
+      // Its work merged by hand: nothing is left to brew (ADR 1496).
+      if (state.subOrders.get(issue)?.merged !== undefined) continue;
       // A person's entry is never brewed (ADR 1266).
       if (forAPerson(state.subOrders.get(issue)?.touches)) continue;
       const blockers = dependencies.filter((dependency) => dependency.subOrder === issue);

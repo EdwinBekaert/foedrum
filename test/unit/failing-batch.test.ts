@@ -775,7 +775,7 @@ describe('a batch that keeps failing (ADR 0335)', () => {
       onTap('b1');
       const github = fakeGitHub();
       const brewery = 'alice/brewery';
-      const closes = breweryCloseEffects({ marks: github.marks('alice'), brewery });
+      const closes = breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' });
       const failingSource: DriverEffects = {
         due: () => {
           throw new Error('boom');

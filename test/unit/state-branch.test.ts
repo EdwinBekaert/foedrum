@@ -22,6 +22,7 @@ import {
   unsafeEntries,
 } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 import { windDownEnded, windDownStarted } from '../helpers/wind-down.ts';
 
 const pullRequest = 'https://github.com/acme/api/pull/7';
@@ -249,6 +250,11 @@ describe('logPathOf', () => {
     'order.continued': [
       { type: 'order.continued', order: { issue: 12 }, by: 'ada', via: 'terminal' },
       'events.jsonl',
+    ],
+    // A sub-order merged by hand goes with its order's batch, which rack archives (ADR 1496).
+    'sub_order.merged': [
+      subOrderMerged(144, 'https://github.com/acme/web/pull/1489', 'b1'),
+      'batches/b1/events.jsonl',
     ],
     // A wind-down names no batch: it holds the whole Brewery's intake (#1239).
     'wind_down.started': [windDownStarted(), 'events.jsonl'],
