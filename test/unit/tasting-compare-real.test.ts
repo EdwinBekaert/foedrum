@@ -838,7 +838,7 @@ describe('tasting-compare --real', () => {
           steps.map((step) => ({ id: step.id, brewer: step.brewer, lens: step.lens }));
         assert.deepEqual(named(tasteOf(lensRecipe())), [
           ...named(tasteOf(realRecipeText('855-reads'))),
-          { id: 'design-conformance', brewer: 'taster', lens: 'diff/design-conformance' },
+          brewerStep('design-conformance', 'taster', { lens: 'diff/design-conformance' }),
         ]);
       });
 

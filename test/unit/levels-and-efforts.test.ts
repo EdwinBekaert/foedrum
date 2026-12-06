@@ -188,7 +188,8 @@ describe('model levels and efforts of Foedrum’s own (#1058, ADR 0397)', () => 
       guidance: testGuidance,
       testFirst: false,
       steps: [
-        { id: 'brew', brewer: 'cellarman', model: 'standard', effort },
+        // The effort is any string, so it goes on top of the step the helper builds.
+        { ...brewerStep('brew', 'cellarman', { model: 'standard' }), effort },
         { action: 'openPullRequest' },
       ],
     });

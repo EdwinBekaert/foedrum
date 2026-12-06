@@ -4,7 +4,10 @@
 import type { CheckRef, Step } from '../../src/schemas/recipe.ts';
 
 type BrewerFields = Partial<Omit<Extract<Step, { brewer: string }>, 'id' | 'brewer'>>;
-type CheckFields = Partial<Omit<Extract<Step, { check: unknown }>, 'id' | 'check'>>;
+// The fields of each kind of check step, a check and a red proof, apart: an `Omit` of the two
+// together would keep only the fields they share.
+type FieldsOf<S> = S extends unknown ? Partial<Omit<S, 'id' | 'check'>> : never;
+type CheckFields = FieldsOf<Extract<Step, { check: unknown }>>;
 type BrewerStep<Id, Fields> = (Id extends string ? { id: Id } : unknown) & {
   brewer: string;
 } & Fields;

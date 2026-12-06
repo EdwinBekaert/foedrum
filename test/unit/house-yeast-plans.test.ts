@@ -529,12 +529,12 @@ describe("createAttemptPlans: the git reads of a parallel group's Tasters at one
         text: recipeText(
           'amber',
           [
-            { id: 'implement', brewer: 'cellarman' },
+            brewerStep('implement', 'cellarman'),
             {
               id: 'taste',
               parallel: [
-                { id: 'correctness', brewer: 'taster', lens: 'diff/correctness' },
-                { id: 'security', brewer: 'taster', lens: 'diff/security' },
+                brewerStep('correctness', 'taster', { lens: 'diff/correctness' }),
+                brewerStep('security', 'taster', { lens: 'diff/security' }),
               ],
               onFindings: { goto: 'implement', maxRounds: 1 },
             },

@@ -7,6 +7,7 @@ import { pullRequestRoute, pullRequestWhy } from '../../src/engine/pull-request-
 import { type BreweryFiles, loadRecipes } from '../../src/engine/recipe-files.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
 import { brewerText, recipeText, writerFile } from '../helpers/brewery-files.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const OPEN = 'open-pull-request';
 
@@ -16,9 +17,9 @@ const taster = {
 };
 const lenses = [{ path: 'defaults/lenses/diff/security.md', text: 'Look at security.' }];
 
-const implement = { id: 'implement', brewer: 'cellarman' };
-const blend = { id: 'blend', brewer: 'blender', model: 'strong', onlyWhenSent: true };
-const security = { id: 'security', brewer: 'taster', lens: 'diff/security' };
+const implement = brewerStep('implement', 'cellarman');
+const blend = brewerStep('blend', 'blender', { model: 'strong', onlyWhenSent: true });
+const security = brewerStep('security', 'taster', { lens: 'diff/security' });
 const tasting = {
   id: 'tasting',
   parallel: [security],
@@ -88,13 +89,13 @@ describe('loadRecipes: a conflict route on a check that merges no base (#1402, A
     `recipes/pint.jsonc: step "${name}" has "onConflict", which only the last passing check before the openPullRequest action follows, since the base merges there (ADR 1402)`;
 
   it('refuses it on a passing check that is not the last before the pull request', () => {
-    const lint = { id: 'lint', check: 'lint', onConflict: toBlend };
-    const green = { id: 'green', check: 'test', onConflict: toBlend };
+    const lint = checkStep('lint', 'lint', { onConflict: toBlend });
+    const green = checkStep('green', 'test', { onConflict: toBlend });
     assert.deepEqual(problemsOf([implement, blend, lint, green, opens]), [unmerged('lint')]);
   });
 
   it('refuses it on the last passing check of a recipe that opens no pull request', () => {
-    const green = { id: 'green', check: 'test', onConflict: toBlend };
+    const green = checkStep('green', 'test', { onConflict: toBlend });
     // Its writers' commits are refused too, as no step opens a pull request with them.
     assert.deepEqual(
       problemsOf([implement, blend, green]).filter((line) => line.includes('"onConflict"')),
@@ -103,8 +104,8 @@ describe('loadRecipes: a conflict route on a check that merges no base (#1402, A
   });
 
   it('loads it on the last passing check before the pull request', () => {
-    const lint = { id: 'lint', check: 'lint' };
-    const green = { id: 'green', check: 'test', onConflict: toBlend };
+    const lint = checkStep('lint', 'lint');
+    const green = checkStep('green', 'test', { onConflict: toBlend });
     assert.equal(
       recipeOf([implement, blend, lint, green, opens]).routesTo('green', 'conflict'),
       'blend',
@@ -112,16 +113,16 @@ describe('loadRecipes: a conflict route on a check that merges no base (#1402, A
   });
 
   it("loads it on the check that merges the base when a later passing check's when is false", () => {
-    const green = { id: 'green', check: 'test', onConflict: toBlend };
-    const late = { id: 'late', check: 'lint', when: 'recipe.testFirst' };
+    const green = checkStep('green', 'test', { onConflict: toBlend });
+    const late = checkStep('late', 'lint', { when: 'recipe.testFirst' });
     const pint = recipeOf([implement, blend, green, late, opens]);
     assert.equal(pint.mergesBase('green'), true);
     assert.equal(pint.routesTo('green', 'conflict'), 'blend');
   });
 
   it('refuses it on a later passing check whose when is false, which merges no base', () => {
-    const green = { id: 'green', check: 'test' };
-    const late = { id: 'late', check: 'lint', when: 'recipe.testFirst', onConflict: toBlend };
+    const green = checkStep('green', 'test');
+    const late = checkStep('late', 'lint', { when: 'recipe.testFirst', onConflict: toBlend });
     assert.deepEqual(problemsOf([implement, blend, green, late, opens]), [unmerged('late')]);
   });
 });
@@ -132,12 +133,10 @@ describe('loadRecipes: a conflict route back to a parallel group (#1402, ADR 140
     `recipes/pint.jsonc: step "${name}" routes back to the parallel group "tasting": route to one of the steps before it (ADR 0168)`;
 
   it("refuses a check's conflict route back to a group", () => {
-    const recheck = {
-      id: 'recheck',
-      check: 'test',
+    const recheck = checkStep('recheck', 'test', {
       onFail: { goto: 'implement', maxRounds: 1 },
       onConflict: { goto: 'tasting', maxRounds: 1 },
-    };
+    });
     assert.deepEqual(problemsOf(steps(recheck, opens)), [route('recheck')]);
   });
 

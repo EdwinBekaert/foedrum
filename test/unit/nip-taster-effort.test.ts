@@ -175,12 +175,13 @@ describe("nip's Tasters at high effort, without the Taster's read of the rules (
             'amber',
             [
               brewerStep('implement', 'cellarman'),
+              // The effort is any string, so it goes on top of the step the helper builds.
               {
-                id: 'deep',
-                brewer: 'taster',
-                lens: 'diff/correctness',
+                ...brewerStep('deep', 'taster', {
+                  lens: 'diff/correctness',
+                  onFindings: { goto: 'implement', maxRounds: 1 },
+                }),
                 effort,
-                onFindings: { goto: 'implement', maxRounds: 1 },
               },
               { action: 'openPullRequest' },
             ],
