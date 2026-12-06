@@ -173,7 +173,7 @@ describe('foedrum merged (ADR 1496)', () => {
   it('refuses a last argument that is no pull request, before it reads anything', async () => {
     const result = await run(['merged', '144', 'https://github.com/acme/web/issues/3']);
     assert.equal(result.exitCode, 2);
-    assert.match(result.stderr, /pull/);
+    assert.match(result.stderr, /pull-request.*Must be a pull request URL/);
     assert.deepEqual(read, []);
     assert.deepEqual(recorded(), []);
   });
