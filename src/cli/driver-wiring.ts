@@ -49,6 +49,7 @@ import { type PullRequestRepository, pullRequestActions } from '../engine/pull-r
 import { rackActions, withRack } from '../engine/rack.ts';
 import { readyForReviewEffects } from '../engine/ready-for-review.ts';
 import { recipeLabelEffects } from '../engine/recipe-label.ts';
+import { writingBrewerOf } from '../engine/recipe-writer.ts';
 import { reviewReplyEffects } from '../engine/review-reply.ts';
 import { siblingEffects } from '../engine/sibling-pull-requests.ts';
 import { StateBranchStopError } from '../engine/state-branch.ts';
@@ -359,6 +360,7 @@ export const wireDriver = async (
     orderTitle: githubOrderTitle(reads, setup.brewery),
     visibility: visibilities.of,
     login,
+    writerOf: (recipe) => writingBrewerOf(setup.recipes, setup.brewers, recipe),
   });
   const tools = new Map(setup.repositories.map(({ repo, tools }) => [repo.toLowerCase(), tools]));
   let driver: Driver | undefined;
