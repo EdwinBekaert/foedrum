@@ -1,4 +1,4 @@
-// The brew-audit workflow's bookkeeping (ADR 0245): which findings it keeps, drops and carries into
+// The brew-audit workflow's bookkeeping: which findings it keeps, drops and carries into
 // findings.json, run as the Workflow tool runs it, a function body, with fake agents.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

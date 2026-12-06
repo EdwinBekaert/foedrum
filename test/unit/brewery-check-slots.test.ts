@@ -1,5 +1,5 @@
-// The slots `breweryCheckSlots` builds for the status board and the watch board (ADR 0526, ADR
-// 1399): what each reader of them gets from foedrum.jsonc, the recipes and what the driver holds.
+// The slots `breweryCheckSlots` builds for the status board and the watch board: what each reader
+// of them gets from foedrum.jsonc, the recipes and what the driver holds.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

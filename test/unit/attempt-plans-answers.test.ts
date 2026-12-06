@@ -1,5 +1,5 @@
-// The limits createAttemptPlans gives the runner for a round sent back from the open pull request
-// (#1177, ADR 0432): the dispositions that answer one of its findings with no commit, which the
+// The limits createAttemptPlans gives the runner for a round sent back from the open pull request:
+// the dispositions that answer one of its findings with no commit, which the
 // runner reads to settle a `done`. A failing-check round gets `not-this-changes` alone, a review's
 // round `dismissed` and `pre-existing`, and a round with no findings route none.
 

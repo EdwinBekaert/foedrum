@@ -1,5 +1,5 @@
 // The step after a Cellarman round that committed nothing when the findings it answered came from a
-// child of a parallel group (ADR 0514, amending ADR 0435), played through `decide` on the default
+// child of a parallel group, played through `decide` on the default
 // nip recipe: the batch goes back into the group, which runs again the children that found
 // something and the one that reads the change every round.
 

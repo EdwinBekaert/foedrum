@@ -1,6 +1,6 @@
 // `foedrum answer` on a findings stop, through cliFromCheckout: which of the open findings are about
 // a test file the batch's Gauger committed is read from the batch's commits in the clone and the
-// repository's test map, and a fix on one goes to the Gauger (ADR 0506). Real Brewery files, and no
+// repository's test map, and a fix on one goes to the Gauger. Real Brewery files, and no
 // process: git answers from a fake that starts nothing, and gh from captured output.
 
 import assert from 'node:assert/strict';

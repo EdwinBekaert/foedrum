@@ -1,5 +1,4 @@
-// What the driver asks about an attempt's brewer, in the recipe the attempt was scheduled under
-// (ADR 0309, ADR 0310).
+// What the driver asks about an attempt's brewer, in the recipe the attempt was scheduled under.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -79,7 +78,7 @@ const lookups = (events: readonly Event[]) => {
   return attemptBrewers({ state: () => state, brewers: loaded.brewers, models });
 };
 
-// brew#1 is scheduled under first, then a person chooses second before it starts (ADR 0240).
+// brew#1 is scheduled under first, then a person chooses second before it starts.
 const switched = [ordered, chosen('first'), scheduled, chosen('second')];
 
 describe('attemptBrewers (ADR 0310)', () => {

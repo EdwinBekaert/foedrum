@@ -1,6 +1,6 @@
-// The order input of an attempt holds the maintainers' comments (ADR 0333): each its own tagged
+// The order input of an attempt holds the maintainers' comments: each its own tagged
 // input after the body, read when a fresh attempt is planned, from which issues, and how a read or a
-// long thread ends; and a resumed session hears those made since (ADR 0338). The GitHub side is
+// long thread ends; and a resumed session hears those made since. The GitHub side is
 // `order-comments.test.ts`'s.
 
 import assert from 'node:assert/strict';
@@ -1021,7 +1021,7 @@ describe("a label-approved order's comments are those made before its approval (
       [
         listed(701, 'ada', 'OWNER', '2026-11-05T09:00:00Z', 'THE-OWNER-BEFORE'),
         listed(702, 'ada', 'OWNER', '2026-11-05T10:00:01Z', 'THE-OWNER-AFTER'),
-        // In the label's own second: a change the order check asks about (ADR 0368).
+        // In the label's own second: a change the order check asks about.
         listed(703, 'ada', 'OWNER', '2026-11-05T10:00:00Z', 'THE-OWNER-SAME-SECOND'),
       ],
       labelled,

@@ -1,4 +1,4 @@
-// Reading the Brewery's recipe and brewer files (ADR 0053), the shell: a real folder under
+// Reading the Brewery's recipe and brewer files, the shell: a real folder under
 // .foedrum/tmp/tests. What the files mean is in recipe-files.test.ts.
 
 import assert from 'node:assert/strict';
@@ -105,7 +105,7 @@ describe('readBreweryFiles', () => {
     assert.equal(found.path, 'defaults/models.jsonc');
     const read = readJsonc(found.text, ModelsConfig);
     assert.ok(read.valid, read.valid ? '' : read.reason);
-    // The tasted list grows with each Flight's pull request (ADR 0416), so only the mapping is pinned.
+    // The tasted list grows with each Flight's pull request, so only the mapping is pinned.
     const { models, efforts } = read.value.claude;
     assert.deepEqual(
       { models, efforts },

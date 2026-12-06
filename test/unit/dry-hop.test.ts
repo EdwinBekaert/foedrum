@@ -1,7 +1,7 @@
-// Dry-hop and the Finer's polish (ADR 1510): a default recipe for an order that keeps what the code
+// Dry-hop and the Finer's polish: a default recipe for an order that keeps what the code
 // does, so no test can fail before it. It loads with test-first off, polishes with a brewer free to
 // change older test files, and hands the test-design Taster the polish's table of the checks it
-// took away. Pure: the defaults as files, plain events, no process (ADR 0021).
+// took away. Pure: the defaults as files, plain events, no process.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -26,11 +26,12 @@ const loaded = (): Extract<LoadedRecipes, { valid: true }> => {
 };
 
 describe('the dry-hop recipe (ADR 1510)', () => {
-  it('maps, polishes, checks, tastes through three lenses and opens its pull request', () => {
+  it('maps, polishes, blends when sent, checks, tastes through three lenses and opens its pull request', () => {
     const { recipes } = loaded();
     assert.deepEqual(recipes.find('dry-hop')?.steps, [
       'map',
       'polish',
+      'blend',
       'green',
       'acceptance',
       'test-design',
@@ -81,6 +82,16 @@ describe('the dry-hop recipe (ADR 1510)', () => {
     }
     assert.equal(dryHop.routesTo('open-pull-request', 'pull_request'), 'polish');
     assert.equal(dryHop.maxRounds('open-pull-request', 'pull_request'), 2);
+  });
+
+  it('sends a conflict at green and on the open pull request to the Blender, three rounds each (ADR 1565)', () => {
+    const result = loaded();
+    const dryHop = result.recipes.find('dry-hop');
+    assert.equal(dryHop?.routesTo('green', 'conflict'), 'blend');
+    assert.equal(dryHop.maxRounds('green', 'conflict'), 3);
+    assert.equal(dryHop.routesTo('open-pull-request', 'conflict'), 'blend');
+    assert.equal(dryHop.maxRounds('open-pull-request', 'conflict'), 3);
+    assert.equal(result.brewers.find('dry-hop', 'blend')?.brewer.name, 'blender');
   });
 
   it('has the test-design Taster, and only it, read the whole change again after every round back', () => {
@@ -160,7 +171,7 @@ describe("the Taster's polish input (ADR 1510)", () => {
 
 describe("the polish's change input (ADR 1510)", () => {
   // A round back to the polish: its first attempt committed, so its out doc covers the whole change
-  // only when it reads the change since the batch started, as the fine does (ADR 0166).
+  // only when it reads the change since the batch started, as the fine does.
   it('gives a polish attempt the change since the batch started, as the fine gets it', async () => {
     const start = 'c'.repeat(40);
     const worktree = (name: string, commit: string) => ({

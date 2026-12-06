@@ -1,4 +1,4 @@
-// The Maltster's map (ADR 0395): Nip and Deep-brew run a read-only `map` step, on the `light`
+// The Maltster's map: Nip and Deep-brew run a read-only `map` step, on the `light`
 // level, before the Gauger, and the Gauger, Cellarman and the Finer read its out doc as an input.
 // The Maltster's survey, maltster-survey, is unchanged beside it but for its name. The fake brewer
 // runner plays every step.
@@ -113,7 +113,7 @@ describe('the default Nip and Deep-brew map the code before the Gauger (ADR 0395
   });
 
   it('nip with test-first off still maps the code, before Cellarman', async () => {
-    // Nip with testFirst off, as a Brewery's own copy of it may be (ADR 0064).
+    // Nip with testFirst off, as a Brewery's own copy of it may be.
     const nipText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'nip.jsonc'), 'utf8').replace(
       '"name": "nip",',
       '"name": "nip", "testFirst": false,',
@@ -376,7 +376,7 @@ describe("the map step's attempt and the brewers that read its map (ADR 0395)", 
   }
 
   it('gives the Gauger no map input in a recipe without a map step: regression test', async () => {
-    // A Brewery's own Nip without the map step, as one made before ADR 0395 is.
+    // A Brewery's own Nip without the map step.
     const nipText = readFileSync(join(FOEDRUM_DEFAULTS, 'recipes', 'nip.jsonc'), 'utf8');
     const withoutStep = nipText.replace(
       '{ "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },',

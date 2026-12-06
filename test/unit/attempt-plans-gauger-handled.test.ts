@@ -1,5 +1,5 @@
 // The route input createAttemptPlans gives the code round a Taster's findings sent back after the
-// Gauger answered some of them (ADR 0528): a brewer the tests guard binds reads those findings as
+// Gauger answered some of them: a brewer the tests guard binds reads those findings as
 // answered, one without the guard as its own. routeOf's text is covered in
 // route-input-gauger-handled.test.ts; this is the planner passing the guard on to it.
 

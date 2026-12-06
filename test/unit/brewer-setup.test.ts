@@ -1,7 +1,7 @@
-// A repository's setup before a brewer (ADR 0163): the plan of every attempt of a brewer with a
-// shell carries its repository's setup, and the brewer runner runs it in the attempt's worktree before claude
+// A repository's setup before a brewer: the plan of every attempt of a brewer with a shell carries
+// its repository's setup, and the brewer runner runs it in the attempt's worktree before claude
 // starts, through the setup's process runner; a setup that does not pass ends the attempt blocked
-// on its environment, before any model tokens (ADR 0021: fake process runners and files).
+// on its environment, before any model tokens. Fake process runners and files.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -68,7 +68,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
     { type: 'step.scheduled', ...ref, deadlineAt },
     started,
   ];
-  // A brewer that commits, whose git.commit grants it shell rules of its own (ADR 0074).
+  // A brewer that commits, whose git.commit grants it shell rules of its own.
   const committingLoaded = loadRecipes({
     recipes: [
       {
@@ -103,7 +103,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
     platform: NodeJS.Platform = 'linux',
     setup: RepositorySetup | null = npmCi,
     brewers = loaded.brewers,
-    // A shell rule, so the brewer can run what the setup installs (ADR 0163).
+    // A shell rule, so the brewer can run what the setup installs.
     tools: readonly string[] = ['Bash(npm test)'],
   ) =>
     createAttemptPlans({
@@ -140,7 +140,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
     const env = plan.setup?.env ?? {};
     assert.equal(env.PATH, '/usr/bin');
     assert.equal(env.npm_config_ignore_scripts, 'true');
-    // claude's login is claude's alone, as for a check (ADR 0069).
+    // claude's login is claude's alone, as for a check.
     assert.equal(env.ANTHROPIC_API_KEY, undefined);
     assert.equal(env.CLAUDE_CONFIG_DIR, undefined);
   });
@@ -462,7 +462,6 @@ describe('claudeBrewerRunner: the setup before claude (ADR 0163)', () => {
     ]);
   });
 
-  // Review of #459: an incomplete receipt measures claude, from its start after the setup.
   it("measures an incomplete receipt from claude's start, after the setup", async () => {
     let clock = new Date('2026-10-17T12:00:00.000Z');
     let setUp = (): void => {};
@@ -526,7 +525,7 @@ describe('claudeBrewerRunner: the setup before claude (ADR 0163)', () => {
     assert.deepEqual(end.readings, passed);
   });
 
-  // The stall limit judges the brewer, not its repository's install (ADR 0027, review of #440).
+  // The stall limit judges the brewer, not its repository's install.
   it("does not count the setup's time against the brewer's stall limit", async () => {
     let time = Date.parse('2026-10-17T12:00:00.000Z');
     let finish = () => {};

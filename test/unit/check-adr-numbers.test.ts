@@ -1,4 +1,4 @@
-// scripts/check-adr-numbers.ts without a process: the folder's names are injected (ADR 0021).
+// scripts/check-adr-numbers.ts without a process: the folder's names are injected.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

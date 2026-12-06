@@ -1,4 +1,4 @@
-// The staleness check on the two lock files' text (ADR 0021): package-lock.json against npm's
+// The staleness check on the two lock files' text: package-lock.json against npm's
 // record of what it installed, node_modules/.package-lock.json.
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// What `foedrum status` says of a batch at a findings stop (ADR 0469): its open findings, numbered
+// What `foedrum status` says of a batch at a findings stop: its open findings, numbered
 // at their file and line with why, and the line to type. Pure: the events are folded.
 
 import assert from 'node:assert/strict';

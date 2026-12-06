@@ -1,6 +1,6 @@
-// What the round a person's `fix` answer sends back reads of a parallel group's stop (ADR 0469): the
-// stop keeps no step per finding, so each finding marked fix is given to the child whose attempt
-// recorded it, as the group's own round names it (ADR 0349). Pure: the events are folded.
+// What the round a person's `fix` answer sends back reads of a parallel group's stop: the stop
+// keeps no step per finding, so each finding marked fix is given to the child whose attempt
+// recorded it, as the group's own round names it. Pure: the events are folded.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

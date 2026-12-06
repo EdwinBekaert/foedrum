@@ -4,7 +4,8 @@
 // order's work, and lists every check it took away with the test that holds it now; the checks
 // read the result; three Tasters review the change side by side, through the acceptance, test
 // design and design conformance lenses, the test-design one with the Finer's table, and every
-// finding goes back to the Finer (ADR 0354); the pull request opens with what came of them.
+// finding goes back to the Finer (ADR 0354); the pull request opens with what came of them. A
+// conflict with the base goes to the Blender (ADR 1565).
 {
   "$schema": "../../schemas/recipe.json",
   "name": "dry-hop",
@@ -20,11 +21,22 @@
     { "id": "map", "brewer": "maltster-map", "model": "light", "effort": "moderate" },
     { "id": "polish", "brewer": "finer-polish", "model": "strong", "effort": "moderate" },
     {
-      // A failure goes back to the Finer, twice at most.
+      // Only a conflict with the base sends the batch here, for the Blender to conclude the merge
+      // (ADR 1565).
+      "id": "blend",
+      "brewer": "blender",
+      "model": "strong",
+      "effort": "moderate",
+      "onlyWhenSent": true
+    },
+    {
+      // A failure goes back to the Finer, twice at most. A conflict at its base merge goes to the
+      // Blender, with rounds of its own.
       "id": "green",
       "check": ["build", "typecheck", "lint", "format", "test"],
       "deadline": "60m",
-      "onFail": { "goto": "polish", "maxRounds": 2 }
+      "onFail": { "goto": "polish", "maxRounds": 2 },
+      "onConflict": { "goto": "blend", "maxRounds": 3 }
     },
     // Every finding of every Taster goes back to the Finer once all three ended, when one asked for
     // changes, three rounds in each run, then the batch is Stuck with the findings still open
@@ -58,6 +70,11 @@
       "onFindings": { "goto": "polish", "maxRounds": 3 }
     },
     // A check that fails on the pull request's head sends the batch back to the Finer, twice at most.
-    { "action": "openPullRequest", "onPullRequestFail": { "goto": "polish", "maxRounds": 2 } }
+    // A conflict with the base that moved goes to the Blender, with rounds of its own.
+    {
+      "action": "openPullRequest",
+      "onPullRequestFail": { "goto": "polish", "maxRounds": 2 },
+      "onConflict": { "goto": "blend", "maxRounds": 3 }
+    }
   ]
 }

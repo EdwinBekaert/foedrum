@@ -1,5 +1,5 @@
-// The denylist's shell for the local gate (ADR 0114): the list and git's answers are injected, so
-// no test reads the real list or starts git (ADR 0021).
+// The denylist's shell for the local gate: the list and git's answers are injected, so no test
+// reads the real list or starts git.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -63,7 +63,7 @@ describe('pushRefusal', () => {
       await pushRefusal(() => set('examplecorp'), git.exec)('/work/tree', 'origin'),
       undefined,
     );
-    // The branch's name is read too, though the push names its remote (ADR 0246).
+    // The branch's name is read too, though the push names its remote.
     const [where, ...logs] = git.calls;
     assert.equal(where?.args[0], 'for-each-ref');
     assert.equal(logs.length, 2);
@@ -145,7 +145,7 @@ describe('pushRefusal', () => {
     );
   });
 
-  // Without the branch's name the gate cannot tell which name the push creates (ADR 0246).
+  // Without the branch's name the gate cannot tell which name the push creates.
   const unnamed: [string, Answer, RegExp][] = [
     ['git fails', { exitCode: 128, output: 'fatal: bad ref' }, /exited 128/],
     ['git times out', { exitCode: null, output: '', killed: 'timed-out' }, /timed out/],
@@ -161,7 +161,7 @@ describe('pushRefusal', () => {
     });
   }
 
-  // The branch names a push creates on the remote leave the machine too (ADR 0246).
+  // The branch names a push creates on the remote leave the machine too.
   it('blocks a push from a branch whose name holds a word, naming the place only', async () => {
     const git = fakeGit(cleanMessages, cleanPatches, ok('612-ExampleCorp-export\torigin\n'));
     const refusal = await pushRefusal(() => set('examplecorp'), git.exec)('/work/tree');

@@ -1,6 +1,6 @@
-// Which attempt afterDriverStop calls the retry of an attempt lost because its driver stopped
-// (ADR 0529): one condition of its guard per test, since `resumeOf` asks for a retry too and would
-// hide a guard dropped here.
+// Which attempt afterDriverStop calls the retry of an attempt lost because its driver stopped:
+// one condition of its guard per test, since `resumeOf` asks for a retry too and would hide a
+// guard dropped here.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

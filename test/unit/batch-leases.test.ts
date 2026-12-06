@@ -1,4 +1,4 @@
-// One driver per batch (ADR 0019): a batch lease is taken when free, renewed by its holder, refused
+// One driver per batch: a batch lease is taken when free, renewed by its holder, refused
 // to another driver while alive, and free again once expired.
 
 import assert from 'node:assert/strict';

@@ -1,4 +1,4 @@
-// What a cancel's release owes the target issue and its Brewery issue (ADR 0466), where the intake
+// What a cancel's release owes the target issue and its Brewery issue, where the intake
 // label is not there to take off or the release was done before the cancel took it off.
 
 import assert from 'node:assert/strict';

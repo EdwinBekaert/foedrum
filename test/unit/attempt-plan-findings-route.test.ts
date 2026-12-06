@@ -1,6 +1,5 @@
-// The findings of the route input that a done with no commit must answer (#1181, ADR 0435): read
-// from the folded events, with no plan: a retry of the routed attempt, and findings its events did
-// not record (ADR 0423).
+// The findings of the route input that a done with no commit must answer: read from the folded
+// events, with no plan: a retry of the routed attempt, and findings its events did not record.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

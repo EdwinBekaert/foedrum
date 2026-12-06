@@ -1,4 +1,4 @@
-// The default Cellarman's prompt for a review's remarks and a failing check (#1177, ADR 0432): its
+// The default Cellarman's prompt for a review's remarks and a failing check: its
 // version, which is bumped when its prompt changes, and what it offers for a failing check.
 
 import assert from 'node:assert/strict';

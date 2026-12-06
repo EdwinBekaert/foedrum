@@ -1,6 +1,6 @@
 // A brewer names a model level and an effort of Foedrum's own, which models.jsonc's `claude` block
-// translates into the model and the effort `claude` runs with (ADR 0397). Pure: serveSetup over
-// the files' text and Foedrum's defaults, no process starts (ADR 0021).
+// translates into the model and the effort `claude` runs with. Pure: serveSetup over the files'
+// text and Foedrum's defaults, no process starts.
 
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
@@ -39,9 +39,9 @@ const DEFAULT_STEPS: readonly (readonly [string, string, string, string])[] = [
   ['deep-mash/recipe-fit', 'taster', 'sonnet', 'medium'],
   ['deep-mash/security', 'taster', 'opus', 'medium'],
   ['deep-mash/lauter', 'brewmaster', 'opus', 'medium'],
-  // Dry-hop came after the levels: its polish runs on opus at medium (ADR 1510).
   ['dry-hop/map', 'maltster-map', 'haiku', 'medium'],
   ['dry-hop/polish', 'finer-polish', 'opus', 'medium'],
+  ['dry-hop/blend', 'blender', 'opus', 'medium'],
   ['dry-hop/acceptance', 'taster', 'sonnet', 'high'],
   ['dry-hop/test-design', 'taster', 'sonnet', 'high'],
   ['dry-hop/design-conformance', 'taster', 'sonnet', 'medium'],

@@ -1,8 +1,8 @@
-// The merge of the base before a batch's last check (ADR 0164), the shell, on a fake git that
-// records every call (ADR 0021): git runs in the worktree through its record under the clone,
-// never by discovery (ADR 0029), a merge found after a kill is read from HEAD and its parents, one
-// left in progress is aborted (ADR 0033), and a failed merge with nothing in conflict throws
-// git's reason. The conflicts, a conflict kept in progress (ADR 0244) and its conclusion are read
+// The merge of the base before a batch's last check, the shell, on a fake git that records every
+// call: git runs in the worktree through its record under the clone, never by discovery, a merge
+// found after a kill is read from HEAD and its parents, one left in progress is aborted, and a
+// failed merge with nothing in conflict throws git's reason. The conflicts, a conflict kept in
+// progress and its conclusion are read
 // from git's own output, recorded once in test/fixtures/git/base-merge/.
 
 import assert from 'node:assert/strict';

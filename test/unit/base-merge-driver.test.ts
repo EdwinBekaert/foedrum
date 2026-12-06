@@ -1,7 +1,7 @@
-// The merge of the base before a batch's last check, the driver's side (ADR 0164): a batch brewed
+// The merge of the base before a batch's last check, the driver's side: a batch brewed
 // through openDriver on fake worktrees, whose green attempt gets the base merged into its worktree
 // before its brewer runs, and whose pull request is pushed from what green checked. No process
-// starts (ADR 0021): git's own answers to the merge are tested in base-merge-git.test.ts.
+// starts: git's own answers to the merge are tested in base-merge-git.test.ts.
 
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -26,7 +26,7 @@ const recipes = fakeRecipes({
     steps: ['implement', 'green', 'open-pull-request'],
     actions: { 'open-pull-request': 'openPullRequest' },
     merges: ['green'],
-    // A failure on the pull request goes back to implement (ADR 0219, ADR 0226).
+    // A failure on the pull request goes back to implement.
     routes: { 'open-pull-request': { pull_request: 'implement' } },
     pullRequests: [],
   }),

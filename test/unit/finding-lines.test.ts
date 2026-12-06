@@ -1,5 +1,4 @@
-// The open findings of a findings stop as the terminal's lines say them (ADR 0192, ADR 0469, ADR
-// 0491): a finding's text is a model's, so a control character in it (an escape that moves the
+// The open findings of a findings stop as the terminal's lines say them: a finding's text is a model's, so a control character in it (an escape that moves the
 // cursor or rewrites a line) never reaches the terminal, in `foedrum stuck`, serve's line or the
 // status row. Pure: the events are folded.
 

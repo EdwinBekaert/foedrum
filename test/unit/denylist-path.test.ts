@@ -1,4 +1,4 @@
-// Where the local gate's personal denylist is and whether it can be read (ADR 0114), with the
+// Where the local gate's personal denylist is and whether it can be read, with the
 // environment, the home directory and the file read injected: no test reads the real list.
 
 import assert from 'node:assert/strict';

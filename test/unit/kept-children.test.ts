@@ -1,4 +1,4 @@
-// The children of a parallel group a round back keeps and those it runs again (ADR 0357, ADR 0547).
+// The children of a parallel group a round back keeps and those it runs again.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

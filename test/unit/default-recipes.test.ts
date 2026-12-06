@@ -11,12 +11,12 @@ import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const root = join(import.meta.dirname, '..', '..', 'defaults');
 // Default brewers and lenses are Markdown, so every JSONC file under defaults/ is a recipe
-// (architecture §14), wherever it is, except the defaults' models.jsonc (ADR 0153).
+// wherever it is, except the defaults' models.jsonc.
 const recipes = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
   (name) => name.endsWith('.jsonc') && name !== 'models.jsonc',
 );
 
-// Default recipes are language-independent (ADR 0023): their check steps name one of the five
+// Default recipes are language-independent: their check steps name one of the five
 // checks, never a literal command. That DefaultRecipe rejects a literal command, also inside a
 // loop, is tested in recipe.test.ts.
 describe('the recipes under defaults/', () => {

@@ -1,4 +1,4 @@
-// A brewer's handover (ADR 0340): its out doc can end with what it learned. The engine keeps that
+// A brewer's handover: its out doc can end with what it learned. The engine keeps that
 // beside the outcome, a person reads it, and no later prompt holds it.
 
 import assert from 'node:assert/strict';

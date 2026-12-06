@@ -96,7 +96,7 @@ describe('scratchFolder', () => {
 describe('the demo Brewery', () => {
   const work = resolve('/scratch/work');
   const clone = resolve('/scratch/web');
-  /** Foedrum's defaults, as serve reads them under every Brewery (ADR 0098). */
+  /** Foedrum's defaults, as serve reads them under every Brewery. */
   const foedrumDefaults = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery')).defaults;
   /** The Brewery's files, and what serve makes of them, with `defaults` under them. */
   const demo = (defaults?: BreweryFiles['defaults']) => {
@@ -172,10 +172,10 @@ describe('the demo Brewery', () => {
       parallel: ['correctness', 'security', 'test-design', 'design-conformance'].map((lens) =>
         brewerStep(lens, 'taster', { model: 'standard', effort: 'moderate', lens: `diff/${lens}` }),
       ),
-      // Every lens's findings send the batch back to implement once (ADR 0193, ADR 0354).
+      // Every lens's findings send the batch back to implement once.
       onFindings: { goto: 'implement', maxRounds: 1 },
     };
-    // Brett mutates the change after the group, advisory (ADR 0319).
+    // Brett mutates the change after the group, advisory.
     const mutants = brewerStep('mutants', 'brett', { model: 'standard', effort: 'moderate' });
     assert.deepStrictEqual(
       recipe.steps,
@@ -192,7 +192,7 @@ describe('the demo Brewery', () => {
     for (const child of children) {
       assert.equal(ready.setup.brewers.find('nip-parallel', child)?.brewer.name, 'taster', child);
     }
-    // Nip in Foedrum's defaults keeps its own group of four lenses (ADR 0197, ADR 0306, ADR 0343).
+    // Nip in Foedrum's defaults keeps its own group of four lenses.
     assert.deepStrictEqual(ready.setup.recipes.find('nip')?.children('taste'), [
       'correctness',
       'acceptance',

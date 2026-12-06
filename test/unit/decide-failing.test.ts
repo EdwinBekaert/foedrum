@@ -1,4 +1,4 @@
-// The mark of a batch that keeps failing in the state machine (ADR 0335): `decide` and `admit`
+// The mark of a batch that keeps failing in the state machine: `decide` and `admit`
 // refuse what cannot be marked, the mark changes no lane, and a person's way out of its Stuck takes
 // it off.
 

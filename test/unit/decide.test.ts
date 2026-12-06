@@ -70,9 +70,9 @@ const context: Context = {
       pullRequests: [pullRequest],
     }),
     nip: fakeRecipe({ steps: ['patch'], pullRequests: [pullRequest] }),
-    // Its one step's answer chooses the recipe (ADR 0232).
+    // Its one step's answer chooses the recipe.
     'mash-in': fakeRecipe({ steps: ['innkeep'], chooses: ['innkeep'] }),
-    // A recipe that plans: its choice records the type mash (ADR 0365).
+    // A recipe that plans: its choice records the type mash.
     wort: fakeRecipe({ type: 'mash', steps: ['plan'], pullRequests: [] }),
   }),
 };
@@ -205,7 +205,7 @@ const stuckOn = (
   at: atNow,
 });
 const next = (stepId: string, attempt = 1) => scheduled(stepId, attempt, inAnHour);
-/** An attempt scheduled because the one before it failed: a retry (ADR 0117). */
+/** An attempt scheduled because the one before it failed: a retry. */
 const retried = (stepId: string, attempt: number) => ({
   ...next(stepId, attempt),
   retry: true as const,
@@ -459,8 +459,8 @@ describe('decide finish', () => {
     });
   });
 
-  // ADR 0436: the event says when the engine decided the attempt ended, by the clock it was given.
-  // Review of #1257: an attempt a Stuck stops never finishes, so the Stuck says when it came.
+  // The event says when the engine decided the attempt ended, by the clock it was given: an
+  // attempt a Stuck stops never finishes, so the Stuck says when it came.
   it('records when the batch went Stuck, by the time the engine decided it', () => {
     const later = new Date('2026-10-15T12:34:56.000Z');
     const failed = { kind: 'failed', retryable: false, reason: 'boom' } as const;
@@ -643,7 +643,6 @@ describe('decide finish', () => {
         findings: [{ severity: 'major', why: 'no deadline', introduced: true }],
       } as const;
       accepts(brewing(), finish(withFindings), [
-        // With its findings (ADR 0221).
         finished(recorded('findings'), 'plan', 1, { kept: [...withFindings.findings], more: 0 }),
         stuckOn({
           kind: 'blocked',
@@ -784,7 +783,7 @@ describe('decide expire: brewing → Stuck (invariant I5)', () => {
 });
 
 describe('decide lose: a lost attempt is retried (ADR 0027)', () => {
-  // A lease that ran out with its owner gone: the driver that ran the attempt stopped (#1372).
+  // A lease that ran out with its owner gone: the driver that ran the attempt stopped.
   const stopped = 'the lease of runner-1 expired at 2026-10-15T11:59:00.000Z';
   // A loss that is no driver's stop: the supervisor records no other reason today, but a `lose`
   // command may carry any (a crash of the attempt itself, a lost worktree).
@@ -1054,7 +1053,7 @@ describe('decide remind (ADR 0025)', () => {
   it('sets the next reminder of a Stuck batch, keeping its reason and options', () => {
     const events = [
       ...brewing(),
-      // Made Stuck earlier than now: the reminder records its own time (ADR 0436).
+      // Made Stuck earlier than now: the reminder records its own time.
       {
         ...stuckEvent(needsInput, ['answer', 'cancel']),
         remindAt: '2026-10-15T11:00:00.000Z',
@@ -1170,7 +1169,7 @@ describe('decide retry and answer: the step a human names, never skipped (ADR 00
       const decision = decide(fold(stuck()), command, skipping);
       assert.deepStrictEqual(decision, decide(fold(stuck()), command, context));
       assert.ok(decision.kind === 'accepted');
-      // An answer is no retry: its attempt is marked answered, and gets the answers (ADR 0118).
+      // An answer is no retry: its attempt is marked answered, and gets the answers.
       const expected =
         command.kind === 'retry' ? retried('plan', 2) : { ...next('plan', 2), answered: true };
       assert.deepStrictEqual(decision.events.at(-1), expected);
@@ -1374,7 +1373,7 @@ describe('decide answer: the answer to a step that chooses the recipe (ADR 0232)
     ...by,
     answers: [{ q: which.q, answer: choice }],
   });
-  // The choice records the recipe the question suggested (ADR 0449), beside the step that asked.
+  // The choice records the recipe the question suggested, beside the step that asked.
   const chose = (recipe: string, reason: string, suggested = which.recommended): Event =>
     ({
       type: 'batch.recipe_chosen',
@@ -1764,7 +1763,7 @@ describe('decide cancel', () => {
     ]);
   });
 
-  // Review of #1257: an attempt a cancel stops never finishes, so the cancel says when it came.
+  // An attempt a cancel stops never finishes, so the cancel says when it came.
   it('records when the batch was cancelled, by the time the engine decided it', () => {
     const later = new Date('2026-10-15T12:34:56.000Z');
     const decision = decide(fold(lanes.brewing), cancel, { ...context, now: later });
@@ -1987,7 +1986,7 @@ describe('decide order_again: a person orders an issue again (ADR 0105)', () => 
         result: null,
       }));
     const released = applied('release.label', 'release.comment', 'release.intake', 'release.ref');
-    // A cancel closes the Brewery issue the batch opened, with a comment (ADR 0466).
+    // A cancel closes the Brewery issue the batch opened, with a comment.
     const releasedWithOrder = applied(
       'release.label',
       'release.comment',
@@ -2284,7 +2283,7 @@ describe('decide: the recipe files are done with no pull request (ADR 0053, #148
     );
   });
 
-  /** A plan of one sub-order, as the Brewmaster's out doc gives it (ADR 0233). */
+  /** A plan of one sub-order, as the Brewmaster's out doc gives it. */
   const plan = {
     status: 'done',
     summary: 'Planned',
@@ -2529,7 +2528,7 @@ describe('decide: an onBlocked route of a recipe file (ADR 0064)', () => {
     attempt,
     ending,
   });
-  // With the Taster's findings, which a later report counts (ADR 0221).
+  // With the Taster's findings, which a later report counts.
   const recorded = (attempt: number): Event => ({
     type: 'step.finished',
     at: '2026-10-15T12:00:00.000Z',
@@ -3653,7 +3652,7 @@ describe('decide: a conflict with the moved base sends the batch back (ADR 0244)
 });
 
 describe('decide: a plan step planned again from review counts each round (ADR 0289, #731)', () => {
-  // The planner writes a plan (ADR 0233) and has two attempts.
+  // The planner writes a plan and has two attempts.
   const loaded = loadRecipes({
     recipes: [
       { path: 'recipes/mash.jsonc', text: recipeText('mash', [brewerStep('plan', 'planner')]) },
@@ -3738,7 +3737,7 @@ describe('decide: approve signs off a plan (ADR 0281, #588)', () => {
   };
   const first = { status: 'done', summary: 'Planned', assumptions: [], subOrders: [subOrder] };
   const second = { ...first, summary: 'Planned again', subOrders: [{ ...subOrder, id: 'two' }] };
-  /** The digest ADR 0281 names: of the recorded out doc's JSON, as the comments' digests are. */
+  /** The plan's digest: of the recorded out doc's JSON, as the comments' digests are. */
   const digestOf = (output: unknown): string =>
     createHash('sha256').update(JSON.stringify(output)).digest('hex').slice(0, 16);
   const planned = (attempt: number, output: unknown): Event => ({
@@ -3774,7 +3773,6 @@ describe('decide: approve signs off a plan (ADR 0281, #588)', () => {
   ];
 
   it('offers approve first for a plan to review (#588)', () => {
-    // And lauter after it (ADR 0286).
     assert.deepStrictEqual(stuckOptions({ kind: 'plan_review', stepId: 'plan', attempt: 1 }), [
       'approve',
       'lauter',

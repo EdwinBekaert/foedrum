@@ -1,6 +1,6 @@
-// What a person is told who answers a findings stop that lists only some of its open findings
-// (ADR 0469, ADR 0491): why it offers no answer, and what to type instead. The decider and the
-// guard before append refuse an answer the stop does not offer, and both say it so. Pure.
+// What a person is told who answers a findings stop that lists only some of its open findings:
+// why it offers no answer, and what to type instead. The decider and the guard before append
+// refuse an answer the stop does not offer, and both say it so. Pure.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

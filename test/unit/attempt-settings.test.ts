@@ -12,20 +12,20 @@ import { AttemptSettings } from '../../src/schemas/attempt-settings.ts';
 import { withinCeiling } from '../../src/schemas/primitives.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
-// The key the schema does not know yet (ADR 0151), read without a type that has it.
+// The key the schema does not know yet, read without a type that has it.
 const attributionOf = (settings: AttemptSettings): unknown =>
   (settings as { attribution?: unknown }).attribution;
 
-// The read block (ADR 0160), read the same way.
+// The read block, read the same way.
 const readBlockOf = (settings: AttemptSettings): unknown =>
   (settings.permissions as { blockReadsOutsideWorkingDirectories?: unknown })
     .blockReadsOutsideWorkingDirectories;
 
-// The folders re-opened to sandboxed commands (ADR 0162), read the same way.
+// The folders re-opened to sandboxed commands, read the same way.
 const allowReadOf = (settings: AttemptSettings): unknown =>
   (settings.sandbox as { filesystem?: { allowRead?: unknown } } | undefined)?.filesystem?.allowRead;
 
-// The npm configuration files hidden inside them (review of #437), read the same way.
+// The npm configuration files hidden inside them, read the same way.
 const denyReadOf = (settings: AttemptSettings): unknown =>
   (settings.sandbox as { filesystem?: { denyRead?: unknown } } | undefined)?.filesystem?.denyRead;
 
@@ -45,9 +45,9 @@ describe('attemptSettings', () => {
     });
   });
 
-  // ADR 0151: with `--setting-sources ""` Claude Code's default attribution applies, and a brewer's
-  // commits in a target repository would get a Co-Authored-By trailer. The empty-string object is
-  // the form every Claude Code version reads; `false` makes an older one skip the whole file.
+  // With `--setting-sources ""` Claude Code's default attribution applies, and a brewer's commits
+  // in a target repository would get a Co-Authored-By trailer. The empty-string object is the form
+  // every Claude Code version reads; `false` makes an older one skip the whole file.
   it('hides the attribution of commits and pull requests without a sandbox', () => {
     const settings = attemptSettings({ allow: ['Read'], deny: [], sandbox: false });
     assert.deepEqual(attributionOf(settings), { commit: '', pr: '', sessionUrl: false });
@@ -81,7 +81,7 @@ describe('attemptSettings', () => {
     assert.deepEqual(settings.permissions.deny, ['AskUserQuestion', 'Bash(git push *)']);
   });
 
-  // ADR 0042: by default a sandbox that cannot start lets commands run unsandboxed.
+  // By default a sandbox that cannot start lets commands run unsandboxed.
   it('requires the sandbox to run when the isolation level relies on it', () => {
     const settings = attemptSettings({ allow: ['Read'], deny: [], sandbox: true });
     assert.equal(settings.sandbox?.enabled, true);
@@ -89,23 +89,23 @@ describe('attemptSettings', () => {
     assert.equal(settings.sandbox?.allowUnsandboxedCommands, false);
   });
 
-  // #234: by default Claude Code runs every sandboxed Bash command without asking, whatever the
-  // allow rules say, dontAsk included (ADR 0087).
+  // By default Claude Code runs every sandboxed Bash command without asking, whatever the allow
+  // rules say, dontAsk included.
   it('lets the allow rules decide for sandboxed commands too', () => {
     const settings = attemptSettings({ allow: ['Read'], deny: [], sandbox: true });
     assert.equal(settings.sandbox?.autoAllowBashIfSandboxed, false);
   });
 
-  // ADR 0414: a list of places that may hold a login has no end; the agent's sandbox keeps the
-  // person's logins from a brewer's commands, and the settings name none.
+  // A list of places that may hold a login has no end; the agent's sandbox keeps the person's
+  // logins from a brewer's commands, and the settings name none.
   it('writes a sandbox block that names no login place', () => {
     const settings = attemptSettings({ allow: ['Read'], deny: [], sandbox: true });
     assert.equal(settings.sandbox?.enabled, true);
     assert.equal(Object.hasOwn(settings.sandbox ?? {}, 'credentials'), false);
   });
 
-  // ADR 0414: a sandboxed command inherits claude's environment, so the agent keys Foedrum passes
-  // to claude are hidden from it by name; no file and no login place is named.
+  // A sandboxed command inherits claude's environment, so the agent keys Foedrum passes to claude
+  // are hidden from it by name; no file and no login place is named.
   it('hides from sandboxed commands the agent keys the driver passes to claude', () => {
     const agentKeys = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN'];
     const settings = attemptSettings({ allow: ['Read'], deny: [], sandbox: true, agentKeys });
@@ -121,23 +121,23 @@ describe('attemptSettings', () => {
     assert.equal(Object.hasOwn(settings, 'sandbox'), false);
   });
 
-  // #247: a sandboxed command reads most of the machine, and a list of credential paths can't be
+  // A sandboxed command reads most of the machine, and a list of credential paths can't be
   // complete. The block denies it the home directory and the other user roots, `/mnt` with the
-  // Windows home on WSL2 among them, and re-opens the working directories (ADR 0160).
+  // Windows home on WSL2 among them, and re-opens the working directories.
   it('blocks sandboxed commands from reading outside the working directories', () => {
     const settings = attemptSettings({ allow: ['Read'], deny: [], sandbox: true });
     assert.equal(readBlockOf(settings), true);
   });
 
-  // Without a sandbox the file tools' rules are already scoped to the worktree (ADR 0093), and the
+  // Without a sandbox the file tools' rules are already scoped to the worktree, and the
   // block would make a shell command the parser can't trace prompt, so be denied.
   it('leaves the read block out without a sandbox', () => {
     const settings = attemptSettings({ allow: ['Read'], deny: [], sandbox: false });
     assert.equal(Object.hasOwn(settings.permissions, 'blockReadsOutsideWorkingDirectories'), false);
   });
 
-  // #427: the block takes a toolchain under the home from sandboxed commands; `allowRead` from the
-  // runner's `--settings` re-opens its folders, never a PATH entry's parent blindly (ADR 0162).
+  // The block takes a toolchain under the home from sandboxed commands; `allowRead` from the
+  // runner's `--settings` re-opens its folders, never a PATH entry's parent blindly.
   describe('the toolchain folders it re-opens to sandboxed commands (ADR 0162)', () => {
     const HOME = '/home/brewer';
     const settingsFor = (PATH: string, more: Partial<AttemptPermissions> = {}) =>
@@ -221,8 +221,8 @@ describe('attemptSettings', () => {
       assert.equal(allowReadOf(settingsFor(entries.join(':'))), undefined);
     });
 
-    // ADR 0414: the person's PATH is their own; a folder on it under the home is re-opened as it
-    // is, whatever it holds, and only the home itself never is.
+    // The person's PATH is their own; a folder on it under the home is re-opened as it is,
+    // whatever it holds, and only the home itself never is.
     it('re-opens a PATH folder under the home as it is, whatever login it may hold', () => {
       const entries = [
         `${HOME}/.config/gh/bin`,
@@ -262,13 +262,13 @@ describe('attemptSettings', () => {
       assert.equal(Object.hasOwn(settings, 'sandbox'), false);
     });
 
-    // Review of #437: a folder whose name starts with the home's is not under it.
+    // A folder whose name starts with the home's is not under it.
     it("re-opens nothing in a folder beside the home whose name starts with the home's", () => {
       const settings = settingsFor(`/home/brewer2/bin:/home/brewer.old/.volta/bin`);
       assert.equal(allowReadOf(settings), undefined);
     });
 
-    // Review of #437: only a layout's own bin goes up to its prefix.
+    // Only a layout's own bin goes up to its prefix.
     it("re-opens a folder deeper than a layout's bin as it is", () => {
       assert.deepEqual(reopened(`${HOME}/.volta/bin/sub:${HOME}/.asdf/shims/x`), [
         `${HOME}/.volta/bin/sub`,
@@ -276,7 +276,7 @@ describe('attemptSettings', () => {
       ]);
     });
 
-    // Review of #437: the home goes through the same normalisation as the PATH folders.
+    // The home goes through the same normalisation as the PATH folders.
     it('re-opens the folders under a home spelled with a trailing slash', () => {
       const settings = attemptSettings({
         allow: ['Read'],
@@ -287,7 +287,7 @@ describe('attemptSettings', () => {
       assert.deepEqual(allowReadOf(settings), [`${HOME}/.volta`]);
     });
 
-    // Review of #437: only nvm's own bin goes up to the version's folder.
+    // Only nvm's own bin goes up to the version's folder.
     it("re-opens a folder beside nvm's bin as it is", () => {
       const entries = [
         `${HOME}/.nvm/versions/node/v24.15.0/lib`,
@@ -296,9 +296,9 @@ describe('attemptSettings', () => {
       assert.deepEqual(reopened(entries.join(':')), entries);
     });
 
-    // Review of #437: npm reads its global configuration from `<prefix>/etc/npmrc` and its builtin
-    // one from the npm package's own `npmrc`, and either can hold the login ADR 0087 hides as
-    // `~/.npmrc`; a deny holds inside a wider allow, a wildcard one too.
+    // npm reads its global configuration from `<prefix>/etc/npmrc` and its builtin one from the
+    // npm package's own `npmrc`, and either can hold the login hidden as `~/.npmrc`; a deny holds
+    // inside a wider allow, a wildcard one too.
     it('hides every npm configuration file inside each folder it re-opens', () => {
       const folders = [
         `${HOME}/.nvm/versions/node/v24.15.0`,
@@ -332,9 +332,9 @@ describe('attemptSettings', () => {
   });
 });
 
-// #135: under dontAsk a bare file-tool rule allows its tool anywhere on disk. Claude Code checks
-// file permissions against Edit(path) and Read(path) rules only, and Edit rules apply to every
-// tool that edits files, so the worktree is Read(./**) and Edit(./**), never Write(./**) (ADR 0093).
+// Under dontAsk a bare file-tool rule allows its tool anywhere on disk. Claude Code checks file
+// permissions against Edit(path) and Read(path) rules only, and Edit rules apply to every tool
+// that edits files, so the worktree is Read(./**) and Edit(./**), never Write(./**).
 describe('attemptSettings and the file tools', () => {
   for (const tool of ['Read', 'Grep', 'Glob']) {
     it(`scopes a bare ${tool} to the worktree as Read(./**)`, () => {
@@ -397,9 +397,9 @@ describe('attemptSettings and the file tools', () => {
   }
 });
 
-// #167: claude matches a deny rule against the command as written, so `git -C . push` gets past
+// claude matches a deny rule against the command as written, so `git -C . push` gets past
 // `Bash(git push *)`, and `git p''ush` past any pattern. A push is denied only when no allow rule
-// matches it, so the settings never allow git with no fixed subcommand (ADR 0062).
+// matches it, so the settings never allow git with no fixed subcommand.
 describe('attemptSettings and git with options before the subcommand', () => {
   const pushes = [
     'git -C . push',
@@ -428,7 +428,7 @@ describe('attemptSettings and git with options before the subcommand', () => {
       `${shell}(git push *)`,
       `${shell}(git push origin)`,
       `${shell}(git.e*)`,
-      // The program word spelt another way, or a wrapper that runs git (review of #170).
+      // The program word spelt another way, or a wrapper that runs git.
       `${shell}(/*)`,
       `${shell}(./*)`,
       `${shell}( git *)`,
@@ -463,7 +463,7 @@ describe('attemptSettings and git with options before the subcommand', () => {
       `${shell}(env git.cmd -C . push)`,
       // A backslash quotes in Bash: g\it runs git.
       ...(shell === 'Bash' ? ['Bash(g\\it *)', 'Bash(C:/Program\\ Files/Git/cmd/git.exe *)'] : []),
-      // git spelt another way after a wrapper (review of #225).
+      // git spelt another way after a wrapper.
       `${shell}(env g''it -C . push)`,
       ...(shell === 'Bash' ? ['Bash(env g\\it -C . push)'] : []),
       `${shell}(env /usr/bin/gi? -C . push)`,
@@ -477,7 +477,7 @@ describe('attemptSettings and git with options before the subcommand', () => {
       });
     }
 
-    // Every wrapper ADR 0062 lists, with a star: each runs `git -C . push` as its argument.
+    // Every wrapper, with a star: each runs `git -C . push` as its argument.
     for (const wrapper of [
       ...['env', 'command', 'exec', 'builtin', 'xargs', 'sudo', 'doas', 'nice', 'nohup', 'time'],
       ...['timeout', 'stdbuf', 'npx', 'eval', 'source', '.', 'iex', 'invoke-expression'],
@@ -519,8 +519,8 @@ describe('attemptSettings and git with options before the subcommand', () => {
   }
 });
 
-// #204: gh answers from the maintainer's login in the OS keyring, and a brewer runs as the same
-// OS user, so no rule a brewer may have starts gh: only the engine talks to GitHub (ADR 0082).
+// gh answers from the maintainer's login in the OS keyring, and a brewer runs as the same OS
+// user, so no rule a brewer may have starts gh: only the engine talks to GitHub.
 describe('attemptSettings and gh', () => {
   const ghCalls = ['gh api user', 'gh pr merge 1', 'gh auth token'];
 
@@ -550,7 +550,7 @@ describe('attemptSettings and gh', () => {
       `${shell}(xargs *)`,
       ...(shell === 'Bash' ? ['Bash(g\\h *)'] : []),
       // gh spelt another way after a wrapper, and git asking gh, its credential helper, for the
-      // login (review of #225).
+      // login.
       `${shell}(env g""h auth token)`,
       `${shell}(bash -c "g"h pr merge 1)`,
       `${shell}(env $(echo gh) api user)`,
@@ -560,11 +560,11 @@ describe('attemptSettings and gh', () => {
       `${shell}(git c*)`,
       `${shell}(/usr/bin/git credential *)`,
       `${shell}(git-credential-manager get)`,
-      // gh by path or with a Windows extension after a wrapper (second review of #225).
+      // gh by path or with a Windows extension after a wrapper.
       `${shell}(env /usr/bin/gh api user)`,
       `${shell}(env gh.exe api user)`,
       `${shell}(xargs c:/tools/gh.cmd pr merge 1)`,
-      // A glob, a brace, cmd's escapes, or a backslash a POSIX shell reads (second review of #225).
+      // A glob, a brace, cmd's escapes, or a backslash a POSIX shell reads.
       `${shell}(env /usr/bin/g? auth token)`,
       `${shell}(env /usr/bin/g[h] api user)`,
       `${shell}(env {gh,} auth token)`,
@@ -589,7 +589,7 @@ describe('attemptSettings and gh', () => {
       `${shell}(cat gh.txt)`,
       `${shell}(npm run gh)`,
       `${shell}(git-lfs install)`,
-      // A wrapper followed by plain words (second review of #225).
+      // A wrapper followed by plain words.
       `${shell}(env NODE_ENV=test npm test)`,
       `${shell}(timeout 60 npm test)`,
     ]) {
@@ -603,8 +603,8 @@ describe('attemptSettings and gh', () => {
   }
 });
 
-// #439: `npm exec`, `pnpm dlx`, `bunx` and the like are `npx` under other names, and the program
-// word of a package manager is read by its subcommand (ADR 0165). Each test names its rule, so the
+// `npm exec`, `pnpm dlx`, `bunx` and the like are `npx` under other names, and the program word
+// of a package manager is read by its subcommand. Each test names its rule, so the
 // runner reports which form passed the check.
 describe('attemptSettings and the runners of a package manager (ADR 0165)', () => {
   const gitReason = /git with no fixed subcommand/;
@@ -970,7 +970,7 @@ describe('writeAttemptSettings', () => {
     });
   });
 
-  // The schema must read the key, or the whole file is refused and no brewer starts (ADR 0151).
+  // The schema must read the key, or the whole file is refused and no brewer starts.
   it('writes the attribution of a sandboxed attempt too', () => {
     const settings = attemptSettings({ allow: ['Read'], deny: [], sandbox: true });
     writeAttemptSettings(file, settings);
@@ -987,12 +987,12 @@ describe('writeAttemptSettings', () => {
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), sandboxed(sandboxBlock));
   });
 
-  // claude would drop the whole file silently, deny rules included (ADR 0042).
+  // claude would drop the whole file silently, deny rules included.
   for (const [what, settings, reason] of [
     ['an unknown key', { permissions: { allow: [], deny: ['AskUserQuestion'] }, model: 'x' }],
     ['a value of the wrong type', { permissions: { allow: 'Read', deny: ['AskUserQuestion'] } }],
     ['a deny list without AskUserQuestion', { permissions: { allow: ['Read(./**)'], deny: [] } }],
-    // #135: a bare file-tool rule allows its tool anywhere on disk (ADR 0093).
+    // A bare file-tool rule allows its tool anywhere on disk.
     ...(['Read', 'Grep', 'Glob'] as const).map(
       (tool) =>
         [
@@ -1053,7 +1053,7 @@ describe('writeAttemptSettings', () => {
       sandboxed({ ...sandboxBlock, autoAllowBashIfSandboxed: true }),
       /autoAllowBashIfSandboxed/,
     ],
-    // Review of #437: what toolchainReads writes, an absolute folder each, at least one.
+    // What toolchainReads writes, an absolute folder each, at least one.
     [
       'a filesystem block that re-opens no folder',
       sandboxed({ ...sandboxBlock, filesystem: { allowRead: [], denyRead: [] } }),
@@ -1098,7 +1098,6 @@ describe('writeAttemptSettings', () => {
   }
 });
 
-// ADR 0414: the schema takes a sandbox block that names no login place, and refuses one that does.
 describe('AttemptSettings: no login places', () => {
   it('accepts a sandbox block that names no login place', () => {
     assert.equal(AttemptSettings.safeParse(sandboxed(sandboxBlock)).success, true);
@@ -1118,7 +1117,7 @@ describe('AttemptSettings: no login places', () => {
   });
 });
 
-// ADR 0414: the one credentials block the schema takes hides variables by name, and no file.
+// The one credentials block the schema takes hides variables by name, and no file.
 describe('AttemptSettings: the agent keys', () => {
   it('accepts a sandbox block that hides the agent keys by name', () => {
     const credentials = { files: [], envVars: [{ name: 'ANTHROPIC_API_KEY', mode: 'deny' }] };

@@ -4,7 +4,7 @@ import { AttemptSettings, alwaysDenied } from '../../src/schemas/attempt-setting
 import { denied } from '../helpers/deny-rule.ts';
 
 // The cluster denies of `git commit -F` and `-t` stop at the option: a message that holds a
-// lower-case flag letter and then an F or a t, such as an identifier, is no option (#1298, ADR 0498).
+// lower-case flag letter and then an F or a t, such as an identifier, is no option.
 
 describe('the cluster denies of git commit -F and -t', () => {
   for (const shell of ['Bash', 'PowerShell']) {

@@ -1,5 +1,4 @@
-// The secret scan's list of merges, which its range depends on (ADR 0187, ADR 0496), with a fake
-// git (ADR 0021).
+// The secret scan's list of merges, which its range depends on, with a fake git.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -1,6 +1,6 @@
-// The pushes of the openPullRequest action (ADR 0071), the shell, with a fake git that records
-// every call (ADR 0021): git reads and pushes in the clone (ADR 0137), fetches the base from a git
-// directory of its own (ADR 0090), never by force, and nothing from outside reaches it as an option.
+// The pushes of the openPullRequest action, the shell, with a fake git that records every call:
+// git reads and pushes in the clone, fetches the base from a git directory of its own, never by
+// force, and nothing from outside reaches it as an option.
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -35,7 +35,7 @@ const recordingGit = (answer: (args: readonly string[]) => GitResult = () => ok(
   return { git, calls };
 };
 
-/** What every git call in the clone runs with: no hook or fsmonitor (ADR 0137). */
+/** What every git call in the clone runs with: no hook or fsmonitor. */
 const IN_CLONE = { 'core.hooksPath': devNull, 'core.fsmonitor': 'false' };
 /** What every call in Foedrum's own git directory runs with: no hook, gc or maintenance. */
 const OWN_CONFIG = {
@@ -159,7 +159,7 @@ describe('openBranchPush: push', () => {
           'push',
           '--no-verify',
           // Only the one ref the ledger records, whatever push.followTags or
-          // push.recurseSubmodules say (review of #370).
+          // push.recurseSubmodules say.
           '--no-follow-tags',
           '--no-recurse-submodules',
           'origin',
@@ -718,7 +718,7 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
     assert.deepEqual(
       calls.map(({ cwd, args }) => [cwd, ...args]),
       [
-        // The merges come first, each with its parents (ADR 0164): the range leaves out what each
+        // The merges come first, each with its parents: the range leaves out what each
         // brought in from the base, so no log asks for it before they are known. None here.
         [clone, 'rev-list', '--merges', '--parents', ...range],
         [
@@ -730,7 +730,7 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
           '--format=%x00%H%n%B',
           ...range,
         ],
-        // Every header as stored: the author, the committer, a signature, an encoding (review of #237).
+        // Every header as stored: the author, the committer, a signature, an encoding.
         [
           clone,
           'log',
@@ -806,7 +806,7 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
         'advice.graftFileDeprecated': 'false',
         // No transport at all, whatever the git version: a lazy fetch fails here instead.
         'protocol.allow': 'never',
-        // And no hook or fsmonitor, as every call in the clone (ADR 0137).
+        // And no hook or fsmonitor, as every call in the clone.
         'core.hooksPath': devNull,
         'core.fsmonitor': 'false',
       });
@@ -827,7 +827,7 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
     ]);
   });
 
-  // Review of #237: `git merge --squash` writes `commit <sha>` lines into the message.
+  // `git merge --squash` writes `commit <sha>` lines into the message.
   it('asks the objects about a commit a message names on a line of its own', async () => {
     const { git, calls } = recordingGit((args) => {
       if (args.includes('--format=raw')) return ok(plainHeaders);
@@ -851,7 +851,7 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
     );
   });
 
-  // Consultant-round review of #237: a clone setting (color.ui=always) once hid every commit line.
+  // A clone setting such as color.ui=always can hide every commit line from the messages read.
   it('refuses when the headers read shows other commits than the messages read', async () => {
     const coloured = `\u001b[33mcommit ${TIP}\u001b[m\nauthor ${token} <x@y.z> 1 +0000\n\n    Clean\n`;
     for (const headers of [coloured, '']) {
@@ -885,7 +885,7 @@ describe('openBranchPush: secretScan (ADR 0079)', () => {
   it("reads with the runner's own output limit, 4 MiB, past which it refuses (regression test)", async () => {
     const { git, calls } = recordingGit(answers);
     await openBranchPush({ git, clone }).secretScan(BASE, TIP);
-    // No limit of the scan's own: the runner kills git at its default (ADR 0035).
+    // No limit of the scan's own: the runner kills git at its default.
     assert.deepEqual(
       calls.map(({ options }) => options?.maxOutputBytes),
       [undefined, undefined, undefined, undefined, undefined],

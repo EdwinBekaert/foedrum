@@ -1,6 +1,6 @@
-// foedrum wind-down through cliFromCheckout (ADR 0472): the command asks for serve's own lock in the
+// foedrum wind-down through cliFromCheckout: the command asks for serve's own lock in the
 // work root the Brewery's files name, so a lock of an interactive session does not let it through.
-// Real files and a real lock, and no process: gh answers from captured output (ADR 0086).
+// Real files and a real lock, and no process: gh answers from captured output.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';

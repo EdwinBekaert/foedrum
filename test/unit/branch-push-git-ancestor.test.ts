@@ -1,5 +1,5 @@
 // A commit the clone never fetched, such as the tip a remote branch was left at, is in no history
-// of the clone's: isAncestor answers false for it instead of failing (ADR 0507).
+// of the clone's: isAncestor answers false for it instead of failing.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

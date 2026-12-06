@@ -1,7 +1,7 @@
-// The GitHub client (ADR 0052, ADR 0073): requests through `gh api --include`, request headers in,
+// The GitHub client: requests through `gh api --include`, request headers in,
 // answer headers out, and the pause on GitHub's rate limit, which fails every request until it
 // ends without reaching GitHub. A fake `gh` (a fake process runner over a fake `fetch`, or
-// captured output) and a fake clock; no process and no network (ADR 0021).
+// captured output) and a fake clock; no process and no network.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -40,7 +40,7 @@ const limited = async (promise: Promise<unknown>): Promise<string> => {
 const at = (ms: number): string => new Date(start + ms).toISOString();
 const seconds = (ms: number): string => String(Math.floor((start + ms) / 1000));
 
-// What gh 2.102.0 printed with --include against a local fake GitHub (ADR 0073): the status line
+// What gh 2.102.0 printed with --include against a local fake GitHub: the status line
 // ends in LF, the headers in CRLF, and an empty line comes before the body.
 const printed = (status: string, headers: string[], body: string): string =>
   `HTTP/1.1 ${status}\n${headers.map((header) => `${header}\r\n`).join('')}\r\n${body}`;

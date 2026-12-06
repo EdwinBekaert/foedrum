@@ -1,8 +1,8 @@
-// `foedrum brew`'s live line from the command's first second to its last (#873), through runBrew.
+// `foedrum brew`'s live line from the command's first second to its last, through runBrew.
 // serve's shell with an in-memory store, fake worktrees, a fake GitHub and the scripted runner,
 // over a fake screen and a virtual clock; a GitHub call, a push, a worktree or a cleanup that takes
 // seconds is a `lag` of that clock, and each test reads what the screen shows while it lasts. No
-// process starts (ADR 0021).
+// process starts.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -87,7 +87,7 @@ const names = (seen: Seen, words: RegExp): void => {
 
 /**
  * A call of `ms` milliseconds kept the line on screen, drawn all along. The brewed time stands
- * still while no attempt runs (ADR 0456), as in each call of this file, so the words of the line
+ * still while no attempt runs, as in each call of this file, so the words of the line
  * do not change with the seconds; the mark turns on its own timer.
  */
 const moved = (seen: Seen, ms: number): void => {
@@ -306,7 +306,7 @@ describe('runBrew', () => {
       it('names the labels, and keeps moving, while it reads them on the way to a refusal', async () => {
         claimed();
         // The target issue is read more than once: `seen` keeps the last, the refusal's. The claim's
-        // open effect reads its labels too (ADR 0537), so the last read starts at 100 s: the run is longer.
+        // open effect reads its labels too, so the last read starts at 100 s: the run is longer.
         const { seen } = await brewTimed({
           request: target,
           seconds: 150,

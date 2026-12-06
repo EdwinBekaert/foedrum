@@ -1,5 +1,5 @@
-// The words after `foedrum answer <issue>` that answer the open findings of a findings stop
-// (ADR 0469): `fix` and `ignore`, each once, each with comma-separated finding numbers.
+// The words after `foedrum answer <issue>` that answer the open findings of a findings stop:
+// `fix` and `ignore`, each once, each with comma-separated finding numbers.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

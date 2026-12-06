@@ -1,4 +1,4 @@
-// The edges of the earlier-sections input (#947): a step no attempt of which has run, and
+// The edges of the earlier-sections input: a step no attempt of which has run, and
 // sections without a how it works.
 
 import assert from 'node:assert/strict';

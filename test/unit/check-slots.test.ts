@@ -1,4 +1,4 @@
-// The cap on check steps that run at once (ADR 0526), from the folded state.
+// The cap on check steps that run at once, from the folded state.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

@@ -73,8 +73,8 @@ describe('openAttemptWorktrees with a fake git', () => {
 
       assert.deepEqual(worktree, { path, branch, commit: BASE });
       // The fetch runs in the clone, by its remote, and prunes: a branch the remote made again
-      // as a folder never stops it (ADR 0137). No maintenance outlives it and no submodule's
-      // remote is fetched (review of #370).
+      // as a folder never stops it. No maintenance outlives it and no submodule's remote is
+      // fetched.
       assert.deepEqual(calls, [
         [
           clone,

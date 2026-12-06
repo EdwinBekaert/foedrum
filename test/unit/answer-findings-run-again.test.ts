@@ -1,5 +1,5 @@
 // What a person's answer to the open findings of a findings stop leaves for the runs and the rounds
-// after it (ADR 0469, ADR 0491): the same after a rewind and after a recipe choice, and the fix
+// after it: the same after a rewind and after a recipe choice, and the fix
 // round's note and findings for the attempt a resume schedules in its place. Pure: the events the
 // engine decides are folded.
 

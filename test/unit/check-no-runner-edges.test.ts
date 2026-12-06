@@ -1,7 +1,7 @@
-// The edges of a failing check that never ran the tests (#1373, ADR 0530): what keeps it from the
+// The edges of a failing check that never ran the tests: what keeps it from the
 // rerun without a round, what the rerun records, and how the stop of a check that never ran twice
 // reads on the command line and in the status comment. The command log is the real one on a store
-// in memory, and no test reaches GitHub (ADR 0021).
+// in memory, and no test reaches GitHub.
 
 import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';

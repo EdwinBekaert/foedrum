@@ -1,4 +1,4 @@
-// The CLA check's shell with a fake file reader (ADR 0391, ADR 0021): what it reads from the
+// The CLA check's shell with a fake file reader: what it reads from the
 // environment the CI job sets and from the signatures file. The decisions are in
 // cla-check-core.test.ts.
 

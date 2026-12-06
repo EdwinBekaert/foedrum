@@ -1,4 +1,4 @@
-// The affected tests' real file read (ADR 0241): it hands the file's text over and lets every
+// The affected tests' real file read: it hands the file's text over and lets every
 // read error through, for the shell to tell a missing file from an unreadable one.
 
 import assert from 'node:assert/strict';

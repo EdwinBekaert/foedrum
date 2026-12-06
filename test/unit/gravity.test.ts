@@ -208,7 +208,7 @@ describe('readingOf', () => {
   };
 
   it('reads the exit code and the tail of the output', () => {
-    // How long it ran, the engine's own work in the step (ADR 0436).
+    // How long it ran, the engine's own work in the step.
     const run = { durationMs: 4_000, exitCode: 1, output: `${'x'.repeat(5000)}not ok 1` };
     assert.deepEqual(readingOf(test, run), {
       result: 'exited',
@@ -303,7 +303,7 @@ describe('readingOf', () => {
     );
   });
 
-  // The output is untrusted: a check runs code a brewer may have written (ADR 0069).
+  // The output is untrusted: a check runs code a brewer may have written.
   it('leaves out each line of the output that looks like a secret, saying what it looked like', () => {
     const token = `ghp_${'A1b2'.repeat(9)}`;
     const output = [
@@ -343,9 +343,9 @@ describe('readingOf', () => {
   // A brewer may write a test that prints this; the Cellar's event loop must not stall on it.
   it('reads output that matches the secret patterns thousands of times on one line at once', () => {
     const output = 'token=a '.repeat(40_000);
-    // In CPU time, which a loaded machine leaves alone (ADR 0070).
+    // In CPU time, which a loaded machine leaves alone.
     const t0 = cpuTimeMs();
-    // A loaded machine takes the CPU away for a while (#147, ADR 0070).
+    // A loaded machine takes the CPU away for a while.
     descheduled(250);
     const reading = readingOf(test, { durationMs: 0, exitCode: 1, output });
     const used = cpuTimeMs() - t0;

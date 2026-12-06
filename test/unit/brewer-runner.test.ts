@@ -83,7 +83,7 @@ describe('settleAttempt', () => {
     });
   });
 
-  // ADR 0046: the session claude set up is not the one asked for (dropped settings, a user's
+  // The session claude set up is not the one asked for (dropped settings, a user's
   // settings); another attempt would meet the same environment, so it is Stuck at once.
   it('blocks on the environment when the session is not what the runner asked for, before anything else', () => {
     const ending = settleAttempt(
@@ -103,8 +103,8 @@ describe('settleAttempt', () => {
     });
   });
 
-  // ADR 0091, ADR 0206: claude refuses every request until the window resets, so another attempt
-  // now would be refused too. The engine holds the brewers until the reset claude named.
+  // claude refuses every request until the window resets, so another attempt now would be refused
+  // too. The engine holds the brewers until the reset claude named.
   it('blocks on the environment when a usage window ran out, naming the limit and its reset', () => {
     for (const { limit, resets } of documentedUsageLimits) {
       const ending = settleAttempt(
@@ -127,7 +127,7 @@ describe('settleAttempt', () => {
     }
   });
 
-  // Review of #252: however the process ended after the refusal, the window is what to wait for.
+  // However the process ended after the refusal, the window is what to wait for.
   it('puts a usage limit before a process that could not start, was killed, overflowed or stopped', () => {
     const exits = [
       { kind: 'unstartable', reason: 'claude was not found' },
@@ -149,7 +149,7 @@ describe('settleAttempt', () => {
     }
   });
 
-  // #257, ADR 0129: no request goes through until a human raises the limit or adds credits, and
+  // No request goes through until a human raises the limit or adds credits, and
   // no reset comes by itself, so another attempt now would be refused too.
   it('blocks on the environment when a spend limit or the credit balance refused it', () => {
     const summaryOf = (spendLimit: (typeof documentedSpendLimits)[number]['spendLimit']) =>
@@ -182,7 +182,7 @@ describe('settleAttempt', () => {
     }
   });
 
-  // ADR 0117: the next attempt starts fresh, which a block on the environment would not let it.
+  // The next attempt starts fresh, which a block on the environment would not let it.
   it('fails retryably when claude could not resume the session, before the error its result reported', () => {
     const said = 'No conversation found with session ID: 0f8fad5b-d9cb-469f-a165-708677289500';
     const ending = settleAttempt(
@@ -254,7 +254,7 @@ describe('settleAttempt', () => {
     });
   });
 
-  // ADR 0042: is_error decides, not the subtype or the exit code; an API error ends as success.
+  // is_error decides, not the subtype or the exit code; an API error ends as success.
   it('fails, retryably, when claude reported an error, even after a clean exit and a valid out doc', () => {
     for (const exit of [
       { kind: 'exited', code: 0 },
@@ -282,7 +282,7 @@ describe('settleAttempt', () => {
     assert.equal(both.kind === 'failed' && both.reason, 'claude reported an error: api_error');
   });
 
-  // ADR 0028: the runner caps the out doc it reads, so an oversized one never reaches the log.
+  // The runner caps the out doc it reads, so an oversized one never reaches the log.
   it('fails, retryably, with the reason when the runner did not read the out doc', () => {
     const ending = settleAttempt(
       facts({ outDoc: undefined, outDocUnread: 'it is larger than 1 MiB' }),
@@ -295,7 +295,7 @@ describe('settleAttempt', () => {
     });
   });
 
-  // A line or stderr past the runner's limit (ADR 0046): another attempt may read less.
+  // A line or stderr past the runner's limit: another attempt may read less.
   it('fails, retryably, when the output passed a limit of the runner', () => {
     const exit = { kind: 'overflowed', what: 'a stream line passed 8 MiB' } as const;
     assert.deepStrictEqual(settleAttempt(facts({ exit }), limits), {
@@ -323,7 +323,7 @@ describe('settleAttempt', () => {
     });
   });
 
-  // ADR 0457: claude's --max-turns is the only turn limit. The runner compares no count of its own
+  // claude's --max-turns is the only turn limit. The runner compares no count of its own
   // with maxTurns, whatever the count says after the result.
   it('does not fail a run for a count of turns past maxTurns', () => {
     assert.deepStrictEqual(settleAttempt(facts({ turns: 101 }), limits), succeeded);
@@ -371,7 +371,7 @@ describe('settleAttempt', () => {
       });
     });
 
-    // ADR 0175: a retry that continues the session starts with the work done.
+    // A retry that continues the session starts with the work done.
     it('fails retryably, marked, when claude started its session and the driver can resume it', () => {
       assert.deepStrictEqual(settleAttempt(stopped, { ...limits, resumable: true }), {
         kind: 'failed',

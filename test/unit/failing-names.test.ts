@@ -1,5 +1,5 @@
 // The failing tests a check's test reading names, and the tests the Gauger named that a passing
-// run's reports hold none of (#779, ADR 0307, ADR 0342): read from the reports of the effective
+// run's reports hold none of: read from the reports of the effective
 // map's modules, through injected module reports and test maps: no process, no file.
 
 import assert from 'node:assert/strict';

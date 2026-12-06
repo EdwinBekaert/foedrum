@@ -1,7 +1,7 @@
-// foedrum merged through cliFromCheckout (ADR 1496): once it recorded the work, it applies the
+// foedrum merged through cliFromCheckout: once it recorded the work, it applies the
 // close effects of the order's batch through serve's setup and shell, and says what waits in its own
 // words. Real files and a real work root, and no process: gh answers from captured output and
-// from a fake GitHub API (ADR 0086).
+// from a fake GitHub API.
 
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
