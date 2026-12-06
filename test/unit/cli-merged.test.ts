@@ -99,9 +99,10 @@ describe('foedrum merged (ADR 1496)', () => {
     brew: async () => assert.fail('no brew here'),
     watch: async () => assert.fail('no watch here'),
     resume: async () => assert.fail('no session to resume'),
+    // What the driver of each batch said as it applied its effects.
     applyEffects: async (batchId) => {
       applied.push(batchId);
-      return [];
+      return [`effects of ${batchId} applied`];
     },
     driverRuns: () => true,
     setupProblems: async () => [],
@@ -121,7 +122,8 @@ describe('foedrum merged (ADR 1496)', () => {
     const result = await run(['merged', '144', '#147', byHand]);
     assert.deepEqual(result, {
       exitCode: 0,
-      stdout: `#144 merged in ${byHand}\n#147 merged in ${byHand}\n`,
+      // What applying the close effects said comes last.
+      stdout: `#144 merged in ${byHand}\n#147 merged in ${byHand}\neffects of 136-1 applied\n`,
       stderr: '',
     });
     assert.deepEqual(
@@ -171,6 +173,7 @@ describe('foedrum merged (ADR 1496)', () => {
     const result = await run(['merged', 'web#144', byHand]);
     assert.equal(result.exitCode, 2);
     assert.match(result.stderr, /web#144/);
+    assert.match(result.stderr, /Must be #<n> or <n> of the Brewery/);
     assert.deepEqual(read, []);
   });
 
