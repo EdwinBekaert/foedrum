@@ -10,6 +10,8 @@ import {
   proofRuns,
   readOrder,
   startingTree,
+  TRAP_KINDS,
+  tastingRoomOrders,
   withLayer,
 } from '../../scripts/flight-orders.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
@@ -221,6 +223,14 @@ test('refuses hidden tests that fail with the reference solution', () => {
 test('refuses a proof run that did not finish, whatever it expects', () => {
   assert.match(proofProblem(run('fail'), null) ?? '', /did not finish/);
   assert.match(proofProblem(run('pass'), null) ?? '', /did not finish/);
+});
+
+test('the tasting room holds an order of every kind of trap', () => {
+  const kinds = new Set(tastingRoomOrders().map((order) => order.trap.kind));
+  assert.deepEqual(
+    TRAP_KINDS.filter((kind) => !kinds.has(kind)),
+    [],
+  );
 });
 
 test("reads a folder's files by their path from it, with / between the parts", () => {

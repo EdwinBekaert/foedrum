@@ -12,6 +12,7 @@ The shells that read a commit in the clone without checking it out there (the me
 The test preloads' priority lowering, compile cache and refusal of process starts, `scripts/with-checkout-tmp.ts` and the real spawner's start below normal priority are others: no test starts a node to check them, and what each sets is tested in process through the functions they export; `test-budget-reporter.test.ts` still runs npm test's preload under the real runner, for its CPU time report ([ADR 1486](../../adr/1486-the-test-preloads-and-wrappers-are-tested-in-process-without-a-node-child.md)).
 `foedrum doctor`'s shell (`src/cli/doctor-facts.ts`) is another: no test runs it against stub tools or a real git, and what the tools printed for its calls, recorded once in `test/fixtures/doctor/answers.json`, which says how, answers its injected `exec` in `test/unit/doctor-facts.test.ts` ([ADR 1494](../../adr/1494-doctor-s-facts-are-tested-on-recorded-tool-answers-through-its-exec.md)).
 The check sandbox (`src/platform/check-sandbox.ts`) is another: no test of its own starts bwrap, sandbox-exec, pasta or slirp4netns (the demo's checks run in the sandbox end to end, [end-to-end](end-to-end.md)), and `test/unit/check-sandbox.test.ts` asserts the arguments and the profile behind each property of the sandbox ([ADR 1499](../../adr/1499-the-check-sandbox-s-real-sandbox-test-goes-and-its-unit-test-asserts-the-argument-behind-each-property.md)).
+The Flight's fairness proof is another: no test starts a node to run a tasting-room order's hidden tests, and a person runs them by hand when an order is added or changed, as `tasting-room/README.md` says ([ADR 1529](../../adr/1529-no-test-runs-the-flight-s-hidden-tests-and-the-fairness-proof-is-run-by-hand.md)).
 
 They test Foedrum's code against a tool, never whether the tool itself works:
 - the real `gh` runs only against a local fake GitHub, never github.com ([ADR 0073](../../adr/0073-github-only-through-gh-s-own-login.md));
@@ -30,5 +31,5 @@ CI's `real-claude` job sets it with a `claude` pinned in `ci/claude/` ([ADR 0399
 To run one file, as a change to the code it covers asks:
 
 ```
-node scripts/with-checkout-tmp.ts --import ./scripts/lower-priority.ts --test test/integration/flight-orders.test.ts
+node scripts/with-checkout-tmp.ts --import ./scripts/lower-priority.ts --test test/integration/<file>.test.ts
 ```
