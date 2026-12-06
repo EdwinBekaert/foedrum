@@ -71,10 +71,6 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
   return { issue, body: `Merged as ${namesOf(merged).join(', ')}; Foedrum closes this issue.` };
 };
 
-/** The effects that close the Brewery issue of sub-order `issue`, merged by hand (ADR 1496). */
-const mergedEffects = (issue: number) =>
-  ({ comment: `merged.${issue}.comment`, issue: `merged.${issue}.issue` }) as const;
-
 /**
  * The closes due on `batch` for the sub-orders a person recorded merged while it was their order's
  * latest batch (ADR 1496): each one's Brewery issue, with a comment that names the pull request and
@@ -88,8 +84,10 @@ const mergedByHandCloses = (
     if (merged === undefined || merged.closeOn !== batch.id) return [];
     const [name] = namesOf([merged.pullRequest]);
     const body = `Merged as ${name}, recorded by ${merged.by} via ${merged.via}; Foedrum closes this issue.`;
-    const effects = mergedEffects(issue);
-    const keys = [effects.comment, effects.issue].map((effect) => ({ batchId: batch.id, effect }));
+    const keys = ['comment', 'issue'].map((part) => ({
+      batchId: batch.id,
+      effect: `merged.${issue}.${part}`,
+    }));
     return [{ keys, close: { issue, body } }];
   });
 
