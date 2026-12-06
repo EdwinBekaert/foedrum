@@ -18,7 +18,7 @@ import { brewer as cellarman, recipe, serveInputs } from '../helpers/serve-brewe
 
 /**
  * Every brewer step of the default recipes, its brewer, and the model and effort its `claude` line
- * had before the levels: no brewer changes model or how hard it thinks (#1058).
+ * gets: as before the levels (#1058), but a `strong` step runs at medium effort (ADR 1517).
  */
 const BEFORE: readonly (readonly [string, string, string, string])[] = [
   ['deep-brew/survey', 'maltster-survey', 'sonnet', 'medium'],
@@ -28,7 +28,7 @@ const BEFORE: readonly (readonly [string, string, string, string])[] = [
   ['deep-brew/fine', 'finer', 'sonnet', 'high'],
   ['deep-brew/mutants', 'brett', 'sonnet', 'medium'],
   ['deep-brew/taste', 'taster', 'opus', 'medium'],
-  ['deep-mash/plan', 'brewmaster', 'opus', 'high'],
+  ['deep-mash/plan', 'brewmaster', 'opus', 'medium'],
   ['deep-mash/coverage', 'taster', 'opus', 'medium'],
   ['deep-mash/sizing', 'taster', 'sonnet', 'medium'],
   ['deep-mash/naive-reader', 'taster', 'sonnet', 'medium'],
@@ -36,13 +36,13 @@ const BEFORE: readonly (readonly [string, string, string, string])[] = [
   ['deep-mash/testability', 'taster', 'sonnet', 'medium'],
   ['deep-mash/recipe-fit', 'taster', 'sonnet', 'medium'],
   ['deep-mash/security', 'taster', 'opus', 'medium'],
-  ['deep-mash/lauter', 'brewmaster', 'opus', 'high'],
+  ['deep-mash/lauter', 'brewmaster', 'opus', 'medium'],
   ['mash-in/innkeep', 'innkeeper', 'sonnet', 'low'],
-  ['mash/plan', 'brewmaster', 'opus', 'high'],
+  ['mash/plan', 'brewmaster', 'opus', 'medium'],
   ['mash/coverage', 'taster', 'opus', 'medium'],
   ['mash/sizing', 'taster', 'sonnet', 'medium'],
   ['mash/naive-reader', 'taster', 'sonnet', 'medium'],
-  ['mash/lauter', 'brewmaster', 'opus', 'high'],
+  ['mash/lauter', 'brewmaster', 'opus', 'medium'],
   ['nip/survey', 'maltster-survey', 'sonnet', 'medium'],
   ['nip/map', 'maltster-map', 'haiku', 'medium'],
   ['nip/gauge', 'gauger', 'sonnet', 'high'],
