@@ -1,6 +1,6 @@
-// The attempt worktree manager's shell (ADR 0012, ADR 0029): gathers facts from git and the
-// attempts root, and carries out what attempt-worktrees.ts decides. Git runs only through the
-// injected `Git`, so unit tests pass a fake one (ADR 0021).
+// The attempt worktree manager's shell (docs/design/engine/worktrees.md): gathers facts from git
+// and the attempts root, and carries out what attempt-worktrees.ts decides. Git runs only through
+// the injected `Git`, so unit tests pass a fake one.
 
 import { type Dirent, existsSync } from 'node:fs';
 import { lstat, mkdir, readdir, readFile, realpath, rm, rmdir } from 'node:fs/promises';
@@ -56,7 +56,7 @@ export interface AttemptWorktreesOptions {
   remote?: string;
   /**
    * The remote as Foedrum names it: its `root` is where the base fetch makes its git directories,
-   * which the cleanup clears of what a stopped call left (ADR 0130, ADR 0137).
+   * which the cleanup clears of what a stopped call left.
    */
   own: OwnRemote;
   /** The clock for the age of a stale index.lock. */
@@ -70,7 +70,7 @@ export interface AttemptWorktree {
   commit: string;
 }
 
-/** A Brewery order's checkout of a repository: where it is, and the commit it is at (ADR 0301). */
+/** A Brewery order's checkout of a repository: where it is, and the commit it is at. */
 export interface Checkout {
   path: string;
   commit: string;
@@ -93,30 +93,30 @@ export interface AttemptWorktrees {
    */
   create(ref: AttemptRef, base: string): Promise<AttemptWorktree>;
   /**
-   * Gives a resumed attempt its worktree back (ADR 0019): the one that is there, or a new one on
+   * Gives a resumed attempt its worktree back: the one that is there, or a new one on
    * its branch, or at `commit` when the branch is gone. Throws when that cannot be done.
    */
   recreate(ref: AttemptRef, commit: string): Promise<AttemptWorktree>;
   /**
    * The commit the branch of the attempt is at, read in the clone: the tip a step's commits end at
-   * once the cleanup has removed the branch (ADR 0478). Throws when the branch is not there.
+   * once the cleanup has removed the branch. Throws when the branch is not there.
    */
   tip(ref: AttemptRef): Promise<string>;
   /**
    * Fetches the clone's remote, one fetch at a time with `create`'s: a plan's check reads a base
-   * the clone has no ref of yet (ADR 0233). Throws when the fetch fails.
+   * the clone has no ref of yet. Throws when the fetch fails.
    */
   fetch(): Promise<void>;
   /**
    * Gives a read-only attempt of a Brewery order the checkout `name` of this repository in its
-   * folder under `<workRoot>/brewery-orders/` (ADR 0301): a detached worktree at `target`'s base
+   * folder under `<workRoot>/brewery-orders/`: a detached worktree at `target`'s base
    * after a fetch, or at its recorded commit when it resumes. Throws when that cannot be done.
    */
   checkout(ref: AttemptRef, name: string, target: Target): Promise<Checkout>;
   /**
    * Removes the worktrees, folders and local branches that nothing claims, stale index.lock
    * files of kept worktrees no attempt runs in, and the git directories of its own that a
-   * stopped call left over an hour ago (ADR 0130). At engine start without `batchId` (crash
+   * stopped call left over an hour ago. At engine start without `batchId` (crash
    * repair); with it, when that batch has ended.
    */
   clean(claims: Claims, scope?: { batchId?: string }): Promise<CleanReport>;
@@ -196,7 +196,7 @@ export interface OwnGitDirsIo {
 
 const OWN_GIT_DIRS_IO: OwnGitDirsIo = { lstat, remove: (path) => removeTree(path) };
 
-/** Removes the git directories of its own that a stopped call left in `root` (ADR 0130). */
+/** Removes the git directories of its own that a stopped call left in `root`. */
 export const cleanOwnGitDirs = async (
   root: string,
   now: number,
@@ -238,7 +238,6 @@ export const cleanOwnGitDirs = async (
 
 export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptWorktrees => {
   const { workRoot, repo, clone, own, remote = 'origin', now = Date.now } = options;
-  // No hook or fsmonitor of the clone's runs in the engine's git (ADR 0137).
   const git = inClone(options.git);
   const root = join(workRoot, repoFolder(repo), 'attempts');
   const okGit = gitThrough(git);
@@ -248,7 +247,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
     await mkdir(workRoot, { recursive: true });
     return join(await realpath(workRoot), repoFolder(repo), 'attempts');
   };
-  // The folder of the Brewery orders' checkouts, shared by every repository (ADR 0301).
+  // The folder of the Brewery orders' checkouts, shared by every repository.
   const realOrders = async (): Promise<string> => {
     await mkdir(workRoot, { recursive: true });
     return join(await realpath(workRoot), ORDERS_FOLDER);
@@ -269,7 +268,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
   };
   // The state of a worktree folder, with git run against its record only, never by
   // discovery from inside the folder. With `outDoc`, that untracked file alone still counts as
-  // clean, and is named (ADR 0081).
+  // clean, and is named.
   const stateOf = async (
     path: string,
     record: string | undefined,
@@ -282,8 +281,8 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
     return status.ok ? worktreeStatus(status.stdout, outDoc) : { state: 'dirty' };
   };
   // One fetch at a time: concurrent fetches in one clone fail on git's ref locks. With `--prune`,
-  // a branch the remote deleted and made again as a folder never stops it (review of #266). No
-  // maintenance that would outlive the call, and no submodule's remote (review of #370).
+  // a branch the remote deleted and made again as a folder never stops it. No maintenance that
+  // would outlive the call, and no submodule's remote.
   let fetching: Promise<unknown> = Promise.resolve();
   const fetchArgs = [
     'fetch',
@@ -379,7 +378,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
   };
 
   // Removes this clone's checkouts of the Brewery orders that ended, then each such order's folder
-  // once nothing is left in it: the last repository's cleanup empties it (ADR 0301).
+  // once nothing is left in it: the last repository's cleanup empties it.
   const cleanCheckouts = async (
     listed: ListedWorktree[],
     records: { dir: string; folder: string | undefined }[],
@@ -517,7 +516,7 @@ export const openAttemptWorktrees = (options: AttemptWorktreesOptions): AttemptW
         const inside = pathInside(root, worktree.path);
         const record = recordOf(records, worktree.path);
         // The out doc of the attempt that made it, which every attempt that ran here wrote, as
-        // they continue its session (ADR 0081, ADR 0117).
+        // they continue its session.
         const ref = inside === undefined ? undefined : parseAttemptFolder(inside);
         const outDoc = ref && claims.outDocs?.get(`${ref.batchId}/${ref.stepId}/${ref.attempt}`);
         const status =
@@ -588,7 +587,7 @@ export const worktreeClonePath = (
   repository: { repo: string; source: RepositorySource; clone?: string },
 ): string => {
   if (repository.source === 'managed') return managedClonePath(workRoot, repository.repo);
-  // serveSetup refuses it before anything opens; never git in the working directory instead (#202).
+  // serveSetup refuses it before anything opens; never git in the working directory instead.
   if (repository.clone === undefined) {
     throw new Error(`The local repository ${repository.repo} names no clone`);
   }
@@ -596,7 +595,7 @@ export const worktreeClonePath = (
 };
 
 /**
- * The repository's managed clone (`source: managed`, ADR 0012): a bare partial clone in the work
+ * The repository's managed clone (`source: managed`): a bare partial clone in the work
  * root, made once. Returns its path.
  */
 export const ensureManagedClone = async (options: ManagedCloneOptions): Promise<string> => {

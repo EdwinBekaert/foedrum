@@ -1,6 +1,6 @@
-// Git in a clone that attempt worktrees share: the engine's calls there run with no hook or
-// fsmonitor (ADR 0137), and the push's base fetch runs in a git directory of Foedrum's own, with
-// the clone's objects and the URL Foedrum names (ADR 0090).
+// Git in a clone that attempt worktrees share (docs/design/engine/git-use.md): the engine's calls
+// there run with no hook or fsmonitor, and the push's base fetch runs in a git directory of
+// Foedrum's own, with the clone's objects and the URL Foedrum names.
 
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -12,7 +12,7 @@ import { type Git, type GitOptions, type GitResult, gitFailure } from './git.ts'
 
 /**
  * The repository's remote as Foedrum names it, which the base fetch reaches from git directories
- * of Foedrum's own, never through the clone's configuration (ADR 0090, ADR 0137).
+ * of Foedrum's own, never through the clone's configuration.
  */
 export interface OwnRemote {
   /** `https://github.com/<owner>/<name>.git`: the repository the pull request goes into. */
@@ -24,20 +24,20 @@ export interface OwnRemote {
 }
 
 /**
- * What every engine call in the clone runs with (ADR 0137): no hook of the clone's, such as
+ * What every engine call in the clone runs with: no hook of the clone's, such as
  * reference-transaction on a ref update, which could fail the engine's own call; no fsmonitor,
  * whose daemon would outlive it.
  */
 const IN_CLONE = { 'core.hooksPath': devNull, 'core.fsmonitor': 'false' };
 
-/** git in the clone (ADR 0137). */
+/** git in the clone, with no hook or fsmonitor of the clone's. */
 export const inClone =
   (git: Git): Git =>
   (cwd, args, options = {}) =>
     git(cwd, args, { ...options, config: { ...options.config, ...IN_CLONE } });
 
 /**
- * git's answer in the clone `cwd` whether a commit is on the line to `of` (ADR 0452): exit 0 says
+ * git's answer in the clone `cwd` whether a commit is on the line to `of`: exit 0 says
  * it is, 1 that it is not, and any other end is git failing, also when it is killed after
  * `timeoutMs`, which defaults to git's own: its result then, for a caller that words the failure.
  */
@@ -66,7 +66,7 @@ const OWN_CONFIG = { 'core.hooksPath': devNull, 'gc.auto': '0', 'maintenance.aut
 /**
  * The URL Foedrum names as the promisor remote of its own git directory, for a partial clone: a
  * delta of a file the clone has no copy of then resolves from that URL, never through the clone's
- * configuration (review of #266).
+ * configuration.
  */
 const PROMISOR = 'foedrum';
 const FILTER = 'blob:none';
@@ -75,7 +75,7 @@ const FILTER = 'blob:none';
 export const aborts = (signal: AbortSignal | undefined): GitOptions =>
   signal === undefined ? {} : { signal };
 
-/** `sha` when it is a full commit sha (ADR 0254); otherwise it throws the line that says why not. */
+/** `sha` when it is a full commit sha; otherwise it throws the line that says why not. */
 export const fullSha = (sha: string): string => {
   if (!isCommitSha(sha)) throw new Error(noCommitSha(sha));
   return sha;
@@ -115,7 +115,7 @@ export interface OwnGitDir {
   fetch(refspec: string, timeoutMs: number): Promise<void>;
   /**
    * git in the directory, its result whatever its exit code: in a partial clone, an object the
-   * clone lacks comes from the URL Foedrum names, as the fetch's do (ADR 0198).
+   * clone lacks comes from the URL Foedrum names, as the fetch's do.
    */
   read(args: readonly string[], options?: GitOptions): Promise<GitResult>;
 }
@@ -199,7 +199,7 @@ export const ownNamesOf = (git: Git, clone: string) =>
 
 /**
  * Runs `use` with a git directory of its own, made for it in the remote's root and removed after,
- * also when it fails (ADR 0090): git there reads that directory's configuration and hooks, never
+ * also when it fails: git there reads that directory's configuration and hooks, never
  * the clone's, and writes into the clone's object store (`<git-common-dir>/objects`, so the
  * clone's alternates still count). Nothing a call killed at its deadline left is read again.
  * `names` is the clone's `ownNamesOf`, made once for the opener.

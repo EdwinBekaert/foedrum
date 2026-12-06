@@ -137,21 +137,6 @@ export const inCheckout = async (cwd: string): Promise<ChangeOptions> => {
   };
 };
 
-/**
- * affectedByChange with the real git and file reads, for the checkout at cwd, from `base` when
- * given (ADR 0242).
- */
-export const affectedInCheckout = async (
-  cwd: string,
-  base?: string,
-  reach?: Reach,
-): Promise<Affected> =>
-  affectedByChange(
-    { ...(await inCheckout(cwd)), ...(base === undefined ? {} : { base }) },
-    undefined,
-    reach,
-  );
-
 const linesOf = (files: readonly string[]): string => files.map((file) => `${file}\n`).join('');
 
 /**

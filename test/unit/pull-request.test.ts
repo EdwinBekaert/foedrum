@@ -1098,7 +1098,7 @@ describe('pullRequestText', () => {
         '',
         'Brewed by Foedrum from acme/brewery#12.',
         '',
-        'No How it works: the Cellarman wrote none.',
+        'No How it works.',
         '',
         untasted,
         '',
@@ -1509,7 +1509,7 @@ describe('pullRequestText', () => {
     assert.equal(text.draft, true);
     assert.ok(
       text.body.includes(
-        '\nNo How it works: the Cellarman wrote none.\n\nOpens as a draft: Foedrum marks it ready for review once its merge brief is posted.\n',
+        '\nNo How it works.\n\nOpens as a draft: Foedrum marks it ready for review once its merge brief is posted.\n',
       ),
       text.body,
     );
@@ -1584,13 +1584,56 @@ describe('pullRequestText', () => {
         '',
         'Brewed by Foedrum from acme/brewery#12.',
         '',
-        'No How it works: the Cellarman wrote none.',
+        'No How it works.',
         '',
         untasted,
         '',
         'Closes acme/brewery#12',
       ].join('\n'),
     );
+  });
+
+  it('names the Finer in the line of a body without how it works when the Finer is the writer (dry-hop, #1531)', () => {
+    const { body } = pullRequestText({
+      title: 'T',
+      closes,
+      reports: [],
+      recipe: 'dry-hop',
+      writer: 'Finer',
+    });
+    assert.ok(body.includes('\n\nNo How it works: the Finer wrote none.\n\n'), body);
+    assert.doesNotMatch(body, /Cellarman/);
+  });
+
+  it('names the Cellarman in the line of a body without how it works when the Cellarman is the writer (nip, #1531): regression test', () => {
+    const { body } = pullRequestText({
+      title: 'T',
+      closes,
+      reports: [],
+      recipe: 'nip',
+      writer: 'Cellarman',
+    });
+    assert.ok(body.includes('\n\nNo How it works: the Cellarman wrote none.\n\n'), body);
+  });
+
+  it('names no brewer in the line of a body without how it works when the recipe cannot tell who writes it (#1531)', () => {
+    const { body } = pullRequestText({ title: 'T', closes, reports: [], recipe: 'ale' });
+    assert.ok(body.includes('\n\nNo How it works.\n\n'), body);
+    assert.doesNotMatch(body, /wrote none/);
+  });
+
+  it('writes no line about how it works, and names no writer, when a step wrote it: regression test', () => {
+    const reports = [
+      {
+        stepId: 'polish',
+        summary: 'S',
+        assumptions: [],
+        sections: { howItWorks: 'It works.', beforeAfter: [] },
+      },
+    ];
+    const { body } = pullRequestText({ title: 'T', closes, reports, writer: 'Finer' });
+    assert.ok(body.includes('It works.'), body);
+    assert.doesNotMatch(body, /No How it works/);
   });
 
   it('keeps the title on one line of at most 256 characters, else names the order', () => {

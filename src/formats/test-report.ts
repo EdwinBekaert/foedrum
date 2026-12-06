@@ -1,5 +1,5 @@
-// A structured test report as the red proof reads it (ADR 0017, ADR 0078): each test with its
-// result and what it said, and the text outside any test. tap.ts and junit.ts read the formats.
+// A structured test report as the red proof reads it (docs/design/checks/red-proof.md): each test
+// with its result and what it said, and the text outside any test.
 
 /** A report file's largest size: a test report of a large suite, or a coverage report. */
 export const MAX_REPORT_BYTES = 16 * 1024 * 1024;
@@ -14,7 +14,7 @@ export interface ReportedTest {
   leaf: boolean;
   /** What the report says about it: a TAP diagnostic block, a JUnit failure's message and text. */
   detail: string;
-  /** Where the report places it, when it does: never read from the source (ADR 0274). */
+  /** Where the report places it, when it does: never read from the source. */
   location?: TestLocation;
   /**
    * Set, and only on a failed test, when the report's own field says it failed on an assertion:

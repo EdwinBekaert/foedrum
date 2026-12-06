@@ -229,6 +229,7 @@ const actionsWith = (
     history?: string[];
     refuses?: string;
     replaceRefuses?: string;
+    writerOf?: (recipe: string) => string | undefined;
   } = {},
 ) => {
   const pushed = fakePush(
@@ -266,6 +267,7 @@ const actionsWith = (
       return 'Add a --json flag';
     },
     visibility: options.visibility ?? (() => 'public'),
+    ...(options.writerOf === undefined ? {} : { writerOf: options.writerOf }),
   });
   return { actions, ...pushed, ...code, titles };
 };
@@ -684,6 +686,74 @@ describe('pullRequestActions: the pull request', () => {
     assert.match(body, /\nBrewed by Foedrum with the recipe ale\.\n/);
     assert.doesNotMatch(body, /brewery/i);
     assert.doesNotMatch(body, /^Closes /m);
+  });
+
+  describe('the brewer its line of a body without how it works names (#1531)', () => {
+    const writers: Record<string, string> = { nip: 'Cellarman', 'dry-hop': 'Finer' };
+    const writerOf = (recipe: string) => writers[recipe];
+    /** The body batch 12-1 opens with, brewed with `recipe`. */
+    const bodyOf = async (recipe: string) => {
+      const { actions, requests } = actionsWith({ writerOf });
+      const chosen = brewed.map((event) =>
+        event.type === 'batch.recipe_chosen' ? { ...event, recipe } : event,
+      );
+      keysOf(fold([ordered({ issue: 12 }), ...chosen, ...opening]), actions);
+      await actions.target.apply(open);
+      return requests[0]?.request.body ?? '';
+    };
+
+    it("names the Finer in a dry-hop batch's pull request body", async () => {
+      const body = await bodyOf('dry-hop');
+      assert.match(body, /\nNo How it works: the Finer wrote none\.\n/);
+      assert.doesNotMatch(body, /Cellarman/);
+    });
+
+    it("names the Cellarman in a nip batch's pull request body: regression test", async () => {
+      const body = await bodyOf('nip');
+      assert.match(body, /\nNo How it works: the Cellarman wrote none\.\n/);
+    });
+
+    it('names the brewer of the recipe a later choice moved the batch to, not of its first', async () => {
+      const { actions, requests } = actionsWith({ writerOf });
+      const later: Event = {
+        type: 'batch.recipe_chosen',
+        batchId: '12-1',
+        recipe: 'dry-hop',
+        reason: 'a person chose it',
+        source: 'label',
+      };
+      const chosen = brewed.map((event) =>
+        event.type === 'batch.recipe_chosen' ? { ...event, recipe: 'nip' } : event,
+      );
+      keysOf(fold([ordered({ issue: 12 }), ...chosen, later, ...opening]), actions);
+      await actions.target.apply(open);
+      const body = requests[0]?.request.body ?? '';
+      assert.match(body, /\nNo How it works: the Finer wrote none\.\n/);
+      assert.doesNotMatch(body, /Cellarman/);
+    });
+
+    it('names no brewer when the recipe cannot tell who writes it', async () => {
+      const body = await bodyOf('ale');
+      assert.match(body, /\nNo How it works\.\n/);
+      assert.doesNotMatch(body, /wrote none/);
+    });
+
+    it('names no brewer, and asks for none, when the batch has chosen no recipe', async () => {
+      const asked: string[] = [];
+      const { actions, requests } = actionsWith({
+        writerOf: (recipe) => {
+          asked.push(recipe);
+          return 'Finer';
+        },
+      });
+      const unchosen = brewed.filter((event) => event.type !== 'batch.recipe_chosen');
+      keysOf(fold([ordered({ issue: 12 }), ...unchosen, ...opening]), actions);
+      await actions.target.apply(open);
+      const body = requests[0]?.request.body ?? '';
+      assert.match(body, /\nNo How it works\.\n/);
+      assert.doesNotMatch(body, /wrote none|Finer/);
+      assert.deepEqual(asked, []);
+    });
   });
 
   it("says in a claimed order's sub-order pull request which claimed issue it is part of, and closes nothing there (ADR 0296)", async () => {

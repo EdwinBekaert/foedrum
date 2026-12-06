@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { diagnose, formatDiagnosis } from '../../src/cli/doctor.ts';
 import { readDoctorMap } from '../../src/cli/doctor-map.ts';
+import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 
 const cwd = join('/brewery');
@@ -14,20 +15,19 @@ const libClone = resolve('/clones', 'ladderlib');
 const appClone = resolve('/clones', 'ladderapp');
 const tip = 'e'.repeat(40);
 
-const checks = { build: null, typecheck: null, lint: null, format: null, test: null };
-
 const files: Record<string, string> = {
-  [join(cwd, 'foedrum.jsonc')]: JSON.stringify({
-    brewery: 'acme/brewery',
-    repositories: {
-      'acme/ladderlib': {
-        checks,
-        description: 'the greet library; tags a release on every merge',
+  [join(cwd, 'foedrum.jsonc')]: JSON.stringify(
+    breweryConfig({
+      brewery: 'acme/brewery',
+      repositories: {
+        'acme/ladderlib': repositoryConfig({
+          description: 'the greet library; tags a release on every merge',
+        }),
+        'acme/ladderapp': repositoryConfig(),
+        'acme/docs': repositoryConfig({ source: 'managed' }),
       },
-      'acme/ladderapp': { checks },
-      'acme/docs': { checks, source: 'managed' },
-    },
-  }),
+    }),
+  ),
   [join(cwd, '.foedrum', 'local.jsonc')]: JSON.stringify({
     clones: { 'acme/ladderlib': libClone, 'acme/ladderapp': appClone },
   }),
@@ -86,10 +86,14 @@ describe('foedrum doctor: the system map (ADR 0317)', () => {
     };
     const at = (name: string) => resolve('/clones', name);
     const breweryFiles: Record<string, string> = {
-      [join(cwd, 'foedrum.jsonc')]: JSON.stringify({
-        brewery: 'acme/brewery',
-        repositories: Object.fromEntries(clones.map((name) => [`acme/${name}`, { checks }])),
-      }),
+      [join(cwd, 'foedrum.jsonc')]: JSON.stringify(
+        breweryConfig({
+          brewery: 'acme/brewery',
+          repositories: Object.fromEntries(
+            clones.map((name) => [`acme/${name}`, repositoryConfig()]),
+          ),
+        }),
+      ),
       [join(cwd, '.foedrum', 'local.jsonc')]: JSON.stringify({
         clones: Object.fromEntries(clones.map((name) => [`acme/${name}`, at(name)])),
       }),

@@ -1,7 +1,7 @@
-// The status comments of a Brewery's issues on GitHub (ADR 0072): found, read, made and edited as
-// the Brewery's own identity (`login`, its token's). Reads are conditional (ADR 0052); a comment
-// counts only when `login` made it, since markers are predictable (ADR 0033). And a merge brief
-// hidden as outdated through GraphQL's `minimizeComment`, by the comment's node id (ADR 0229).
+// The status comments of a Brewery's issues on GitHub (docs/design/humans/github.md): found, read,
+// made and edited as the Brewery's own identity (`login`, its token's). Reads are conditional; a
+// comment counts only when `login` made it, since markers are predictable. And a merge brief
+// hidden as outdated through GraphQL's `minimizeComment`, by the comment's node id.
 
 import { claimRef, same } from '../engine/issue-claims.ts';
 import type { MergeBriefHost } from '../engine/merge-brief-post.ts';
@@ -39,7 +39,7 @@ const issuePath = (repo: string, issue: number): string => {
   return `/repos/${repoPath(repo)}/issues/${issue}`;
 };
 
-/** The Brewery's own comments that a merge brief hides as outdated (ADR 0229). */
+/** The Brewery's own comments that a merge brief hides as outdated. */
 export type HiddenComments = Pick<MergeBriefHost, 'hidden' | 'hide'>;
 
 export const githubStatusComments = (

@@ -1,7 +1,6 @@
-// A repository's setup (ADR 0140, ADR 0158) and the command lines of check steps: how one line runs
-// in a worktree through a process runner, killed before the attempt's deadline, in the brewers'
-// environment without claude's login. The check runner runs the setup before a check step's checks,
-// and the brewer runners before claude (ADR 0163).
+// How a repository's setup and a check's command line run: killed before the attempt's deadline,
+// in the brewers' environment without claude's login. The sandbox is
+// docs/design/checks/sandbox.md's.
 
 import { buildBrewerEnv, type Env } from '../engine/brewer-env.ts';
 import { checksRunUnsandboxed } from '../platform/check-sandbox.ts';
@@ -14,21 +13,19 @@ import { commandLine, type PlannedCheck, readingOf } from './gravity.ts';
 
 /**
  * How long before the attempt's deadline a command line is killed: the process runner's grace
- * between SIGTERM and SIGKILL (2.5 s) and a supervisor tick (5 s, ADR 0027), with room to spare.
+ * between SIGTERM and SIGKILL (2.5 s) and a supervisor tick (5 s), with room to spare.
  */
 const KILL_MARGIN_MS = 10_000;
 
 /**
  * A path a shell line names in double quotes alike in `/bin/sh` and cmd.exe: no character either
- * expands or ends the quote on (`$`, a backquote, `"`, `%`, `!`, `^`, `\`), and a first one no tool
- * reads as an option or a response file (`-`, `@`, `+`). A brewer names the files the checks before its
- * end name (ADR 0381), and the project the lockfile refresh restores (ADR 0415).
+ * expands or ends the quote on, and a first one no tool reads as an option or a response file.
  */
 export const SAFE_PATH = /^[A-Za-z0-9_.][A-Za-z0-9_.@+ /-]*$/;
 
 /**
  * claude's login and settings, which the brewers' base keeps for claude: a check, which has the
- * network on native Windows (ADR 0076), gets none of them (ADR 0069).
+ * network on native Windows, gets none of them.
  */
 const forClaude = (key: string): boolean =>
   key.startsWith('ANTHROPIC_') ||
@@ -37,7 +34,7 @@ const forClaude = (key: string): boolean =>
 
 /**
  * The environment of a check or a setup: nothing a brewer does not get, and not claude's login
- * either; by key, so a forced PATH replaces Path on Windows (ADR 0063, ADR 0069).
+ * either; by key, so a forced PATH replaces Path on Windows.
  */
 export function checksEnv(env: { base: Env; forced: Env }, platform: NodeJS.Platform): Env {
   const key = envNameKey(platform);
@@ -58,7 +55,7 @@ export interface LineRun {
   /** Its own limit, when that is sooner than the deadline's. */
   timeoutMs?: number;
   maxOutputBytes?: number | undefined;
-  /** Below normal priority: a Brett step's scratch-tree runs (ADR 0413). */
+  /** Below normal priority: a Brett step's scratch-tree runs. */
   belowNormal?: boolean;
 }
 
@@ -75,9 +72,7 @@ export async function runLine(
   run: LineRun,
 ): Promise<TimedRun> {
   const { cwd, env, deadlineAt, now, signal, timeoutMs = Infinity, maxOutputBytes } = run;
-  // The process runner kills the tree before the step's deadline, also when no tick comes:
-  // early enough that the kill's grace ends and the reading is recorded before a tick expires
-  // the attempt and loses it.
+  // Killed early enough that the reading is recorded before a tick expires the attempt and loses it.
   const start = now().getTime();
   const left = Date.parse(deadlineAt) - start;
   const result = await through(command, [], {
@@ -90,7 +85,7 @@ export async function runLine(
     ...(run.belowNormal ? { belowNormal: true } : {}),
     ...(maxOutputBytes === undefined ? {} : { maxOutputBytes }),
   });
-  // The engine's own work in the step, its time on the receipt (ADR 0436).
+  // The engine's own work in the step, its time on the receipt.
   return { ...result, durationMs: Math.max(0, now().getTime() - start) };
 }
 
@@ -100,7 +95,7 @@ export interface SetupRun {
   command: string;
   /** Its own timeout. */
   timeoutMs: number;
-  /** Whether no sandbox holds it: on native Windows (ADR 0158). */
+  /** Whether no sandbox holds it: on native Windows. */
   unsandboxed: boolean;
 }
 
@@ -113,10 +108,7 @@ export function setupRunOf(found: RepositorySetup, platform: NodeJS.Platform): S
   };
 }
 
-/**
- * What one run of `check` read; when no sandbox held it, it says so: a check or a setup on native
- * Windows (ADR 0076, ADR 0158).
- */
+/** What one run of `check` read, saying so when no sandbox held it. */
 export function readingOn(
   check: Extract<PlannedCheck, { kind: 'run' }>,
   result: TimedRun,
@@ -130,7 +122,7 @@ export function readingOn(
 
 /**
  * The reading of a repository's setup, run in the worktree with the network, in the check sandbox
- * where there is one (ADR 0158).
+ * where there is one.
  */
 export async function runSetup(
   through: ExecProcess,

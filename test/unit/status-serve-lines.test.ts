@@ -8,6 +8,7 @@ import { type CliResult, runCli } from '../../src/cli/run.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
+import { breweryConfig } from '../helpers/brewery-config.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -19,7 +20,10 @@ const NOT_RUNNING = 'serve is not running (last seen 2026-10-14 08:15 UTC)';
 
 /** A foedrum.jsonc with room for every order, so no limit line comes above the board. */
 const roomy = (): BreweryConfig =>
-  ({ ...BreweryConfig.parse({ repositories: {} }), openOrders: 20 }) as BreweryConfig;
+  ({
+    ...BreweryConfig.parse(breweryConfig({ repositories: {} })),
+    openOrders: 20,
+  }) as BreweryConfig;
 
 describe('foedrum status and the serve that drives the Brewery (#1376)', () => {
   let store: EventStore;

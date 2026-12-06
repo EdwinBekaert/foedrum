@@ -337,14 +337,44 @@ export const checkRealGh = (
     exceptions,
   );
 
-if (import.meta.main) {
-  const testDir = join(import.meta.dirname, '..', 'test');
+export interface GuardExceptions {
+  /** The exceptions of checkTestLayers. */
+  layers: ReadonlyMap<string, string>;
+  /** The exceptions of checkRealGh. */
+  realGh: ReadonlyMap<string, string>;
+}
+
+/**
+ * The command without the process: scans testDir, writes one line per problem, `test/<file>:<line>
+ * <problem>` (no `:<line>` where there is none), and returns the exit code: 1 with any problem, else 0.
+ */
+export const runLayerGuard = (
+  testDir: string,
+  exceptions: GuardExceptions,
+  write: (text: string) => unknown,
+): number => {
   const problems = [
-    ...checkTestLayers(testDir, EXCEPTIONS),
-    ...checkRealGh(testDir, REAL_GH_EXCEPTIONS),
+    ...checkTestLayers(testDir, exceptions.layers),
+    ...checkRealGh(testDir, exceptions.realGh),
   ];
   for (const { file, line, problem } of problems) {
-    process.stdout.write(`test/${file}${line === undefined ? '' : `:${line}`} ${problem}\n`);
+    write(`test/${file}${line === undefined ? '' : `:${line}`} ${problem}\n`);
   }
-  process.exitCode = problems.length > 0 ? 1 : 0;
-}
+  return problems.length > 0 ? 1 : 0;
+};
+
+/**
+ * runLayerGuard's exit code only when the file is the script run (`isMain`), else undefined, so the
+ * script's last line has no branch of its own and both cases run under a test.
+ */
+export const exitCodeWhenMain = (
+  isMain: boolean,
+  ...args: Parameters<typeof runLayerGuard>
+): number | undefined => (isMain ? runLayerGuard(...args) : undefined);
+
+process.exitCode = exitCodeWhenMain(
+  import.meta.main,
+  join(import.meta.dirname, '..', 'test'),
+  { layers: EXCEPTIONS, realGh: REAL_GH_EXCEPTIONS },
+  process.stdout.write.bind(process.stdout),
+);

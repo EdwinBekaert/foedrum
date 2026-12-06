@@ -1,7 +1,6 @@
-// The checks GitHub runs on an open pull request's head (ADR 0213): its head from the pull request,
-// then the check runs and the commit statuses on that commit, each list page after page through
-// conditional reads (ADR 0052), and a failed Actions job's log, read once as text (ADR 0228).
-// Everything it reads is untrusted input, checked field by field.
+// The checks GitHub runs on an open pull request's head (docs/design/intake/open-pull-requests.md):
+// the check runs and the commit statuses on that commit, through conditional reads, and a failed
+// Actions job's log, read once as text. Everything it reads is untrusted input, checked field by field.
 
 import { jobLogExcerpt } from '../checks/job-log.ts';
 import type { ChecksRerunHost } from '../engine/checks-rerun.ts';
@@ -84,7 +83,7 @@ const refusedBecause = (status: number): string => {
   }
 };
 
-/** GitHub's run again of the failed jobs of an Actions run (ADR 0432). */
+/** GitHub's run again of the failed jobs of an Actions run. */
 export const githubChecksRerun = (client: GitHubClient): ChecksRerunHost => ({
   rerunFailedJobs: async (repo, run, signal) => {
     if (!Number.isSafeInteger(run) || run < 1) throw new Error(`${run} is no run id`);
@@ -99,7 +98,7 @@ export const githubChecksRerun = (client: GitHubClient): ChecksRerunHost => ({
   },
 });
 
-/** GitHub's checks through the cached `reads`, and a job's log through `client` (ADR 0228). */
+/** GitHub's checks through the cached `reads`, and a job's log through `client`. */
 export const githubCheckReader = (
   reads: GitHubReads,
   client: GitHubClient,
@@ -151,7 +150,7 @@ export const githubCheckReader = (
     const { repo } = pullRequestOf(url);
     let answer: GitHubTextAnswer;
     try {
-      // Not through the cached reads: a log is read once, and would fill the cache (ADR 0068).
+      // Not through the cached reads: a log is read once, and would fill the cache.
       answer = await client.text(
         `/repos/${repoPath(repo)}/actions/jobs/${job}/logs`,
         MAX_LOG_BYTES,

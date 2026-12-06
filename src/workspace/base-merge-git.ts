@@ -1,7 +1,7 @@
-// The merge of the base before a batch's last check (ADR 0164), the shell: git in the check
-// attempt's worktree, pointed at its record under the clone, never by discovery (ADR 0029), with
-// no hook or fsmonitor (ADR 0137). Git runs only through the injected `Git`, so unit tests pass a
-// fake one (ADR 0021).
+// The merge of the base before a batch's last check (docs/design/engine/git-use.md), the shell:
+// git in the check attempt's worktree, pointed at its record under the clone, never by discovery,
+// with no hook or fsmonitor. Git runs only through the injected `Git`, so unit tests pass a fake
+// one.
 
 import type { WorktreeMerge } from '../engine/base-merge.ts';
 import { samePath } from '../platform/paths.ts';
@@ -33,7 +33,7 @@ export interface WorktreeMergeOptions {
 export const openWorktreeMerge = ({ git, clone }: WorktreeMergeOptions): WorktreeMerge => {
   const engine = inClone(git);
   // The worktree's record under the clone: its folder's .git file, which a brewer can point at a
-  // repository of its own, is never read (ADR 0029, ADR 0095).
+  // repository of its own, is never read.
   const commonDir = commonDirOf(git, clone);
   const recordOf = async (path: string, signal?: AbortSignal): Promise<string> => {
     const records = await readRecords(await commonDir(signal));
@@ -65,7 +65,7 @@ export const openWorktreeMerge = ({ git, clone }: WorktreeMergeOptions): Worktre
     }
   };
   /**
-   * The files a merge in progress left unmerged, as `git status` names them (ADR 0244); of the
+   * The files a merge in progress left unmerged, as `git status` names them; of the
    * first `MAX_CONFLICTS`, the ones without a conflict marker, which git could not mark.
    */
   const unmergedFiles = async (path: string, signal?: AbortSignal): Promise<KeptFile[]> => {
@@ -115,7 +115,7 @@ export const openWorktreeMerge = ({ git, clone }: WorktreeMergeOptions): Worktre
         timeoutMs: MERGE_TIMEOUT_MS,
       });
       if (result.code === 0) return { kind: 'merged', commit: await head(path, signal) };
-      // Left in progress, with its markers, for the brewer to conclude (ADR 0244).
+      // Left in progress, with its markers, for the brewer to conclude.
       if (keep && (await mergeHead(path, signal)) !== undefined) {
         const files = await unmergedFiles(path, signal);
         if (files.length > 0) return { kind: 'kept', files };

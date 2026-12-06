@@ -1,5 +1,5 @@
 // The test map, .foedrum/test-map.jsonc: per module of a target repository, where its code, its
-// tests and its reports are; places only, never a command (ADR 0274).
+// tests and its reports are; places only, never a command (docs/design/checks/test-map.md).
 
 import { SensitivePath } from './brewery-config.ts';
 import { KindName, RelativePath } from './primitives.ts';
@@ -18,7 +18,7 @@ const ReportPath = Glob.refine(
 );
 
 /**
- * A manifest glob: one git's `glob` magic lists as the map's readers match it (ADR 0282), so with
+ * A manifest glob: one git's `glob` magic lists as the map's readers match it, so with
  * `*`, `**`, `?` and `[…]` only, never a brace or an extended glob, which git reads as text.
  */
 const ManifestGlob = Glob.refine(
@@ -38,8 +38,8 @@ const Tests = z.union([
 
 /**
  * A kind of tests the module's `test` check does not run, such as integration tests, with the globs
- * of its test files and where its coverage is written: places only, its command is foedrum.jsonc's
- * (ADR 0430).
+ * of its test files and where its coverage is written: places only, its command is in
+ * foedrum.jsonc.
  */
 const TestKind = z.strictObject({
   kind: KindName,

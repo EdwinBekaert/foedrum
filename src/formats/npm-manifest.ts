@@ -1,5 +1,6 @@
-// npm's manifest for the system map (ADR 0317): `package.json`'s name is the package a repository
-// publishes, and each dependency field's entries what it depends on, a git URL or a folder included.
+// npm's manifest for the system map (docs/design/intake/system-map.md): `package.json`'s name
+// is the package a repository publishes, and each dependency field's entries what it depends on,
+// a git URL or a folder included.
 
 import { parseJson } from './json.ts';
 import {

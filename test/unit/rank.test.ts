@@ -22,6 +22,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event, OrderRef, RankPlace } from '../../src/schemas/events.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
+import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { linux } from '../helpers/doctor-facts.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -395,16 +396,17 @@ describe('the intake in rank order (ADR 0208)', () => {
 describe('foedrum rank (ADR 0208)', () => {
   let store: EventStore;
   let log: CommandLog;
-  const checks = { build: null, typecheck: null, lint: null, format: null, test: null };
-  const config = BreweryConfig.parse({
-    brewery,
-    users: ['alice'],
-    repositories: {
-      [web]: { checks, alias: 'web', intake: { labels: ['foedrum'] } },
-      [api]: { checks, alias: 'api', intake: { labels: ['foedrum'] } },
-      'acme/docs': { checks, alias: 'docs' },
-    },
-  });
+  const config = BreweryConfig.parse(
+    breweryConfig({
+      brewery,
+      users: ['alice'],
+      repositories: {
+        [web]: repositoryConfig({ alias: 'web', intake: { labels: ['foedrum'] } }),
+        [api]: repositoryConfig({ alias: 'api', intake: { labels: ['foedrum'] } }),
+        'acme/docs': repositoryConfig({ alias: 'docs' }),
+      },
+    }),
+  );
 
   beforeEach(() => {
     store = openSqliteEventStore(':memory:');

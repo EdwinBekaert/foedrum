@@ -11,7 +11,7 @@ const TIMESTAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: escape sequences are what it removes.
 const ESCAPES = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[ -/]*[0-~])/g;
 // Every control character left but the tab, C1 included: an ESC that began no sequence, or one
-// the removal of another put back together, never reaches a reader (ADR 0228).
+// the removal of another put back together, never reaches a reader.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes.
 const CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 

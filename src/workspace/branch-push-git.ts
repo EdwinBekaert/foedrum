@@ -1,7 +1,7 @@
-// The pushes of the openPullRequest action (ADR 0071), the shell: git in the repository's clone,
-// never in an attempt's worktree (ADR 0066), with no hook or fsmonitor (ADR 0137); the base is
-// fetched from a git directory of its own (ADR 0090). Git runs only through the injected `Git`, so
-// unit tests pass a fake one (ADR 0021).
+// The pushes of the openPullRequest action (docs/design/recipes/open-pull-request.md), the shell:
+// git in the repository's clone, never in an attempt's worktree, with no hook or fsmonitor; the
+// base is fetched from a git directory of its own. Git runs only through the injected `Git`, so
+// unit tests pass a fake one.
 
 import { devNull } from 'node:os';
 import type { BranchPush, PushAnswer } from '../engine/pull-request-actions.ts';
@@ -37,14 +37,13 @@ export interface BranchPushOptions {
    */
   remote?: string;
   /**
-   * The remote as Foedrum names it, which the base fetch reaches (ADR 0090); without it, it
-   * refuses.
+   * The remote as Foedrum names it, which the base fetch reaches; without it, it refuses.
    */
   own?: OwnRemote;
 }
 
 /**
- * How the secret scan runs git (ADR 0079): on the objects as committed, so that no replace ref,
+ * How the secret scan runs git: on the objects as committed, so that no replace ref,
  * graft or shallow file in the clone, which every attempt worktree shares, hides a commit or
  * changes its parents, and with no attribute file of the user's. Its flags turn off what the
  * clone's configuration could otherwise change: diff drivers, textconv, prefixes, renames, notes,
@@ -68,7 +67,7 @@ const AS_COMMITTED: GitOptions = {
     'protocol.allow': 'never',
   },
 };
-/** The largest file `fileAt` reads, as the system map reads a manifest (ADR 0317, ADR 0384). */
+/** The largest file `fileAt` reads, as the system map reads a manifest. */
 const MAX_FILE_BYTES = 1024 * 1024;
 const SHOWN = ['--no-notes', '--no-show-signature'];
 const MESSAGES = ['log', ...SHOWN, '--encoding=UTF-8', '--format=%x00%H%n%B'];
@@ -103,9 +102,9 @@ const DIFF = [
 ];
 // Every commit but a merge, by its own change.
 const PATCHES = ['log', ...SHOWN, '--format=%x00%H', '--patch', '--no-merges', ...DIFF];
-// The merges, each with its parents: the engine's merge of the base (ADR 0164).
+// The merges, each with its parents: the engine's merge of the base.
 const MERGES = ['rev-list', '--merges', '--parents'];
-/** Past the runner's output limit (ADR 0035), the scan reads no further and refuses. */
+/** Past the runner's output limit, the scan reads no further and refuses. */
 const TOO_LARGE = 'more than 4 MiB of messages or changes, past what the scan reads';
 /** The sha after each NUL of the patches: the commit each patch is of. */
 const PATCH_COMMIT = new RegExp(String.raw`\0${COMMIT_HEX}`, 'g');
@@ -121,7 +120,7 @@ const REMOTE_REFUSAL = /^! \[(?:remote )?rejected\]/;
 // A branch Foedrum pushes, so that nothing from outside reaches git as an option or a refspec.
 const FOEDRUM_BRANCH = /^foedrum\/[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)+$/;
 
-/** A merge of the range and its last parent, the base it brought in (ADR 0164). */
+/** A merge of the range and its last parent, the base it brought in. */
 interface Merge {
   merge: string;
   last: string;
@@ -139,8 +138,8 @@ const mergesOf = (listed: string): Merge[] =>
 
 /**
  * The patches of the commits in `range`, each commit after a NUL and its sha: every commit but a
- * merge by its own change, and each of `merges` against its last parent, the base it brought in
- * (ADR 0164), so what the merge itself adds is read. The first parents' lines are read in their
+ * merge by its own change, and each of `merges` against its last parent, the base it brought in,
+ * so what the merge itself adds is read. The first parents' lines are read in their
  * own commits. `undefined` past the output limit.
  */
 const mergedPatches = async (
@@ -159,7 +158,7 @@ const mergedPatches = async (
   return parts.join('\n');
 };
 
-// A git directory of the call's own, reaching the remote by the URL Foedrum names (ADR 0090).
+// A git directory of the call's own, reaching the remote by the URL Foedrum names.
 const remotely = async <T>(
   { git, clone, own }: Pick<BranchPushOptions, 'git' | 'clone' | 'own'>,
   names: ReturnType<typeof ownNamesOf>,
@@ -211,7 +210,7 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
   const names = ownNamesOf(git, clone);
   // No hook of the clone's runs: `--no-verify` alone would skip only pre-push. Only this one ref
   // goes, whatever push.followTags or push.recurseSubmodules say: nothing past the ledger. What the
-  // remote refuses comes back as its reason (ADR 0507); any other failure throws.
+  // remote refuses comes back as its reason; any other failure throws.
   const send = async (
     commit: string,
     branch: string,
@@ -250,12 +249,12 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
       const answer = await ancestryIn(git, clone, signal)(commit, of);
       if (typeof answer === 'boolean') return answer;
       // A commit the clone never fetched, such as the tip a remote branch was left at, is in no
-      // history of the clone's: `cat-file -e` exits 1 for an object that is not there (ADR 0507).
+      // history of the clone's: `cat-file -e` exits 1 for an object that is not there.
       const lacking = await local(clone, ['cat-file', '-e', commit], aborts(signal));
       if (lacking.code === 1) return false;
       throw new Error(`git merge-base failed: ${gitFailure(answer)}`);
     },
-    // The fetch runs in a git directory of its own (ADR 0090): no fetch at the same time, and
+    // The fetch runs in a git directory of its own: no fetch at the same time, and
     // nothing a fetch killed at its deadline left (a ref's lock, a ref of a commit the clone has
     // pruned since), takes part.
     baseTip: async (name, signal) => {
@@ -301,7 +300,7 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
     // Never by force, and by the commit's sha: no ref of the clone names what is pushed.
     push: async (commit, branch, signal) => send(commit, branch, [], signal),
     // By force only over the tip the caller read, and with git checking the remote still has it:
-    // a branch that moved since is refused (ADR 0507).
+    // a branch that moved since is refused.
     replace: async (commit, branch, expected, signal) => {
       const lease = `--force-with-lease=refs/heads/${foedrumBranch(branch)}:${fullSha(expected)}`;
       return send(commit, branch, [lease], signal);
@@ -319,7 +318,7 @@ export const openBranchPush = (options: BranchPushOptions): BranchPush => {
         return result.stdout;
       };
       // The merges come first: the range leaves out what each brought in from the base, so a
-      // partial clone's missing blobs of those commits are never read (ADR 0496, amending ADR 0187).
+      // partial clone's missing blobs of those commits are never read (ADR 0496).
       const listed = await read([...MERGES, ...range]);
       const brought = listed === undefined ? [] : mergesOf(listed);
       const own = [...range, ...brought.map(({ last }) => `^${last}`)];

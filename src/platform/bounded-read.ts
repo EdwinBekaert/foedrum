@@ -1,5 +1,5 @@
 // A bounded, link-safe read of one file inside a root: an out doc, a check's report. Only a regular
-// file, reached through no link, of at most a given size (ADR 0047, #134).
+// file, reached through no link, of at most a given size (docs/design/recipes/out-doc.md).
 
 import {
   type BigIntStats,
@@ -42,16 +42,16 @@ export function readOutDocFile(
       return { kind: 'unread', reason: 'it is outside the worktree' };
     }
     // The identity of the file checked, taken before the open: a folder swapped for a link after
-    // the check is followed by the open and by any later look at the same path (#134, review of
-    // #136). Big integers, as a Windows file id may not fit a number.
+    // the check is followed by the open and by any later look at the same path. Big integers, as a
+    // Windows file id may not fit a number.
     const checked = stat(real, { bigint: true });
-    // Where the platform has it, a link swapped in since the checks is not followed (ADR 0047).
+    // Where the platform has it, a link swapped in after the checks is not followed.
     const fd = open(real, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
     try {
       // O_NOFOLLOW covers only the last part of the path: the file opened must be the one checked.
       const held = fstatSync(fd, { bigint: true });
       // A swap that came before the identity was taken and is still in place moved the real path
-      // (review of #136); one made and undone within these few calls is not seen.
+      // too; one made and undone within these few calls is not seen.
       if (held.dev !== checked.dev || held.ino !== checked.ino || realpathSync(file) !== real) {
         return { kind: 'unread', reason: 'it changed while it was read' };
       }
