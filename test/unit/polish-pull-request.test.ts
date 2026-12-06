@@ -157,6 +157,26 @@ describe("a dry-hop batch's pull request body (#1564)", () => {
     });
     assert.match(body, /\| a \\\| b \| test\/unit\/x\.test\.ts > c \|/);
   });
+
+  it('takes the @ out of a mention in a removed check, as in a Before/After cell', () => {
+    const body = bodyOf({
+      changes: [moved, deleted],
+      removed: [{ check: 'asked by @bob', heldBy: 'test/unit/x.test.ts > c' }],
+    });
+    assert.match(body, /\| asked by bob \| test\/unit\/x\.test\.ts > c \|/);
+    assert.doesNotMatch(body, /@bob/);
+  });
+
+  it('shows no removed checks of a polish that ended without being done', () => {
+    const body = bodyOf({
+      status: 'blocked',
+      blockerKind: 'findings',
+      changes: [moved, deleted],
+      removed: [held(1)],
+    });
+    assert.match(body, /## How this was brewed/);
+    assert.doesNotMatch(body, /Removed check/);
+  });
 });
 
 describe("the polish's earlier sections on a round back (#1564)", () => {
