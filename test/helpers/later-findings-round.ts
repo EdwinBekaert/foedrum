@@ -4,9 +4,9 @@
 
 import type { Event } from '../../src/schemas/events.ts';
 import { answeredRound, doneWith, reviewRoute, reviewsRead } from './answered-round.ts';
+import { eventBuilders } from './events.ts';
 import { openedOnTap, secondHead } from './open-pull-request.ts';
 
-const at = '2026-10-15T12:00:00.000Z';
 const deadlineAt = '2026-10-15T13:00:00.000Z';
 
 /**
@@ -19,22 +19,17 @@ export const reviewThenFindingsRound = (
 ): Event[] => [
   ...openedOnTap(),
   reviewsRead(),
-  {
-    type: 'step.scheduled',
-    batchId: 'b1',
+  eventBuilders['step.scheduled']({
     stepId: 'plan',
     attempt: 2,
     deadlineAt,
     route: reviewRoute([81]),
-  },
-  { type: 'step.started', at, batchId: 'b1', stepId: 'plan', attempt: 2 },
-  {
-    type: 'step.finished',
-    at,
-    batchId: 'b1',
+  }),
+  eventBuilders['step.started']({ stepId: 'plan', attempt: 2 }),
+  eventBuilders['step.finished']({
     stepId: 'plan',
     attempt: 2,
     outcome: { kind: 'succeeded', output: doneWith(first) as null },
-  },
+  }),
   ...answeredRound({ from: 'taste', why: 'findings' }, doneWith(later), secondHead, 3),
 ];
