@@ -934,10 +934,8 @@ const agentLine = (facts: DoctorFacts, agent: string): string => {
   const last = facts.tasting?.used.at(-1);
   if (last === undefined) return line;
   const shown = `${line}; last run: login ${oneLine(printable(last.apiKeySource))}`;
-  const defined = agentOf(
-    mergedModels(facts.models, facts.brewery?.defaults?.models, []) ?? {},
-    agent,
-  );
+  const agents = mergedModels(facts.models, facts.brewery?.defaults?.models, []);
+  const defined = agents === undefined ? undefined : agentOf(agents, agent);
   if (defined === undefined) return shown;
   const expected = defined.settings?.apiKeyHelper === undefined ? 'none' : 'apiKeyHelper';
   return last.apiKeySource === expected
