@@ -323,14 +323,14 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   // The driver's state, once it is wired: a cleanup notice names its batch's pull request from it.
   let stateOf: () => State;
   // A command holds the store's write lock for a moment: a write of serve's own that finds it taken
-  // says so once, waits a pass and goes again, never ends serve (ADR 1623).
+  // says so, waits a pass and goes again, never ends serve (ADR 1623).
   const whenFree = async (write: () => void): Promise<void> => {
-    for (let said = false; ; said = true) {
+    for (;;) {
       try {
         return write();
       } catch (error) {
         if (sqliteErrorCode(error) !== SQLITE_BUSY) throw error;
-        if (!said) say('the database is busy, another command holds its write lock; trying again');
+        say('the database is busy, another command holds its write lock; trying again');
         await wait(intervalMs, signal);
         // A stop ends the retry: the write is lost, and the next serve finds it undone.
         if (signal.aborted) return;
