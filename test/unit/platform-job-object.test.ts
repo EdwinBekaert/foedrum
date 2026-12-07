@@ -1,6 +1,6 @@
 // The Job Object helper's command (ADR 0039) as plain data: how a command becomes the
-// command line CreateProcess gets, and how PowerShell is started with it. The helper itself runs
-// in test/integration/processes.test.ts.
+// command line CreateProcess gets, how PowerShell is started with it, and the script it runs.
+// Windows running the script is the operating system's part, which no test runs (ADR 1631).
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -185,6 +185,66 @@ describe('jobObjectCommand', () => {
     const { file, args } = jobObjectCommand(git, 'D:\\work\\tree');
     const length = [file, ...args].join(' ').length;
     assert.ok(length < 12_000, `the helper's command line takes ${length} characters`);
+  });
+
+  // With autoloading on, a cmdlet's first call scans every module on the module path, seconds on
+  // each start, and a module there could run its own code in the helper (#177).
+  it('hands PowerShell a script that turns module autoloading off first and names no Verb-Noun cmdlet, quoted or not, in any case', () => {
+    const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
+    assert.equal(text.split('\n')[0], "$PSModuleAutoLoadingPreference = 'None'");
+    // PowerShell finds a command whatever its case.
+    const own = [...text.matchAll(/^function ([\w-]+)/gm)].map(([, name = '']) =>
+      name.toLowerCase(),
+    );
+    const cmdlets = [...text.matchAll(/(?<![\w$.:-])([A-Za-z]+-[A-Za-z]+)\b/g)]
+      .map(([, name = '']) => name)
+      .filter((name) => !own.includes(name.toLowerCase()));
+    assert.deepEqual(cmdlets, []);
+  });
+
+  // Windows reports a crash as an exit code above 2^31: the helper passes the program's on whole.
+  it('hands PowerShell a script that exits with the exit code the program ended with', () => {
+    const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
+    assert.match(text, /\$k::GetExitCodeProcess\(\$process, \[ref\]\$code\)\nexit \$code$/);
+  });
+
+  // Constrained Language Mode forbids the .NET calls that make the job: the helper refuses first.
+  it('hands PowerShell a script that refuses another language mode before its inputs and its first kernel32 call', () => {
+    const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
+    const check = text.indexOf(
+      "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {\nFail ",
+    );
+    assert.ok(check > 0);
+    assert.ok(check < text.indexOf('function Read-Input'));
+    assert.ok(check < text.indexOf('$k::'));
+  });
+
+  // Windows ends whatever is in the job when its last handle closes, and nothing may leave it.
+  it("hands PowerShell a script that makes a kill-on-close job, puts the program in it before it runs, and gives it the caller's block", () => {
+    const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
+    // KILL_ON_JOB_CLOSE (0x2000) and DIE_ON_UNHANDLED_EXCEPTION (0x400), and no BREAKAWAY_OK.
+    assert.match(text, /\[BitConverter\]::GetBytes\(0x2400\)\.CopyTo\(\$limits, 16\)/);
+    assert.match(text, /\$k::SetInformationJobObject\(\$job, 9, \$limits, /);
+    assert.match(text, /\$block = \[Text\.Encoding\]::Unicode\.GetBytes\(\$environment\)/);
+    assert.match(text, /\$k::CreateProcessW\(\$file, .*, \[int\]\$flags, \$block, \$cwd, /);
+    const assigned = text.indexOf('$k::AssignProcessToJobObject($job, $process)');
+    assert.ok(assigned > 0);
+    assert.ok(assigned < text.indexOf('$k::ResumeThread($thread)'));
+  });
+
+  // A program created suspended and in no job would hold the output open: the helper ends it.
+  it('hands PowerShell a script that ends a program it could not put in the job or let run, before it says so', () => {
+    const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
+    assert.match(
+      text,
+      /^function Abandon\(\$why\) \{ \[void\]\$k::TerminateProcess\(\$process, 1\); Fail \$why \}$/m,
+    );
+    assert.match(text, /\$k::AssignProcessToJobObject\(.*\n.*\{ Abandon /);
+    assert.match(text, /\$k::ResumeThread\(.*\n.*\{ Abandon /);
+    assert.match(
+      text,
+      /\} catch \{\nif \(\$process -ne \[IntPtr\]::Zero\) \{ \[void\]\$k::TerminateProcess\(\$process, 1\) \}\nFail /,
+    );
   });
 });
 
