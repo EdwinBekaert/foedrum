@@ -7,10 +7,7 @@
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
-import type { ClaudeAttemptPlan } from '../../src/brewers/claude-runner.ts';
 import { runServe } from '../../src/cli/serve.ts';
-import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
-import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Life } from '../helpers/chaos.ts';
 import { fakeStateBranch } from '../helpers/chaos-state-branch.ts';
@@ -27,9 +24,7 @@ describe('runServe brews one step end to end', () => {
 
   it('from a labelled issue the intake orders and routes, through the attempt and the pull request to on tap, pushed back to the state branch', async () => {
     // No order yet: the intake makes it.
-    const inner = openSqliteEventStore(':memory:');
-    const store: EventStore = { ...inner, close: () => {} };
-    f.store = store;
+    f.store = { ...openSqliteEventStore(':memory:'), close: () => {} };
     const github = fakeGitHubApi({
       login: 'ann',
       issues: {
@@ -46,21 +41,6 @@ describe('runServe brews one step end to end', () => {
     });
     const branch = fakeStateBranch(() => undefined, { outDocs: true });
     const brewers = fakeBrewerRunner({ brew: [behave.succeed('Brewed')] });
-    // The attempt asks for its plan, as the claude runner does before claude starts, then plays
-    // the scripted brewer.
-    const runner = (
-      plan: (start: Parameters<BrewerRunner['start']>[0]) => Promise<ClaudeAttemptPlan>,
-    ): BrewerRunner => ({
-      start: (start) => {
-        const ended = plan(start).then((made) => {
-          f.plans.push(made);
-          writeFileSync(made.settingsFile, '{}');
-          return brewers.start(start).ended;
-        });
-        return { ended, stop: () => {} };
-      },
-      progress: () => undefined,
-    });
     const onTapPushed = () =>
       (branch.remoteFiles().get('batches/12-1/events.jsonl') ?? '').includes('"batch.on_tap"');
     let now = t0.getTime();
@@ -70,7 +50,19 @@ describe('runServe brews one step end to end', () => {
       f.shell({
         fetch: github.fetch,
         stateBranch: (opened) => branch.handle(living, opened),
-        runner: (_claude, plan) => runner(plan),
+        // The attempt asks for its plan, as the claude runner does before claude starts, then
+        // plays the scripted brewer.
+        runner: (_claude, plan) => ({
+          start: (start) => {
+            const ended = plan(start).then((made) => {
+              f.plans.push(made);
+              writeFileSync(made.settingsFile, '{}');
+              return brewers.start(start).ended;
+            });
+            return { ended, stop: () => {} };
+          },
+          progress: () => undefined,
+        }),
         clock: () => new Date(now),
         wait: async () => {
           waits++;
