@@ -62,4 +62,16 @@ describe('createGitHubClient on recorded gh output', () => {
       /^Error: gh could not ask GitHub for GET \/user: To get started with GitHub CLI, please run: {2}gh auth login; run gh auth login --hostname github\.localhost$/,
     );
   });
+
+  it('fails a call the recording holds no answer for, and names the recorded calls no one made', async () => {
+    const github = client('etag');
+    await assert.rejects(
+      github.rest('GET', '/repos/acme/web/issues/8'),
+      /no recorded answer to gh api .* \/repos\/acme\/web\/issues\/8$/,
+    );
+    assert.deepEqual(gh?.unanswered().length, 1);
+    assert.match(gh?.unused().join('\n') ?? '', /if-none-match/);
+    assert.equal(gh?.unused().length, 2);
+    gh = undefined;
+  });
 });
