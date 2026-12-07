@@ -4,18 +4,43 @@
 // clock and waits, so no real time passes (CLAUDE.md: no test holds the wall clock to a limit).
 
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { runServe } from '../../src/cli/serve.ts';
 import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStoreTransaction } from '../../src/engine/event-store.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
+import { makeTempDir } from '../helpers/temp-dir.ts';
 import { windDownCommand } from '../helpers/wind-down.ts';
 
 const BUSY = /busy|locked/i;
 
-/** What node:sqlite throws when another connection holds the write lock: `errcode` 5. */
-const busy = (): Error =>
-  Object.assign(new Error('database is locked'), { code: 'ERR_SQLITE_ERROR', errcode: 5 });
+/** What the real store throws when another connection holds the write lock, taken from a real one. */
+const lockFailure = (): Error => {
+  const dir = makeTempDir('serve-busy');
+  const holder = openSqliteEventStore(join(dir.path, 'foedrum.db'));
+  const waiting = openSqliteEventStore(join(dir.path, 'foedrum.db'), { busyTimeoutMs: 1 });
+  try {
+    let failure: unknown;
+    holder.withTransaction(() => {
+      try {
+        waiting.withTransaction(() => undefined);
+      } catch (error) {
+        failure = error;
+      }
+    });
+    assert.ok(failure instanceof Error, 'the second writer got an error');
+    assert.match(failure.message, /database is locked/);
+    return failure;
+  } finally {
+    waiting.close();
+    holder.close();
+    dir.remove();
+  }
+};
+const lockFailureOnce = lockFailure();
+const busy = (): Error => lockFailureOnce;
 
 describe('runServe over a busy database (#1623)', () => {
   const f = serveFixture();
@@ -107,7 +132,9 @@ describe('runServe over a busy database (#1623)', () => {
     const code = await runServe(f.setup, shell);
     assert.equal(code, 0, f.lines.join('\n'));
     assert.ok(started >= 1, 'a brewer attempt started');
-    assert.ok(seen.calls >= 1, 'the slow loop was recorded');
+    // The busy call is the first; the loop is in the store only when serve wrote it again.
+    assert.ok(seen.calls >= 2, 'the slow loop was written again after the busy one');
+    assert.ok((f.store.slowLoop()?.ms ?? 0) >= 61_000, JSON.stringify(f.store.slowLoop()));
     assert.equal(busyLines().length, 1, f.lines.join('\n'));
     assert.equal(laneOf('12-1'), 'on_tap');
   });
