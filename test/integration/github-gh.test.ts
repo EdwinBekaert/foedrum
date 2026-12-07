@@ -60,7 +60,7 @@ describe('the GitHub client through the real gh (ADR 0073)', {
 }, () => {
   const dir = makeTempDir('github-gh');
   let fake: Awaited<ReturnType<typeof startFakeGitHubOverGh>> | undefined;
-  // A loaded machine (#212): the test process loses 30.1 s right after gh starts, more than the
+  // A loaded machine: the test process loses 30.1 s right after gh starts, more than the
   // client's 30 s deadline, so every deadline comes that much early.
   const loaded: Timers = {
     set: (callback, ms) => setTimeout(callback, Math.max(0, ms - 30_100)),
@@ -71,7 +71,7 @@ describe('the GitHub client through the real gh (ADR 0073)', {
       exec: execProcessWith(processSpawner, loaded),
       hostname: FAKE_HOST,
       cwd: dir.path,
-      // Only a guard against a hang: how fast gh answers is gh's business (ADR 0070).
+      // Only a guard against a hang: how fast gh answers is gh's business.
       timeoutMs: hangGuardMs,
       env: options.env ?? fake?.env ?? {},
     });

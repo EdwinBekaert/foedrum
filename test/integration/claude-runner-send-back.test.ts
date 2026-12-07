@@ -1,4 +1,4 @@
-// The checks before a brewer's end against the installed `claude` (ADR 0381, ADR 0057: opt-in):
+// The checks before a brewer's end against the installed `claude`, opt-in (ADR 0381):
 // a check that fails sends the brewer back once, by resuming its session, so the model's next call
 // holds the conversation before it and the failure as its new message. A fake Messages API stands
 // in for the model and a fake check process for the repository's checks, so the test needs no

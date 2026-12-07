@@ -1,9 +1,8 @@
-// One real step, end to end (#148): a driver brews an order's one-step recipe from the Brewery's
-// files, with the real claude runner, the attempt plans and real attempt worktrees. A fake
-// Messages API stands in for the model (no login, no tokens): its "model" makes and commits a
-// change, as a brewer that produces commits must (ADR 0074), writes the out doc, then answers.
-// Opt-in: it runs only with FOEDRUM_REAL_CLAUDE=1 (ADR 0057). It tests Foedrum's wiring, not
-// whether claude works.
+// One real step, end to end: a driver brews an order's one-step recipe from the Brewery's files,
+// with the real claude runner, the attempt plans and real attempt worktrees. A fake Messages API
+// stands in for the model (no login, no tokens): its "model" makes and commits a change, as a
+// brewer that produces commits must (ADR 0074), writes the out doc, then answers. Opt-in: it runs
+// only with FOEDRUM_REAL_CLAUDE=1. It tests Foedrum's wiring, not whether claude works.
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -39,9 +38,8 @@ const git = (cwd: string, args: string[]): string =>
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-// The Brewery's files: a one-step recipe whose brewer commits without a red proof, so it says
-// testFirst: false (ADR 0064), then opens its pull request (ADR 0084). This driver has no code
-// host, so the batch goes Stuck at that step.
+// The Brewery's files: a one-step recipe whose brewer commits without a red proof, then opens its
+// pull request. This driver has no code host, so the batch goes Stuck at that step.
 const recipe = `// One brewer step that writes code.
 {
   "name": "stout",
@@ -189,7 +187,7 @@ describe('one real step through the driver', { skip: real.kind === 'skip' && rea
       takes: () => true,
       stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
       limits: plans.limits,
-      // As serve and brew wire it: a brewer with retryMode resume continues its session (ADR 0118).
+      // As serve and brew wire it: a brewer with retryMode resume continues its session.
       resumes: ({ stepId }) => loaded.brewers.find('stout', stepId)?.brewer.retryMode === 'resume',
       worktrees: [
         {
@@ -226,7 +224,7 @@ describe('one real step through the driver', { skip: real.kind === 'skip' && rea
     return { worktree, events, lane: lane(), bodies: api.bodies };
   };
 
-  // As the docs' example brewer does (ADR 0074): the change, its commit, then the out doc.
+  // As the docs' example brewer does: the change, its commit, then the out doc.
   const committing = (worktree: string): ToolCall[] => [
     { name: 'Write', input: { file_path: join(worktree, 'flag.txt'), content: '--json\n' } },
     { name: 'Bash', input: { command: 'git add flag.txt', description: 'Stage the flag' } },
@@ -251,12 +249,11 @@ describe('one real step through the driver', { skip: real.kind === 'skip' && rea
         'batch.ordered',
         'batch.recipe_chosen',
         'step.scheduled',
-        // The driver first takes the batch with its attempt not started: it moves the deadline on
-        // (#1181).
+        // The driver first takes the batch with its attempt not started: it moves the deadline on.
         'step.rescheduled',
         'step.started',
         'step.finished',
-        // The openPullRequest action, blocked: the driver has no code host (ADR 0084).
+        // The openPullRequest action, blocked: the driver has no code host.
         'step.scheduled',
         'step.started',
         'step.finished',
@@ -265,8 +262,7 @@ describe('one real step through the driver', { skip: real.kind === 'skip' && rea
     );
     const [, , , , started, finished] = events;
     assert.equal(started?.type === 'step.started' && started.worktree?.path, worktree);
-    // The session the driver chose, which claude ran under, and what claude's init reported
-    // (ADR 0116).
+    // The session the driver chose, which claude ran under, and what claude's init reported.
     const session = started?.type === 'step.started' ? started.session : undefined;
     assert.match(
       session?.id ?? '',
@@ -335,7 +331,7 @@ describe('one real step through the driver', { skip: real.kind === 'skip' && rea
     );
     const [first, second] = starts;
     assert.equal(starts.length, 2);
-    // The second attempt continues the first's session where it made its worktree (ADR 0117).
+    // The second attempt continues the first's session where it made its worktree.
     assert.ok(first?.session !== undefined);
     assert.deepEqual(second?.session, {
       id: first.session.id,
