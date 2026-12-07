@@ -4,7 +4,6 @@
 // brewer's attempt ended succeeded with commits, and one that cannot be refreshed blocks it.
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -21,6 +20,7 @@ import type { ExecOptions, ExecResult, StreamResult } from '../../src/platform/p
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { PathsChanged } from '../../src/workspace/attempt-commits-git.ts';
 import type { OwnRemote } from '../../src/workspace/clone-git.ts';
+import type { Git } from '../../src/workspace/git.ts';
 import type { BranchCommit } from '../../src/workspace/merge-tree-git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
@@ -395,10 +395,20 @@ describe("claudeBrewerRunner: the lockfile refresh on git's recorded answers (AD
         own: { url: recorded.path('/work/nowhere.git'), root, id: () => 'one' },
       },
     });
+    // A replay answers hash-object by its arguments, whatever the file holds: what the file held
+    // when git was asked to hash it is read here.
+    const hashed: string[] = [];
+    const git: Git = async (cwd, args, gitOptions) => {
+      const file = args.at(-1);
+      if (args.includes('hash-object') && file !== undefined) {
+        hashed.push(readFileSync(join(cwd, file), 'utf8'));
+      }
+      return recorded.git(cwd, args, gitOptions);
+    };
     const runner = claudeBrewerRunnerWith({
       ...realRunnerDeps(
         { claude: '/opt/claude/bin/claude', plan: async () => recordedPlan, setup: npm },
-        recorded.git,
+        git,
       ),
       stream: async (_file, _args, streamOptions) => {
         for (const line of success) streamOptions.onLine(line);
@@ -428,17 +438,9 @@ describe("claudeBrewerRunner: the lockfile refresh on git's recorded answers (AD
     );
     assert.equal(ran[0]?.options?.env?.npm_config_ignore_scripts, 'true');
     assert.deepStrictEqual(end.readings, [{ ...reading, lockfile: 'package-lock.json' }]);
+    // The lockfile git hashed into the commit is the one npm wrote in the scratch tree.
+    assert.deepEqual(hashed, ['{ "greet": "1.2.0" }\n']);
     const sent = recorded.sent();
-    // The lockfile npm wrote is what goes into the commit: git's blob id of its text.
-    const text = '{ "greet": "1.2.0" }\n';
-    const blob = createHash('sha1')
-      .update(`blob ${Buffer.byteLength(text)}\0${text}`)
-      .digest('hex');
-    assert.deepEqual(sent.find((call) => call.includes('update-index'))?.slice(-3), [
-      '--add',
-      '--cacheinfo',
-      `100644,${blob},package-lock.json`,
-    ]);
     // Foedrum's commit on the brewer's bump, and the branch moved from the bump to it.
     const committed = sent.find((call) => call.includes('commit-tree')) ?? [];
     assert.deepEqual(committed.slice(committed.indexOf('-p'), committed.indexOf('-p') + 2), [
