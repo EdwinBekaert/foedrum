@@ -215,19 +215,34 @@ export interface ReadGuardMachine {
 }
 
 /** This process's machine. */
-export const readGuardMachine = (): ReadGuardMachine => {
-  throw new Error('not implemented');
-};
+export const readGuardMachine = (): ReadGuardMachine => ({
+  env: process.env,
+  platform: process.platform,
+  load: async () => {
+    const [{ homedir }, { realPath }] = await Promise.all([
+      import('node:os'),
+      import('../src/platform/real-path.ts'),
+    ]);
+    return { homedir: homedir(), realPath: (path) => realPath(path) };
+  },
+});
 
 /** The entry: when run as the hook, guards the input and writes stderr and the exit code. */
 export const runReadGuardWhenMain = async (
-  _isMain: boolean,
-  _readInput: () => Promise<string>,
-  _machine: ReadGuardMachine,
-  _write: (text: string) => unknown,
-  _exit: { exitCode?: number | string | null | undefined },
+  isMain: boolean,
+  readInput: () => Promise<string>,
+  machine: ReadGuardMachine,
+  write: (text: string) => unknown,
+  exit: { exitCode?: number | string | null | undefined },
 ): Promise<void> => {
-  throw new Error('not implemented');
+  if (!isMain) return;
+  const { exitCode, stderr } = await readGuard(await readInput(), async () => ({
+    root: machine.env.CLAUDE_PROJECT_DIR,
+    platform: machine.platform,
+    ...(await machine.load()),
+  }));
+  if (stderr !== '') write(stderr);
+  exit.exitCode = exitCode;
 };
 
 const readStdin = async (): Promise<string> => {
@@ -236,19 +251,10 @@ const readStdin = async (): Promise<string> => {
   return Buffer.concat(chunks).toString('utf8');
 };
 
-if (import.meta.main) {
-  const { exitCode, stderr } = await readGuard(await readStdin(), async () => {
-    const [{ homedir }, { realPath }] = await Promise.all([
-      import('node:os'),
-      import('../src/platform/real-path.ts'),
-    ]);
-    return {
-      root: process.env.CLAUDE_PROJECT_DIR,
-      platform: process.platform,
-      homedir: homedir(),
-      realPath: (path) => realPath(path),
-    };
-  });
-  if (stderr !== '') process.stderr.write(stderr);
-  process.exitCode = exitCode;
-}
+await runReadGuardWhenMain(
+  import.meta.main,
+  readStdin,
+  readGuardMachine(),
+  process.stderr.write.bind(process.stderr),
+  process,
+);
