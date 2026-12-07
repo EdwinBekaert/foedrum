@@ -105,6 +105,19 @@ export function brewerForcedEnv(): Record<string, string> {
   };
 }
 
+/**
+ * Whether the runner sets `name` on a brewer, its base or its forced layer, in any case: claude
+ * applies a settings file's `env` over both, so an agent may not set it. Derived from the layers,
+ * so a variable added to one cannot pass.
+ */
+export function isRunnerSetName(name: string): boolean {
+  const upper = name.toUpperCase();
+  return (
+    BASE_NAMES.includes(upper) ||
+    Object.keys(brewerForcedEnv()).some((forced) => forced.toUpperCase() === upper)
+  );
+}
+
 /** The layers merged in order; a later layer replaces a name of an earlier one. */
 export function buildBrewerEnv(layers: BrewerEnvLayers): Record<string, string> {
   const { base, brewer, forced, platform } = layers;

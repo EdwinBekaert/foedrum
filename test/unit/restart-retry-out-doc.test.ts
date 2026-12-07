@@ -64,6 +64,17 @@ const started = eventBuilders['step.started']({
     commit: 'c'.repeat(40),
   },
 });
+const stopped = 'the attempt was lost: the lease of cellar expired at 2026-10-15T12:30:00.000Z';
+const lostToStop = eventBuilders['step.finished']({
+  at: '2026-10-15T12:00:00.000Z',
+  ...ref,
+  outcome: { kind: 'failed', retryable: true, reason: stopped },
+});
+const crashed = eventBuilders['step.finished']({
+  at: '2026-10-15T12:00:00.000Z',
+  ...ref,
+  outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
+});
 const retried: Event[] = [
   eventBuilders['step.scheduled']({ ...second, deadlineAt, retry: true }),
   eventBuilders['step.started']({
@@ -95,34 +106,31 @@ const planAfter = async (events: Event[]) => {
 };
 
 describe('the plan of the retry of an attempt lost because its driver stopped (ADR 0529)', () => {
-  const stopped = 'the attempt was lost: the lease of cellar expired at 2026-10-15T12:30:00.000Z';
-
   it('names the copy of the out doc the cut-off run left, which its runner kept', async () => {
-    const plan = await planAfter([
-      ...ordered,
-      started,
-      eventBuilders['step.finished']({
-        at: '2026-10-15T12:00:00.000Z',
-        ...ref,
-        outcome: { kind: 'failed', retryable: true, reason: stopped },
-      }),
-      ...retried,
-    ]);
+    const plan = await planAfter([...ordered, started, lostToStop, ...retried]);
     assert.deepEqual(plan.call.session, { kind: 'resume', id: sessionId });
     assert.equal(plan.outDocFrom, join(workRoot, 'attempt-settings', '12-1', 'brew', '1.out.md'));
   });
 
   it('names none after a failure of another reason, whose session reads as it does (regression test)', async () => {
-    const plan = await planAfter([
-      ...ordered,
-      started,
-      eventBuilders['step.finished']({
-        at: '2026-10-15T12:00:00.000Z',
-        ...ref,
-        outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-      }),
-      ...retried,
-    ]);
+    const plan = await planAfter([...ordered, started, crashed, ...retried]);
     assert.equal(plan.outDocFrom, undefined);
+  });
+
+  it('tells the resumed session that Foedrum was stopped, and that nothing failed (ADR 1613)', async () => {
+    const plan = await planAfter([...ordered, started, lostToStop, ...retried]);
+    // The session holds its inputs: the prompt is these words alone, with no retry input after them.
+    assert.equal(
+      plan.prompt,
+      'Foedrum was stopped while this step ran, so your last action may not have finished. Run `git status` to see what the worktree holds, then go on with the step where it stopped and write brew.md as your instructions say.',
+    );
+  });
+
+  it('tells the session after a failure of another reason that the run ended and the attempt failed: regression test', async () => {
+    const plan = await planAfter([...ordered, started, crashed, ...retried]);
+    assert.match(
+      plan.prompt,
+      /^The run before this one ended before the step was done\. Go on with the step where it stopped, then write brew\.md as your instructions say\.[\s\S]*The attempt before this one, brew#1, failed: claude crashed/,
+    );
   });
 });

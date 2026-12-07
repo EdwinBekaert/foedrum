@@ -8,7 +8,7 @@ import { type AttemptRef, attemptKey } from './attempt-key.ts';
 import type { CheckSlots, Starts } from './check-slots.ts';
 import { createCommandLog, defaultReminderMs, defaultRoutingMs } from './command-log.ts';
 import type { EngineCommand } from './decide.ts';
-import type { EventStore } from './event-store.ts';
+import type { EventStore, Lease } from './event-store.ts';
 import type { Recipes } from './recipes.ts';
 import { StateBranchStopError } from './state-branch.ts';
 import type { FlushResult, StateBranch } from './state-branch-git.ts';
@@ -67,6 +67,8 @@ export interface SupervisorOptions {
   slotGiven?: (ref: AttemptRef) => boolean;
   /** Whether a driver would start a scheduled attempt. */
   starts?: Starts;
+  /** Whether this driver's start expired the lease: its attempt is lost, never expired. */
+  expiredAtStart?: (lease: Lease) => boolean;
 }
 
 export interface TickReport {
@@ -170,6 +172,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
         ...(options.checkSlots === undefined ? {} : { checkSlots: options.checkSlots }),
         ...(options.slotGiven === undefined ? {} : { slotGiven: options.slotGiven }),
         ...(options.starts === undefined ? {} : { starts: options.starts }),
+        ...(options.expiredAtStart === undefined ? {} : { expiredAtStart: options.expiredAtStart }),
       });
       // Another driver's batch is its own supervisor's to say.
       for (const { batchId, error } of failed) {

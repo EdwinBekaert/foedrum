@@ -16,7 +16,7 @@ export interface DriverStartOptions {
 }
 
 export interface DriverStart {
-  /** The attempt keys of the leases its earlier run left, now expired. */
+  /** The attempt keys of the leases its earlier run left, expired now or during the stop, not yet released. */
   expired: string[];
   /** What the crash repair of the attempt worktrees did. */
   repair: CleanReport;
@@ -34,6 +34,11 @@ export const startDriver = async (options: DriverStartOptions): Promise<DriverSt
     throw new Error(`The leases of ${lock.owner} expire only under its driver lock ${lock.path}`);
   }
   // First the leases: the attempts of the earlier run died with it, so they claim no worktree.
-  const expired = expireOwnLeases(store, lock.owner, now);
+  expireOwnLeases(store, lock.owner, now);
+  // Those that ran out during a stop longer than a lease belong to it too: the earlier run is dead.
+  const expired = store
+    .expiredLeases(now)
+    .filter((lease) => lease.owner === lock.owner)
+    .map((lease) => lease.attemptKey);
   return { expired, repair: await cleanup.repair() };
 };
