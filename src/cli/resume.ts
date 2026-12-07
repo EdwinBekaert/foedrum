@@ -414,17 +414,22 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     // The attempt's lease alone: the cleanup keeps its worktree, also of an ended batch
     // (worktreeClaims), a driver starts no other attempt of its step meanwhile, and a
     // second resume of the session is refused. The batch stays free for its driver.
+    const lastId = events.reduce((last, { id }) => Math.max(last, id), 0);
     const owner = `resume-${shell.pid}`;
     const key = attemptKey.encode(ref);
     const named = `attempt ${labelOf(ref)} of batch ${batchId}`;
     // Takes or renews the lease, unless another owner's is alive: then that lease. The first
     // claim also refuses a batch that a driver took up since the log was read (serve's setup
-    // takes seconds), in the transaction, so no attempt of the step starts in between.
+    // takes seconds), in the transaction, so no attempt of the step starts in between. It folds only
+    // the events after the first read: the whole log under the write lock would hold it for seconds.
     const claim = (first: boolean): Lease | string | undefined =>
       store.withTransaction((tx) => {
         const now = shell.now();
         if (first) {
-          const latest = fold(store.eventsAfter(0).map(({ event }) => event));
+          const latest = fold(
+            store.eventsAfter(lastId).map(({ event }) => event),
+            state,
+          );
           if (isRunning(latest, batchId)) {
             const { kind } = latest.batches.get(batchId)?.lane ?? {};
             return `${saidAs(latest, foldedBatch(latest, batchId))} is ${kind} now: run foedrum resume again to take it over`;

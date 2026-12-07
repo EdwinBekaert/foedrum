@@ -117,6 +117,73 @@ describe('createCommandLog', () => {
     assert.equal(types().at(-1), 'batch.cancelled');
   });
 
+  describe('the write lock (#1623)', () => {
+    /** `inner` with a count of the events read outside and inside a write transaction. */
+    const spied = (inner: EventStore) => {
+      const reads = { outside: 0, inside: 0 };
+      let open = false;
+      const spy: EventStore = {
+        ...inner,
+        eventsAfter: (id) => {
+          const found = inner.eventsAfter(id);
+          if (open) reads.inside += found.length;
+          else reads.outside += found.length;
+          return found;
+        },
+        withTransaction: (fn) => {
+          open = true;
+          try {
+            return inner.withTransaction(fn);
+          } finally {
+            open = false;
+          }
+        },
+      };
+      return { spy, reads, inTransaction: () => open };
+    };
+
+    it('folds every stored event before its write transaction begins, on a log that never read the store', () => {
+      const { spy, reads } = spied(store);
+      const decision = createCommandLog({ store: spy, recipes }).issue(retry, t0);
+      assert.equal(decision.kind, 'accepted');
+      assert.deepStrictEqual(reads, { outside: stuck.length, inside: 0 });
+    });
+
+    it('reads inside its write transaction only the events committed since its fold', () => {
+      const { spy, reads } = spied(store);
+      let raced = false;
+      const racing: EventStore = {
+        ...spy,
+        withTransaction: (fn) => {
+          if (!raced) {
+            raced = true;
+            // Another writer commits after the fold and before this transaction begins.
+            store.withTransaction((tx) =>
+              tx.append(eventBuilders['batch.cancelled']({ by: 'bob', via: 'comment' })),
+            );
+          }
+          return spy.withTransaction(fn);
+        },
+      };
+      assert.deepStrictEqual(createCommandLog({ store: racing, recipes }).issue(retry, t0), {
+        kind: 'refused',
+        reason: 'batch b1 is cancelled; retry needs it stuck',
+      });
+      assert.deepStrictEqual(reads, { outside: stuck.length, inside: 1 });
+    });
+
+    it('makes a command from the transaction reads inside the write transaction: regression test', () => {
+      const { spy, inTransaction } = spied(store);
+      let ranInside: boolean | undefined;
+      const decision = createCommandLog({ store: spy, recipes }).issue((tx) => {
+        ranInside = inTransaction() && tx.batchLease('b1') === undefined;
+        return retry;
+      }, t0);
+      assert.equal(ranInside, true);
+      assert.equal(decision.kind, 'accepted');
+    });
+  });
+
   it('commits the extra writes with the events', () => {
     log().issue(retry, t0, (tx) =>
       tx.putLease({ attemptKey: key, owner: 'cellar', expiresAt: new Date(iso(5)) }),

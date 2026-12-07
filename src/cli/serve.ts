@@ -29,7 +29,7 @@ import { githubRackIssues } from '../github/rack-issues.ts';
 import { githubReleaseReader } from '../github/releases.ts';
 import { githubReviewReader } from '../github/reviews.ts';
 import { githubTargetTracker } from '../github/tracker.ts';
-import { messageOf } from '../platform/errors.ts';
+import { isSqliteBusy, messageOf } from '../platform/errors.ts';
 import type { AwakeHold } from '../platform/keep-awake.ts';
 import type { ExecProcess } from '../platform/processes.ts';
 import { CELLAR_OWNER } from '../schemas/commands.ts';
@@ -319,6 +319,22 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   };
   // The driver's state, once it is wired: a cleanup notice names its batch's pull request from it.
   let stateOf: () => State;
+  // A command holds the store's write lock for a moment: a write of serve's own that finds it taken
+  // says so, waits a pass and goes again, never ends serve (ADR 1623). False when a stop ended the
+  // retry: the write is lost, and the next serve finds it undone.
+  const whenFree = async (write: () => void): Promise<boolean> => {
+    for (;;) {
+      try {
+        write();
+        return true;
+      } catch (error) {
+        if (!isSqliteBusy(error)) throw error;
+        say('the database is busy, another command holds its write lock; trying again');
+        await wait(intervalMs, signal);
+        if (signal.aborted) return false;
+      }
+    }
+  };
   // The cleanup lines of a tick wait for the tick's lasting lines, so a cleanup follows the work it
   // cleans: the driver cleans a batch that ended inside the tick.
   const cleanups: string[] = [];
@@ -555,7 +571,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       // Only a pass that waited before the tick began: its effects run after this tick's drive.
       const waited = waitingForTick.splice(0);
       // What `foedrum status` reads to tell a serve that runs from none, also while it only waits.
-      store.withTransaction((tx) => tx.putServeSeen(clock()));
+      await whenFree(() => store.withTransaction((tx) => tx.putServeSeen(clock())));
       const tickFrom = clock().getTime();
       try {
         await drawing.lively(undefined, () => tick(driver, report));
@@ -571,7 +587,7 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
       const slow = slowLoopOf({ at: clock(), ms: clock().getTime() - loopFrom, parts });
       if (slow !== undefined) {
         say(slowLoopLine(slow));
-        store.withTransaction((tx) => tx.putSlowLoop(slow));
+        await whenFree(() => store.withTransaction((tx) => tx.putSlowLoop(slow)));
       }
       if (signal.aborted) break;
       // A wind-down ends with serve's stop, once no batch brews.
@@ -593,8 +609,9 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
     await polling;
     // Its end comes after the pass underway settled: that pass still found the wind-down in force
     // and claimed, ordered and routed nothing.
-    if (windDownOver) log.issue({ kind: 'end-wind-down' }, clock());
-    say(windDownOver ? 'stopped: nothing brews, as the wind-down asked' : 'stopped');
+    const windDownEnded =
+      windDownOver && (await whenFree(() => void log.issue({ kind: 'end-wind-down' }, clock())));
+    say(windDownEnded ? 'stopped: nothing brews, as the wind-down asked' : 'stopped');
     return 0;
   } catch (error) {
     // A call the stop itself ended, such as gh reading the login at the start, is a stop.

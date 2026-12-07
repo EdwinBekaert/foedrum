@@ -33,3 +33,13 @@ export const sqliteErrorCode = (error: unknown): number | undefined =>
   error instanceof Error && 'errcode' in error && typeof error.errcode === 'number'
     ? error.errcode
     : undefined;
+
+// SQLite's primary result code when another connection holds a lock it needs; its extended codes
+// (SQLITE_BUSY_RECOVERY, SQLITE_BUSY_SNAPSHOT) keep it in their low byte.
+const SQLITE_BUSY = 5;
+
+/** Whether a node:sqlite error is SQLITE_BUSY, in its primary or an extended code. */
+export const isSqliteBusy = (error: unknown): boolean => {
+  const code = sqliteErrorCode(error);
+  return code !== undefined && (code & 0xff) === SQLITE_BUSY;
+};

@@ -64,6 +64,9 @@ export const createCommandLog = (options: CommandLogOptions): CommandLog => {
     now: Date,
     also: (tx: EventStoreTransaction) => void = () => {},
   ): Decision => {
+    // A log that never read the store folds all of it: outside the write lock, so a long fold holds
+    // no other writer up and inside the transaction only the events committed since are read (ADR 1623).
+    state();
     // The write transaction holds the store's write lock from its start, so what it reads first
     // is every committed event, and nothing else is appended before its own events.
     return store.withTransaction((tx) => {
