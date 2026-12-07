@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { earlierFindingsInput, earlierRoundsOf } from '../../src/brewers/attempt-plan.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, OpenFinding } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { longName, noDeadline } from '../helpers/findings-stop.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -29,26 +30,24 @@ const securityRound = [
 
 const events = (): Event[] => {
   const blocked = (stepId: string, findings: readonly OpenFinding[]): Event[] => [
-    { type: 'step.scheduled', batchId, stepId, attempt: 1, deadlineAt: at },
-    { type: 'step.started', at, batchId, stepId, attempt: 1 },
-    {
-      type: 'step.finished',
+    eventBuilders['step.scheduled']({ batchId, stepId, attempt: 1, deadlineAt: at }),
+    eventBuilders['step.started']({ at, batchId, stepId, attempt: 1 }),
+    eventBuilders['step.finished']({
       at,
       batchId,
       stepId,
       attempt: 1,
       outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): changes' },
       findings: { kept: [...findings], more: 0 },
-    },
+    }),
   ];
   return [
-    { type: 'batch.ordered', batchId, order: { issue: 100 }, routeBy: at },
-    { type: 'batch.recipe_chosen', batchId, recipe: 'nip', reason: 'label', source: 'label' },
+    eventBuilders['batch.ordered']({ batchId, order: { issue: 100 }, routeBy: at }),
+    recipeChosenBy.label({ batchId, recipe: 'nip', reason: 'label' }),
     ...blocked('correctness', [noDeadline]),
     ...blocked('security', securityRound),
     // The stop of the group is at its first child, with the findings of both children open.
-    {
-      type: 'batch.stuck',
+    eventBuilders['batch.stuck']({
       at,
       batchId,
       reason: {
@@ -60,16 +59,15 @@ const events = (): Event[] => {
       },
       options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
       remindAt: at,
-    },
-    {
-      type: 'batch.resumed',
+    }),
+    eventBuilders['batch.resumed']({
       batchId,
       by: 'octocat',
       via: 'terminal',
       action: 'answer',
       findings: { fix: [1], ignore: [2, 3] },
-    },
-    { type: 'step.scheduled', batchId, stepId: 'security', attempt: 2, deadlineAt: at },
+    }),
+    eventBuilders['step.scheduled']({ batchId, stepId: 'security', attempt: 2, deadlineAt: at }),
   ];
 };
 

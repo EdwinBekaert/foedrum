@@ -2,6 +2,7 @@
 // (`foedrum merged`, ADR 1496), as the command log records it.
 
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from './events.ts';
 
 /**
  * Sub-order `issue` merged in `pullRequest`, recorded by `by` from the terminal while `batchId` was
@@ -12,12 +13,12 @@ export const subOrderMerged = (
   pullRequest: string,
   batchId: string,
   by = 'ada',
-): Extract<Event, { type: 'sub_order.merged' }> => ({
-  type: 'sub_order.merged',
-  batchId,
-  issue,
-  pullRequest,
-  by,
-  via: 'terminal',
-  at: '2026-12-06T12:00:00.000Z',
-});
+): Extract<Event, { type: 'sub_order.merged' }> =>
+  eventBuilders['sub_order.merged']({
+    batchId,
+    issue,
+    pullRequest,
+    by,
+    via: 'terminal',
+    at: '2026-12-06T12:00:00.000Z',
+  });

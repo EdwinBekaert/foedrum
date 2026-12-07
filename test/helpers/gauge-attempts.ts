@@ -2,6 +2,7 @@
 
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { eventBuilders } from './events.ts';
 
 /** The tip attempt `attempt` records when it succeeds (ADR 0478): a sha unlike any start commit. */
 export const tipOf = (attempt: number): string => String(attempt).repeat(40);
@@ -20,17 +21,13 @@ export const attemptStartedAt = (
   }: { route?: ScheduleRoute; output?: Extract<StepOutcome, { kind: 'succeeded' }>['output'] } = {},
 ): Event[] => {
   const ref = { batchId: '12-1', stepId, attempt };
-  const at = '2026-10-15T12:00:00.000Z';
   return [
-    {
-      type: 'step.scheduled',
+    eventBuilders['step.scheduled']({
       ...ref,
       deadlineAt: '2026-10-18T12:30:00.000Z',
       ...(route === undefined ? {} : { route }),
-    },
-    {
-      type: 'step.started',
-      at,
+    }),
+    eventBuilders['step.started']({
       ...ref,
       worktree: {
         repo: 'acme/api',
@@ -38,13 +35,11 @@ export const attemptStartedAt = (
         branch: `foedrum/12-1/${stepId}/${attempt}`,
         commit,
       },
-    },
-    {
-      type: 'step.finished',
-      at,
+    }),
+    eventBuilders['step.finished']({
       ...ref,
       outcome: { kind: 'succeeded', output },
       tip: tipOf(attempt),
-    },
+    }),
   ];
 };

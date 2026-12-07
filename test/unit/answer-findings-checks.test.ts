@@ -9,6 +9,7 @@ import { type Batch, fold } from '../../src/engine/fold.ts';
 import { stepReports } from '../../src/engine/pull-request.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import { answerFindings } from '../helpers/answer-findings.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type FakeRecipe, fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import {
   findingsStopEvents,
@@ -43,14 +44,13 @@ const stoppedFor = (reason: StuckReason): Event[] => {
   const events = findingsStopEvents({ at });
   return [
     ...events.slice(0, -1),
-    {
-      type: 'batch.stuck',
+    eventBuilders['batch.stuck']({
       at,
       batchId: 'b1',
       reason,
       options: ['answer', 'retry', 'cancel'],
       remindAt: at,
-    },
+    }),
   ];
 };
 
@@ -109,7 +109,7 @@ describe('the answer to the open findings of a findings stop, beyond its numbers
     const events: Event[] = [
       ordered,
       chosen,
-      { type: 'step.skipped', batchId: 'b1', stepId: 'docs', when: 'recipe.docs' },
+      eventBuilders['step.skipped']({ batchId: 'b1', stepId: 'docs', when: 'recipe.docs' }),
       ...rest,
     ];
     refusedWith(
@@ -156,14 +156,14 @@ describe('the answer to the open findings of a findings stop, beyond its numbers
     const stopped = findingsStopEvents({ at });
     const stuck = stopped.at(-1);
     assert.ok(stuck !== undefined);
-    const resumed = (by: string, ignore: number[], fix: number[]): Event => ({
-      type: 'batch.resumed',
-      batchId: 'b1',
-      by,
-      via: 'terminal',
-      action: 'answer',
-      findings: { fix, ignore },
-    });
+    const resumed = (by: string, ignore: number[], fix: number[]) =>
+      eventBuilders['batch.resumed']({
+        batchId: 'b1',
+        by,
+        via: 'terminal',
+        action: 'answer',
+        findings: { fix, ignore },
+      });
     const batch = fold([
       ...stopped,
       resumed('ann', [2], [1]),
@@ -188,23 +188,18 @@ describe('what a mixed answer leaves for the rounds after it (ADR 0469)', () => 
     assert.ok(batch !== undefined);
     return batch;
   };
-  const scheduled = (
-    stepId: string,
-    attempt: number,
-    route?: { from: string; why: 'findings' },
-  ): Event => ({
-    type: 'step.scheduled',
-    batchId: 'b1',
-    stepId,
-    attempt,
-    deadlineAt: at,
-    ...(route === undefined ? {} : { route }),
-  });
+  const scheduled = (stepId: string, attempt: number, route?: { from: string; why: 'findings' }) =>
+    eventBuilders['step.scheduled']({
+      batchId: 'b1',
+      stepId,
+      attempt,
+      deadlineAt: at,
+      ...(route === undefined ? {} : { route }),
+    });
   /** Attempt `attempt` of `stepId` started and succeeded with a plain out doc. */
   const passed = (stepId: string, attempt: number): Event[] => [
-    { type: 'step.started', at, batchId: 'b1', stepId, attempt },
-    {
-      type: 'step.finished',
+    eventBuilders['step.started']({ at, batchId: 'b1', stepId, attempt }),
+    eventBuilders['step.finished']({
       at,
       batchId: 'b1',
       stepId,
@@ -213,7 +208,7 @@ describe('what a mixed answer leaves for the rounds after it (ADR 0469)', () => 
         kind: 'succeeded',
         output: { status: 'done', summary: `${stepId} passed`, assumptions: [] },
       },
-    },
+    }),
   ];
 
   it('shows the Taster the ignored finding as ignored by who ignored it, and the other as open', () => {
@@ -251,13 +246,9 @@ describe('what a mixed answer leaves for the rounds after it (ADR 0469)', () => 
   });
 
   it('keeps the ignored findings and the fix list behind a recipe choice, as a rewind does and as the merge brief keeps the commits of every run', () => {
-    const batch = afterMixed({
-      type: 'batch.recipe_chosen',
-      batchId: 'b1',
-      recipe: 'stout',
-      reason: 'a person chose',
-      source: 'label',
-    });
+    const batch = afterMixed(
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'stout', reason: 'a person chose' }),
+    );
     assert.deepStrictEqual(batch.ignored, [{ stepId: 'taste', by: 'octocat', finding: longName }]);
     assert.deepStrictEqual(batch.fixing?.findings, [noDeadline]);
     assert.equal(stepReports(batch).filter(({ ignored }) => ignored !== undefined).length, 1);
@@ -273,14 +264,13 @@ describe('what a mixed answer leaves for the rounds after it (ADR 0469)', () => 
     it('not to a round that has no route', () => {
       const batch = fold([
         ...findingsStopEvents({ at }),
-        {
-          type: 'batch.resumed',
+        eventBuilders['batch.resumed']({
           batchId: 'b1',
           by: 'octocat',
           via: 'comment',
           action: 'answer',
           findings: { fix: [1], ignore: [2] },
-        },
+        }),
         scheduled('implement', 3),
       ]).batches.get('b1');
       assert.equal(batch?.fixing?.scheduled, undefined);
@@ -289,14 +279,13 @@ describe('what a mixed answer leaves for the rounds after it (ADR 0469)', () => 
     it('not to a findings round of another step', () => {
       const batch = fold([
         ...findingsStopEvents({ at }),
-        {
-          type: 'batch.resumed',
+        eventBuilders['batch.resumed']({
           batchId: 'b1',
           by: 'octocat',
           via: 'comment',
           action: 'answer',
           findings: { fix: [1], ignore: [2] },
-        },
+        }),
         scheduled('implement', 3, { from: 'tidy', why: 'findings' }),
       ]).batches.get('b1');
       assert.equal(batch?.fixing?.scheduled, undefined);

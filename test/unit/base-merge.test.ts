@@ -20,6 +20,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { KeptFile } from '../../src/schemas/store.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-12-31T00:00:00.000Z';
 const ref = (attempt: number) => ({ batchId: 'b1', stepId: 'implement', attempt });
@@ -34,23 +35,18 @@ const attempt = (
   outcome: Extract<Event, { type: 'step.finished' }>['outcome'],
   started: Partial<Extract<Event, { type: 'step.started' }>> = {},
 ): Event[] => [
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     ...ref(attempt),
     deadlineAt,
     ...(attempt === 1 ? {} : { retry: true }),
-  },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref(attempt), ...started },
-  {
-    type: 'effect.applied',
-    key: effectKey.encode(baseMergeKey(ref(attempt))),
-    result: result as null,
-  },
-  { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...ref(attempt), outcome },
+  }),
+  eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref(attempt), ...started }),
+  eventBuilders['effect.applied']({ key: effectKey.encode(baseMergeKey(ref(attempt))), result }),
+  eventBuilders['step.finished']({ at: '2026-10-15T12:00:00.000Z', ...ref(attempt), outcome }),
 ];
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: 'b1', recipe: 'nip', reason: 'label', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 1 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'label' }),
 ];
 const failed = { kind: 'failed', retryable: true, reason: 'the merge is not concluded' } as const;
 const succeeded = { kind: 'succeeded', output: null } as const;
@@ -92,9 +88,12 @@ describe('mergedBase', () => {
   it("counts a merge commit whatever its attempt's outcome, as green's own while green runs", () => {
     const merged = { base: tip, merged: 'c'.repeat(40) };
     const running: Event[] = [
-      { type: 'step.scheduled', ...ref(1), deadlineAt },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref(1) },
-      { type: 'effect.applied', key: effectKey.encode(baseMergeKey(ref(1))), result: merged },
+      eventBuilders['step.scheduled']({ ...ref(1), deadlineAt }),
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref(1) }),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(baseMergeKey(ref(1))),
+        result: merged,
+      }),
     ];
     assert.equal(mergedBase(fold([...ordered, ...running]), 'b1'), tip);
     assert.equal(mergedBase(fold([...ordered, ...attempt(1, merged, failed)]), 'b1'), tip);
@@ -216,9 +215,9 @@ describe('mergeRouteOf: the route that makes a round merge the base at its start
   const batchOf = (route: Extract<Event, { type: 'step.scheduled' }>['route']) => {
     const events: Event[] = [
       ...ordered,
-      { type: 'step.scheduled', ...ref(1), deadlineAt },
-      { type: 'step.scheduled', ...ref(2), deadlineAt, route },
-      { type: 'step.scheduled', ...ref(3), deadlineAt, retry: true },
+      eventBuilders['step.scheduled']({ ...ref(1), deadlineAt }),
+      eventBuilders['step.scheduled']({ ...ref(2), deadlineAt, route }),
+      eventBuilders['step.scheduled']({ ...ref(3), deadlineAt, retry: true }),
     ];
     const batch = fold(events).batches.get('b1');
     assert.ok(batch);

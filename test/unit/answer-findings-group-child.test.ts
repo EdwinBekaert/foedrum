@@ -11,6 +11,7 @@ import { stepReports } from '../../src/engine/pull-request.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { answerFindings } from '../helpers/answer-findings.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { longName, noDeadline } from '../helpers/findings-stop.ts';
 
@@ -32,6 +33,22 @@ const context: Context = {
   }),
 };
 const ref = (stepId: string) => ({ batchId: 'b1', stepId, attempt: 1 });
+/** The batch with implement passed and both children of the group started. */
+const groupStarted = (): Event[] => [
+  eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 }, routeBy: at }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'flight', reason: 'label' }),
+  eventBuilders['step.scheduled']({ ...ref('implement'), deadlineAt: at }),
+  eventBuilders['step.started']({ at, ...ref('implement') }),
+  eventBuilders['step.finished']({
+    at,
+    ...ref('implement'),
+    outcome: { kind: 'succeeded', output: null },
+  }),
+  eventBuilders['step.scheduled']({ ...ref('correctness'), deadlineAt: at }),
+  eventBuilders['step.scheduled']({ ...ref('security'), deadlineAt: at }),
+  eventBuilders['step.started']({ at, ...ref('correctness') }),
+  eventBuilders['step.started']({ at, ...ref('security') }),
+];
 
 /** `events` and what `command` adds to them; the decision must be accepted. */
 const decided = (events: readonly Event[], command: Command): Event[] => {
@@ -55,30 +72,8 @@ const blocked = (stepId: string, finding: typeof noDeadline | typeof longName): 
  * finding 2, and a person's answer with `fix` and `ignore`.
  */
 const answered = (fix: number[], ignore: number[]) => {
-  const base: Event[] = [
-    { type: 'batch.ordered', batchId: 'b1', order: { issue: 100 }, routeBy: at },
-    {
-      type: 'batch.recipe_chosen',
-      batchId: 'b1',
-      recipe: 'flight',
-      reason: 'label',
-      source: 'label',
-    },
-    { type: 'step.scheduled', ...ref('implement'), deadlineAt: at },
-    { type: 'step.started', at, ...ref('implement') },
-    {
-      type: 'step.finished',
-      at,
-      ...ref('implement'),
-      outcome: { kind: 'succeeded', output: null },
-    },
-    { type: 'step.scheduled', ...ref('correctness'), deadlineAt: at },
-    { type: 'step.scheduled', ...ref('security'), deadlineAt: at },
-    { type: 'step.started', at, ...ref('correctness') },
-    { type: 'step.started', at, ...ref('security') },
-  ];
   const stopped = decided(
-    decided(base, blocked('correctness', noDeadline)),
+    decided(groupStarted(), blocked('correctness', noDeadline)),
     blocked('security', longName),
   );
   const stuck = stopped.at(-1);
@@ -154,30 +149,8 @@ const answeredFindings = (
       findings: findings.map((finding) => ({ ...finding })),
     },
   });
-  const base: Event[] = [
-    { type: 'batch.ordered', batchId: 'b1', order: { issue: 100 }, routeBy: at },
-    {
-      type: 'batch.recipe_chosen',
-      batchId: 'b1',
-      recipe: 'flight',
-      reason: 'label',
-      source: 'label',
-    },
-    { type: 'step.scheduled', ...ref('implement'), deadlineAt: at },
-    { type: 'step.started', at, ...ref('implement') },
-    {
-      type: 'step.finished',
-      at,
-      ...ref('implement'),
-      outcome: { kind: 'succeeded', output: null },
-    },
-    { type: 'step.scheduled', ...ref('correctness'), deadlineAt: at },
-    { type: 'step.scheduled', ...ref('security'), deadlineAt: at },
-    { type: 'step.started', at, ...ref('correctness') },
-    { type: 'step.started', at, ...ref('security') },
-  ];
   const stopped = decided(
-    decided(base, finish('correctness', byCorrectness)),
+    decided(groupStarted(), finish('correctness', byCorrectness)),
     finish('security', bySecurity),
   );
   const batch = fold(decided(stopped, answerFindings(fix, ignore))).batches.get('b1');

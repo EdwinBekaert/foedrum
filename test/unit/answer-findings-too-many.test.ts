@@ -9,6 +9,7 @@ import { type Command, type Context, decide, stuckOptions } from '../../src/engi
 import { fold } from '../../src/engine/fold.ts';
 import { type Event, MOST_OPEN_FINDINGS, type StuckReason } from '../../src/schemas/events.ts';
 import { answerFindings } from '../helpers/answer-findings.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import { findingsStopEvents, findingsStopReason, noDeadline } from '../helpers/findings-stop.ts';
 
@@ -47,14 +48,13 @@ const cutStop = (): Event[] => {
   };
   return [
     ...events.slice(0, -1),
-    {
-      type: 'batch.stuck',
+    eventBuilders['batch.stuck']({
       at,
       batchId: 'b1',
       reason,
       options: stuckOptions(reason),
       remindAt: at,
-    },
+    }),
   ];
 };
 
@@ -77,14 +77,13 @@ describe('an answer to a stop that lists only some of its open findings (ADR 049
   });
 
   it('is refused by the guard before append with why the stop offers no answer', () => {
-    const resumed: Event = {
-      type: 'batch.resumed',
+    const resumed = eventBuilders['batch.resumed']({
       batchId: 'b1',
       by: 'octocat',
       via: 'comment',
       action: 'answer',
       findings: { fix: [1], ignore: [2, 3] },
-    };
+    });
     const decision = admit(fold(cutStop()), [resumed]);
     assert.equal(decision.kind, 'refused', JSON.stringify(decision));
     const reason = decision.kind === 'refused' ? decision.reason : '';
@@ -98,14 +97,13 @@ describe('an answer to a stop that offers none for another reason (regression te
     const events = findingsStopEvents({ at });
     return [
       ...events.slice(0, -1),
-      {
-        type: 'batch.stuck',
+      eventBuilders['batch.stuck']({
         at,
         batchId: 'b1',
         reason: { kind: 'attempts_exhausted', stepId: 'taste', attempts: 2, lastReason: 'broke' },
         options: ['retry', 'cancel'],
         remindAt: at,
-      },
+      }),
     ];
   };
 
@@ -117,14 +115,13 @@ describe('an answer to a stop that offers none for another reason (regression te
   });
 
   it('is refused by the guard before append as one the batch does not offer', () => {
-    const resumed: Event = {
-      type: 'batch.resumed',
+    const resumed = eventBuilders['batch.resumed']({
       batchId: 'b1',
       by: 'octocat',
       via: 'comment',
       action: 'answer',
       findings: { fix: [1], ignore: [2] },
-    };
+    });
     const decision = admit(fold(exhausted()), [resumed]);
     assert.deepStrictEqual(decision, {
       kind: 'refused',
@@ -141,13 +138,12 @@ describe('another option a stop that lists only some of its open findings does n
     );
 
   it('is refused by the guard before append as one the batch does not offer, with no answer text', () => {
-    const resumed: Event = {
-      type: 'batch.resumed',
+    const resumed = eventBuilders['batch.resumed']({
       batchId: 'b1',
       by: 'octocat',
       via: 'comment',
       action: 'skip',
-    };
+    });
     assert.deepStrictEqual(admit(fold(withoutSkip()), [resumed]), {
       kind: 'refused',
       reason: 'event 0 (batch.resumed): batch b1 does not offer skip',
