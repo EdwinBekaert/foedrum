@@ -117,6 +117,61 @@ describe('the default recipes that plan (ADR 0321)', () => {
     }
   });
 
+  describe('the order-and-overlap plan lens and a done-when over files its siblings change (#1642)', () => {
+    const lensText = (): string =>
+      defaults().catalog.lenses.find(({ name }) => name === 'plan/order-and-overlap')?.text ??
+      assert.fail('no plan/order-and-overlap');
+    const sectionOf = (heading: string): string =>
+      lensText()
+        .split(/^## /m)
+        .find((section) => section.startsWith(`${heading}\n`)) ?? assert.fail(`no ## ${heading}`);
+    /** The bullets of its "Look for" section: one string per bullet, its continuation lines joined. */
+    const lookFor = (): string[] => sectionOf('Look for').split(/^- /m).slice(1);
+    /** The bullet that is about a `doneWhen`, which no other bullet of the section is about. */
+    const doneWhenBullet = (): string =>
+      lookFor().find((bullet) => bullet.includes('`doneWhen`')) ??
+      assert.fail('no "Look for" bullet reads a `doneWhen`');
+
+    it('looks for an entry whose done-when holds over files its siblings change', () => {
+      assert.match(doneWhenBullet(), /\bsiblings?\b|another entry|other entries/i);
+    });
+
+    it("names the shapes of such a done-when: a lint rule, or a check across a folder's files", () => {
+      const bullet = doneWhenBullet();
+      assert.match(bullet, /lint rule/i);
+      assert.match(bullet, /check across/i);
+    });
+
+    it('asks for a dependency on the siblings, for an entry that has none on them, and says which kind', () => {
+      const bullet = doneWhenBullet();
+      assert.match(bullet, /no dependency|without a dependency|does not depend|not blocked/i);
+      assert.match(bullet, /add (?:a|the) `code` dependency|`code` dependency/i);
+    });
+
+    it('still takes two entries in order on one file as no finding: regression test', () => {
+      assert.match(
+        lensText(),
+        /Two entries that touch one file are in order when one depends on the other; that is no finding\./,
+      );
+    });
+
+    it('still leaves whether a done-when can be shown to testability: regression test', () => {
+      assert.match(
+        sectionOf('Do not'),
+        /judge whether a `doneWhen` can be shown by a test or a run: testability does/,
+      );
+    });
+
+    it('still reports a sub-order that would fail as major, and one that only runs slower as minor: regression test', () => {
+      const reporting = sectionOf('Reporting');
+      assert.match(
+        reporting,
+        /`major` when a sub-order would fail, wait forever or meet a conflict/,
+      );
+      assert.match(reporting, /`minor` when the plan works and only runs slower than it could/);
+    });
+  });
+
   it("the security plan lens adds a repository's own trust boundaries to its question and never limits it", () => {
     const lens = defaults().catalog.lenses.find(({ name }) => name === 'plan/security');
     const text = lens?.text ?? assert.fail('no plan/security');
