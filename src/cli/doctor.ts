@@ -886,11 +886,7 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ],
     ...(setupNetwork === undefined ? {} : { setupNetwork }),
     ...(modelTraffic === undefined ? {} : { modelTraffic }),
-    ...(read?.valid
-      ? {
-          agent: `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`,
-        }
-      : {}),
+    ...(read?.valid ? { agent: agentLine(facts, agent) } : {}),
     isolation,
     advice,
     problems,
@@ -926,6 +922,27 @@ const denylistLine = (denylist: DenylistFact): string => {
       throw new Error(`unknown denylist state ${JSON.stringify(unknown)}`);
     }
   }
+};
+
+/**
+ * The agent line: the agent, and the login claude's init named for the last run the event log holds.
+ * A source that does not fit the agent (an apiKeyHelper in its settings means `apiKeyHelper`, none
+ * means `none`) is shown, not a problem: Foedrum handles no billing (ADR 1597).
+ */
+const agentLine = (facts: DoctorFacts, agent: string): string => {
+  const line = `Agent: ${agent} (every brewer step runs on it; its tasted list is the one below, ADR 1597)`;
+  const last = facts.tasting?.used.at(-1);
+  if (last === undefined) return line;
+  const shown = `${line}; last run: login ${oneLine(printable(last.apiKeySource))}`;
+  const defined = agentOf(
+    mergedModels(facts.models, facts.brewery?.defaults?.models, []) ?? {},
+    agent,
+  );
+  if (defined === undefined) return shown;
+  const expected = defined.settings?.apiKeyHelper === undefined ? 'none' : 'apiKeyHelper';
+  return last.apiKeySource === expected
+    ? shown
+    : `${shown} (mismatch: ${agent} expects ${expected})`;
 };
 
 /**
