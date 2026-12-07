@@ -18,16 +18,15 @@ import {
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { checksFinished, firstHead, openedOnTap } from '../helpers/open-pull-request.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const loaded = loadRecipes({
   recipes: [
     {
       path: 'recipes/ale.jsonc',
-      text: recipeText(
-        'ale',
-        [{ id: 'plan', brewer: 'brewmaster' }, { action: 'openPullRequest' }],
-        { testFirst: false },
-      ),
+      text: recipeText('ale', [brewerStep('plan', 'brewmaster'), { action: 'openPullRequest' }], {
+        testFirst: false,
+      }),
     },
   ],
   brewers: [{ path: 'brewers/brewmaster.md', text: brewerText('brewmaster') }],

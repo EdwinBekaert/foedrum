@@ -298,23 +298,31 @@ const readStdin = async (): Promise<string> => {
   return Buffer.concat(chunks).toString('utf8');
 };
 
-// Each module below loads only when a gated command needs it, so a call that does not name git
-// or gh starts nothing but this file and its pre-filter.
-if (import.meta.main) {
-  const spawnProcess: RunProcess = async (file, args, cwd, options) =>
-    (await import('./process-runner.ts')).spawnProcess(file, args, cwd, options);
-  const findNpmCli: FindNpmCli = async (execPath) =>
-    (await import('../src/platform/executables.ts')).findNpmCli(execPath);
-  const runCheck: RunCheck = async (cwd) => {
-    const { stopOnSignals } = await import('../src/platform/processes.ts');
-    return npmCheck(process.execPath, findNpmCli, spawnProcess, stopOnSignals())(cwd);
-  };
+// What the hook takes from the machine: the processes it starts and the environment it reads. A
+// unit test passes fakes for the processes; the script passes the real ones (below).
+export interface Machine {
+  env: NodeJS.ProcessEnv;
+  platform: NodeJS.Platform;
+  execPath: string;
+  spawnProcess: RunProcess;
+  execProcess: ExecProcess;
+  findNpmCli: FindNpmCli;
+  stop: () => Promise<AbortSignal>;
+}
+
+// The hook with its real policies' dependencies wired to `machine`. Each module below loads only
+// when a gated command needs it, so a call that does not name git or gh starts nothing but this
+// file and its pre-filter.
+export const runHook = async (input: string, machine: Machine): Promise<HookResult> => {
+  const { env, platform, execPath, spawnProcess, execProcess, findNpmCli, stop } = machine;
+  const runCheck: RunCheck = async (cwd) =>
+    npmCheck(execPath, findNpmCli, spawnProcess, await stop())(cwd);
   const staleReason = async (cwd: string) => {
     const { outOfDate } = await import('./deps-sync.ts');
     return (await outOfDate(cwd))?.reason;
   };
-  const { exitCode, stderr } = await precheck(
-    await readStdin(),
+  return precheck(
+    input,
     runCheck,
     staleReason,
     gitHeadIsDetached(spawnProcess),
@@ -334,21 +342,16 @@ if (import.meta.main) {
         import('../src/platform/real-path.ts'),
         import('./precheck/core.ts'),
       ]);
-      return projectHolds(process.env.CLAUDE_PROJECT_DIR, dir, process.platform, (path) =>
-        realPath(path),
-      );
+      return projectHolds(env.CLAUDE_PROJECT_DIR, dir, platform, (path) => realPath(path));
     },
     async (dir, remotes, destinations) => {
-      const [{ pushRefusal }, { readDenylist }, { execProcess }, { homedir }, { readFileSync }] =
-        await Promise.all([
-          import('./denylist.ts'),
-          import('../src/platform/denylist.ts'),
-          import('../src/platform/processes.ts'),
-          import('node:os'),
-          import('node:fs'),
-        ]);
-      const readList = () =>
-        readDenylist(process.env, homedir(), (path) => readFileSync(path, 'utf8'));
+      const [{ pushRefusal }, { readDenylist }, { homedir }, { readFileSync }] = await Promise.all([
+        import('./denylist.ts'),
+        import('../src/platform/denylist.ts'),
+        import('node:os'),
+        import('node:fs'),
+      ]);
+      const readList = () => readDenylist(env, homedir(), (path) => readFileSync(path, 'utf8'));
       return pushRefusal(readList, execProcess, destinations)(dir, ...remotes);
     },
     async () => {
@@ -368,17 +371,49 @@ if (import.meta.main) {
         import('./precheck/core.ts'),
       ]);
       const read = (file: string) => fs.readFileSync(file, 'utf8');
-      const readList = () => readDenylist(process.env, homedir(), read);
+      const readList = () => readDenylist(env, homedir(), read);
       const files = {
         resolve: (cwd: string, parts: readonly string[]) =>
           resolvePlace(cwd, parts, path, homedir()),
         stat: (file: string) => fs.statSync(file),
         read,
       };
-      return textRefusal(readList, ghFileReader(files, process.platform));
+      return textRefusal(readList, ghFileReader(files, platform));
     },
-    async (dir) => gitPushConfig((await import('../src/platform/processes.ts')).execProcess)(dir),
+    gitPushConfig(execProcess),
   );
-  if (stderr !== '') process.stderr.write(stderr);
-  process.exitCode = exitCode;
-}
+};
+
+// Runs the hook and sets the exit code only when the file is the script run (`isMain`), so the
+// script's last line has no branch of its own and both cases run under a test.
+export const runHookWhenMain = async (
+  isMain: boolean,
+  readInput: () => Promise<string>,
+  machine: Machine,
+  write: (text: string) => unknown,
+  exit: { exitCode?: number | string | null | undefined },
+): Promise<void> => {
+  if (!isMain) return;
+  const { exitCode, stderr } = await runHook(await readInput(), machine);
+  if (stderr !== '') write(stderr);
+  exit.exitCode = exitCode;
+};
+
+await runHookWhenMain(
+  import.meta.main,
+  readStdin,
+  {
+    env: process.env,
+    platform: process.platform,
+    execPath: process.execPath,
+    spawnProcess: async (file, args, cwd, options) =>
+      (await import('./process-runner.ts')).spawnProcess(file, args, cwd, options),
+    execProcess: async (file, args, options) =>
+      (await import('../src/platform/processes.ts')).execProcess(file, args, options),
+    findNpmCli: async (execPath) =>
+      (await import('../src/platform/executables.ts')).findNpmCli(execPath),
+    stop: async () => (await import('../src/platform/processes.ts')).stopOnSignals(),
+  },
+  process.stderr.write.bind(process.stderr),
+  process,
+);

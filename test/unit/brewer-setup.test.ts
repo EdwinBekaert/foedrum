@@ -21,6 +21,7 @@ import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const worktree = join('/work', 'brew-1');
 const sessionId = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -32,7 +33,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
     recipes: [
       {
         path: 'recipes/pale.jsonc',
-        text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+        text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
       },
     ],
     brewers: [
@@ -74,7 +75,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
         path: 'recipes/pale.jsonc',
         text: recipeText(
           'pale',
-          [{ id: 'brew', brewer: 'brewmaster' }, { action: 'openPullRequest' }],
+          [brewerStep('brew', 'brewmaster'), { action: 'openPullRequest' }],
           { testFirst: false },
         ),
       },
@@ -160,7 +161,7 @@ describe('createAttemptPlans: the setup of a brewer attempt (ADR 0163)', () => {
           path: 'recipes/pale.jsonc',
           text: recipeText(
             'pale',
-            [{ id: 'brew', brewer: 'brewmaster' }, { action: 'openPullRequest' }],
+            [brewerStep('brew', 'brewmaster'), { action: 'openPullRequest' }],
             {
               testFirst: false,
             },

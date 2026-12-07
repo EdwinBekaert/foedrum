@@ -21,6 +21,7 @@ import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { cannedGhLogin, doctorHere, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
 import { flagValue, ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -367,7 +368,7 @@ describe("foedrum with the Brewery's recipe files (ADR 0053)", () => {
     writeFileSync(join(brewery.path, 'recipes', 'pale.jsonc'), recipeText('pale', steps));
 
   it("schedules a step with the deadline of the Brewery's brewer", async () => {
-    writeRecipe([{ brewer: 'roaster' }]);
+    writeRecipe([brewerStep(undefined, 'roaster')]);
     const before = Date.now();
     const { exitCode, stdout, stderr } = await foedrum('retry', '12');
     assert.equal(stderr, '');
@@ -385,7 +386,7 @@ describe("foedrum with the Brewery's recipe files (ADR 0053)", () => {
   });
 
   it("reports the Brewery's brewer with the batch Stuck at its step, and appends nothing (ADR 0159)", async () => {
-    writeRecipe([{ brewer: 'roaster' }]);
+    writeRecipe([brewerStep(undefined, 'roaster')]);
     const { exitCode, stdout, stderr } = await foedrum('brewers');
     assert.equal(stderr, '');
     assert.equal(exitCode, 0);
@@ -401,7 +402,7 @@ describe("foedrum with the Brewery's recipe files (ADR 0053)", () => {
   });
 
   it("is refused with doctor's line when a recipe file is not valid, and changes nothing", async () => {
-    writeRecipe([{ brewer: 'roaster' }, { id: 'split', fanOut: {} }]);
+    writeRecipe([brewerStep(undefined, 'roaster'), { id: 'split', fanOut: {} }]);
     const line = `${INVALID_RECIPES}: recipes/pale.jsonc: step "split" is a fanOut step, which the engine does not brew yet (ADR 0053)`;
     const retry = await foedrum('retry', '12');
     assert.deepEqual(

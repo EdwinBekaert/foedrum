@@ -16,6 +16,7 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
 import { FAKE_COMMIT, fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { brewer, config, local, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
 
@@ -25,17 +26,15 @@ const recipe = JSON.stringify({
   description: 'Proves the tests red, brews, and tastes once more after a round back.',
   guidance: testGuidance,
   steps: [
-    { id: 'gauge', brewer: 'gauger', model: 'light', effort: 'small' },
-    { id: 'red', check: 'test', expect: 'fail', of: 'gauge' },
-    { id: 'implement', brewer: 'cellarman', model: 'light', effort: 'small' },
-    {
-      id: 'taste',
-      brewer: 'taster',
+    brewerStep('gauge', 'gauger', { model: 'light', effort: 'small' }),
+    checkStep('red', 'test', { expect: 'fail', of: 'gauge' }),
+    brewerStep('implement', 'cellarman', { model: 'light', effort: 'small' }),
+    brewerStep('taste', 'taster', {
       lens: 'diff/correctness',
       model: 'light',
       effort: 'small',
       onFindings: { goto: 'implement', maxRounds: 1 },
-    },
+    }),
     { action: 'openPullRequest' },
   ],
 });

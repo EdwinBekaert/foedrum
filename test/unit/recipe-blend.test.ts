@@ -9,9 +9,10 @@ import type { Recipe } from '../../src/engine/recipes.ts';
 import type { ScheduleRoute } from '../../src/schemas/events.ts';
 import { attemptEvents } from '../helpers/attempt-events.ts';
 import { recipeText, writerFile } from '../helpers/brewery-files.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
-const implement = { id: 'implement', brewer: 'cellarman' };
-const blend = { id: 'blend', brewer: 'blender', model: 'strong', onlyWhenSent: true };
+const implement = brewerStep('implement', 'cellarman');
+const blend = brewerStep('blend', 'blender', { model: 'strong', onlyWhenSent: true });
 const OPEN = 'open-pull-request';
 
 const files = (steps: readonly unknown[]): BreweryFiles => ({
@@ -22,12 +23,10 @@ const files = (steps: readonly unknown[]): BreweryFiles => ({
 const withBlender = (): readonly unknown[] => [
   implement,
   blend,
-  {
-    id: 'green',
-    check: 'test',
+  checkStep('green', 'test', {
     onFail: { goto: 'implement', maxRounds: 2 },
     onConflict: { goto: 'blend', maxRounds: 3 },
-  },
+  }),
   {
     action: 'openPullRequest',
     onPullRequestFail: { goto: 'implement', maxRounds: 2 },
@@ -219,7 +218,7 @@ describe('loadRecipes: a recipe without a Blender step keeps its routes (#1402)'
   const plain = (): Recipe =>
     pintOf([
       implement,
-      { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 2 } },
+      checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 2 } }),
       { action: 'openPullRequest', onPullRequestFail: { goto: 'implement', maxRounds: 2 } },
     ]);
 

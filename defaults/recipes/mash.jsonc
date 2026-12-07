@@ -1,11 +1,6 @@
-// Mash, a plan of an order (ADR 0234): the Brewmaster reads the order and its repository and breaks
-// the order into sub-orders, one repository each, with the recipe each should run with. Nothing is
-// built: three Tasters review the plan side by side (ADR 0321), their findings
-// send it back to the Brewmaster (ADR 0354), and the plan is shown on the order's issue (ADR 0233), where the
-// batch waits Stuck for its review (ADR 0275) until foedrum approve signs it off (ADR 0281).
-// The lauter step runs only when a person chooses foedrum lauter at that review: the Brewmaster
-// corrects the plan with them in a session, and the batch waits for a review of that plan
-// (ADR 0286).
+// Mash: the Brewmaster plans an order as sub-orders, one repository each, and three Tasters review
+// the plan; nothing is built, and the batch waits Stuck until a person approves the plan.
+// docs/design/recipes/defaults.md owns its steps.
 {
   "$schema": "../../schemas/recipe.json",
   "name": "mash",
@@ -21,8 +16,7 @@
   "steps": [
     { "id": "plan", "brewer": "brewmaster", "model": "strong", "effort": "moderate" },
     {
-      // Every lens's findings send the plan back to the Brewmaster once all of them ended, two
-      // rounds in each run, then the batch is Stuck with them open (ADR 0192, ADR 0354, ADR 0369).
+      // The findings go back to the Brewmaster only once every lens has ended.
       "id": "taste",
       "parallel": [
         {

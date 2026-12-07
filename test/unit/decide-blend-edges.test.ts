@@ -19,6 +19,7 @@ import {
   scheduled as scheduledOf,
   step as stepOf,
 } from '../helpers/open-pull-request.ts';
+import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const hour = 3_600_000;
 const now = new Date('2026-10-15T12:00:00.000Z');
@@ -40,8 +41,8 @@ const contextOf = (steps: readonly unknown[]): Context => {
   return { now, reminderMs: 48 * hour, routingMs: hour, recipes: loaded.recipes };
 };
 
-const implement = { id: 'implement', brewer: 'cellarman' };
-const blend = { id: 'blend', brewer: 'blender', model: 'strong', onlyWhenSent: true };
+const implement = brewerStep('implement', 'cellarman');
+const blend = brewerStep('blend', 'blender', { model: 'strong', onlyWhenSent: true });
 const toBlend = { goto: 'blend', maxRounds: 3 };
 
 const accepted = (context: Context, events: readonly Event[], command: Command): Event[] => {
@@ -59,7 +60,7 @@ const lastScheduled = (events: readonly Event[]) => {
 describe("decide: a person's retry of a pull request Stuck on its conflict (#1402)", () => {
   const withBlender = [
     implement,
-    { id: 'green', check: 'test', onFail: { goto: 'implement', maxRounds: 2 } },
+    checkStep('green', 'test', { onFail: { goto: 'implement', maxRounds: 2 } }),
     blend,
     {
       action: 'openPullRequest',
@@ -141,13 +142,11 @@ describe('decide: the steps after green once the Blender merged, in the edges of
         contextOf([
           implement,
           blend,
-          {
-            id: 'green',
-            check: 'test',
+          checkStep('green', 'test', {
             onFail: { goto: 'implement', maxRounds: 2 },
             onConflict: toBlend,
-          },
-          { id: 'mutants', brewer: 'sniffer' },
+          }),
+          brewerStep('mutants', 'sniffer'),
         ]),
       /step "green" has "onConflict", which only the last passing check before the openPullRequest action follows/,
     );

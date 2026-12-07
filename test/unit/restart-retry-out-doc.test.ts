@@ -13,6 +13,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const workRoot = join('/root');
 const worktree = join('/work', 'brew-1');
@@ -25,7 +26,7 @@ const loaded = loadRecipes({
   recipes: [
     {
       path: 'recipes/pale.jsonc',
-      text: recipeText('pale', [{ id: 'brew', brewer: 'brewmaster' }]),
+      text: recipeText('pale', [brewerStep('brew', 'brewmaster')]),
     },
   ],
   brewers: [

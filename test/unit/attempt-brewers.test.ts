@@ -9,6 +9,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { ModelsConfig } from '../../src/schemas/models.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { claudeModels } from '../helpers/models.ts';
+import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const models: ModelsConfig = claudeModels({ standard: 'claude-sonnet-5-5', strong: 'opus' });
 
@@ -18,22 +19,20 @@ const loaded = loadRecipes({
   recipes: [
     {
       path: 'recipes/first.jsonc',
-      text: recipeText('first', [{ id: 'brew', brewer: 'maltster', model: 'strong' }]),
+      text: recipeText('first', [brewerStep('brew', 'maltster', { model: 'strong' })]),
     },
     {
       path: 'recipes/second.jsonc',
-      text: recipeText('second', [{ id: 'brew', brewer: 'builder' }]),
+      text: recipeText('second', [brewerStep('brew', 'builder')]),
     },
     {
       path: 'recipes/talk.jsonc',
       text: recipeText('talk', [
-        {
-          id: 'brew',
-          brewer: 'maltster',
+        brewerStep('brew', 'maltster', {
           model: 'strong',
           interactive: true,
           prompt: 'Talk it over.',
-        },
+        }),
       ]),
     },
   ],
