@@ -1,4 +1,4 @@
-// A fake git over a history with merges, for the secret scan's range (ADR 0079, ADR 0187): a log
+// A fake git over a history with merges, for the secret scan's range: a log
 // or rev-list of `<tip> ^<since> ^<parent>` shows what a real git would, the commits reachable from
 // the tip and from none of the excluded ones, so a test sees which commits a scan reads.
 

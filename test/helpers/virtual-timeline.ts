@@ -1,6 +1,6 @@
 // A virtual clock and timers for a brew whose calls take seconds: the shell's `clock` and `wait` over
 // one counter that only the waits and `lag` move, so a test reads what the live line shows while a
-// call is slow without a real second passing (ADR 0021).
+// call is slow without a real second passing.
 
 export interface VirtualTimeline {
   /** The shell's clock. */

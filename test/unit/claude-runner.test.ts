@@ -1247,6 +1247,28 @@ describe('claudeBrewerRunner', () => {
     assert.equal(runner.progress({ ...attempt.ref, attempt: 2 }), undefined);
   });
 
+  it('reports progress from its start, while its plan is not ready yet, as of that start', async () => {
+    let release = (): void => {};
+    const { calls, runner } = setup(
+      { lines: fixture('success.jsonl'), result: exited(0) },
+      {
+        plan: () =>
+          new Promise((ready) => {
+            release = () => ready(plan());
+          }),
+      },
+    );
+    const running = runner.start(attempt);
+    assert.deepEqual(runner.progress(attempt.ref), {
+      lastProgressAt: at(1),
+      turnsWithoutProgress: 0,
+    });
+    assert.deepEqual(calls, []);
+    release();
+    assert.equal((await running.ended).ending.kind, 'succeeded');
+    assert.equal(runner.progress(attempt.ref), undefined);
+  });
+
   it('cancels an attempt stopped before its process started', async () => {
     let release = (): void => {};
     const { calls, runner } = setup(

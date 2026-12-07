@@ -1,11 +1,11 @@
-// Chaos runs over seeds (#15, #144): each seed's generated scenario played with its kill plan. A
+// Chaos runs over seeds: each seed's generated scenario played with its kill plan. A
 // run that fails is shrunk to the smallest schedule that still fails the same way, and reported
 // with its seed, the faults and moves that are left, and the events they appended.
 //
 // A schedule is the run's moves and plays and its faults, each fault at its site: the move by its
 // number in the run as first played, the driver, and its count among decisions of its kind in that
 // move (`Fault`). Removing a move takes only its own faults along, and every other fault stays
-// where it was, which a count over the whole run would not do (#150).
+// where it was, which a count over the whole run would not do.
 
 import type { AttemptRef } from '../../src/engine/attempt-key.ts';
 import {

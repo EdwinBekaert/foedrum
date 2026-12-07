@@ -1,5 +1,5 @@
 // A run of the real driver (`openDriver`) whose attempts end when the test says, for the chaos tests
-// of a person's command or a closed usage window under kills (#615): an event store in memory, a
+// of a person's command or a closed usage window under kills: an event store in memory, a
 // command log for what people say, a clock the test moves a minute per tick, and a restart that
 // kills the driver and its runner and opens new ones on the same store.
 

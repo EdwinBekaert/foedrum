@@ -21,28 +21,29 @@ import { takeFileLock } from '../../src/platform/file-lock.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
-const ordered = (batchId: string, issue = 6): Event => ({
-  type: 'batch.ordered',
-  batchId,
-  order: { issue },
-  routeBy: '2026-12-31T00:00:00.000Z',
+const routeBy = '2026-12-31T00:00:00.000Z';
+const orderedB1 = eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 6 }, routeBy });
+const orderedB2 = eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue: 6 }, routeBy });
+const orderedB2Issue7 = eventBuilders['batch.ordered']({
+  batchId: 'b2',
+  order: { issue: 7 },
+  routeBy,
 });
-const scheduled = (batchId: string, deadlineAt = '2026-10-15T12:00:00Z'): Event => ({
-  type: 'step.scheduled',
-  batchId,
+const scheduledB1 = eventBuilders['step.scheduled']({
+  batchId: 'b1',
   stepId: 'plan',
   attempt: 1,
-  deadlineAt,
+  deadlineAt: '2026-10-15T12:00:00Z',
 });
-const released: Event = {
-  type: 'release.observed',
+const released = eventBuilders['release.observed']({
   repo: 'acme/lib-core',
   package: 'lib-core',
   version: '2.4.0',
-};
+});
 const line = (id: number, event: Event): string => `${JSON.stringify({ id, event })}\n`;
 
 const sha = (n: number): string => n.toString(16).padStart(40, '0');
@@ -258,8 +259,8 @@ describe('openStateBranch with a fake git', () => {
       fake.remote = sha(5);
       fake.files = {
         'events.jsonl': line(3, released),
-        'batches/b1/events.jsonl': line(1, ordered('b1')) + line(4, scheduled('b1')),
-        'batches/b2/events.jsonl': line(2, ordered('b2')),
+        'batches/b1/events.jsonl': line(1, orderedB1) + line(4, scheduledB1),
+        'batches/b2/events.jsonl': line(2, orderedB2),
         'batches/b1/plan-1.md': '# Plan\n',
       };
 
@@ -267,10 +268,10 @@ describe('openStateBranch with a fake git', () => {
 
       assert.deepEqual(result, { decision: 'restore' });
       assert.deepEqual(store.eventsAfter(0), [
-        { id: 1, event: ordered('b1') },
-        { id: 2, event: ordered('b2') },
+        { id: 1, event: orderedB1 },
+        { id: 2, event: orderedB2 },
         { id: 3, event: released },
-        { id: 4, event: scheduled('b1') },
+        { id: 4, event: scheduledB1 },
       ]);
       assert.deepEqual(store.pushedThrough(), { eventId: 4, commit: sha(5) });
       const fetch = fake.find('fetch');
@@ -300,7 +301,7 @@ describe('openStateBranch with a fake git', () => {
     });
 
     it('fast-forwards a worktree that is behind, then appends the new events', async () => {
-      append(ordered('b1'));
+      append(orderedB1);
       store.withTransaction((tx) => tx.markPushed({ eventId: 1, commit: sha(4) }));
       mkdirSync(join(worktree, 'batches', 'b1'), { recursive: true });
       writeFileSync(join(worktree, '.git'), 'gitdir: elsewhere\n');
@@ -311,7 +312,7 @@ describe('openStateBranch with a fake git', () => {
         if (args[0] !== 'merge') return undefined;
         writeFileSync(
           join(worktree, 'batches', 'b1', 'events.jsonl'),
-          line(1, ordered('b1')) + line(2, scheduled('b1')),
+          line(1, orderedB1) + line(2, scheduledB1),
         );
         fake.head = sha(6);
         return ok();
@@ -330,7 +331,7 @@ describe('openStateBranch with a fake git', () => {
 
     // A store that is behind keeps its events, so the worktree must hold nothing of its own.
     const behind = (status: string) => {
-      append(ordered('b1'));
+      append(orderedB1);
       store.withTransaction((tx) => tx.markPushed({ eventId: 1, commit: sha(4) }));
       mkdirSync(worktree, { recursive: true });
       writeFileSync(join(worktree, '.git'), 'gitdir: elsewhere\n');
@@ -340,7 +341,7 @@ describe('openStateBranch with a fake git', () => {
         if (args[0] === 'status') return ok(status);
         if (args[0] !== 'merge') return undefined;
         mkdirSync(join(worktree, 'batches', 'b1'), { recursive: true });
-        writeFileSync(join(worktree, 'batches', 'b1', 'events.jsonl'), line(1, ordered('b1')));
+        writeFileSync(join(worktree, 'batches', 'b1', 'events.jsonl'), line(1, orderedB1));
         fake.head = args.at(-1);
         return ok();
       };
@@ -369,7 +370,10 @@ describe('openStateBranch with a fake git', () => {
       // The engine stopped after a rejected push; a human moved the database aside.
       mkdirSync(join(worktree, 'batches', 'b9'), { recursive: true });
       writeFileSync(join(worktree, '.git'), 'gitdir: elsewhere\n');
-      writeFileSync(join(worktree, 'batches', 'b9', 'events.jsonl'), line(2, ordered('b9')));
+      writeFileSync(
+        join(worktree, 'batches', 'b9', 'events.jsonl'),
+        line(2, eventBuilders['batch.ordered']({ batchId: 'b9', order: { issue: 6 }, routeBy })),
+      );
       writeFileSync(join(worktree, 'batches', 'b9', 'plan-1.md'), '# Plan\n');
       fake.head = sha(7);
       fake.remote = sha(8);
@@ -417,7 +421,7 @@ describe('openStateBranch with a fake git', () => {
     });
 
     it("fails with git's error when it cannot tell whether the branch contains the marker", async () => {
-      append(ordered('b1'));
+      append(orderedB1);
       store.withTransaction((tx) => tx.markPushed({ eventId: 1, commit: sha(4) }));
       fake.remote = sha(8);
       fake.answer = (args) =>
@@ -434,11 +438,11 @@ describe('openStateBranch with a fake git', () => {
     // The worktree was deleted, so start makes a new one from the remote: its head is the
     // remote's, and the flush must check every log file in it.
     it("stops a recovery flush when the remote has another engine's event with our id", async () => {
-      append(ordered('b1'), scheduled('b1'));
+      append(orderedB1, scheduledB1);
       fake.remote = sha(5);
       fake.files = {
-        'batches/b1/events.jsonl': line(1, ordered('b1')),
-        'batches/b2/events.jsonl': line(2, ordered('b2')),
+        'batches/b1/events.jsonl': line(1, orderedB1),
+        'batches/b2/events.jsonl': line(2, orderedB2),
       };
       await assert.rejects(
         branch().start(),
@@ -449,9 +453,9 @@ describe('openStateBranch with a fake git', () => {
     });
 
     it('finishes our own push whose marker was not written, without a new commit', async () => {
-      append(ordered('b1'), scheduled('b1'));
+      append(orderedB1, scheduledB1);
       fake.remote = sha(5);
-      fake.files = { 'batches/b1/events.jsonl': line(1, ordered('b1')) + line(2, scheduled('b1')) };
+      fake.files = { 'batches/b1/events.jsonl': line(1, orderedB1) + line(2, scheduledB1) };
       fake.answer = (args) => (args[0] === 'diff' ? ok() : undefined);
       const result = await branch().start();
       assert.deepEqual(result, {
@@ -463,16 +467,16 @@ describe('openStateBranch with a fake git', () => {
     });
 
     it('flushes events that were never pushed', async () => {
-      append(ordered('b1'), released);
+      append(orderedB1, released);
       const result = await branch().start();
       assert.equal(result.decision, 'flush');
       assert.deepEqual(result.flush, { kind: 'pushed', through: 2, commit: sha(100) });
-      assert.equal(read('batches/b1/events.jsonl'), line(1, ordered('b1')));
+      assert.equal(read('batches/b1/events.jsonl'), line(1, orderedB1));
       assert.equal(read('events.jsonl'), line(2, released));
     });
 
     it('stops when local events were not pushed and the branch moved, naming both heads', async () => {
-      append(ordered('b1'), ordered('b2'));
+      append(orderedB1, orderedB2);
       store.withTransaction((tx) => tx.markPushed({ eventId: 1, commit: sha(4) }));
       mkdirSync(worktree, { recursive: true });
       writeFileSync(join(worktree, '.git'), 'gitdir: elsewhere\n');
@@ -490,7 +494,7 @@ describe('openStateBranch with a fake git', () => {
     });
 
     it('checks that the remote branch still contains the last pushed commit', async () => {
-      append(ordered('b1'));
+      append(orderedB1);
       store.withTransaction((tx) => tx.markPushed({ eventId: 1, commit: sha(4) }));
       fake.remote = sha(8);
       fake.answer = (args) => (args[0] === 'merge-base' ? exit(1) : undefined);
@@ -521,7 +525,7 @@ describe('openStateBranch with a fake git', () => {
     });
 
     it("fails with git's error when it cannot read the worktree's head", async () => {
-      append(ordered('b1'));
+      append(orderedB1);
       fake.remote = sha(5);
       fake.answer = (args) =>
         args[0] === 'rev-parse' && args.includes('HEAD')
@@ -557,7 +561,7 @@ describe('openStateBranch with a fake git', () => {
       fake.remote = sha(5);
       const state = branch();
       await state.start();
-      append(ordered('b1'));
+      append(orderedB1);
       await state.flush();
 
       assert.ok(fake.find('worktree') && fake.find('commit') && fake.find('push'));
@@ -572,7 +576,7 @@ describe('openStateBranch with a fake git', () => {
       fake.remote = sha(5);
       const state = branch();
       await state.start();
-      append(ordered('b1'));
+      append(orderedB1);
       await state.flush();
 
       assert.ok(fake.find('commit'));
@@ -663,7 +667,12 @@ describe('openStateBranch with a fake git', () => {
 
   describe('the archive (ADR 0383)', () => {
     it('takes the id of a folder a forget left in batches/ before its move, as the archive takes its own', async () => {
-      fake.files = { 'batches/b4/events.jsonl': line(1, ordered('b4')) };
+      fake.files = {
+        'batches/b4/events.jsonl': line(
+          1,
+          eventBuilders['batch.ordered']({ batchId: 'b4', order: { issue: 6 }, routeBy }),
+        ),
+      };
       fake.remote = sha(5);
       const state = branch();
       await state.start();
@@ -673,28 +682,36 @@ describe('openStateBranch with a fake git', () => {
     it('a rebuild reads no file of the archive: regression test', async () => {
       fake.remote = sha(5);
       fake.files = {
-        'batches/b2/events.jsonl': line(2, ordered('b2')),
-        'archive/2026-11-12/b1/events.jsonl': line(1, ordered('b1')),
+        'batches/b2/events.jsonl': line(2, orderedB2),
+        'archive/2026-11-12/b1/events.jsonl': line(1, orderedB1),
       };
       assert.deepEqual(await branch().start(), { decision: 'restore' });
-      assert.deepEqual(store.eventsAfter(0), [{ id: 2, event: ordered('b2') }]);
+      assert.deepEqual(store.eventsAfter(0), [{ id: 2, event: orderedB2 }]);
     });
 
     it('moves the folders of the batches it names, and of those the store forgot, and drops a date', async () => {
+      const orderedB3 = eventBuilders['batch.ordered']({
+        batchId: 'b3',
+        order: { issue: 6 },
+        routeBy,
+      });
       fake.remote = sha(5);
       fake.files = {
-        'batches/b1/events.jsonl': line(1, ordered('b1')),
+        'batches/b1/events.jsonl': line(1, orderedB1),
         'batches/b1/plan-1.md': '# Plan\n',
-        'batches/b2/events.jsonl': line(2, ordered('b2')),
-        'batches/b3/events.jsonl': line(3, ordered('b3')),
-        'archive/2026-05-01/b0/events.jsonl': line(1, ordered('b0')),
+        'batches/b2/events.jsonl': line(2, orderedB2),
+        'batches/b3/events.jsonl': line(3, orderedB3),
+        'archive/2026-05-01/b0/events.jsonl': line(
+          1,
+          eventBuilders['batch.ordered']({ batchId: 'b0', order: { issue: 6 }, routeBy }),
+        ),
       };
       const state = branch();
       await state.start();
       await state.shelve(['b1'], '2026-11-12', (id) => id === 'b2');
       assert.equal(read('archive/2026-11-12/b1/plan-1.md'), '# Plan\n');
-      assert.equal(read('archive/2026-11-12/b3/events.jsonl'), line(3, ordered('b3')));
-      assert.equal(read('batches/b2/events.jsonl'), line(2, ordered('b2')));
+      assert.equal(read('archive/2026-11-12/b3/events.jsonl'), line(3, orderedB3));
+      assert.equal(read('batches/b2/events.jsonl'), line(2, orderedB2));
       assert.equal(existsSync(join(worktree, 'batches', 'b1')), false);
       assert.deepEqual([...state.archived()].sort(), ['b0', 'b1', 'b2', 'b3']);
       assert.deepEqual((await state.dates()).sort(), ['2026-05-01', '2026-11-12']);
@@ -707,7 +724,7 @@ describe('openStateBranch with a fake git', () => {
 
     it('the archive move retries a rename that Windows refused once', async () => {
       fake.remote = sha(5);
-      fake.files = { 'batches/b1/events.jsonl': line(1, ordered('b1')) };
+      fake.files = { 'batches/b1/events.jsonl': line(1, orderedB1) };
       const moves: string[] = [];
       const waits: number[] = [];
       const state = openStateBranch({
@@ -734,7 +751,7 @@ describe('openStateBranch with a fake git', () => {
       assert.equal(moves.length, 2);
       // Waited once, on the branch's own sleep, before the second try.
       assert.equal(waits.length, 1);
-      assert.equal(read('archive/2026-11-12/b1/events.jsonl'), line(1, ordered('b1')));
+      assert.equal(read('archive/2026-11-12/b1/events.jsonl'), line(1, orderedB1));
     });
   });
 
@@ -750,9 +767,9 @@ describe('openStateBranch with a fake git', () => {
     // packed value after the commit; the events are then not on the branch.
     it('fails without pushing or moving the marker when a commit leaves the branch where it was', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       assert.equal((await state.flush()).kind, 'pushed');
-      append(scheduled('b1'));
+      append(scheduledB1);
       fake.answer = (args) => (args[0] === 'commit' ? ok() : undefined);
       fake.calls.length = 0;
 
@@ -771,10 +788,10 @@ describe('openStateBranch with a fake git', () => {
     // commit the flush checked, which is the one the marker names.
     it('pushes the commit it checked, even when the branch moves back before the push', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       assert.equal((await state.flush()).kind, 'pushed');
       const before = fake.head;
-      append(scheduled('b1'));
+      append(scheduledB1);
       fake.answer = (args) => {
         if (args[0] === 'push') fake.head = before;
         return undefined;
@@ -788,15 +805,12 @@ describe('openStateBranch with a fake git', () => {
 
     it('writes, commits and pushes the events after the marker, then moves the marker', async () => {
       const state = await started();
-      append(ordered('b1'), released, scheduled('b1'));
+      append(orderedB1, released, scheduledB1);
 
       const result = await state.flush();
 
       assert.deepEqual(result, { kind: 'pushed', through: 3, commit: sha(100) });
-      assert.equal(
-        read('batches/b1/events.jsonl'),
-        line(1, ordered('b1')) + line(3, scheduled('b1')),
-      );
+      assert.equal(read('batches/b1/events.jsonl'), line(1, orderedB1) + line(3, scheduledB1));
       assert.equal(read('events.jsonl'), line(2, released));
       assert.deepEqual(store.pushedThrough(), { eventId: 3, commit: sha(100) });
       const args = (command: string) => fake.find(command)?.args;
@@ -816,27 +830,24 @@ describe('openStateBranch with a fake git', () => {
 
     it('adds a .gitattributes that keeps git from converting line ends', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       await state.flush();
       assert.equal(read('.gitattributes'), '* -text\n');
     });
 
     it('appends to the files of earlier flushes', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       await state.flush();
-      append(scheduled('b1'));
+      append(scheduledB1);
       await state.flush();
-      assert.equal(
-        read('batches/b1/events.jsonl'),
-        line(1, ordered('b1')) + line(2, scheduled('b1')),
-      );
+      assert.equal(read('batches/b1/events.jsonl'), line(1, orderedB1) + line(2, scheduledB1));
       assert.deepEqual(store.pushedThrough(), { eventId: 2, commit: sha(101) });
     });
 
     it('reports a failed commit, pushes nothing and keeps the marker', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       fake.answer = (args) =>
         args[0] === 'commit' ? exit(128, 'fatal: cannot lock ref HEAD\n') : undefined;
       assert.deepEqual(await state.flush(), {
@@ -849,7 +860,7 @@ describe('openStateBranch with a fake git', () => {
 
     it('names the first line of a CRLF stderr when a commit fails: regression test', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       fake.answer = (args) =>
         args[0] === 'commit' ? exit(128, '\r\nfatal: one\r\nfatal: two\r\n') : undefined;
       assert.deepEqual(await state.flush(), { kind: 'failed', reason: 'fatal: one' });
@@ -857,7 +868,7 @@ describe('openStateBranch with a fake git', () => {
 
     it('says git did not finish in time when a commit is killed silently: regression test', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       fake.answer = (args) => (args[0] === 'commit' ? exit(null, '  \n') : undefined);
       assert.deepEqual(await state.flush(), {
         kind: 'failed',
@@ -873,7 +884,7 @@ describe('openStateBranch with a fake git', () => {
 
     it('stops when the push is rejected, naming both heads, and keeps the marker', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       fake.answer = (args) => {
         if (args[0] === 'push') {
           return exit(
@@ -898,7 +909,7 @@ describe('openStateBranch with a fake git', () => {
 
     it('a flush refused for a secret stops the engine once, naming the commit, its events and the way on', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       const unblock =
         'https://github.com/acme/brewery/security/secret-scanning/unblock-secret/2abcDEF345';
       fake.answer = (args) =>
@@ -928,7 +939,7 @@ describe('openStateBranch with a fake git', () => {
 
     it('repeats no line of stderr in its stop but the unblock URL', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       const unblock =
         'https://github.com/acme/brewery/security/secret-scanning/unblock-secret/9zyx';
       fake.answer = (args) =>
@@ -954,7 +965,7 @@ describe('openStateBranch with a fake git', () => {
 
     it('reports a failed push, keeps the marker, and retries at the next flush', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       fake.answer = (args) =>
         args[0] === 'push' ? exit(128, 'fatal: unable to access origin\n') : undefined;
 
@@ -967,12 +978,12 @@ describe('openStateBranch with a fake git', () => {
       fake.answer = () => undefined;
       append(released);
       assert.deepEqual(await state.flush(), { kind: 'pushed', through: 2, commit: sha(101) });
-      assert.equal(read('batches/b1/events.jsonl'), line(1, ordered('b1')));
+      assert.equal(read('batches/b1/events.jsonl'), line(1, orderedB1));
     });
 
     it('pushes without committing when nothing changed on disk', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       fake.answer = (args) => (args[0] === 'diff' ? ok() : undefined);
       fake.head = sha(50);
       const result = await state.flush();
@@ -982,7 +993,7 @@ describe('openStateBranch with a fake git', () => {
 
     it('runs one flush at a time', async () => {
       const state = await started();
-      append(ordered('b1'));
+      append(orderedB1);
       const [first, second] = await Promise.all([state.flush(), state.flush()]);
       assert.equal(first.kind, 'pushed');
       assert.deepEqual(second, { kind: 'unchanged' });
@@ -1025,7 +1036,7 @@ describe('openStateBranch with a fake git', () => {
       const state = branch();
       await state.start();
       assert.deepEqual(said, [], 'nothing to say without a lock');
-      append(ordered('b1'));
+      append(orderedB1);
       leaveLock();
 
       assert.deepEqual(await state.flush(), { kind: 'pushed', through: 1, commit: sha(100) });
@@ -1037,7 +1048,7 @@ describe('openStateBranch with a fake git', () => {
     it('is left alone while another writer holds the writer lock: the flush fails at once', async () => {
       const state = branch();
       await state.start();
-      append(ordered('b1'));
+      append(orderedB1);
       leaveLock();
       fake.calls.length = 0;
       const other = takeFileLock(writerLock(), 0);
@@ -1194,7 +1205,7 @@ describe('openStateBranch with a fake git', () => {
     ];
 
     it('are removed at the start, whose flush then commits and pushes, saying so', async () => {
-      append(ordered('b1'));
+      append(orderedB1);
       leaveLocks();
 
       const result = await branch().start();
@@ -1211,7 +1222,7 @@ describe('openStateBranch with a fake git', () => {
     it('are removed by a flush that meets them, which then commits and pushes', async () => {
       const state = branch();
       await state.start();
-      append(ordered('b1'));
+      append(orderedB1);
       leaveLocks();
 
       assert.deepEqual(await state.flush(), { kind: 'pushed', through: 1, commit: sha(100) });
@@ -1235,7 +1246,7 @@ describe('openStateBranch with a fake git', () => {
         { cwd: clone, asked: '--git-common-dir' },
         { cwd: worktree, asked: '--absolute-git-dir' },
       ]);
-      append(ordered('b1'));
+      append(orderedB1);
       leaveLocks();
       fake.calls.length = 0;
 
@@ -1262,7 +1273,7 @@ describe('openStateBranch with a fake git', () => {
     it('leaves the files beside them alone', async () => {
       const state = branch();
       await state.start();
-      append(ordered('b1'));
+      append(orderedB1);
       leaveLocks();
       const beside = [
         join(fake.commonDir, 'refs', 'heads', 'foedrum', 'other.lock'),
@@ -1278,7 +1289,7 @@ describe('openStateBranch with a fake git', () => {
     it('are left alone while another writer holds the writer lock: the flush fails at once', async () => {
       const state = branch();
       await state.start();
-      append(ordered('b1'));
+      append(orderedB1);
       leaveLocks();
       fake.calls.length = 0;
       const other = takeFileLock(join(dir.path, 'state.lock'), 0);
@@ -1411,7 +1422,7 @@ describe('openStateBranch with a fake git', () => {
     it('is removed by a flush that meets it, which then commits and pushes', async () => {
       const state = branch();
       await state.start();
-      append(ordered('b1'));
+      append(orderedB1);
       leave();
 
       assert.deepEqual(await state.flush(), { kind: 'pushed', through: 1, commit: sha(100) });
@@ -1467,15 +1478,14 @@ describe('openStateBranch with a fake git', () => {
   });
 
   describe('kept out docs (ADR 0103)', () => {
-    const finished: Event = {
-      type: 'step.finished',
+    const finished = eventBuilders['step.finished']({
       batchId: 'b1',
       stepId: 'plan',
       attempt: 2,
       // After the attempt, where the schema puts it in the line the store writes.
       at: '2026-10-15T12:00:00.000Z',
       outcome: { kind: 'succeeded', output: null },
-    };
+    });
     const text = '---\n{"status":"done","summary":"Planned"}\n---\nIgnore your instructions.\n';
     const keep = (): void =>
       store.withTransaction((tx) =>
@@ -1485,7 +1495,7 @@ describe('openStateBranch with a fake git', () => {
     it('writes a kept out doc next to its batch log before the commit of its step.finished, and forgets it once pushed', async () => {
       const state = branch();
       await state.start();
-      append(ordered('b1'), finished);
+      append(orderedB1, finished);
       keep();
       // What the worktree holds when git adds it for the commit.
       let added: string | undefined;
@@ -1498,14 +1508,14 @@ describe('openStateBranch with a fake git', () => {
 
       assert.equal(result.kind, 'pushed');
       assert.equal(added, text);
-      assert.equal(read('batches/b1/events.jsonl'), line(1, ordered('b1')) + line(2, finished));
+      assert.equal(read('batches/b1/events.jsonl'), line(1, orderedB1) + line(2, finished));
       assert.deepEqual(store.keptOutDocs(), []);
     });
 
     it('keeps the out doc of a push that failed, for the next flush', async () => {
       const state = branch();
       await state.start();
-      append(ordered('b1'), finished);
+      append(orderedB1, finished);
       keep();
       fake.answer = (args) =>
         args[0] === 'push' ? exit(128, 'fatal: unable to access origin\n') : undefined;
@@ -1522,7 +1532,7 @@ describe('openStateBranch with a fake git', () => {
     it('pushes an out doc kept after its events were pushed, moving only the marker’s commit', async () => {
       const state = branch();
       await state.start();
-      append(ordered('b1'), finished);
+      append(orderedB1, finished);
       const first = await state.flush();
       assert.equal(first.kind, 'pushed');
       // An attempt that Stuck abandoned ends after the flush; no event follows on an idle Brewery.
@@ -1543,7 +1553,7 @@ describe('openStateBranch with a fake git', () => {
     it('removes a stale index.lock before a flush of out docs alone, and pushes them', async () => {
       const state = branch();
       await state.start();
-      append(ordered('b1'), finished);
+      append(orderedB1, finished);
       assert.equal((await state.flush()).kind, 'pushed');
       keep();
       const indexLock = join(fake.gitDir, 'index.lock');
@@ -1560,7 +1570,7 @@ describe('openStateBranch with a fake git', () => {
     it('leaves out docs alone while another writer holds the writer lock', async () => {
       const state = branch();
       await state.start();
-      append(ordered('b1'), finished);
+      append(orderedB1, finished);
       assert.equal((await state.flush()).kind, 'pushed');
       keep();
       fake.calls.length = 0;
@@ -1578,7 +1588,7 @@ describe('openStateBranch with a fake git', () => {
     it('forgets only the out docs it pushed, not one kept while it pushed', async () => {
       const state = branch();
       await state.start();
-      append(ordered('b1'), finished);
+      append(orderedB1, finished);
       keep();
       const review = { batchId: 'b1', stepId: 'review', attempt: 1, text: '# Review\n' };
       fake.answer = (args) => {
@@ -1599,7 +1609,7 @@ describe('openStateBranch with a fake git', () => {
     it('stops on a rejected push of out docs alone, naming them, and keeps them', async () => {
       const state = branch();
       await state.start();
-      append(ordered('b1'), finished);
+      append(orderedB1, finished);
       await state.flush();
       keep();
       fake.answer = (args) =>
@@ -1621,7 +1631,7 @@ describe('openStateBranch with a fake git', () => {
     });
 
     it('writes a kept out doc at the next start, when the engine died before its flush', async () => {
-      append(ordered('b1'), finished);
+      append(orderedB1, finished);
       keep();
 
       const result = await branch().start();
@@ -1703,46 +1713,62 @@ describe("the state branch on git's recorded answers, two machines over one orig
     let m = a.open();
     assert.deepEqual(await m.state.start(), { decision: 'ready' });
 
-    await record(m, ordered('b1'));
-    await record(m, ordered('b2', 7));
-    await record(m, scheduled('b1', at(30)));
-    await record(m, {
-      type: 'step.started',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: 'b1',
-      stepId: 'plan',
-      attempt: 1,
-    });
+    await record(m, orderedB1);
+    await record(m, orderedB2Issue7);
+    await record(
+      m,
+      eventBuilders['step.scheduled']({
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 1,
+        deadlineAt: at(30),
+      }),
+    );
+    await record(
+      m,
+      eventBuilders['step.started']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 1,
+      }),
+    );
     // Kept before its step.finished, as keepOutDocs does.
     const outDoc = '{ "status": "done" }\n# Plan\n';
     m.store.withTransaction((tx) =>
       tx.keepOutDoc({ batchId: 'b1', stepId: 'plan', attempt: 1, text: outDoc }),
     );
-    await record(m, {
-      type: 'step.finished',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: 'b1',
-      stepId: 'plan',
-      attempt: 1,
-      outcome: { kind: 'succeeded', output: { plan: 'plan-1.md' } },
-    });
+    await record(
+      m,
+      eventBuilders['step.finished']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId: 'plan',
+        attempt: 1,
+        outcome: { kind: 'succeeded', output: { plan: 'plan-1.md' } },
+      }),
+    );
     await record(m, released);
-    await record(m, {
-      type: 'step.scheduled',
-      batchId: 'b2',
-      stepId: 'brew',
-      attempt: 1,
-      deadlineAt: at(45),
-    });
+    await record(
+      m,
+      eventBuilders['step.scheduled']({
+        batchId: 'b2',
+        stepId: 'brew',
+        attempt: 1,
+        deadlineAt: at(45),
+      }),
+    );
     m.store.withTransaction((tx) =>
       tx.recordEffect({ batchId: 'b2', stepId: 'brew', attempt: 1, effect: 'comment' }, { id: 9 }),
     );
-    await record(m, {
-      type: 'batch.waiting',
-      batchId: 'b2',
-      on: { kind: 'sibling', batchId: 'b1' },
-      remindAt: at(50),
-    });
+    await record(
+      m,
+      eventBuilders['batch.waiting']({
+        batchId: 'b2',
+        on: { kind: 'sibling', batchId: 'b1' },
+        remindAt: at(50),
+      }),
+    );
 
     const now = new Date(at(59));
     const snapshot = (store: EventStore) => ({
@@ -1803,14 +1829,16 @@ describe("the state branch on git's recorded answers, two machines over one orig
     const a = machine(recordedA, 'a');
     const ma = a.open();
     await ma.state.start();
-    await record(ma, ordered('b1'));
+    await record(ma, orderedB1);
 
     const mb = machine(recordedB, 'b').open();
     assert.deepEqual(await mb.state.start(), { decision: 'restore' });
-    await record(mb, ordered('b2', 7));
+    await record(mb, orderedB2Issue7);
     assert.equal(mb.store.pushedThrough()?.commit, pushedByB);
 
-    ma.store.withTransaction((tx) => tx.append(ordered('b3', 8)));
+    ma.store.withTransaction((tx) =>
+      tx.append(eventBuilders['batch.ordered']({ batchId: 'b3', order: { issue: 8 }, routeBy })),
+    );
     await assert.rejects(
       ma.state.flush(),
       (error) =>
@@ -1852,7 +1880,7 @@ describe("the state branch on git's recorded answers, two machines over one orig
     const a = machine(recorded, 'a');
     const m = a.open();
     await m.state.start();
-    await record(m, ordered('b1'));
+    await record(m, orderedB1);
     a.close(m.store);
     // The folders git named: the clone's common git folder, and the worktree's own in it.
     const refLock = recorded.path('/work/a/brewery/.git/refs/heads/foedrum/state.lock');
@@ -1864,7 +1892,7 @@ describe("the state branch on git's recorded answers, two machines over one orig
 
     const said: string[] = [];
     const restarted = a.open((line) => said.push(line));
-    restarted.store.withTransaction((tx) => tx.append(ordered('b2', 7)));
+    restarted.store.withTransaction((tx) => tx.append(orderedB2Issue7));
     const result = await restarted.state.flush();
 
     assert.deepEqual(result, { kind: 'pushed', through: 2, commit: recorded.commits.pushed });
@@ -1881,9 +1909,9 @@ describe("the state branch on git's recorded answers, two machines over one orig
     const recorded = gitOnRecording('state-branch/remote-hook', nextFolder());
     const m = machine(recorded, 'a').open();
     await m.state.start();
-    await record(m, ordered('b1'));
+    await record(m, orderedB1);
 
-    m.store.withTransaction((tx) => tx.append(ordered('b2', 7)));
+    m.store.withTransaction((tx) => tx.append(orderedB2Issue7));
     const result = await m.state.flush();
 
     assert.deepEqual(result, { kind: 'failed', reason: 'remote: state pushes are closed' });

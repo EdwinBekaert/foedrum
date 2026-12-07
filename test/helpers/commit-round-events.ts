@@ -1,4 +1,4 @@
-// The events of attempts that carry a commit, for tests of the step after a round (ADR 0514): an
+// The events of attempts that carry a commit, for tests of the step after a round: an
 // attempt started in a worktree at a commit, and finished on a branch tip, with a check's readings
 // when it is a check step. Batch `b1`.
 
@@ -32,7 +32,7 @@ export const startedAttempt = (stepId: string, attempt: number, commit: string):
     },
   });
 
-/** The attempt of `stepId` scheduled again because the attempt before it failed (ADR 0117). */
+/** The attempt of `stepId` scheduled again because the attempt before it failed. */
 export const retriedAttempt = (stepId: string, attempt: number): Event =>
   eventBuilders['step.scheduled']({
     ...roundRef(stepId, attempt),
@@ -43,7 +43,7 @@ export const retriedAttempt = (stepId: string, attempt: number): Event =>
 /**
  * An attempt that started in session `session`: in a worktree at `commit` when it made one, or,
  * with no `commit`, resuming that session in the worktree of the attempt it continues, with none of
- * its own (ADR 0029).
+ * its own.
  */
 export const startedInSession = (
   stepId: string,
@@ -77,7 +77,7 @@ export const failedBrewerAttempt = (stepId: string, attempt: number): Event =>
     outcome: { kind: 'failed', retryable: true, reason: 'ran out of turns' },
   });
 
-/** The end of an attempt the tests guard refused: a failed end its retry may answer (ADR 0528). */
+/** The end of an attempt the tests guard refused: a failed end its retry may answer. */
 export const guardRefusedOutcome = {
   kind: 'failed',
   retryable: true,
@@ -134,7 +134,7 @@ export const failedCheckAttempt = (stepId: string, attempt: number): Event =>
 
 /**
  * An attempt the tests-unchanged guard refused: a retryable failure whose reason starts as the guard
- * writes it (ADR 0358), the end that hands the round over to the Gauger along a `failed` route.
+ * writes it, the end that hands the round over to the Gauger along a `failed` route.
  */
 export const refusedByGuardAttempt = (stepId: string, attempt: number): Event =>
   eventBuilders['step.finished']({
@@ -163,7 +163,7 @@ export const foundFindingsAttempt = (
     ...(findings === undefined ? {} : { findings: { kept: [...findings], more: 0 } }),
   });
 
-/** The batch Stuck at `stepId`, whose findings stop lists `open`, numbered from 1 (ADR 0469). */
+/** The batch Stuck at `stepId`, whose findings stop lists `open`, numbered from 1. */
 export const stuckOnFindings = (stepId: string, open: readonly OpenFinding[]): Event =>
   eventBuilders['batch.stuck']({
     reason: {
@@ -179,7 +179,7 @@ export const stuckOnFindings = (stepId: string, open: readonly OpenFinding[]): E
 
 /**
  * A person's answer to a findings stop that fixes the findings numbered `fix`, of which `gauger`
- * are about a test file the batch's Gauger committed and go to its round first (ADR 0506).
+ * are about a test file the batch's Gauger committed and go to its round first.
  */
 export const answeredFindings = (
   fix: readonly number[],

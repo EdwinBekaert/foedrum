@@ -15,6 +15,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -55,62 +56,53 @@ const worktree = (name: string, commit: string) => ({
 
 const at = (stepId: string, attempt: number) => ({ batchId: '12-1', stepId, attempt });
 
-const started = (stepId: string, attempt: number, commit: string): Event => ({
-  type: 'step.started',
-  at: '2026-10-15T12:00:00.000Z',
+const NOON = '2026-10-15T12:00:00.000Z';
+
+/**
+ * The fields of an attempt that started at `commit`, in a worktree and session of its own
+ * (ADR 1249m).
+ */
+const inTree = (stepId: string, attempt: number, commit: string) => ({
+  at: NOON,
   ...at(stepId, attempt),
   session: { id: SESSION, worktree: join('/work', `${stepId}-${attempt}`) },
   worktree: worktree(`${stepId}-${attempt}`, commit),
 });
 
-const succeeded = (stepId: string, attempt: number): Event => ({
-  type: 'step.finished',
-  at: '2026-10-15T12:00:00.000Z',
-  ...at(stepId, attempt),
-  outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', assumptions: [] } },
-});
+const DONE: StepOutcome = {
+  kind: 'succeeded',
+  output: { status: 'done', summary: 'Done', assumptions: [] },
+};
 
-const blockedByFindings = (attempt: number): Event => ({
-  type: 'step.finished',
-  at: '2026-10-15T12:00:00.000Z',
-  ...at('tasting', attempt),
-  outcome: {
-    kind: 'failed',
-    retryable: false,
-    reason: 'blocked (findings): the Taster asks for changes: The poll has no deadline',
-  },
-});
+const BLOCKED_BY_FINDINGS: StepOutcome = {
+  kind: 'failed',
+  retryable: false,
+  reason: 'blocked (findings): the Taster asks for changes: The poll has no deadline',
+};
 
 const ROUND_ONE: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: DEADLINE },
-  {
-    type: 'batch.recipe_chosen',
-    batchId: '12-1',
-    recipe: 'stout',
-    reason: 'label',
-    source: 'label',
-  },
-  { type: 'step.scheduled', ...at('implement', 1), deadlineAt: DEADLINE },
-  started('implement', 1, BASE),
-  succeeded('implement', 1),
-  { type: 'step.scheduled', ...at('tasting', 1), deadlineAt: DEADLINE },
-  started('tasting', 1, ROUND1),
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: DEADLINE }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'stout', reason: 'label' }),
+  eventBuilders['step.scheduled']({ ...at('implement', 1), deadlineAt: DEADLINE }),
+  eventBuilders['step.started'](inTree('implement', 1, BASE)),
+  eventBuilders['step.finished']({ at: NOON, ...at('implement', 1), outcome: DONE }),
+  eventBuilders['step.scheduled']({ ...at('tasting', 1), deadlineAt: DEADLINE }),
+  eventBuilders['step.started'](inTree('tasting', 1, ROUND1)),
 ];
 
 /** Round 1 blocked by findings, the route back to implement, and round 2 started at HEAD. */
 const ROUND_TWO: Event[] = [
   ...ROUND_ONE,
-  blockedByFindings(1),
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.finished']({ at: NOON, ...at('tasting', 1), outcome: BLOCKED_BY_FINDINGS }),
+  eventBuilders['step.scheduled']({
     ...at('implement', 2),
     deadlineAt: DEADLINE,
     route: { from: 'tasting', why: 'findings' },
-  },
-  started('implement', 2, ROUND1),
-  succeeded('implement', 2),
-  { type: 'step.scheduled', ...at('tasting', 2), deadlineAt: DEADLINE },
-  started('tasting', 2, HEAD),
+  }),
+  eventBuilders['step.started'](inTree('implement', 2, ROUND1)),
+  eventBuilders['step.finished']({ at: NOON, ...at('implement', 2), outcome: DONE }),
+  eventBuilders['step.scheduled']({ ...at('tasting', 2), deadlineAt: DEADLINE }),
+  eventBuilders['step.started'](inTree('tasting', 2, HEAD)),
 ];
 
 const LOG = 'f00dfee Wait for a bottle to be merged';
@@ -256,17 +248,20 @@ describe('a later tasting round (#500, ADR 0190)', () => {
     // Round 2, at HEAD, was blocked by findings too, and round 3 starts at `later`.
     const third: Event[] = [
       ...ROUND_TWO,
-      blockedByFindings(2),
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.finished']({
+        at: NOON,
+        ...at('tasting', 2),
+        outcome: BLOCKED_BY_FINDINGS,
+      }),
+      eventBuilders['step.scheduled']({
         ...at('implement', 3),
         deadlineAt: DEADLINE,
         route: { from: 'tasting', why: 'findings' },
-      },
-      started('implement', 3, HEAD),
-      succeeded('implement', 3),
-      { type: 'step.scheduled', ...at('tasting', 3), deadlineAt: DEADLINE },
-      started('tasting', 3, later),
+      }),
+      eventBuilders['step.started'](inTree('implement', 3, HEAD)),
+      eventBuilders['step.finished']({ at: NOON, ...at('implement', 3), outcome: DONE }),
+      eventBuilders['step.scheduled']({ ...at('tasting', 3), deadlineAt: DEADLINE }),
+      eventBuilders['step.started'](inTree('tasting', 3, later)),
     ];
     const { prompt, calls } = await planRound(third, 3, {
       git: gitOn([BASE, ROUND1, HEAD, later]),
@@ -282,9 +277,13 @@ describe('a later tasting round (#500, ADR 0190)', () => {
     // Round 2 ran out of rounds and the batch went Stuck; a human's retry schedules attempt 3.
     const events: Event[] = [
       ...ROUND_TWO,
-      blockedByFindings(2),
-      { type: 'step.scheduled', ...at('tasting', 3), deadlineAt: DEADLINE, retry: true },
-      started('tasting', 3, later),
+      eventBuilders['step.finished']({
+        at: NOON,
+        ...at('tasting', 2),
+        outcome: BLOCKED_BY_FINDINGS,
+      }),
+      eventBuilders['step.scheduled']({ ...at('tasting', 3), deadlineAt: DEADLINE, retry: true }),
+      eventBuilders['step.started'](inTree('tasting', 3, later)),
     ];
     const { prompt } = await planRound(events, 3, { git: gitOn([BASE, ROUND1, HEAD, later]) });
     assert.ok(prompt.includes(`source="the change since commit ${ROUND1}" name="roundChange">`));
@@ -296,8 +295,8 @@ describe('a later tasting round (#500, ADR 0190)', () => {
     // Attempt 1 started at ROUND1 and was lost; attempt 2 is scheduled afresh.
     const events: Event[] = [
       ...ROUND_ONE,
-      { type: 'step.scheduled', ...at('tasting', 2), deadlineAt: DEADLINE },
-      started('tasting', 2, HEAD),
+      eventBuilders['step.scheduled']({ ...at('tasting', 2), deadlineAt: DEADLINE }),
+      eventBuilders['step.started'](inTree('tasting', 2, HEAD)),
     ];
     const { prompt } = await planRound(events, 2);
     assert.doesNotMatch(prompt, /name="roundChange"/);
@@ -309,17 +308,20 @@ describe('a later tasting round (#500, ADR 0190)', () => {
     // Attempt 2 started at `between` and failed without a retry; attempt 3 starts at HEAD.
     const events: Event[] = [
       ...ROUND_ONE,
-      blockedByFindings(1),
-      { type: 'step.scheduled', ...at('tasting', 2), deadlineAt: DEADLINE },
-      started('tasting', 2, between),
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
+        at: NOON,
+        ...at('tasting', 1),
+        outcome: BLOCKED_BY_FINDINGS,
+      }),
+      eventBuilders['step.scheduled']({ ...at('tasting', 2), deadlineAt: DEADLINE }),
+      eventBuilders['step.started'](inTree('tasting', 2, between)),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 2),
         outcome: { kind: 'failed', retryable: false, reason: 'claude crashed' },
-      },
-      { type: 'step.scheduled', ...at('tasting', 3), deadlineAt: DEADLINE },
-      started('tasting', 3, HEAD),
+      }),
+      eventBuilders['step.scheduled']({ ...at('tasting', 3), deadlineAt: DEADLINE }),
+      eventBuilders['step.started'](inTree('tasting', 3, HEAD)),
     ];
     const { prompt } = await planRound(events, 3, { git: gitOn([BASE, ROUND1, between, HEAD]) });
     assert.ok(prompt.includes(`source="the change since commit ${ROUND1}" name="roundChange">`));
@@ -329,15 +331,13 @@ describe('a later tasting round (#500, ADR 0190)', () => {
   it('gives a retry of round 2 what round 2 reviews: the change since round 1', async () => {
     const retried: Event[] = [
       ...ROUND_TWO,
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 2),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-      },
-      { type: 'step.scheduled', ...at('tasting', 3), deadlineAt: DEADLINE, retry: true },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.scheduled']({ ...at('tasting', 3), deadlineAt: DEADLINE, retry: true }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 3),
         session: {
@@ -345,7 +345,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
           worktree: join('/work', 'tasting-3'),
         },
         worktree: worktree('tasting-3', HEAD),
-      },
+      }),
     ];
     const { prompt } = await planRound(retried, 3);
     assert.ok(prompt.includes(`source="the change since commit ${ROUND1}" name="roundChange">`));
@@ -355,15 +355,13 @@ describe('a later tasting round (#500, ADR 0190)', () => {
   it('gives a retry of round 1 no change since a round before', async () => {
     const retried: Event[] = [
       ...ROUND_ONE,
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 1),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-      },
-      { type: 'step.scheduled', ...at('tasting', 2), deadlineAt: DEADLINE, retry: true },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.scheduled']({ ...at('tasting', 2), deadlineAt: DEADLINE, retry: true }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 2),
         session: {
@@ -371,7 +369,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
           worktree: join('/work', 'tasting-2'),
         },
         worktree: worktree('tasting-2', ROUND1),
-      },
+      }),
     ];
     const { prompt } = await planRound(retried, 2);
     assert.doesNotMatch(prompt, /name="roundChange"/);
@@ -382,7 +380,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
     // Round 1 recorded no worktree of its own and resumed no session: nothing names its commit.
     const lost = ROUND_TWO.map((event) =>
       event.type === 'step.started' && event.stepId === 'tasting' && event.attempt === 1
-        ? { type: 'step.started' as const, ...at('tasting', 1), at: event.at }
+        ? eventBuilders['step.started']({ ...at('tasting', 1), at: event.at })
         : event,
     );
     const { prompt, calls } = await planRound(lost, 2);
@@ -419,11 +417,10 @@ describe('a later tasting round (#500, ADR 0190)', () => {
     // A merge after round 1 brought the base in at `merged`, which round 1 did not hold.
     const events: Event[] = [
       ...ROUND_TWO.slice(0, -2),
-      {
-        type: 'effect.applied',
+      eventBuilders['effect.applied']({
         key: '["12-1","implement",2,"merge_base"]',
         result: { base: merged, merged: HEAD },
-      },
+      }),
       ...ROUND_TWO.slice(-2),
     ];
     const { prompt } = await planRound(events, 2, { git: gitOn([BASE, ROUND1, merged, HEAD]) });
@@ -440,11 +437,10 @@ describe('a later tasting round (#500, ADR 0190)', () => {
     // The merge came before round 1, which held it.
     const events: Event[] = [
       ...ROUND_ONE.slice(0, -2),
-      {
-        type: 'effect.applied',
+      eventBuilders['effect.applied']({
         key: '["12-1","implement",1,"merge_base"]',
         result: { base: merged, merged: ROUND1 },
-      },
+      }),
       ...ROUND_TWO.slice(ROUND_ONE.length - 2),
     ];
     const { prompt } = await planRound(events, 2, { git: gitOn([BASE, merged, ROUND1, HEAD]) });
@@ -483,22 +479,20 @@ describe('a later tasting round (#500, ADR 0190)', () => {
     // Round 1 approved; a later check's onFail route went back to implement, past it.
     const events: Event[] = [
       ...ROUND_ONE,
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 1),
         outcome: approved,
-      },
-      {
-        type: 'step.scheduled',
+      }),
+      eventBuilders['step.scheduled']({
         ...at('implement', 2),
         deadlineAt: DEADLINE,
         route: { from: 'green', why: 'failed' },
-      },
-      started('implement', 2, ROUND1),
-      succeeded('implement', 2),
-      { type: 'step.scheduled', ...at('tasting', 2), deadlineAt: DEADLINE },
-      started('tasting', 2, HEAD),
+      }),
+      eventBuilders['step.started'](inTree('implement', 2, ROUND1)),
+      eventBuilders['step.finished']({ at: NOON, ...at('implement', 2), outcome: DONE }),
+      eventBuilders['step.scheduled']({ ...at('tasting', 2), deadlineAt: DEADLINE }),
+      eventBuilders['step.started'](inTree('tasting', 2, HEAD)),
     ];
     const { prompt } = await planRound(events, 2);
     assert.ok(prompt.includes(`source="the change since commit ${ROUND1}" name="roundChange">`));
@@ -552,8 +546,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
   it('gives an attempt after a human answered round 2 what round 2 reviews: the change since round 1', async () => {
     const answered: Event[] = [
       ...ROUND_TWO,
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 2),
         outcome: {
@@ -567,10 +560,13 @@ describe('a later tasting round (#500, ADR 0190)', () => {
             },
           ],
         },
-      },
-      { type: 'step.scheduled', ...at('tasting', 3), deadlineAt: DEADLINE, answered: true },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.scheduled']({
+        ...at('tasting', 3),
+        deadlineAt: DEADLINE,
+        answered: true,
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 3),
         session: {
@@ -578,7 +574,7 @@ describe('a later tasting round (#500, ADR 0190)', () => {
           worktree: join('/work', 'tasting-3'),
         },
         worktree: worktree('tasting-3', HEAD),
-      },
+      }),
     ];
     const { prompt } = await planRound(answered, 3);
     assert.ok(prompt.includes(`source="the change since commit ${ROUND1}" name="roundChange">`));

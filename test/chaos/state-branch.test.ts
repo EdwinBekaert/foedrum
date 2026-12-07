@@ -1,9 +1,7 @@
-// The state branch across kills (#144, ADR 0011, ADR 0024): every driver process starts on the
-// state branch, and its supervisor flushes the log to it, killed while it writes the log files,
-// before the push reached the remote and after, before the pushed-through marker was written. The
-// remote always holds the store's first events, each once, the marker never claims more than the
-// remote has, no start stops the engine, and a flush at rest pushes every event. The run count is
-// FOEDRUM_RUNS, as for restarts.test.ts.
+// The state branch across kills while the log is written and pushed: the remote always holds the
+// store's first events once, the marker never runs ahead of it, and a flush at rest pushes every
+// event. The branch's rules: docs/design/engine/state-branch.md. The run count is FOEDRUM_RUNS, as
+// for restarts.test.ts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -57,7 +55,7 @@ const markerOnTheRemote = ({ engine }: ChaosRun, remote: readonly number[]): voi
 
 /**
  * No start stopped the engine or restored a store that kept its events, and each left what was
- * committed before it on the remote (ADR 0024).
+ * committed before it on the remote.
  */
 const startsGoOn = ({ engine }: ChaosRun): void => {
   const branch = branchOf(engine);
@@ -79,7 +77,7 @@ const checks: ChaosChecks = {
     const remote = remoteIsAPrefix(run);
     markerOnTheRemote(run, remote);
     startsGoOn(run);
-    // A tick the driver lived through flushed what was committed before it (ADR 0024).
+    // A tick the driver lived through flushed what was committed before it.
     const { engine } = run;
     if (move.kind === 'tick' && survived) {
       const last = committedBefore.get(engine) ?? 0;
@@ -132,7 +130,7 @@ const withOutDocs = { stateBranch: true, outDocs: true };
 
 /**
  * Every step.finished on the remote whose attempt kept an out doc has it at its outDocPath in the
- * same commit, and every out doc there is the text its store kept (ADR 0103).
+ * same commit, and every out doc there is the text its store kept.
  */
 const outDocsWithTheirEvents = ({ engine }: ChaosRun): void => {
   const branch = branchOf(engine);

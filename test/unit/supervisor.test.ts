@@ -42,61 +42,40 @@ const ahead = '2026-10-15T13:00:00.000Z';
 // A hung process: no line from claude's stream for this long.
 const stall: Stall = { minutes: 20 };
 
-const ordered = (batchId: string, routeBy = ahead): Event => ({
-  type: 'batch.ordered',
+const startedAt = '2026-10-15T12:00:00.000Z';
+
+/** The fields of the order of `batchId`, to be routed by `routeBy`. */
+const orderOf = (batchId: string, routeBy = ahead) => ({
   batchId,
   order: { issue: Number(batchId.slice(1)) },
   routeBy,
 });
-const chosen = (batchId: string, recipe = 'pint'): Event => ({
-  type: 'batch.recipe_chosen',
-  batchId,
-  recipe,
-  reason: 'feature label',
-  source: 'label',
-});
-const scheduled = (batchId: string, deadlineAt = ahead, attempt = 1): Event => ({
-  type: 'step.scheduled',
-  batchId,
-  stepId: 'plan',
-  attempt,
-  deadlineAt,
-});
-const started = (batchId: string, attempt = 1): Event => ({
-  type: 'step.started',
-  at: '2026-10-15T12:00:00.000Z',
-  batchId,
-  stepId: 'plan',
-  attempt,
-});
+const plan = (batchId: string, attempt = 1): AttemptRef => ({ batchId, stepId: 'plan', attempt });
 /** `batchId` brewing `recipe`, with plan#1 started and due at `deadlineAt`. */
 const brewing = (batchId: string, deadlineAt = ahead, recipe = 'pint'): Event[] => [
-  ordered(batchId),
-  chosen(batchId, recipe),
-  scheduled(batchId, deadlineAt),
-  started(batchId),
+  eventBuilders['batch.ordered'](orderOf(batchId)),
+  recipeChosenBy.label({ batchId, recipe, reason: 'feature label' }),
+  eventBuilders['step.scheduled']({ ...plan(batchId), deadlineAt }),
+  eventBuilders['step.started']({ ...plan(batchId), at: startedAt }),
 ];
 const conditioning = (batchId: string, remindAt = past): Event[] => [
-  ordered(batchId),
-  {
-    type: 'batch.waiting',
+  eventBuilders['batch.ordered'](orderOf(batchId)),
+  eventBuilders['batch.waiting']({
     batchId,
     on: { kind: 'merge', pullRequest: 'https://github.com/acme/api/pull/7' },
     remindAt,
-  },
+  }),
 ];
 const stuck = (batchId: string, remindAt = past): Event[] => [
   ...brewing(batchId, past),
-  {
-    type: 'batch.stuck',
+  eventBuilders['batch.stuck']({
     at: '2026-10-15T12:00:00.000Z',
     batchId,
     reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: past },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
     remindAt,
-  },
+  }),
 ];
-const plan = (batchId: string, attempt = 1): AttemptRef => ({ batchId, stepId: 'plan', attempt });
 const leaseOf = (ref: AttemptRef | string, expiresAt = '2026-10-15T11:59:00.000Z'): Lease => ({
   attemptKey: typeof ref === 'string' ? ref : attemptKey.encode(ref),
   owner: 'runner-1',
@@ -204,33 +183,40 @@ describe('planTick: deadlines (invariant I5)', () => {
   });
 
   it('expires a scheduled attempt that never started', () => {
-    const events = [ordered('b1'), chosen('b1'), scheduled('b1', past)];
+    const events = [
+      eventBuilders['batch.ordered'](orderOf('b1')),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'pint', reason: 'feature label' }),
+      eventBuilders['step.scheduled']({ ...plan('b1'), deadlineAt: past }),
+    ];
     const tick = planTick(input(events, { due: [dueAt('b1')] }));
     assert.deepStrictEqual(tick.commands, [expire('b1')]);
   });
 
   it('expires the running step, not an earlier step that finished, and loses nothing for it', () => {
     const events: Event[] = [
-      ordered('b1'),
-      chosen('b1'),
-      scheduled('b1', '2026-10-15T10:00:00.000Z'),
-      started('b1'),
-      {
-        type: 'step.finished',
+      eventBuilders['batch.ordered'](orderOf('b1')),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'pint', reason: 'feature label' }),
+      eventBuilders['step.scheduled']({ ...plan('b1'), deadlineAt: '2026-10-15T10:00:00.000Z' }),
+      eventBuilders['step.started']({ ...plan('b1'), at: startedAt }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId: 'plan',
         attempt: 1,
         outcome: { kind: 'succeeded', output: null },
-      },
-      { type: 'step.scheduled', batchId: 'b1', stepId: 'implement', attempt: 1, deadlineAt: past },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.scheduled']({
+        batchId: 'b1',
+        stepId: 'implement',
+        attempt: 1,
+        deadlineAt: past,
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId: 'implement',
         attempt: 1,
-      },
+      }),
     ];
     const lease = leaseOf(plan('b1'));
     const tick = planTick(input(events, { due: [dueAt('b1')], expiredLeases: [lease] }));
@@ -243,14 +229,18 @@ describe('planTick: deadlines (invariant I5)', () => {
   it('expires the attempt that was due first when two attempts of a batch are late', () => {
     const events: Event[] = [
       ...brewing('b1', '2026-10-15T10:30:00.000Z'),
-      { type: 'step.scheduled', batchId: 'b1', stepId: 'implement', attempt: 1, deadlineAt: past },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({
+        batchId: 'b1',
+        stepId: 'implement',
+        attempt: 1,
+        deadlineAt: past,
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId: 'implement',
         attempt: 1,
-      },
+      }),
     ];
     const tick = planTick(input(events, { due: [dueAt('b1', '2026-10-15T10:30:00.000Z')] }));
     assert.deepStrictEqual(tick.commands, [expire('b1')]);
@@ -296,13 +286,12 @@ describe('planTick: reminders (ADR 0025)', () => {
   it('leaves a batch on tap or cancelled', () => {
     const cancelled: Event[] = [
       ...brewing('b1', past),
-      {
-        type: 'batch.cancelled',
+      eventBuilders['batch.cancelled']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         by: 'octocat',
         via: 'plugin',
-      },
+      }),
     ];
     assert.deepStrictEqual(planTick(input(cancelled, { due: [dueAt('b1')] })).commands, []);
   });
@@ -310,23 +299,31 @@ describe('planTick: reminders (ADR 0025)', () => {
 
 describe('planTick: routing deadlines (ADR 0032)', () => {
   it('reports an Ordered batch past its routing deadline as unrouted', () => {
-    const tick = planTick(input([ordered('b1', past)], { due: [dueAt('b1')] }));
+    const tick = planTick(
+      input([eventBuilders['batch.ordered'](orderOf('b1', past))], { due: [dueAt('b1')] }),
+    );
     assert.deepStrictEqual(tick.commands, [{ kind: 'unrouted', batchId: 'b1' }]);
   });
 
   it('leaves an Ordered batch whose routing deadline is not due yet', () => {
-    const tick = planTick(input([ordered('b1', ahead)], { due: [dueAt('b1')] }));
+    const tick = planTick(
+      input([eventBuilders['batch.ordered'](orderOf('b1', ahead))], { due: [dueAt('b1')] }),
+    );
     assert.deepStrictEqual(tick.commands, []);
   });
 
   it('leaves an Ordered batch past its routing deadline while the Brewery winds down: nothing routes it (#1239)', () => {
-    const events = [ordered('b1', past), windDownStarted()];
+    const events = [eventBuilders['batch.ordered'](orderOf('b1', past)), windDownStarted()];
     const tick = planTick(input(events, { due: [dueAt('b1')] }));
     assert.deepStrictEqual(tick.commands, []);
   });
 
   it('reports it as unrouted once the wind-down ended (#1239)', () => {
-    const events = [ordered('b1', past), windDownStarted(), windDownEnded()];
+    const events = [
+      eventBuilders['batch.ordered'](orderOf('b1', past)),
+      windDownStarted(),
+      windDownEnded(),
+    ];
     const tick = planTick(input(events, { due: [dueAt('b1')] }));
     assert.deepStrictEqual(tick.commands, [{ kind: 'unrouted', batchId: 'b1' }]);
   });
@@ -342,10 +339,20 @@ describe('planTick: expired leases (ADR 0027)', () => {
   it('keeps the lease of a second lost attempt of a batch for the next tick, which loses it (ADR 0168)', () => {
     // Two children of a parallel group, both started, both of a run that was killed.
     const child = (stepId: string): Event[] => [
-      { type: 'step.scheduled', batchId: 'b1', stepId, attempt: 1, deadlineAt: ahead },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId: 'b1', stepId, attempt: 1 },
+      eventBuilders['step.scheduled']({ batchId: 'b1', stepId, attempt: 1, deadlineAt: ahead }),
+      eventBuilders['step.started']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        stepId,
+        attempt: 1,
+      }),
     ];
-    const events = [ordered('b1'), chosen('b1', 'flight'), ...child('security'), ...child('style')];
+    const events = [
+      eventBuilders['batch.ordered'](orderOf('b1')),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'flight', reason: 'feature label' }),
+      ...child('security'),
+      ...child('style'),
+    ];
     const security = leaseOf({ batchId: 'b1', stepId: 'security', attempt: 1 });
     const style = leaseOf({ batchId: 'b1', stepId: 'style', attempt: 1 });
     const recipes = fakeRecipes({
@@ -360,7 +367,11 @@ describe('planTick: expired leases (ADR 0027)', () => {
 
   it('only releases the lease of an attempt that has not started: its deadline covers it', () => {
     const lease = leaseOf(plan('b1'));
-    const events = [ordered('b1'), chosen('b1'), scheduled('b1')];
+    const events = [
+      eventBuilders['batch.ordered'](orderOf('b1')),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'pint', reason: 'feature label' }),
+      eventBuilders['step.scheduled']({ ...plan('b1'), deadlineAt: ahead }),
+    ];
     const tick = planTick(input(events, { expiredLeases: [lease] }));
     assert.deepStrictEqual(tick, { commands: [], releaseLeases: [lease.attemptKey] });
   });
@@ -369,16 +380,15 @@ describe('planTick: expired leases (ADR 0027)', () => {
     const lease = leaseOf(plan('b1'));
     const events: Event[] = [
       ...brewing('b1'),
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         stepId: 'plan',
         attempt: 1,
         outcome: { kind: 'cancelled' },
-      },
-      scheduled('b1', ahead, 2),
-      started('b1', 2),
+      }),
+      eventBuilders['step.scheduled']({ ...plan('b1', 2), deadlineAt: ahead }),
+      eventBuilders['step.started']({ ...plan('b1', 2), at: startedAt }),
     ];
     const tick = planTick(input(events, { expiredLeases: [lease] }));
     assert.deepStrictEqual(tick, { commands: [], releaseLeases: [lease.attemptKey] });
@@ -562,7 +572,11 @@ describe('planTick: stalls (ADR 0027)', () => {
   });
 
   it('leaves an attempt that has not started', () => {
-    const events = [ordered('b1'), chosen('b1'), scheduled('b1')];
+    const events = [
+      eventBuilders['batch.ordered'](orderOf('b1')),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'pint', reason: 'feature label' }),
+      eventBuilders['step.scheduled']({ ...plan('b1'), deadlineAt: ahead }),
+    ];
     assert.deepStrictEqual(planTick(input(events, progressOf(idle(600, 600)))).commands, []);
   });
 
@@ -781,7 +795,11 @@ describe("planTick: an interactive step's open session has no deadline (ADR 0222
   });
 
   it('still expires a scheduled attempt of an interactive step that no driver started', () => {
-    const events = [ordered('b1'), chosen('b1', 'lauter'), scheduled('b1', past)];
+    const events = [
+      eventBuilders['batch.ordered'](orderOf('b1')),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'lauter', reason: 'feature label' }),
+      eventBuilders['step.scheduled']({ ...plan('b1'), deadlineAt: past }),
+    ];
     const tick = planTick({ ...input(events, { due: [dueAt('b1')] }), recipes, now: later });
     assert.deepStrictEqual(tick.commands, [expire('b1')]);
   });
@@ -854,24 +872,21 @@ describe('planTick: a failing check on an open pull request (ADR 0219)', () => {
 
   it('sends nothing for an ended pull request, or a paused order until it is continued', () => {
     const failed = [...openedOnTap(), checksFinished('b1', firstHead)];
-    const ended: Event = {
-      type: 'pull_request.ended',
+    const ended = eventBuilders['pull_request.ended']({
       batchId: 'b1',
       pullRequest: fixPullRequest,
       state: 'closed',
-    };
-    const paused: Event = {
-      type: 'order.paused',
+    });
+    const paused = eventBuilders['order.paused']({
       order: { issue: 100 },
       by: 'ada',
       via: 'terminal',
-    };
-    const continued: Event = {
-      type: 'order.continued',
+    });
+    const continued = eventBuilders['order.continued']({
       order: { issue: 100 },
       by: 'ada',
       via: 'terminal',
-    };
+    });
     assert.deepStrictEqual(tick([...failed, ended]), []);
     assert.deepStrictEqual(tick([...failed, paused]), []);
     assert.deepStrictEqual(tick([...failed, paused, continued]), [fix('b1')]);
@@ -918,8 +933,8 @@ describe('planTick: a failing check on an open pull request (ADR 0219)', () => {
 
   it('sends nothing while the whole Brewery is paused, and sends it once continued', () => {
     const failed = [...openedOnTap(), checksFinished('b1', firstHead)];
-    const all: Event = { type: 'order.paused', by: 'ada', via: 'terminal' };
-    const continued: Event = { type: 'order.continued', by: 'ada', via: 'terminal' };
+    const all = eventBuilders['order.paused']({ by: 'ada', via: 'terminal' });
+    const continued = eventBuilders['order.continued']({ by: 'ada', via: 'terminal' });
     assert.deepStrictEqual(tick([...failed, all]), []);
     assert.deepStrictEqual(tick([...failed, all, continued]), [fix('b1')]);
   });
@@ -951,8 +966,7 @@ describe('planTick: a failing check on an open pull request (ADR 0219)', () => {
       checksFinished('b1', firstHead),
       ...fixRound('b1', firstHead, secondHead),
       checksFinished('b1', secondHead),
-      {
-        type: 'batch.stuck',
+      eventBuilders['batch.stuck']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: {
@@ -966,9 +980,9 @@ describe('planTick: a failing check on an open pull request (ADR 0219)', () => {
         },
         options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
         remindAt: ahead,
-      },
-      { type: 'batch.resumed', batchId: 'b1', by: 'ada', via: 'terminal', action: 'skip' },
-      { type: 'batch.on_tap', batchId: 'b1', pullRequests: [fixPullRequest] },
+      }),
+      eventBuilders['batch.resumed']({ batchId: 'b1', by: 'ada', via: 'terminal', action: 'skip' }),
+      eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [fixPullRequest] }),
     ];
     assert.deepStrictEqual(tick(skipped), []);
     assert.deepStrictEqual(tick([...skipped, checksFinished('b1', 'f'.repeat(40))]), []);

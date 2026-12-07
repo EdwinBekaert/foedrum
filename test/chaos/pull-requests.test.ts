@@ -1,9 +1,7 @@
 // The openPullRequest action through the real driver, killed on both sides of the push and of the
-// open (ADR 0071, I4): a driver dies as the push or the pull request reaches the code host, before
-// or after, once or twice in a run, and a new one starts on the same store. Whatever the kills, the
-// batch goes on tap with exactly one pull request, from exactly one push. What survives a kill is
-// the database and the code host; the remote and the pull requests are this test's own fakes, so
-// no process starts and nothing reaches GitHub.
+// open: whatever the kills, the batch goes on tap with exactly one pull request, from exactly one
+// push (I4). The remote and the pull requests are this test's own fakes, so no process starts and
+// nothing reaches GitHub. The action's rules: docs/design/recipes/open-pull-request.md.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -25,6 +23,7 @@ import { checkPairs } from '../../src/engine/pull-request-pairs.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -40,10 +39,8 @@ const killPoints = [
   'after the body was updated',
 ] as const;
 type KillPoint = (typeof killPoints)[number];
-// Where a fix the merged tree sent back dies besides (ADR 0226): around its start merge and the
-// post of the failure.
-// In the order a tick reaches them: the post of the failure in its effects before the drive, then
-// the fix's start merge in the drive (ADR 0355).
+// Where a fix the merged tree sent back dies besides, in the order a tick reaches them: the post of
+// the failure in its effects before the drive, then the fix's start merge in the drive.
 const mergedPoints = [
   'before the failure was posted',
   'after the failure was posted',
@@ -272,7 +269,7 @@ describe('chaos: the openPullRequest action killed around the push and the open 
 });
 
 // A pull request whose checks failed on the pushed head goes back to `plan` and its fix is pushed
-// to the same branch (ADR 0219), killed on both sides of that round's push, once or twice. The
+// to the same branch, killed on both sides of that round's push, once or twice. The
 // first round brews without kills; the round's task tree is plan's second attempt, at FIXED.
 const FIXED = 'e'.repeat(40);
 const fixing = fakeRecipes({
@@ -346,13 +343,12 @@ const fixRun = async (kills: readonly KillPoint[]) => {
       }
       if (!failed && driver.state().batches.get('12-1')?.lane.kind === 'on_tap') {
         // The intake reads the pull request's checks: the first round's head failed.
-        const event: Extract<Event, { type: 'pull_request.checks_finished' }> = {
-          type: 'pull_request.checks_finished',
+        const event = eventBuilders['pull_request.checks_finished']({
           batchId: '12-1',
           pullRequest: 'https://github.com/acme/app/pull/1',
           head: FAKE_COMMIT,
           checks: [{ name: 'ci / test', kind: 'check_run', conclusion: 'failure' }],
-        };
+        });
         assert.equal(
           createCommandLog({ store, recipes: fixing }).issue({ kind: 'record', event }, t0).kind,
           'accepted',
@@ -410,10 +406,10 @@ describe('chaos: a fix round of a failing pull request killed around its push an
   }
 });
 
-// The merge brief of a ready pull request (ADR 0225), killed on both sides of its post, once or
-// twice, and once with the record changing while no driver runs. The batch brews to On tap
-// without kills, then its checks pass on the pushed head. With `later`, a later record of the same
-// head posts the next brief, and the first is hidden as outdated (ADR 0229).
+// The merge brief of a ready pull request, killed on both sides of its post, once or twice, and
+// once with the record changing while no driver runs. The batch brews to On tap without kills,
+// then its checks pass on the pushed head. With `later`, a later record of the same head posts the
+// next brief, and the first is hidden as outdated.
 const briefPoints = ['before the brief was posted', 'after the brief was posted'] as const;
 const hidePoints = ['before the brief was hidden', 'after the brief was hidden'] as const;
 type BriefPoint = (typeof briefPoints)[number] | (typeof hidePoints)[number];
@@ -466,13 +462,12 @@ const briefRun = async (kills: readonly BriefPoint[], late = false, later = fals
   };
   const worktrees = fakeWorktrees();
   const record = (checks: Extract<Event, { type: 'pull_request.checks_finished' }>['checks']) => {
-    const event: Extract<Event, { type: 'pull_request.checks_finished' }> = {
-      type: 'pull_request.checks_finished',
+    const event = eventBuilders['pull_request.checks_finished']({
       batchId: '12-1',
       pullRequest: 'https://github.com/acme/app/pull/1',
       head: FAKE_COMMIT,
       checks,
-    };
+    });
     assert.equal(
       createCommandLog({ store, recipes }).issue({ kind: 'record', event }, t0).kind,
       'accepted',
@@ -626,7 +621,7 @@ describe('chaos: the merge brief killed around its hide and the next post (ADR 0
 });
 
 // A pull request whose merged tree fails a check goes back to `plan`, which merges the base at its
-// start, and its fix is pushed to the same branch, while the failure is posted (ADR 0226): killed
+// start, and its fix is pushed to the same branch, while the failure is posted: killed
 // on both sides of the start merge, the push and the post, once or twice. The first round brews
 // without kills.
 const TIP = 'f'.repeat(40);
@@ -759,8 +754,7 @@ const mergedRun = async (kills: readonly AnyPoint[]) => {
       }
       if (!failed && driver.state().batches.get('12-1')?.lane.kind === 'on_tap') {
         // The merged-check run: the first round's head fails on the merged tree with main at TIP.
-        const event: Extract<Event, { type: 'pull_request.base_checked' }> = {
-          type: 'pull_request.base_checked',
+        const event = eventBuilders['pull_request.base_checked']({
           batchId: '12-1',
           pullRequest: 'https://github.com/acme/app/pull/1',
           branch: 'main',
@@ -774,7 +768,7 @@ const mergedRun = async (kills: readonly AnyPoint[]) => {
             exitCode: 1,
             tail: 'not ok 1',
           },
-        };
+        });
         assert.equal(
           createCommandLog({ store, recipes: mergedFixing }).issue({ kind: 'record', event }, t0)
             .kind,
@@ -877,7 +871,7 @@ describe('chaos: the pair check of open pull requests killed between its records
         const ref = { batchId: `b${batchId}`, stepId: 'plan', attempt: 1 };
         accept({
           kind: 'record',
-          event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+          event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
         });
         accept({ kind: 'finish', ...ref, ending: { kind: 'succeeded', output: null } });
         const pushed = { branch: `foedrum/${i}/acme.api`, commit: headOf(i), from: 'start' };
@@ -887,7 +881,10 @@ describe('chaos: the pair check of open pull requests killed between its records
         ] as const) {
           accept({
             kind: 'record',
-            event: { type: 'effect.applied', key: JSON.stringify([`b${batchId}`, effect]), result },
+            event: eventBuilders['effect.applied']({
+              key: JSON.stringify([`b${batchId}`, effect]),
+              result,
+            }),
           });
         }
       }

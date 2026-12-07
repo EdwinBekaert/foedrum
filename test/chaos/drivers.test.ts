@@ -1,7 +1,7 @@
-// Two drivers on one store, each told to take every batch, killed at random points and restarted
-// (#107, ADR 0044), with batches handed from one to the other mid-transaction (ADR 0124): each
-// attempt is started by one of them at most once, only under its batch's lease, and no effect is
-// applied twice. The run count is FOEDRUM_RUNS, as for restarts.test.ts.
+// Two drivers on one store, each told to take every batch, killed at random points and restarted,
+// with batches handed from one to the other mid-transaction: each attempt is started by one of them
+// at most once, only under its batch's lease, and no effect is applied twice. What it checks and
+// why: docs/design/testing/chaos.md. The run count is FOEDRUM_RUNS, as for restarts.test.ts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -38,7 +38,7 @@ const underItsLease = ({ engine }: ChaosRun): void => {
   }
 };
 
-/** No two `applyEffect` calls for one key overlap (ADR 0033). */
+/** No two `applyEffect` calls for one key overlap. */
 const noOverlap = ({ host }: ChaosRun): void => {
   assert.deepStrictEqual(host.overlaps, [], 'calls for one effect key overlapped');
 };
@@ -67,7 +67,7 @@ const starters = (engine: ChaosEngine): Map<string, string> =>
 
 /**
  * The attempts lost when their lease expired, with the owner of that lease (the supervisor names
- * it, ADR 0027) and the driver that started their retry, if one did.
+ * it) and the driver that started their retry, if one did.
  */
 const lostAndRetried = (engine: ChaosEngine): { lost: string; retry: string | undefined }[] => {
   const by = starters(engine);
@@ -82,7 +82,7 @@ const lostAndRetried = (engine: ChaosEngine): { lost: string; retry: string | un
   });
 };
 
-/** The takeovers the terminal made as a driver began a transaction (ADR 0124). */
+/** The takeovers the terminal made as a driver began a transaction. */
 const takenOver = (engine: ChaosEngine) =>
   engine.interjections.filter(({ accepted, command }) => accepted && command.kind === 'take_over');
 
@@ -129,7 +129,7 @@ const goals: Readonly<Record<string, (engine: ChaosEngine) => boolean>> = {
     engine.interjections.some(({ accepted, command }) => accepted && command.kind !== 'take_over'),
   "a driver's command refused after a terminal command came before it": (engine) =>
     engine.moot.length > 0,
-  // A takeover between a driver's read and its append (ADR 0124): the driver it took the batch
+  // A takeover between a driver's read and its append: the driver it took the batch
   // from starts nothing more there (underItsLease), and no effect is applied twice (noOverlap).
   "a batch taken over between a driver's read and its append": (engine) =>
     takenOver(engine).length > 0,
@@ -143,7 +143,7 @@ const goals: Readonly<Record<string, (engine: ChaosEngine) => boolean>> = {
         ),
     ),
   // A driver restarted under its owner: it drives on the batches it held, and its earlier
-  // attempts are lost and retried (ADR 0033).
+  // attempts are lost and retried.
   'a driver started again drove on a batch it held': (engine) =>
     engine.resumes.some(({ driver, held, actsBefore }) =>
       engine.acts
@@ -179,9 +179,9 @@ describe('two drivers on one store', () => {
   const maxSeeds = 30;
 
   // With worktrees a retry resumes the session of the attempt before it, in that attempt's
-  // worktree (ADR 0117): two drivers never run two attempts in one worktree at once.
-  // Not the removals: a driver that stalls loses its attempt while the run goes on, and ADR 0029
-  // lets the worktree of a lost attempt go once its batch ended.
+  // worktree: two drivers never run two attempts in one worktree at once. Not the removals: a
+  // driver that stalls loses its attempt while the run goes on, and the worktree of a lost attempt
+  // may go once its batch ended.
   const oneAtATime = ({ engine }: ChaosRun): void => {
     const twice = (engine.clone?.violations ?? []).filter((what) =>
       / started in .* while /.test(what),
@@ -203,7 +203,7 @@ describe('two drivers on one store', () => {
   it('hold with worktrees too, where retries resume, never two attempts in one worktree', () =>
     holdsAcrossKills(inWorktrees, withWorktrees));
 
-  // Seed 893091913, shrunk (#1429): cellar's run of implement#3 hangs, cellar stalls and loses
+  // Seed 893091913, shrunk: cellar's run of implement#3 hangs, cellar stalls and loses
   // the lease, so implement#3 is lost under cellar while its run goes on, and cellar's retry of it
   // resumed the session in the worktree of implement#3, beside that run.
   it('start the retry of a lost attempt fresh while the run of that attempt may still go on', async () => {
@@ -304,8 +304,7 @@ describe('two drivers on one store', () => {
     if (failure !== undefined) throw failure.error;
   });
 
-  // Fixed seeds, as for the cases of #107: the runs must resume at all, or the check above proves
-  // nothing (review of #371).
+  // Fixed seeds: the runs must resume at all, or the check above proves nothing.
   it('reach a retry that resumes a session, with two drivers', async () => {
     let resumed = false;
     for (let seed = 1; seed <= maxSeeds && !resumed; seed++) {
@@ -354,7 +353,7 @@ describe('two drivers on one store', () => {
     );
   });
 
-  // Seed 1710582731, shrunk (#464): the terminal hands the batch to cellar while session's run of
+  // Seed 1710582731, shrunk: the terminal hands the batch to cellar while session's run of
   // the abandoned correctness#1 goes on. In move 7 cellar drives first and waits for that run's
   // lease, which session lets go later in the move: correctness#3 starts at cellar's next tick.
   it('start an attempt at the next tick when another driver let the lease it waited for go', async () => {

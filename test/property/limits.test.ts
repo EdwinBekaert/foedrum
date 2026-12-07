@@ -1,8 +1,5 @@
-// The limits on what the intake starts (ADR 0217) over generated states and listings, through the
-// intake's own pass: it never orders past the free capacity, a recipe's concurrency or the
-// open-order limit, its routing never brews a recipe past its concurrency, and it orders every
-// entry of its queue within the limits while a slot is free. The oracle counts from the generated
-// plan, not the fold.
+// The limits on what the intake starts (docs/design/intake/limits.md) over generated states and
+// listings, through the intake's own pass. The oracle counts from the generated plan, not the fold.
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
@@ -14,6 +11,7 @@ import type { Limits } from '../../src/engine/limits.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { seededRandom } from '../helpers/event-sequences.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
@@ -88,22 +86,20 @@ it('a pass orders and routes within every limit, and every entry within them whi
             ? Array.from({ length: 1 + random.int(3) }, () => number++)
             : [];
         if (plan.length > 0) {
-          const event = {
-            type: 'order.decomposed' as const,
+          const event = eventBuilders['order.decomposed']({
             batchId,
             subOrders: plan.map((n) => ({ issue: n, repo: web })),
             dependencies: [],
-          };
+          });
           accept({ kind: 'record', event });
         }
         if (lane === 'on_tap') {
-          const event = {
-            type: 'step.started',
+          const event = eventBuilders['step.started']({
             at: '2026-10-15T12:00:00.000Z',
             batchId,
             stepId: 'plan',
             attempt: 1,
-          } as const;
+          });
           accept({ kind: 'record', event });
           accept({ kind: 'finish', batchId, stepId: 'plan', attempt: 1, ending: succeeded });
         }
@@ -138,7 +134,7 @@ it('a pass orders and routes within every limit, and every entry within them whi
       const free = random.int(7);
       const limits: Limits = { openOrders: 1 + random.int(5), recipe: (name) => concurrency[name] };
 
-      // The queue the pass walks, in its rank order, with the addings it reads (ADR 0359).
+      // The queue the pass walks, in its rank order, with the addings it reads.
       const before = log.state();
       const read = targets.map((each) => ({
         ...each,

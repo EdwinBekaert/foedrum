@@ -9,7 +9,7 @@ import { aliasOf } from './batch-id.ts';
 import { effectKey } from './effect-key.ts';
 import type { Batch, State } from './fold.ts';
 import { type ClaimOrder, claimStanding, orderEffects, releaseRef, same } from './issue-claims.ts';
-import { splitMerged } from './order-end.ts';
+import { splitDropped, splitMerged } from './order-end.ts';
 import { mayName, type VisibilityOf } from './sibling-pull-requests.ts';
 
 // The Brewery issue the batch opened, as the ledger recorded it; a result that is no issue number
@@ -274,6 +274,7 @@ export const dueStandingOf = (
       order: claimOrderOf(state, batchId),
       intakeLabel: '',
       splitMerged: splitMerged(state, batch),
+      splitDropped: splitDropped(state, batch),
     },
     (url) => ends[url] ?? 'open',
     (key) => state.effects.has(effectKey.encode(key)),

@@ -45,8 +45,10 @@ import { serveSetup } from '../../src/cli/serve-config.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { parseJsonc } from '../../src/formats/jsonc.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, GravityReading, Receipt, StuckReason } from '../../src/schemas/events.ts';
+import type { CheckName } from '../../src/schemas/primitives.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { nipBreweryFiles } from '../helpers/nip-fixture.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
@@ -129,27 +131,16 @@ const HEAD = {
   code: { 'src/engine/driver.ts': 'the code' },
 };
 
-/** An event of a run's store, with only the fields the record reads. */
-const event = (fields: Record<string, unknown>) => ({ event: fields as unknown as Event });
-const started = (stepId: string, attempt: number, more: Record<string, unknown> = {}) =>
-  event({
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '1-1',
-    stepId,
-    attempt,
-    ...more,
-  });
-const finished = (stepId: string, attempt: number, more: Record<string, unknown> = {}) =>
-  event({
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '1-1',
-    stepId,
-    attempt,
-    outcome: { kind: 'succeeded', output: {} },
-    ...more,
-  });
+/** An event as a run's store holds it. */
+const stored = (event: Event) => ({ event });
+/** The fields of `stepId`'s attempt `attempt` in the run's batch (ADR 1249m). */
+const ref = (stepId: string, attempt: number) => ({
+  at: '2026-10-15T12:00:00.000Z',
+  batchId: '1-1',
+  stepId,
+  attempt,
+});
+const succeeded = { kind: 'succeeded', output: {} } as const;
 const session = (id: string) => ({ session: { id, worktree: `work-${id}` } });
 const worktree = (commit: string) => ({
   worktree: { repo: TARGET, path: 'w', branch: 'b', commit },
@@ -160,8 +151,8 @@ const usage = (input: number) => ({
   cacheReadTokens: 3,
   cacheWriteTokens: 4,
 });
-const exited = (check: string, exitCode: number) => ({
-  result: 'exited',
+const exited = (check: CheckName, exitCode: number) => ({
+  result: 'exited' as const,
   durationMs: 0,
   check,
   command: `npm run ${check}`,
@@ -176,26 +167,44 @@ const SECOND = 'b'.repeat(40);
  * each Cellarman attempt in a session of its own.
  */
 const twoRounds = [
-  started('gauge', 1, session('gauge-1')),
-  finished('gauge', 1),
-  started('implement', 1, session('implement-1')),
-  finished('implement', 1, {
-    usage: usage(10),
-    receipt: { turns: 7, durationMs: 1_000 },
-  }),
-  started('green', 1, worktree(FIRST)),
-  finished('green', 1, {
-    outcome: { kind: 'failed', retryable: false, reason: 'test failed' },
-    readings: [exited('typecheck', 0), exited('test', 1)],
-  }),
-  started('implement', 2, session('implement-2')),
-  finished('implement', 2, {
-    usage: usage(20),
-    receipt: { turns: 3, durationMs: 500 },
-  }),
-  started('green', 2, worktree(SECOND)),
-  finished('green', 2, { readings: [exited('typecheck', 0), exited('test', 0)] }),
-  event({ type: 'batch.on_tap', batchId: '1-1', pullRequests: [] }),
+  stored(eventBuilders['step.started']({ ...ref('gauge', 1), ...session('gauge-1') })),
+  stored(eventBuilders['step.finished']({ ...ref('gauge', 1), outcome: succeeded })),
+  stored(eventBuilders['step.started']({ ...ref('implement', 1), ...session('implement-1') })),
+  stored(
+    eventBuilders['step.finished']({
+      ...ref('implement', 1),
+      outcome: succeeded,
+      usage: usage(10),
+      // The record reads only these of a receipt.
+      receipt: { turns: 7, durationMs: 1_000 } as Receipt,
+    }),
+  ),
+  stored(eventBuilders['step.started']({ ...ref('green', 1), ...worktree(FIRST) })),
+  stored(
+    eventBuilders['step.finished']({
+      ...ref('green', 1),
+      outcome: { kind: 'failed', retryable: false, reason: 'test failed' },
+      readings: [exited('typecheck', 0), exited('test', 1)],
+    }),
+  ),
+  stored(eventBuilders['step.started']({ ...ref('implement', 2), ...session('implement-2') })),
+  stored(
+    eventBuilders['step.finished']({
+      ...ref('implement', 2),
+      outcome: succeeded,
+      usage: usage(20),
+      receipt: { turns: 3, durationMs: 500 } as Receipt,
+    }),
+  ),
+  stored(eventBuilders['step.started']({ ...ref('green', 2), ...worktree(SECOND) })),
+  stored(
+    eventBuilders['step.finished']({
+      ...ref('green', 2),
+      outcome: succeeded,
+      readings: [exited('typecheck', 0), exited('test', 0)],
+    }),
+  ),
+  stored(eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] })),
 ];
 
 const opusTranscript = (_id: string, tree: string) => scriptedTranscript(tree, 'claude-opus-5-5');
@@ -488,16 +497,21 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
     it('a run whose last checks failed records them failed, with the commit they read', () => {
       const failedAgain = [
         ...twoRounds.slice(0, -2),
-        finished('green', 2, {
-          outcome: { kind: 'failed', retryable: false, reason: 'test failed' },
-          readings: [exited('test', 1)],
-        }),
-        event({
-          type: 'batch.stuck',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId: '1-1',
-          reason: { kind: 'attempts_exhausted', stepId: 'green' },
-        }),
+        stored(
+          eventBuilders['step.finished']({
+            ...ref('green', 2),
+            outcome: { kind: 'failed', retryable: false, reason: 'test failed' },
+            readings: [exited('test', 1)],
+          }),
+        ),
+        stored(
+          eventBuilders['batch.stuck']({
+            at: '2026-10-15T12:00:00.000Z',
+            batchId: '1-1',
+            // The record reads only the kind of a reason.
+            reason: { kind: 'attempts_exhausted', stepId: 'green' } as StuckReason,
+          }),
+        ),
       ];
       const { ended, brewer } = brewerRecordOf(failedAgain, OPUS, opusTranscript);
       assert.equal(ended, 'stuck: attempts_exhausted');
@@ -565,12 +579,17 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
 
     it('a Cellarman attempt that failed by itself, naming no model, stops nothing: regression test', () => {
       const failedAlone = [
-        started('gauge', 1, session('gauge-1')),
-        finished('gauge', 1),
-        started('implement', 1, session('implement-1')),
-        finished('implement', 1, {
-          outcome: { kind: 'failed', retryable: false, reason: 'the session could not start' },
-        }),
+        stored(eventBuilders['step.started']({ ...ref('gauge', 1), ...session('gauge-1') })),
+        stored(eventBuilders['step.finished']({ ...ref('gauge', 1), outcome: succeeded })),
+        stored(
+          eventBuilders['step.started']({ ...ref('implement', 1), ...session('implement-1') }),
+        ),
+        stored(
+          eventBuilders['step.finished']({
+            ...ref('implement', 1),
+            outcome: { kind: 'failed', retryable: false, reason: 'the session could not start' },
+          }),
+        ),
       ];
       const { brewer } = brewerRecordOf(failedAlone, OPUS, (_id, tree) =>
         scriptedTranscript(tree, '<synthetic>'),
@@ -591,18 +610,25 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
 
     it('a run whose Cellarman left no code the checks read measured nothing', () => {
       const lost = [
-        started('gauge', 1),
-        finished('gauge', 1),
-        started('implement', 1, session('implement-1')),
-        finished('implement', 1, {
-          outcome: { kind: 'failed', retryable: false, reason: 'no out doc' },
-        }),
-        event({
-          type: 'batch.stuck',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId: '1-1',
-          reason: { kind: 'attempts_exhausted' },
-        }),
+        stored(eventBuilders['step.started'](ref('gauge', 1))),
+        stored(eventBuilders['step.finished']({ ...ref('gauge', 1), outcome: succeeded })),
+        stored(
+          eventBuilders['step.started']({ ...ref('implement', 1), ...session('implement-1') }),
+        ),
+        stored(
+          eventBuilders['step.finished']({
+            ...ref('implement', 1),
+            outcome: { kind: 'failed', retryable: false, reason: 'no out doc' },
+          }),
+        ),
+        stored(
+          eventBuilders['batch.stuck']({
+            at: '2026-10-15T12:00:00.000Z',
+            batchId: '1-1',
+            // The record reads only the kind of a reason.
+            reason: { kind: 'attempts_exhausted' } as StuckReason,
+          }),
+        ),
       ];
       const { ended, brewer } = brewerRecordOf(lost, OPUS, opusTranscript);
       assert.equal(brewer.commit, undefined);
@@ -741,7 +767,7 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
     });
 
     it("records each reading of the last green attempt by what ended it, the setup's by its name", () => {
-      const readings = [
+      const readings: GravityReading[] = [
         { result: 'exited', durationMs: 0, setup: true, command: 'npm ci', exitCode: 0, tail: '' },
         { result: 'skipped', check: 'build' },
         {
@@ -770,10 +796,13 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
       ];
       const events = [
         ...twoRounds.slice(0, -2),
-        finished('green', 2, {
-          outcome: { kind: 'failed', retryable: false, reason: 'the checks failed' },
-          readings,
-        }),
+        stored(
+          eventBuilders['step.finished']({
+            ...ref('green', 2),
+            outcome: { kind: 'failed', retryable: false, reason: 'the checks failed' },
+            readings,
+          }),
+        ),
       ];
       assert.deepEqual(brewerRecordOf(events, OPUS, opusTranscript).brewer.checks, [
         'setup: exited 0',
@@ -848,24 +877,24 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
       why: 'a small change with a test first',
       ready: true,
     });
-    const planned = (output: Record<string, unknown>, more: { event: Event }[] = []) => [
-      event({ type: 'batch.ordered', batchId: BATCH, order: { issue: 1 }, routeBy: 'x' }),
-      event({
-        type: 'batch.recipe_chosen',
-        batchId: BATCH,
-        recipe: PLANNER_RECIPE,
-        reason: 'label',
-        source: 'label',
-      }),
-      event({
-        type: 'step.scheduled',
-        batchId: BATCH,
-        stepId: 'plan',
-        attempt: 1,
-        deadlineAt: 'x',
-      }),
-      started('plan', 1, session('plan-1')),
-      finished('plan', 1, { outcome: { kind: 'succeeded', output } }),
+    const planned = (output: unknown, more: { event: Event }[] = []) => [
+      stored(eventBuilders['batch.ordered']({ batchId: BATCH, order: { issue: 1 }, routeBy: 'x' })),
+      stored(recipeChosenBy.label({ batchId: BATCH, recipe: PLANNER_RECIPE, reason: 'label' })),
+      stored(
+        eventBuilders['step.scheduled']({
+          batchId: BATCH,
+          stepId: 'plan',
+          attempt: 1,
+          deadlineAt: 'x',
+        }),
+      ),
+      stored(eventBuilders['step.started']({ ...ref('plan', 1), ...session('plan-1') })),
+      stored(
+        eventBuilders['step.finished']({
+          ...ref('plan', 1),
+          outcome: { kind: 'succeeded', output: output as null },
+        }),
+      ),
       ...more,
     ];
     const done = (...ids: string[]) =>
@@ -993,7 +1022,12 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
       };
       const asked = [
         ...planned({}).slice(0, -1),
-        finished('plan', 1, { outcome: { kind: 'needs_input', questions: [question] } }),
+        stored(
+          eventBuilders['step.finished']({
+            ...ref('plan', 1),
+            outcome: { kind: 'needs_input', questions: [question] },
+          }),
+        ),
       ];
       const record = plannerRecord(asked);
       assert.equal(record.planner.subOrder, undefined);
@@ -1006,9 +1040,12 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
       const lost = planned({}).slice(0, -1);
       const record = plannerRecord([
         ...lost,
-        finished('plan', 1, {
-          outcome: { kind: 'failed', retryable: false, reason: 'no out doc' },
-        }),
+        stored(
+          eventBuilders['step.finished']({
+            ...ref('plan', 1),
+            outcome: { kind: 'failed', retryable: false, reason: 'no out doc' },
+          }),
+        ),
       ]);
       assert.match(plannerFailure(record) ?? '', /plan/);
     });
@@ -1105,8 +1142,15 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
     };
     const transcriptOf = (id: string) => transcripts[id];
     const mapped = [
-      started('map', 1, session('map-1')),
-      finished('map', 1, { usage: usage(100), receipt: { turns: 5, durationMs: 2_000 } }),
+      stored(eventBuilders['step.started']({ ...ref('map', 1), ...session('map-1') })),
+      stored(
+        eventBuilders['step.finished']({
+          ...ref('map', 1),
+          outcome: succeeded,
+          usage: usage(100),
+          receipt: { turns: 5, durationMs: 2_000 } as Receipt,
+        }),
+      ),
       ...twoRounds,
     ];
 
@@ -1165,10 +1209,19 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
 
     it('counts a session that a retry resumes once: its transcript holds both attempts', () => {
       const resumed = [
-        started('implement', 1, session('implement-1')),
-        finished('implement', 1, { outcome: { kind: 'failed', retryable: true, reason: 'turns' } }),
-        started('implement', 2, session('implement-1')),
-        finished('implement', 2),
+        stored(
+          eventBuilders['step.started']({ ...ref('implement', 1), ...session('implement-1') }),
+        ),
+        stored(
+          eventBuilders['step.finished']({
+            ...ref('implement', 1),
+            outcome: { kind: 'failed', retryable: true, reason: 'turns' },
+          }),
+        ),
+        stored(
+          eventBuilders['step.started']({ ...ref('implement', 2), ...session('implement-1') }),
+        ),
+        stored(eventBuilders['step.finished']({ ...ref('implement', 2), outcome: succeeded })),
       ];
       const { brewer } = brewerRecordOf(resumed, MAP_RUN, transcriptOf);
       const implement = brewer.steps.find(({ stepId }) => stepId === 'implement');

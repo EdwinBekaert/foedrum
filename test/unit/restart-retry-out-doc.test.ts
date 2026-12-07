@@ -45,8 +45,12 @@ const loaded = loadRecipes({
 assert.ok(loaded.valid);
 
 const ordered: Event[] = [
-  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
-  recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label' }),
+  eventBuilders['batch.ordered']({
+    batchId: '12-1',
+    order: { issue: 12 },
+    routeBy: deadlineAt,
+  }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label', source: 'label' }),
   eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
 ];
 const started = eventBuilders['step.started']({

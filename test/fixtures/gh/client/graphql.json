@@ -1,0 +1,27 @@
+{
+  "calls": [
+    {
+      "args": [
+        "api",
+        "--include",
+        "--hostname",
+        "github.localhost",
+        "--method",
+        "POST",
+        "-H",
+        "accept: application/vnd.github+json",
+        "-H",
+        "user-agent: foedrum",
+        "-H",
+        "x-github-api-version: 2022-11-28",
+        "graphql",
+        "--input",
+        "-"
+      ],
+      "stdin": "{\"query\":\"query foedrumProbe { probe }\",\"variables\":{\"n\":1}}",
+      "exitCode": 1,
+      "stdout": "HTTP/1.1 200 OK\nConnection: keep-alive\r\nContent-Type: application/json\r\nDate: Mon, 07 Dec 2026 13:33:55 GMT\r\nKeep-Alive: timeout=5\r\n\r\n{\"data\":{\"probe\":1},\"errors\":[{\"message\":\"partly\"}]}",
+      "stderr": "gh: partly\n"
+    }
+  ]
+}

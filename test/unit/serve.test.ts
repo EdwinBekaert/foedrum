@@ -25,6 +25,7 @@ import { StateBranchStopError } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import {
   type FakeApiReview,
@@ -542,7 +543,7 @@ describe('runServe', () => {
       const innkeep = { batchId: '12-1', stepId: 'innkeep', attempt: 1 };
       accept({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...innkeep },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...innkeep }),
       });
       accept({
         kind: 'finish',
@@ -724,13 +725,14 @@ describe('runServe', () => {
       );
       f.setup = result.kind === 'ready' ? result.setup : assert.fail();
       f.store.withTransaction((tx) =>
-        tx.append({
-          type: 'usage.window_closed',
-          limit: 'Opus',
-          resets: '11:55pm',
-          reopensAt: '2026-10-18T00:00:00.000Z',
-          read: true,
-        }),
+        tx.append(
+          eventBuilders['usage.window_closed']({
+            limit: 'Opus',
+            resets: '11:55pm',
+            reopensAt: '2026-10-18T00:00:00.000Z',
+            read: true,
+          }),
+        ),
       );
       assert.equal(await runServe(f.setup, shell()), 0);
     };
@@ -784,22 +786,19 @@ describe('runServe', () => {
       // before it starts.
       f.store.withTransaction((tx) => {
         for (const event of [
-          {
-            type: 'batch.recipe_chosen',
+          recipeChosenBy.human({
             batchId: '12-1',
             recipe: 'imperial',
             reason: 'a stronger brew',
-            source: 'human',
             by: 'ann',
             via: 'terminal',
-          },
-          {
-            type: 'usage.window_closed',
+          }),
+          eventBuilders['usage.window_closed']({
             limit: 'Opus',
             resets: '11:55pm',
             reopensAt: '2026-10-18T00:00:00.000Z',
             read: true,
-          },
+          }),
         ] satisfies Event[]) {
           tx.append(event);
         }
@@ -902,7 +901,7 @@ describe('runServe', () => {
       }
       const ref = { batchId, stepId: 'brew', attempt: 1 };
       f.store.withTransaction((tx) => {
-        tx.append({ type: 'step.started', at: t0.toISOString(), ...ref });
+        tx.append(eventBuilders['step.started']({ at: t0.toISOString(), ...ref }));
         tx.putLease({
           attemptKey: attemptKey.encode(ref),
           owner,
@@ -1154,7 +1153,7 @@ Plan the order in {order}.
     const ref = { batchId: '12-1', stepId: 'plan', attempt: 1 };
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     const subOrder = {
       id: 'json-flag',

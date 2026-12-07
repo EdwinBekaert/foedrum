@@ -1,7 +1,7 @@
-// Events of a batch on tap that went back from its open pull request for one round (ADR 0219,
-// ADR 0382) and was answered by the brewer: the round's route, the out doc its goto step wrote, and
-// the batch On tap again with the round's push. What a review round's and a failing-check round's
-// dispositions are read from (#1177).
+// Events of a batch on tap that went back from its open pull request for one round and was
+// answered by the brewer: the round's route, the out doc its goto step wrote, and the batch On tap
+// again with the round's push. What a review round's and a failing-check round's dispositions are
+// read from.
 
 import type { AskedReview, Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import { eventBuilders } from './events.ts';

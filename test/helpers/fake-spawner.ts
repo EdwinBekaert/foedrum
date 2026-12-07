@@ -1,5 +1,5 @@
 // A fake spawner and a started program for the tests of the process runner, a launch and a
-// foreground run: no program starts (ADR 0021, #1419).
+// foreground run: no program starts.
 
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';

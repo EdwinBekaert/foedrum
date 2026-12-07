@@ -1,5 +1,5 @@
 // What `node --test` sent its reporters, recorded once from real runs (test/fixtures/node-test-events/),
-// for the tests of npm test's reporters, which run no node (ADR 0021, ADR 1528).
+// for the tests of npm test's reporters, which run no node (docs/design/testing/integration.md).
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

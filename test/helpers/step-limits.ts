@@ -1,5 +1,5 @@
 // The limits the plan gives an attempt of a step, for tests of what the runner settles an attempt
-// by (ADR 0074, ADR 0435): the real `createAttemptPlans` on the default recipes, over the batch `b1`
+// by: the real `createAttemptPlans` on the default recipes, over the batch `b1`
 // the events fold to.
 
 import assert from 'node:assert/strict';

@@ -1,5 +1,5 @@
 // The batch a findings stop leaves when one of its open findings is about a test file the batch's
-// Gauger committed, for tests of what a person's answer does with it (ADR 0506): the stop's two
+// Gauger committed, for tests of what a person's answer does with it: the stop's two
 // findings, the recipes that have a Gauger or none, and the readers of what `decide` answers.
 
 import assert from 'node:assert/strict';

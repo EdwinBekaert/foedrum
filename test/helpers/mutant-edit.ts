@@ -2,7 +2,7 @@
 
 import type { MutantEdit } from '../../src/schemas/out-doc.ts';
 
-/** A mutant with the test files Brett expects to catch it (ADR 0489). */
+/** A mutant with the test files Brett expects to catch it. */
 export type Mutant = MutantEdit & { tests: string[] };
 
 /** A mutant the out doc schema accepts, with the fields a test cares about written over it. */

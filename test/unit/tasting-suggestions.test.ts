@@ -9,6 +9,7 @@ import {
 } from '../../src/engine/tasting-suggestions.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TastedEntry } from '../../src/schemas/models.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const now = new Date('2026-11-30T12:00:00.000Z');
 const daysAgo = (days: number): Date => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
@@ -189,46 +190,47 @@ describe('tastingSuggestions: a cheaper level that might be enough (ADR 0419)', 
 });
 
 describe('modelsUsed', () => {
-  const chosen = (batchId: string, recipe: string): Event => ({
-    type: 'batch.recipe_chosen',
-    batchId,
-    recipe,
-    reason: 'label',
-    source: 'label',
-  });
-  const scheduled = (
-    batchId: string,
-    stepId: string,
-    attempt: number,
-    deadlineAt: string,
-  ): Event => ({
-    type: 'step.scheduled',
-    batchId,
-    stepId,
-    attempt,
-    deadlineAt,
-  });
-  const finished = (batchId: string, stepId: string, attempt: number, model?: string): Event => ({
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId,
-    stepId,
-    attempt,
-    outcome: { kind: 'succeeded', output: null },
-    ...(model === undefined ? {} : { claude: { version: '2.1.301', model } }),
-  });
+  const ref = (batchId: string, stepId: string, attempt: number) => ({ batchId, stepId, attempt });
+  const at = '2026-10-15T12:00:00.000Z';
+  const succeeded = { kind: 'succeeded', output: null } as const;
+  /** What claude's init event said of an attempt that ran on `model`. */
+  const ranOn = (model: string) => ({ version: '2.1.301', model });
 
   it('reads each attempt’s model with the recipe and deadline it was scheduled under', () => {
     const events: Event[] = [
-      chosen('b1', 'nip'),
-      chosen('b2', 'stout'),
-      scheduled('b1', 'brew', 1, '2026-11-20T10:00:00.000Z'),
-      scheduled('b2', 'brew', 1, '2026-11-21T10:00:00.000Z'),
-      finished('b1', 'brew', 1, 'claude-opus-5-6'),
-      scheduled('b1', 'brew', 2, '2026-11-22T10:00:00.000Z'),
-      chosen('b1', 'deep-brew'),
-      finished('b2', 'brew', 1, 'claude-sonnet-5-6'),
-      finished('b1', 'brew', 2, 'claude-opus-5-7'),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'label' }),
+      recipeChosenBy.label({ batchId: 'b2', recipe: 'stout', reason: 'label' }),
+      eventBuilders['step.scheduled']({
+        ...ref('b1', 'brew', 1),
+        deadlineAt: '2026-11-20T10:00:00.000Z',
+      }),
+      eventBuilders['step.scheduled']({
+        ...ref('b2', 'brew', 1),
+        deadlineAt: '2026-11-21T10:00:00.000Z',
+      }),
+      eventBuilders['step.finished']({
+        at,
+        ...ref('b1', 'brew', 1),
+        outcome: succeeded,
+        claude: ranOn('claude-opus-5-6'),
+      }),
+      eventBuilders['step.scheduled']({
+        ...ref('b1', 'brew', 2),
+        deadlineAt: '2026-11-22T10:00:00.000Z',
+      }),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'deep-brew', reason: 'label' }),
+      eventBuilders['step.finished']({
+        at,
+        ...ref('b2', 'brew', 1),
+        outcome: succeeded,
+        claude: ranOn('claude-sonnet-5-6'),
+      }),
+      eventBuilders['step.finished']({
+        at,
+        ...ref('b1', 'brew', 2),
+        outcome: succeeded,
+        claude: ranOn('claude-opus-5-7'),
+      }),
     ];
     assert.deepEqual(modelsUsed(events), [
       {
@@ -254,10 +256,21 @@ describe('modelsUsed', () => {
 
   it('keeps apart two steps’ attempts of one batch with the same attempt number', () => {
     const events: Event[] = [
-      chosen('b1', 'nip'),
-      scheduled('b1', 'gauge', 1, '2026-11-20T10:00:00.000Z'),
-      scheduled('b1', 'brew', 1, '2026-10-01T10:00:00.000Z'),
-      finished('b1', 'gauge', 1, 'claude-opus-5-6'),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'label' }),
+      eventBuilders['step.scheduled']({
+        ...ref('b1', 'gauge', 1),
+        deadlineAt: '2026-11-20T10:00:00.000Z',
+      }),
+      eventBuilders['step.scheduled']({
+        ...ref('b1', 'brew', 1),
+        deadlineAt: '2026-10-01T10:00:00.000Z',
+      }),
+      eventBuilders['step.finished']({
+        at,
+        ...ref('b1', 'gauge', 1),
+        outcome: succeeded,
+        claude: ranOn('claude-opus-5-6'),
+      }),
     ];
     assert.deepEqual(
       modelsUsed(events).map(({ stepId, deadlineAt }) => `${stepId} ${deadlineAt.toISOString()}`),
@@ -267,9 +280,12 @@ describe('modelsUsed', () => {
 
   it('leaves out an attempt that ended before claude’s init event', () => {
     const events: Event[] = [
-      chosen('b1', 'nip'),
-      scheduled('b1', 'brew', 1, '2026-11-20T10:00:00.000Z'),
-      finished('b1', 'brew', 1),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'nip', reason: 'label' }),
+      eventBuilders['step.scheduled']({
+        ...ref('b1', 'brew', 1),
+        deadlineAt: '2026-11-20T10:00:00.000Z',
+      }),
+      eventBuilders['step.finished']({ at, ...ref('b1', 'brew', 1), outcome: succeeded }),
     ];
     assert.deepEqual(modelsUsed(events), []);
   });

@@ -9,6 +9,7 @@ import type { Recipe } from '../../src/engine/recipes.ts';
 import type { ScheduleRoute } from '../../src/schemas/events.ts';
 import { attemptEvents } from '../helpers/attempt-events.ts';
 import { recipeText, writerFile } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const implement = brewerStep('implement', 'cellarman');
@@ -179,14 +180,13 @@ describe('loadRecipes: the conflict routes of green and of the open pull request
     // All three conflict rounds used in the first pass through green, then the pull request's
     // failing checks sent the batch back to implement and through green again.
     const batch = fold([
-      { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: D },
-      {
-        type: 'batch.recipe_chosen',
+      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: D }),
+      recipeChosenBy.label({
         batchId: '12-1',
         recipe: 'pint',
         reason: 'label',
         source: 'label',
-      },
+      }),
       ...attemptEvents('implement', 1),
       ...attemptEvents('green', 1),
       ...attemptEvents('blend', 1, ofGreen),

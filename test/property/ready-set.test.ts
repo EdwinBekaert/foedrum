@@ -1,9 +1,7 @@
-// The ready set (ADR 0211, ADR 0216) over generated breakdowns: one intake pass never orders a
-// sub-order whose blocker has not merged, or for a `release` blocker was not released after its merge,
-// never more than the free capacity, and every ready sub-order while a slot is free. A release is in
-// the log before the pass, or read by the pass, which records it only when it holds a merge of every
-// blocker waiting on its repository, and reads only the repositories one waits on (ADR 0223). The
-// oracle below reads the generated plan, not the fold.
+// The ready set over generated breakdowns: one intake pass never orders a sub-order whose blocker
+// has not merged, or been released when it waits for a release, never more than the free capacity,
+// and every ready sub-order while a slot is free. The rules: docs/design/intake/work-breakdown.md.
+// The oracle below reads the generated plan, not the fold.
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
@@ -15,6 +13,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Dependency, Event } from '../../src/schemas/events.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { seededRandom } from '../helpers/event-sequences.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
@@ -59,7 +58,7 @@ const generate = (seed: number): Plan => {
     const written = random.pick([repo, repo.toUpperCase()]);
     releases.push({ at: events.length, repo: written });
     const version = `1.${releases.length}.0`;
-    events.push({ type: 'release.observed', repo: written, package: 'lib', version });
+    events.push(eventBuilders['release.observed']({ repo: written, package: 'lib', version }));
   };
   /** The merged pull requests of each repository, which a release the pass reads may hold. */
   const mergedIn = new Map<string, string[]>(repos.map((repo) => [repo, []]));
@@ -80,7 +79,7 @@ const generate = (seed: number): Plan => {
     const order = number++;
     const batchId = `${order}-1`;
     listed.push(issue(order));
-    events.push({ type: 'batch.ordered', batchId, order: { issue: order }, routeBy });
+    events.push(eventBuilders['batch.ordered']({ batchId, order: { issue: order }, routeBy }));
     const plan = Array.from({ length: 1 + random.int(5) }, () => number++);
     const repoOf = new Map(plan.map((n) => [n, random.pick(repos)]));
     const blocks: Dependency[] = [];
@@ -96,13 +95,14 @@ const generate = (seed: number): Plan => {
         }
       }
     });
-    events.push({
-      type: 'order.decomposed',
-      batchId,
-      subOrders: plan.map((n) => ({ issue: n, repo: repoOf.get(n) as string })),
-      dependencies: blocks,
-    });
-    events.push({ type: 'batch.on_tap', batchId, pullRequests: [] });
+    events.push(
+      eventBuilders['order.decomposed']({
+        batchId,
+        subOrders: plan.map((n) => ({ issue: n, repo: repoOf.get(n) as string })),
+        dependencies: blocks,
+      }),
+    );
+    events.push(eventBuilders['batch.on_tap']({ batchId, pullRequests: [] }));
     dependencies.push(...blocks);
     for (const subOrder of plan) {
       listed.push(issue(subOrder));
@@ -119,18 +119,19 @@ const generate = (seed: number): Plan => {
       if (standing === 'none') continue;
       const id = `${subOrder}-1`;
       const url = `https://github.com/${repo}/pull/${subOrder}`;
-      events.push({
-        type: 'batch.ordered',
-        batchId: id,
-        order: { issue: subOrder },
-        parentBatchId: batchId,
-        routeBy,
-      });
+      events.push(
+        eventBuilders['batch.ordered']({
+          batchId: id,
+          order: { issue: subOrder },
+          parentBatchId: batchId,
+          routeBy,
+        }),
+      );
       if (standing === 'brewing') {
         busy++;
         continue;
       }
-      events.push({ type: 'batch.on_tap', batchId: id, pullRequests: [url] });
+      events.push(eventBuilders['batch.on_tap']({ batchId: id, pullRequests: [url] }));
       if (standing === 'open') continue;
       // A release before the merge never counts for it; one after, of its repository, does.
       if (random.chance(0.3)) release(repo);
@@ -138,7 +139,9 @@ const generate = (seed: number): Plan => {
         merges.set(subOrder, events.length);
         mergedIn.get(repo)?.push(url);
       }
-      events.push({ type: 'pull_request.ended', batchId: id, pullRequest: url, state: standing });
+      events.push(
+        eventBuilders['pull_request.ended']({ batchId: id, pullRequest: url, state: standing }),
+      );
       if (random.chance(0.5)) release(random.pick(repos));
     }
   }
@@ -173,7 +176,7 @@ const releasedBefore = (plan: Plan, blockedBy: number): boolean => {
 
 /**
  * The merged blockers each repository's release is waited for by, before the pass: of a `release`
- * dependency whose sub-order has no batch, not released after its merge (ADR 0223).
+ * dependency whose sub-order has no batch, not released after its merge.
  */
 const waitsOf = (plan: Plan): Map<string, Set<number>> => {
   const waits = new Map<string, Set<number>>();

@@ -156,6 +156,14 @@ export const MergedCommand = z.strictObject({
 });
 export type MergedCommand = z.infer<typeof MergedCommand>;
 
+/** `foedrum drop <issue>... <reason>`: the sub-orders a person decided are not built. */
+export const DropCommand = z.strictObject({
+  command: z.literal('drop'),
+  issue: z.array(BreweryIssue).min(1),
+  reason: NonEmpty,
+});
+export type DropCommand = z.infer<typeof DropCommand>;
+
 export const CancelCommand = z.strictObject({ command: z.literal('cancel'), issue: BatchOrIssue });
 export type CancelCommand = z.infer<typeof CancelCommand>;
 

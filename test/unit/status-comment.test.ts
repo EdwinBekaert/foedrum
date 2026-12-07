@@ -34,6 +34,7 @@ import {
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
 import type { GravityReading, MutantRecord, StuckReason } from '../../src/schemas/events.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { notCovered } from '../helpers/not-covered.ts';
@@ -2427,13 +2428,12 @@ describe('statusEffects', () => {
     issue({ kind: 'route', batchId: '7-1', recipe: 'nip', reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '7-1',
         stepId: 'plan',
         attempt: 1,
-      },
+      }),
     });
   };
   /** Finishes both steps of 7-1, so it goes on tap. */
@@ -2442,7 +2442,7 @@ describe('statusEffects', () => {
     const brewing = { batchId: '7-1', stepId: 'brew', attempt: 1 };
     issue({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...brewing },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...brewing }),
     });
     issue({ kind: 'finish', ...brewing, ending: succeeded });
   };
@@ -2476,7 +2476,9 @@ describe('statusEffects', () => {
     // A batch on tap counts as ended, so a later batch can be ordered, and a failed pull request
     // can then bring the earlier one back to a question.
     store.withTransaction((tx) =>
-      tx.append({ type: 'batch.ordered', batchId: '7-2', order: { issue: 7 }, routeBy: at }),
+      tx.append(
+        eventBuilders['batch.ordered']({ batchId: '7-2', order: { issue: 7 }, routeBy: at }),
+      ),
     );
     const driver = await open();
     await driver.tick();
@@ -2493,7 +2495,9 @@ describe('statusEffects', () => {
     const ending = { kind: 'failed', retryable: false, reason: 'tests fail' } as const;
     issue({ kind: 'finish', batchId: '7-1', stepId: 'plan', attempt: 1, ending });
     store.withTransaction((tx) =>
-      tx.append({ type: 'batch.ordered', batchId: '7-2', order: { issue: 7 }, routeBy: at }),
+      tx.append(
+        eventBuilders['batch.ordered']({ batchId: '7-2', order: { issue: 7 }, routeBy: at }),
+      ),
     );
     const driver = await open();
     await driver.tick();
@@ -2818,13 +2822,12 @@ describe('statusEffects', () => {
     issue({ kind: 'finish', batchId: '7-1', stepId: 'plan', attempt: 1, ending: succeeded });
     issue({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '7-1',
         stepId: 'brew',
         attempt: 1,
-      },
+      }),
     });
     later(minute - 1);
     await driver.tick();
@@ -2899,13 +2902,12 @@ describe('statusEffects', () => {
     issue({ kind: 'route', batchId: 'web-7', recipe: 'nip', reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'web-7',
         stepId: 'plan',
         attempt: 1,
-      },
+      }),
     });
     later(minute);
     await driver.tick();
@@ -2929,13 +2931,12 @@ describe('statusEffects', () => {
     issue({ kind: 'route', batchId: 'web-7', recipe: 'nip', reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'web-7',
         stepId: 'plan',
         attempt: 1,
-      },
+      }),
     });
     issue({
       kind: 'finish',
@@ -2965,7 +2966,7 @@ describe('statusEffects', () => {
       applied('web-7', 'order.issue', 20);
       issue({ kind: 'cancel', batchId: 'web-7', by: 'alice', via: 'terminal' });
       store.withTransaction((tx) =>
-        tx.append({ type: 'batch.ordered', batchId: 'web-7-2', order, routeBy }),
+        tx.append(eventBuilders['batch.ordered']({ batchId: 'web-7-2', order, routeBy })),
       );
     };
     const onIssue = (n: number) => comments.comments.filter((comment) => comment.issue === n);
@@ -3009,12 +3010,11 @@ describe('statusEffects', () => {
     const worktree = { repo: 'alice/web', path: '/work/brew/1', branch: 'foedrum/brew/1' };
     issue({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...brewing,
         worktree: { ...worktree, commit: sha },
-      },
+      }),
     });
     const summary = `the brewer made no commit since ${sha}`;
     issue({
@@ -3553,7 +3553,7 @@ describe("renderStatus and statusEffects: a link to the plan's out doc (#659)", 
       issue({ kind: 'route', batchId: '7-1', recipe: 'nip', reason: 'label', source: 'label' });
       issue({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
       });
       const output = { ...planOutput, assumptions: ['Kept the flag'] };
       issue({ kind: 'finish', ...ref, ending: { kind: 'succeeded', output } });
@@ -4186,6 +4186,37 @@ describe('the Next line of a status comment that waits on the person (#777)', ()
       { subOrder: 15, repo: 'alice/lib', pullRequest: other, state: 'merged' },
     ];
     assert.doesNotMatch(render(split, done), /Next:/);
+  });
+
+  it("a split order's Next line names no dropped sub-order among those that brew (ADR 1570)", () => {
+    const split = batch({ lane: { kind: 'on_tap', pullRequests: [] }, approval });
+    const rows: SubOrderRow[] = [
+      { subOrder: 16, repo: 'alice/web', state: 'dropped' },
+      {
+        subOrder: 15,
+        repo: 'alice/lib',
+        pullRequest: other,
+        state: 'open',
+        now: { kind: 'waiting', for: { kind: 'merge', pullRequests: [other] } },
+      },
+    ];
+    assert.equal(
+      nextOf(render(split, rows)),
+      'Next: nothing to do; the sub-orders brew (#15), and each pull request comes to you to merge.',
+    );
+  });
+
+  it("a split order's Next line keeps the order of the sub-orders that brew around a dropped one (ADR 1570)", () => {
+    const split = batch({ lane: { kind: 'on_tap', pullRequests: [] }, approval });
+    const rows: SubOrderRow[] = [
+      { subOrder: 17, repo: 'alice/web', state: 'none', now: { kind: 'running' } },
+      { subOrder: 16, repo: 'alice/web', state: 'dropped' },
+      { subOrder: 15, repo: 'alice/lib', state: 'none', now: { kind: 'running' } },
+    ];
+    assert.equal(
+      nextOf(render(split, rows)),
+      'Next: nothing to do; the sub-orders brew (#17, #15), and each pull request comes to you to merge.',
+    );
   });
 
   it("a question's status comment ends with Next: answer it", () => {

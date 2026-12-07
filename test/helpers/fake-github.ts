@@ -1,5 +1,5 @@
 // A fake GitHub for claim tests: one target repository's claim refs and issue marks, shared by
-// every Brewery that uses it, with no network (ADR 0021). Creating a ref is atomic, as on GitHub:
+// every Brewery that uses it, with no network. Creating a ref is atomic, as on GitHub:
 // it yields once, so that concurrent claims interleave, and then checks and sets in one step.
 
 import { claimEffectTarget, type IssueMarks } from '../../src/engine/claim-effects.ts';
@@ -19,7 +19,7 @@ export interface FakeIssue {
   author?: string;
 }
 
-/** An issue the Brewery opened (ADR 0144). */
+/** An issue the Brewery opened. */
 export interface OpenedIssue {
   number: number;
   title: string;

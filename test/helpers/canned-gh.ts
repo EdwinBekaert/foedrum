@@ -1,9 +1,8 @@
-// doctor and serve with gh answered from captured output (ADR 0073): what doctor does with gh's
-// answers is the unit tests' (captured gh output), and whether gh works, and how fast it starts,
-// is gh's business (ADR 0070). So gh is found at a made-up path and never started. Every other
-// tool goes to the runner the caller gives, with no default: a fake one in a unit test, the real
-// one in an integration test, so this helper imports no real runner (ADR 0021, ADR 0362). No test
-// asks the real gh for a login, reaches github.com or touches the keyring.
+// doctor and serve with gh answered from captured output: whether gh works, and how fast it
+// starts, is gh's business, so gh is found at a made-up path and never started. Every other tool
+// goes to the runner the caller gives, with no default, so this helper imports no real runner. No
+// test asks the real gh for a login, reaches github.com or touches the keyring. The rule:
+// docs/design/testing/integration.md.
 
 import { parse } from 'node:path';
 import { doctorFromCheckout } from '../../src/cli/doctor-main.ts';
@@ -25,7 +24,7 @@ const CANNED_GH_VERSION = '9999.0.0';
 export const resolveWithMadeUpGh = (name: string): string | undefined =>
   name === 'gh' ? MADE_UP_GH : resolveExecutable(name);
 
-/** No denylist, so doctor never reads the user's own (ADR 0114). */
+/** No denylist, so doctor never reads the user's own. */
 export const noDenylist = (): DenylistState => ({ kind: 'none', path: '/made-up/denylist.txt' });
 
 // gh's version answer is made up on purpose: gh 2.102.0's two lines with a version and date no
@@ -83,7 +82,7 @@ export const doctorHere = async (
         denylist: noDenylist,
         // The machine's AppArmor is not the test's.
         restrictsUserns: () => undefined,
-        // Nor is a model gateway the machine's terminal names (ADR 0063, ADR 0087).
+        // Nor is a model gateway the machine's terminal names.
         env: Object.fromEntries(
           Object.entries(process.env).filter(([name]) => !/^ANTHROPIC_BASE_URL$/i.test(name)),
         ),
