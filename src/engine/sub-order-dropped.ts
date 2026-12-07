@@ -4,7 +4,7 @@
 
 import type { State } from './fold.ts';
 import { mergedOf } from './ready-set.ts';
-import { live } from './sub-order-merged.ts';
+import { liveBatchRefusal, namedTwice } from './sub-order-merged.ts';
 
 /** Why `issue` cannot be recorded dropped, or undefined when it can. */
 const refusalOf = (state: State, issue: number): string | undefined => {
@@ -14,11 +14,7 @@ const refusalOf = (state: State, issue: number): string | undefined => {
     return `#${issue} already dropped: ${subOrder.dropped.reason}`;
   const [merged] = mergedOf(state, issue);
   if (merged !== undefined) return `#${issue} already merged in ${merged}`;
-  const latest = state.batches.get(subOrder.batchIds.at(-1) ?? '');
-  if (latest !== undefined && live(latest)) {
-    return `#${issue} has a live batch (${latest.lane.kind.replace('_', ' ')}): end it first: foedrum cancel ${issue}`;
-  }
-  return undefined;
+  return liveBatchRefusal(state, subOrder, issue);
 };
 
 /**
@@ -31,8 +27,8 @@ export const droppedRefusal = (
   reason: string,
 ): string | undefined => {
   if (reason.trim() === '') return 'a reason is needed: say why the sub-orders are not built';
-  const twice = subOrders.find((issue, i) => subOrders.indexOf(issue) !== i);
-  if (twice !== undefined) return `#${twice} is named twice`;
+  const twice = namedTwice(subOrders);
+  if (twice !== undefined) return twice;
   for (const issue of subOrders) {
     const why = refusalOf(state, issue);
     if (why !== undefined) return why;
