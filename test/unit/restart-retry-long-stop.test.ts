@@ -272,6 +272,41 @@ describe('the attempt a stop longer than its deadline cut off is started again b
     );
   });
 
+  it("makes the batch Stuck on its deadline when the run is this process's own, started after its start expired a lease on the same attempt", async () => {
+    // A serve took plan#1's lease and died before it recorded the start: its lease is left on an
+    // attempt still scheduled, and this driver's start expires it.
+    orderB1();
+    store.withTransaction((tx) =>
+      tx.putLease({
+        attemptKey: attemptKey.encode({ batchId: 'b1', stepId: 'plan', attempt: 1 }),
+        owner: 'cellar',
+        expiresAt: new Date(t0.getTime() + 5 * 60_000),
+      }),
+    );
+    let now = t0;
+    // This process starts plan#1 itself under a new lease of the same key and owner; its run dies
+    // without a word, so nothing renews that lease.
+    const driver = await open({
+      clock: () => now,
+      runner: fakeBrewerRunner({ plan: [behave.lost()] }),
+    });
+    await driver.tick();
+    await driver.drive();
+    assert.deepStrictEqual(
+      startedEvents().map(({ attempt }) => attempt),
+      [1],
+    );
+    now = night;
+    await driver.tick();
+    await driver.drive();
+    assert.deepStrictEqual(stuckReasons(), ['deadline_passed']);
+    assert.deepStrictEqual(
+      startedEvents().map(({ attempt }) => attempt),
+      [1],
+    );
+    assert.equal(driver.state().batches.get('b1')?.lane.kind, 'stuck');
+  });
+
   it('makes the batch Stuck on its deadline when another driver holds the lease now that this start expired an earlier one of: regression test', async () => {
     orderB1();
     const earlier = await open({ sessionId: () => first });
