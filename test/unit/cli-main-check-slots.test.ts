@@ -13,6 +13,7 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { cannedGhLogin, MADE_UP_GH, noDenylist } from '../helpers/canned-gh.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { config } from '../helpers/serve-brewery.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 import { ttyStream } from '../helpers/tty-stream.ts';
@@ -30,12 +31,10 @@ const deadlineAt = '2026-12-31T00:00:00.000Z';
 const deepBrew = (issue: number, stepId: 'green' | 'mutants', started: boolean): Event[] => {
   const batchId = `${issue}-1`;
   return [
-    { type: 'batch.ordered', batchId, order: { issue }, routeBy: deadlineAt },
-    { type: 'batch.recipe_chosen', batchId, recipe: 'deep-brew', reason: 'label', source: 'label' },
-    { type: 'step.scheduled', batchId, stepId, attempt: 1, deadlineAt },
-    ...(started
-      ? [{ type: 'step.started', at: startedAt, batchId, stepId, attempt: 1 } as const]
-      : []),
+    eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: deadlineAt }),
+    recipeChosenBy.label({ batchId, recipe: 'deep-brew', reason: 'label' }),
+    eventBuilders['step.scheduled']({ batchId, stepId, deadlineAt }),
+    ...(started ? [eventBuilders['step.started']({ at: startedAt, batchId, stepId })] : []),
   ];
 };
 
