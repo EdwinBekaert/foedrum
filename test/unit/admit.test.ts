@@ -3,7 +3,8 @@ import { describe, it } from 'node:test';
 import { admit } from '../../src/engine/admit.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { emptyState, fold, type Lane } from '../../src/engine/fold.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, StuckReason } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import {
   checksFinished,
   firstHead,
@@ -23,73 +24,69 @@ const question = {
   recommended: 'keep',
   whyBlocking: 'Removing it breaks the mobile app',
 };
-const ordered: Event = {
-  type: 'batch.ordered',
+const ordered: Event = eventBuilders['batch.ordered']({
   batchId: 'b1',
   order: { issue: 100 },
   routeBy: '2026-12-31T00:00:00.000Z',
-};
-const chosen: Event = {
-  type: 'batch.recipe_chosen',
+});
+const chosen: Event = recipeChosenBy.label({
   batchId: 'b1',
   recipe: 'pint',
   reason: 'feature label',
-  source: 'label',
-};
+});
 const attempt = { batchId: 'b1', stepId: 'plan', attempt: 1 };
-const scheduled: Event = { type: 'step.scheduled', ...attempt, deadlineAt };
-const started: Event = { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...attempt };
-const succeeded: Event = {
-  type: 'step.finished',
+const scheduled: Event = eventBuilders['step.scheduled']({ ...attempt, deadlineAt });
+const started: Event = eventBuilders['step.started']({
+  at: '2026-10-15T12:00:00.000Z',
+  ...attempt,
+});
+const succeeded: Event = eventBuilders['step.finished']({
   at: '2026-10-15T12:00:00.000Z',
   ...attempt,
   outcome: { kind: 'succeeded', output: null },
-};
-const stuck: Event = {
-  type: 'batch.stuck',
+});
+const stuck: Event = eventBuilders['batch.stuck']({
   at: '2026-10-15T12:00:00.000Z',
   batchId: 'b1',
   reason: { kind: 'needs_input', stepId: 'plan', questions: [question] },
   options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
   remindAt,
-};
-const waiting: Event = {
-  type: 'batch.waiting',
+});
+const waiting: Event = eventBuilders['batch.waiting']({
   batchId: 'b1',
   on: { kind: 'merge', pullRequest },
   remindAt,
-};
-const onTap: Event = { type: 'batch.on_tap', batchId: 'b1', pullRequests: [pullRequest] };
-const cancelled: Event = {
-  type: 'batch.cancelled',
+});
+const onTap: Event = eventBuilders['batch.on_tap']({
+  batchId: 'b1',
+  pullRequests: [pullRequest],
+});
+const cancelled: Event = eventBuilders['batch.cancelled']({
   at: '2026-10-15T12:00:00.000Z',
   batchId: 'b1',
   by: 'octocat',
   via: 'plugin',
-};
-const resumed: Event = {
-  type: 'batch.resumed',
+});
+const resumed: Event = eventBuilders['batch.resumed']({
   batchId: 'b1',
   by: 'octocat',
   via: 'plugin',
   action: 'retry',
-};
-const rewound: Event = {
-  type: 'batch.rewound',
+});
+const rewound: Event = eventBuilders['batch.rewound']({
   batchId: 'b1',
   toStepId: 'plan',
   by: 'octocat',
   via: 'plugin',
   shas: { 'acme/api': 'a'.repeat(40) },
-};
-const answered: Event = {
-  type: 'input.received',
+});
+const answered: Event = eventBuilders['input.received']({
   batchId: 'b1',
   stepId: 'plan',
   by: 'octocat',
   via: 'comment',
   answers: [{ q: question.q, answer: 'keep' }],
-};
+});
 
 /** A log that leaves batch b1 in each lane. */
 const lanes: Record<Lane['kind'], Event[]> = {
@@ -136,30 +133,28 @@ describe('admit', () => {
 
 describe('admit refuses what the fold throws on', () => {
   const prKey = effectKey.encode({ batchId: 'b1', stepId: 'plan', attempt: 1, effect: 'pr' });
-  const decomposed = (batchId: string, issue: number, repo = 'acme/api'): Event => ({
-    type: 'order.decomposed',
-    batchId,
-    subOrders: [{ issue, repo }],
-    dependencies: [],
-  });
-  const bottle: Event = {
-    type: 'bottle.opened',
+  const decomposed = (batchId: string, issue: number, repo = 'acme/api'): Event =>
+    eventBuilders['order.decomposed']({
+      batchId,
+      subOrders: [{ issue, repo }],
+      dependencies: [],
+    });
+  const bottle: Event = eventBuilders['bottle.opened']({
     bottleId: 'k1',
     repo: 'acme/api',
     subOrders: [101],
     pullRequest,
-  };
+  });
   // Sub-order 101 of acme/api with a batch on tap, so only the fold refuses a second bottle k1.
   const bottled: Event[] = [
     ordered,
     decomposed('b1', 101),
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: 'b2',
       order: { issue: 101 },
       routeBy: '2026-12-31T00:00:00.000Z',
       parentBatchId: 'b1',
-    },
+    }),
     { ...chosen, batchId: 'b2' },
     { ...scheduled, batchId: 'b2' },
     { ...started, batchId: 'b2' },
@@ -228,12 +223,11 @@ describe('admit refuses what the fold throws on', () => {
       'a sub-order that already belongs to another order',
       [
         ordered,
-        {
-          type: 'batch.ordered',
+        eventBuilders['batch.ordered']({
           batchId: 'b2',
           order: { issue: 200 },
           routeBy: '2026-12-31T00:00:00.000Z',
-        },
+        }),
         decomposed('b1', 101),
       ],
       decomposed('b2', 101),
@@ -242,14 +236,14 @@ describe('admit refuses what the fold throws on', () => {
     ['a bottle opened twice', bottled, bottle, /bottle k1 was already opened/],
     [
       'an effect applied twice',
-      [ordered, scheduled, { type: 'effect.applied', key: prKey, result: { number: 7 } }],
-      { type: 'effect.applied', key: prKey, result: { number: 8 } },
+      [ordered, scheduled, eventBuilders['effect.applied']({ key: prKey, result: { number: 7 } })],
+      eventBuilders['effect.applied']({ key: prKey, result: { number: 8 } }),
       /effect \["b1","plan",1,"pr"\] was already applied/,
     ],
     [
       'an effect of an attempt that was never scheduled',
       [ordered],
-      { type: 'effect.applied', key: prKey, result: { number: 7 } },
+      eventBuilders['effect.applied']({ key: prKey, result: { number: 7 } }),
       /attempt plan#1 of batch b1 was never scheduled/,
     ],
     [
@@ -257,13 +251,12 @@ describe('admit refuses what the fold throws on', () => {
       [
         ordered,
         decomposed('b1', 101),
-        {
-          type: 'batch.ordered',
+        eventBuilders['batch.ordered']({
           batchId: 'b2',
           order: { issue: 101 },
           routeBy: '2026-12-31T00:00:00.000Z',
           parentBatchId: 'b1',
-        },
+        }),
       ],
       decomposed('b2', 300),
       /batch b2 brews sub-order 101; only an order can be decomposed/,
@@ -272,12 +265,11 @@ describe('admit refuses what the fold throws on', () => {
       'an order listed as a sub-order of another order',
       [
         ordered,
-        {
-          type: 'batch.ordered',
+        eventBuilders['batch.ordered']({
           batchId: 'b2',
           order: { issue: 200 },
           routeBy: '2026-12-31T00:00:00.000Z',
-        },
+        }),
       ],
       decomposed('b1', 200),
       /issue 200 is an order, so it cannot be a sub-order/,
@@ -301,7 +293,7 @@ describe('admit lane rules (ADR 0025)', () => {
     [chosen, ['ordered', 'conditioning', 'stuck']],
     [{ ...scheduled, stepId: 'review' }, ['ordered', 'brewing', 'conditioning']],
     [
-      { type: 'step.skipped', batchId: 'b1', stepId: 'review', when: 'recipe.testFirst' },
+      eventBuilders['step.skipped']({ batchId: 'b1', stepId: 'review', when: 'recipe.testFirst' }),
       ['ordered', 'brewing', 'conditioning'],
     ],
     [stuck, ['brewing', 'stuck']],
@@ -404,21 +396,19 @@ describe('admit lane rules (ADR 0025)', () => {
   });
 
   it('refuses the stopped end of an attempt once the batch is Stuck again for another reason (ADR 0302)', () => {
-    const stopped: Event = {
-      type: 'batch.stuck',
+    const stopped = eventBuilders['batch.stuck']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: { kind: 'stopped', stepId: 'plan', by: 'octocat', via: 'plugin' },
       options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
       remindAt,
-    };
-    const end: Event = {
-      type: 'step.finished',
+    });
+    const end = eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...attempt,
       outcome: { kind: 'cancelled' },
       stopped: true,
-    };
+    });
     // The stop's own end is admitted; once the stuck batch is stuck on a question, it is not.
     assert.equal(admit(fold([...lanes.brewing, stopped]), [end]).kind, 'accepted');
     refused([...lanes.brewing, stopped, stuck], end, /was not abandoned by a stop/);
@@ -437,17 +427,15 @@ describe('admit lane rules (ADR 0025)', () => {
   });
 
   it('accepts a release, and an effect of an attempt, whatever the lanes', () => {
-    const release: Event = {
-      type: 'release.observed',
+    const release = eventBuilders['release.observed']({
       repo: 'acme/lib-core',
       package: 'lib-core',
       version: '2.4.0',
-    };
-    const effect: Event = {
-      type: 'effect.applied',
+    });
+    const effect = eventBuilders['effect.applied']({
       key: effectKey.encode({ batchId: 'b1', stepId: 'plan', attempt: 1, effect: 'comment' }),
       result: null,
-    };
+    });
     for (const [lane, events] of Object.entries(lanes)) {
       // An effect is keyed by an attempt: a batch that never scheduled one has none (I4).
       const appended: Event[] = events.includes(scheduled) ? [release, effect] : [release];
@@ -456,12 +444,11 @@ describe('admit lane rules (ADR 0025)', () => {
   });
 
   it('refuses a release of a repository and version already folded, in any case (ADR 0223)', () => {
-    const release: Event = {
-      type: 'release.observed',
+    const release: Event = eventBuilders['release.observed']({
       repo: 'acme/lib-core',
       package: 'lib-core',
       version: 'v2.4.0',
-    };
+    });
     refused([release], { ...release, repo: 'Acme/Lib-Core' }, /v2\.4\.0 of Acme\/Lib-Core/);
     assert.equal(admit(fold([release]), [{ ...release, version: 'v2.5.0' }]).kind, 'accepted');
     assert.equal(admit(fold([release]), [{ ...release, repo: 'acme/web' }]).kind, 'accepted');
@@ -469,12 +456,8 @@ describe('admit lane rules (ADR 0025)', () => {
 
   it("refuses a repository's system map at the base commit its latest one was read at, in any case (ADR 0317)", () => {
     const entry = { publishes: [], dependsOn: [], modules: [], unreadable: [] };
-    const at = (commit: string, repo = 'acme/lib-core'): Event => ({
-      type: 'system.mapped',
-      repo,
-      commit,
-      entry,
-    });
+    const at = (commit: string, repo = 'acme/lib-core') =>
+      eventBuilders['system.mapped']({ repo, commit, entry });
     const first = at('a'.repeat(40));
     refused([first], at('a'.repeat(40), 'Acme/Lib-Core'), /map of Acme\/Lib-Core at a{40}/);
     assert.equal(admit(fold([first]), [at('b'.repeat(40))]).kind, 'accepted');
@@ -486,12 +469,8 @@ describe('admit lane rules (ADR 0025)', () => {
 });
 
 describe('admit records the end of a pull request the batch opened or waits for (#103)', () => {
-  const ended = (url = pullRequest): Event => ({
-    type: 'pull_request.ended',
-    batchId: 'b1',
-    pullRequest: url,
-    state: 'merged',
-  });
+  const ended = (url = pullRequest) =>
+    eventBuilders['pull_request.ended']({ batchId: 'b1', pullRequest: url, state: 'merged' });
 
   it('accepts the end of a pull request of a batch on tap, or of the merge it waits for', () => {
     assert.equal(admit(fold(lanes.on_tap), [ended()]).kind, 'accepted');
@@ -518,12 +497,11 @@ describe('admit keeps a target-repository batch in its repository (ADR 0043)', (
   const stuckTarget: Event[] = [
     ordered,
     decomposed101(),
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: 'app-101',
       order: { issue: 101, repo: 'acme/web' },
       routeBy: '2026-12-31T00:00:00.000Z',
-    },
+    }),
     ...[chosen, scheduled, started, stuck].map(target),
   ];
   const rewind = (shas: Record<string, string>): Event => target({ ...rewound, shas });
@@ -536,23 +514,21 @@ describe('admit keeps a target-repository batch in its repository (ADR 0043)', (
 });
 
 function decomposed101(): Event {
-  return {
-    type: 'order.decomposed',
+  return eventBuilders['order.decomposed']({
     batchId: 'b1',
     subOrders: [{ issue: 101, repo: 'acme/api' }],
     dependencies: [],
-  };
+  });
 }
 
 describe('admit routing deadlines (ADR 0032)', () => {
-  const routing: Event = {
-    type: 'batch.stuck',
+  const routing = eventBuilders['batch.stuck']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: 'b1',
     reason: { kind: 'routing', deadlineAt: '2026-12-31T00:00:00.000Z' },
     options: ['retry', 'recipe', 'cancel'],
     remindAt,
-  };
+  });
   const stuckOnRouting = [ordered, routing];
   const reordered: Event = { ...resumed, routeBy: '2027-01-01T01:00:00.000Z' };
 
@@ -590,19 +566,18 @@ describe('admit routing deadlines (ADR 0032)', () => {
 });
 
 describe('admit keeps a sub-order in its repository', () => {
-  const breakdown = (repo: string): Event => ({
-    type: 'order.decomposed',
-    batchId: 'b1',
-    subOrders: [{ issue: 101, repo }],
-    dependencies: [],
-  });
-  const subOrderBatch: Event = {
-    type: 'batch.ordered',
+  const breakdown = (repo: string) =>
+    eventBuilders['order.decomposed']({
+      batchId: 'b1',
+      subOrders: [{ issue: 101, repo }],
+      dependencies: [],
+    });
+  const subOrderBatch = eventBuilders['batch.ordered']({
     batchId: 'b2',
     order: { issue: 101 },
     routeBy: '2026-12-31T00:00:00.000Z',
     parentBatchId: 'b1',
-  };
+  });
 
   it('refuses a breakdown that moves a sub-order with batches to another repository', () => {
     refused(
@@ -642,8 +617,7 @@ describe('admit keeps a sub-order in its repository', () => {
 });
 
 describe('admit bottles only finished sub-orders of its repository (ADR 0013)', () => {
-  const subOrders: Event = {
-    type: 'order.decomposed',
+  const subOrders = eventBuilders['order.decomposed']({
     batchId: 'b1',
     subOrders: [
       { issue: 101, repo: 'acme/api' },
@@ -651,16 +625,15 @@ describe('admit bottles only finished sub-orders of its repository (ADR 0013)', 
       { issue: 103, repo: 'acme/web' },
     ],
     dependencies: [],
-  };
+  });
   // A batch for each sub-order; only 101's and 103's are on tap.
   const brew = (batchId: string, issue: number, tap: boolean): Event[] => [
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId,
       order: { issue },
       routeBy: '2026-12-31T00:00:00.000Z',
       parentBatchId: 'b1',
-    },
+    }),
     { ...chosen, batchId },
     { ...scheduled, batchId },
     { ...started, batchId },
@@ -678,13 +651,8 @@ describe('admit bottles only finished sub-orders of its repository (ADR 0013)', 
     ...brew('b102', 102, false),
     ...brew('b103', 103, true),
   ];
-  const bottle = (repo: string, issues: number[]): Event => ({
-    type: 'bottle.opened',
-    bottleId: 'k1',
-    repo,
-    subOrders: issues,
-    pullRequest,
-  });
+  const bottle = (repo: string, issues: number[]) =>
+    eventBuilders['bottle.opened']({ bottleId: 'k1', repo, subOrders: issues, pullRequest });
 
   it('accepts a bottle of sub-orders of its repository with a batch on tap', () => {
     assert.equal(admit(fold(events), [bottle('acme/api', [101])]).kind, 'accepted');
@@ -711,13 +679,8 @@ describe('admit bottles only finished sub-orders of its repository (ADR 0013)', 
   });
 });
 
-const scheduledPlan = (number: number): Extract<Event, { type: 'step.scheduled' }> => ({
-  type: 'step.scheduled',
-  batchId: 'b1',
-  stepId: 'plan',
-  attempt: number,
-  deadlineAt,
-});
+const scheduledPlan = (number: number) =>
+  eventBuilders['step.scheduled']({ batchId: 'b1', stepId: 'plan', attempt: number, deadlineAt });
 
 describe('admit sends a batch on tap back only along its pull request route (ADR 0219)', () => {
   const onTap = [...openedOnTap(), checksFinished('b1', firstHead)];
@@ -732,28 +695,26 @@ describe('admit sends a batch on tap back only along its pull request route (ADR
   it('refuses a schedule without that route, or of another pull request, or one that ended', () => {
     const other = 'https://github.com/acme/api/pull/13';
     const route = { from: OPEN, why: 'pull_request', pullRequest: other, head: firstHead } as const;
-    const ended: Event = {
-      type: 'pull_request.ended',
+    const ended = eventBuilders['pull_request.ended']({
       batchId: 'b1',
       pullRequest: fixPullRequest,
       state: 'merged',
-    };
+    });
     assert.equal(accepted(onTap, scheduledPlan(2)), false);
     assert.equal(accepted(onTap, { ...scheduledPlan(2), route }), false);
     assert.equal(accepted([...onTap, ended], sentBack), false);
   });
 
   it('admits Stuck from on tap only on its pull request', () => {
-    const stuckOn = (reason: unknown): Event =>
-      ({
-        type: 'batch.stuck',
+    const stuckOn = (reason: StuckReason) =>
+      eventBuilders['batch.stuck']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason,
         options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
         remindAt,
-      }) as Event;
-    const failedPullRequest = {
+      });
+    const failedPullRequest: StuckReason = {
       kind: 'pull_request_failed',
       stepId: OPEN,
       pullRequest: fixPullRequest,
@@ -770,30 +731,27 @@ describe('admit sends a batch on tap back only along its pull request route (ADR
   });
 
   it('records the end of the pull request a batch brews a fix of', () => {
-    const ended: Event = {
-      type: 'pull_request.ended',
+    const ended = eventBuilders['pull_request.ended']({
       batchId: 'b1',
       pullRequest: fixPullRequest,
       state: 'closed',
-    };
+    });
     assert.equal(accepted([...onTap, sentBack], ended), true);
   });
 
   it('records the end of that pull request while the batch is Stuck in the fix too', () => {
-    const ended: Event = {
-      type: 'pull_request.ended',
+    const ended = eventBuilders['pull_request.ended']({
       batchId: 'b1',
       pullRequest: fixPullRequest,
       state: 'merged',
-    };
-    const stuckInFix: Event = {
-      type: 'batch.stuck',
+    });
+    const stuckInFix = eventBuilders['batch.stuck']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt },
       options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
       remindAt,
-    };
+    });
     assert.equal(accepted([...onTap, sentBack, stuckInFix], ended), true);
   });
 });
