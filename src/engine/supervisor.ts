@@ -90,7 +90,10 @@ export interface TickPlan {
   failed?: { batchId: string; error: unknown }[];
 }
 
-/** The commands one tick issues: deadlines first (invariant I5), then lost, then stalled attempts. */
+/**
+ * The commands one tick issues: deadlines first (invariant I5), except for an attempt whose lease
+ * this driver's start expired, then lost, then stalled attempts.
+ */
 export const planTick = (input: TickInput): TickPlan => {
   const {
     state,

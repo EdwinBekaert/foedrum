@@ -580,6 +580,10 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // and no closed window holds it, so a check waits behind no Brett step a closed window holds.
   const starts = (ref: AttemptRef): boolean =>
     store.batchLeases(clock()).some((lease) => lease.batchId === ref.batchId) && !heldByWindow(ref);
+  // The attempts this process started, by key: it stops their runs itself, so a retry of one it
+  // stopped at a limit resumes in its worktree only once they have ended. A run of another driver,
+  // or of an earlier process, may still go on there when its lease lapsed (ADR 0457).
+  const startedHere = new Set<string>();
   const supervisor = createSupervisor({
     store,
     stateBranch,
@@ -602,14 +606,14 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     },
     acts: (batchId) => !others.has(batchId) && !untaken.has(batchId),
     openOrders,
-    expiredAtStart: (lease) => lease.owner === owner && started.expired.includes(lease.attemptKey),
+    // A run this process started under a new lease of that key is not one its start expired.
+    expiredAtStart: (lease) =>
+      lease.owner === owner &&
+      started.expired.includes(lease.attemptKey) &&
+      !startedHere.has(lease.attemptKey),
   });
 
   const runs = new Map<string, { ref: AttemptRef; run: RunningAttempt }>();
-  // The attempts this process started, by key: it stops their runs itself, so a retry of one it
-  // stopped at a limit resumes in its worktree only once they have ended. A run of another driver,
-  // or of an earlier process, may still go on there when its lease lapsed (ADR 0457).
-  const startedHere = new Set<string>();
   // The runs it stopped as their batch's pause reached its stopAt, by key, until they end.
   const stoppedByPause = new Set<string>();
   // The runs that ended, with the error of each whose end rejected.
