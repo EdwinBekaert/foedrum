@@ -1,0 +1,46 @@
+{
+  "calls": [
+    {
+      "args": [
+        "api",
+        "--include",
+        "--hostname",
+        "github.localhost",
+        "--method",
+        "GET",
+        "-H",
+        "accept: application/vnd.github+json",
+        "-H",
+        "user-agent: foedrum",
+        "-H",
+        "x-github-api-version: 2022-11-28",
+        "/repos/acme/web/issues/7"
+      ],
+      "exitCode": 0,
+      "stdout": "HTTP/1.1 200 OK\nConnection: keep-alive\r\nContent-Type: application/json\r\nDate: Mon, 07 Dec 2026 13:33:55 GMT\r\nEtag: W/\"seven\"\r\nKeep-Alive: timeout=5\r\n\r\n{\"number\":7,\"title\":\"Brew ✓\"}",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "api",
+        "--include",
+        "--hostname",
+        "github.localhost",
+        "--method",
+        "GET",
+        "-H",
+        "if-none-match: W/\"seven\"",
+        "-H",
+        "accept: application/vnd.github+json",
+        "-H",
+        "user-agent: foedrum",
+        "-H",
+        "x-github-api-version: 2022-11-28",
+        "/repos/acme/web/issues/7"
+      ],
+      "exitCode": 1,
+      "stdout": "HTTP/1.1 304 Not Modified\nConnection: keep-alive\r\nContent-Type: application/json\r\nDate: Mon, 07 Dec 2026 13:33:55 GMT\r\nEtag: W/\"seven\"\r\nKeep-Alive: timeout=5\r\n\r\n",
+      "stderr": "gh: HTTP 304\n"
+    }
+  ]
+}

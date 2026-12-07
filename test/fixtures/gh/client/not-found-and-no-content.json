@@ -1,0 +1,44 @@
+{
+  "calls": [
+    {
+      "args": [
+        "api",
+        "--include",
+        "--hostname",
+        "github.localhost",
+        "--method",
+        "GET",
+        "-H",
+        "accept: application/vnd.github+json",
+        "-H",
+        "user-agent: foedrum",
+        "-H",
+        "x-github-api-version: 2022-11-28",
+        "/repos/acme/web/issues/9"
+      ],
+      "exitCode": 1,
+      "stdout": "HTTP/1.1 404 Not Found\nConnection: keep-alive\r\nContent-Type: application/json\r\nDate: Mon, 07 Dec 2026 13:33:55 GMT\r\nKeep-Alive: timeout=5\r\n\r\n{\"message\":\"Not Found\"}",
+      "stderr": "gh: Not Found (HTTP 404)\n"
+    },
+    {
+      "args": [
+        "api",
+        "--include",
+        "--hostname",
+        "github.localhost",
+        "--method",
+        "DELETE",
+        "-H",
+        "accept: application/vnd.github+json",
+        "-H",
+        "user-agent: foedrum",
+        "-H",
+        "x-github-api-version: 2022-11-28",
+        "/repos/acme/web/issues/7/labels/brewing"
+      ],
+      "exitCode": 0,
+      "stdout": "HTTP/1.1 204 No Content\nConnection: keep-alive\r\nDate: Mon, 07 Dec 2026 13:33:55 GMT\r\nKeep-Alive: timeout=5\r\n\r\n",
+      "stderr": ""
+    }
+  ]
+}

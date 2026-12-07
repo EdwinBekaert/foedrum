@@ -1,5 +1,5 @@
-// A local fake GitHub that the real gh reaches (ADR 0073), for the integration tests of the gh
-// transport and of `foedrum serve`. gh takes a host, not a URL, and speaks https to every host but
+// A local fake GitHub that the real gh reaches (ADR 0073), for the opt-in test of `foedrum serve`
+// and for recording gh's answers in test/fixtures/gh/ by hand. gh takes a host, not a URL, and speaks https to every host but
 // github.localhost, its development host, which it asks at http://api.github.localhost; with
 // HTTP_PROXY pointing at the fake, those requests come here in absolute form. A synthetic login
 // for github.localhost only is made in a GH_CONFIG_DIR of the test's own with --insecure-storage,
