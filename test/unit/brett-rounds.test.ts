@@ -14,6 +14,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -55,41 +56,41 @@ const worktree = (name: string, commit: string) => ({
 });
 
 /** Attempt `attempt` of `stepId` scheduled, as a findings route back from `from` when given. */
-const scheduled = (stepId: string, attempt: number, from?: string): Event => ({
-  type: 'step.scheduled',
-  ...at(stepId, attempt),
-  deadlineAt: DEADLINE,
-  ...(from === undefined ? {} : { route: { from, why: 'findings' as const } }),
-});
+const scheduled = (stepId: string, attempt: number, from?: string) =>
+  eventBuilders['step.scheduled']({
+    ...at(stepId, attempt),
+    deadlineAt: DEADLINE,
+    ...(from === undefined ? {} : { route: { from, why: 'findings' as const } }),
+  });
 
 // Built at run time, so no scanner takes this file for one that holds a key.
 const SESSION = ['0f8fad5b', 'd9cb', '469f', 'a165', '70867728950e'].join('-');
 
-const started = (stepId: string, attempt: number, commit: string): Event => ({
-  type: 'step.started',
-  at: '2026-10-15T12:00:00.000Z',
-  ...at(stepId, attempt),
-  session: { id: SESSION, worktree: join('/work', `${stepId}-${attempt}`) },
-  worktree: worktree(`${stepId}-${attempt}`, commit),
-});
+const started = (stepId: string, attempt: number, commit: string) =>
+  eventBuilders['step.started']({
+    at: '2026-10-15T12:00:00.000Z',
+    ...at(stepId, attempt),
+    session: { id: SESSION, worktree: join('/work', `${stepId}-${attempt}`) },
+    worktree: worktree(`${stepId}-${attempt}`, commit),
+  });
 
-const succeeded = (stepId: string, attempt: number): Event => ({
-  type: 'step.finished',
-  at: '2026-10-15T12:00:00.000Z',
-  ...at(stepId, attempt),
-  outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', assumptions: [] } },
-});
+const succeeded = (stepId: string, attempt: number) =>
+  eventBuilders['step.finished']({
+    at: '2026-10-15T12:00:00.000Z',
+    ...at(stepId, attempt),
+    outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', assumptions: [] } },
+  });
 
-const blockedByFindings = (stepId: string, attempt: number, reason: string): Event => ({
-  type: 'step.finished',
-  at: '2026-10-15T12:00:00.000Z',
-  ...at(stepId, attempt),
-  outcome: { kind: 'failed', retryable: false, reason: `blocked (findings): ${reason}` },
-});
+const blockedByFindings = (stepId: string, attempt: number, reason: string) =>
+  eventBuilders['step.finished']({
+    at: '2026-10-15T12:00:00.000Z',
+    ...at(stepId, attempt),
+    outcome: { kind: 'failed', retryable: false, reason: `blocked (findings): ${reason}` },
+  });
 
 const START: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: DEADLINE },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'amber', reason: 'l', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: DEADLINE }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'amber', reason: 'l' }),
   scheduled('implement', 1),
   started('implement', 1, BASE),
   succeeded('implement', 1),
@@ -228,11 +229,7 @@ describe("the change a Brett attempt after a Taster's round is given when the ba
   /** AFTER_A_TASTER with a merge of the base that came to `merged`, recorded before Brett's attempt 2. */
   const withMerge = (result: { base: string; merged: string }): Event[] => [
     ...AFTER_A_TASTER.slice(0, -2),
-    {
-      type: 'effect.applied',
-      key: '["12-1","implement",2,"merge_base"]',
-      result,
-    },
+    eventBuilders['effect.applied']({ key: '["12-1","implement",2,"merge_base"]', result }),
     ...AFTER_A_TASTER.slice(-2),
   ];
 

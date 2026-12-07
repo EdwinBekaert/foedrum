@@ -2,6 +2,7 @@
 // tests of a check step that read the batch's worktrees and commits from the folded state.
 
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from './events.ts';
 
 const batchId = '12-1';
 const at = '2026-11-30T11:00:00.000Z';
@@ -23,37 +24,29 @@ export interface StepHandover {
   current: StepTree;
 }
 
-const started = (tree: StepTree): Event => ({
-  type: 'step.started',
-  at,
-  batchId,
-  stepId: tree.stepId,
-  attempt: 1,
-  worktree: { repo: 'acme/api', path: tree.path, branch: tree.branch, commit: tree.commit },
-});
+const started = (tree: StepTree): Event =>
+  eventBuilders['step.started']({
+    at,
+    batchId,
+    stepId: tree.stepId,
+    worktree: { repo: 'acme/api', path: tree.path, branch: tree.branch, commit: tree.commit },
+  });
 
-const scheduled = (stepId: string): Event => ({
-  type: 'step.scheduled',
-  batchId,
-  stepId,
-  attempt: 1,
-  deadlineAt,
-});
+const scheduled = (stepId: string): Event =>
+  eventBuilders['step.scheduled']({ batchId, stepId, deadlineAt });
 
 export const stepHandoverEvents = ({ recipe, earlier, current }: StepHandover): Event[] => [
-  { type: 'batch.ordered', batchId, order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId, recipe, reason: 'l', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId, order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId, recipe, reason: 'l' }),
   scheduled(earlier.stepId),
   started(earlier),
-  {
-    type: 'step.finished',
+  eventBuilders['step.finished']({
     at,
     batchId,
     stepId: earlier.stepId,
-    attempt: 1,
     outcome: { kind: 'succeeded', output: null },
     ...(earlier.tip === undefined ? {} : { tip: earlier.tip }),
-  },
+  }),
   scheduled(current.stepId),
   started(current),
 ];

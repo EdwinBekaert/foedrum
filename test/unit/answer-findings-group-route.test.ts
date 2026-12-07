@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { findingsRouteOf, type GroupOf, routeOf } from '../../src/brewers/attempt-plan.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, OpenFinding } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { longName, noDeadline } from '../helpers/findings-stop.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -24,31 +25,28 @@ const groupOf: GroupOf = (stepId) =>
 const answered = (own: OpenFinding[], other: OpenFinding[], open: OpenFinding[], fix: number[]) => {
   const ref = (stepId: string, attempt: number) => ({ batchId, stepId, attempt });
   const blocked = (stepId: string, findings: OpenFinding[]): Event[] => [
-    { type: 'step.scheduled', ...ref(stepId, 1), deadlineAt: at },
-    { type: 'step.started', at, ...ref(stepId, 1) },
-    {
-      type: 'step.finished',
+    eventBuilders['step.scheduled']({ ...ref(stepId, 1), deadlineAt: at }),
+    eventBuilders['step.started']({ at, ...ref(stepId, 1) }),
+    eventBuilders['step.finished']({
       at,
       ...ref(stepId, 1),
       outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): changes' },
       findings: { kept: findings, more: 0 },
-    },
+    }),
   ];
   const events: Event[] = [
-    { type: 'batch.ordered', batchId, order: { issue: 100 }, routeBy: at },
-    { type: 'batch.recipe_chosen', batchId, recipe: 'nip', reason: 'label', source: 'label' },
-    { type: 'step.scheduled', ...ref('implement', 1), deadlineAt: at },
-    { type: 'step.started', at, ...ref('implement', 1) },
-    {
-      type: 'step.finished',
+    eventBuilders['batch.ordered']({ batchId, order: { issue: 100 }, routeBy: at }),
+    recipeChosenBy.label({ batchId, recipe: 'nip', reason: 'label' }),
+    eventBuilders['step.scheduled']({ ...ref('implement', 1), deadlineAt: at }),
+    eventBuilders['step.started']({ at, ...ref('implement', 1) }),
+    eventBuilders['step.finished']({
       at,
       ...ref('implement', 1),
       outcome: { kind: 'succeeded', output: null },
-    },
+    }),
     ...blocked('correctness', own),
     ...blocked('security', other),
-    {
-      type: 'batch.stuck',
+    eventBuilders['batch.stuck']({
       at,
       batchId,
       reason: {
@@ -60,9 +58,8 @@ const answered = (own: OpenFinding[], other: OpenFinding[], open: OpenFinding[],
       },
       options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
       remindAt: at,
-    },
-    {
-      type: 'batch.resumed',
+    }),
+    eventBuilders['batch.resumed']({
       batchId,
       by: 'octocat',
       via: 'terminal',
@@ -71,13 +68,12 @@ const answered = (own: OpenFinding[], other: OpenFinding[], open: OpenFinding[],
         fix,
         ignore: open.flatMap((_, each) => (fix.includes(each + 1) ? [] : [each + 1])),
       },
-    },
-    {
-      type: 'step.scheduled',
+    }),
+    eventBuilders['step.scheduled']({
       ...round,
       deadlineAt: at,
       route: { from: 'correctness', why: 'findings' },
-    },
+    }),
   ];
   const batch = fold(events).batches.get(batchId);
   assert.ok(batch !== undefined);

@@ -2,6 +2,7 @@
 // dependencies: a test names only the order's batch and the sub-orders' issues.
 
 import type { Command } from '../../src/engine/decide.ts';
+import { eventBuilders } from './events.ts';
 
 /** `batchId` is broken down into the sub-orders `issues`, each touching `repo`. */
 export const decomposedCommand = (
@@ -10,10 +11,9 @@ export const decomposedCommand = (
   repo: string,
 ): Command => ({
   kind: 'record',
-  event: {
-    type: 'order.decomposed',
+  event: eventBuilders['order.decomposed']({
     batchId,
     subOrders: issues.map((issue) => ({ issue, repo })),
     dependencies: [],
-  },
+  }),
 });
