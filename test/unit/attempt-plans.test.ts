@@ -3980,7 +3980,9 @@ describe('createAttemptPlans: the attempt a rewind scheduled (ADR 0470)', () => 
 // recorded streams (ADR 1583).
 describe("createAttemptPlans through openDriver: one step from the Brewery's files", () => {
   const batchId = 'api-12';
-  const session = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  // The ids the driver draws, a new one per call: a resumed attempt keeps its first's, not the next.
+  const sessions = ['7c9e6679-7425-40de-944b-e07fc1f90ae7', '16fd2706-8baf-433b-82eb-8c7fada847da'];
+  const [session = ''] = sessions;
   const clone = join('/clones', 'acme', 'api');
   // Where each worktree starts: distinct from the fake's default, so the count's start is this.
   const commit = 'e'.repeat(40);
@@ -4022,6 +4024,7 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
     answers?: readonly { q: string; answer: string }[],
   ) => {
     const store = openSqliteEventStore(':memory:');
+    let drawn = 0;
     let driver: Driver | undefined;
     const state = () => {
       assert.ok(driver !== undefined);
@@ -4073,25 +4076,25 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
       source: 'label',
     } as const;
     assert.equal(log.issue(route, now).kind, 'accepted');
-    driver = await openDriver({
-      store,
-      runner,
-      recipes: files.recipes,
-      clock: () => now,
-      lock: () => fakeLock('cellar'),
-      takes: () => true,
-      stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
-      limits: plans.limits,
-      sessionId: () => session,
-      worktrees: [
-        {
-          repo: 'acme/api',
-          base: 'origin/main',
-          manager: fakeWorktrees({ root: join('work', 'acme.api', 'attempts'), commit }),
-        },
-      ],
-    });
     try {
+      driver = await openDriver({
+        store,
+        runner,
+        recipes: files.recipes,
+        clock: () => now,
+        lock: () => fakeLock('cellar'),
+        takes: () => true,
+        stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
+        limits: plans.limits,
+        sessionId: () => sessions[drawn++] ?? assert.fail('a third session id was drawn'),
+        worktrees: [
+          {
+            repo: 'acme/api',
+            base: 'origin/main',
+            manager: fakeWorktrees({ root: join('work', 'acme.api', 'attempts'), commit }),
+          },
+        ],
+      });
       const lane = () => state().batches.get(batchId)?.lane;
       const brewing = () =>
         waitUntil(`${batchId} to stop brewing`, async () => {
@@ -4109,7 +4112,7 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
       const events = store.eventsAfter(0).map(({ event }) => event);
       return { events, lane: lane(), planned };
     } finally {
-      driver.close();
+      driver?.close();
       store.close();
     }
   };
@@ -4189,7 +4192,8 @@ describe("createAttemptPlans through openDriver: one step from the Brewery's fil
       event.type === 'step.started' && event.stepId === 'brew' ? [event] : [],
     );
     assert.equal(starts.length, 2);
-    const [, second] = starts;
+    const [first, second] = starts;
+    assert.equal(first?.session?.id, session);
     assert.deepEqual(second?.session, { id: session, resumes: session, worktree: worktreeOf(1) });
     assert.equal(second?.worktree, undefined);
     assert.deepEqual(
