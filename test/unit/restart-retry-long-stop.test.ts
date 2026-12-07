@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
+import { attemptKey } from '../../src/engine/attempt-key.ts';
 import { type AttemptFacts, UNRESUMED_REASON } from '../../src/engine/brewer-runner.ts';
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import { type Driver, type DriverOptions, openDriver } from '../../src/engine/driver.ts';
@@ -81,13 +82,18 @@ describe('the attempt a stop longer than its deadline cut off is started again b
     return driver;
   };
 
-  /** A serve that started plan#1 of batch b1 at t0 and stopped: its lease is left to run out. */
-  const stoppedServe = async (options: Partial<DriverOptions> = {}): Promise<void> => {
+  /** Orders batch b1 and routes it to the recipe at t0: its plan#1 is scheduled. */
+  const orderB1 = (): void => {
     intake.issue({ kind: 'order', batchId: 'b1', order: { issue: 1 } }, t0);
     intake.issue(
       { kind: 'route', batchId: 'b1', recipe: 'pint', reason: 'label', source: 'label' },
       t0,
     );
+  };
+
+  /** A serve that started plan#1 of batch b1 at t0 and stopped: its lease is left to run out. */
+  const stoppedServe = async (options: Partial<DriverOptions> = {}): Promise<void> => {
+    orderB1();
     const earlier = await open({ sessionId: () => first, ...options });
     await earlier.drive();
     earlier.close();
@@ -189,7 +195,7 @@ describe('the attempt a stop longer than its deadline cut off is started again b
     assert.notEqual(driver.state().batches.get('b1')?.lane.kind, 'stuck');
   });
 
-  it('leaves a batch a person cancelled while the serve was stopped cancelled, with no attempt started', async () => {
+  it('leaves a batch a person cancelled while the serve was stopped cancelled, with no attempt started: regression test', async () => {
     await stoppedServe();
     intake.issue({ kind: 'cancel', batchId: 'b1', ...human }, new Date(t0.getTime() + 60_000));
     const driver = await nextServe(night);
@@ -199,6 +205,95 @@ describe('the attempt a stop longer than its deadline cut off is started again b
       [1],
     );
     assert.deepStrictEqual(stuckEvents(), []);
+  });
+
+  it('leaves a batch a person typed retry for while the serve was stopped to the one automatic retry', async () => {
+    await stoppedServe();
+    // The batch is brewing, not Stuck, so there is nothing for a person's retry to do.
+    const typed = intake.issue(
+      { kind: 'retry', batchId: 'b1', ...human },
+      new Date(t0.getTime() + 60_000),
+    );
+    assert.equal(typed.kind, 'refused', JSON.stringify(typed));
+    const driver = await nextServe(night);
+    assert.deepStrictEqual(
+      startedEvents().map(({ attempt }) => attempt),
+      [1, 2],
+    );
+    assert.deepStrictEqual(stuckEvents(), []);
+    assert.equal(driver.state().batches.get('b1')?.lane.kind, 'brewing');
+  });
+
+  it('starts an attempt that was scheduled and never started with a deadline from the start, not Stuck on the one it had: regression test', async () => {
+    // No serve ran since the order: its plan#1 waited with a deadline an hour after t0.
+    orderB1();
+    const driver = await nextServe(night);
+    assert.deepStrictEqual(
+      startedEvents().map(({ attempt }) => attempt),
+      [1],
+    );
+    const rescheduled = store
+      .eventsAfter(0)
+      .flatMap(({ event }) => (event.type === 'step.rescheduled' ? [event.deadlineAt] : []));
+    assert.deepStrictEqual(rescheduled, [new Date(night.getTime() + hour).toISOString()]);
+    assert.deepStrictEqual(stuckEvents(), []);
+    assert.equal(driver.state().batches.get('b1')?.lane.kind, 'brewing');
+  });
+
+  /** The reasons the batch went Stuck for, in the order recorded. */
+  const stuckReasons = () => stuckEvents().map(({ reason }) => reason.kind);
+
+  it("makes the batch Stuck on its deadline when the lease that ran out is another driver's, not one this start expired: regression test", async () => {
+    await stoppedServe();
+    // Owner `session` starts at night: its start expires only its own leases, not `cellar`'s.
+    const driver = await nextServe(night, { lock: () => fakeLock('session') });
+    assert.deepStrictEqual(stuckReasons(), ['deadline_passed']);
+    assert.deepStrictEqual(
+      startedEvents().map(({ attempt }) => attempt),
+      [1],
+    );
+    assert.equal(driver.state().batches.get('b1')?.lane.kind, 'stuck');
+  });
+
+  it("makes the batch Stuck on its deadline when the lease is this driver's own but its start did not expire it: regression test", async () => {
+    // The driver starts first; the attempt it runs afterwards, a hung one, is not expired by that start.
+    let now = t0;
+    const next = await open({ clock: () => now });
+    orderB1();
+    const hung = await open({ sessionId: () => first });
+    await hung.drive();
+    now = night;
+    await next.tick();
+    await next.drive();
+    assert.deepStrictEqual(stuckReasons(), ['deadline_passed']);
+    assert.deepStrictEqual(
+      startedEvents().map(({ attempt }) => attempt),
+      [1],
+    );
+  });
+
+  it('makes the batch Stuck on its deadline when another driver holds the lease now that this start expired an earlier one of: regression test', async () => {
+    orderB1();
+    const earlier = await open({ sessionId: () => first });
+    await earlier.drive();
+    let now = t0;
+    // This driver's start expires the lease the earlier run left on plan#1.
+    const next = await open({ clock: () => now });
+    store.withTransaction((tx) =>
+      tx.putLease({
+        attemptKey: attemptKey.encode({ batchId: 'b1', stepId: 'plan', attempt: 1 }),
+        owner: 'session',
+        expiresAt: new Date(t0.getTime() + 5 * 60_000),
+      }),
+    );
+    now = night;
+    await next.tick();
+    await next.drive();
+    assert.deepStrictEqual(stuckReasons(), ['deadline_passed']);
+    assert.deepStrictEqual(
+      startedEvents().map(({ attempt }) => attempt),
+      [1],
+    );
   });
 
   it('resumes the session of an attempt cut off by a stop shorter than its lease: regression test', async () => {
