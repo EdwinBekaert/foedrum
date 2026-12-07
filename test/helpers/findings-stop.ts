@@ -3,7 +3,8 @@
 // that round, numbered 1 and 2 as `foedrum stuck` lists them.
 
 import type { Ending } from '../../src/engine/decide.ts';
-import type { Event, StuckReason } from '../../src/schemas/events.ts';
+import type { Event, ScheduleRoute, StuckReason } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from './events.ts';
 
 /** Finding 1 of the stop. */
 export const noDeadline = {
@@ -57,59 +58,56 @@ export const findingsStopEvents = ({
 } = {}): Event[] => {
   const ref = (stepId: string, attempt: number) => ({ batchId, stepId, attempt });
   const worktree = { repo: 'acme/api', path: '/w/taste', branch: 'b', commit: 'a'.repeat(40) };
-  const scheduled = (
-    stepId: string,
-    attempt: number,
-  ): Extract<Event, { type: 'step.scheduled' }> => ({
-    type: 'step.scheduled',
-    ...ref(stepId, attempt),
-    deadlineAt: at,
-  });
-  const started = (stepId: string, attempt: number, withTree = false): Event => ({
-    type: 'step.started',
-    at,
-    ...ref(stepId, attempt),
-    ...(withTree ? { worktree } : {}),
-  });
-  const implemented = (attempt: number): Event => ({
-    type: 'step.finished',
-    at,
-    ...ref('implement', attempt),
-    outcome: { kind: 'succeeded', output: null },
-  });
-  const tastedBlocked = (attempt: number): Event => ({
-    type: 'step.finished',
-    at,
-    ...ref('taste', attempt),
-    outcome: {
-      kind: 'failed',
-      retryable: false,
-      reason: 'blocked (findings): the Taster asks for changes',
-    },
-    findings: { kept: openFindings.map((finding) => ({ ...finding })), more: 0 },
-  });
+  const scheduled = (stepId: string, attempt: number, route?: ScheduleRoute): Event =>
+    eventBuilders['step.scheduled']({
+      ...ref(stepId, attempt),
+      deadlineAt: at,
+      ...(route === undefined ? {} : { route }),
+    });
+  const started = (stepId: string, attempt: number, withTree = false): Event =>
+    eventBuilders['step.started']({
+      at,
+      ...ref(stepId, attempt),
+      ...(withTree ? { worktree } : {}),
+    });
+  const implemented = (attempt: number): Event =>
+    eventBuilders['step.finished']({
+      at,
+      ...ref('implement', attempt),
+      outcome: { kind: 'succeeded', output: null },
+    });
+  const tastedBlocked = (attempt: number): Event =>
+    eventBuilders['step.finished']({
+      at,
+      ...ref('taste', attempt),
+      outcome: {
+        kind: 'failed',
+        retryable: false,
+        reason: 'blocked (findings): the Taster asks for changes',
+      },
+      findings: { kept: openFindings.map((finding) => ({ ...finding })), more: 0 },
+    });
   return [
-    { type: 'batch.ordered', batchId, order: { issue: 100 }, routeBy: at },
-    { type: 'batch.recipe_chosen', batchId, recipe, reason: 'label', source: 'label' },
+    eventBuilders['batch.ordered']({ batchId, order: { issue: 100 }, routeBy: at }),
+    recipeChosenBy.label({ batchId, recipe, reason: 'label' }),
     scheduled('implement', 1),
     started('implement', 1),
     implemented(1),
     scheduled('taste', 1),
     started('taste', 1, true),
     tastedBlocked(1),
-    { ...scheduled('implement', 2), route: { from: 'taste', why: 'findings' } },
+    scheduled('implement', 2, { from: 'taste', why: 'findings' }),
     started('implement', 2),
     implemented(2),
     scheduled('taste', 2),
     started('taste', 2, true),
     tastedBlocked(2),
-    {
-      type: 'batch.stuck',
+    eventBuilders['batch.stuck']({
       at,
       batchId,
       reason: findingsStopReason(),
       options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
       remindAt: at,
-    },
+    }),
   ];
 };
