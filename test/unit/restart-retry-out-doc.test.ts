@@ -12,7 +12,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -46,17 +46,10 @@ assert.ok(loaded.valid);
 
 const ordered: Event[] = [
   { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  {
-    type: 'batch.recipe_chosen',
-    batchId: '12-1',
-    recipe: 'pale',
-    reason: 'label',
-    source: 'label',
-  },
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label' }),
   { type: 'step.scheduled', ...ref, deadlineAt },
 ];
-const started: Event = {
-  type: 'step.started',
+const started = eventBuilders['step.started']({
   at: '2026-10-15T12:00:00.000Z',
   ...ref,
   session: { id: sessionId, worktree },
@@ -66,13 +59,15 @@ const started: Event = {
     branch: 'foedrum/12-1/brew/1',
     commit: 'c'.repeat(40),
   },
-};
+});
 const stopped = 'the attempt was lost: the lease of cellar expired at 2026-10-15T12:30:00.000Z';
 const lostToStop = eventBuilders['step.finished']({
+  at: '2026-10-15T12:00:00.000Z',
   ...ref,
   outcome: { kind: 'failed', retryable: true, reason: stopped },
 });
 const crashed = eventBuilders['step.finished']({
+  at: '2026-10-15T12:00:00.000Z',
   ...ref,
   outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
 });
