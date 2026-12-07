@@ -20,7 +20,7 @@ Its Brewery issue was closed, but #136 stayed On tap with "see to what keeps the
   `foedrum merged` refuses a sub-order dropped.
 - **The fold keeps the record on the sub-order (`dropped`)** through later breakdowns; a second record of one sub-order, a record of what is no sub-order or of one recorded merged, and one under a batch that is not its order's are refused by the fold.
   It counts no pull request as merged and adds no merge, so what depends on it stays held, `code` and `release` alike: what they needed was not built.
-- **From then on a dropped sub-order no longer keeps its order open**: `orderEnd` counts it as done and leaves it out of what is left, so the order ends once every other sub-order merged, a claimed order's claim waits for no dropped sub-order, and a dropped sub-order with no batch holds no open-order slot.
+- **From then on a dropped sub-order no longer keeps its order open**: `orderEnd` counts it as done and leaves it out of what is left, so the order ends once every other sub-order merged, a claimed order's claim waits for no dropped sub-order (it is released as merged, or as ended without a pull request when every sub-order was dropped), and a dropped sub-order with no batch holds no open-order slot.
   The intake never orders it (`readySubOrders`).
   An order whose every sub-order was dropped ends as well, with no pull request to name.
   Its Done line says `every sub-order merged or dropped (#<n>, …)`, and its closing comment names the pull requests that merged and, in a second paragraph, the sub-orders dropped (`Every sub-order was dropped, not built: #<n>, ….` when none merged).

@@ -113,6 +113,12 @@ export const splitMerged = (state: State, batch: Batch): boolean | undefined => 
   );
 };
 
+/** Whether every sub-order of the breakdown of `batch` was dropped: nothing of it merged (ADR 1570). */
+export const splitDropped = (state: State, batch: Batch): boolean => {
+  const rows = batchRows(state, batch);
+  return rows.length > 0 && rows.every(({ state: where }) => where === 'dropped');
+};
+
 /**
  * The end of an order with `rows`, or undefined for one with none. Done needs every pull request
  * merged, or its sub-order dropped (ADR 1570), and no release: a release a sub-order waited for is
