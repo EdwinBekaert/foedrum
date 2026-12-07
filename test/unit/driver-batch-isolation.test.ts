@@ -16,6 +16,7 @@ import {
   openDriver,
 } from '../../src/engine/driver.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
+import type { OrderCheck } from '../../src/engine/order-changes.ts';
 import type { Recipe } from '../../src/engine/recipes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
@@ -36,6 +37,17 @@ const succeeded: Ending = {
 const boom = new Error('boom');
 const plan = (batchId: string, attempt = 1): AttemptRef => ({ batchId, stepId: 'plan', attempt });
 const implement = (batchId: string): AttemptRef => ({ batchId, stepId: 'implement', attempt: 1 });
+// The repository a batch is ordered in when its attempts read its issue before they start.
+const issueRepo = 'acme/app';
+const unread = (reason: string): string =>
+  `the order could not be checked for changes since its approval: ${reason}`;
+/** The read of a batch's issue before its attempt starts: `reads` throws for a batch, or answers. */
+const issueRead =
+  (reads: (batch: { id: string }) => void): OrderCheck =>
+  async (batch) => {
+    reads(batch);
+    return undefined;
+  };
 
 /** Attempts that run until the test ends them, and `stop`s that throw for what `stopThrows` says. */
 const handRunner = (stopThrows: (ref: AttemptRef) => boolean = () => false) => {
@@ -122,10 +134,11 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
     store.close();
   });
 
-  /** Orders `batchId` and routes it to `recipe`: plan#1 is scheduled. */
-  const order = (batchId: string, recipe = 'pint'): void => {
+  /** Orders `batchId` (in `repo`, when given) and routes it to `recipe`: plan#1 is scheduled. */
+  const order = (batchId: string, recipe = 'pint', repo?: string): void => {
     const issue = Number(batchId.slice(1));
-    assert.equal(intake.issue({ kind: 'order', batchId, order: { issue } }, now).kind, 'accepted');
+    const ordered = { issue, ...(repo === undefined ? {} : { repo }) };
+    assert.equal(intake.issue({ kind: 'order', batchId, order: ordered }, now).kind, 'accepted');
     const route = { kind: 'route', batchId, recipe, reason: 'label', source: 'label' } as const;
     assert.equal(intake.issue(route, now).kind, 'accepted');
   };
@@ -168,13 +181,12 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
   describe('in drive', () => {
     it("a batch that throws in drive leaves the other batch's attempt started in the same tick", async () => {
       const { runner, started } = handRunner();
-      order('b1');
-      order('b2');
-      const brews = (ref: AttemptRef) => {
-        if (ref.batchId === 'b1') throw boom;
-        return true;
-      };
-      const driver = await open({ runner, brews });
+      order('b1', 'pint', issueRepo);
+      order('b2', 'pint', issueRepo);
+      const orderCheck = issueRead(({ id }) => {
+        if (id === 'b1') throw boom;
+      });
+      const driver = await open({ runner, orderCheck });
       await driver.tick();
       assert.deepStrictEqual(started, [plan('b2')]);
       assert.deepStrictEqual(failures(), [{ kind: 'batch_failed', batchId: 'b1', pass: 'drive' }]);
@@ -182,15 +194,14 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
 
     it('a drive with a batch that throws ends, and reports it once', async () => {
       const { runner, started } = handRunner();
-      order('b1');
-      order('b2');
+      order('b1', 'pint', issueRepo);
+      order('b2', 'pint', issueRepo);
       let asked = 0;
       // Past 50 it answers, so a drive that would ask for ever ends and fails the count below.
-      const brews = (ref: AttemptRef) => {
-        if (ref.batchId === 'b1' && ++asked <= 50) throw boom;
-        return true;
-      };
-      const driver = await open({ runner, brews });
+      const orderCheck = issueRead(({ id }) => {
+        if (id === 'b1' && ++asked <= 50) throw boom;
+      });
+      const driver = await open({ runner, orderCheck });
       await driver.drive();
       // b2's start is a move, so the drive passed over the batches again and set b1 aside there.
       assert.deepStrictEqual(started, [plan('b2')]);
@@ -206,7 +217,7 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       });
       const those = fakeRecipes({ lenses });
       const log = createCommandLog({ store, recipes: those });
-      log.issue({ kind: 'order', batchId: 'b1', order: { issue: 1 } }, now);
+      log.issue({ kind: 'order', batchId: 'b1', order: { issue: 1, repo: issueRepo } }, now);
       const route = {
         kind: 'route',
         batchId: 'b1',
@@ -215,11 +226,12 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
         source: 'label',
       } as const;
       assert.equal(log.issue(route, now).kind, 'accepted');
-      const brews = ({ stepId }: AttemptRef) => {
-        if (stepId === 'second') throw boom;
-        return true;
-      };
-      const driver = await open({ recipes: those, runner, brews });
+      // The batch's second read, which is its second step's, throws.
+      let reads = 0;
+      const orderCheck = issueRead(() => {
+        if (++reads === 2) throw boom;
+      });
+      const driver = await open({ recipes: those, runner, orderCheck });
       await driver.drive();
       assert.deepStrictEqual(started, [{ batchId: 'b1', stepId: 'first', attempt: 1 }]);
       assert.deepStrictEqual(failures(), [{ kind: 'batch_failed', batchId: 'b1', pass: 'drive' }]);
@@ -227,13 +239,12 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
 
     it('tries a batch that threw again on the next drive, and starts it once it reads', async () => {
       const { runner, started } = handRunner();
-      order('b1');
+      order('b1', 'pint', issueRepo);
       let throws = true;
-      const brews = () => {
+      const orderCheck = issueRead(() => {
         if (throws) throw boom;
-        return true;
-      };
-      const driver = await open({ runner, brews });
+      });
+      const driver = await open({ runner, orderCheck });
       await driver.drive();
       assert.deepStrictEqual(started, []);
       throws = false;
@@ -727,52 +738,54 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
       );
 
     it('a batch that keeps throwing in drive is said once, and again when its message changes', async () => {
-      order('b1');
+      order('b1', 'pint', issueRepo);
       let message = 'one';
-      const brews = (): boolean => {
+      const orderCheck = issueRead(() => {
         throw new Error(message);
-      };
-      const driver = await open({ brews });
+      });
+      const driver = await open({ orderCheck });
       await driver.tick();
       await driver.tick();
       await driver.tick();
-      assert.deepStrictEqual(said(), ['failed b1 drive one']);
+      assert.deepStrictEqual(said(), [`failed b1 drive ${unread('one')}`]);
       message = 'two';
       await driver.tick();
       await driver.tick();
-      assert.deepStrictEqual(said(), ['failed b1 drive one', 'failed b1 drive two']);
+      assert.deepStrictEqual(said(), [
+        `failed b1 drive ${unread('one')}`,
+        `failed b1 drive ${unread('two')}`,
+      ]);
     });
 
     it('says when a batch recovers, once, and says a new failure after it', async () => {
       const { runner } = handRunner();
-      order('b1');
+      order('b1', 'pint', issueRepo);
       let throws = true;
-      const brews = () => {
+      const orderCheck = issueRead(() => {
         if (throws) throw boom;
-        return true;
-      };
-      const driver = await open({ runner, brews });
+      });
+      const driver = await open({ runner, orderCheck });
       await driver.tick();
       throws = false;
       await driver.tick();
       await driver.tick();
-      assert.deepStrictEqual(said(), ['failed b1 drive boom', 'recovered b1 drive']);
-      order('b2');
+      assert.deepStrictEqual(said(), [`failed b1 drive ${unread('boom')}`, 'recovered b1 drive']);
+      order('b2', 'pint', issueRepo);
       throws = true;
       await driver.tick();
       assert.deepStrictEqual(said(), [
-        'failed b1 drive boom',
+        `failed b1 drive ${unread('boom')}`,
         'recovered b1 drive',
-        'failed b2 drive boom',
+        `failed b2 drive ${unread('boom')}`,
       ]);
     });
 
     it('keeps two batches and two passes apart', async () => {
-      order('b1');
-      order('b2');
-      const brews = (): boolean => {
+      order('b1', 'pint', issueRepo);
+      order('b2', 'pint', issueRepo);
+      const orderCheck = issueRead(() => {
         throw boom;
-      };
+      });
       const effects: DriverEffects = {
         due: (_state, id) => {
           if (id === 'b1') throw boom;
@@ -780,13 +793,13 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
         },
         target: { find: async () => undefined, apply: async () => ({}) },
       };
-      const driver = await open({ brews, effects });
+      const driver = await open({ orderCheck, effects });
       await driver.tick();
       await driver.tick();
       assert.deepStrictEqual(said().sort(), [
-        'failed b1 drive boom',
+        `failed b1 drive ${unread('boom')}`,
         'failed b1 effects boom',
-        'failed b2 drive boom',
+        `failed b2 drive ${unread('boom')}`,
       ]);
     });
 
@@ -858,30 +871,35 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
     });
 
     it('calls a batch that went Stuck after throwing in the drive nothing recovered', async () => {
-      order('b1');
-      const brews = (): boolean => {
+      order('b1', 'pint', issueRepo);
+      const orderCheck = issueRead(() => {
         throw boom;
-      };
-      const driver = await open({ brews });
+      });
+      const driver = await open({ orderCheck });
       await driver.tick();
-      assert.deepStrictEqual(said(), ['failed b1 drive boom']);
+      assert.deepStrictEqual(said(), [`failed b1 drive ${unread('boom')}`]);
       now = at(61);
       await driver.tick();
       assert.equal(laneOf(driver, 'b1')?.kind, 'stuck');
-      assert.deepStrictEqual(said(), ['failed b1 drive boom']);
+      assert.deepStrictEqual(said(), [`failed b1 drive ${unread('boom')}`]);
     });
 
     it('calls a batch paused after throwing in the drive nothing recovered', async () => {
-      order('b1');
-      const brews = (): boolean => {
+      order('b1', 'pint', issueRepo);
+      const orderCheck = issueRead(() => {
         throw boom;
-      };
-      const driver = await open({ brews });
+      });
+      const driver = await open({ orderCheck });
       await driver.tick();
-      const pause = { kind: 'pause', order: { issue: 1 }, by: 'ada', via: 'terminal' } as const;
+      const pause = {
+        kind: 'pause',
+        order: { issue: 1, repo: issueRepo },
+        by: 'ada',
+        via: 'terminal',
+      } as const;
       assert.equal(intake.issue(pause, now).kind, 'accepted');
       await driver.tick();
-      assert.deepStrictEqual(said(), ['failed b1 drive boom']);
+      assert.deepStrictEqual(said(), [`failed b1 drive ${unread('boom')}`]);
     });
 
     it("says no recovery of the effects of a batch that is another driver's by then (regression test)", async () => {
@@ -955,21 +973,20 @@ describe('one batch that throws in the driver (ADR 0328)', () => {
     });
 
     it("says nothing recovered of a batch that is another driver's by then (regression test)", async () => {
-      order('b1');
+      order('b1', 'pint', issueRepo);
       let throws = true;
-      const brews = () => {
+      const orderCheck = issueRead(() => {
         if (throws) throw boom;
-        return true;
-      };
-      const driver = await open({ brews });
+      });
+      const driver = await open({ orderCheck });
       await driver.drive();
-      assert.deepStrictEqual(said(), ['failed b1 drive boom']);
+      assert.deepStrictEqual(said(), [`failed b1 drive ${unread('boom')}`]);
       store.withTransaction((tx) =>
         tx.putBatchLease({ batchId: 'b1', owner: 'session', expiresAt: at(5) }),
       );
       throws = false;
       await driver.drive();
-      assert.deepStrictEqual(said(), ['failed b1 drive boom']);
+      assert.deepStrictEqual(said(), [`failed b1 drive ${unread('boom')}`]);
     });
 
     it('says a cleanup that keeps throwing once, as its own pass, and when it recovers (regression test)', async () => {

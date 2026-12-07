@@ -11,7 +11,7 @@ describe('diagnose: three broken Brewery files at once', () => {
   const files = {
     ...served,
     config: config({ users: [] }),
-    models: '{ "models": { "builder": "claude-sonnet-5-5" } }',
+    models: '{ "claude_sub": { "kind": "claude", "builder": "claude-sonnet-5-5" } }',
     brewery: { recipes: [{ path: 'recipes/stout.jsonc', text: '{' }], brewers: [] },
   };
   const required = diagnose({
@@ -25,7 +25,7 @@ describe('diagnose: three broken Brewery files at once', () => {
   it('gives a line for the users, one for models.jsonc and one for the recipes, each once', () => {
     const counts = [
       /list the GitHub users who may order work/,
-      /^models\.jsonc: .*Unrecognized key: "models"/,
+      /^models\.jsonc: .*Unrecognized key: "builder"/,
       /^the Brewery's recipes are not valid: recipes\/stout\.jsonc: /,
     ].map((pattern) => lines.filter((line) => pattern.test(line)).length);
     assert.deepEqual(counts, [1, 1, 1], lines.join('\n'));
