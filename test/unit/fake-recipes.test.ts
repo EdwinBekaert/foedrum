@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { type Batch, fold, foldedBatch } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe } from '../helpers/fake-recipes.ts';
 
 const retryable: StepOutcome = { kind: 'failed', retryable: true, reason: 'out doc missing' };
@@ -14,42 +15,37 @@ const read: StepOutcome = { kind: 'failed', retryable: false, reason: 'tests fai
 const batchWith = (stepId: string, outcomes: readonly StepOutcome[]): Batch =>
   foldedBatch(
     fold([
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: 'b1',
         order: { issue: 100 },
         routeBy: '2026-12-31T00:00:00.000Z',
-      },
-      {
-        type: 'batch.recipe_chosen',
+      }),
+      recipeChosenBy.label({
         batchId: 'b1',
         recipe: 'pint',
         reason: 'feature label',
         source: 'label',
-      },
+      }),
       ...outcomes.flatMap((outcome, i): Event[] => [
-        {
-          type: 'step.scheduled',
+        eventBuilders['step.scheduled']({
           batchId: 'b1',
           stepId,
           attempt: i + 1,
           deadlineAt: '2026-10-15T13:00:00.000Z',
-        },
-        {
-          type: 'step.started',
+        }),
+        eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           stepId,
           attempt: i + 1,
-        },
-        {
-          type: 'step.finished',
+        }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           stepId,
           attempt: i + 1,
           outcome,
-        },
+        }),
       ]),
     ]),
     'b1',
