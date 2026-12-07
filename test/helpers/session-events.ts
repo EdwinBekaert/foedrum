@@ -1,5 +1,5 @@
 // The events of a step's attempts, for tests of which session an attempt resumes and what it is told
-// when it starts a new one (ADR 0117, ADR 0486): a batch `b1` whose step `plan` ran in worktrees of
+// when it starts a new one: a batch `b1` whose step `plan` ran in worktrees of
 // its own, one session each.
 
 import assert from 'node:assert/strict';

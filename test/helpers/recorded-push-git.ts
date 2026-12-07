@@ -1,6 +1,6 @@
 // What git answered the openPullRequest push, recorded once from real repositories
 // (test/fixtures/git/push/, whose README says how), for the push's tests on git's own output
-// without a process (ADR 0021, ADR 0557).
+// without a process (docs/design/testing/integration.md).
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

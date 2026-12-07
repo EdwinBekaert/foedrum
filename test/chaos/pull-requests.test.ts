@@ -1,9 +1,7 @@
 // The openPullRequest action through the real driver, killed on both sides of the push and of the
-// open (ADR 0071, I4): a driver dies as the push or the pull request reaches the code host, before
-// or after, once or twice in a run, and a new one starts on the same store. Whatever the kills, the
-// batch goes on tap with exactly one pull request, from exactly one push. What survives a kill is
-// the database and the code host; the remote and the pull requests are this test's own fakes, so
-// no process starts and nothing reaches GitHub.
+// open: whatever the kills, the batch goes on tap with exactly one pull request, from exactly one
+// push (I4). The remote and the pull requests are this test's own fakes, so no process starts and
+// nothing reaches GitHub. The action's rules: docs/design/recipes/open-pull-request.md.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -41,10 +39,8 @@ const killPoints = [
   'after the body was updated',
 ] as const;
 type KillPoint = (typeof killPoints)[number];
-// Where a fix the merged tree sent back dies besides (ADR 0226): around its start merge and the
-// post of the failure.
-// In the order a tick reaches them: the post of the failure in its effects before the drive, then
-// the fix's start merge in the drive (ADR 0355).
+// Where a fix the merged tree sent back dies besides, in the order a tick reaches them: the post of
+// the failure in its effects before the drive, then the fix's start merge in the drive.
 const mergedPoints = [
   'before the failure was posted',
   'after the failure was posted',
@@ -273,7 +269,7 @@ describe('chaos: the openPullRequest action killed around the push and the open 
 });
 
 // A pull request whose checks failed on the pushed head goes back to `plan` and its fix is pushed
-// to the same branch (ADR 0219), killed on both sides of that round's push, once or twice. The
+// to the same branch, killed on both sides of that round's push, once or twice. The
 // first round brews without kills; the round's task tree is plan's second attempt, at FIXED.
 const FIXED = 'e'.repeat(40);
 const fixing = fakeRecipes({
@@ -410,10 +406,10 @@ describe('chaos: a fix round of a failing pull request killed around its push an
   }
 });
 
-// The merge brief of a ready pull request (ADR 0225), killed on both sides of its post, once or
-// twice, and once with the record changing while no driver runs. The batch brews to On tap
-// without kills, then its checks pass on the pushed head. With `later`, a later record of the same
-// head posts the next brief, and the first is hidden as outdated (ADR 0229).
+// The merge brief of a ready pull request, killed on both sides of its post, once or twice, and
+// once with the record changing while no driver runs. The batch brews to On tap without kills,
+// then its checks pass on the pushed head. With `later`, a later record of the same head posts the
+// next brief, and the first is hidden as outdated.
 const briefPoints = ['before the brief was posted', 'after the brief was posted'] as const;
 const hidePoints = ['before the brief was hidden', 'after the brief was hidden'] as const;
 type BriefPoint = (typeof briefPoints)[number] | (typeof hidePoints)[number];
@@ -625,7 +621,7 @@ describe('chaos: the merge brief killed around its hide and the next post (ADR 0
 });
 
 // A pull request whose merged tree fails a check goes back to `plan`, which merges the base at its
-// start, and its fix is pushed to the same branch, while the failure is posted (ADR 0226): killed
+// start, and its fix is pushed to the same branch, while the failure is posted: killed
 // on both sides of the start merge, the push and the post, once or twice. The first round brews
 // without kills.
 const TIP = 'f'.repeat(40);

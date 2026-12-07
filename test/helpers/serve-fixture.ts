@@ -1,8 +1,8 @@
-// The setup `foedrum serve`'s tests share (ADR 0063): an in-memory store with an order routed to
+// The setup `foedrum serve`'s tests share: an in-memory store with an order routed to
 // the one-step recipe, a fake GitHub, and serve's shell over fake worktrees, with a runner that asks
 // for the plan and ends each attempt itself. `serveFixture` registers the hooks in the describe that
 // calls it, and its fields hold the current test's state, so a test reads them through the object.
-// No process starts (ADR 0021).
+// No process starts.
 
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
@@ -35,7 +35,7 @@ export interface ServeFixture {
   controller: AbortController;
   lock: ReturnType<typeof fakeLock>;
   plans: ClaudeAttemptPlan[];
-  /** The Brewery's issue 12 with its text, where the status comment goes too (ADR 0072). */
+  /** The Brewery's issue 12 with its text, where the status comment goes too. */
   api: FakeGitHubApi;
   // What the shell's pushes pushed, as `<repo> <commit> <branch>`.
   pushes: string[];
@@ -70,7 +70,7 @@ export const serveFixture = (): ServeFixture => {
     f.api = fakeGitHubApi({
       login: 'ann',
       issues: {
-        // Each batch opens its pull request with its order's title (ADR 0071).
+        // Each batch opens its pull request with its order's title.
         'acme/brewery': [12, 13, 14].map((number) => ({
           number,
           labels: [],
@@ -113,7 +113,7 @@ export const serveFixture = (): ServeFixture => {
     return runner;
   };
 
-  // GitHub through a fake gh over a fake fetch (ADR 0073).
+  // GitHub through a fake gh over a fake fetch.
   f.shell = ({
     fetch = f.api.fetch,
     ...overrides
@@ -122,7 +122,7 @@ export const serveFixture = (): ServeFixture => {
     signal: f.controller.signal,
     clock: () => t0,
     // Stops serve one tick after the batch went on tap, or after 20 ticks: the openPullRequest
-    // action ends it after the drive, and the next tick's drive cleans it (ADR 0037).
+    // action ends it after the drive, and the next tick's drive cleans it.
     wait: async (ms) => {
       f.calls.push(`wait ${ms}`);
       const lane = createCommandLog({ store: f.store, recipes: f.setup.recipes })
@@ -165,8 +165,8 @@ export const serveFixture = (): ServeFixture => {
     exec: () => Promise.reject(new Error('no check step runs here')),
     setup: () => Promise.reject(new Error('no repository setup runs here')),
     gh: ghOver(fetch).exec,
-    // A check step looks for the test map (ADR 0274): the clone has none. It asks whether a
-    // recorded merge is on the line to its tip (ADR 0452): it is.
+    // A check step looks for the test map: the clone has none. It asks whether a recorded merge
+    // is on the line to its tip: it is.
     git: (_cwd, args) =>
       args[0] === 'ls-tree' || args[0] === 'merge-base'
         ? Promise.resolve({ code: 0, stdout: '', stderr: '' })

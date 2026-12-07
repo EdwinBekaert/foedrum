@@ -1,4 +1,4 @@
-// The commands of a person's pause and continue (ADR 0202), with the defaults the schemas accept:
+// The commands of a person's pause and continue, with the defaults the schemas accept:
 // a test names only the order it cares about, and none for the whole Brewery.
 
 import type { Command } from '../../src/engine/decide.ts';

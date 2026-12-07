@@ -1,8 +1,8 @@
-// A fake GitHub API behind a `fetch`, for `foedrum serve`'s tests (ADR 0068): the issues of each
+// A fake GitHub API behind a `fetch`, for `foedrum serve`'s tests: the issues of each
 // repository, its claim refs with their commits, the marks of its issues, its pull requests, which
 // a test merges, and its releases, which a test makes as a repository's CI would, answered by
 // method and path the way the GitHub layer asks (src/github/), each list a page at a time as
-// GitHub's are. No network (ADR 0021).
+// GitHub's are. No network.
 
 export interface FakeApiIssue {
   number: number;
@@ -20,7 +20,7 @@ export interface FakeApiIssue {
   subIssues?: number[];
   /** The numbers of the issues it is blocked by. */
   blockedBy?: number[];
-  /** Each edit of its body, which GraphQL's `userContentEdits` lists, newest first (ADR 0368). */
+  /** Each edit of its body, which GraphQL's `userContentEdits` lists, newest first. */
   edited?: { by: string; at: string }[];
   /** Whether it is a pull request, which GitHub lists among the issues. */
   pullRequest?: boolean;
@@ -52,7 +52,7 @@ export interface FakeApiComment {
   updated?: string;
 }
 
-/** The node id GraphQL names a pull request the fake opened by (ADR 0350). */
+/** The node id GraphQL names a pull request the fake opened by. */
 export const pullNode = (pull: { repo: string; number: number }): string =>
   `PR_${pull.repo}#${pull.number}`;
 
@@ -68,7 +68,7 @@ export interface FakeApiPull {
   draft?: boolean;
   /** Its merge, once `merge` made it: the merge commit and when it merged. */
   merged?: FakeApiMerge;
-  /** Its reviews, as a person submitted them on GitHub, oldest first (ADR 0382). */
+  /** Its reviews, as a person submitted them on GitHub, oldest first. */
   reviews?: FakeApiReview[];
 }
 
@@ -146,7 +146,7 @@ export interface FakeGitHubApi {
   /** The labels made in each repository, by `owner/name` in lower case. */
   readonly labels: Map<string, Set<string>>;
   issue(repo: string, number: number): FakeApiIssue | undefined;
-  /** The issues of each repository, those opened through the API included (ADR 0144). */
+  /** The issues of each repository, those opened through the API included. */
   readonly issues: Record<string, FakeApiIssue[]>;
   /** Merges the pull request `repo#number` it opened, as a person would on GitHub. */
   merge(repo: string, number: number, merged: FakeApiMerge): void;
@@ -270,7 +270,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
   });
   const labelsOf = (found: FakeApiIssue) => found.labels.map((name) => ({ name }));
   const clock = options.clock ?? (() => new Date(createdOf(1001 + events)));
-  // The `labeled` and `unlabeled` events of each issue, by `<repo>#<n>` in lower case (ADR 0359).
+  // The `labeled` and `unlabeled` events of each issue, by `<repo>#<n>` in lower case.
   const history = new Map<string, IssueEvent[]>();
   let events = 0;
   const eventOf = (event: string, name: string, by: string, at: string): IssueEvent => ({
@@ -306,7 +306,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
   // release reader's newest tag by its commit's date.
   const graphql = (body: unknown): Response => {
     const { query, variables } = body as { query: string; variables: Record<string, unknown> };
-    // The edits of an issue's body (ADR 0368).
+    // The edits of an issue's body.
     if (query.includes('userContentEdits')) {
       const found = repoIssues(`${variables.owner}/${variables.name}`).find(
         (each) => each.number === variables.number,
@@ -326,7 +326,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     if (query.includes('repository(')) {
       return json(200, { data: { repository: { id: `R_${variables.owner}/${variables.name}` } } });
     }
-    // A pull request marked ready for review, or turned back into a draft (ADR 0350).
+    // A pull request marked ready for review, or turned back into a draft.
     const drafting = /markPullRequestReadyForReview|convertPullRequestToDraft/.exec(query)?.[0];
     if (drafting !== undefined) {
       const { pullRequestId } = (variables as { input: { pullRequestId: string } }).input;
@@ -350,7 +350,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     return json(200, { data: { updateRefs: { clientMutationId: null } } });
   };
 
-  // An issue's sub-issues and "blocked by" links (spike #18): each names the other issue by its
+  // An issue's sub-issues and "blocked by" links: each names the other issue by its
   // REST id, a number where the id belongs is not found, and a repeated add answers 422.
   const onLinks = (
     method: string,
@@ -415,7 +415,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     const pull = pulls.some(
       (each) => each.repo === repo.toLowerCase() && each.number === Number(number),
     );
-    // And to its issue read, which gives a pull request's title (ADR 0225).
+    // And to its issue read, which gives a pull request's title.
     const asIssueOfPull = pulls.find(
       (each) => each.repo === repo.toLowerCase() && each.number === Number(number),
     );
@@ -506,7 +506,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     if (number !== undefined) {
       const found = ofRepo.find((pull) => pull.number === Number(number));
       if (found === undefined) return notFound();
-      // Its body revised, as the sibling sections of an order's pull requests are (ADR 0292).
+      // Its body revised, as the sibling sections of an order's pull requests are.
       const revised = (body ?? {}) as { body?: string };
       if (method === 'PATCH' && revised.body !== undefined) found.body = revised.body;
       else if (method !== 'GET') return notFound();
@@ -543,7 +543,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     return json(201, asPull(pull));
   };
 
-  // The reviews of a pull request the fake opened, and the comments of one (ADR 0382).
+  // The reviews of a pull request the fake opened, and the comments of one.
   const onReviews = (method: string, url: URL, repo: string, rest: string): Response => {
     const [, number, review] = /^pulls\/(\d+)\/reviews(?:\/(\d+)\/comments)?$/.exec(rest) ?? [];
     const pull = pulls.find(
@@ -603,7 +603,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     }
     if (method === 'GET' && rest.startsWith('git/commits/')) {
       const sha = rest.slice('git/commits/'.length);
-      // A merge commit, as git's data API gives it, with its date (ADR 0223).
+      // A merge commit, as git's data API gives it, with its date.
       const merge = pulls.find(
         (pull) => pull.repo === repo.toLowerCase() && pull.merged?.sha === sha,
       );
@@ -643,7 +643,7 @@ export const fakeGitHubApi = (options: FakeGitHubApiOptions): FakeGitHubApi => {
     const path = url.pathname;
     if (method === 'GET' && path === '/user') return json(200, { login });
     if (method === 'POST' && path === '/graphql') return graphql(body);
-    // A repository itself: who can read it (ADR 0300).
+    // A repository itself: who can read it.
     const [, whole] = /^\/repos\/([^/]+\/[^/]+)$/.exec(path) ?? [];
     if (whole !== undefined) {
       const visibility = options.visibilities?.[whole.toLowerCase()];

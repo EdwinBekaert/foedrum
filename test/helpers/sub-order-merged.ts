@@ -1,5 +1,5 @@
 // A person's record that a sub-order's work merged in a pull request no batch of it opened
-// (`foedrum merged`, ADR 1496), as the command log records it.
+// (`foedrum merged`), as the command log records it.
 
 import type { Event } from '../../src/schemas/events.ts';
 import { eventBuilders } from './events.ts';

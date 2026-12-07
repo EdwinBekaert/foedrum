@@ -1,7 +1,7 @@
-// Machine load in a test (#147). On a busy machine the OS takes the CPU away from a test process:
-// wall time passes while the process runs no code and its event loop does not turn. `descheduled`
-// does that on purpose, using no CPU time, so a test can show it does not depend on the wall
-// clock (ADR 0070).
+// Machine load in a test. On a busy machine the OS takes the CPU away from a test process: wall
+// time passes while the process runs no code and its event loop does not turn. `descheduled` does
+// that on purpose, using no CPU time, so a test can show it does not depend on the wall clock
+// (docs/design/testing/README.md).
 
 import type { Timers } from '../../src/platform/processes.ts';
 
@@ -14,7 +14,7 @@ export const descheduled = (ms: number): void => {
 
 /**
  * How long a test waits before it calls a wait a hang. Only a guard, never a measure, so it is
- * long: a loaded machine may take many times longer than an idle one (ADR 0070).
+ * long: a loaded machine may take many times longer than an idle one.
  */
 export const hangGuardMs = 120_000;
 
@@ -36,7 +36,7 @@ export const waitUntil = async (
 /**
  * Timers whose callbacks run when the test calls `fire`, never by the clock: a process runner
  * given these reaches its deadline when the test is ready, not when a loaded machine has started
- * its processes late (ADR 0070).
+ * its processes late.
  */
 export const cuedTimers = (): Timers & { fire: () => void } => {
   const pending = new Set<() => void>();
@@ -58,7 +58,7 @@ export const cuedTimers = (): Timers & { fire: () => void } => {
   };
 };
 
-/** The CPU time this process has used, in ms: what a performance check measures (ADR 0070). */
+/** The CPU time this process has used, in ms: what a performance check measures. */
 export const cpuTimeMs = (): number => {
   const { user, system } = process.cpuUsage();
   return (user + system) / 1000;

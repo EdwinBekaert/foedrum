@@ -1,6 +1,6 @@
-// A fake `gh` for the GitHub client's tests (ADR 0073): a process runner that answers each
+// A fake `gh` for the GitHub client's tests: a process runner that answers each
 // `gh api --include` call the way gh prints an answer, from a fake `fetch` or from captured
-// output, and records the calls. No process starts and nothing reaches the network (ADR 0021).
+// output, and records the calls. No process starts and nothing reaches the network.
 
 import type { ExecOptions, ExecProcess, ExecResult } from '../../src/platform/processes.ts';
 

@@ -1,5 +1,5 @@
 // The commands that approve the plan of a claimed order: batch web-3 brews acme/web#3, whose plan has
-// one sub-order, and whose Brewery issue is 20 once the ledger records it (ADR 0144, ADR 0545).
+// one sub-order, and whose Brewery issue is 20 once the ledger records it.
 
 import assert from 'node:assert/strict';
 import type { CommandLog } from '../../src/engine/command-log.ts';
