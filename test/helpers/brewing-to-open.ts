@@ -3,10 +3,9 @@
 
 import { fold, type State } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from './events.ts';
 
 export const OPENING_ACTION = { batchId: '12-1', stepId: 'open-pull-request', attempt: 1 };
-
-const at = '2026-10-15T12:00:00.000Z';
 
 /** The state with `later` events after the open-pull-request step started. */
 export const brewingToOpen = (...later: Event[]): State => brewingToOpenAfter([], ...later);
@@ -15,58 +14,37 @@ export const brewingToOpen = (...later: Event[]): State => brewingToOpenAfter([]
 export const brewingToOpenAfter = (before: Event[], ...later: Event[]): State => {
   const events: Event[] = [
     ...before,
-    {
-      type: 'batch.ordered',
-      batchId: '12-1',
-      order: { issue: 12 },
-      routeBy: '2026-12-31T00:00:00.000Z',
-    },
-    {
-      type: 'batch.recipe_chosen',
-      batchId: '12-1',
-      recipe: 'ale',
-      reason: 'label',
-      source: 'label',
-    },
-    {
-      type: 'step.scheduled',
+    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 } }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'ale', reason: 'label' }),
+    eventBuilders['step.scheduled']({
       batchId: '12-1',
       stepId: 'implement',
-      attempt: 1,
       deadlineAt: '2026-10-15T13:00:00.000Z',
-    },
-    {
-      type: 'step.started',
-      at,
+    }),
+    eventBuilders['step.started']({
       batchId: '12-1',
       stepId: 'implement',
-      attempt: 1,
       worktree: {
         repo: 'acme/api',
         path: '/work/acme.api/12-1/implement/1',
         branch: 'foedrum/12-1/implement/1',
         commit: 'd'.repeat(40),
       },
-    },
-    {
-      type: 'step.finished',
-      at,
+    }),
+    eventBuilders['step.finished']({
       batchId: '12-1',
       stepId: 'implement',
-      attempt: 1,
       outcome: {
         kind: 'succeeded',
         output: { status: 'done', summary: 'Added --json', assumptions: [] },
       },
-    },
-    {
-      type: 'step.scheduled',
+    }),
+    eventBuilders['step.scheduled']({
       batchId: '12-1',
       stepId: 'open-pull-request',
-      attempt: 1,
       deadlineAt: '2026-10-15T14:00:00.000Z',
-    },
-    { type: 'step.started', at, batchId: '12-1', stepId: 'open-pull-request', attempt: 1 },
+    }),
+    eventBuilders['step.started']({ batchId: '12-1', stepId: 'open-pull-request' }),
     ...later,
   ];
   return fold(events);

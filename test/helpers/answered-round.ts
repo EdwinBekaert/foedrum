@@ -4,9 +4,9 @@
 // dispositions are read from (#1177).
 
 import type { AskedReview, Event, ScheduleRoute } from '../../src/schemas/events.ts';
+import { eventBuilders } from './events.ts';
 import { firstHead, fixPullRequest, OPEN, openedOnTap, pushed } from './open-pull-request.ts';
 
-const at = '2026-10-15T12:00:00.000Z';
 const deadlineAt = '2026-10-15T13:00:00.000Z';
 
 /** The review `askedReview` is a record of: one body and two comments, one with no line. */
@@ -22,12 +22,11 @@ export const askedReview: AskedReview = {
 };
 
 /** The record of `reviews`, as a pass writes it for the pull request. */
-export const reviewsRead = (reviews: readonly AskedReview[] = [askedReview]): Event => ({
-  type: 'pull_request.reviews_read',
-  batchId: 'b1',
-  pullRequest: fixPullRequest,
-  reviews: [...reviews],
-});
+export const reviewsRead = (reviews: readonly AskedReview[] = [askedReview]): Event =>
+  eventBuilders['pull_request.reviews_read']({
+    pullRequest: fixPullRequest,
+    reviews: [...reviews],
+  });
 
 /** The route of a round sent back for the reviews `ids`, from the head `head`. */
 export const reviewRoute = (ids: number[], head = firstHead): ScheduleRoute => ({
@@ -68,32 +67,26 @@ export const answeredRound = (
   finish = true,
 ): Event[] => {
   const plan: Event[] = [
-    { type: 'step.scheduled', batchId: 'b1', stepId: 'plan', attempt, deadlineAt, route },
-    { type: 'step.started', at, batchId: 'b1', stepId: 'plan', attempt },
-    {
-      type: 'step.finished',
-      at,
-      batchId: 'b1',
+    eventBuilders['step.scheduled']({ stepId: 'plan', attempt, deadlineAt, route }),
+    eventBuilders['step.started']({ stepId: 'plan', attempt }),
+    eventBuilders['step.finished']({
       stepId: 'plan',
       attempt,
       outcome: { kind: 'succeeded', output: output as null },
-    },
-    { type: 'step.scheduled', batchId: 'b1', stepId: OPEN, attempt, deadlineAt },
-    { type: 'step.started', at, batchId: 'b1', stepId: OPEN, attempt },
+    }),
+    eventBuilders['step.scheduled']({ stepId: OPEN, attempt, deadlineAt }),
+    eventBuilders['step.started']({ stepId: OPEN, attempt }),
   ];
   if (!finish) return plan;
   return [
     ...plan,
     pushed('b1', head, attempt),
-    {
-      type: 'step.finished',
-      at,
-      batchId: 'b1',
+    eventBuilders['step.finished']({
       stepId: OPEN,
       attempt,
       outcome: { kind: 'succeeded', output: { pullRequest: fixPullRequest } as unknown as null },
-    },
-    { type: 'batch.on_tap', batchId: 'b1', pullRequests: [fixPullRequest] },
+    }),
+    eventBuilders['batch.on_tap']({ pullRequests: [fixPullRequest] }),
   ];
 };
 

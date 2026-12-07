@@ -8,6 +8,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const loaded = loadRecipes({
@@ -28,19 +29,12 @@ const loaded = loadRecipes({
 assert.ok(loaded.valid, JSON.stringify(loaded));
 
 const events: Event[] = [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: '12-1',
     order: { issue: 12 },
     routeBy: '2026-10-17T13:00:00.000Z',
-  },
-  {
-    type: 'batch.recipe_chosen',
-    batchId: '12-1',
-    recipe: 'probe',
-    reason: 'label',
-    source: 'label',
-  },
+  }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'probe', reason: 'label' }),
 ];
 const takes = mutatesIn(() => fold(events), loaded.brewers);
 const ref = { batchId: '12-1', stepId: 'mutants', attempt: 1 };

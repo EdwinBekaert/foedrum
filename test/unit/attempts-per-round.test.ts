@@ -13,6 +13,7 @@ import { TastingOutDoc } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { testGuidance } from '../helpers/brewery-files.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -125,12 +126,16 @@ const batchWith = (stepId: string, outcomes: readonly StepOutcome[]) => {
   const events = outcomes.flatMap((outcome, i): Event[] => {
     const ref = { batchId: 'b1', stepId, attempt: i + 1 };
     return [
-      { type: 'step.scheduled', ...ref, deadlineAt: at },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
-      { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...ref, outcome },
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: at }),
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+      eventBuilders['step.finished']({ at: '2026-10-15T12:00:00.000Z', ...ref, outcome }),
     ];
   });
-  const ordered: Event = { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy: at };
+  const ordered = eventBuilders['batch.ordered']({
+    batchId: 'b1',
+    order: { issue: 1 },
+    routeBy: at,
+  });
   return fold([ordered, ...events]).batches.get('b1') ?? assert.fail('no batch b1');
 };
 

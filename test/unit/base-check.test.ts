@@ -28,6 +28,7 @@ import {
 } from '../../src/engine/status-comment.ts';
 import type { GravityReading } from '../../src/schemas/events.ts';
 import { MAX_CONFLICTS, type PushResult } from '../../src/schemas/store.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -84,6 +85,8 @@ const fakeRepository = (answers: Record<string, MergeTreeResult | Error>) => {
 
 const conflicts = (...files: string[]): MergeTreeResult => ({ kind: 'conflicts', files });
 const clean: MergeTreeResult = { kind: 'clean' };
+/** The fields of a recorded base check that a test sets. */
+type BaseChecked = NonNullable<Parameters<(typeof eventBuilders)['pull_request.base_checked']>[0]>;
 
 describe('checkBases', () => {
   let store: EventStore;
@@ -102,7 +105,7 @@ describe('checkBases', () => {
   const ledger = (key: Parameters<typeof effectKey.encode>[0], result: unknown): void =>
     accept({
       kind: 'record',
-      event: { type: 'effect.applied', key: effectKey.encode(key), result },
+      event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
     });
   /** `batchId` on tap with the pull request its ledger opened and the commit its push recorded. */
   const onTap = (
@@ -118,7 +121,7 @@ describe('checkBases', () => {
       const ref = { batchId, stepId, attempt: 1 };
       accept({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
       });
       // The base its check merged before the push.
       const base = merges[n];
@@ -251,7 +254,11 @@ describe('checkBases', () => {
     onTap();
     accept({
       kind: 'record',
-      event: { type: 'pull_request.ended', batchId: 'web-7', pullRequest, state: 'merged' },
+      event: eventBuilders['pull_request.ended']({
+        batchId: 'web-7',
+        pullRequest,
+        state: 'merged',
+      }),
     });
     const { repository, calls } = fakeRepository({ [tip1]: conflicts('src/a.ts') });
     await pass(repository);
@@ -281,13 +288,12 @@ describe('checkBases', () => {
     const refused = log.issue(
       {
         kind: 'record',
-        event: {
-          type: 'pull_request.base_checked',
+        event: eventBuilders['pull_request.base_checked']({
           batchId: 'web-7',
           pullRequest: other,
           branch: 'main',
           tip: tip1,
-        },
+        }),
       },
       now,
     );
@@ -491,14 +497,13 @@ describe('checkBases', () => {
       onTap('web-7', 'both');
       accept({
         kind: 'record',
-        event: {
-          type: 'pull_request.base_checked',
+        event: eventBuilders['pull_request.base_checked']({
           batchId: 'web-7',
           pullRequest: other,
           branch: 'main',
           tip: tip2,
           conflicts: ['src/b.ts'],
-        },
+        }),
       });
       const { repository } = fakeRepository({ [tip1]: clean });
       const { handed, checks } = handing();
@@ -537,14 +542,13 @@ describe('checkBases', () => {
       const { handed, checks } = handing();
       accept({
         kind: 'record',
-        event: {
-          type: 'pull_request.base_checked',
+        event: eventBuilders['pull_request.base_checked']({
           batchId: 'web-7',
           pullRequest,
           branch: 'main',
           tip: tip1,
           unchecked: 'the worktree could not be made',
-        },
+        }),
       });
       await pass({ ...repository, checks });
       assert.deepStrictEqual(handed, []);
@@ -564,7 +568,11 @@ describe('checkBases', () => {
       await pass(repository);
       accept({
         kind: 'record',
-        event: { type: 'pull_request.ended', batchId: 'web-7', pullRequest, state: 'merged' },
+        event: eventBuilders['pull_request.ended']({
+          batchId: 'web-7',
+          pullRequest,
+          state: 'merged',
+        }),
       });
       assert.deepStrictEqual(baseCheckLines(log.state(), batch()), []);
       const text = renderStatus(
@@ -624,18 +632,17 @@ describe('checkBases', () => {
       );
     });
 
-    const checked = (tip: string, found: Record<string, unknown> = {}): void =>
+    const checked = (tip: string, found: BaseChecked = {}): void =>
       accept({
         kind: 'record',
-        event: {
-          type: 'pull_request.base_checked',
+        event: eventBuilders['pull_request.base_checked']({
           batchId: 'web-7',
           pullRequest,
           branch: 'main',
           tip,
           ...found,
-        },
-      } as Parameters<CommandLog['issue']>[0]);
+        }),
+      });
     const failing: GravityReading = {
       result: 'exited',
       durationMs: 0,
@@ -802,12 +809,11 @@ describe('checkBases', () => {
       await pass(fakeRepository({ [tip1]: conflicts('src/a.ts') }).repository);
       accept({
         kind: 'record',
-        event: {
-          type: 'pull_request.ended',
+        event: eventBuilders['pull_request.ended']({
           batchId: 'web-8',
           pullRequest: other,
           state: 'closed',
-        },
+        }),
       });
       assert.deepStrictEqual(effects.due(log.state(), 'web-8'), []);
     });
@@ -830,18 +836,17 @@ describe('checkBases', () => {
     });
 
     describe('a check that fails on the merged tree (#526)', () => {
-      const checked = (tip: string, found: Record<string, unknown> = {}): void =>
+      const checked = (tip: string, found: BaseChecked = {}): void =>
         accept({
           kind: 'record',
-          event: {
-            type: 'pull_request.base_checked',
+          event: eventBuilders['pull_request.base_checked']({
             batchId: 'web-7',
             pullRequest,
             branch: 'main',
             tip,
             ...found,
-          },
-        } as Parameters<CommandLog['issue']>[0]);
+          }),
+        });
       const test: GravityReading = {
         result: 'exited',
         durationMs: 0,
@@ -1012,20 +1017,23 @@ describe('checkBases', () => {
         checked(tip1, { failed: test });
         accept({
           kind: 'record',
-          event: { type: 'pull_request.ended', batchId: 'web-7', pullRequest, state: 'merged' },
+          event: eventBuilders['pull_request.ended']({
+            batchId: 'web-7',
+            pullRequest,
+            state: 'merged',
+          }),
         });
         assert.deepStrictEqual(await drain(fakeGitHub()), []);
         onTap('web-8', 'twice', other, 8);
         accept({
           kind: 'record',
-          event: {
-            type: 'pull_request.base_checked',
+          event: eventBuilders['pull_request.base_checked']({
             batchId: 'web-8',
             pullRequest: other,
             branch: 'main',
             tip: tip1,
             failed: test,
-          },
+          }),
         });
         const effects = baseConflictEffects({ marks: fakeGitHub().marks('alice'), recipes });
         assert.equal(effects.due(log.state(), 'web-8').length, 1);
@@ -1074,7 +1082,7 @@ describe('checkBases', () => {
     const record = (key: Parameters<typeof effectKey.encode>[0], result: unknown): void =>
       take({
         kind: 'record',
-        event: { type: 'effect.applied', key: effectKey.encode(key), result },
+        event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
       });
     const pushedAt = (commit: string): PushResult => ({
       branch: 'foedrum/x/acme.web',
@@ -1094,7 +1102,7 @@ describe('checkBases', () => {
         const ref = { batchId: 'web-7', stepId, attempt: 1 };
         take({
           kind: 'record',
-          event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+          event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
         });
         if (stepId === open) {
           record(pushKey('web-7'), pushedAt(head));
@@ -1106,15 +1114,14 @@ describe('checkBases', () => {
     const failedAt = (tip: string, of = head): void =>
       take({
         kind: 'record',
-        event: {
-          type: 'pull_request.base_checked',
+        event: eventBuilders['pull_request.base_checked']({
           batchId: 'web-7',
           pullRequest,
           branch: 'main',
           tip,
           head: of,
           failed: failing,
-        },
+        }),
       });
     const fixCommand = (tip: string, of = head) =>
       ({
@@ -1132,7 +1139,7 @@ describe('checkBases', () => {
       const planRef = { batchId: 'web-7', stepId: 'plan', attempt: 2 };
       take({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...planRef },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...planRef }),
       });
       if (merged !== undefined) {
         record({ ...planRef, effect: 'merge_base' }, { base: merged, merged: 'b'.repeat(40) });
@@ -1141,7 +1148,7 @@ describe('checkBases', () => {
       const openRef = { batchId: 'web-7', stepId: open, attempt: 2 };
       take({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...openRef },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...openRef }),
       });
       record(pushKey('web-7', 2), pushedAt(next));
       take({ kind: 'finish', ...openRef, ending: succeeded });
@@ -1246,15 +1253,14 @@ describe('checkBases', () => {
       onTapFixed();
       take({
         kind: 'record',
-        event: {
-          type: 'pull_request.base_checked',
+        event: eventBuilders['pull_request.base_checked']({
           batchId: 'web-7',
           pullRequest,
           branch: 'main',
           tip: tip1,
           head,
           conflicts: ['src/a.ts'],
-        },
+        }),
       });
       take({ ...fixCommand(tip1), cause: { kind: 'conflict', tip: tip1 } });
       assert.equal(fixedBatch().lane.kind, 'brewing');
@@ -1273,24 +1279,22 @@ describe('checkBases', () => {
       // The old head merged cleanly at tip1, but its own checks failed: a round with no merge.
       take({
         kind: 'record',
-        event: {
-          type: 'pull_request.base_checked',
+        event: eventBuilders['pull_request.base_checked']({
           batchId: 'web-7',
           pullRequest,
           branch: 'main',
           tip: tip1,
           head,
-        },
+        }),
       });
       take({
         kind: 'record',
-        event: {
-          type: 'pull_request.checks_finished',
+        event: eventBuilders['pull_request.checks_finished']({
           batchId: 'web-7',
           pullRequest,
           head,
           checks: [{ name: 'ci', kind: 'check_run', conclusion: 'failure' }],
-        },
+        }),
       });
       take({
         kind: 'fix_pull_request',
@@ -1424,15 +1428,14 @@ describe('checkBases', () => {
       onTap();
       accept({
         kind: 'record',
-        event: {
-          type: 'pull_request.base_checked',
+        event: eventBuilders['pull_request.base_checked']({
           batchId: 'web-7',
           pullRequest,
           branch: 'main',
           tip: tip1,
           head,
           failed: failing,
-        },
+        }),
       });
       const github = fakeGitHub();
       const effects = baseConflictEffects({ marks: github.marks('alice'), recipes: fixed });

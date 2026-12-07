@@ -10,6 +10,7 @@ import { fold, inFixRound } from '../../src/engine/fold.ts';
 import { ONLY_WHEN_SENT } from '../../src/engine/recipes.ts';
 import { Event } from '../../src/schemas/events.ts';
 import { answerFindings } from '../helpers/answer-findings.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { batchId, batchOf, ended } from '../helpers/gauger-answer-run.ts';
 import {
@@ -96,7 +97,7 @@ describe('an answer whose findings route goes back to a skipped step (ADR 0506)'
     const stop = stopWithOpenFindings();
     return [
       ...stop.slice(0, -1),
-      { type: 'step.skipped', batchId, stepId: 'implement', when: 'recipe.implement' },
+      eventBuilders['step.skipped']({ batchId, stepId: 'implement', when: 'recipe.implement' }),
       ...stop.slice(-1),
     ];
   };
@@ -131,7 +132,7 @@ describe('an answer whose findings route goes back to a skipped step (ADR 0506)'
     const stop = stopWithOpenFindings();
     const gaugeSentOnly: Event[] = [
       ...stop.slice(0, -1),
-      { type: 'step.skipped', batchId, stepId: 'gauge', when: ONLY_WHEN_SENT },
+      eventBuilders['step.skipped']({ batchId, stepId: 'gauge', when: ONLY_WHEN_SENT }),
       ...stop.slice(-1),
     ];
     const sentOnly = withGauger({ gauge: ONLY_WHEN_SENT }, 5);
@@ -196,14 +197,13 @@ describe('an attempt in place of the Gauger’s round that keeps the code findin
   it('hands the code findings on after a resume that schedules the Gauger’s round again, as rewound', () => {
     const events: Event[] = [
       ...answered(),
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.scheduled']({
         batchId,
         stepId: 'gauge',
         attempt: 2,
         deadlineAt: at,
         rewound: true,
-      },
+      }),
     ];
     assert.deepStrictEqual(batchOf(events).fixing?.later, [onCode]);
     codeRoundAfter(ended(events, 'gauge', succeeded, on));
@@ -214,14 +214,13 @@ describe('an attempt in place of the Gauger’s round that keeps the code findin
     for (const mark of marks) {
       const events: Event[] = [
         ...answered(),
-        {
-          type: 'step.scheduled',
+        eventBuilders['step.scheduled']({
           batchId,
           stepId: 'implement',
           attempt: 3,
           deadlineAt: at,
           ...mark,
-        },
+        }),
       ];
       assert.equal(batchOf(events).fixing?.later, undefined, JSON.stringify(mark));
     }
@@ -229,14 +228,14 @@ describe('an attempt in place of the Gauger’s round that keeps the code findin
 });
 
 describe('a batch.resumed event that names the Gauger’s findings (ADR 0506)', () => {
-  const resumed = (findings: object) => ({
-    type: 'batch.resumed',
-    batchId,
-    by: 'octocat',
-    via: 'comment',
-    action: 'answer',
-    findings,
-  });
+  const resumed = (findings: { fix: number[]; ignore: number[]; gauger: number[] }) =>
+    eventBuilders['batch.resumed']({
+      batchId,
+      by: 'octocat',
+      via: 'comment',
+      action: 'answer',
+      findings,
+    });
 
   it('is read when they are among the fixes', () => {
     assert.equal(Event.safeParse(resumed({ fix: [1, 2], ignore: [], gauger: [2] })).success, true);

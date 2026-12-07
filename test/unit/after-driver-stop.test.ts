@@ -8,6 +8,7 @@ import { afterDriverStop } from '../../src/engine/session-resume.ts';
 import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { batchOf, deadlineAt, fresh, plan, scheduled } from '../helpers/session-events.ts';
 
 describe('afterDriverStop', () => {
@@ -40,8 +41,8 @@ describe('afterDriverStop', () => {
 
   it('is false for a retry whose attempt before it has not finished', () => {
     const running: Event[] = [
-      { type: 'step.scheduled', ...plan(1), deadlineAt },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan(1) },
+      eventBuilders['step.scheduled']({ ...plan(1), deadlineAt }),
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...plan(1) }),
       scheduled(2),
     ];
     assert.equal(after(running, 2), false);

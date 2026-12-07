@@ -1,6 +1,7 @@
 // The events of a batch's lens steps and a Taster's outcomes, for tests of `foedrum lenses`.
 
 import type { Event, RecordedFindings, Usage } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from './events.ts';
 
 const deadlineAt = '2026-10-26T10:00:00.000Z';
 
@@ -32,8 +33,8 @@ export const finding = (file: string, line: number, lens?: string): Found => ({
 
 /** Batch `batchId` ordered for `issue`, with the recipe `recipe` chosen. */
 export const ordered = (batchId: string, issue: number, recipe: string): Event[] => [
-  { type: 'batch.ordered', batchId, order: { issue }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId, recipe, reason: 'label', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId, recipe, reason: 'label' }),
 ];
 
 type Outcome = Extract<Event, { type: 'step.finished' }>['outcome'];
@@ -72,11 +73,9 @@ export const attempt = (
   outcome: Outcome,
   ran: { usage?: Usage; findings?: RecordedFindings; model?: string } = {},
 ): Event[] => [
-  { type: 'step.scheduled', batchId, stepId, attempt: n, deadlineAt },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt: n },
-  {
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
+  eventBuilders['step.scheduled']({ batchId, stepId, attempt: n, deadlineAt }),
+  eventBuilders['step.started']({ batchId, stepId, attempt: n }),
+  eventBuilders['step.finished']({
     batchId,
     stepId,
     attempt: n,
@@ -84,5 +83,5 @@ export const attempt = (
     ...(ran.usage === undefined ? {} : { usage: ran.usage }),
     ...(ran.findings === undefined ? {} : { findings: ran.findings }),
     ...(ran.model === undefined ? {} : { claude: { version: '2.1.0', model: ran.model } }),
-  },
+  }),
 ];
