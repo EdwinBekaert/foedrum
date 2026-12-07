@@ -48,6 +48,8 @@ export type InputSource =
   | { kind: 'test-line'; repo: string }
   /** The repository's testChanged line on this platform, from the commit `base`. */
   | { kind: 'test-changed'; repo: string; base: string }
+  /** The repository's test files at the commit `base` that the paths of `reaches` lead to. */
+  | { kind: 'older-tests'; repo: string; base: string; reaches: 'map' | 'plan-entry' }
   /** A human's answers to the questions a step asked: the in-doc of a fresh attempt. */
   | { kind: 'answers'; step: string }
   /** What sent a step back along a route: the failed checks or the findings of `from`. */
@@ -142,6 +144,8 @@ function describeSource(source: InputSource): string {
       return `the Brewery's test line for ${source.repo}`;
     case 'test-changed':
       return `the Brewery's testChanged line for ${source.repo}, from commit ${source.base}`;
+    case 'older-tests':
+      return `the older test files of ${source.repo} at commit ${source.base}, which the ${source.reaches === 'map' ? 'code map' : 'plan entry'} reaches`;
     case 'earlier-sections':
       return `the pull request's sections that attempt ${source.attempt} of this step wrote`;
     case 'recipes':
