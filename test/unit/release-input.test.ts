@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { fold } from '../../src/engine/fold.ts';
 import { releaseInput } from '../../src/engine/release-input.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const lib = 'acme/lib';
 const web = 'acme/web';
@@ -13,15 +14,15 @@ const routeBy = '2026-11-01T13:00:00.000Z';
 const pr = (n: number): string => `https://github.com/acme/lib/pull/${n}`;
 const releasePage = (tag: string): string => `https://github.com/acme/lib/releases/tag/${tag}`;
 
-const ordered = (batchId: string, issue: number, parentBatchId?: string): Event => ({
-  type: 'batch.ordered',
+/** The fields of the order of batch `batchId` of issue `issue`, a sub-order of `parentBatchId`. */
+const orderOf = (batchId: string, issue: number, parentBatchId?: string) => ({
   batchId,
   order: { issue },
   ...(parentBatchId === undefined ? {} : { parentBatchId }),
   routeBy,
 });
-const released = (version: string, fields: { url?: string; notes?: string } = {}): Event => ({
-  type: 'release.observed',
+/** The fields of release `version` of acme/lib's package lib. */
+const releaseOf = (version: string, fields: { url?: string; notes?: string } = {}) => ({
   repo: lib,
   package: 'lib',
   version,
@@ -29,20 +30,19 @@ const released = (version: string, fields: { url?: string; notes?: string } = {}
 });
 /** Order #1: #3 in acme/web waits on #2 in acme/lib by `kind`; #2's pull request 5 merged. */
 const merged = (kind: 'code' | 'release' = 'release'): Event[] => [
-  ordered('1-1', 1),
-  {
-    type: 'order.decomposed',
+  eventBuilders['batch.ordered'](orderOf('1-1', 1)),
+  eventBuilders['order.decomposed']({
     batchId: '1-1',
     subOrders: [
       { issue: 2, repo: lib },
       { issue: 3, repo: web },
     ],
     dependencies: [{ subOrder: 3, blockedBy: 2, kind }],
-  },
-  { type: 'batch.on_tap', batchId: '1-1', pullRequests: [] },
-  ordered('2-1', 2, '1-1'),
-  { type: 'batch.on_tap', batchId: '2-1', pullRequests: [pr(5)] },
-  { type: 'pull_request.ended', batchId: '2-1', pullRequest: pr(5), state: 'merged' },
+  }),
+  eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
+  eventBuilders['batch.ordered'](orderOf('2-1', 2, '1-1')),
+  eventBuilders['batch.on_tap']({ batchId: '2-1', pullRequests: [pr(5)] }),
+  eventBuilders['pull_request.ended']({ batchId: '2-1', pullRequest: pr(5), state: 'merged' }),
 ];
 const inputOf = (events: Event[], batchId = '3-1') => {
   const state = fold(events);
@@ -55,8 +55,13 @@ describe('releaseInput', () => {
   it("gives a release-blocked sub-order's batch the release that made it ready, with the blocker's merged pull request", () => {
     const events = [
       ...merged(),
-      released('v1.4.0', { url: releasePage('v1.4.0'), notes: '## Features\n\n- A faster parser' }),
-      ordered('3-1', 3, '1-1'),
+      eventBuilders['release.observed'](
+        releaseOf('v1.4.0', {
+          url: releasePage('v1.4.0'),
+          notes: '## Features\n\n- A faster parser',
+        }),
+      ),
+      eventBuilders['batch.ordered'](orderOf('3-1', 3, '1-1')),
     ];
     assert.deepStrictEqual(inputOf(events), {
       releases: [{ repo: lib, version: 'v1.4.0' }],
@@ -75,7 +80,11 @@ describe('releaseInput', () => {
   });
 
   it('carries the tag exactly as recorded, with no version parsed out of it, and no page or notes it has none of', () => {
-    const input = inputOf([...merged(), released('lib@1.4.0'), ordered('3-1', 3, '1-1')]);
+    const input = inputOf([
+      ...merged(),
+      eventBuilders['release.observed'](releaseOf('lib@1.4.0')),
+      eventBuilders['batch.ordered'](orderOf('3-1', 3, '1-1')),
+    ]);
     assert.deepStrictEqual(input?.releases, [{ repo: lib, version: 'lib@1.4.0' }]);
     assert.equal(
       input?.text,
@@ -95,11 +104,11 @@ describe('releaseInput', () => {
     const events = [
       first,
       ...rest.slice(0, -1),
-      released('v1.3.0'),
+      eventBuilders['release.observed'](releaseOf('v1.3.0')),
       ...rest.slice(-1),
-      released('v1.4.0'),
-      released('v1.5.0'),
-      ordered('3-1', 3, '1-1'),
+      eventBuilders['release.observed'](releaseOf('v1.4.0')),
+      eventBuilders['release.observed'](releaseOf('v1.5.0')),
+      eventBuilders['batch.ordered'](orderOf('3-1', 3, '1-1')),
     ];
     assert.deepStrictEqual(inputOf(events)?.releases, [{ repo: lib, version: 'v1.4.0' }]);
   });
@@ -107,8 +116,8 @@ describe('releaseInput', () => {
   it('shows the notes of a release recorded without a page, and claims no page it cannot tell (review of #753)', () => {
     const input = inputOf([
       ...merged(),
-      released('v1.4.0', { notes: '- A faster parser' }),
-      ordered('3-1', 3, '1-1'),
+      eventBuilders['release.observed'](releaseOf('v1.4.0', { notes: '- A faster parser' })),
+      eventBuilders['batch.ordered'](orderOf('3-1', 3, '1-1')),
     ]);
     assert.equal(
       input?.text,
@@ -128,8 +137,8 @@ describe('releaseInput', () => {
     const notes = '## Fixes\r\n- A faster parser';
     const input = inputOf([
       ...merged(),
-      released('v1.4.0', { url: releasePage('v1.4.0'), notes }),
-      ordered('3-1', 3, '1-1'),
+      eventBuilders['release.observed'](releaseOf('v1.4.0', { url: releasePage('v1.4.0'), notes })),
+      eventBuilders['batch.ordered'](orderOf('3-1', 3, '1-1')),
     ]);
     assert.ok(input);
     assert.ok(!input.text.includes('\r'));
@@ -137,16 +146,22 @@ describe('releaseInput', () => {
   });
 
   it('has no release input for a batch whose sub-order waits on no release, nor for an order', () => {
-    const coded = [...merged('code'), released('v1.4.0'), ordered('3-1', 3, '1-1')];
+    const coded = [
+      ...merged('code'),
+      eventBuilders['release.observed'](releaseOf('v1.4.0')),
+      eventBuilders['batch.ordered'](orderOf('3-1', 3, '1-1')),
+    ];
     assert.equal(inputOf(coded), undefined);
-    assert.equal(inputOf([...merged(), released('v1.4.0')], '1-1'), undefined);
+    assert.equal(
+      inputOf([...merged(), eventBuilders['release.observed'](releaseOf('v1.4.0'))], '1-1'),
+      undefined,
+    );
   });
 
   it('gives no release input to a sibling sub-order that waits on no release, while #3 waits on one: regression test', () => {
     const events: Event[] = [
-      ordered('1-1', 1),
-      {
-        type: 'order.decomposed',
+      eventBuilders['batch.ordered'](orderOf('1-1', 1)),
+      eventBuilders['order.decomposed']({
         batchId: '1-1',
         subOrders: [
           { issue: 2, repo: lib },
@@ -154,11 +169,11 @@ describe('releaseInput', () => {
           { issue: 4, repo: web },
         ],
         dependencies: [{ subOrder: 3, blockedBy: 2, kind: 'release' }],
-      },
+      }),
       ...merged().slice(2),
-      released('v1.4.0'),
-      ordered('3-1', 3, '1-1'),
-      ordered('4-1', 4, '1-1'),
+      eventBuilders['release.observed'](releaseOf('v1.4.0')),
+      eventBuilders['batch.ordered'](orderOf('3-1', 3, '1-1')),
+      eventBuilders['batch.ordered'](orderOf('4-1', 4, '1-1')),
     ];
     assert.deepStrictEqual(inputOf(events)?.releases, [{ repo: lib, version: 'v1.4.0' }]);
     assert.equal(inputOf(events, '4-1'), undefined);
@@ -168,9 +183,8 @@ describe('releaseInput', () => {
     const core = 'acme/core';
     const corePr = 'https://github.com/acme/core/pull/6';
     const events: Event[] = [
-      ordered('1-1', 1),
-      {
-        type: 'order.decomposed',
+      eventBuilders['batch.ordered'](orderOf('1-1', 1)),
+      eventBuilders['order.decomposed']({
         batchId: '1-1',
         subOrders: [
           { issue: 2, repo: lib },
@@ -181,15 +195,23 @@ describe('releaseInput', () => {
           { subOrder: 3, blockedBy: 2, kind: 'release' },
           { subOrder: 3, blockedBy: 4, kind: 'release' },
         ],
-      },
+      }),
       ...merged().slice(2),
-      ordered('4-1', 4, '1-1'),
-      { type: 'batch.on_tap', batchId: '4-1', pullRequests: [corePr] },
-      { type: 'pull_request.ended', batchId: '4-1', pullRequest: corePr, state: 'merged' },
+      eventBuilders['batch.ordered'](orderOf('4-1', 4, '1-1')),
+      eventBuilders['batch.on_tap']({ batchId: '4-1', pullRequests: [corePr] }),
+      eventBuilders['pull_request.ended']({
+        batchId: '4-1',
+        pullRequest: corePr,
+        state: 'merged',
+      }),
       // Recorded in the other order than the breakdown names the blockers.
-      { type: 'release.observed', repo: core, package: 'core', version: 'v2.0.0' },
-      released('v1.4.0'),
-      ordered('3-1', 3, '1-1'),
+      eventBuilders['release.observed']({
+        repo: core,
+        package: 'core',
+        version: 'v2.0.0',
+      }),
+      eventBuilders['release.observed'](releaseOf('v1.4.0')),
+      eventBuilders['batch.ordered'](orderOf('3-1', 3, '1-1')),
     ];
     const input = inputOf(events);
     assert.deepStrictEqual(input?.releases, [
@@ -205,11 +227,11 @@ describe('releaseInput', () => {
   it("names only the blocker's pull requests merged before the release: regression test", () => {
     const events: Event[] = [
       ...merged(),
-      released('v1.4.0'),
-      ordered('2-2', 2, '1-1'),
-      { type: 'batch.on_tap', batchId: '2-2', pullRequests: [pr(7)] },
-      { type: 'pull_request.ended', batchId: '2-2', pullRequest: pr(7), state: 'merged' },
-      ordered('3-1', 3, '1-1'),
+      eventBuilders['release.observed'](releaseOf('v1.4.0')),
+      eventBuilders['batch.ordered'](orderOf('2-2', 2, '1-1')),
+      eventBuilders['batch.on_tap']({ batchId: '2-2', pullRequests: [pr(7)] }),
+      eventBuilders['pull_request.ended']({ batchId: '2-2', pullRequest: pr(7), state: 'merged' }),
+      eventBuilders['batch.ordered'](orderOf('3-1', 3, '1-1')),
     ];
     const text = inputOf(events)?.text ?? '';
     assert.match(text, /- Merged pull request of #2: https:\/\/github\.com\/acme\/lib\/pull\/5$/);
@@ -217,12 +239,20 @@ describe('releaseInput', () => {
   });
 
   it("gives no release input to a batch with no parent, though its issue is a release-blocked sub-order's: regression test", () => {
-    const events = [...merged(), released('v1.4.0'), ordered('3-1', 3)];
+    const events = [
+      ...merged(),
+      eventBuilders['release.observed'](releaseOf('v1.4.0')),
+      eventBuilders['batch.ordered'](orderOf('3-1', 3)),
+    ];
     assert.equal(inputOf(events), undefined);
   });
 
   it('folds a release recorded before releases had a page or notes as before: regression test', () => {
-    const old: Event = { type: 'release.observed', repo: lib, package: 'lib', version: 'v1.4.0' };
+    const old = eventBuilders['release.observed']({
+      repo: lib,
+      package: 'lib',
+      version: 'v1.4.0',
+    });
     const state = fold([...merged(), old]);
     assert.deepStrictEqual(state.releases, [
       { repo: lib, package: 'lib', version: 'v1.4.0', seq: 2 },
