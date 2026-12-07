@@ -35,6 +35,7 @@ import {
   reviewsRead,
 } from '../helpers/answered-round.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { claudeModels } from '../helpers/models.ts';
 import {
@@ -73,14 +74,13 @@ const asking: StepOutcome = {
     },
   ],
 };
-const answer: Event = {
-  type: 'input.received',
+const answer = eventBuilders['input.received']({
   batchId: 'b1',
   stepId: 'plan',
   by: 'ada',
   via: 'terminal',
   answers: [{ q: 'Which name?', answer: '--json' }],
-};
+});
 
 /** Attempt `n` of `plan`, scheduled as `how` says and started in a session that resumes `resumes`. */
 const running = (
@@ -88,9 +88,14 @@ const running = (
   how: { route?: ScheduleRoute; retry?: true; answered?: true } = {},
   resumes?: number,
 ): Event[] => [
-  { type: 'step.scheduled', batchId: 'b1', stepId: 'plan', attempt: n, deadlineAt, ...how },
-  {
-    type: 'step.started',
+  eventBuilders['step.scheduled']({
+    batchId: 'b1',
+    stepId: 'plan',
+    attempt: n,
+    deadlineAt,
+    ...how,
+  }),
+  eventBuilders['step.started']({
     at,
     batchId: 'b1',
     stepId: 'plan',
@@ -106,10 +111,10 @@ const running = (
       branch: `foedrum/b1/plan/${n}`,
       commit: firstHead,
     },
-  },
+  }),
 ];
-const ended = (n: number, outcome: StepOutcome): Event => ({
-  type: 'step.finished',
+/** The fields of attempt `n` of `plan` ending with `outcome`, in a claude session. */
+const endOf = (n: number, outcome: StepOutcome) => ({
   at,
   batchId: 'b1',
   stepId: 'plan',
@@ -124,17 +129,16 @@ const brewing = [...openedOnTap(), reviewsRead(), ...running(2, { route: reviewR
 const retried = [
   ...brewing,
   reviewsRead([late]),
-  ended(2, crashed),
+  eventBuilders['step.finished'](endOf(2, crashed)),
   ...running(3, { retry: true }, 2),
 ];
 
 const tasteRoute: ScheduleRoute = { from: 'taste', why: 'findings' };
 /** A Taster's attempt that asked for changes at src/a.ts line 1: what sends the step back. */
 const tasted = (attempt = 1): Event[] => [
-  { type: 'step.scheduled', batchId: 'b1', stepId: 'taste', attempt, deadlineAt },
-  { type: 'step.started', at, batchId: 'b1', stepId: 'taste', attempt },
-  {
-    type: 'step.finished',
+  eventBuilders['step.scheduled']({ batchId: 'b1', stepId: 'taste', attempt, deadlineAt }),
+  eventBuilders['step.started']({ at, batchId: 'b1', stepId: 'taste', attempt }),
+  eventBuilders['step.finished']({
     at,
     batchId: 'b1',
     stepId: 'taste',
@@ -148,7 +152,7 @@ const tasted = (attempt = 1): Event[] => [
       kept: [{ file: 'src/a.ts', line: 1, severity: 'minor', why: 'Too bitter', introduced: true }],
       more: 0,
     },
-  } as Event,
+  }),
 ];
 /** The same Taster's attempt, its finding about the change as a whole, with no file. */
 const tastedAsAWhole = (): Event[] =>
@@ -167,7 +171,7 @@ const tastedAsAWhole = (): Event[] =>
 const findingsRound = (output: unknown = null): Event[] => [
   ...brewing,
   reviewsRead([late]),
-  ended(2, { kind: 'succeeded', output: output as null }),
+  eventBuilders['step.finished'](endOf(2, { kind: 'succeeded', output: output as null })),
   ...tasted(),
   ...running(3, { route: tasteRoute }),
 ];
@@ -200,7 +204,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       const events = [
         ...brewing,
         reviewsRead([late]),
-        ended(2, asking),
+        eventBuilders['step.finished'](endOf(2, asking)),
         answer,
         ...running(3, { answered: true }, 2),
       ];
@@ -208,12 +212,21 @@ describe('a review recorded while a review round brews goes to the round (#1378,
     });
 
     it('keeps none for a retry when every recorded review was acted on already', () => {
-      const events = [...brewing, ended(2, crashed), ...running(3, { retry: true }, 2)];
+      const events = [
+        ...brewing,
+        eventBuilders['step.finished'](endOf(2, crashed)),
+        ...running(3, { retry: true }, 2),
+      ];
       assert.equal(stepOf(batchOf(events)).joined, undefined);
     });
 
     it('keeps none for an attempt that is no retry and answers nothing', () => {
-      const events = [...brewing, reviewsRead([late]), ended(2, crashed), ...running(3)];
+      const events = [
+        ...brewing,
+        reviewsRead([late]),
+        eventBuilders['step.finished'](endOf(2, crashed)),
+        ...running(3),
+      ];
       assert.equal(stepOf(batchOf(events)).joined, undefined);
     });
 
@@ -232,7 +245,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
         checksFinished('b1', firstHead),
         ...running(2, { route: checksRoute() }),
         reviewsRead([late]),
-        ended(2, crashed),
+        eventBuilders['step.finished'](endOf(2, crashed)),
         ...running(3, { retry: true }, 2),
       ];
       assert.equal(stepOf(batchOf(events)).joined, undefined);
@@ -242,7 +255,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       const events = [
         ...openedOnTap(),
         ...running(2, { route: reviewRoute([81]) }),
-        ended(2, crashed),
+        eventBuilders['step.finished'](endOf(2, crashed)),
         ...running(3, { retry: true }, 2),
       ];
       assert.equal(stepOf(batchOf(events)).joined, undefined);
@@ -253,7 +266,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
         ...openedOnTap(),
         { ...reviewsRead([late]), pullRequest: elsewhere },
         ...running(2, { route: reviewRoute([81]) }),
-        ended(2, crashed),
+        eventBuilders['step.finished'](endOf(2, crashed)),
         ...running(3, { retry: true }, 2),
       ];
       assert.equal(stepOf(batchOf(events)).joined, undefined);
@@ -263,13 +276,13 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       const events = [
         ...retried,
         reviewsRead([asked(97, 'Again.')]),
-        ended(3, crashed),
+        eventBuilders['step.finished'](endOf(3, crashed)),
         ...running(4, { retry: true }, 3),
-        ended(4, { kind: 'succeeded', output: null }),
+        eventBuilders['step.finished'](endOf(4, { kind: 'succeeded', output: null })),
         // A second round of the same step, sent back for review 99, with its own retry.
         ...running(5, { route: reviewRoute([99]) }),
         reviewsRead([asked(101, 'Once more.')]),
-        ended(5, crashed),
+        eventBuilders['step.finished'](endOf(5, crashed)),
         ...running(6, { retry: true }, 5),
       ];
       const step = stepOf(batchOf(events));
@@ -293,7 +306,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       const events = [
         ...findingsRound(),
         reviewsRead([asked(97, 'Again.')]),
-        ended(3, crashed),
+        eventBuilders['step.finished'](endOf(3, crashed)),
         ...running(4, { retry: true }, 3),
       ];
       const step = stepOf(batchOf(events));
@@ -305,11 +318,11 @@ describe('a review recorded while a review round brews goes to the round (#1378,
     it('keeps none for a findings round that follows a round sent back for its checks', () => {
       const events = [
         ...brewing,
-        ended(2, { kind: 'succeeded', output: null }),
+        eventBuilders['step.finished'](endOf(2, { kind: 'succeeded', output: null })),
         // The review round pushed, and its checks failed: the nearest round is the checks round.
         ...running(3, { route: checksRoute() }),
         reviewsRead([late]),
-        ended(3, { kind: 'succeeded', output: null }),
+        eventBuilders['step.finished'](endOf(3, { kind: 'succeeded', output: null })),
         ...tasted(),
         ...running(4, { route: tasteRoute }),
       ];
@@ -328,29 +341,27 @@ describe('a review recorded while a review round brews goes to the round (#1378,
 
     it("keeps none for a findings round of a step the review round was not sent back to, and leaves them to that step's own", () => {
       const gauge: Event[] = [
-        {
-          type: 'step.scheduled',
+        eventBuilders['step.scheduled']({
           batchId: 'b1',
           stepId: 'gauge',
           attempt: 1,
           deadlineAt,
           route: tasteRoute,
-        },
-        { type: 'step.started', at, batchId: 'b1', stepId: 'gauge', attempt: 1 },
-        {
-          type: 'step.finished',
+        }),
+        eventBuilders['step.started']({ at, batchId: 'b1', stepId: 'gauge', attempt: 1 }),
+        eventBuilders['step.finished']({
           at,
           batchId: 'b1',
           stepId: 'gauge',
           attempt: 1,
           outcome: { kind: 'succeeded', output: null },
           claude,
-        },
+        }),
       ];
       const events = [
         ...brewing,
         reviewsRead([late]),
-        ended(2, { kind: 'succeeded', output: null }),
+        eventBuilders['step.finished'](endOf(2, { kind: 'succeeded', output: null })),
         ...gauge,
         ...running(3, { route: tasteRoute }),
       ];
@@ -363,14 +374,8 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       const events = [
         ...brewing,
         reviewsRead([late]),
-        ended(2, { kind: 'succeeded', output: null }),
-        {
-          type: 'batch.recipe_chosen',
-          batchId: 'b1',
-          recipe: 'ale',
-          reason: 'label',
-          source: 'label',
-        } as const,
+        eventBuilders['step.finished'](endOf(2, { kind: 'succeeded', output: null })),
+        recipeChosenBy.label({ batchId: 'b1', recipe: 'ale', reason: 'label', source: 'label' }),
         ...tasted(),
         ...running(3, { route: tasteRoute }),
       ];
@@ -380,10 +385,10 @@ describe('a review recorded while a review round brews goes to the round (#1378,
     it('reads the reviews the findings rounds after a round took on, up to its next round', () => {
       const events = [
         ...findingsRound(),
-        ended(3, { kind: 'succeeded', output: null }),
+        eventBuilders['step.finished'](endOf(3, { kind: 'succeeded', output: null })),
         ...running(4, { route: reviewRoute([99]) }),
         reviewsRead([late, asked(97, 'Again.')]),
-        ended(4, { kind: 'succeeded', output: null }),
+        eventBuilders['step.finished'](endOf(4, { kind: 'succeeded', output: null })),
         ...tasted(2),
         ...running(5, { route: tasteRoute }),
       ];
@@ -459,7 +464,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       const events = [
         ...brewing,
         reviewsRead([late]),
-        ended(2, asking),
+        eventBuilders['step.finished'](endOf(2, asking)),
         answer,
         ...running(3, { answered: true }, 2),
       ];
@@ -469,7 +474,11 @@ describe('a review recorded while a review round brews goes to the round (#1378,
     });
 
     it('gives a retry that took no review on no review input', async () => {
-      const events = [...brewing, ended(2, crashed), ...running(3, { retry: true }, 2)];
+      const events = [
+        ...brewing,
+        eventBuilders['step.finished'](endOf(2, crashed)),
+        ...running(3, { retry: true }, 2),
+      ];
       const { prompt } = await planned(events, 3);
       assert.doesNotMatch(prompt, /got more changes asked for|Review 95|Rename it\./);
     });
@@ -478,7 +487,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       const events = [
         ...brewing,
         reviewsRead([late]),
-        ended(2, crashed),
+        eventBuilders['step.finished'](endOf(2, crashed)),
         ...running(3, { retry: true }),
       ];
       const { prompt } = await planned(events, 3);
@@ -500,7 +509,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       const events = [
         ...findingsRound(),
         reviewsRead([late, asked(97, 'Again.')]),
-        ended(3, crashed),
+        eventBuilders['step.finished'](endOf(3, crashed)),
         ...running(4, { retry: true }),
       ];
       const { prompt } = await planned(events, 4);
@@ -512,7 +521,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       const events = [
         ...findingsRound(),
         reviewsRead([late, asked(97, 'Again.')]),
-        ended(3, crashed),
+        eventBuilders['step.finished'](endOf(3, crashed)),
         ...running(4, { retry: true }, 3),
       ];
       const { prompt } = await planned(events, 4);
@@ -522,7 +531,11 @@ describe('a review recorded while a review round brews goes to the round (#1378,
     });
 
     it('gives a retry that took none on no review input, though an attempt of its round did', async () => {
-      const events = [...findingsRound(), ended(3, crashed), ...running(4, { retry: true }, 3)];
+      const events = [
+        ...findingsRound(),
+        eventBuilders['step.finished'](endOf(3, crashed)),
+        ...running(4, { retry: true }, 3),
+      ];
       const { prompt } = await planned(events, 4);
       assert.doesNotMatch(prompt, /got more changes asked for|Review 95|Rename it\./);
     });
@@ -634,8 +647,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
     it('refuses the record of the pull request of a batch Stuck with it open, which a brewing batch admits', () => {
       const store = openSqliteEventStore(':memory:');
       try {
-        const stuck: Event = {
-          type: 'batch.stuck',
+        const stuck = eventBuilders['batch.stuck']({
           at,
           batchId: 'b1',
           reason: {
@@ -652,7 +664,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
           },
           options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
           remindAt: deadlineAt,
-        };
+        });
         store.withTransaction((tx) => {
           for (const event of [...openedOnTap(), stuck]) tx.append(event);
         });
@@ -671,12 +683,11 @@ describe('a review recorded while a review round brews goes to the round (#1378,
         const decision = log.issue(
           {
             kind: 'record',
-            event: {
-              type: 'pull_request.reviews_read',
+            event: eventBuilders['pull_request.reviews_read']({
               batchId: 'b1',
               pullRequest: fixPullRequest,
               reviews: [late],
-            },
+            }),
           },
           new Date(at),
         );
@@ -722,7 +733,12 @@ describe('a review recorded while a review round brews goes to the round (#1378,
 
   describe("Foedrum's reply", () => {
     it("names the remarks of the review the round's retry took on, with those of the review that sent it back", () => {
-      const events = [...retried, ended(3, { kind: 'succeeded', output: doneWith([]) as null })];
+      const events = [
+        ...retried,
+        eventBuilders['step.finished'](
+          endOf(3, { kind: 'succeeded', output: doneWith([]) as null }),
+        ),
+      ];
       const [judged] = reviewAnswers(batchOf(events));
       assert.deepStrictEqual(
         judged?.reviews.map(({ id: number }) => number),
@@ -738,7 +754,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       const answered = doneWith([{ disposition: 'fixed', file: 'src/new.ts', line: 5 }]);
       const events = [
         ...findingsRound(doneWith([])),
-        ended(3, { kind: 'succeeded', output: answered as null }),
+        eventBuilders['step.finished'](endOf(3, { kind: 'succeeded', output: answered as null })),
       ];
       const [judged] = reviewAnswers(batchOf(events));
       assert.deepStrictEqual(
@@ -760,7 +776,7 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       const answered = doneWith([{ disposition: 'fixed' }]);
       const events = [
         ...findingsRound(sentBack),
-        ended(3, { kind: 'succeeded', output: answered as null }),
+        eventBuilders['step.finished'](endOf(3, { kind: 'succeeded', output: answered as null })),
       ];
       const [judged] = reviewAnswers(batchOf(events));
       assert.deepStrictEqual(
@@ -789,10 +805,10 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       const events = [
         ...brewing,
         reviewsRead([late]),
-        ended(2, { kind: 'succeeded', output: sentBack as null }),
+        eventBuilders['step.finished'](endOf(2, { kind: 'succeeded', output: sentBack as null })),
         ...tastedAsAWhole(),
         ...running(3, { route: tasteRoute }),
-        ended(3, { kind: 'succeeded', output: answered as null }),
+        eventBuilders['step.finished'](endOf(3, { kind: 'succeeded', output: answered as null })),
       ];
       const [judged] = reviewAnswers(batchOf(events));
       assert.deepStrictEqual(
@@ -813,7 +829,9 @@ describe('a review recorded while a review round brews goes to the round (#1378,
       ]);
       const events = [
         ...findingsRound(sentBack),
-        ended(3, { kind: 'succeeded', output: doneWith([{ disposition: 'fixed' }]) as null }),
+        eventBuilders['step.finished'](
+          endOf(3, { kind: 'succeeded', output: doneWith([{ disposition: 'fixed' }]) as null }),
+        ),
       ];
       const [judged] = reviewAnswers(batchOf(events));
       assert.deepStrictEqual(
@@ -830,7 +848,9 @@ describe('a review recorded while a review round brews goes to the round (#1378,
     it('answers no remark of a review the record no longer holds, whatever the findings round gave at no file', () => {
       const events = [
         ...findingsRound(doneWith([])),
-        ended(3, { kind: 'succeeded', output: doneWith([{ disposition: 'fixed' }]) as null }),
+        eventBuilders['step.finished'](
+          endOf(3, { kind: 'succeeded', output: doneWith([{ disposition: 'fixed' }]) as null }),
+        ),
       ];
       const { reviewsKept: _kept, ...unkept } = batchOf(events);
       const [judged] = reviewAnswers(unkept);

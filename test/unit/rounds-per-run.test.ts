@@ -20,6 +20,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { HeadCheck } from '../../src/schemas/events.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
@@ -141,7 +142,7 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
     const ref = { batchId, stepId, attempt: attempt.attempt };
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     accept({ kind: 'finish', ...ref, ending });
   };
@@ -371,7 +372,7 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
     const ledger = (key: Parameters<typeof effectKey.encode>[0], result: unknown): void =>
       accept({
         kind: 'record',
-        event: { type: 'effect.applied', key: effectKey.encode(key), result },
+        event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
       });
     /**
      * The open action of the batch, its push of `round` at `head` recorded unless the ledger has it
@@ -383,7 +384,7 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
       const ref = { batchId, stepId: 'open', attempt: attempt.attempt };
       accept({
         kind: 'record',
-        event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
       });
       const pushed: PushResult = { branch: 'foedrum/web-7/acme.web', commit: head, from: 'start' };
       if (round !== undefined) ledger(pushKey(batchId, round), pushed);
@@ -392,13 +393,12 @@ describe("a route's rounds per run of the recipe (ADR 0369)", () => {
       if (round !== undefined)
         accept({
           kind: 'record',
-          event: {
-            type: 'pull_request.checks_finished',
+          event: eventBuilders['pull_request.checks_finished']({
             batchId,
             pullRequest: url,
             head,
             checks: [failing],
-          },
+          }),
         });
       accept({
         kind: 'fix_pull_request',

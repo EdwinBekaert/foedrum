@@ -9,6 +9,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const loaded = loadRecipes({
@@ -32,19 +33,17 @@ if (!loaded.valid) throw new Error(loaded.problems.join('\n'));
 
 describe("a route's rounds where its goto step has no attempt (#1261, ADR 0480)", () => {
   const events: Event[] = [
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: '12-1',
       order: { issue: 12 },
       routeBy: '2026-10-22T13:00:00.000Z',
-    },
-    {
-      type: 'batch.recipe_chosen',
+    }),
+    recipeChosenBy.label({
       batchId: '12-1',
       recipe: 'checked',
       reason: 'label',
       source: 'label',
-    },
+    }),
   ];
 
   it('counts none, and loops back to the goto step: regression test', () => {

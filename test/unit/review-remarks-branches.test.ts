@@ -23,6 +23,7 @@ import {
   reviewRoute,
   reviewsRead,
 } from '../helpers/answered-round.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { reviewThenFindingsRound } from '../helpers/later-findings-round.ts';
 import {
@@ -105,26 +106,24 @@ describe('the review rounds that were answered (#1177, ADR 0432)', () => {
   const sent = (outcome?: StepOutcome): Event[] => [
     ...openedOnTap(),
     reviewsRead(),
-    {
-      type: 'step.scheduled',
+    eventBuilders['step.scheduled']({
       batchId: 'b1',
       stepId: 'plan',
       attempt: 2,
       deadlineAt,
       route: reviewRoute([81]),
-    },
-    { type: 'step.started', at, batchId: 'b1', stepId: 'plan', attempt: 2 },
+    }),
+    eventBuilders['step.started']({ at, batchId: 'b1', stepId: 'plan', attempt: 2 }),
     ...(outcome === undefined
       ? []
       : [
-          {
-            type: 'step.finished',
+          eventBuilders['step.finished']({
             at,
             batchId: 'b1',
             stepId: 'plan',
             attempt: 2,
             outcome,
-          } as const,
+          }),
         ]),
   ];
 
@@ -194,21 +193,30 @@ describe('the earlier rounds of a Taster around a review round (#1177, ADR 0191,
     const open = opened.findIndex((e) => e.type === 'step.scheduled' && e.stepId === OPEN);
     return [
       ...opened.slice(0, open),
-      { type: 'step.scheduled', batchId: 'b1', stepId: 'taste', attempt: 1, deadlineAt: later },
-      { type: 'step.started', at: later, batchId: 'b1', stepId: 'taste', attempt: 1 },
-      {
-        type: 'step.finished',
+      eventBuilders['step.scheduled']({
+        batchId: 'b1',
+        stepId: 'taste',
+        attempt: 1,
+        deadlineAt: later,
+      }),
+      eventBuilders['step.started']({ at: later, batchId: 'b1', stepId: 'taste', attempt: 1 }),
+      eventBuilders['step.finished']({
         at: later,
         batchId: 'b1',
         stepId: 'taste',
         attempt: 1,
         outcome: { kind: 'succeeded', output: approval as unknown as null },
-      },
+      }),
       ...opened.slice(open),
       reviewsRead(),
       ...answeredRound(reviewRoute([81]), doneWith([{ disposition: 'pre-existing', why: 'old' }])),
-      { type: 'step.scheduled', batchId: 'b1', stepId: 'taste', attempt: 2, deadlineAt: later },
-      { type: 'step.started', at: later, batchId: 'b1', stepId: 'taste', attempt: 2 },
+      eventBuilders['step.scheduled']({
+        batchId: 'b1',
+        stepId: 'taste',
+        attempt: 2,
+        deadlineAt: later,
+      }),
+      eventBuilders['step.started']({ at: later, batchId: 'b1', stepId: 'taste', attempt: 2 }),
     ];
   };
 

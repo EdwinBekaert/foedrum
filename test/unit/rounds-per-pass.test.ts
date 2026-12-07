@@ -13,6 +13,7 @@ import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import type { MergeResult } from '../../src/schemas/store.ts';
 import { attemptEvents } from '../helpers/attempt-events.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 const deadlineAt = '2026-10-22T13:00:00.000Z';
@@ -64,8 +65,8 @@ if (!loaded.valid) throw new Error(loaded.problems.join('\n'));
 const { recipes } = loaded;
 
 const ordered = (recipe: string): Event[] => [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe, reason: 'label', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe, reason: 'label', source: 'label' }),
 ];
 
 const attempt = attemptEvents;
@@ -166,9 +167,13 @@ describe("the route input of a failed check's attempt, where its start merge kep
   const failed: ScheduleRoute = { from: 'green', why: 'failed' };
   const events: Event[] = [
     ...attempt('implement', 1),
-    { type: 'step.scheduled', batchId: '12-1', stepId: 'green', attempt: 1, deadlineAt },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({
+      batchId: '12-1',
+      stepId: 'green',
+      attempt: 1,
+      deadlineAt,
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'green',
@@ -179,15 +184,14 @@ describe("the route input of a failed check's attempt, where its start merge kep
         branch: 'foedrum/12-1/web',
         commit: 'c'.repeat(40),
       },
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'green',
       attempt: 1,
       outcome: { kind: 'failed', retryable: false, reason: 'npm test exited 1' },
-    },
+    }),
     ...attempt('implement', 2, failed, false),
   ];
   const planned = (merge: MergeResult | undefined) =>
@@ -211,16 +215,16 @@ describe("the route input of a failed check's attempt, where its start merge kep
 });
 
 describe("the base branch a routed attempt's kept merge names (#1223, ADR 0461)", () => {
-  const checked = (branch: string): Event => ({
-    type: 'pull_request.base_checked',
-    batchId: '12-1',
-    pullRequest,
-    branch,
-    tip,
-    head,
-    conflicts: ['src/a.ts'],
-  });
-  const batch = batchOf('brewed', [checked('release')]);
+  const batch = batchOf('brewed', [
+    eventBuilders['pull_request.base_checked']({
+      batchId: '12-1',
+      pullRequest,
+      branch: 'release',
+      tip,
+      head,
+      conflicts: ['src/a.ts'],
+    }),
+  ]);
 
   it("is its pull request's base for a pull request's route", () => {
     const fix: ScheduleRoute = { from: 'open', why: 'pull_request', pullRequest, head };
@@ -249,8 +253,7 @@ describe('a routed attempt a Stuck abandoned before it started (#1223, ADR 0461)
     ...attempt('implement', 1),
     ...attempt('green', 1),
     ...attempt('implement', 2, failed, false),
-    {
-      type: 'batch.stuck',
+    eventBuilders['batch.stuck']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       reason: {
@@ -261,8 +264,13 @@ describe('a routed attempt a Stuck abandoned before it started (#1223, ADR 0461)
       },
       options: ['retry', 'cancel'],
       remindAt: deadlineAt,
-    },
-    { type: 'batch.resumed', batchId: '12-1', by: 'ada', via: 'terminal', action: 'retry' },
+    }),
+    eventBuilders['batch.resumed']({
+      batchId: '12-1',
+      by: 'ada',
+      via: 'terminal',
+      action: 'retry',
+    }),
     ...attempt('implement', 3, failed),
     ...attempt('green', 2),
     ...attempt('mutants', 1),
@@ -278,8 +286,7 @@ describe('a routed attempt a Stuck abandoned before it started (#1223, ADR 0461)
 });
 
 describe('a routed attempt a Stuck abandoned, by the route that scheduled it (#1223, ADR 0461)', () => {
-  const stuck: Event = {
-    type: 'batch.stuck',
+  const stuck = eventBuilders['batch.stuck']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     reason: {
@@ -290,21 +297,19 @@ describe('a routed attempt a Stuck abandoned, by the route that scheduled it (#1
     },
     options: ['retry', 'cancel'],
     remindAt: deadlineAt,
-  };
-  const retry: Event = {
-    type: 'batch.resumed',
+  });
+  const retry = eventBuilders['batch.resumed']({
     batchId: '12-1',
     by: 'ada',
     via: 'terminal',
     action: 'retry',
-  };
+  });
   /** Attempt `number` of implement, scheduled by `route` and abandoned by a Stuck, started or not. */
   const abandoned = (number: number, route: ScheduleRoute, started: boolean): Event[] => [
     ...attempt('implement', number, route, false),
     ...(started
       ? [
-          {
-            type: 'step.started' as const,
+          eventBuilders['step.started']({
             batchId: '12-1',
             stepId: 'implement',
             attempt: number,
@@ -315,7 +320,7 @@ describe('a routed attempt a Stuck abandoned, by the route that scheduled it (#1
               branch: 'foedrum/12-1/web',
               commit: 'c'.repeat(40),
             },
-          },
+          }),
         ]
       : []),
     stuck,
@@ -359,8 +364,7 @@ describe('a routed attempt a Stuck abandoned, by the route that scheduled it (#1
 
 // A person's retry or answer after a Stuck schedules the step's next attempt as decide does: with
 // `retry: true` or `answered: true` and no route, which stands in for the routed attempt before it.
-const stuckEvent: Event = {
-  type: 'batch.stuck',
+const stuckEvent = eventBuilders['batch.stuck']({
   at: '2026-10-15T12:00:00.000Z',
   batchId: '12-1',
   reason: {
@@ -371,14 +375,13 @@ const stuckEvent: Event = {
   },
   options: ['retry', 'cancel'],
   remindAt: deadlineAt,
-};
-const resumedEvent: Event = {
-  type: 'batch.resumed',
+});
+const resumedEvent = eventBuilders['batch.resumed']({
   batchId: '12-1',
   by: 'ada',
   via: 'terminal',
   action: 'retry',
-};
+});
 /** The attempt a person's follow-up scheduled: no route, started and finished. */
 const followUp = (stepId: string, number: number, how: 'retry' | 'answered'): Event[] =>
   attempt(stepId, number).map((event) =>
@@ -393,8 +396,7 @@ const abandonedUnstarted = (stepId: string, number: number, route: ScheduleRoute
 /** The same, after it started. */
 const abandonedStarted = (stepId: string, number: number, route: ScheduleRoute): Event[] => [
   ...attempt(stepId, number, route, false),
-  {
-    type: 'step.started',
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId,
@@ -405,7 +407,7 @@ const abandonedStarted = (stepId: string, number: number, route: ScheduleRoute):
       branch: 'foedrum/12-1/web',
       commit: 'c'.repeat(40),
     },
-  },
+  }),
   stuckEvent,
   resumedEvent,
 ];

@@ -12,6 +12,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -44,18 +45,15 @@ const loaded = loadRecipes({
 assert.ok(loaded.valid);
 
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  {
-    type: 'batch.recipe_chosen',
+  eventBuilders['batch.ordered']({
     batchId: '12-1',
-    recipe: 'pale',
-    reason: 'label',
-    source: 'label',
-  },
-  { type: 'step.scheduled', ...ref, deadlineAt },
+    order: { issue: 12 },
+    routeBy: deadlineAt,
+  }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label', source: 'label' }),
+  eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
 ];
-const started: Event = {
-  type: 'step.started',
+const started = eventBuilders['step.started']({
   at: '2026-10-15T12:00:00.000Z',
   ...ref,
   session: { id: sessionId, worktree },
@@ -65,21 +63,14 @@ const started: Event = {
     branch: 'foedrum/12-1/brew/1',
     commit: 'c'.repeat(40),
   },
-};
-const finished = (reason: string): Event => ({
-  type: 'step.finished',
-  at: '2026-10-15T12:00:00.000Z',
-  ...ref,
-  outcome: { kind: 'failed', retryable: true, reason },
 });
 const retried: Event[] = [
-  { type: 'step.scheduled', ...second, deadlineAt, retry: true },
-  {
-    type: 'step.started',
+  eventBuilders['step.scheduled']({ ...second, deadlineAt, retry: true }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...second,
     session: { id: sessionId, resumes: sessionId, worktree },
-  },
+  }),
 ];
 
 /** The plan of brew#2 after `events`, with the settings of brew#1 where its runner kept a copy. */
@@ -107,13 +98,31 @@ describe('the plan of the retry of an attempt lost because its driver stopped (A
   const stopped = 'the attempt was lost: the lease of cellar expired at 2026-10-15T12:30:00.000Z';
 
   it('names the copy of the out doc the cut-off run left, which its runner kept', async () => {
-    const plan = await planAfter([...ordered, started, finished(stopped), ...retried]);
+    const plan = await planAfter([
+      ...ordered,
+      started,
+      eventBuilders['step.finished']({
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        outcome: { kind: 'failed', retryable: true, reason: stopped },
+      }),
+      ...retried,
+    ]);
     assert.deepEqual(plan.call.session, { kind: 'resume', id: sessionId });
     assert.equal(plan.outDocFrom, join(workRoot, 'attempt-settings', '12-1', 'brew', '1.out.md'));
   });
 
   it('names none after a failure of another reason, whose session reads as it does (regression test)', async () => {
-    const plan = await planAfter([...ordered, started, finished('claude crashed'), ...retried]);
+    const plan = await planAfter([
+      ...ordered,
+      started,
+      eventBuilders['step.finished']({
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
+      }),
+      ...retried,
+    ]);
     assert.equal(plan.outDocFrom, undefined);
   });
 });
