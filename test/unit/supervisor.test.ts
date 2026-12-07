@@ -15,7 +15,7 @@ import {
 import type { Event } from '../../src/schemas/events.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
-import { eventBuilders } from '../helpers/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
   baseChecked,
@@ -472,7 +472,10 @@ describe('planTick: a stop longer than a deadline (ADR 1613, amending ADR 0529)'
 
   it('only releases the lease this start expired of an attempt that finished, though its deadline passed: regression test', () => {
     const events: Event[] = [
-      ...brewing('b1', past),
+      ordered('b1'),
+      recipeChosenBy.label({ recipe: 'pint' }),
+      scheduled('b1', past),
+      started('b1'),
       eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
