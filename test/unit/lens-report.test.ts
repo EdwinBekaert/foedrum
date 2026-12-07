@@ -21,6 +21,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event, RecordedFindings, Usage } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const deadlineAt = '2026-10-26T10:00:00.000Z';
@@ -89,8 +90,8 @@ const finding = (
 const through = (lens: string, found: Found): Found => ({ ...found, lens });
 
 const ordered = (batchId: string, issue: number, recipe = 'nip'): Event[] => [
-  { type: 'batch.ordered', batchId, order: { issue }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId, recipe, reason: 'label', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId, recipe, reason: 'label', source: 'label' }),
 ];
 
 type Outcome = Extract<Event, { type: 'step.finished' }>['outcome'];
@@ -109,17 +110,15 @@ const attempt = (
   outcome: Outcome,
   ran: Ran = {},
 ): Event[] => [
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     batchId,
     stepId,
     attempt: n,
     deadlineAt,
     ...(ran.from === undefined ? {} : { route: { from: ran.from, why: 'findings' } }),
-  },
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt: n },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt: n }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId,
     stepId,
@@ -128,7 +127,7 @@ const attempt = (
     ...(ran.usage === undefined ? {} : { usage: ran.usage }),
     ...(ran.findings === undefined ? {} : { findings: ran.findings }),
     ...(ran.model === undefined ? {} : { claude: { version: '2.1.0', model: ran.model } }),
-  },
+  }),
 ];
 /** A Taster's success: advisory, or approving. */
 const tasted = (findings: Found[]): Outcome => ({
@@ -534,13 +533,7 @@ describe('lensReport', () => {
       ...ordered('b1', 1),
       ...attempt('b1', 'correctness', 1, tasted([finding('src/a.ts', 1)])),
       // A person chose another recipe, whose files no longer have the step.
-      {
-        type: 'batch.recipe_chosen',
-        batchId: 'b1',
-        recipe: 'old',
-        reason: 'retry',
-        source: 'label',
-      },
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'old', reason: 'retry', source: 'label' }),
       ...attempt('b1', 'correctness', 2, tasted([])),
     ] satisfies Event[];
     const made = report(events);

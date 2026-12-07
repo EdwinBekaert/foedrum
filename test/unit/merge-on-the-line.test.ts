@@ -18,6 +18,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { isAncestorIn } from '../../src/workspace/clone-git.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 
 describe('isAncestorIn (ADR 0452)', () => {
@@ -88,44 +89,42 @@ const started = (stepId: string, commit: string): Event[] => {
     commit,
   };
   return [
-    { type: 'step.scheduled', ...at(stepId), deadlineAt: '2026-10-18T12:30:00.000Z' },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({ ...at(stepId), deadlineAt: '2026-10-18T12:30:00.000Z' }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...at(stepId),
       session: { id: sessions[stepId] ?? '', worktree: worktree.path },
       worktree,
-    },
+    }),
   ];
 };
 const gaugeTip = 'e'.repeat(40);
-/** A succeeded step; the Gauger's records the tip its commits end at. */
-const finished = (stepId: string, output: object, tip?: string): Event => ({
-  type: 'step.finished',
-  at: '2026-10-15T12:00:00.000Z',
-  ...at(stepId),
-  outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', ...output } },
-  ...(tip === undefined ? {} : { tip }),
-});
-const merge: Event = {
-  type: 'effect.applied',
-  key: effectKey.encode(baseMergeKey(at('implement'))),
-  result: merged,
-};
 const events: Event[] = [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: '12-1',
     order: { issue: 12 },
     routeBy: '2026-10-18T14:00:00.000Z',
-  },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+  }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' }),
   ...started('map', gaugeStart),
-  finished('map', {}),
+  eventBuilders['step.finished']({
+    at: '2026-10-15T12:00:00.000Z',
+    ...at('map'),
+    outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done' } },
+  }),
   ...started('gauge', gaugeStart),
-  finished('gauge', { tests: ['adds'] }, gaugeTip),
+  // The Gauger's records the tip its commits end at.
+  eventBuilders['step.finished']({
+    at: '2026-10-15T12:00:00.000Z',
+    ...at('gauge'),
+    outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', tests: ['adds'] } },
+    tip: gaugeTip,
+  }),
   ...started('implement', 'c'.repeat(40)),
-  merge,
+  eventBuilders['effect.applied']({
+    key: effectKey.encode(baseMergeKey(at('implement'))),
+    result: merged,
+  }),
 ];
 const gaugeDiff = [
   'diff --git a/test/add.test.mjs b/test/add.test.mjs',

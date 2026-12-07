@@ -23,6 +23,7 @@ import type { GravityReading, HeadCheck, UnreportedTests } from '../../src/schem
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import type { ChangeSize, PushResult } from '../../src/schemas/store.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
@@ -156,7 +157,7 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
   const ledger = (key: Parameters<typeof effectKey.encode>[0], result: unknown): void =>
     accept({
       kind: 'record',
-      event: { type: 'effect.applied', key: effectKey.encode(key), result },
+      event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
     });
   /** The scheduled attempt of `stepId`, started (at `commit`) and ended with `ending`. */
   const run = (
@@ -178,7 +179,7 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
         : { worktree: { repo: 'acme/web', path: `/w/${stepId}`, branch: stepId, commit } };
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref, ...worktree },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref, ...worktree }),
     });
     accept({
       kind: 'finish',
@@ -232,13 +233,12 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
     const attempt = 1;
     accept({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId,
         stepId: 'open',
         attempt,
-      },
+      }),
     });
     ledger(pushKey(batchId, 1), pushed);
     ledger(pullRequestKey(batchId), url);
@@ -247,13 +247,12 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
   const checksFinished = (): void =>
     accept({
       kind: 'record',
-      event: {
-        type: 'pull_request.checks_finished',
+      event: eventBuilders['pull_request.checks_finished']({
         batchId,
         pullRequest: url,
         head,
         checks: [passed('ci/build')],
-      },
+      }),
     });
   /** The mashed batch brewed to On tap, every check on its head finished. */
   const onTap = (): void => {
@@ -269,7 +268,10 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
       const encoded = effectKey.encode(key);
       const found = await effects.target.find(encoded);
       const result = found === undefined ? await effects.target.apply(encoded) : found.result;
-      accept({ kind: 'record', event: { type: 'effect.applied', key: encoded, result } });
+      accept({
+        kind: 'record',
+        event: eventBuilders['effect.applied']({ key: encoded, result }),
+      });
     }
     return keys.map(({ effect }) => effect);
   };
@@ -795,15 +797,14 @@ describe('the merge brief of a batch mashed to a building recipe (#867)', () => 
     };
     accept({
       kind: 'record',
-      event: {
-        type: 'pull_request.base_checked',
+      event: eventBuilders['pull_request.base_checked']({
         batchId,
         pullRequest: url,
         branch: 'main',
         tip: 'b'.repeat(40),
         head,
         conflicts: ['src/a.ts'],
-      },
+      }),
     });
     assert.deepStrictEqual(
       baseConflictEffects({ marks, recipes })

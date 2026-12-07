@@ -12,6 +12,7 @@ import { type MergeBriefHost, mergeBriefEffects } from '../../src/engine/merge-b
 import { pullRequestKey, pushKey } from '../../src/engine/pull-request.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { AskedReview, HeadCheck } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
 const url = 'https://github.com/acme/web/pull/12';
@@ -57,7 +58,7 @@ describe('the merge brief names the reviews a round took on (#1378, ADR 0534)', 
   const ledger = (key: Parameters<typeof effectKey.encode>[0], result: unknown): void =>
     accept({
       kind: 'record',
-      event: { type: 'effect.applied', key: effectKey.encode(key), result },
+      event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
     });
   /** The latest scheduled attempt of `stepId`, started and ended with `ending`. */
   const run = (stepId: string, ending: Ending = done): void => {
@@ -65,7 +66,7 @@ describe('the merge brief names the reviews a round took on (#1378, ADR 0534)', 
     const ref = { batchId: 'web-7', stepId, attempt: Math.max(...(attempts?.keys() ?? [])) };
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     accept({ kind: 'finish', ...ref, ending });
   };
@@ -75,7 +76,7 @@ describe('the merge brief names the reviews a round took on (#1378, ADR 0534)', 
     const ref = { batchId: 'web-7', stepId: OPEN, attempt: Math.max(...(attempts?.keys() ?? [])) };
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     ledger(pushKey('web-7', round), { branch: 'foedrum/web-7/acme.web', commit, from: 'start' });
     if (round === 1) ledger(pullRequestKey('web-7'), url);
@@ -84,7 +85,11 @@ describe('the merge brief names the reviews a round took on (#1378, ADR 0534)', 
   const read = (reviews: AskedReview[]): void =>
     accept({
       kind: 'record',
-      event: { type: 'pull_request.reviews_read', batchId: 'web-7', pullRequest: url, reviews },
+      event: eventBuilders['pull_request.reviews_read']({
+        batchId: 'web-7',
+        pullRequest: url,
+        reviews,
+      }),
     });
 
   /** Review 81 sent the batch back, and review 95 is recorded while the round's Cellarman runs. */
@@ -108,13 +113,12 @@ describe('the merge brief names the reviews a round took on (#1378, ADR 0534)', 
     open(2, fixed);
     accept({
       kind: 'record',
-      event: {
-        type: 'pull_request.checks_finished',
+      event: eventBuilders['pull_request.checks_finished']({
         batchId: 'web-7',
         pullRequest: url,
         head: fixed,
         checks: [passed],
-      },
+      }),
     });
   };
 
@@ -132,7 +136,10 @@ describe('the merge brief names the reviews a round took on (#1378, ADR 0534)', 
     for (const key of effects.due(log.state(), 'web-7')) {
       const encoded = effectKey.encode(key);
       const result = await effects.target.apply(encoded);
-      accept({ kind: 'record', event: { type: 'effect.applied', key: encoded, result } });
+      accept({
+        kind: 'record',
+        event: eventBuilders['effect.applied']({ key: encoded, result }),
+      });
     }
     return comments.at(-1) ?? '';
   };
