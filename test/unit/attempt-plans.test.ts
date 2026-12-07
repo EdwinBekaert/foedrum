@@ -7,20 +7,28 @@ import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { type AttemptPlansOptions, createAttemptPlans } from '../../src/brewers/attempt-plans.ts';
-import type { OutDocRead } from '../../src/brewers/claude-runner.ts';
+import type { ClaudeAttemptPlan, OutDocRead } from '../../src/brewers/claude-runner.ts';
 import { baseMergeKey } from '../../src/engine/base-merge.ts';
+import type { BrewerRunner } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { checksInput } from '../../src/engine/check-readings.ts';
+import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { Ending } from '../../src/engine/decide.ts';
+import { type Driver, openDriver } from '../../src/engine/driver.ts';
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { type ReadPaths, touchesChecked } from '../../src/engine/plan-touches.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
+import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { worktreeClaims } from '../../src/engine/worktree-claims.ts';
 import type { Event, GravityReading } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
-import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { brewerText, recipeText, writerFile } from '../helpers/brewery-files.ts';
+import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
+import { fakeLock } from '../helpers/fake-lock.ts';
+import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
+import { waitUntil } from '../helpers/load.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -3963,5 +3971,265 @@ describe('createAttemptPlans: the attempt a rewind scheduled (ADR 0470)', () => 
     const { prompt } = await plans.plan({ ...start, ref: second });
     assert.match(prompt, /name="order">\nAdd a --json flag\.\n/);
     assert.doesNotMatch(prompt, /name="rewind"/);
+  });
+});
+
+// A driver brews an order's one-step recipe from the Brewery's files, each attempt planned by the
+// attempt plans as the claude runner asks for its plan, then played by the fake brewer runner in
+// fake worktrees. That claude runs a plan, its prompt on stdin, is claude-runner.test.ts's, on
+// recorded streams (ADR 1583).
+describe("createAttemptPlans through openDriver: one step from the Brewery's files", () => {
+  const batchId = 'api-12';
+  const session = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  const clone = join('/clones', 'acme', 'api');
+  // Where each worktree starts: distinct from the fake's default, so the count's start is this.
+  const commit = 'e'.repeat(40);
+  const worktreeOf = (attempt: number) =>
+    join('work', 'acme.api', 'attempts', batchId, 'brew', String(attempt));
+  // A brewer that commits says testFirst: false (ADR 0064); this driver has no code host, so the
+  // batch goes Stuck at the pull request.
+  const files = loadRecipes({
+    recipes: [
+      {
+        path: 'recipes/stout.jsonc',
+        text: recipeText(
+          'stout',
+          [
+            { id: 'brew', brewer: 'cellarman', model: 'light', effort: 'small' },
+            { action: 'openPullRequest' },
+          ],
+          { testFirst: false },
+        ),
+      },
+    ],
+    brewers: [
+      writerFile('cellarman', {
+        inputs: [{ name: 'order', from: 'order' }],
+        output: { doc: 'brew.md', schema: 'outDoc' },
+        tools: { allow: ['Read', 'Write'] },
+        maxAttempts: 1,
+      }),
+    ],
+  });
+  assert.ok(files.valid, files.valid ? '' : files.problems.join('\n'));
+
+  /**
+   * Brews the order while the fake runner plays `brew`, each attempt planned first; when it asks
+   * and `answers` are given, answers it once and brews on.
+   */
+  const brewWith = async (
+    brew: readonly Behaviour[],
+    answers?: readonly { q: string; answer: string }[],
+  ) => {
+    const store = openSqliteEventStore(':memory:');
+    let driver: Driver | undefined;
+    const state = () => {
+      assert.ok(driver !== undefined);
+      return driver.state();
+    };
+    const plans = createAttemptPlans({
+      state,
+      brewers: files.brewers,
+      models: claudeModels({ light: 'claude-haiku-5-5' }),
+      repoTools: () => [],
+      clone: () => clone,
+      sandbox: false,
+      workRoot,
+      env: { base: { PATH: '/usr/bin' }, forced: {} },
+      orderText: async () => 'Add a --json flag.',
+      orderComments: async () => [],
+      files: { read: () => ({ kind: 'missing' }), makeFolder: () => {} },
+    });
+    const fake = fakeBrewerRunner({ brew });
+    const planned: ClaudeAttemptPlan[] = [];
+    // As the claude runner does: the plan first, then the run, whose init reports the model the
+    // plan asked for.
+    const runner: BrewerRunner = {
+      start: (attempt) => ({
+        ended: plans.plan(attempt).then(async (plan) => {
+          planned.push(plan);
+          const end = await fake.start(attempt).ended;
+          return {
+            ...end,
+            session: {
+              sessionId: plan.call.session.id,
+              model: plan.call.model,
+              claudeVersion: '2.1.301',
+            },
+          };
+        }),
+        stop: () => {},
+      }),
+      progress: fake.progress,
+    };
+    const log = createCommandLog({ store, recipes: files.recipes });
+    const now = new Date('2026-10-18T12:00:00.000Z');
+    assert.equal(log.issue({ kind: 'order', batchId, order: { issue: 12 } }, now).kind, 'accepted');
+    const route = {
+      kind: 'route',
+      batchId,
+      recipe: 'stout',
+      reason: 'label',
+      source: 'label',
+    } as const;
+    assert.equal(log.issue(route, now).kind, 'accepted');
+    driver = await openDriver({
+      store,
+      runner,
+      recipes: files.recipes,
+      clock: () => now,
+      lock: () => fakeLock('cellar'),
+      takes: () => true,
+      stateBranch: { flush: async () => ({ kind: 'unchanged' }) },
+      limits: plans.limits,
+      sessionId: () => session,
+      worktrees: [
+        {
+          repo: 'acme/api',
+          base: 'origin/main',
+          manager: fakeWorktrees({ root: join('work', 'acme.api', 'attempts'), commit }),
+        },
+      ],
+    });
+    try {
+      const lane = () => state().batches.get(batchId)?.lane;
+      const brewing = () =>
+        waitUntil(`${batchId} to stop brewing`, async () => {
+          if (lane()?.kind !== 'brewing') return true;
+          await driver?.drive();
+          return false;
+        });
+      await brewing();
+      const asked = lane();
+      if (answers !== undefined && asked?.kind === 'stuck' && asked.reason.kind === 'needs_input') {
+        const answer = { kind: 'answer', batchId, by: 'octocat', via: 'terminal' } as const;
+        assert.equal(log.issue({ ...answer, answers: [...answers] }, now).kind, 'accepted');
+        await brewing();
+      }
+      const events = store.eventsAfter(0).map(({ event }) => event);
+      return { events, lane: lane(), planned };
+    } finally {
+      driver.close();
+      store.close();
+    }
+  };
+
+  it('plans the step in the worktree and session the driver recorded, records what claude reported, and goes Stuck at the pull request with no code host', async () => {
+    const { events, lane, planned } = await brewWith([behave.succeed('Brewed')]);
+    assert.deepEqual(
+      events.map((event) => event.type),
+      [
+        'batch.ordered',
+        'batch.recipe_chosen',
+        'step.scheduled',
+        'step.started',
+        'step.finished',
+        // The openPullRequest action, blocked: the driver has no code host (ADR 0084).
+        'step.scheduled',
+        'step.started',
+        'step.finished',
+        'batch.stuck',
+      ],
+    );
+    const [, , , started, finished] = events;
+    assert.deepEqual(started?.type === 'step.started' && started.session, {
+      id: session,
+      worktree: worktreeOf(1),
+    });
+    assert.deepEqual(started?.type === 'step.started' && started.worktree, {
+      repo: 'acme/api',
+      path: worktreeOf(1),
+      branch: `foedrum/${batchId}/brew/1`,
+      commit,
+    });
+    assert.deepEqual(finished?.type === 'step.finished' && finished.claude, {
+      model: 'claude-haiku-5-5',
+      version: '2.1.301',
+    });
+    assert.deepEqual(finished?.type === 'step.finished' && finished.outcome, {
+      kind: 'succeeded',
+      output: { status: 'done', summary: 'Brewed', assumptions: [] },
+    });
+    assert.equal(
+      lane?.kind === 'stuck' && lane.reason.kind === 'blocked' && lane.reason.stepId,
+      'open-pull-request',
+    );
+    // One plan, of the brewer step: in its worktree and session, at the step's model level, its
+    // commits counted on the attempt's branch in the clone.
+    assert.equal(planned.length, 1);
+    const [plan] = planned;
+    assert.equal(plan?.cwd, worktreeOf(1));
+    assert.deepEqual(plan?.call.session, { kind: 'new', id: session });
+    assert.equal(plan?.call.model, 'claude-haiku-5-5');
+    assert.deepEqual(plan?.commits, { clone, branch: `foedrum/${batchId}/brew/1` });
+    // The order's text in nonce tags, with the out doc contract that tells it to commit.
+    assert.match(
+      plan?.prompt ?? '',
+      /<untrusted-input-[0-9a-f]{32} source="issue #12 body" name="order">\nAdd a --json flag\.\n/,
+    );
+    assert.match(plan?.prompt ?? '', /When you finish, write brew\.md\./);
+    assert.match(
+      plan?.prompt ?? '',
+      /Commit your changes with git add and git commit before you write brew\.md/,
+    );
+  });
+
+  it('gives the answer to the session that asked, in the worktree it made, on the branch it commits to (#327, ADR 0118)', async () => {
+    const question = {
+      q: 'Which flag?',
+      options: ['--json', '--format=json'],
+      recommended: '--json',
+      whyBlocking: 'Scripts will depend on it',
+    };
+    const { events, planned } = await brewWith(
+      [behave.needInput([question]), behave.succeed('Brewed')],
+      [{ q: question.q, answer: '--format=json' }],
+    );
+    const starts = events.flatMap((event) =>
+      event.type === 'step.started' && event.stepId === 'brew' ? [event] : [],
+    );
+    assert.equal(starts.length, 2);
+    const [, second] = starts;
+    assert.deepEqual(second?.session, { id: session, resumes: session, worktree: worktreeOf(1) });
+    assert.equal(second?.worktree, undefined);
+    assert.deepEqual(
+      events.flatMap((event) =>
+        event.type === 'step.finished' && event.stepId === 'brew' ? [event.outcome.kind] : [],
+      ),
+      ['needs_input', 'succeeded'],
+    );
+    const [asking, resumed] = planned;
+    assert.equal(planned.length, 2);
+    assert.deepEqual(resumed?.call.session, { kind: 'resume', id: session });
+    assert.equal(resumed?.cwd, worktreeOf(1));
+    assert.deepEqual(resumed?.commits, { clone, branch: `foedrum/${batchId}/brew/1` });
+    const answered = /^A human answered the questions the run before this one asked\./;
+    assert.match(resumed?.prompt ?? '', answered);
+    assert.doesNotMatch(asking?.prompt ?? '', answered);
+    assert.match(
+      resumed?.prompt ?? '',
+      /source="answers to the questions of step brew" name="answers">\nQ: Which flag\?\nA: --format=json\n/,
+    );
+  });
+
+  it("goes Stuck on a divergence when the brewer says done but committed nothing since its worktree's start (#196)", async () => {
+    const { events, lane } = await brewWith([behave.succeedWithoutCommit('Brewed')]);
+    assert.deepEqual(
+      events.map((event) => event.type),
+      [
+        'batch.ordered',
+        'batch.recipe_chosen',
+        'step.scheduled',
+        'step.started',
+        'step.finished',
+        'batch.stuck',
+      ],
+    );
+    assert.deepEqual(lane?.kind === 'stuck' && lane.reason, {
+      kind: 'blocked',
+      stepId: 'brew',
+      blockerKind: 'divergence',
+      summary: 'the out doc says done, but the brewer made no commit since eeeeeee: Brewed',
+    });
   });
 });
