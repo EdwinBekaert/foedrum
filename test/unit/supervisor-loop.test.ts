@@ -36,7 +36,12 @@ const orderOf = (batchId: string, routeBy = 24 * 60) => ({
 const brewing = (batchId: string, deadline: number, recipe = 'pint'): Event[] => [
   eventBuilders['batch.ordered'](orderOf(batchId)),
   recipeChosenBy.label({ batchId, recipe, reason: 'feature label' }),
-  eventBuilders['step.scheduled']({ batchId, stepId: 'plan', attempt: 1, deadlineAt: iso(deadline) }),
+  eventBuilders['step.scheduled']({
+    batchId,
+    stepId: 'plan',
+    attempt: 1,
+    deadlineAt: iso(deadline),
+  }),
   eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     batchId,

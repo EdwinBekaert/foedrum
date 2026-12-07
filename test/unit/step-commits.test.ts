@@ -208,7 +208,11 @@ describe('stepCommits (ADR 0478)', () => {
       }),
       eventBuilders['step.scheduled']({ ...ids(2), deadlineAt, retry: true }),
       // No worktree of its own: it ran in the first attempt's.
-      eventBuilders['step.started']({ at, ...ids(2), session: { ...session, resumes: session.id } }),
+      eventBuilders['step.started']({
+        at,
+        ...ids(2),
+        session: { ...session, resumes: session.id },
+      }),
       eventBuilders['step.finished']({ at, ...ids(2), outcome: succeeded, tip: SECOND_TIP }),
     ]);
     assert.deepEqual(commits, { from: START, to: SECOND_TIP });

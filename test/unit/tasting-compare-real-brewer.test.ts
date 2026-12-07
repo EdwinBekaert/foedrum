@@ -581,7 +581,9 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
       const failedAlone = [
         stored(eventBuilders['step.started']({ ...ref('gauge', 1), ...session('gauge-1') })),
         stored(eventBuilders['step.finished']({ ...ref('gauge', 1), outcome: succeeded })),
-        stored(eventBuilders['step.started']({ ...ref('implement', 1), ...session('implement-1') })),
+        stored(
+          eventBuilders['step.started']({ ...ref('implement', 1), ...session('implement-1') }),
+        ),
         stored(
           eventBuilders['step.finished']({
             ...ref('implement', 1),
@@ -610,7 +612,9 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
       const lost = [
         stored(eventBuilders['step.started'](ref('gauge', 1))),
         stored(eventBuilders['step.finished']({ ...ref('gauge', 1), outcome: succeeded })),
-        stored(eventBuilders['step.started']({ ...ref('implement', 1), ...session('implement-1') })),
+        stored(
+          eventBuilders['step.started']({ ...ref('implement', 1), ...session('implement-1') }),
+        ),
         stored(
           eventBuilders['step.finished']({
             ...ref('implement', 1),
@@ -874,9 +878,7 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
       ready: true,
     });
     const planned = (output: unknown, more: { event: Event }[] = []) => [
-      stored(
-        eventBuilders['batch.ordered']({ batchId: BATCH, order: { issue: 1 }, routeBy: 'x' }),
-      ),
+      stored(eventBuilders['batch.ordered']({ batchId: BATCH, order: { issue: 1 }, routeBy: 'x' })),
       stored(recipeChosenBy.label({ batchId: BATCH, recipe: PLANNER_RECIPE, reason: 'label' })),
       stored(
         eventBuilders['step.scheduled']({
@@ -1207,14 +1209,18 @@ describe('tasting-compare --real --brewer (ADR 0394)', () => {
 
     it('counts a session that a retry resumes once: its transcript holds both attempts', () => {
       const resumed = [
-        stored(eventBuilders['step.started']({ ...ref('implement', 1), ...session('implement-1') })),
+        stored(
+          eventBuilders['step.started']({ ...ref('implement', 1), ...session('implement-1') }),
+        ),
         stored(
           eventBuilders['step.finished']({
             ...ref('implement', 1),
             outcome: { kind: 'failed', retryable: true, reason: 'turns' },
           }),
         ),
-        stored(eventBuilders['step.started']({ ...ref('implement', 2), ...session('implement-1') })),
+        stored(
+          eventBuilders['step.started']({ ...ref('implement', 2), ...session('implement-1') }),
+        ),
         stored(eventBuilders['step.finished']({ ...ref('implement', 2), outcome: succeeded })),
       ];
       const { brewer } = brewerRecordOf(resumed, MAP_RUN, transcriptOf);

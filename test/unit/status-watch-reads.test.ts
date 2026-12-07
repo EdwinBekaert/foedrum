@@ -55,7 +55,11 @@ describe('the state the watch board keeps (ADR 1523)', () => {
   it('reads the events after the last one it folded, once at each of ten boards, and never from the first after the first board', () => {
     const watched = counting(store);
     const state = boardState(watched.store);
-    append(store, eventBuilders['batch.ordered'](orderOf(11)), eventBuilders['batch.ordered'](orderOf(12)));
+    append(
+      store,
+      eventBuilders['batch.ordered'](orderOf(11)),
+      eventBuilders['batch.ordered'](orderOf(12)),
+    );
     for (let board = 1; board <= 10; board++) {
       // One more event arrives before the third board; the others see none.
       if (board === 3) append(store, eventBuilders['batch.ordered'](orderOf(13)));
@@ -69,16 +73,32 @@ describe('the state the watch board keeps (ADR 1523)', () => {
     const state = boardState(watched.store);
     append(store, eventBuilders['batch.ordered'](orderOf(11)));
     state();
-    append(store, eventBuilders['batch.ordered'](orderOf(12)), eventBuilders['batch.ordered'](orderOf(13)));
+    append(
+      store,
+      eventBuilders['batch.ordered'](orderOf(12)),
+      eventBuilders['batch.ordered'](orderOf(13)),
+    );
     state();
     append(store, eventBuilders['batch.ordered'](orderOf(14)));
-    assert.deepEqual(state(), fold([eventBuilders['batch.ordered'](orderOf(11)), eventBuilders['batch.ordered'](orderOf(12)), eventBuilders['batch.ordered'](orderOf(13)), eventBuilders['batch.ordered'](orderOf(14))]));
+    assert.deepEqual(
+      state(),
+      fold([
+        eventBuilders['batch.ordered'](orderOf(11)),
+        eventBuilders['batch.ordered'](orderOf(12)),
+        eventBuilders['batch.ordered'](orderOf(13)),
+        eventBuilders['batch.ordered'](orderOf(14)),
+      ]),
+    );
   });
 
   it('folds again from the first after a forget of this connection, then reads after the last again', () => {
     const watched = counting(store);
     const state = boardState(watched.store);
-    append(store, eventBuilders['batch.ordered'](orderOf(11)), eventBuilders['batch.ordered'](orderOf(12)));
+    append(
+      store,
+      eventBuilders['batch.ordered'](orderOf(11)),
+      eventBuilders['batch.ordered'](orderOf(12)),
+    );
     state();
     store.forget(['11-1']);
     const after = state();
@@ -97,7 +117,13 @@ describe('the state the watch board keeps (ADR 1523)', () => {
     state();
     append(store, eventBuilders['batch.ordered'](orderOf(12)));
     assert.throws(() => state(), /database is locked/);
-    assert.deepEqual(state(), fold([eventBuilders['batch.ordered'](orderOf(11)), eventBuilders['batch.ordered'](orderOf(12))]));
+    assert.deepEqual(
+      state(),
+      fold([
+        eventBuilders['batch.ordered'](orderOf(11)),
+        eventBuilders['batch.ordered'](orderOf(12)),
+      ]),
+    );
     assert.deepEqual(watched.after, [0, 1, 1]);
   });
 });
@@ -113,7 +139,11 @@ describe('the state the watch board keeps of a store another process forgets in 
     const path = join(dir.path, 'index.db');
     const rack = openSqliteEventStore(path);
     // The batch rack forgets has events before and after those of the one that stays.
-    append(rack, eventBuilders['batch.ordered'](orderOf(11)), eventBuilders['batch.ordered'](orderOf(12)));
+    append(
+      rack,
+      eventBuilders['batch.ordered'](orderOf(11)),
+      eventBuilders['batch.ordered'](orderOf(12)),
+    );
     append(
       rack,
       eventBuilders['step.scheduled']({

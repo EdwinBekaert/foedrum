@@ -14,8 +14,8 @@ import {
 } from '../../src/engine/supervisor.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
-import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
   baseChecked,
@@ -299,12 +299,16 @@ describe('planTick: reminders (ADR 0025)', () => {
 
 describe('planTick: routing deadlines (ADR 0032)', () => {
   it('reports an Ordered batch past its routing deadline as unrouted', () => {
-    const tick = planTick(input([eventBuilders['batch.ordered'](orderOf('b1', past))], { due: [dueAt('b1')] }));
+    const tick = planTick(
+      input([eventBuilders['batch.ordered'](orderOf('b1', past))], { due: [dueAt('b1')] }),
+    );
     assert.deepStrictEqual(tick.commands, [{ kind: 'unrouted', batchId: 'b1' }]);
   });
 
   it('leaves an Ordered batch whose routing deadline is not due yet', () => {
-    const tick = planTick(input([eventBuilders['batch.ordered'](orderOf('b1', ahead))], { due: [dueAt('b1')] }));
+    const tick = planTick(
+      input([eventBuilders['batch.ordered'](orderOf('b1', ahead))], { due: [dueAt('b1')] }),
+    );
     assert.deepStrictEqual(tick.commands, []);
   });
 
@@ -315,7 +319,11 @@ describe('planTick: routing deadlines (ADR 0032)', () => {
   });
 
   it('reports it as unrouted once the wind-down ended (#1239)', () => {
-    const events = [eventBuilders['batch.ordered'](orderOf('b1', past)), windDownStarted(), windDownEnded()];
+    const events = [
+      eventBuilders['batch.ordered'](orderOf('b1', past)),
+      windDownStarted(),
+      windDownEnded(),
+    ];
     const tick = planTick(input(events, { due: [dueAt('b1')] }));
     assert.deepStrictEqual(tick.commands, [{ kind: 'unrouted', batchId: 'b1' }]);
   });
