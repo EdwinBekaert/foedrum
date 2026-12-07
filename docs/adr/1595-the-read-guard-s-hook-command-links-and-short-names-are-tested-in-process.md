@@ -29,7 +29,7 @@ The guard's decisions already run in process: `readGuard` takes its checkout, pl
   The resolver's reading of real links, junctions, `..` and the case on the disk stays `test/unit/real-path.test.ts`'s, and what the guard decides on each path `test/unit/read-guard.test.ts`'s.
   A Claude Code version that stopped running hooks, or ran them so that a block no longer reached the model, would fail open: the read-only agents' sessions would show nothing, and no test catches it; a check on a new Claude Code version is later work under #1419. Only a failure that fails closed, a hook that cannot run, shows there, as every `Read`, `Grep` and `Glob` blocked.
 - ADR 0049's finding that `--safe-mode` turns off the hooks of a `--settings` file stays on record as what `claude` 2.1.301 did; no test checks it again.
-- CI's integration suite loses a file of about 0.3 s on Linux and macOS and 5.5 s on Windows, where the short names ran, and the real-claude job a test of about 0.6 s on macOS; the unit suite gains three tests of a few milliseconds.
+- CI's integration suite loses a file of about 0.3 s on Linux and macOS and 5.5 s on Windows, where the short names ran, and the real-claude job a test of about 0.6 s on macOS; the unit suite gains tests of a few milliseconds each, and one real link made with `node:fs`.
 
 ## Existing Brewery
 Nothing by hand: no Brewery file, setting or behaviour changes.
