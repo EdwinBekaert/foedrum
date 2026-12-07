@@ -14,6 +14,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { planTick } from '../../src/engine/supervisor.ts';
 import { familyOf, reopenOf, usageWindowText } from '../../src/engine/usage-window.ts';
 import type { UsageLimitName } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const minute = 60_000;
@@ -65,7 +66,12 @@ describe('the usage window (ADR 0206)', () => {
   const start = (batchId: string, stepId = 'plan', attempt = 1) =>
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
+      event: eventBuilders['step.started']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId,
+        stepId,
+        attempt,
+      }),
     });
   /** Ends `batchId`'s attempt with a usage limit whose window reopens at `reopen`. */
   const hit = (batchId: string, attempt = 1, reopen = at(230), stepId = 'plan') =>
@@ -85,8 +91,7 @@ describe('the usage window (ADR 0206)', () => {
       start('b12');
       const events = hit('b12');
       assert.deepStrictEqual(events, [
-        {
-          type: 'step.finished',
+        eventBuilders['step.finished']({
           at: t0.toISOString(),
           batchId: 'b12',
           stepId: 'plan',
@@ -97,22 +102,20 @@ describe('the usage window (ADR 0206)', () => {
             reason: 'blocked (environment): claude hit its session limit, which resets 3:45pm',
           },
           usageLimited: true,
-        },
-        {
-          type: 'usage.window_closed',
+        }),
+        eventBuilders['usage.window_closed']({
           limit: 'session',
           resets: '3:45pm',
           reopensAt: at(230).toISOString(),
           read: true,
-        },
-        {
-          type: 'step.scheduled',
+        }),
+        eventBuilders['step.scheduled']({
           batchId: 'b12',
           stepId: 'plan',
           attempt: 2,
           deadlineAt: new Date(now.getTime() + hour).toISOString(),
           retry: true,
-        },
+        }),
       ]);
       assert.equal(batch('b12').lane.kind, 'brewing');
       assert.deepStrictEqual(log.state().usageWindows.all, {
@@ -398,9 +401,19 @@ describe('the usage window (ADR 0206)', () => {
       const events = accept({ kind: 'reopen' });
       const deadlineAt = new Date(now.getTime() + hour).toISOString();
       assert.deepStrictEqual(events, [
-        { type: 'usage.window_opened', at: now.toISOString(), scope: 'all' },
-        { type: 'step.rescheduled', batchId: 'b12', stepId: 'plan', attempt: 2, deadlineAt },
-        { type: 'step.rescheduled', batchId: 'b13', stepId: 'plan', attempt: 1, deadlineAt },
+        eventBuilders['usage.window_opened']({ at: now.toISOString(), scope: 'all' }),
+        eventBuilders['step.rescheduled']({
+          batchId: 'b12',
+          stepId: 'plan',
+          attempt: 2,
+          deadlineAt,
+        }),
+        eventBuilders['step.rescheduled']({
+          batchId: 'b13',
+          stepId: 'plan',
+          attempt: 1,
+          deadlineAt,
+        }),
       ]);
       assert.deepStrictEqual(log.state().usageWindows, {});
       assert.deepStrictEqual(store.batchesPastDeadline(now), []);
@@ -519,21 +532,19 @@ describe('the usage window (ADR 0206)', () => {
       assert.equal(tick().reopen, true);
       const deadlineAt = (minutes: number) => new Date(at(minutes).getTime() + hour).toISOString();
       assert.deepStrictEqual(accept({ kind: 'reopen' }), [
-        { type: 'usage.window_opened', at: at(230).toISOString(), scope: 'Opus' },
-        {
-          type: 'step.rescheduled',
+        eventBuilders['usage.window_opened']({ at: at(230).toISOString(), scope: 'Opus' }),
+        eventBuilders['step.rescheduled']({
           batchId: 'b12',
           stepId: 'plan',
           attempt: 2,
           deadlineAt: deadlineAt(230),
-        },
-        {
-          type: 'step.rescheduled',
+        }),
+        eventBuilders['step.rescheduled']({
           batchId: 'b13',
           stepId: 'plan',
           attempt: 2,
           deadlineAt: deadlineAt(230),
-        },
+        }),
       ]);
       assert.deepStrictEqual(log.state().usageWindows, { all: window('weekly', at(300)) });
       // Held still by the window of every brewer: no expire, and no second reopen until its own.
@@ -563,7 +574,7 @@ describe('the usage window (ADR 0206)', () => {
         (event) => event.type === 'usage.window_opened',
       );
       assert.deepStrictEqual(opened, [
-        { type: 'usage.window_opened', at: at(230).toISOString(), scope: 'Opus' },
+        eventBuilders['usage.window_opened']({ at: at(230).toISOString(), scope: 'Opus' }),
       ]);
       assert.deepStrictEqual(log.state().usageWindows, { Sonnet: window('Sonnet', at(300)) });
     });
@@ -587,23 +598,23 @@ describe('the usage window (ADR 0206)', () => {
     it('reopens a window a log of #543 closed, by the scope its limit names', () => {
       order(12);
       store.withTransaction((tx) =>
-        tx.append({
-          type: 'usage.window_closed',
-          limit: 'Sonnet',
-          resets: '3:45pm',
-          reopensAt: at(230).toISOString(),
-          read: true,
-        }),
+        tx.append(
+          eventBuilders['usage.window_closed']({
+            limit: 'Sonnet',
+            resets: '3:45pm',
+            reopensAt: at(230).toISOString(),
+            read: true,
+          }),
+        ),
       );
       const restarted = createCommandLog({ store, recipes });
       assert.deepStrictEqual(restarted.state().usageWindows, { Sonnet: window('Sonnet', at(230)) });
       now = at(230);
       const decision = restarted.issue({ kind: 'reopen' }, now);
-      assert.deepStrictEqual(decision.kind === 'accepted' && decision.events[0], {
-        type: 'usage.window_opened',
-        at: at(230).toISOString(),
-        scope: 'Sonnet',
-      });
+      assert.deepStrictEqual(
+        decision.kind === 'accepted' && decision.events[0],
+        eventBuilders['usage.window_opened']({ at: at(230).toISOString(), scope: 'Sonnet' }),
+      );
     });
 
     it('expires no attempt that has not started while only a family window is closed', () => {

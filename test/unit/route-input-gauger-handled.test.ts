@@ -8,6 +8,7 @@ import { routeOf } from '../../src/brewers/attempt-plan.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { roundRef, scheduledAttempt, startedAttempt } from '../helpers/commit-round-events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { findingsStopEvents } from '../helpers/findings-stop.ts';
 
 const TIP = 'c'.repeat(40);
@@ -18,17 +19,6 @@ const found = (file: string, line: number) => ({
   why: `the check at ${file} cannot fail`,
   introduced: true,
 });
-const tasted = (ofGauger: readonly number[]): Event => ({
-  type: 'step.finished',
-  at: '2026-10-15T12:00:00.000Z',
-  ...roundRef('taste', 1),
-  outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): Changes asked for' },
-  findings: {
-    kept: [found('src/add.mjs', 7), found('test/add.test.mjs', 2)],
-    more: 0,
-    ...(ofGauger.length === 0 ? {} : { ofGauger: [...ofGauger] }),
-  },
-});
 
 /** The route input of the code round that follows a Taster whose end named `ofGauger`. */
 const routeOfCode = (ofGauger: readonly number[], guarded: boolean) => {
@@ -36,7 +26,20 @@ const routeOfCode = (ofGauger: readonly number[], guarded: boolean) => {
     ...findingsStopEvents().slice(0, 2),
     scheduledAttempt('taste', 1),
     startedAttempt('taste', 1, TIP),
-    tasted(ofGauger),
+    eventBuilders['step.finished']({
+      at: '2026-10-15T12:00:00.000Z',
+      ...roundRef('taste', 1),
+      outcome: {
+        kind: 'failed',
+        retryable: false,
+        reason: 'blocked (findings): Changes asked for',
+      },
+      findings: {
+        kept: [found('src/add.mjs', 7), found('test/add.test.mjs', 2)],
+        more: 0,
+        ...(ofGauger.length === 0 ? {} : { ofGauger: [...ofGauger] }),
+      },
+    }),
     scheduledAttempt('implement', 2, { from: 'taste', why: 'findings' }),
   ];
   const batch = fold(events).batches.get('b1');

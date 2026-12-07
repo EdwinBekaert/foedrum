@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { formatReplay } from '../../src/cli/replay.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { Event, type MutantRecord } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { notCovered } from '../helpers/not-covered.ts';
 
 const deadlineAt = '2026-11-03T12:20:00.000Z';
@@ -23,17 +24,16 @@ const replayOf = (second: MutantRecord[]): string => {
     },
   ];
   const events: Event[] = [
-    { type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy: deadlineAt },
+    eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy: deadlineAt }),
     ...[1, 2].flatMap((attempt): Event[] => [
-      { type: 'step.scheduled', ...at(attempt), deadlineAt },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at(attempt) },
-      {
-        type: 'step.finished',
+      eventBuilders['step.scheduled']({ ...at(attempt), deadlineAt }),
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...at(attempt) }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...at(attempt),
         outcome: { kind: 'succeeded', output: null },
         mutants: attempt === 1 ? first : second,
-      },
+      }),
     ]),
   ].map((event) => Event.parse(event));
   const batch = fold(events).batches.get('1-1');

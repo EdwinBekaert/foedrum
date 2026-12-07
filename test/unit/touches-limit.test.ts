@@ -18,6 +18,7 @@ import { type Limits, limitLines } from '../../src/engine/limits.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { SubOrderRef } from '../../src/schemas/events.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { createdOf } from '../helpers/fake-github-api.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -115,14 +116,13 @@ describe('two ready sub-orders whose touches overlap (#566)', () => {
     route('1-1');
     accept({
       kind: 'record',
-      event: {
-        type: 'order.decomposed',
+      event: eventBuilders['order.decomposed']({
         batchId: '1-1',
         subOrders: subs.map(({ issue: number, repo = web, touches }) =>
           touches === undefined ? { issue: number, repo } : { issue: number, repo, touches },
         ),
         dependencies: [],
-      },
+      }),
     });
     return subs.map((sub) => sub.issue);
   };
@@ -144,13 +144,12 @@ describe('two ready sub-orders whose touches overlap (#566)', () => {
   const onTap = (batchId: string): void => {
     accept({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId,
         stepId: 'plan',
         attempt: 1,
-      },
+      }),
     });
     accept({ kind: 'finish', batchId, stepId: 'plan', attempt: 1, ending: succeeded });
   };
@@ -318,15 +317,14 @@ describe('two ready sub-orders whose touches overlap (#566)', () => {
       orderedAlready(10);
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId: '1-1',
           subOrders: [
             { issue: 10, repo: web },
             { issue: 11, repo: web, touches: ['src/app.ts'] },
           ],
           dependencies: [],
-        },
+        }),
       });
       await intake(numbers, {}, [10]).poll();
       assert.deepStrictEqual(lanes(), ['1-1 brewing', '10-1 ordered', '11-1 brewing']);

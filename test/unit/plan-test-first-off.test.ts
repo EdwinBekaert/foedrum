@@ -14,6 +14,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { PlanOutDoc, planOf } from '../../src/schemas/plan.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const at = '2026-11-10T10:00:00.000Z';
 const reason = 'it only rewords the help text';
@@ -41,25 +42,22 @@ const done = (...subOrders: unknown[]) => ({
 
 /** Batch 7-1 planned the order with `plan`, and a person approved it. */
 const planned = (plan: unknown): Event[] => [
-  { type: 'batch.ordered', batchId: '7-1', order: { issue: 7 }, routeBy: at },
-  { type: 'step.scheduled', batchId: '7-1', stepId: 'plan', attempt: 1, deadlineAt: at },
-  {
-    type: 'step.started',
+  eventBuilders['batch.ordered']({ batchId: '7-1', order: { issue: 7 }, routeBy: at }),
+  eventBuilders['step.scheduled']({ batchId: '7-1', stepId: 'plan', attempt: 1, deadlineAt: at }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '7-1',
     stepId: 'plan',
     attempt: 1,
-  },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '7-1',
     stepId: 'plan',
     attempt: 1,
     outcome: { kind: 'succeeded', output: JSON.parse(JSON.stringify(plan)) },
-  },
-  {
-    type: 'batch.approved',
+  }),
+  eventBuilders['batch.approved']({
     batchId: '7-1',
     stepId: 'plan',
     attempt: 1,
@@ -67,44 +65,37 @@ const planned = (plan: unknown): Event[] => [
     by: 'ann',
     via: 'terminal',
     at,
-  },
+  }),
 ];
 
-/**
- * Batch 12-1, ordered from the plan's entry `entry` of plan attempt `attempt`, or as an order of
- * its own without one.
- */
-const ordered = (entry?: string, attempt = 1): Event => ({
-  type: 'batch.ordered',
-  batchId: '12-1',
-  order: { issue: 12 },
-  routeBy: at,
-  ...(entry === undefined
-    ? {}
-    : { parentBatchId: '7-1', plan: { batchId: '7-1', stepId: 'plan', attempt, entry } }),
+/** The fields of batch 12-1's order. */
+const order12 = { batchId: '12-1', order: { issue: 12 }, routeBy: at };
+
+/** The fields that order batch 12-1 from the plan's entry `entry` of plan attempt `attempt`. */
+const fromPlan = (entry: string, attempt = 1) => ({
+  parentBatchId: '7-1',
+  plan: { batchId: '7-1', stepId: 'plan', attempt, entry },
 });
 
 /** Attempt 2 of batch 7-1's plan step, scheduled, and when `plan` is given, done with it. */
 const plannedAgain = (plan?: unknown): Event[] => [
-  { type: 'step.scheduled', batchId: '7-1', stepId: 'plan', attempt: 2, deadlineAt: at },
+  eventBuilders['step.scheduled']({ batchId: '7-1', stepId: 'plan', attempt: 2, deadlineAt: at }),
   ...(plan === undefined
     ? []
     : [
-        {
-          type: 'step.started',
+        eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '7-1',
           stepId: 'plan',
           attempt: 2,
-        } as const,
-        {
-          type: 'step.finished',
+        }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '7-1',
           stepId: 'plan',
           attempt: 2,
           outcome: { kind: 'succeeded', output: JSON.parse(JSON.stringify(plan)) },
-        } as const,
+        }),
       ]),
 ];
 
@@ -143,7 +134,10 @@ const testFirstSteps = ['survey', 'survey-check'];
 describe("a plan entry's testFirst false is what its sub-order's batch does (ADR 0371)", () => {
   it('a sub-order approved with testFirst false skips the test-first steps before its map and says why', () => {
     const plan = done(subOrder('help', { testFirst: false, testFirstOff: reason }));
-    const events = [...planned(plan), ordered('help')];
+    const events = [
+      ...planned(plan),
+      eventBuilders['batch.ordered']({ ...order12, ...fromPlan('help') }),
+    ];
     const { recorded, steps } = routed(events);
     assert.deepStrictEqual(steps, [
       ...testFirstSteps.map((stepId) => `step.skipped ${stepId}`),
@@ -163,14 +157,17 @@ describe("a plan entry's testFirst false is what its sub-order's batch does (ADR
 
   it('a sub-order approved with testFirst false skips the Gauger and the red proof once its map ends, and says why', () => {
     const plan = done(subOrder('help', { testFirst: false, testFirstOff: reason }));
-    const ordering = [...planned(plan), ordered('help')];
+    const ordering = [
+      ...planned(plan),
+      eventBuilders['batch.ordered']({ ...order12, ...fromPlan('help') }),
+    ];
     const map = { batchId: '12-1', stepId: 'map', attempt: 1 };
     const route = routed(ordering);
     assert.equal(route.steps.at(-1), 'step.scheduled map');
     const events: Event[] = [
       ...ordering,
       ...route.recorded,
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...map },
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...map }),
     ];
     const decision = decide(
       fold(events),
@@ -205,7 +202,10 @@ describe("a plan entry's testFirst false is what its sub-order's batch does (ADR
   });
 
   it("a sub-order without the field runs its recipe's test-first: regression test", () => {
-    const { steps } = routed([...planned(done(subOrder('help'))), ordered('help')]);
+    const { steps } = routed([
+      ...planned(done(subOrder('help'))),
+      eventBuilders['batch.ordered']({ ...order12, ...fromPlan('help') }),
+    ]);
     assert.deepStrictEqual(steps, ['step.scheduled survey']);
   });
 
@@ -218,10 +218,10 @@ describe("a plan entry's testFirst false is what its sub-order's batch does (ADR
     // The entry turned off first, then second, so neither the first entry nor the first off one
     // stands in for the one the batch names.
     for (const plan of [done(off, subOrder('other')), done(subOrder('other'), off)]) {
-      assert.deepStrictEqual(routed([...planned(plan), ordered('other')]).steps, [
-        'step.scheduled survey',
-      ]);
-      assert.deepStrictEqual(routed([...planned(plan), ordered('help')]).steps, skips);
+      const other = eventBuilders['batch.ordered']({ ...order12, ...fromPlan('other') });
+      assert.deepStrictEqual(routed([...planned(plan), other]).steps, ['step.scheduled survey']);
+      const help = eventBuilders['batch.ordered']({ ...order12, ...fromPlan('help') });
+      assert.deepStrictEqual(routed([...planned(plan), help]).steps, skips);
     }
   });
 
@@ -229,25 +229,20 @@ describe("a plan entry's testFirst false is what its sub-order's batch does (ADR
     const on = done(subOrder('help'));
     const off = done(subOrder('help', { testFirst: false, testFirstOff: reason }));
     const steps = (events: Event[]) => routed(events).steps[0];
+    const ofAttempt2 = eventBuilders['batch.ordered']({ ...order12, ...fromPlan('help', 2) });
+    assert.equal(steps([...planned(on), ...plannedAgain(off), ofAttempt2]), 'step.skipped survey');
     assert.equal(
-      steps([...planned(on), ...plannedAgain(off), ordered('help', 2)]),
-      'step.skipped survey',
-    );
-    assert.equal(
-      steps([...planned(off), ...plannedAgain(on), ordered('help', 2)]),
+      steps([...planned(off), ...plannedAgain(on), ofAttempt2]),
       'step.scheduled survey',
     );
     // Attempt 2 has not ended: it wrote no plan to read, whatever attempt 1 said.
-    assert.equal(
-      steps([...planned(off), ...plannedAgain(), ordered('help', 2)]),
-      'step.scheduled survey',
-    );
+    assert.equal(steps([...planned(off), ...plannedAgain(), ofAttempt2]), 'step.scheduled survey');
   });
 
   it("an order that is no sub-order runs its recipe's test-first, unchanged: regression test", () => {
     // The plan of another order says test-first off, but batch 12-1 was not ordered from it.
     const plan = done(subOrder('help', { testFirst: false, testFirstOff: reason }));
-    const { steps } = routed([...planned(plan), ordered()]);
+    const { steps } = routed([...planned(plan), eventBuilders['batch.ordered'](order12)]);
     assert.deepStrictEqual(steps, ['step.scheduled survey']);
   });
 

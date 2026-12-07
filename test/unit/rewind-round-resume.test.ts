@@ -8,6 +8,7 @@ import { type Command, type Context, decide } from '../../src/engine/decide.ts';
 import { fold, inRewindRound } from '../../src/engine/fold.ts';
 import { ORDER_CHANGED_QUESTION } from '../../src/engine/order-changes.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 import {
   attemptOf as attempt,
@@ -17,13 +18,12 @@ import {
   rewoundTo,
 } from '../helpers/rewind-events.ts';
 
-const scheduled = (number: number, how: { retry?: true; rewound?: true } = {}): Event => ({
-  type: 'step.scheduled',
+/** The fields of the schedule of implement#`number`. */
+const implementAt = (number: number) => ({
   batchId: '12-1',
   stepId: 'implement',
   attempt: number,
   deadlineAt,
-  ...how,
 });
 
 const inRound = (events: readonly Event[], number: number, stepId = 'implement') =>
@@ -31,24 +31,32 @@ const inRound = (events: readonly Event[], number: number, stepId = 'implement')
 
 describe('inRewindRound (ADR 0481)', () => {
   /** Implement ran once, and a person rewound to it, which scheduled implement#2. */
-  const rewound = [...attempt('implement', 1), rewoundTo('implement', 'redo it'), scheduled(2)];
+  const rewound = [
+    ...attempt('implement', 1),
+    rewoundTo('implement', 'redo it'),
+    eventBuilders['step.scheduled'](implementAt(2)),
+  ];
 
   it('walks back over the attempts a resume scheduled, and a retry of one, to the rewind', () => {
-    const events = [...rewound, scheduled(3, { rewound: true }), scheduled(4, { retry: true })];
+    const events = [
+      ...rewound,
+      eventBuilders['step.scheduled']({ ...implementAt(3), rewound: true }),
+      eventBuilders['step.scheduled']({ ...implementAt(4), retry: true }),
+    ];
     assert.equal(inRound(events, 3), true);
     assert.equal(inRound(events, 4), true);
   });
 
   it('puts an attempt no resume marked in a round of its own', () => {
-    assert.equal(inRound([...rewound, scheduled(3)], 3), false);
+    assert.equal(inRound([...rewound, eventBuilders['step.scheduled'](implementAt(3))], 3), false);
   });
 
   it('puts the marked attempts of a rewind before the latest in no round of it', () => {
     const events = [
       ...rewound,
-      scheduled(3, { rewound: true }),
+      eventBuilders['step.scheduled']({ ...implementAt(3), rewound: true }),
       rewoundTo('implement', 'again'),
-      scheduled(4),
+      eventBuilders['step.scheduled'](implementAt(4)),
     ];
     assert.equal(inRound(events, 3), false);
     assert.equal(inRound(events, 4), true);
@@ -81,7 +89,7 @@ const by = { by: 'octocat', via: 'terminal' } as const;
 const decided = (recipe: string, events: readonly Event[], command: Command): Event[] => {
   const base = fold([
     ...orderedEvents.slice(0, 1),
-    { type: 'batch.recipe_chosen', batchId: '12-1', recipe, reason: 'label', source: 'label' },
+    recipeChosenBy.label({ batchId: '12-1', recipe, reason: 'label', source: 'label' }),
     ...events,
   ]);
   const decision = decide(base, command, context);
@@ -99,7 +107,7 @@ describe('a continue of an attempt outside the rewind round (ADR 0481)', () => {
         ...attempt('implement', 1),
         rewoundTo('implement', 'redo it'),
         ...attempt('implement', 2),
-        scheduled(3),
+        eventBuilders['step.scheduled'](implementAt(3)),
       ],
       {
         kind: 'order_changed',
@@ -142,8 +150,8 @@ describe('a resume of a sibling whose own step never ran (ADR 0481)', () => {
       'flight',
       [
         ...attempt('implement', 1),
-        { type: 'step.scheduled', ...ref, deadlineAt },
-        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+        eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+        eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
       ],
       { kind: 'finish', ...ref, ending: { kind: 'needs_input', questions: [question] } },
     );

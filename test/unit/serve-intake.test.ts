@@ -16,6 +16,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { clone, config, local, recipe, serveInputs } from '../helpers/serve-brewery.ts';
 import { serveFixture, t0 } from '../helpers/serve-fixture.ts';
@@ -140,7 +141,7 @@ describe('runServe', () => {
       issued({ kind: 'order', batchId: '13-1', order: { issue: 13 } });
       issued({ kind: 'route', batchId: '13-1', recipe: 'rack', reason: 'l', source: 'label' });
       f.store.withTransaction((tx) =>
-        tx.append({ type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...at }),
+        tx.append(eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...at })),
       );
       const ending = { kind: 'succeeded', output: { ...GATE_OUTPUT } } as const;
       log.issue({ kind: 'finish', ...at, ending }, t0);
@@ -1042,26 +1043,28 @@ describe('runServe', () => {
       const routeBy = '2026-10-17T13:00:00.000Z';
       f.store.withTransaction((tx) => {
         for (const event of [
-          { type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy },
-          {
-            type: 'order.decomposed',
+          eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy }),
+          eventBuilders['order.decomposed']({
             batchId: '1-1',
             subOrders: [
               { issue: 2, repo: lib },
               { issue: 3, repo: 'acme/web' },
             ],
             dependencies: [{ subOrder: 3, blockedBy: 2, kind: 'release' }],
-          },
-          { type: 'batch.on_tap', batchId: '1-1', pullRequests: [] },
-          {
-            type: 'batch.ordered',
+          }),
+          eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
+          eventBuilders['batch.ordered']({
             batchId: '2-1',
             order: { issue: 2 },
             parentBatchId: '1-1',
             routeBy,
-          },
-          { type: 'batch.on_tap', batchId: '2-1', pullRequests: [merged] },
-          { type: 'pull_request.ended', batchId: '2-1', pullRequest: merged, state: 'merged' },
+          }),
+          eventBuilders['batch.on_tap']({ batchId: '2-1', pullRequests: [merged] }),
+          eventBuilders['pull_request.ended']({
+            batchId: '2-1',
+            pullRequest: merged,
+            state: 'merged',
+          }),
         ] satisfies Event[]) {
           tx.append(event);
         }
@@ -1116,31 +1119,28 @@ describe('runServe', () => {
       };
       f.store.withTransaction((tx) => {
         for (const event of [
-          { type: 'batch.ordered', batchId: '1-1', order: { issue: 1 }, routeBy },
-          {
-            type: 'order.decomposed',
+          eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy }),
+          eventBuilders['order.decomposed']({
             batchId: '1-1',
             subOrders: [
               { issue: 2, repo: 'acme/lib-core' },
               { issue: 3, repo: 'acme/web' },
             ],
             dependencies: [{ subOrder: 3, blockedBy: 2, kind: 'code' }],
-          },
-          { type: 'batch.on_tap', batchId: '1-1', pullRequests: [] },
+          }),
+          eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
           ...Object.entries(pulls).flatMap(([batchId, url]): Event[] => [
-            {
-              type: 'batch.ordered',
+            eventBuilders['batch.ordered']({
               batchId,
               order: { issue: Number(batchId[0]) },
               parentBatchId: '1-1',
               routeBy,
-            },
-            {
-              type: 'effect.applied',
+            }),
+            eventBuilders['effect.applied']({
               key: JSON.stringify([batchId, 'pull_request']),
               result: url,
-            },
-            { type: 'batch.on_tap', batchId, pullRequests: [url] },
+            }),
+            eventBuilders['batch.on_tap']({ batchId, pullRequests: [url] }),
           ]),
         ] satisfies Event[]) {
           tx.append(event);
@@ -1225,10 +1225,17 @@ describe('runServe', () => {
         const url = 'https://github.com/acme/web/pull/31';
         f.store.withTransaction((tx) => {
           for (const event of [
-            { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy },
-            { type: 'effect.applied', key: JSON.stringify(['12-1', 'pull_request']), result: url },
-            { type: 'batch.on_tap', batchId: '12-1', pullRequests: [url] },
-            { type: 'pull_request.ended', batchId: '12-1', pullRequest: url, state: 'merged' },
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+            eventBuilders['effect.applied']({
+              key: JSON.stringify(['12-1', 'pull_request']),
+              result: url,
+            }),
+            eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [url] }),
+            eventBuilders['pull_request.ended']({
+              batchId: '12-1',
+              pullRequest: url,
+              state: 'merged',
+            }),
           ] satisfies Event[]) {
             tx.append(event);
           }

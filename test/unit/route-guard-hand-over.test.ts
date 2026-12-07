@@ -8,6 +8,7 @@ import { describe, it } from 'node:test';
 import { routeOf } from '../../src/brewers/attempt-plan.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { orderedBatch, startedIn } from '../helpers/guard-attempts.ts';
 import { deadlineAt } from '../helpers/rewind-events.ts';
 
@@ -22,13 +23,16 @@ const handedOver = (from: string, reason: string) => {
   const events: Event[] = [
     ...orderedBatch,
     ...startedIn(from, join('/work', `${from}-1`), 'c'.repeat(40)),
-    {
-      type: 'step.finished',
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref(from, 1),
       outcome: { kind: 'failed', retryable: true, reason },
-    },
-    { type: 'step.scheduled', ...ref('gauge', 2), deadlineAt, route: { from, why: 'failed' } },
+    }),
+    eventBuilders['step.scheduled']({
+      ...ref('gauge', 2),
+      deadlineAt,
+      route: { from, why: 'failed' },
+    }),
   ];
   const batch = fold(events).batches.get('12-1');
   assert.ok(batch !== undefined);

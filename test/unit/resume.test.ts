@@ -26,6 +26,7 @@ import { worktreeClaims } from '../../src/engine/worktree-claims.ts';
 import type { AttemptSettings } from '../../src/schemas/attempt-settings.ts';
 import type { AttemptRef } from '../../src/workspace/attempt-worktrees.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -130,8 +131,7 @@ describe('foedrum resume (ADR 0126)', () => {
       const path = pathOf({ batchId, stepId, attempt: 1 });
       issue({
         kind: 'record',
-        event: {
-          type: 'step.started',
+        event: eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId,
           stepId,
@@ -143,7 +143,7 @@ describe('foedrum resume (ADR 0126)', () => {
             branch: `foedrum/${batchId}/${stepId}/1`,
             commit: at,
           },
-        },
+        }),
       });
     };
     const finish = (batchId: string, stepId: string, succeeded: boolean) =>
@@ -259,15 +259,14 @@ describe('foedrum resume (ADR 0126)', () => {
       { kind: 'route', batchId: '30-1', recipe: 'pint', reason: 'label', source: 'label' },
       {
         kind: 'record',
-        event: {
-          type: 'step.started',
+        event: eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '30-1',
           stepId: 'plan',
           attempt: 1,
           session: { id: S1, worktree: folder },
           checkouts,
-        },
+        }),
       },
       {
         kind: 'finish',
@@ -530,13 +529,12 @@ describe('foedrum resume (ADR 0126)', () => {
       issue({ kind: 'route', batchId: '29-1', recipe: 'pint', reason: 'label', source: 'label' });
       issue({
         kind: 'record',
-        event: {
-          type: 'step.started',
+        event: eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '29-1',
           stepId: 'plan',
           attempt: 1,
-        },
+        }),
       });
       assert.deepEqual(
         await resumeOf('29-1', undefined, takes),
@@ -562,8 +560,7 @@ describe('foedrum resume (ADR 0126)', () => {
           const path = pathOf({ batchId: '30-1', stepId, attempt: 1 });
           issue({
             kind: 'record',
-            event: {
-              type: 'step.started',
+            event: eventBuilders['step.started']({
               at: '2026-10-15T12:00:00.000Z',
               batchId: '30-1',
               stepId,
@@ -576,7 +573,7 @@ describe('foedrum resume (ADR 0126)', () => {
                 commit: commit(at),
               },
               ...(stepId === 'talk' ? { interactiveSince: since } : {}),
-            },
+            }),
           });
           if (stepId === 'plan') {
             issue({
@@ -599,7 +596,7 @@ describe('foedrum resume (ADR 0126)', () => {
         const batchId = 'web-31';
         issue({ kind: 'order', batchId, order: { issue: 31, repo: 'acme/web' } });
         const key = '["web-31","order.issue"]';
-        issue({ kind: 'record', event: { type: 'effect.applied', key, result: 77 } });
+        issue({ kind: 'record', event: eventBuilders['effect.applied']({ key, result: 77 }) });
         issue({ kind: 'route', batchId, recipe: 'sip', reason: 'label', source: 'label' });
         for (const [stepId, id] of [
           ['plan', S3],
@@ -608,8 +605,7 @@ describe('foedrum resume (ADR 0126)', () => {
           const path = pathOf({ batchId, stepId, attempt: 1 });
           issue({
             kind: 'record',
-            event: {
-              type: 'step.started',
+            event: eventBuilders['step.started']({
               at: '2026-10-15T12:00:00.000Z',
               batchId,
               stepId,
@@ -622,7 +618,7 @@ describe('foedrum resume (ADR 0126)', () => {
                 commit: commit('a'),
               },
               ...(stepId === 'talk' ? { interactiveSince: since } : {}),
-            },
+            }),
           });
           if (stepId === 'plan') {
             const ending = { kind: 'succeeded', output: {} } as const;
@@ -641,12 +637,11 @@ describe('foedrum resume (ADR 0126)', () => {
         const path = pathOf({ batchId, stepId: 'plan', attempt: 1 });
         issue({ kind: 'order', batchId, order: { issue: 31, repo: 'acme/web' } });
         const key = '["web-31","order.issue"]';
-        issue({ kind: 'record', event: { type: 'effect.applied', key, result: 77 } });
+        issue({ kind: 'record', event: eventBuilders['effect.applied']({ key, result: 77 }) });
         issue({ kind: 'route', batchId, recipe: 'sip', reason: 'label', source: 'label' });
         issue({
           kind: 'record',
-          event: {
-            type: 'step.started',
+          event: eventBuilders['step.started']({
             at: '2026-10-15T12:00:00.000Z',
             batchId,
             stepId: 'plan',
@@ -658,7 +653,7 @@ describe('foedrum resume (ADR 0126)', () => {
               branch: `foedrum/${batchId}/plan/1`,
               commit: commit('a'),
             },
-          },
+          }),
         });
         const ending = { kind: 'succeeded', output: {} } as const;
         issue({ kind: 'finish', batchId, stepId: 'plan', attempt: 1, ending });
@@ -749,8 +744,7 @@ describe('foedrum resume (ADR 0126)', () => {
           const path = pathOf({ batchId: '31-1', stepId, attempt: 1 });
           issue({
             kind: 'record',
-            event: {
-              type: 'step.started',
+            event: eventBuilders['step.started']({
               at: '2026-10-15T12:00:00.000Z',
               batchId: '31-1',
               stepId,
@@ -763,7 +757,7 @@ describe('foedrum resume (ADR 0126)', () => {
                 commit: commit('a'),
               },
               ...(stepId === 'talk' ? { interactiveSince: since } : {}),
-            },
+            }),
           });
         }
         assert.deepEqual(
@@ -928,50 +922,56 @@ describe('foedrum resume (ADR 0126)', () => {
     const deadlineAt = '2026-10-22T13:00:00.000Z';
     type Tx = Parameters<Parameters<EventStore['withTransaction']>[0]>[0];
     const ordered = (tx: Tx, batchId: string) =>
-      tx.append({ type: 'batch.ordered', batchId, order: { issue: 12 }, routeBy: deadlineAt });
+      tx.append(
+        eventBuilders['batch.ordered']({ batchId, order: { issue: 12 }, routeBy: deadlineAt }),
+      );
     const chose = (tx: Tx, batchId: string, recipe: string) =>
-      tx.append({
-        type: 'batch.recipe_chosen',
-        batchId,
-        recipe,
-        reason: 'the mash-in answer',
-        source: 'human',
-        by: 'ada',
-        via: 'terminal',
-      });
+      tx.append(
+        recipeChosenBy.human({
+          batchId,
+          recipe,
+          reason: 'the mash-in answer',
+          source: 'human',
+          by: 'ada',
+          via: 'terminal',
+        }),
+      );
     const scheduled = (tx: Tx, ref: AttemptRef) =>
-      tx.append({ type: 'step.scheduled', ...ref, deadlineAt });
+      tx.append(eventBuilders['step.scheduled']({ ...ref, deadlineAt }));
     // Its session in its worktree, then a success.
     const ran = (tx: Tx, ref: AttemptRef, session: string) => {
       const at = pathOf(ref);
-      tx.append({
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
-        ...ref,
-        session: { id: session, worktree: at },
-        worktree: {
-          repo: 'acme/api',
-          path: at,
-          branch: `foedrum/${ref.batchId}/${ref.stepId}/1`,
-          commit: commit('c'),
-        },
-      });
-      tx.append({
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        ...ref,
-        outcome: { kind: 'succeeded', output: null },
-      });
+      tx.append(
+        eventBuilders['step.started']({
+          at: '2026-10-15T12:00:00.000Z',
+          ...ref,
+          session: { id: session, worktree: at },
+          worktree: {
+            repo: 'acme/api',
+            path: at,
+            branch: `foedrum/${ref.batchId}/${ref.stepId}/1`,
+            commit: commit('c'),
+          },
+        }),
+      );
+      tx.append(
+        eventBuilders['step.finished']({
+          at: '2026-10-15T12:00:00.000Z',
+          ...ref,
+          outcome: { kind: 'succeeded', output: null },
+        }),
+      );
     };
     // Ended, so resume opens a finished attempt rather than taking the batch over.
     const cancelled = (tx: Tx, batchId: string) =>
-      tx.append({
-        type: 'batch.cancelled',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId,
-        by: 'ada',
-        via: 'terminal',
-      });
+      tx.append(
+        eventBuilders['batch.cancelled']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId,
+          by: 'ada',
+          via: 'terminal',
+        }),
+      );
     beforeEach(() => {
       store.withTransaction((tx) => {
         ordered(tx, '12-1');
@@ -1156,12 +1156,13 @@ describe('foedrum resume (ADR 0126)', () => {
 
   it("inside a Claude Code session, an older batch's line names the number, never its id (ADR 0450)", async () => {
     store.withTransaction((tx) =>
-      tx.append({
-        type: 'batch.ordered',
-        batchId: '21-2',
-        order: { issue: 21 },
-        routeBy: t0.toISOString(),
-      }),
+      tx.append(
+        eventBuilders['batch.ordered']({
+          batchId: '21-2',
+          order: { issue: 21 },
+          routeBy: t0.toISOString(),
+        }),
+      ),
     );
     const result = await resume(undefined, { terminal: { claudeCode: true, tty: false } });
     assert.match(result.stdout, /\n {2}foedrum resume 21 implement#1\n$/);

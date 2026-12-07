@@ -7,15 +7,15 @@ import { fold } from '../../src/engine/fold.ts';
 import { madeBy } from '../../src/engine/session-resume.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { attemptEvents } from '../helpers/attempt-events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
 const implement = (attempt: number) => ({ batchId: '12-1', stepId: 'implement', attempt });
-const ordered: Event = {
-  type: 'batch.ordered',
+const ordered = eventBuilders['batch.ordered']({
   batchId: '12-1',
   order: { issue: 1 },
   routeBy: '2026-10-22T13:00:00.000Z',
-};
+});
 const session = '0f8fad5b-d9cb-469f-a165-708677289501';
 
 /** implement#1 ran a session of its own; implement#2 resumed it, with no worktree of its own. */
@@ -24,12 +24,11 @@ const resumed: Event[] = [
     event.type === 'step.started' ? { ...event, session: { id: session, worktree: 'w' } } : event,
   ),
   ...attemptEvents('implement', 2, undefined, false),
-  {
-    type: 'step.started',
+  eventBuilders['step.started']({
     at,
     ...implement(2),
     session: { id: session, resumes: session, worktree: 'w' },
-  },
+  }),
 ];
 
 describe('madeBy', () => {
@@ -47,7 +46,7 @@ describe('madeBy', () => {
     const bare = fold([
       ordered,
       ...attemptEvents('implement', 3, undefined, false),
-      { type: 'step.started', at, ...implement(3) },
+      eventBuilders['step.started']({ at, ...implement(3) }),
     ]).batches.get('12-1');
     assert.deepStrictEqual(madeBy(bare, implement(3)), implement(3));
   });

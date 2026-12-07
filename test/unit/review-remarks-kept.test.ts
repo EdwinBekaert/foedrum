@@ -17,6 +17,7 @@ import {
   reviewRoute,
   reviewsRead,
 } from '../helpers/answered-round.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { openedOnTap } from '../helpers/open-pull-request.ts';
 
 const batchOf = (events: readonly Event[]): Batch => {
@@ -84,13 +85,12 @@ describe('the reviews a round keeps (#1177, ADR 0432)', () => {
   it('puts the answered review in the route input and in the earlier rounds of a Taster after a pass recorded none', () => {
     const events = [
       ...afterwards([]),
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.scheduled']({
         batchId: 'b1',
         stepId: 'taste',
         attempt: 1,
         deadlineAt: '2026-10-15T13:00:00.000Z',
-      },
+      }),
     ] satisfies Event[];
     const batch = batchOf(events);
     const planned = routeOf(batch, { batchId: 'b1', stepId: 'plan', attempt: 2 }, () => undefined);

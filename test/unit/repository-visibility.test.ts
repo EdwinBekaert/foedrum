@@ -10,6 +10,7 @@ import { siblingSection } from '../../src/engine/sibling-pull-requests.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { repositoryVisibilities } from '../../src/github/repository-visibility.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import type { Answer } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 
@@ -128,34 +129,35 @@ describe('the visibility of the target repositories (ADR 0300)', () => {
 
   it('names a sibling once a read finds its repository public after one that failed', async () => {
     const opened = (batchId: string, url: string): Event[] => [
-      { type: 'effect.applied', key: effectKey.encode(pullRequestKey(batchId)), result: url },
-      { type: 'batch.on_tap', batchId, pullRequests: [url] },
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(pullRequestKey(batchId)),
+        result: url,
+      }),
+      eventBuilders['batch.on_tap']({ batchId, pullRequests: [url] }),
     ];
-    const ordered = (batchId: string, issue: number): Event => ({
-      type: 'batch.ordered',
-      batchId,
-      order: { issue },
-      parentBatchId: '1-1',
-      routeBy: '2026-10-31T13:00:00.000Z',
-    });
+    const routeBy = '2026-10-31T13:00:00.000Z';
     const state = fold([
-      {
-        type: 'batch.ordered',
-        batchId: '1-1',
-        order: { issue: 1 },
-        routeBy: '2026-10-31T13:00:00.000Z',
-      },
-      {
-        type: 'order.decomposed',
+      eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy }),
+      eventBuilders['order.decomposed']({
         batchId: '1-1',
         subOrders: [
           { issue: 3, repo: 'acme/web' },
           { issue: 2, repo: 'acme/lib' },
         ],
         dependencies: [],
-      },
-      ordered('2-1', 2),
-      ordered('3-1', 3),
+      }),
+      eventBuilders['batch.ordered']({
+        batchId: '2-1',
+        order: { issue: 2 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
+      eventBuilders['batch.ordered']({
+        batchId: '3-1',
+        order: { issue: 3 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
       ...opened('2-1', 'https://github.com/acme/lib/pull/7'),
       ...opened('3-1', 'https://github.com/acme/web/pull/12'),
     ]);

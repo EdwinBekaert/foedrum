@@ -20,6 +20,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { PullRequestOutDoc, TastingOutDoc } from '../../src/schemas/out-doc.ts';
 import { StatusRevision } from '../../src/schemas/status-comment.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
@@ -169,7 +170,11 @@ const brewed = async (scripts: Record<string, Behaviour[]>) => {
       log.issue(
         {
           kind: 'record',
-          event: { type: 'pull_request.ended', batchId: 'b1', pullRequest: url, state: 'merged' },
+          event: eventBuilders['pull_request.ended']({
+            batchId: 'b1',
+            pullRequest: url,
+            state: 'merged',
+          }),
         },
         clock(),
       ),
@@ -186,11 +191,12 @@ const brewed = async (scripts: Record<string, Behaviour[]>) => {
       const n = Number(key.effect.split('.')[1]);
       const { comment } = last.result as { comment: number };
       store.withTransaction((tx) =>
-        tx.append({
-          type: 'effect.applied',
-          key: effectKey.encode({ batchId: 'b1', effect: `status.${n + 1}` }),
-          result: { comment, digest: '0123456789abcdef' },
-        }),
+        tx.append(
+          eventBuilders['effect.applied']({
+            key: effectKey.encode({ batchId: 'b1', effect: `status.${n + 1}` }),
+            result: { comment, digest: '0123456789abcdef' },
+          }),
+        ),
       );
     },
   };
@@ -347,13 +353,12 @@ describe('what a pull request says of a step a skip went past', () => {
     batch.log.issue(
       {
         kind: 'record',
-        event: {
-          type: 'pull_request.checks_finished',
+        event: eventBuilders['pull_request.checks_finished']({
           batchId: 'b1',
           pullRequest: url,
           head,
           checks: [{ name: 'ci', kind: 'check_run', conclusion: 'failure' }],
-        },
+        }),
       },
       clock(),
     );
@@ -418,13 +423,12 @@ describe('what a pull request says of a step a skip went past', () => {
     batch.log.issue(
       {
         kind: 'record',
-        event: {
-          type: 'pull_request.checks_finished',
+        event: eventBuilders['pull_request.checks_finished']({
           batchId: 'b1',
           pullRequest: url,
           head,
           checks: [{ name: 'ci', kind: 'check_run', conclusion: 'failure' }],
-        },
+        }),
       },
       clock(),
     );
@@ -539,7 +543,7 @@ describe('which batches have ended, for their status comment', () => {
   const routeBy = '2026-11-07T13:00:00.000Z';
   const a = 'https://github.com/acme/api/pull/1';
   const b = 'https://github.com/acme/api/pull/2';
-  const first: Event = { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy };
+  const first = eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 1 }, routeBy });
   /** The batch's log, its comment's revisions applied by the real effects on a fake host. */
   const logged = (...events: Event[]) => {
     const log = [first, ...events];
@@ -556,11 +560,12 @@ describe('which batches have ended, for their status comment', () => {
     });
     const due = () => effects.due(fold(log), 'b1');
     const record = (n: number, result: unknown) =>
-      log.push({
-        type: 'effect.applied',
-        key: effectKey.encode({ batchId: 'b1', effect: `status.${n}` }),
-        result,
-      });
+      log.push(
+        eventBuilders['effect.applied']({
+          key: effectKey.encode({ batchId: 'b1', effect: `status.${n}` }),
+          result,
+        }),
+      );
     return {
       add: (...more: Event[]) => log.push(...more),
       due,
@@ -588,44 +593,46 @@ describe('which batches have ended, for their status comment', () => {
       },
     };
   };
-  const onTap = (...pullRequests: string[]): Event => ({
-    type: 'batch.on_tap',
+  const onTapA = eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [a] });
+  const onTapAB = eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [a, b] });
+  const endedA = eventBuilders['pull_request.ended']({
     batchId: 'b1',
-    pullRequests,
-  });
-  const ended = (pullRequest: string): Event => ({
-    type: 'pull_request.ended',
-    batchId: 'b1',
-    pullRequest,
+    pullRequest: a,
     state: 'merged',
   });
 
   it('has none due for a cancelled batch whose comment showed it', async () => {
-    const log = logged({
-      type: 'batch.cancelled',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: 'b1',
-      by: 'ada',
-      via: 'terminal',
-    });
+    const log = logged(
+      eventBuilders['batch.cancelled']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: 'b1',
+        by: 'ada',
+        via: 'terminal',
+      }),
+    );
     await log.written();
     assert.deepEqual(log.due(), []);
   });
 
   it('has none due for a batch whose pull requests all ended', async () => {
-    const log = logged(onTap(a, b), ended(a), ended(b));
+    const endedB = eventBuilders['pull_request.ended']({
+      batchId: 'b1',
+      pullRequest: b,
+      state: 'merged',
+    });
+    const log = logged(onTapAB, endedA, endedB);
     await log.written();
     assert.deepEqual(log.due(), []);
   });
 
   it('has one due while one of its two pull requests is open: regression test', async () => {
-    const log = logged(onTap(a, b), ended(a));
+    const log = logged(onTapAB, endedA);
     await log.written();
     assert.equal(log.due().length, 1);
   });
 
   it('has one due for a split order on tap with no pull request: regression test', async () => {
-    const log = logged(onTap());
+    const log = logged(eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [] }));
     await log.written();
     assert.equal(log.due().length, 1);
   });
@@ -646,7 +653,7 @@ describe('which batches have ended, for their status comment', () => {
         edit: async () => 'edited',
       },
     });
-    const state = fold([first, onTap(a), ended(a)]);
+    const state = fold([first, onTapA, endedA]);
     const [key] = effects.due(state, 'b1');
     assert.ok(key !== undefined);
     const encoded = effectKey.encode(key);
@@ -664,10 +671,9 @@ describe('which batches have ended, for their status comment', () => {
     const step = { batchId: 'b1', stepId: 'gauge', attempt: 1 };
     const handedOver = (...more: Event[]) =>
       logged(
-        { type: 'step.scheduled', ...step, deadlineAt: routeBy },
-        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step },
-        {
-          type: 'step.finished',
+        eventBuilders['step.scheduled']({ ...step, deadlineAt: routeBy }),
+        eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...step }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           ...step,
           outcome: {
@@ -675,73 +681,66 @@ describe('which batches have ended, for their status comment', () => {
             output: { status: 'done', summary: 'Done', assumptions: [] },
           },
           handover: ['A lesson'],
-        },
-        onTap(a),
+        }),
+        onTapA,
         ...more,
       );
-    const later: Event = { type: 'batch.ordered', batchId: 'b2', order: { issue: 1 }, routeBy };
+    const later = eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue: 1 }, routeBy });
     // No line offers a batch id, so the later order leaves the line, and its text, as it was.
     const open = handedOver();
     await open.shown();
     assert.deepEqual(open.due(), []);
     open.add(later);
     assert.deepEqual(open.due(), []);
-    const done = handedOver(ended(a));
+    const done = handedOver(endedA);
     await done.shown();
     done.add(later);
     assert.deepEqual(done.due(), []);
   });
 
   it('does not count a plan comment revision as showing the end: regression test', () => {
-    const log = logged(onTap(a), ended(a));
-    log.add({
-      type: 'effect.applied',
-      key: effectKey.encode({ batchId: 'b1', effect: 'plan.1' }),
-      result: { comment: 5, digest: '0123456789abcdef' },
-    });
+    const log = logged(onTapA, endedA);
+    log.add(
+      eventBuilders['effect.applied']({
+        key: effectKey.encode({ batchId: 'b1', effect: 'plan.1' }),
+        result: { comment: 5, digest: '0123456789abcdef' },
+      }),
+    );
     assert.equal(log.due().length, 1);
   });
 });
 
 describe('what a skip records in the fold', () => {
   const routeBy = '2026-11-07T13:00:00.000Z';
-  const ordered: Event = { type: 'batch.ordered', batchId: 'b1', order: { issue: 1 }, routeBy };
-  const chosen = (recipe: string): Event => ({
-    type: 'batch.recipe_chosen',
-    batchId: 'b1',
-    recipe,
-    reason: 'label',
-    source: 'label',
-  });
+  const ordered = eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 1 }, routeBy });
+  const chosenA = recipeChosenBy.label({ batchId: 'b1', recipe: 'a', reason: 'label' });
+  const chosenB = recipeChosenBy.label({ batchId: 'b1', recipe: 'b', reason: 'label' });
   /** `stepId`'s attempt that failed, and the batch Stuck on it. */
   const stuckOn = (stepId: string): Event[] => {
     const step = { batchId: 'b1', stepId, attempt: 1 };
     return [
-      { type: 'step.scheduled', ...step, deadlineAt: routeBy },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step },
-      {
-        type: 'step.finished',
+      eventBuilders['step.scheduled']({ ...step, deadlineAt: routeBy }),
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...step }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...step,
         outcome: { kind: 'failed', retryable: false, reason: 'It failed' },
-      },
-      {
-        type: 'batch.stuck',
+      }),
+      eventBuilders['batch.stuck']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: { kind: 'blocked', stepId, blockerKind: 'environment', summary: 'It failed' },
         options: ['skip'],
         remindAt: routeBy,
-      },
+      }),
     ];
   };
-  const skip: Event = {
-    type: 'batch.resumed',
+  const skip = eventBuilders['batch.resumed']({
     batchId: 'b1',
     by: 'ada',
     via: 'terminal',
     action: 'skip',
-  };
+  });
   const pastIn = (...events: Event[]) => {
     const batch = fold([ordered, ...events]).batches.get('b1');
     assert.ok(batch !== undefined);
@@ -749,19 +748,17 @@ describe('what a skip records in the fold', () => {
   };
 
   it('keeps what an earlier skip went past: regression test', () => {
-    assert.deepEqual(pastIn(chosen('a'), ...stuckOn('x'), skip, ...stuckOn('y'), skip), ['x', 'y']);
+    assert.deepEqual(pastIn(chosenA, ...stuckOn('x'), skip, ...stuckOn('y'), skip), ['x', 'y']);
   });
 
   it('drops what a skip went past when a recipe is chosen: regression test', () => {
-    const skipped = [chosen('a'), ...stuckOn('x'), skip];
+    const skipped = [chosenA, ...stuckOn('x'), skip];
     assert.deepEqual(pastIn(...skipped), ['x']);
-    assert.deepEqual(pastIn(...skipped, chosen('b')), []);
+    assert.deepEqual(pastIn(...skipped, chosenB), []);
   });
 
   it('does not count a step of a recipe the batch left', () => {
-    assert.deepEqual(pastIn(chosen('a'), ...stuckOn('x'), chosen('b'), ...stuckOn('y'), skip), [
-      'y',
-    ]);
+    assert.deepEqual(pastIn(chosenA, ...stuckOn('x'), chosenB, ...stuckOn('y'), skip), ['y']);
   });
 
   const done = { status: 'done', summary: 'An earlier summary', assumptions: [] };
@@ -770,11 +767,10 @@ describe('what a skip records in the fold', () => {
     const step = { batchId: 'b1', stepId: 'x' };
     const batch = fold([
       ordered,
-      chosen('a'),
-      { type: 'step.scheduled', ...step, attempt: 1, deadlineAt: routeBy },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step, attempt: 1 },
-      {
-        type: 'step.finished',
+      chosenA,
+      eventBuilders['step.scheduled']({ ...step, attempt: 1, deadlineAt: routeBy }),
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...step, attempt: 1 }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...step,
         attempt: 1,
@@ -790,25 +786,23 @@ describe('what a skip records in the fold', () => {
             durationMs: 0,
           },
         ],
-      },
-      { type: 'step.scheduled', ...step, attempt: 2, deadlineAt: routeBy },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...step, attempt: 2 },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.scheduled']({ ...step, attempt: 2, deadlineAt: routeBy }),
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...step, attempt: 2 }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...step,
         attempt: 2,
         outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): It asks' },
         findings: { kept: [], more },
-      },
-      {
-        type: 'batch.stuck',
+      }),
+      eventBuilders['batch.stuck']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: 'b1',
         reason: { kind: 'blocked', stepId: 'x', blockerKind: 'findings', summary: 'It asks' },
         options: ['skip'],
         remindAt: routeBy,
-      },
+      }),
       skip,
     ]).batches.get('b1');
     assert.ok(batch !== undefined);
@@ -829,14 +823,13 @@ describe('what a skip records in the fold', () => {
   });
 
   it('counts a step whose attempt recorded no recipe: regression test', () => {
-    assert.deepEqual(pastIn(...stuckOn('x'), chosen('b'), skip), ['x']);
+    assert.deepEqual(pastIn(...stuckOn('x'), chosenB, skip), ['x']);
   });
 
   it('records nothing for a skip of a batch Stuck on its pull request: regression test', () => {
     const [scheduled, started, finished] = stuckOn('x');
     assert.ok(scheduled && started && finished);
-    const stuck: Event = {
-      type: 'batch.stuck',
+    const stuck = eventBuilders['batch.stuck']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: {
@@ -850,8 +843,8 @@ describe('what a skip records in the fold', () => {
       },
       options: ['skip'],
       remindAt: routeBy,
-    };
-    assert.deepEqual(pastIn(chosen('a'), scheduled, started, finished, stuck, skip), []);
+    });
+    assert.deepEqual(pastIn(chosenA, scheduled, started, finished, stuck, skip), []);
   });
 });
 

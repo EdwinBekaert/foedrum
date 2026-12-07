@@ -21,10 +21,12 @@ import { fold, type State } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { StatusCommand } from '../../src/schemas/commands.ts';
-import type { Event, Receipt, Usage } from '../../src/schemas/events.ts';
+import type { Event } from '../../src/schemas/events.ts';
+import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
 import { linux } from '../helpers/doctor-facts.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const T0 = Date.parse('2026-10-25T10:00:00.000Z');
 const ROUTE_BY = '2026-12-31T00:00:00.000Z';
@@ -35,67 +37,53 @@ const ROUTED = 'to be routed by 2026-12-31 00:00 UTC';
 /** `ms` after the epoch as the store records a time. */
 const iso = (ms: number): string => new Date(ms).toISOString();
 
-const ordered = (issue: number, at?: string): Event => ({
-  type: 'batch.ordered',
+// The fields of an event, which a test passes to its builder (ADR 1249m).
+
+/** The order of `issue`'s first batch, ordered at `at` when it says so. */
+const orderOf = (issue: number, at?: string) => ({
   batchId: `${issue}-1`,
   order: { issue },
   routeBy: ROUTE_BY,
   ...(at === undefined ? {} : { at }),
 });
 
-const scheduled = (issue: number, stepId: string, attempt = 1): Event => ({
-  type: 'step.scheduled',
+/** Attempt `attempt` of `stepId` in `issue`'s first batch. */
+const stepOf = (issue: number, stepId: string, attempt = 1) => ({
   batchId: `${issue}-1`,
   stepId,
   attempt,
-  deadlineAt: DEADLINE,
 });
 
-const started = (issue: number, stepId: string, attempt = 1, at = iso(T0)): Event => ({
-  type: 'step.started',
-  batchId: `${issue}-1`,
-  stepId,
-  attempt,
+const SUCCEEDED: StepOutcome = { kind: 'succeeded', output: {} };
+
+/** `issue`'s first batch Stuck at `at` on a review's findings, `summary`. */
+const findingsBlock = (issue: number, summary: string, at = '2026-10-15T12:00:00.000Z') => ({
   at,
+  batchId: `${issue}-1`,
+  reason: { kind: 'blocked', stepId: 'review', blockerKind: 'findings', summary } as const,
+  options: ['retry' as const, 'cancel' as const],
+  remindAt: REMIND,
 });
 
-const finished = (
-  issue: number,
-  stepId: string,
-  attempt = 1,
-  more: { at?: string; receipt?: Receipt; usage?: Usage } = {},
-): Event => ({
-  type: 'step.finished',
-  batchId: `${issue}-1`,
-  stepId,
-  attempt,
-  at: iso(T0),
-  outcome: { kind: 'succeeded', output: {} },
-  ...more,
+/** The ledger's record that the effect `effect` of `batchId` was applied, with `result`. */
+const effectOf = (batchId: string, effect: string, result: unknown) => ({
+  key: effectKey.encode({ batchId, effect }),
+  result,
 });
 
 /** A batch that brews `stepId` now: ordered at `at`, if it says so, and the attempt started. */
 const brewing = (issue: number, stepId: string, at?: string): Event[] => [
-  ordered(issue, at),
-  scheduled(issue, stepId),
-  started(issue, stepId),
+  eventBuilders['batch.ordered'](orderOf(issue, at)),
+  eventBuilders['step.scheduled']({ ...stepOf(issue, stepId), deadlineAt: DEADLINE }),
+  eventBuilders['step.started']({ ...stepOf(issue, stepId), at: iso(T0) }),
 ];
 
 /** A batch whose attempt has run for `ms` by the clock's first reading. */
 const brewingFor = (issue: number, ms: number): Event[] => [
-  ordered(issue),
-  scheduled(issue, 'implement'),
-  started(issue, 'implement', 1, iso(T0 - ms)),
+  eventBuilders['batch.ordered'](orderOf(issue)),
+  eventBuilders['step.scheduled']({ ...stepOf(issue, 'implement'), deadlineAt: DEADLINE }),
+  eventBuilders['step.started']({ ...stepOf(issue, 'implement'), at: iso(T0 - ms) }),
 ];
-
-const blocked = (issue: number, summary: string, at = '2026-10-15T12:00:00.000Z'): Event => ({
-  type: 'batch.stuck',
-  at,
-  batchId: `${issue}-1`,
-  reason: { kind: 'blocked', stepId: 'review', blockerKind: 'findings', summary },
-  options: ['retry', 'cancel'],
-  remindAt: REMIND,
-});
 
 const stateOf = (events: readonly Event[]): State => fold(events);
 
@@ -117,15 +105,6 @@ const rowOf = (number: string, state: string, short: string, total = '', age = '
   total,
   age,
 ];
-
-const stalled = (issue: number, lastProgressAt: string): Event => ({
-  type: 'batch.stuck',
-  at: '2026-10-15T12:00:00.000Z',
-  batchId: `${issue}-1`,
-  reason: { kind: 'stalled', stepId: 'implement', lastProgressAt, turnsWithoutProgress: 30 },
-  options: ['retry', 'cancel'],
-  remindAt: REMIND,
-});
 
 /** A terminal that keeps each board it is given, in order, and the calls besides, in order. */
 const fakeBoard = (size: { columns: number | undefined; rows: number | undefined }) => {
@@ -230,20 +209,18 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
 
   it('says there are no live batches when every batch is on tap or cancelled', async () => {
     const events: Event[] = [
-      ordered(15),
-      {
-        type: 'batch.on_tap',
+      eventBuilders['batch.ordered'](orderOf(15)),
+      eventBuilders['batch.on_tap']({
         batchId: '15-1',
         pullRequests: ['https://github.com/acme/app/pull/7'],
-      },
-      ordered(16),
-      {
-        type: 'batch.cancelled',
+      }),
+      eventBuilders['batch.ordered'](orderOf(16)),
+      eventBuilders['batch.cancelled']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '16-1',
         by: 'bob',
         via: 'comment',
-      },
+      }),
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.deepEqual(frames[0], ['No live batches.']);
@@ -257,7 +234,10 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
       'this checkout is 41 commits behind origin/main: pull and restart serve to run them';
 
     it('starts with a line that says no serve runs, and when one was last seen', async () => {
-      const { frames } = await watched({ states: [stateOf([ordered(11)])], seen: [stale] });
+      const { frames } = await watched({
+        states: [stateOf([eventBuilders['batch.ordered'](orderOf(11))])],
+        seen: [stale],
+      });
       assert.equal(frames[0]?.[0], 'serve is not running (last seen 2026-10-20 08:15 UTC)');
       assert.equal(frames[0]?.[1], '1 live batch');
     });
@@ -268,19 +248,24 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     });
 
     it('says nothing of it while a serve was seen a few seconds ago: regression test', async () => {
-      const { frames } = await watched({ states: [stateOf([ordered(11)])], seen: [live] });
+      const { frames } = await watched({
+        states: [stateOf([eventBuilders['batch.ordered'](orderOf(11))])],
+        seen: [live],
+      });
       assert.equal(frames[0]?.[0], '1 live batch');
       assert.equal(frames[0]?.includes('serve is not running'), false);
     });
 
     it('says nothing when the shell cannot tell: regression test', async () => {
-      const { frames } = await watched({ states: [stateOf([ordered(11)])] });
+      const { frames } = await watched({
+        states: [stateOf([eventBuilders['batch.ordered'](orderOf(11))])],
+      });
       assert.equal(frames[0]?.[0], '1 live batch');
     });
 
     it('reads it afresh at each board: the line goes when a serve starts', async () => {
       const { frames } = await watched({
-        states: [stateOf([ordered(11)])],
+        states: [stateOf([eventBuilders['batch.ordered'](orderOf(11))])],
         seen: [stale, live],
         waits: 2,
       });
@@ -290,7 +275,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
 
     it('starts with the line of the checkout behind origin/main, above the header', async () => {
       const { frames } = await watched({
-        states: [stateOf([ordered(11)])],
+        states: [stateOf([eventBuilders['batch.ordered'](orderOf(11))])],
         seen: [live],
         behind: async () => BEHIND_41,
       });
@@ -300,7 +285,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
 
     it('puts the line of the missing serve first, then the checkout, then the header', async () => {
       const { frames } = await watched({
-        states: [stateOf([ordered(11)])],
+        states: [stateOf([eventBuilders['batch.ordered'](orderOf(11))])],
         seen: [stale],
         behind: async () => BEHIND_41,
       });
@@ -313,7 +298,7 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
 
     it('draws the board without the line of the checkout when the read of it fails', async () => {
       const { frames } = await watched({
-        states: [stateOf([ordered(11)])],
+        states: [stateOf([eventBuilders['batch.ordered'](orderOf(11))])],
         seen: [stale],
         behind: () => Promise.reject(new Error('spawn git ENOENT')),
       });
@@ -322,7 +307,11 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     });
 
     it('leaves the last line of the terminal free with the line above the board', async () => {
-      const events = [ordered(11), ordered(12), ordered(13)];
+      const events = [
+        eventBuilders['batch.ordered'](orderOf(11)),
+        eventBuilders['batch.ordered'](orderOf(12)),
+        eventBuilders['batch.ordered'](orderOf(13)),
+      ];
       const { frames } = await watched({ states: [stateOf(events)], seen: [stale], rows: 4 });
       assert.equal(frames[0]?.[0], 'serve is not running (last seen 2026-10-20 08:15 UTC)');
       // The terminal has 4 rows: the board is at most 3 lines.
@@ -331,38 +320,37 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   });
 
   it('counts one live batch as one', async () => {
-    const { frames } = await watched({ states: [stateOf([ordered(11)])] });
+    const { frames } = await watched({
+      states: [stateOf([eventBuilders['batch.ordered'](orderOf(11))])],
+    });
     assert.equal(frames[0]?.[0], '1 live batch');
   });
 
   it('shows a row for each batch in Ordered, Brewing, Conditioning or Stuck, in the order they were ordered, and leaves On Tap and Cancelled out', async () => {
     const events: Event[] = [
-      ordered(11),
-      ordered(12),
-      scheduled(12, 'implement'),
-      ordered(13),
-      {
-        type: 'batch.waiting',
+      eventBuilders['batch.ordered'](orderOf(11)),
+      eventBuilders['batch.ordered'](orderOf(12)),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'implement'), deadlineAt: DEADLINE }),
+      eventBuilders['batch.ordered'](orderOf(13)),
+      eventBuilders['batch.waiting']({
         batchId: '13-1',
         on: { kind: 'merge', pullRequest: 'https://github.com/acme/app/pull/8' },
         remindAt: REMIND,
-      },
-      ordered(14),
-      blocked(14, 'denied Bash(curl)'),
-      ordered(15),
-      {
-        type: 'batch.on_tap',
+      }),
+      eventBuilders['batch.ordered'](orderOf(14)),
+      eventBuilders['batch.stuck'](findingsBlock(14, 'denied Bash(curl)')),
+      eventBuilders['batch.ordered'](orderOf(15)),
+      eventBuilders['batch.on_tap']({
         batchId: '15-1',
         pullRequests: ['https://github.com/acme/app/pull/7'],
-      },
-      ordered(16),
-      {
-        type: 'batch.cancelled',
+      }),
+      eventBuilders['batch.ordered'](orderOf(16)),
+      eventBuilders['batch.cancelled']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '16-1',
         by: 'bob',
         via: 'comment',
-      },
+      }),
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.deepEqual(frames[0], [
@@ -388,10 +376,10 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   it("leads each row with its Brewery issue's number, its state and what it does, and ends it with the batch's brewed time, a dash while no attempt has started, the columns aligned (ADR 0456)", async () => {
     // Ordered long before: the time since the order is not what the row ends with.
     const events = [
-      ordered(12, iso(T0 - 100_000_000)),
-      scheduled(12, 'implement'),
-      started(12, 'implement', 1, iso(T0 - 83_000)),
-      ordered(3),
+      eventBuilders['batch.ordered'](orderOf(12, iso(T0 - 100_000_000))),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'implement'), deadlineAt: DEADLINE }),
+      eventBuilders['step.started']({ ...stepOf(12, 'implement'), at: iso(T0 - 83_000) }),
+      eventBuilders['batch.ordered'](orderOf(3)),
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     const [running, queued] = columns(
@@ -404,16 +392,16 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   });
 
   it('shows a dash for a batch no attempt of which has started, however long ago it was ordered (ADR 0456)', async () => {
-    const events = [ordered(12, iso(T0 - 83_000))];
+    const events = [eventBuilders['batch.ordered'](orderOf(12, iso(T0 - 83_000)))];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.deepEqual(frames[0]?.slice(1), [columns([rowOf('#12', 'queued', ROUTED)], '')[0]]);
   });
 
   it("counts the brewed time on the shell's clock at each board while an attempt runs (ADR 0456)", async () => {
     const events: Event[] = [
-      ordered(12, iso(T0 - 100_000_000)),
-      scheduled(12, 'implement'),
-      started(12, 'implement', 1, iso(T0 - 83_000)),
+      eventBuilders['batch.ordered'](orderOf(12, iso(T0 - 100_000_000))),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'implement'), deadlineAt: DEADLINE }),
+      eventBuilders['step.started']({ ...stepOf(12, 'implement'), at: iso(T0 - 83_000) }),
     ];
     const { frames } = await watched({ states: [stateOf(events)], step: 15_000, waits: 3 });
     const aged = (age: string) => columns([rowOf('#12', 'running', '', '', age)], '')[0];
@@ -425,12 +413,19 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   it('adds up the time of every attempt, the one running now included, and leaves out the time between them (ADR 0456)', async () => {
     // implement ran 65 minutes, nothing ran for a day, review has run 5 minutes: 1h 10m.
     const events: Event[] = [
-      ordered(12, iso(T0 - 100_000_000)),
-      scheduled(12, 'implement'),
-      started(12, 'implement', 1, iso(T0 - 90_000_000 - 3_900_000)),
-      finished(12, 'implement', 1, { at: iso(T0 - 90_000_000) }),
-      scheduled(12, 'review'),
-      started(12, 'review', 1, iso(T0 - 300_000)),
+      eventBuilders['batch.ordered'](orderOf(12, iso(T0 - 100_000_000))),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'implement'), deadlineAt: DEADLINE }),
+      eventBuilders['step.started']({
+        ...stepOf(12, 'implement'),
+        at: iso(T0 - 90_000_000 - 3_900_000),
+      }),
+      eventBuilders['step.finished']({
+        ...stepOf(12, 'implement'),
+        at: iso(T0 - 90_000_000),
+        outcome: SUCCEEDED,
+      }),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'review'), deadlineAt: DEADLINE }),
+      eventBuilders['step.started']({ ...stepOf(12, 'review'), at: iso(T0 - 300_000) }),
     ];
     const { frames } = await watched({ states: [stateOf(events)], step: 15_000, waits: 2 });
     assert.match(frames[0]?.[1] ?? '', / 1h 10m$/);
@@ -439,10 +434,14 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
 
   it('stands still between two steps, with no attempt running (ADR 0456)', async () => {
     const events: Event[] = [
-      ordered(12, iso(T0 - 100_000_000)),
-      scheduled(12, 'implement'),
-      started(12, 'implement', 1, iso(T0 - 600_000)),
-      finished(12, 'implement', 1, { at: iso(T0 - 300_000) }),
+      eventBuilders['batch.ordered'](orderOf(12, iso(T0 - 100_000_000))),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'implement'), deadlineAt: DEADLINE }),
+      eventBuilders['step.started']({ ...stepOf(12, 'implement'), at: iso(T0 - 600_000) }),
+      eventBuilders['step.finished']({
+        ...stepOf(12, 'implement'),
+        at: iso(T0 - 300_000),
+        outcome: SUCCEEDED,
+      }),
     ];
     const { frames } = await watched({ states: [stateOf(events)], step: 15_000, waits: 3 });
     for (const frame of frames) assert.match(frame[1] ?? '', / 5m 0s$/);
@@ -450,10 +449,10 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
 
   it('stands still while the batch is Stuck, though its attempt never finished (ADR 0456)', async () => {
     const events: Event[] = [
-      ordered(12, iso(T0 - 100_000_000)),
-      scheduled(12, 'implement'),
-      started(12, 'implement', 1, iso(T0 - 300_000)),
-      blocked(12, 'denied Bash(curl)', iso(T0 - 100_000)),
+      eventBuilders['batch.ordered'](orderOf(12, iso(T0 - 100_000_000))),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'implement'), deadlineAt: DEADLINE }),
+      eventBuilders['step.started']({ ...stepOf(12, 'implement'), at: iso(T0 - 300_000) }),
+      eventBuilders['batch.stuck'](findingsBlock(12, 'denied Bash(curl)', iso(T0 - 100_000))),
     ];
     const { frames } = await watched({ states: [stateOf(events)], step: 15_000, waits: 3 });
     assert.equal(frames.length, 3);
@@ -462,9 +461,9 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
 
   it('shows the brewed time as 0s when the clock is before the attempt started', async () => {
     const events: Event[] = [
-      ordered(12),
-      scheduled(12, 'implement'),
-      started(12, 'implement', 1, iso(T0 + 60_000)),
+      eventBuilders['batch.ordered'](orderOf(12)),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'implement'), deadlineAt: DEADLINE }),
+      eventBuilders['step.started']({ ...stepOf(12, 'implement'), at: iso(T0 + 60_000) }),
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.equal(frames[0]?.[1], columns([rowOf('#12', 'running', '', '', '0s')], '')[0]);
@@ -472,10 +471,10 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
 
   it('keeps the number, the state and the brewed time in view on a terminal of 68 columns, and the reason on a line under them', async () => {
     const events: Event[] = [
-      ordered(14),
-      scheduled(14, 'implement'),
-      started(14, 'implement', 1, iso(T0 - 12_191_000)),
-      blocked(14, 'denied Bash(curl)', iso(T0)),
+      eventBuilders['batch.ordered'](orderOf(14)),
+      eventBuilders['step.scheduled']({ ...stepOf(14, 'implement'), deadlineAt: DEADLINE }),
+      eventBuilders['step.started']({ ...stepOf(14, 'implement'), at: iso(T0 - 12_191_000) }),
+      eventBuilders['batch.stuck'](findingsBlock(14, 'denied Bash(curl)', iso(T0))),
     ];
     const { frames } = await watched({ states: [stateOf(events)], columns: 68 });
     assert.deepEqual(frames[0]?.slice(1), [
@@ -501,16 +500,15 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
     const receipt = { complete: true, turns: 7, edits: 0, toolErrors: 0, denied: [] };
     const events: Event[] = [
       ...brewing(12, 'implement'),
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: iso(T0),
         batchId: '12-1',
         stepId: 'implement',
         attempt: 1,
         outcome: { kind: 'succeeded', output: {} },
         receipt,
-      },
-      scheduled(12, 'review'),
+      }),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'review'), deadlineAt: DEADLINE }),
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.deepEqual(
@@ -548,11 +546,17 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
       cacheWriteTokens: 2452,
     };
     const events: Event[] = [
-      ordered(12, iso(T0 - 600_000)),
-      scheduled(12, 'implement'),
-      started(12, 'implement', 1, iso(T0 - 540_000)),
-      finished(12, 'implement', 1, { at: iso(T0 - 300_000), receipt, usage }),
-      scheduled(12, 'review'),
+      eventBuilders['batch.ordered'](orderOf(12, iso(T0 - 600_000))),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'implement'), deadlineAt: DEADLINE }),
+      eventBuilders['step.started']({ ...stepOf(12, 'implement'), at: iso(T0 - 540_000) }),
+      eventBuilders['step.finished']({
+        ...stepOf(12, 'implement'),
+        at: iso(T0 - 300_000),
+        outcome: SUCCEEDED,
+        receipt,
+        usage,
+      }),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'review'), deadlineAt: DEADLINE }),
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.match(
@@ -563,26 +567,26 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
 
   it("names a batch with no Brewery issue by its order's name", async () => {
     const events: Event[] = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '7-1',
         order: { issue: 7, repo: 'acme/app' },
         routeBy: ROUTE_BY,
-      },
+      }),
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.equal(frames[0]?.[1], columns([rowOf('acme/app#7', 'queued', ROUTED)], '')[0]);
   });
 
   it("puts a batch's pause on the line under its row", async () => {
-    const pause: Event = {
-      type: 'order.paused',
+    const pause = eventBuilders['order.paused']({
       order: { issue: 12 },
       by: 'ann',
       via: 'terminal',
       why: 'lunch',
-    };
-    const { frames } = await watched({ states: [stateOf([ordered(12), pause])] });
+    });
+    const { frames } = await watched({
+      states: [stateOf([eventBuilders['batch.ordered'](orderOf(12)), pause])],
+    });
     assert.deepEqual(frames[0]?.slice(1), [
       columns([rowOf('#12', 'queued', ROUTED)], '')[0],
       '  paused by ann: lunch',
@@ -590,14 +594,17 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   });
 
   it("puts a batch's mark after its Stuck reason on the line under its row", async () => {
-    const mark: Event = {
-      type: 'batch.failing',
+    const mark = eventBuilders['batch.failing']({
       batchId: '14-1',
       pass: 'effects',
       summary: 'gh timed out',
       since: iso(T0 - 3_600_000),
-    };
-    const events = [ordered(14), blocked(14, 'denied Bash(curl)'), mark];
+    });
+    const events = [
+      eventBuilders['batch.ordered'](orderOf(14)),
+      eventBuilders['batch.stuck'](findingsBlock(14, 'denied Bash(curl)')),
+      mark,
+    ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.equal(
       frames[0]?.[1],
@@ -610,14 +617,13 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   });
 
   it('keeps who stopped a batch in its row and where and why on the line under it', async () => {
-    const stop: Event = {
-      type: 'batch.stuck',
+    const stop = eventBuilders['batch.stuck']({
       at: iso(T0),
       batchId: '12-1',
       reason: { kind: 'stopped', stepId: 'implement', by: 'ann', via: 'terminal', why: 'lunch' },
       options: ['retry', 'cancel'],
       remindAt: REMIND,
-    };
+    });
     const { frames } = await watched({ states: [stateOf([...brewing(12, 'implement'), stop])] });
     const [, row = '', line] = frames[0] ?? [];
     assert.equal(
@@ -631,7 +637,21 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   });
 
   it('adds how long ago a batch stalled to the time it did, as the terminal does', async () => {
-    const events = [ordered(12), stalled(12, iso(T0 - 4 * 60_000 - 9_000))];
+    const events = [
+      eventBuilders['batch.ordered'](orderOf(12)),
+      eventBuilders['batch.stuck']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '12-1',
+        reason: {
+          kind: 'stalled',
+          stepId: 'implement',
+          lastProgressAt: iso(T0 - 4 * 60_000 - 9_000),
+          turnsWithoutProgress: 30,
+        },
+        options: ['retry', 'cancel'],
+        remindAt: REMIND,
+      }),
+    ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.match(
       frames[0]?.[2] ?? '',
@@ -641,12 +661,12 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
 
   it('shows one indented line under a Brewing batch for each running attempt, in the order the status row names them', async () => {
     const events: Event[] = [
-      ordered(12),
-      scheduled(12, 'implement'),
-      started(12, 'implement'),
-      scheduled(12, 'review'),
-      started(12, 'review'),
-      ordered(13),
+      eventBuilders['batch.ordered'](orderOf(12)),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'implement'), deadlineAt: DEADLINE }),
+      eventBuilders['step.started']({ ...stepOf(12, 'implement'), at: iso(T0) }),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'review'), deadlineAt: DEADLINE }),
+      eventBuilders['step.started']({ ...stepOf(12, 'review'), at: iso(T0) }),
+      eventBuilders['batch.ordered'](orderOf(13)),
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     const [brewingRow, orderedRow] = columns(
@@ -663,9 +683,22 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   });
 
   it('counts an attempt from when the board first saw it run, and drops its line once it finished', async () => {
-    const before: Event[] = [ordered(12), scheduled(12, 'implement')];
-    const running: Event[] = [...before, started(12, 'implement')];
-    const done: Event[] = [...running, finished(12, 'implement')];
+    const before: Event[] = [
+      eventBuilders['batch.ordered'](orderOf(12)),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'implement'), deadlineAt: DEADLINE }),
+    ];
+    const running: Event[] = [
+      ...before,
+      eventBuilders['step.started']({ ...stepOf(12, 'implement'), at: iso(T0) }),
+    ];
+    const done: Event[] = [
+      ...running,
+      eventBuilders['step.finished']({
+        ...stepOf(12, 'implement'),
+        at: iso(T0),
+        outcome: SUCCEEDED,
+      }),
+    ];
     const states = [before, running, running, done].map(stateOf);
     const { frames } = await watched({ states, step: 15_000, waits: 4 });
     const attemptLines = (frame: string[] | undefined) =>
@@ -677,20 +710,34 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   });
 
   it('shows no line for an attempt that is only scheduled', async () => {
-    const events: Event[] = [ordered(12), scheduled(12, 'implement')];
+    const events: Event[] = [
+      eventBuilders['batch.ordered'](orderOf(12)),
+      eventBuilders['step.scheduled']({ ...stepOf(12, 'implement'), deadlineAt: DEADLINE }),
+    ];
     const { frames } = await watched({ states: [stateOf(events)] });
     assert.equal(frames[0]?.length, 2);
   });
 
   it('reads the store afresh at each board', async () => {
-    const states = [stateOf([ordered(11)]), stateOf([ordered(11), ordered(12)])];
+    const states = [
+      stateOf([eventBuilders['batch.ordered'](orderOf(11))]),
+      stateOf([
+        eventBuilders['batch.ordered'](orderOf(11)),
+        eventBuilders['batch.ordered'](orderOf(12)),
+      ]),
+    ];
     const { frames } = await watched({ states, waits: 2 });
     assert.equal(frames[0]?.[0], '1 live batch');
     assert.equal(frames[1]?.[0], '2 live batches');
   });
 
   it('shows each code point outside U+0020 to U+007E of a row as an escape with four hex digits, and a line break of a Stuck row as a space (ADR 0467), so neither a line break nor a control character can act on the terminal', async () => {
-    const events = [ordered(14), blocked(14, 'caf\u00e9\nforged\u2028line \u001b[2K\u0007')];
+    const events = [
+      eventBuilders['batch.ordered'](orderOf(14)),
+      eventBuilders['batch.stuck'](
+        findingsBlock(14, 'caf\u00e9\nforged\u2028line \u001b[2K\u0007'),
+      ),
+    ];
     const { frames } = await watched({ states: [stateOf(events)] });
     const [frame = []] = frames;
     assert.equal(frame.length, 3);
@@ -702,7 +749,10 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   });
 
   it('cuts each line to the width of the terminal less one, after the escapes', async () => {
-    const events = [ordered(14), blocked(14, 'caf\u00e9 and more')];
+    const events = [
+      eventBuilders['batch.ordered'](orderOf(14)),
+      eventBuilders['batch.stuck'](findingsBlock(14, 'caf\u00e9 and more')),
+    ];
     const states = [stateOf(events)];
     const [, row = '', wide = ''] = (await watched({ states, columns: 300 })).frames[0] ?? [];
     const at = wide.indexOf('\\u00e9');
@@ -740,7 +790,9 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   });
 
   it('ends a board that is too tall with a line that says how many batches it leaves out, in the height less one', async () => {
-    const events = [11, 12, 13, 14, 15, 16].map((issue) => ordered(issue));
+    const events = [11, 12, 13, 14, 15, 16].map((issue) =>
+      eventBuilders['batch.ordered'](orderOf(issue)),
+    );
     const { frames } = await watched({ states: [stateOf(events)], rows: 6 });
     assert.deepEqual(frames[0], [
       '6 live batches',
@@ -780,8 +832,10 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
 
   it('draws the board again, cut to the new size, when the terminal is resized', async () => {
     const events = [
-      ordered(14),
-      blocked(14, 'a summary of some length that a narrow terminal cuts'),
+      eventBuilders['batch.ordered'](orderOf(14)),
+      eventBuilders['batch.stuck'](
+        findingsBlock(14, 'a summary of some length that a narrow terminal cuts'),
+      ),
     ];
     // The resize comes in the one wait, which also stops the watch: the board after it is the
     // resize's own, not the next second's.
@@ -827,7 +881,15 @@ describe('foedrum status --watch: the board of the live batches (ADR 0188)', () 
   });
 
   it('shows only the first line on a terminal of two rows, in the height less one', async () => {
-    const { frames } = await watched({ states: [stateOf([ordered(11), ordered(12)])], rows: 2 });
+    const { frames } = await watched({
+      states: [
+        stateOf([
+          eventBuilders['batch.ordered'](orderOf(11)),
+          eventBuilders['batch.ordered'](orderOf(12)),
+        ]),
+      ],
+      rows: 2,
+    });
     assert.deepEqual(frames[0], ['2 live batches']);
   });
 });
@@ -836,7 +898,7 @@ describe('foedrum status --watch: a store that cannot be read', () => {
   const unread = 'could not read the store: database is locked; trying again each second';
 
   it('keeps the last board with one line that says the store could not be read, and draws the board again once it reads', async () => {
-    const good = stateOf([ordered(11)]);
+    const good = stateOf([eventBuilders['batch.ordered'](orderOf(11))]);
     const { result, frames } = await watched({
       states: [good, new Error('database is locked'), good],
       waits: 3,
@@ -853,7 +915,10 @@ describe('foedrum status --watch: a store that cannot be read', () => {
   });
 
   it('keeps the line about the store within the height less one, in place of the last row', async () => {
-    const good = stateOf([ordered(11), ordered(12)]);
+    const good = stateOf([
+      eventBuilders['batch.ordered'](orderOf(11)),
+      eventBuilders['batch.ordered'](orderOf(12)),
+    ]);
     const { frames } = await watched({
       states: [good, new Error('database is locked')],
       rows: 4,
@@ -863,7 +928,7 @@ describe('foedrum status --watch: a store that cannot be read', () => {
   });
 
   it('draws the line about the store from a resize too, and the resize handler throws nothing', async () => {
-    const good = stateOf([ordered(11)]);
+    const good = stateOf([eventBuilders['batch.ordered'](orderOf(11))]);
     const { frames } = await watched({
       states: [good, new Error('database is locked')],
       onWait: (_n, board) => {
@@ -893,7 +958,10 @@ describe('foedrum status --watch: off a terminal', () => {
 
 describe('foedrum status --watch: a batch whose rendering throws (ADR 0335)', () => {
   it('shows it as it cannot be read, and the others', async () => {
-    const state = stateOf([ordered(1), ordered(2)]);
+    const state = stateOf([
+      eventBuilders['batch.ordered'](orderOf(1)),
+      eventBuilders['batch.ordered'](orderOf(2)),
+    ]);
     const broken = state.batches.get('2-1');
     assert.ok(broken);
     const lane = {
@@ -987,7 +1055,11 @@ describe('foedrum status --watch: the command layer', () => {
         openOrders: 20,
       }) as BreweryConfig;
     const result = await run(['status'], {
-      openStore: () => storeWith([ordered(11), ordered(12)]),
+      openStore: () =>
+        storeWith([
+          eventBuilders['batch.ordered'](orderOf(11)),
+          eventBuilders['batch.ordered'](orderOf(12)),
+        ]),
       config,
     });
     assert.deepEqual(result, {
@@ -1005,23 +1077,22 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
 
   /** A batch that claimed acme/app#7 as `app-7`, its order Brewery issue #45, brewing `stepId`. */
   const claimed = (more: Event[] = []): Event[] => [
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: 'app-7',
       order: { issue: 7, repo: 'acme/app' },
       routeBy: ROUTE_BY,
-    },
-    applied('app-7', 'order.issue', 45),
+    }),
+    eventBuilders['effect.applied'](effectOf('app-7', 'order.issue', 45)),
     ...more,
   ];
-  const applied = (batchId: string, effect: string, result: unknown): Event => ({
-    type: 'effect.applied',
-    key: effectKey.encode({ batchId, effect }),
-    result,
-  });
   const run = (stepId: string): Event[] => [
-    { type: 'step.scheduled', batchId: 'app-7', stepId, attempt: 1, deadlineAt: DEADLINE },
-    { type: 'step.started', batchId: 'app-7', stepId, attempt: 1, at: iso(T0) },
+    eventBuilders['step.scheduled']({
+      batchId: 'app-7',
+      stepId,
+      attempt: 1,
+      deadlineAt: DEADLINE,
+    }),
+    eventBuilders['step.started']({ batchId: 'app-7', stepId, attempt: 1, at: iso(T0) }),
   ];
 
   it('names the issue a claimed batch builds on the line under its row, by its alias', async () => {
@@ -1031,7 +1102,11 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
 
   it("adds its pull request once it has one, by its number in the issue's own repository", async () => {
     const { frames } = await watched({
-      states: [stateOf(claimed([applied('app-7', 'pull_request', APP_PR)]))],
+      states: [
+        stateOf(
+          claimed([eventBuilders['effect.applied'](effectOf('app-7', 'pull_request', APP_PR))]),
+        ),
+      ],
       names,
     });
     assert.deepEqual(frames[0]?.slice(2, 4), ['  app #7', '  PR #40']);
@@ -1039,7 +1114,11 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
 
   it('names a pull request in another repository by that repository', () => {
     const state = stateOf(
-      claimed([applied('app-7', 'pull_request', 'https://github.com/acme/lib/pull/3')]),
+      claimed([
+        eventBuilders['effect.applied'](
+          effectOf('app-7', 'pull_request', 'https://github.com/acme/lib/pull/3'),
+        ),
+      ]),
     );
     const batch = state.batches.get('app-7') ?? assert.fail('no batch');
     assert.deepEqual(issueLine(state, batch, names), ['  app #7', '  PR lib #3']);
@@ -1047,15 +1126,21 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
 
   it("puts the line before the running attempt's line", async () => {
     const { frames } = await watched({
-      states: [stateOf(claimed([...run('green'), applied('app-7', 'pull_request', APP_PR)]))],
+      states: [
+        stateOf(
+          claimed([
+            ...run('green'),
+            eventBuilders['effect.applied'](effectOf('app-7', 'pull_request', APP_PR)),
+          ]),
+        ),
+      ],
       names,
     });
     assert.deepEqual(frames[0]?.slice(2), ['  app #7', '  PR #40', '  green #1 / 0s']);
   });
 
   it('puts the line before a Stuck reason', async () => {
-    const stuck: Event = {
-      type: 'batch.stuck',
+    const stuck = eventBuilders['batch.stuck']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: 'app-7',
       reason: {
@@ -1066,15 +1151,14 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
       },
       options: ['retry', 'cancel'],
       remindAt: REMIND,
-    };
+    });
     const { frames } = await watched({ states: [stateOf(claimed([stuck]))], names });
     assert.equal(frames[0]?.[2], '  app #7');
     assert.match(frames[0]?.[3] ?? '', /^ {2}blocked at review/);
   });
 
   it("puts a Stuck batch's pause on a line of its own under its reason", async () => {
-    const stuck: Event = {
-      type: 'batch.stuck',
+    const stuck = eventBuilders['batch.stuck']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: 'app-7',
       reason: {
@@ -1085,13 +1169,12 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
       },
       options: ['retry', 'cancel'],
       remindAt: REMIND,
-    };
-    const pause: Event = {
-      type: 'order.paused',
+    });
+    const pause = eventBuilders['order.paused']({
       order: { issue: 7, repo: 'acme/app' },
       by: 'ann',
       via: 'terminal',
-    };
+    });
     const { frames } = await watched({ states: [stateOf(claimed([stuck, pause]))], names });
     assert.match(frames[0]?.[3] ?? '', /^ {2}blocked at review/);
     assert.doesNotMatch(frames[0]?.[3] ?? '', /paused/);
@@ -1104,7 +1187,10 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
   });
 
   it("shows a Brewery issue batch's pull request alone, by its repository", () => {
-    const state = stateOf([ordered(12), applied('12-1', 'pull_request', APP_PR)]);
+    const state = stateOf([
+      eventBuilders['batch.ordered'](orderOf(12)),
+      eventBuilders['effect.applied'](effectOf('12-1', 'pull_request', APP_PR)),
+    ]);
     const batch = state.batches.get('12-1') ?? assert.fail('no batch');
     assert.deepEqual(issueLine(state, batch, names), ['  PR app #40']);
   });
@@ -1112,11 +1198,10 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
   it('names each pull request of a split order on tap, in the order they opened', () => {
     const state = stateOf([
       ...claimed(),
-      {
-        type: 'batch.on_tap',
+      eventBuilders['batch.on_tap']({
         batchId: 'app-7',
         pullRequests: [APP_PR, 'https://github.com/acme/app/pull/41'],
-      },
+      }),
     ]);
     const batch = state.batches.get('app-7') ?? assert.fail('no batch');
     assert.deepEqual(issueLine(state, batch, names), ['  app #7', '  PR #40  PR #41']);
@@ -1126,24 +1211,18 @@ describe('foedrum status --watch: the issue a batch builds and its pull requests
 describe('foedrum status --watch: the issue line and the pull request line under a row (ADR 0553)', () => {
   /** A Brewery of acme's, whose foedrum.jsonc gives acme/app the alias `app`. */
   const names: BoardNames = { brewery: 'acme/brewery', aliases: new Map([['acme/app', 'app']]) };
-  const applied = (batchId: string, effect: string, result: unknown): Event => ({
-    type: 'effect.applied',
-    key: effectKey.encode({ batchId, effect }),
-    result,
-  });
   const claimedOf = (repo: string, batchId: string, issue: number, order: number): Event[] => [
-    { type: 'batch.ordered', batchId, order: { issue, repo }, routeBy: ROUTE_BY },
-    applied(batchId, 'order.issue', order),
+    eventBuilders['batch.ordered']({ batchId, order: { issue, repo }, routeBy: ROUTE_BY }),
+    eventBuilders['effect.applied'](effectOf(batchId, 'order.issue', order)),
   ];
   /** The breakdown of the order batch `parent` brews into the sub-order `issue` of acme/app. */
-  const split = (parent: string, issue: number): Event => ({
-    type: 'order.decomposed',
+  const splitOf = (parent: string, issue: number) => ({
     batchId: parent,
     subOrders: [{ issue, repo: 'acme/app' }],
     dependencies: [],
   });
-  const subOrdered = (issue: number, parent: string): Event => ({
-    type: 'batch.ordered',
+  /** The order of the sub-order `issue` that the order batch `parent` split off. */
+  const subOrderOf = (issue: number, parent: string) => ({
     batchId: `${issue}-1`,
     order: { issue },
     parentBatchId: parent,
@@ -1153,8 +1232,8 @@ describe('foedrum status --watch: the issue line and the pull request line under
   const claimedSubOrder = (more: Event[] = []): State =>
     stateOf([
       ...claimedOf('acme/app', 'app-1385', 1385, 105),
-      split('app-1385', 118),
-      subOrdered(118, 'app-1385'),
+      eventBuilders['order.decomposed'](splitOf('app-1385', 118)),
+      eventBuilders['batch.ordered'](subOrderOf(118, 'app-1385')),
       ...more,
     ]);
   const batchOf = (state: State, id: string) =>
@@ -1170,9 +1249,13 @@ describe('foedrum status --watch: the issue line and the pull request line under
 
   it('names only the parent order of a sub-order of an order that claims no issue', () => {
     const state = stateOf([
-      { type: 'batch.ordered', batchId: '105-1', order: { issue: 105 }, routeBy: ROUTE_BY },
-      split('105-1', 118),
-      subOrdered(118, '105-1'),
+      eventBuilders['batch.ordered']({
+        batchId: '105-1',
+        order: { issue: 105 },
+        routeBy: ROUTE_BY,
+      }),
+      eventBuilders['order.decomposed'](splitOf('105-1', 118)),
+      eventBuilders['batch.ordered'](subOrderOf(118, '105-1')),
     ]);
     assert.deepEqual(issueLine(state, batchOf(state, '118-1'), names), ['  sub-order of #105']);
   });
@@ -1183,7 +1266,9 @@ describe('foedrum status --watch: the issue line and the pull request line under
   });
 
   it("puts a sub-order's pull request in a target repository on a line of its own, by its alias", () => {
-    const state = claimedSubOrder([applied('118-1', 'pull_request', pr('acme/app', 1438))]);
+    const state = claimedSubOrder([
+      eventBuilders['effect.applied'](effectOf('118-1', 'pull_request', pr('acme/app', 1438))),
+    ]);
     assert.deepEqual(issueLine(state, batchOf(state, '118-1'), names), [
       '  sub-order of #105 | app #1385',
       '  PR app #1438',
@@ -1193,7 +1278,7 @@ describe('foedrum status --watch: the issue line and the pull request line under
   it("names a pull request in the batch's own repository by its number alone", () => {
     const state = stateOf([
       ...claimedOf('acme/app', 'app-7', 7, 45),
-      applied('app-7', 'pull_request', pr('acme/app', 40)),
+      eventBuilders['effect.applied'](effectOf('app-7', 'pull_request', pr('acme/app', 40))),
     ]);
     assert.deepEqual(issueLine(state, batchOf(state, 'app-7'), names), ['  app #7', '  PR #40']);
   });
@@ -1201,11 +1286,10 @@ describe('foedrum status --watch: the issue line and the pull request line under
   it('puts two pull requests on one line, in the order they opened', () => {
     const state = stateOf([
       ...claimedOf('acme/app', 'app-7', 7, 45),
-      {
-        type: 'batch.on_tap',
+      eventBuilders['batch.on_tap']({
         batchId: 'app-7',
         pullRequests: [pr('acme/app', 41), pr('acme/lib', 3)],
-      },
+      }),
     ]);
     assert.deepEqual(issueLine(state, batchOf(state, 'app-7'), names), [
       '  app #7',
@@ -1215,8 +1299,8 @@ describe('foedrum status --watch: the issue line and the pull request line under
 
   it("names a repository of the Brewery's owner with no alias by its name", () => {
     const state = stateOf([
-      { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: ROUTE_BY },
-      applied('12-1', 'pull_request', pr('acme/lib', 3)),
+      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: ROUTE_BY }),
+      eventBuilders['effect.applied'](effectOf('12-1', 'pull_request', pr('acme/lib', 3))),
     ]);
     assert.deepEqual(issueLine(state, batchOf(state, '12-1'), names), ['  PR lib #3']);
   });
@@ -1224,7 +1308,7 @@ describe('foedrum status --watch: the issue line and the pull request line under
   it('names an issue and a pull request of another owner in full', () => {
     const state = stateOf([
       ...claimedOf('other/app', 'oapp-7', 7, 45),
-      applied('oapp-7', 'pull_request', pr('other/lib', 9)),
+      eventBuilders['effect.applied'](effectOf('oapp-7', 'pull_request', pr('other/lib', 9))),
     ]);
     assert.deepEqual(issueLine(state, batchOf(state, 'oapp-7'), names), [
       '  other/app #7',
@@ -1233,7 +1317,9 @@ describe('foedrum status --watch: the issue line and the pull request line under
   });
 
   it("names every repository in full when foedrum.jsonc gives no Brewery's owner", () => {
-    const state = claimedSubOrder([applied('118-1', 'pull_request', pr('acme/app', 1438))]);
+    const state = claimedSubOrder([
+      eventBuilders['effect.applied'](effectOf('118-1', 'pull_request', pr('acme/app', 1438))),
+    ]);
     assert.deepEqual(issueLine(state, batchOf(state, '118-1')), [
       '  sub-order of #105 | acme/app #1385',
       '  PR acme/app #1438',
@@ -1241,21 +1327,20 @@ describe('foedrum status --watch: the issue line and the pull request line under
   });
 
   it('gives no line for a Brewery order with no pull request', () => {
-    const state = stateOf([ordered(12)]);
+    const state = stateOf([eventBuilders['batch.ordered'](orderOf(12))]);
     assert.deepEqual(issueLine(state, batchOf(state, '12-1'), names), []);
   });
 
   it("draws the issue line, then the pull request line, before a sub-order's attempt", async () => {
     const state = claimedSubOrder([
-      applied('118-1', 'pull_request', pr('acme/app', 1438)),
-      {
-        type: 'step.scheduled',
+      eventBuilders['effect.applied'](effectOf('118-1', 'pull_request', pr('acme/app', 1438))),
+      eventBuilders['step.scheduled']({
         batchId: '118-1',
         stepId: 'green',
         attempt: 1,
         deadlineAt: DEADLINE,
-      },
-      { type: 'step.started', batchId: '118-1', stepId: 'green', attempt: 1, at: iso(T0) },
+      }),
+      eventBuilders['step.started']({ batchId: '118-1', stepId: 'green', attempt: 1, at: iso(T0) }),
     ]);
     const { frames } = await watched({ states: [state], names });
     const board = frames[0] ?? [];
@@ -1268,7 +1353,9 @@ describe('foedrum status --watch: the issue line and the pull request line under
   });
 
   it('drops both lines with the rest under the rows when the board is too tall, and keeps the rows', async () => {
-    const state = claimedSubOrder([applied('118-1', 'pull_request', pr('acme/app', 1438))]);
+    const state = claimedSubOrder([
+      eventBuilders['effect.applied'](effectOf('118-1', 'pull_request', pr('acme/app', 1438))),
+    ]);
     // Under the header, two rows, the claimed order's line and the sub-order's two: five lines,
     // where the height of 6 leaves four, as many as one line under each row would take.
     const { frames } = await watched({ states: [state], names, rows: 6 });
@@ -1316,7 +1403,7 @@ describe("foedrum status --watch: a running batch's few words (ADR 0558)", () =>
     const events = [
       ...brewing(12, 'implement'),
       ...brewing(14, 'review'),
-      blocked(14, 'denied Bash(curl)', iso(T0)),
+      eventBuilders['batch.stuck'](findingsBlock(14, 'denied Bash(curl)', iso(T0))),
     ];
     const { frames } = await watched({ states: [stateOf(events)] });
     const [running, stuck] = columns(
@@ -1336,7 +1423,11 @@ describe("foedrum status --watch: a running batch's few words (ADR 0558)", () =>
   });
 
   it('keeps the few words of a ready batch beside a running batch, the columns aligned', async () => {
-    const events = [...brewing(12, 'implement'), ordered(13), scheduled(13, 'implement')];
+    const events = [
+      ...brewing(12, 'implement'),
+      eventBuilders['batch.ordered'](orderOf(13)),
+      eventBuilders['step.scheduled']({ ...stepOf(13, 'implement'), deadlineAt: DEADLINE }),
+    ];
     const { frames } = await watched({ states: [stateOf(events)] });
     const [running, ready] = columns(
       [

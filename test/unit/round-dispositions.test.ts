@@ -15,6 +15,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -215,15 +216,15 @@ const COMMIT = 'c'.repeat(40);
 
 const at = (stepId: string, attempt: number) => ({ batchId: '12-1', stepId, attempt });
 
-const scheduled = (stepId: string, attempt: number, more: object = {}): Event => ({
-  type: 'step.scheduled',
+/** The fields of `stepId`#`attempt` as it is scheduled, with `more`. */
+const toRun = (stepId: string, attempt: number, more: object = {}) => ({
   ...at(stepId, attempt),
   deadlineAt: DEADLINE,
   ...more,
 });
 
-const started = (stepId: string, attempt: number): Event => ({
-  type: 'step.started',
+/** The fields of `stepId`#`attempt` as it starts in its worktree. */
+const inTree = (stepId: string, attempt: number) => ({
   at: '2026-10-15T12:00:00.000Z',
   ...at(stepId, attempt),
   session: { id: SESSION, worktree: join('/work', `${stepId}-${attempt}`) },
@@ -235,23 +236,22 @@ const started = (stepId: string, attempt: number): Event => ({
   },
 });
 
-const succeeded = (stepId: string, attempt: number, more: object = {}): Event => ({
-  type: 'step.finished',
+/** The fields of `stepId`#`attempt` as it succeeds, its out doc with `more`. */
+const doneOf = (stepId: string, attempt: number, more: object = {}) => ({
   at: '2026-10-15T12:00:00.000Z',
   ...at(stepId, attempt),
   outcome: {
-    kind: 'succeeded',
+    kind: 'succeeded' as const,
     output: { status: 'done', summary: 'Done', assumptions: [], ...more },
   },
 });
 
-/** The end of a round blocked by findings, with the findings its event records, when it does. */
-const blockedByFindings = (attempt: number, kept?: readonly TastingFinding[], more = 0): Event => ({
-  type: 'step.finished',
+/** The fields of the end of a round blocked by findings, with the findings its event records, when it does. */
+const changesAsked = (attempt: number, kept?: readonly TastingFinding[], more = 0) => ({
   at: '2026-10-15T12:00:00.000Z',
   ...at('tasting', attempt),
   outcome: {
-    kind: 'failed',
+    kind: 'failed' as const,
     retryable: false,
     reason: 'blocked (findings): the Taster asks for changes: The poll has no deadline',
   },
@@ -269,35 +269,34 @@ const changes = (findings: readonly TastingFinding[]) =>
  * which implement#3 did not; round 3 started.
  */
 const ROUND_ONE: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: DEADLINE },
-  {
-    type: 'batch.recipe_chosen',
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: DEADLINE }),
+  recipeChosenBy.label({
     batchId: '12-1',
     recipe: 'stout',
     reason: 'label',
     source: 'label',
-  },
-  scheduled('implement', 1),
-  started('implement', 1),
-  succeeded('implement', 1),
-  scheduled('tasting', 1),
-  started('tasting', 1),
+  }),
+  eventBuilders['step.scheduled'](toRun('implement', 1)),
+  eventBuilders['step.started'](inTree('implement', 1)),
+  eventBuilders['step.finished'](doneOf('implement', 1)),
+  eventBuilders['step.scheduled'](toRun('tasting', 1)),
+  eventBuilders['step.started'](inTree('tasting', 1)),
 ];
 
 const ROUND_THREE: Event[] = [
   ...ROUND_ONE,
-  blockedByFindings(1, [deadline, cap]),
-  scheduled('implement', 2, routed),
-  started('implement', 2),
-  succeeded('implement', 2, { dispositions: [fixed, dismissed] }),
-  scheduled('tasting', 2),
-  started('tasting', 2),
-  blockedByFindings(2, [log]),
-  scheduled('implement', 3, routed),
-  started('implement', 3),
-  succeeded('implement', 3),
-  scheduled('tasting', 3),
-  started('tasting', 3),
+  eventBuilders['step.finished'](changesAsked(1, [deadline, cap])),
+  eventBuilders['step.scheduled'](toRun('implement', 2, routed)),
+  eventBuilders['step.started'](inTree('implement', 2)),
+  eventBuilders['step.finished'](doneOf('implement', 2, { dispositions: [fixed, dismissed] })),
+  eventBuilders['step.scheduled'](toRun('tasting', 2)),
+  eventBuilders['step.started'](inTree('tasting', 2)),
+  eventBuilders['step.finished'](changesAsked(2, [log])),
+  eventBuilders['step.scheduled'](toRun('implement', 3, routed)),
+  eventBuilders['step.started'](inTree('implement', 3)),
+  eventBuilders['step.finished'](doneOf('implement', 3)),
+  eventBuilders['step.scheduled'](toRun('tasting', 3)),
+  eventBuilders['step.started'](inTree('tasting', 3)),
 ];
 
 const OUT_DOCS: Record<string, string | OutDocRead> = {
@@ -404,25 +403,26 @@ describe('a later tasting round gets the earlier findings with their disposition
   it("takes an approving round's findings from its event, and the dispositions of a retry of the routed attempt", async () => {
     const events: Event[] = [
       ...ROUND_ONE,
-      blockedByFindings(1, [deadline, cap]),
-      scheduled('implement', 2, routed),
-      started('implement', 2),
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished'](changesAsked(1, [deadline, cap])),
+      eventBuilders['step.scheduled'](toRun('implement', 2, routed)),
+      eventBuilders['step.started'](inTree('implement', 2)),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('implement', 2),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-      },
-      scheduled('implement', 3, { retry: true }),
-      started('implement', 3),
-      succeeded('implement', 3, { dispositions: [fixed, dismissed] }),
-      scheduled('tasting', 2),
-      started('tasting', 2),
+      }),
+      eventBuilders['step.scheduled'](toRun('implement', 3, { retry: true })),
+      eventBuilders['step.started'](inTree('implement', 3)),
+      eventBuilders['step.finished'](doneOf('implement', 3, { dispositions: [fixed, dismissed] })),
+      eventBuilders['step.scheduled'](toRun('tasting', 2)),
+      eventBuilders['step.started'](inTree('tasting', 2)),
       // Round 2 approved with a finding the change did not bring in; a route from a later step
       // brought the batch back to it.
-      succeeded('tasting', 2, { verdict: 'approve', findings: [loop] }),
-      scheduled('tasting', 3),
-      started('tasting', 3),
+      eventBuilders['step.finished'](
+        doneOf('tasting', 2, { verdict: 'approve', findings: [loop] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('tasting', 3)),
+      eventBuilders['step.started'](inTree('tasting', 3)),
     ];
     const { prompt, reads } = await planRound(events, 3);
     assert.deepEqual(reads, []);
@@ -445,13 +445,15 @@ describe('a later tasting round gets the earlier findings with their disposition
   it("leaves a round open when the routed attempt that answered it wrote no dispositions, and never takes another step's route", async () => {
     const events: Event[] = [
       ...ROUND_ONE,
-      blockedByFindings(1, [deadline, cap]),
+      eventBuilders['step.finished'](changesAsked(1, [deadline, cap])),
       // A check's onFail route back to implement after round 1: not this step's findings.
-      scheduled('implement', 2, { route: { from: 'green', why: 'failed' } }),
-      started('implement', 2),
-      succeeded('implement', 2, { dispositions: [fixed] }),
-      scheduled('tasting', 2),
-      started('tasting', 2),
+      eventBuilders['step.scheduled'](
+        toRun('implement', 2, { route: { from: 'green', why: 'failed' } }),
+      ),
+      eventBuilders['step.started'](inTree('implement', 2)),
+      eventBuilders['step.finished'](doneOf('implement', 2, { dispositions: [fixed] })),
+      eventBuilders['step.scheduled'](toRun('tasting', 2)),
+      eventBuilders['step.started'](inTree('tasting', 2)),
     ];
     const text = inputText((await planRound(events, 2)).prompt, 'earlierFindings');
     assert.ok(text.includes('The poll has no deadline\n  open'), text);
@@ -463,12 +465,12 @@ describe("a blocked round's findings come from its event, with the engine's mark
   /** Round 1 blocked by `kept` and `more`, implement#2 routed back with no dispositions, round 2. */
   const blockedOnce = (kept?: readonly TastingFinding[], more = 0): Event[] => [
     ...ROUND_ONE,
-    blockedByFindings(1, kept, more),
-    scheduled('implement', 2, routed),
-    started('implement', 2),
-    succeeded('implement', 2),
-    scheduled('tasting', 2),
-    started('tasting', 2),
+    eventBuilders['step.finished'](changesAsked(1, kept, more)),
+    eventBuilders['step.scheduled'](toRun('implement', 2, routed)),
+    eventBuilders['step.started'](inTree('implement', 2)),
+    eventBuilders['step.finished'](doneOf('implement', 2)),
+    eventBuilders['step.scheduled'](toRun('tasting', 2)),
+    eventBuilders['step.started'](inTree('tasting', 2)),
   ];
 
   it("says beside a blocked round's finding that its line, or its file, does not exist in the reviewed code", async () => {
@@ -495,18 +497,18 @@ describe("a blocked round's findings come from its event, with the engine's mark
   it('says so when the event of a blocked round records no findings, and still gives the rest', async () => {
     const events: Event[] = [
       ...ROUND_ONE,
-      blockedByFindings(1),
-      scheduled('implement', 2, routed),
-      started('implement', 2),
-      succeeded('implement', 2),
-      scheduled('tasting', 2),
-      started('tasting', 2),
-      blockedByFindings(2, [log]),
-      scheduled('implement', 3, routed),
-      started('implement', 3),
-      succeeded('implement', 3),
-      scheduled('tasting', 3),
-      started('tasting', 3),
+      eventBuilders['step.finished'](changesAsked(1)),
+      eventBuilders['step.scheduled'](toRun('implement', 2, routed)),
+      eventBuilders['step.started'](inTree('implement', 2)),
+      eventBuilders['step.finished'](doneOf('implement', 2)),
+      eventBuilders['step.scheduled'](toRun('tasting', 2)),
+      eventBuilders['step.started'](inTree('tasting', 2)),
+      eventBuilders['step.finished'](changesAsked(2, [log])),
+      eventBuilders['step.scheduled'](toRun('implement', 3, routed)),
+      eventBuilders['step.started'](inTree('implement', 3)),
+      eventBuilders['step.finished'](doneOf('implement', 3)),
+      eventBuilders['step.scheduled'](toRun('tasting', 3)),
+      eventBuilders['step.started'](inTree('tasting', 3)),
     ];
     const { prompt } = await planRound(events, 3);
     assert.equal(
@@ -535,10 +537,10 @@ describe("a blocked round's findings come from its event, with the engine's mark
 /** Round 1 blocked by findings, and implement#2, routed back by them, done with `dispositions`. */
 const DISPOSED: Event[] = [
   ...ROUND_ONE,
-  blockedByFindings(1, [deadline, cap]),
-  scheduled('implement', 2, routed),
-  started('implement', 2),
-  succeeded('implement', 2, { dispositions: [fixed, dismissed] }),
+  eventBuilders['step.finished'](changesAsked(1, [deadline, cap])),
+  eventBuilders['step.scheduled'](toRun('implement', 2, routed)),
+  eventBuilders['step.started'](inTree('implement', 2)),
+  eventBuilders['step.finished'](doneOf('implement', 2, { dispositions: [fixed, dismissed] })),
 ];
 
 const ROUND_ONE_DISPOSED = [
@@ -554,11 +556,13 @@ describe('which attempts give a round its findings and dispositions (review of #
     const events: Event[] = [
       ...DISPOSED,
       // A check's onFail route back to implement: not an answer to round 1.
-      scheduled('implement', 3, { route: { from: 'green', why: 'failed' } }),
-      started('implement', 3),
-      succeeded('implement', 3),
-      scheduled('tasting', 2),
-      started('tasting', 2),
+      eventBuilders['step.scheduled'](
+        toRun('implement', 3, { route: { from: 'green', why: 'failed' } }),
+      ),
+      eventBuilders['step.started'](inTree('implement', 3)),
+      eventBuilders['step.finished'](doneOf('implement', 3)),
+      eventBuilders['step.scheduled'](toRun('tasting', 2)),
+      eventBuilders['step.started'](inTree('tasting', 2)),
     ];
     assert.equal(
       inputText((await planRound(events, 2)).prompt, 'earlierFindings'),
@@ -575,12 +579,14 @@ describe('which attempts give a round its findings and dispositions (review of #
     it(`never takes the dispositions of an attempt a route from ${route.from} for ${route.why} brought back`, async () => {
       const events: Event[] = [
         ...ROUND_ONE,
-        blockedByFindings(1, [deadline, cap]),
-        scheduled('implement', 2, { route }),
-        started('implement', 2),
-        succeeded('implement', 2, { dispositions: [fixed, dismissed] }),
-        scheduled('tasting', 2),
-        started('tasting', 2),
+        eventBuilders['step.finished'](changesAsked(1, [deadline, cap])),
+        eventBuilders['step.scheduled'](toRun('implement', 2, { route })),
+        eventBuilders['step.started'](inTree('implement', 2)),
+        eventBuilders['step.finished'](
+          doneOf('implement', 2, { dispositions: [fixed, dismissed] }),
+        ),
+        eventBuilders['step.scheduled'](toRun('tasting', 2)),
+        eventBuilders['step.started'](inTree('tasting', 2)),
       ];
       const text = inputText((await planRound(events, 2)).prompt, 'earlierFindings');
       assert.ok(text.includes('The poll has no deadline\n  open'), text);
@@ -592,9 +598,8 @@ describe('which attempts give a round its findings and dispositions (review of #
     const events: Event[] = [
       ...ROUND_ONE.slice(0, -3),
       // No Gauger ran, so the Cellarman has no tests input.
-      { type: 'step.skipped', batchId: '12-1', stepId: 'gauge', when: 'false' },
-      {
-        type: 'step.finished',
+      eventBuilders['step.skipped']({ batchId: '12-1', stepId: 'gauge', when: 'false' }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('implement', 1),
         outcome: {
@@ -602,9 +607,9 @@ describe('which attempts give a round its findings and dispositions (review of #
           retryable: false,
           reason: 'blocked (findings): a test of the Gauger is wrong',
         },
-      },
-      scheduled('implement', 2),
-      started('implement', 2),
+      }),
+      eventBuilders['step.scheduled'](toRun('implement', 2)),
+      eventBuilders['step.started'](inTree('implement', 2)),
     ];
     const { prompt, reads } = await planRound(events, 2, OUT_DOCS, 'implement');
     assert.doesNotMatch(prompt, /name="earlierFindings"/);
@@ -615,11 +620,10 @@ describe('which attempts give a round its findings and dispositions (review of #
   it('takes the dispositions of an answered attempt that continued the routed one', async () => {
     const events: Event[] = [
       ...ROUND_ONE,
-      blockedByFindings(1, [deadline, cap]),
-      scheduled('implement', 2, routed),
-      started('implement', 2),
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished'](changesAsked(1, [deadline, cap])),
+      eventBuilders['step.scheduled'](toRun('implement', 2, routed)),
+      eventBuilders['step.started'](inTree('implement', 2)),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('implement', 2),
         outcome: {
@@ -633,12 +637,12 @@ describe('which attempts give a round its findings and dispositions (review of #
             },
           ],
         },
-      },
-      scheduled('implement', 3, { answered: true }),
-      started('implement', 3),
-      succeeded('implement', 3, { dispositions: [fixed, dismissed] }),
-      scheduled('tasting', 2),
-      started('tasting', 2),
+      }),
+      eventBuilders['step.scheduled'](toRun('implement', 3, { answered: true })),
+      eventBuilders['step.started'](inTree('implement', 3)),
+      eventBuilders['step.finished'](doneOf('implement', 3, { dispositions: [fixed, dismissed] })),
+      eventBuilders['step.scheduled'](toRun('tasting', 2)),
+      eventBuilders['step.started'](inTree('tasting', 2)),
     ];
     assert.equal(
       inputText((await planRound(events, 2)).prompt, 'earlierFindings'),
@@ -649,14 +653,13 @@ describe('which attempts give a round its findings and dispositions (review of #
   it('never counts an earlier attempt of the step that reviewed nothing as a round', async () => {
     const events: Event[] = [
       ...ROUND_ONE,
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...at('tasting', 1),
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-      },
-      scheduled('tasting', 2, { retry: true }),
-      started('tasting', 2),
+      }),
+      eventBuilders['step.scheduled'](toRun('tasting', 2, { retry: true })),
+      eventBuilders['step.started'](inTree('tasting', 2)),
     ];
     const { prompt, reads } = await planRound(events, 2);
     assert.doesNotMatch(prompt, /name="earlierFindings"/);

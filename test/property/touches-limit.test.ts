@@ -13,6 +13,7 @@ import type { Claimant, TargetIssue } from '../../src/engine/issue-claims.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { seededRandom } from '../helpers/event-sequences.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
@@ -94,14 +95,13 @@ it('a pass never brews two sub-orders whose touches overlap, and starts every on
       route('1-1');
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId: '1-1',
           subOrders: [...plans].map(([number, { repo, touches }]) =>
             touches.length === 0 ? { issue: number, repo } : { issue: number, repo, touches },
           ),
           dependencies: [],
-        },
+        }),
       });
       // Some are ordered already, whatever they touch, and brew unless unlabelled.
       for (const number of plans.keys()) {
@@ -191,13 +191,12 @@ it('a pass never brews two sub-orders whose touches overlap, and starts every on
         // Some of what brews goes on tap, which frees what it held.
         for (const number of plansIn(after, ['brewing']).keys()) {
           if (!random.chance(0.5)) continue;
-          const event = {
-            type: 'step.started',
+          const event = eventBuilders['step.started']({
             at: '2026-10-15T12:00:00.000Z',
             batchId: `${number}-1`,
             stepId: 'plan',
             attempt: 1,
-          } as const;
+          });
           accept({ kind: 'record', event });
           accept({
             kind: 'finish',

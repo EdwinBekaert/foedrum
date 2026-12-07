@@ -18,21 +18,27 @@ import {
 } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { z } from '../../src/schemas/zod.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
-const ordered = (batchId: string, routeBy = '2026-12-31T00:00:00.000Z'): Event => ({
-  type: 'batch.ordered',
-  batchId,
-  order: { issue: 6 },
-  routeBy,
-});
-const scheduled = (batchId: string, deadlineAt: string, attempt = 1, stepId = 'plan'): Event => ({
-  type: 'step.scheduled',
+const routeBy = '2026-12-31T00:00:00.000Z';
+const orderedB1 = eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 6 }, routeBy });
+const orderedB2 = eventBuilders['batch.ordered']({ batchId: 'b2', order: { issue: 6 }, routeBy });
+const orderedB3 = eventBuilders['batch.ordered']({ batchId: 'b3', order: { issue: 6 }, routeBy });
+const orderedB4 = eventBuilders['batch.ordered']({ batchId: 'b4', order: { issue: 6 }, routeBy });
+/** The fields that name attempt `attempt` of `stepId` in `batchId`. */
+const attemptOf = (batchId: string, attempt = 1, stepId = 'plan') => ({
   batchId,
   stepId,
   attempt,
-  deadlineAt,
 });
+/** The fields of a stop at plan's deadline, but its batch and reminder. */
+const pastDeadline: Pick<Extract<Event, { type: 'batch.stuck' }>, 'at' | 'reason' | 'options'> = {
+  at: '2026-10-15T12:00:00.000Z',
+  reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: '2026-10-15T11:00:00Z' },
+  options: ['retry'],
+};
+const onSibling = { kind: 'sibling', batchId: 'other' } as const;
 const keptDoc = (more: Partial<KeptOutDoc> = {}): KeptOutDoc => ({
   batchId: 'b1',
   stepId: 'plan',
@@ -40,51 +46,9 @@ const keptDoc = (more: Partial<KeptOutDoc> = {}): KeptOutDoc => ({
   text: '# Plan\n',
   ...more,
 });
-const finishedStep = (batchId: string, stepId: string, attempt: number): Event => ({
-  type: 'step.finished',
-  at: '2026-10-15T12:00:00.000Z',
-  batchId,
-  stepId,
-  attempt,
-  outcome: { kind: 'cancelled' },
-});
-const stuck = (batchId: string, remindAt = '2026-10-17T11:00:00Z'): Event => ({
-  type: 'batch.stuck',
-  at: '2026-10-15T12:00:00.000Z',
-  batchId,
-  reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt: '2026-10-15T11:00:00Z' },
-  options: ['retry'],
-  remindAt,
-});
-const waiting = (batchId: string, remindAt: string): Event => ({
-  type: 'batch.waiting',
-  batchId,
-  on: { kind: 'sibling', batchId: 'other' },
-  remindAt,
-});
-const started = (batchId: string): Event => ({
-  type: 'step.started',
-  batchId,
-  stepId: 'plan',
-  attempt: 1,
-  at: '2026-10-15T12:00:00.000Z',
-});
-const finished = (batchId: string): Event => ({
-  type: 'step.finished',
-  batchId,
-  stepId: 'plan',
-  attempt: 1,
-  at: '2026-10-15T12:05:00.000Z',
-  outcome: { kind: 'cancelled' },
-});
-
 const key: EffectKey = { batchId: 'b1', stepId: 'open-pr', attempt: 1, effect: 'pull_request' };
-// The event recordEffect appends for `key`: the event log is the idempotency ledger.
-const applied = (result: unknown): Event => ({
-  type: 'effect.applied',
-  key: '["b1","open-pr",1,"pull_request"]',
-  result,
-});
+// The key of the event recordEffect appends for `key`: the event log is the idempotency ledger.
+const appliedKey = '["b1","open-pr",1,"pull_request"]';
 const lease = {
   attemptKey: '["b1","plan",1]',
   owner: 'cellar',
@@ -124,17 +88,17 @@ describe('SqliteEventStore in memory', () => {
   describe('append and eventsAfter', () => {
     it('returns committed events after an id, oldest first, with growing ids', () => {
       const ids = store.withTransaction((tx) => [
-        tx.append(ordered('b1')),
-        tx.append(ordered('b2')),
-        tx.append(ordered('b3')),
+        tx.append(orderedB1),
+        tx.append(orderedB2),
+        tx.append(orderedB3),
       ]);
       assert.equal(ids.length, 3);
       assert.ok((ids[0] as number) < (ids[1] as number) && (ids[1] as number) < (ids[2] as number));
 
       assert.deepEqual(store.eventsAfter(0), [
-        { id: ids[0], event: ordered('b1') },
-        { id: ids[1], event: ordered('b2') },
-        { id: ids[2], event: ordered('b3') },
+        { id: ids[0], event: orderedB1 },
+        { id: ids[1], event: orderedB2 },
+        { id: ids[2], event: orderedB3 },
       ]);
       assert.deepEqual(
         store.eventsAfter(ids[0] as number).map((stored) => stored.id),
@@ -145,25 +109,24 @@ describe('SqliteEventStore in memory', () => {
 
     it('returns at most limit events', () => {
       store.withTransaction((tx) => {
-        for (const id of ['b1', 'b2', 'b3']) tx.append(ordered(id));
+        for (const event of [orderedB1, orderedB2, orderedB3]) tx.append(event);
       });
       assert.deepEqual(
         store.eventsAfter(0, 2).map((stored) => stored.event),
-        [ordered('b1'), ordered('b2')],
+        [orderedB1, orderedB2],
       );
     });
 
     it('rejects an event that fails the schema and keeps nothing of the transaction', () => {
-      const invalid = {
-        type: 'batch.ordered',
+      const invalid = eventBuilders['batch.ordered']({
         batchId: 'b2',
         order: { issue: -1 },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      } as Event;
+        routeBy,
+      });
       assert.throws(
         () =>
           store.withTransaction((tx) => {
-            tx.append(ordered('b1'));
+            tx.append(orderedB1);
             tx.append(invalid);
           }),
         { name: 'ZodError' },
@@ -175,7 +138,7 @@ describe('SqliteEventStore in memory', () => {
   describe('withTransaction', () => {
     it('commits an append, a lease and an effect together', () => {
       const result = store.withTransaction((tx) => {
-        tx.append(ordered('b1'));
+        tx.append(orderedB1);
         tx.putLease(lease);
         tx.recordEffect(key, { pullRequest: 'https://github.com/o/r/pull/1' });
         return 'done';
@@ -184,7 +147,13 @@ describe('SqliteEventStore in memory', () => {
       assert.equal(result, 'done');
       assert.deepEqual(
         store.eventsAfter(0).map((stored) => stored.event),
-        [ordered('b1'), applied({ pullRequest: 'https://github.com/o/r/pull/1' })],
+        [
+          orderedB1,
+          eventBuilders['effect.applied']({
+            key: appliedKey,
+            result: { pullRequest: 'https://github.com/o/r/pull/1' },
+          }),
+        ],
       );
       assert.deepEqual(store.currentLeases(at('2026-10-15T10:00:00Z')), [lease]);
       assert.deepEqual(store.findEffect(key), {
@@ -197,7 +166,7 @@ describe('SqliteEventStore in memory', () => {
       assert.throws(
         () =>
           store.withTransaction((tx) => {
-            tx.append(ordered('b1'));
+            tx.append(orderedB1);
             tx.putLease(lease);
             tx.recordEffect(key, 'result');
             throw failure;
@@ -228,7 +197,7 @@ describe('SqliteEventStore in memory', () => {
       assert.throws(
         () =>
           store.withTransaction((tx) => {
-            tx.append(ordered('b1'));
+            tx.append(orderedB1);
             tx.putLease(lease);
             tx.recordEffect(key, 'second');
           }),
@@ -237,7 +206,7 @@ describe('SqliteEventStore in memory', () => {
 
       assert.deepEqual(
         store.eventsAfter(0).map((stored) => stored.event),
-        [applied('first')],
+        [eventBuilders['effect.applied']({ key: appliedKey, result: 'first' })],
       );
       assert.deepEqual(store.currentLeases(at('2026-10-15T10:00:00Z')), []);
       assert.deepEqual(store.findEffect(key), { result: 'first' });
@@ -263,14 +232,19 @@ describe('SqliteEventStore in memory', () => {
     });
 
     it('indexes an appended effect.applied event like a recorded effect', () => {
-      store.withTransaction((tx) => tx.append(applied('appended')));
+      store.withTransaction((tx) =>
+        tx.append(eventBuilders['effect.applied']({ key: appliedKey, result: 'appended' })),
+      );
       assert.deepEqual(store.findEffect(key), { result: 'appended' });
       assert.throws(
         () => store.withTransaction((tx) => tx.recordEffect(key, 'again')),
         (error) => error instanceof DuplicateEffectError && error.key === key,
       );
       assert.throws(
-        () => store.withTransaction((tx) => tx.append(applied('again'))),
+        () =>
+          store.withTransaction((tx) =>
+            tx.append(eventBuilders['effect.applied']({ key: appliedKey, result: 'again' })),
+          ),
         (error) => error instanceof DuplicateEffectError && isDeepStrictEqual(error.key, key),
       );
       assert.equal(store.eventsAfter(0).length, 1);
@@ -287,13 +261,15 @@ describe('SqliteEventStore in memory', () => {
       store.withTransaction((tx) => tx.recordEffect(key, 'first'));
       store.withTransaction((tx) => {
         tolerate(() => tx.recordEffect(key, 'second'));
-        tolerate(() => tx.append(applied('third')));
-        tx.append(ordered('b1'));
+        tolerate(() =>
+          tx.append(eventBuilders['effect.applied']({ key: appliedKey, result: 'third' })),
+        );
+        tx.append(orderedB1);
       });
 
       assert.deepEqual(
         store.eventsAfter(0).map((stored) => stored.event),
-        [applied('first'), ordered('b1')],
+        [eventBuilders['effect.applied']({ key: appliedKey, result: 'first' }), orderedB1],
       );
       assert.deepEqual(store.findEffect(key), { result: 'first' });
     });
@@ -303,7 +279,7 @@ describe('SqliteEventStore in memory', () => {
         assert.throws(
           () =>
             store.withTransaction((tx) =>
-              tx.append({ type: 'effect.applied', key: text, result: 1 }),
+              tx.append(eventBuilders['effect.applied']({ key: text, result: 1 })),
             ),
           /Must be a canonical effect key/,
         );
@@ -320,8 +296,8 @@ describe('SqliteEventStore in memory', () => {
       assert.throws(
         () =>
           store.withTransaction((tx) => {
-            tx.append(ordered('b1'));
-            store.withTransaction((inner) => inner.append(ordered('b2')));
+            tx.append(orderedB1);
+            store.withTransaction((inner) => inner.append(orderedB2));
           }),
         /cannot be nested/,
       );
@@ -332,7 +308,7 @@ describe('SqliteEventStore in memory', () => {
       assert.throws(
         () =>
           store.withTransaction(async (tx) => {
-            tx.append(ordered('b1'));
+            tx.append(orderedB1);
           }),
         /must be synchronous/,
       );
@@ -344,7 +320,7 @@ describe('SqliteEventStore in memory', () => {
       store.withTransaction((tx) => {
         kept = tx;
       });
-      assert.throws(() => kept?.append(ordered('b1')), /transaction has ended/);
+      assert.throws(() => kept?.append(orderedB1), /transaction has ended/);
       assert.throws(() => kept?.putLease(lease), /transaction has ended/);
       assert.throws(() => kept?.releaseLease(lease.attemptKey), /transaction has ended/);
       assert.throws(() => kept?.recordEffect(key, 1), /transaction has ended/);
@@ -360,7 +336,7 @@ describe('SqliteEventStore in memory', () => {
           () =>
             store.withTransaction(async (tx) => {
               await null;
-              tx.append(ordered('b1'));
+              tx.append(orderedB1);
             }),
           /must be synchronous/,
         );
@@ -381,7 +357,7 @@ describe('SqliteEventStore in memory', () => {
           }),
         (error) => error === failure,
       );
-      store.withTransaction((tx) => tx.append(ordered('b1')));
+      store.withTransaction((tx) => tx.append(orderedB1));
       assert.equal(store.eventsAfter(0).length, 1);
     });
   });
@@ -655,11 +631,33 @@ describe('SqliteEventStore in memory', () => {
 
     it('lists batches whose scheduled deadline is at or before now, earliest first', () => {
       store.withTransaction((tx) => {
-        tx.append(ordered('late'));
-        tx.append(scheduled('late', '2026-10-15T11:00:00Z'));
-        tx.append(scheduled('due-now', '2026-10-15T12:00:00Z'));
-        tx.append(scheduled('earliest', '2026-10-15T09:00:00Z'));
-        tx.append(scheduled('future', '2026-10-15T12:00:01Z'));
+        tx.append(
+          eventBuilders['batch.ordered']({ batchId: 'late', order: { issue: 6 }, routeBy }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('late'),
+            deadlineAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('due-now'),
+            deadlineAt: '2026-10-15T12:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('earliest'),
+            deadlineAt: '2026-10-15T09:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('future'),
+            deadlineAt: '2026-10-15T12:00:01Z',
+          }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), [
         { batchId: 'earliest', deadlineAt: at('2026-10-15T09:00:00Z') },
@@ -670,8 +668,18 @@ describe('SqliteEventStore in memory', () => {
 
     it('compares deadlines as times, whatever their precision', () => {
       store.withTransaction((tx) => {
-        tx.append(scheduled('fraction', '2026-10-15T12:00:00.5Z'));
-        tx.append(scheduled('whole', '2026-10-15T11:59:59Z'));
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('fraction'),
+            deadlineAt: '2026-10-15T12:00:00.5Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('whole'),
+            deadlineAt: '2026-10-15T11:59:59Z',
+          }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), [
         { batchId: 'whole', deadlineAt: at('2026-10-15T11:59:59Z') },
@@ -680,10 +688,27 @@ describe('SqliteEventStore in memory', () => {
 
     it('uses the latest deadline of a batch and keeps it while the step runs', () => {
       store.withTransaction((tx) => {
-        tx.append(scheduled('b1', '2026-10-15T11:00:00Z'));
-        tx.append(scheduled('b1', '2026-10-15T13:00:00Z', 2));
-        tx.append(scheduled('b2', '2026-10-15T11:00:00Z'));
-        tx.append(started('b2'));
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1'),
+            deadlineAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1', 2),
+            deadlineAt: '2026-10-15T13:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b2'),
+            deadlineAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.started']({ ...attemptOf('b2'), at: '2026-10-15T12:00:00.000Z' }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), [
         { batchId: 'b2', deadlineAt: at('2026-10-15T11:00:00Z') },
@@ -692,36 +717,54 @@ describe('SqliteEventStore in memory', () => {
 
     it('takes the reminder of a Conditioning batch as its deadline', () => {
       store.withTransaction((tx) => {
-        tx.append(scheduled('b1', '2026-10-15T13:00:00Z'));
-        tx.append({
-          type: 'batch.waiting',
-          batchId: 'b1',
-          on: { kind: 'sibling', batchId: 'b2' },
-          remindAt: '2026-10-15T11:30:00Z',
-        });
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1'),
+            deadlineAt: '2026-10-15T13:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['batch.waiting']({
+            batchId: 'b1',
+            on: { kind: 'sibling', batchId: 'b2' },
+            remindAt: '2026-10-15T11:30:00Z',
+          }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), [
         { batchId: 'b1', deadlineAt: at('2026-10-15T11:30:00Z') },
       ]);
     });
 
-    const settling: [string, (batchId: string) => Event][] = [
-      ['step.finished', finished],
-      ['batch.stuck', stuck],
+    const settling: [string, Event][] = [
+      [
+        'step.finished',
+        eventBuilders['step.finished']({
+          ...attemptOf('b1'),
+          at: '2026-10-15T12:05:00.000Z',
+          outcome: { kind: 'cancelled' },
+        }),
+      ],
+      [
+        'batch.stuck',
+        eventBuilders['batch.stuck']({
+          ...pastDeadline,
+          batchId: 'b1',
+          remindAt: '2026-10-17T11:00:00Z',
+        }),
+      ],
       [
         'batch.on_tap',
-        (batchId) => ({
-          type: 'batch.on_tap',
-          batchId,
+        eventBuilders['batch.on_tap']({
+          batchId: 'b1',
           pullRequests: ['https://github.com/o/r/pull/1'],
         }),
       ],
       [
         'batch.cancelled',
-        (batchId) => ({
-          type: 'batch.cancelled',
+        eventBuilders['batch.cancelled']({
           at: '2026-10-15T12:00:00.000Z',
-          batchId,
+          batchId: 'b1',
           by: 'octocat',
           via: 'plugin',
         }),
@@ -730,9 +773,19 @@ describe('SqliteEventStore in memory', () => {
     for (const [type, event] of settling) {
       it(`clears the deadline of a batch on ${type}`, () => {
         store.withTransaction((tx) => {
-          tx.append(scheduled('b1', '2026-10-15T11:00:00Z'));
-          tx.append(scheduled('b2', '2026-10-15T11:00:00Z'));
-          tx.append(event('b1'));
+          tx.append(
+            eventBuilders['step.scheduled']({
+              ...attemptOf('b1'),
+              deadlineAt: '2026-10-15T11:00:00Z',
+            }),
+          );
+          tx.append(
+            eventBuilders['step.scheduled']({
+              ...attemptOf('b2'),
+              deadlineAt: '2026-10-15T11:00:00Z',
+            }),
+          );
+          tx.append(event);
         });
         assert.deepEqual(
           store.batchesPastDeadline(now).map((due) => due.batchId),
@@ -742,71 +795,77 @@ describe('SqliteEventStore in memory', () => {
     }
 
     const leavingAlone: [string, Event][] = [
-      ['batch.ordered', ordered('b1')],
+      ['batch.ordered', orderedB1],
+      ['batch.recipe_chosen', recipeChosenBy.label({ batchId: 'b1', recipe: 'r', reason: 'x' })],
       [
-        'batch.recipe_chosen',
-        { type: 'batch.recipe_chosen', batchId: 'b1', recipe: 'r', reason: 'x', source: 'label' },
+        'step.started',
+        eventBuilders['step.started']({ ...attemptOf('b1'), at: '2026-10-15T12:00:00.000Z' }),
       ],
-      ['step.started', started('b1')],
       [
         'step.skipped',
-        { type: 'step.skipped', batchId: 'b1', stepId: 'gauge', when: 'recipe.testFirst' },
+        eventBuilders['step.skipped']({ batchId: 'b1', stepId: 'gauge', when: 'recipe.testFirst' }),
       ],
       [
         'input.received',
-        {
-          type: 'input.received',
+        eventBuilders['input.received']({
           batchId: 'b1',
           stepId: 'plan',
           by: 'octocat',
           via: 'comment',
           answers: [{ q: 'q', answer: 'a' }],
-        },
+        }),
       ],
       [
         'batch.resumed',
-        { type: 'batch.resumed', batchId: 'b1', by: 'octocat', via: 'terminal', action: 'retry' },
+        eventBuilders['batch.resumed']({
+          batchId: 'b1',
+          by: 'octocat',
+          via: 'terminal',
+          action: 'retry',
+        }),
       ],
       [
         'order.decomposed',
-        {
-          type: 'order.decomposed',
+        eventBuilders['order.decomposed']({
           batchId: 'b1',
           subOrders: [{ issue: 7, repo: 'o/r' }],
           dependencies: [],
-        },
+        }),
       ],
       [
         'batch.rewound',
-        {
-          type: 'batch.rewound',
+        eventBuilders['batch.rewound']({
           batchId: 'b1',
           toStepId: 'plan',
           by: 'octocat',
           via: 'plugin',
           shas: {},
-        },
+        }),
       ],
       [
         'bottle.opened',
-        {
-          type: 'bottle.opened',
+        eventBuilders['bottle.opened']({
           bottleId: 'b1',
           repo: 'o/r',
           subOrders: [7],
           pullRequest: 'https://github.com/o/r/pull/1',
-        },
+        }),
       ],
       [
         'release.observed',
-        { type: 'release.observed', repo: 'o/r', package: 'b1', version: '1.0.0' },
+        eventBuilders['release.observed']({ repo: 'o/r', package: 'b1', version: '1.0.0' }),
       ],
-      ['effect.applied', applied('r')],
+      ['effect.applied', eventBuilders['effect.applied']({ key: appliedKey, result: 'r' })],
     ];
     for (const [type, event] of leavingAlone) {
       it(`keeps the deadline of a batch on ${type}`, () => {
         store.withTransaction((tx) => {
-          tx.append(scheduled('b1', '2026-10-15T11:00:00Z'));
+          tx.append(
+            eventBuilders['step.scheduled']({
+              ...attemptOf('b1'),
+              deadlineAt: '2026-10-15T11:00:00Z',
+            }),
+          );
           tx.append(event);
         });
         assert.deepEqual(store.batchesPastDeadline(now), [
@@ -817,9 +876,25 @@ describe('SqliteEventStore in memory', () => {
 
     it('keeps the deadline of each step of a batch until that step finishes', () => {
       store.withTransaction((tx) => {
-        tx.append(scheduled('b1', '2026-10-15T11:00:00Z', 1, 'correctness'));
-        tx.append(scheduled('b1', '2026-10-15T11:30:00Z', 1, 'security'));
-        tx.append(finishedStep('b1', 'correctness', 1));
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1', 1, 'correctness'),
+            deadlineAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1', 1, 'security'),
+            deadlineAt: '2026-10-15T11:30:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.finished']({
+            ...attemptOf('b1', 1, 'correctness'),
+            at: '2026-10-15T12:00:00.000Z',
+            outcome: { kind: 'cancelled' },
+          }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), [
         { batchId: 'b1', deadlineAt: at('2026-10-15T11:30:00Z') },
@@ -828,8 +903,18 @@ describe('SqliteEventStore in memory', () => {
 
     it('reports the earliest pending deadline of a batch once', () => {
       store.withTransaction((tx) => {
-        tx.append(scheduled('b1', '2026-10-15T11:00:00Z', 1, 'correctness'));
-        tx.append(scheduled('b1', '2026-10-15T11:30:00Z', 1, 'security'));
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1', 1, 'correctness'),
+            deadlineAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1', 1, 'security'),
+            deadlineAt: '2026-10-15T11:30:00Z',
+          }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), [
         { batchId: 'b1', deadlineAt: at('2026-10-15T11:00:00Z') },
@@ -838,9 +923,25 @@ describe('SqliteEventStore in memory', () => {
 
     it('keeps the deadline of a new attempt when an earlier attempt finishes late', () => {
       store.withTransaction((tx) => {
-        tx.append(scheduled('b1', '2026-10-15T11:00:00Z', 1));
-        tx.append(scheduled('b1', '2026-10-15T11:30:00Z', 2));
-        tx.append(finishedStep('b1', 'plan', 1));
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1', 1),
+            deadlineAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1', 2),
+            deadlineAt: '2026-10-15T11:30:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.finished']({
+            ...attemptOf('b1', 1, 'plan'),
+            at: '2026-10-15T12:00:00.000Z',
+            outcome: { kind: 'cancelled' },
+          }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), [
         { batchId: 'b1', deadlineAt: at('2026-10-15T11:30:00Z') },
@@ -849,18 +950,51 @@ describe('SqliteEventStore in memory', () => {
 
     it('clears the deadlines of every step of a batch when it gets stuck', () => {
       store.withTransaction((tx) => {
-        tx.append(scheduled('b1', '2026-10-15T11:00:00Z', 1, 'correctness'));
-        tx.append(scheduled('b1', '2026-10-15T11:30:00Z', 1, 'security'));
-        tx.append(waiting('b1', '2026-10-15T11:45:00Z'));
-        tx.append(stuck('b1'));
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1', 1, 'correctness'),
+            deadlineAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1', 1, 'security'),
+            deadlineAt: '2026-10-15T11:30:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['batch.waiting']({
+            batchId: 'b1',
+            on: onSibling,
+            remindAt: '2026-10-15T11:45:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['batch.stuck']({
+            ...pastDeadline,
+            batchId: 'b1',
+            remindAt: '2026-10-17T11:00:00Z',
+          }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), []);
     });
 
     it('takes the reminder of a Stuck batch as its deadline (ADR 0025)', () => {
       store.withTransaction((tx) => {
-        tx.append(scheduled('b1', '2026-10-15T11:00:00Z'));
-        tx.append(stuck('b1', '2026-10-15T11:30:00Z'));
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1'),
+            deadlineAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['batch.stuck']({
+            ...pastDeadline,
+            batchId: 'b1',
+            remindAt: '2026-10-15T11:30:00Z',
+          }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), [
         { batchId: 'b1', deadlineAt: at('2026-10-15T11:30:00Z') },
@@ -868,41 +1002,87 @@ describe('SqliteEventStore in memory', () => {
     });
 
     it('takes the routing deadline of an Ordered batch as its deadline (ADR 0032)', () => {
-      store.withTransaction((tx) => tx.append(ordered('b1', '2026-10-15T11:30:00Z')));
+      store.withTransaction((tx) =>
+        tx.append(
+          eventBuilders['batch.ordered']({
+            batchId: 'b1',
+            order: { issue: 6 },
+            routeBy: '2026-10-15T11:30:00Z',
+          }),
+        ),
+      );
       assert.deepEqual(store.batchesPastDeadline(now), [
         { batchId: 'b1', deadlineAt: at('2026-10-15T11:30:00Z') },
       ]);
     });
 
     it('ends the routing deadline when a step is scheduled', () => {
-      store.withTransaction((tx) => tx.append(ordered('b1', '2026-10-15T11:00:00Z')));
+      store.withTransaction((tx) =>
+        tx.append(
+          eventBuilders['batch.ordered']({
+            batchId: 'b1',
+            order: { issue: 6 },
+            routeBy: '2026-10-15T11:00:00Z',
+          }),
+        ),
+      );
       assert.deepEqual(store.batchesPastDeadline(now), [
         { batchId: 'b1', deadlineAt: at('2026-10-15T11:00:00Z') },
       ]);
-      store.withTransaction((tx) => tx.append(scheduled('b1', '2026-10-15T13:00:00Z')));
+      store.withTransaction((tx) =>
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1'),
+            deadlineAt: '2026-10-15T13:00:00Z',
+          }),
+        ),
+      );
       assert.deepEqual(store.batchesPastDeadline(now), []);
     });
 
     it('replaces the routing deadline with a Conditioning reminder', () => {
-      store.withTransaction((tx) => tx.append(ordered('b1', '2026-10-15T11:00:00Z')));
+      store.withTransaction((tx) =>
+        tx.append(
+          eventBuilders['batch.ordered']({
+            batchId: 'b1',
+            order: { issue: 6 },
+            routeBy: '2026-10-15T11:00:00Z',
+          }),
+        ),
+      );
       assert.deepEqual(store.batchesPastDeadline(now), [
         { batchId: 'b1', deadlineAt: at('2026-10-15T11:00:00Z') },
       ]);
-      store.withTransaction((tx) => tx.append(waiting('b1', '2026-10-15T13:00:00Z')));
+      store.withTransaction((tx) =>
+        tx.append(
+          eventBuilders['batch.waiting']({
+            batchId: 'b1',
+            on: onSibling,
+            remindAt: '2026-10-15T13:00:00Z',
+          }),
+        ),
+      );
       assert.deepEqual(store.batchesPastDeadline(now), []);
     });
 
     it('replaces the Stuck reminder with the routing deadline of a retry back to Ordered', () => {
       store.withTransaction((tx) => {
-        tx.append(stuck('b1', '2026-10-15T11:00:00Z'));
-        tx.append({
-          type: 'batch.resumed',
-          batchId: 'b1',
-          by: 'octocat',
-          via: 'plugin',
-          action: 'retry',
-          routeBy: '2026-10-15T13:00:00Z',
-        });
+        tx.append(
+          eventBuilders['batch.stuck']({
+            ...pastDeadline,
+            batchId: 'b1',
+            remindAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['batch.resumed']({
+            batchId: 'b1',
+            by: 'octocat',
+            via: 'plugin',
+            action: 'retry',
+            routeBy: '2026-10-15T13:00:00Z',
+          }),
+        );
       });
       // The reminder was due; a leftover row would still show.
       assert.deepEqual(store.batchesPastDeadline(now), []);
@@ -913,16 +1093,39 @@ describe('SqliteEventStore in memory', () => {
 
     it('ends the Stuck reminder when a step is scheduled', () => {
       store.withTransaction((tx) => {
-        tx.append(stuck('b1', '2026-10-15T11:00:00Z'));
-        tx.append(scheduled('b1', '2026-10-15T13:00:00Z', 2));
+        tx.append(
+          eventBuilders['batch.stuck']({
+            ...pastDeadline,
+            batchId: 'b1',
+            remindAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1', 2),
+            deadlineAt: '2026-10-15T13:00:00Z',
+          }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), []);
     });
 
     it('replaces the Stuck reminder of a batch', () => {
       store.withTransaction((tx) => {
-        tx.append(stuck('b1', '2026-10-15T11:00:00Z'));
-        tx.append(stuck('b1', '2026-10-15T13:00:00Z'));
+        tx.append(
+          eventBuilders['batch.stuck']({
+            ...pastDeadline,
+            batchId: 'b1',
+            remindAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['batch.stuck']({
+            ...pastDeadline,
+            batchId: 'b1',
+            remindAt: '2026-10-15T13:00:00Z',
+          }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), []);
       assert.deepEqual(store.batchesPastDeadline(at('2026-10-15T14:00:00Z')), [
@@ -932,16 +1135,39 @@ describe('SqliteEventStore in memory', () => {
 
     it('ends the Conditioning reminder when a step is scheduled', () => {
       store.withTransaction((tx) => {
-        tx.append(waiting('b1', '2026-10-15T11:00:00Z'));
-        tx.append(scheduled('b1', '2026-10-15T13:00:00Z'));
+        tx.append(
+          eventBuilders['batch.waiting']({
+            batchId: 'b1',
+            on: onSibling,
+            remindAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['step.scheduled']({
+            ...attemptOf('b1'),
+            deadlineAt: '2026-10-15T13:00:00Z',
+          }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), []);
     });
 
     it('replaces the Conditioning reminder of a batch', () => {
       store.withTransaction((tx) => {
-        tx.append(waiting('b1', '2026-10-15T11:00:00Z'));
-        tx.append(waiting('b1', '2026-10-15T13:00:00Z'));
+        tx.append(
+          eventBuilders['batch.waiting']({
+            batchId: 'b1',
+            on: onSibling,
+            remindAt: '2026-10-15T11:00:00Z',
+          }),
+        );
+        tx.append(
+          eventBuilders['batch.waiting']({
+            batchId: 'b1',
+            on: onSibling,
+            remindAt: '2026-10-15T13:00:00Z',
+          }),
+        );
       });
       assert.deepEqual(store.batchesPastDeadline(now), []);
     });
@@ -951,7 +1177,12 @@ describe('SqliteEventStore in memory', () => {
       assert.throws(
         () =>
           store.withTransaction((tx) => {
-            tx.append(scheduled('b1', '2026-10-15T11:00:00Z'));
+            tx.append(
+              eventBuilders['step.scheduled']({
+                ...attemptOf('b1'),
+                deadlineAt: '2026-10-15T11:00:00Z',
+              }),
+            );
             throw failure;
           }),
         (error) => error === failure,
@@ -969,7 +1200,11 @@ describe('SqliteEventStore in memory', () => {
     const now = at('2026-10-15T12:00:00Z');
 
     it('rebuilds the events, the deadlines and the effects index from a log', () => {
-      const log = [ordered('b1'), scheduled('b1', '2026-10-15T11:00:00Z'), applied('r')];
+      const log = [
+        orderedB1,
+        eventBuilders['step.scheduled']({ ...attemptOf('b1'), deadlineAt: '2026-10-15T11:00:00Z' }),
+        eventBuilders['effect.applied']({ key: appliedKey, result: 'r' }),
+      ];
       store.replay(log);
       assert.deepEqual(
         store.eventsAfter(0).map((stored) => stored.event),
@@ -982,7 +1217,12 @@ describe('SqliteEventStore in memory', () => {
     });
 
     it('rejects a log with two effect.applied events for one key, naming the second', () => {
-      const log = [ordered('b1'), applied('first'), ordered('b2'), applied('second')];
+      const log = [
+        orderedB1,
+        eventBuilders['effect.applied']({ key: appliedKey, result: 'first' }),
+        orderedB2,
+        eventBuilders['effect.applied']({ key: appliedKey, result: 'second' }),
+      ];
       assert.throws(
         () => store.replay(log),
         (error) =>
@@ -997,15 +1237,24 @@ describe('SqliteEventStore in memory', () => {
 
     it('rejects a log with an invalid event, naming it', () => {
       assert.throws(
-        () => store.replay([ordered('b1'), { type: 'batch.ordered', batchId: 'b2' }]),
+        () =>
+          store.replay([
+            orderedB1,
+            // No order and no routing deadline: the fields the schema refuses.
+            eventBuilders['batch.ordered']({
+              batchId: 'b2',
+              order: undefined as never,
+              routeBy: undefined as never,
+            }),
+          ]),
         (error) => error instanceof ReplayError && error.index === 1,
       );
       assert.deepEqual(store.eventsAfter(0), []);
     });
 
     it('refuses to replay into a store that already has events', () => {
-      store.withTransaction((tx) => tx.append(ordered('b1')));
-      assert.throws(() => store.replay([ordered('b2')]), /empty store/);
+      store.withTransaction((tx) => tx.append(orderedB1));
+      assert.throws(() => store.replay([orderedB2]), /empty store/);
       assert.equal(store.eventsAfter(0).length, 1);
     });
   });
@@ -1028,10 +1277,10 @@ describe('SqliteEventStore in memory', () => {
     });
 
     it('is the id of the last committed event', () => {
-      appendAll([ordered('b1'), ordered('b2')]);
+      appendAll([orderedB1, orderedB2]);
       assert.throws(() =>
         store.withTransaction((tx) => {
-          tx.append(ordered('b3'));
+          tx.append(orderedB3);
           throw new Error('roll back');
         }),
       );
@@ -1041,12 +1290,12 @@ describe('SqliteEventStore in memory', () => {
 
   describe('the pushed-through marker', () => {
     it('is undefined until something was pushed', () => {
-      appendAll([ordered('b1')]);
+      appendAll([orderedB1]);
       assert.equal(store.pushedThrough(), undefined);
     });
 
     it('records the last pushed event and its commit, and moves forward', () => {
-      appendAll([ordered('b1'), ordered('b2'), ordered('b3')]);
+      appendAll([orderedB1, orderedB2, orderedB3]);
       store.withTransaction((tx) => tx.markPushed({ eventId: 2, commit }));
       assert.deepEqual(store.pushedThrough(), { eventId: 2, commit });
       store.withTransaction((tx) => tx.markPushed({ eventId: 3, commit: later }));
@@ -1059,14 +1308,14 @@ describe('SqliteEventStore in memory', () => {
     });
 
     it('keeps the event id and changes the commit for a push without new events', () => {
-      appendAll([ordered('b1')]);
+      appendAll([orderedB1]);
       store.withTransaction((tx) => tx.markPushed({ eventId: 1, commit }));
       store.withTransaction((tx) => tx.markPushed({ eventId: 1, commit: later }));
       assert.deepEqual(store.pushedThrough(), { eventId: 1, commit: later });
     });
 
     it('rolls back with its transaction', () => {
-      appendAll([ordered('b1')]);
+      appendAll([orderedB1]);
       assert.throws(() =>
         store.withTransaction((tx) => {
           tx.markPushed({ eventId: 1, commit });
@@ -1077,7 +1326,7 @@ describe('SqliteEventStore in memory', () => {
     });
 
     it('refuses to move back', () => {
-      appendAll([ordered('b1'), ordered('b2')]);
+      appendAll([orderedB1, orderedB2]);
       store.withTransaction((tx) => tx.markPushed({ eventId: 2, commit }));
       assert.throws(
         () => store.withTransaction((tx) => tx.markPushed({ eventId: 1, commit: later })),
@@ -1087,7 +1336,7 @@ describe('SqliteEventStore in memory', () => {
     });
 
     it('refuses an event the store does not have', () => {
-      appendAll([ordered('b1')]);
+      appendAll([orderedB1]);
       assert.throws(
         () => store.withTransaction((tx) => tx.markPushed({ eventId: 2, commit })),
         /last event/,
@@ -1103,7 +1352,7 @@ describe('SqliteEventStore in memory', () => {
     ];
     for (const [what, marker] of invalid) {
       it(`refuses ${what}`, () => {
-        appendAll([ordered('b1')]);
+        appendAll([orderedB1]);
         // The schema refuses it, not SQLite's column types.
         assert.throws(
           () =>
@@ -1187,9 +1436,15 @@ describe('SqliteEventStore in memory', () => {
 
     it('appends the events with their ids and marks them pushed', () => {
       const log = [
-        { id: 3, event: ordered('b1') },
-        { id: 7, event: scheduled('b1', '2026-10-15T11:00:00Z') },
-        { id: 8, event: applied('r') },
+        { id: 3, event: orderedB1 },
+        {
+          id: 7,
+          event: eventBuilders['step.scheduled']({
+            ...attemptOf('b1'),
+            deadlineAt: '2026-10-15T11:00:00Z',
+          }),
+        },
+        { id: 8, event: eventBuilders['effect.applied']({ key: appliedKey, result: 'r' }) },
       ];
       store.restore(log, commit);
       assert.deepEqual(store.eventsAfter(0), log);
@@ -1201,10 +1456,10 @@ describe('SqliteEventStore in memory', () => {
     });
 
     it('continues a store whose events are all pushed, and later appends follow', () => {
-      appendAll([ordered('b1'), ordered('b2')]);
+      appendAll([orderedB1, orderedB2]);
       store.withTransaction((tx) => tx.markPushed({ eventId: 2, commit }));
-      store.restore([{ id: 5, event: ordered('b3') }], later);
-      const appended = store.withTransaction((tx) => tx.append(ordered('b4')));
+      store.restore([{ id: 5, event: orderedB3 }], later);
+      const appended = store.withTransaction((tx) => tx.append(orderedB4));
       assert.equal(appended, 6);
       assert.deepEqual(
         store.eventsAfter(0).map((stored) => stored.id),
@@ -1214,7 +1469,7 @@ describe('SqliteEventStore in memory', () => {
     });
 
     it('moves only the commit for an empty log', () => {
-      appendAll([ordered('b1')]);
+      appendAll([orderedB1]);
       store.withTransaction((tx) => tx.markPushed({ eventId: 1, commit }));
       store.restore([], later);
       assert.deepEqual(store.pushedThrough(), { eventId: 1, commit: later });
@@ -1228,25 +1483,25 @@ describe('SqliteEventStore in memory', () => {
       [
         'a repeated id',
         [
-          { id: 2, event: ordered('b1') },
-          { id: 2, event: ordered('b2') },
+          { id: 2, event: orderedB1 },
+          { id: 2, event: orderedB2 },
         ],
         1,
       ],
       [
         'a smaller id',
         [
-          { id: 4, event: ordered('b1') },
-          { id: 3, event: ordered('b2') },
+          { id: 4, event: orderedB1 },
+          { id: 3, event: orderedB2 },
         ],
         1,
       ],
-      ['id 0', [{ id: 0, event: ordered('b1') }], 0],
-      ['a fractional id', [{ id: 1.5, event: ordered('b1') }], 0],
+      ['id 0', [{ id: 0, event: orderedB1 }], 0],
+      ['a fractional id', [{ id: 1.5, event: orderedB1 }], 0],
       [
         'an invalid event',
         [
-          { id: 1, event: ordered('b1') },
+          { id: 1, event: orderedB1 },
           { id: 2, event: { type: 'x' } },
         ],
         1,
@@ -1254,8 +1509,8 @@ describe('SqliteEventStore in memory', () => {
       [
         'a second effect for one key',
         [
-          { id: 1, event: applied('first') },
-          { id: 2, event: applied('second') },
+          { id: 1, event: eventBuilders['effect.applied']({ key: appliedKey, result: 'first' }) },
+          { id: 2, event: eventBuilders['effect.applied']({ key: appliedKey, result: 'second' }) },
         ],
         1,
       ],
@@ -1272,10 +1527,10 @@ describe('SqliteEventStore in memory', () => {
     }
 
     it('refuses an id that does not come after the stored events', () => {
-      appendAll([ordered('b1'), ordered('b2')]);
+      appendAll([orderedB1, orderedB2]);
       store.withTransaction((tx) => tx.markPushed({ eventId: 2, commit }));
       assert.throws(
-        () => store.restore([{ id: 2, event: ordered('b3') }], later),
+        () => store.restore([{ id: 2, event: orderedB3 }], later),
         (error) => error instanceof ReplayError && error.index === 0,
       );
       assert.equal(store.lastEventId(), 2);
@@ -1283,14 +1538,14 @@ describe('SqliteEventStore in memory', () => {
     });
 
     it('refuses a store with events that were never pushed', () => {
-      appendAll([ordered('b1'), ordered('b2')]);
+      appendAll([orderedB1, orderedB2]);
       store.withTransaction((tx) => tx.markPushed({ eventId: 1, commit }));
-      assert.throws(() => store.restore([{ id: 5, event: ordered('b3') }], later), /not pushed/);
+      assert.throws(() => store.restore([{ id: 5, event: orderedB3 }], later), /not pushed/);
       assert.equal(store.lastEventId(), 2);
     });
 
     it('refuses an invalid commit and writes nothing', () => {
-      assert.throws(() => store.restore([{ id: 1, event: ordered('b1') }], 'abc1234'), z.ZodError);
+      assert.throws(() => store.restore([{ id: 1, event: orderedB1 }], 'abc1234'), z.ZodError);
       assert.equal(store.lastEventId(), 0);
     });
   });
@@ -1302,10 +1557,14 @@ describe('forget (ADR 0383)', () => {
   it('deletes every row of the batches it names, and nothing of the others', () => {
     const store = open(':memory:');
     const ids = store.withTransaction((tx) => {
-      const first = tx.append(ordered('b1'));
-      tx.append(ordered('b2'));
-      tx.append(scheduled('b1', '2026-10-15T10:00:00Z'));
-      tx.append(scheduled('b2', '2026-10-15T10:00:00Z'));
+      const first = tx.append(orderedB1);
+      tx.append(orderedB2);
+      tx.append(
+        eventBuilders['step.scheduled']({ ...attemptOf('b1'), deadlineAt: '2026-10-15T10:00:00Z' }),
+      );
+      tx.append(
+        eventBuilders['step.scheduled']({ ...attemptOf('b2'), deadlineAt: '2026-10-15T10:00:00Z' }),
+      );
       tx.recordEffect(key, 'r');
       tx.putLease(lease);
       tx.putBatchLease({ batchId: 'b1', owner: 'cellar', expiresAt: at('2026-10-15T10:01:00Z') });
@@ -1315,7 +1574,7 @@ describe('forget (ADR 0383)', () => {
       tx.putLease({ ...lease, attemptKey: '["b2","plan",1]' });
       tx.putBatchLease({ batchId: 'b2', owner: 'cellar', expiresAt: at('2026-10-15T10:01:00Z') });
       tx.keepOutDoc(keptDoc({ batchId: 'b2' }));
-      return { first, last: tx.append(ordered('b3')) };
+      return { first, last: tx.append(orderedB3) };
     });
     assert.equal(store.forgotten(), 0);
     store.forget(['b1']);
@@ -1345,7 +1604,7 @@ describe('forget (ADR 0383)', () => {
     );
     // Its ids are never given out again.
     assert.equal(store.lastEventId(), ids.last);
-    assert.ok(store.withTransaction((tx) => tx.append(ordered('b4'))) > ids.last);
+    assert.ok(store.withTransaction((tx) => tx.append(orderedB4)) > ids.last);
   });
 });
 
@@ -1374,7 +1633,7 @@ describe('SqliteEventStore on a file', () => {
   it('keeps events, leases and effects across a reopen', () => {
     const first = open(path);
     first.withTransaction((tx) => {
-      tx.append(ordered('b1'));
+      tx.append(orderedB1);
       tx.putLease(lease);
       tx.recordEffect(key, 'r');
     });
@@ -1383,7 +1642,7 @@ describe('SqliteEventStore on a file', () => {
     const second = open(path);
     assert.deepEqual(
       second.eventsAfter(0).map((stored) => stored.event),
-      [ordered('b1'), applied('r')],
+      [orderedB1, eventBuilders['effect.applied']({ key: appliedKey, result: 'r' })],
     );
     assert.deepEqual(second.currentLeases(at('2026-10-15T10:00:00Z')), [lease]);
     assert.deepEqual(second.findEffect(key), { result: 'r' });
@@ -1391,7 +1650,7 @@ describe('SqliteEventStore on a file', () => {
 
   it('upgrades a schema version 1 database and keeps its events', () => {
     const first = open(path);
-    first.withTransaction((tx) => tx.append(ordered('b1')));
+    first.withTransaction((tx) => tx.append(orderedB1));
     first.close();
     // What version 1 left: no pushed table, and no batch leases.
     const db = raw(path);
@@ -1403,7 +1662,7 @@ describe('SqliteEventStore on a file', () => {
     const upgraded = open(path);
     assert.deepEqual(
       upgraded.eventsAfter(0).map((stored) => stored.event),
-      [ordered('b1')],
+      [orderedB1],
     );
     assert.equal(upgraded.slowLoop(), undefined);
     assert.equal(upgraded.pushedThrough(), undefined);
@@ -1418,7 +1677,7 @@ describe('SqliteEventStore on a file', () => {
   it('upgrades a schema version 2 database, which had no batch leases, and keeps its leases', () => {
     const first = open(path);
     first.withTransaction((tx) => {
-      tx.append(ordered('b1'));
+      tx.append(orderedB1);
       tx.putLease(lease);
     });
     first.close();
@@ -1441,7 +1700,7 @@ describe('SqliteEventStore on a file', () => {
   });
 
   it('upgrades a schema version 3 database, which kept no out docs (ADR 0103)', () => {
-    open(path).withTransaction((tx) => tx.append(ordered('b1')));
+    open(path).withTransaction((tx) => tx.append(orderedB1));
     closeAll();
     const db = raw(path);
     db.exec(
@@ -1474,7 +1733,7 @@ describe('SqliteEventStore on a file', () => {
 
   it('keeps the pushed-through marker across a reopen', () => {
     const first = open(path);
-    first.restore([{ id: 4, event: ordered('b1') }], 'e'.repeat(40));
+    first.restore([{ id: 4, event: orderedB1 }], 'e'.repeat(40));
     first.close();
     const second = open(path);
     assert.equal(second.lastEventId(), 4);
@@ -1493,7 +1752,7 @@ describe('SqliteEventStore on a file', () => {
 
   it('refuses to change or delete stored events and effects', () => {
     open(path).withTransaction((tx) => {
-      tx.append(ordered('b1'));
+      tx.append(orderedB1);
       tx.recordEffect(key, 'r');
     });
     const db = raw(path);
@@ -1506,8 +1765,8 @@ describe('SqliteEventStore on a file', () => {
   it('refuses a delete again once a forget is done (ADR 0383): regression test', () => {
     const store = open(path);
     store.withTransaction((tx) => {
-      tx.append(ordered('b1'));
-      tx.append(ordered('b2'));
+      tx.append(orderedB1);
+      tx.append(orderedB2);
       tx.recordEffect({ ...key, batchId: 'b2' }, 'r');
     });
     store.forget(['b1']);
@@ -1518,7 +1777,9 @@ describe('SqliteEventStore on a file', () => {
 
   it('lets the database refuse a second effect.applied event for a key', () => {
     open(path).withTransaction((tx) => tx.recordEffect(key, 'r'));
-    const body = JSON.stringify(applied('again'));
+    const body = JSON.stringify(
+      eventBuilders['effect.applied']({ key: appliedKey, result: 'again' }),
+    );
     assert.throws(
       () =>
         raw(path).prepare("INSERT INTO events (type, body) VALUES ('effect.applied', ?)").run(body),
@@ -1528,7 +1789,7 @@ describe('SqliteEventStore on a file', () => {
 
   it('rejects a stored event that fails the schema when reading it', () => {
     const store = open(path);
-    store.withTransaction((tx) => tx.append(ordered('b1')));
+    store.withTransaction((tx) => tx.append(orderedB1));
     raw(path).exec(
       `INSERT INTO events (type, body) VALUES ('batch.ordered', '{"type":"batch.ordered"}')`,
     );
@@ -1537,7 +1798,7 @@ describe('SqliteEventStore on a file', () => {
 
   it('rejects a stored event that is not JSON when reading it', () => {
     const store = open(path);
-    store.withTransaction((tx) => tx.append(ordered('b1')));
+    store.withTransaction((tx) => tx.append(orderedB1));
     raw(path).exec(`INSERT INTO events (type, body) VALUES ('batch.ordered', 'not json')`);
     assert.throws(() => store.eventsAfter(0), /event 2/);
   });
@@ -1546,18 +1807,18 @@ describe('SqliteEventStore on a file', () => {
     const writer = open(path);
     const reader = open(path);
     writer.withTransaction((tx) => {
-      tx.append(ordered('b1'));
+      tx.append(orderedB1);
       tx.putLease(lease);
     });
 
     writer.withTransaction((tx) => {
-      tx.append(ordered('b2'));
+      tx.append(orderedB2);
       tx.releaseLease(lease.attemptKey);
       tx.recordEffect(key, 'r');
 
       assert.deepEqual(
         reader.eventsAfter(0).map((stored) => stored.event),
-        [ordered('b1')],
+        [orderedB1],
       );
       assert.deepEqual(reader.currentLeases(at('2026-10-15T10:00:00Z')), [lease]);
       assert.equal(reader.findEffect(key), undefined);
@@ -1565,7 +1826,7 @@ describe('SqliteEventStore on a file', () => {
 
     assert.deepEqual(
       reader.eventsAfter(0).map((stored) => stored.event),
-      [ordered('b1'), ordered('b2'), applied('r')],
+      [orderedB1, orderedB2, eventBuilders['effect.applied']({ key: appliedKey, result: 'r' })],
     );
     assert.deepEqual(reader.currentLeases(at('2026-10-15T10:00:00Z')), []);
     assert.deepEqual(reader.findEffect(key), { result: 'r' });
@@ -1598,12 +1859,12 @@ describe('SqliteEventStore on a file', () => {
     writer.withTransaction(() => {
       const started = performance.now();
       assert.throws(
-        () => waiting.withTransaction((tx) => tx.append(ordered('b1'))),
+        () => waiting.withTransaction((tx) => tx.append(orderedB1)),
         /database is locked/,
       );
       assert.ok(performance.now() - started >= 90, 'waited for the lock');
     });
-    waiting.withTransaction((tx) => tx.append(ordered('b1')));
+    waiting.withTransaction((tx) => tx.append(orderedB1));
     assert.equal(writer.eventsAfter(0).length, 1);
   });
 });
@@ -1624,25 +1885,25 @@ describe('SqliteEventStore read-only', () => {
 
   it('reads what a writer stored, while the writer still has it open', () => {
     const writer = open(path);
-    writer.withTransaction((tx) => tx.append(ordered('b1')));
+    writer.withTransaction((tx) => tx.append(orderedB1));
     const reader = open(path, { readOnly: true });
-    writer.withTransaction((tx) => tx.append(ordered('b2')));
+    writer.withTransaction((tx) => tx.append(orderedB2));
     assert.deepEqual(
       reader.eventsAfter(0).map((stored) => stored.event),
-      [ordered('b1'), ordered('b2')],
+      [orderedB1, orderedB2],
     );
   });
 
   it('refuses to append', () => {
-    open(path).withTransaction((tx) => tx.append(ordered('b1')));
+    open(path).withTransaction((tx) => tx.append(orderedB1));
     closeAll();
     const reader = open(path, { readOnly: true });
-    assert.throws(() => reader.withTransaction((tx) => tx.append(ordered('b2'))), /readonly/i);
+    assert.throws(() => reader.withTransaction((tx) => tx.append(orderedB2)), /readonly/i);
     assert.equal(reader.lastEventId(), 1);
   });
 
   it('refuses an older schema version without migrating it', () => {
-    open(path).withTransaction((tx) => tx.append(ordered('b1')));
+    open(path).withTransaction((tx) => tx.append(orderedB1));
     closeAll();
     const db = raw(path);
     db.exec('DROP TABLE pushed; PRAGMA user_version = 1');

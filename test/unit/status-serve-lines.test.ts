@@ -10,6 +10,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { breweryConfig } from '../helpers/brewery-config.ts';
 import { storeCliContext } from '../helpers/cli-context.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
 
 // The helper's clock: 2026-10-15T12:00:00Z.
@@ -34,12 +35,13 @@ describe('foedrum status and the serve that drives the Brewery (#1376)', () => {
 
   const withBatch = (): void => {
     store.withTransaction((tx) => {
-      tx.append({
-        type: 'batch.ordered',
-        batchId: '11-1',
-        order: { issue: 11 },
-        routeBy: '2026-12-31T00:00:00.000Z',
-      });
+      tx.append(
+        eventBuilders['batch.ordered']({
+          batchId: '11-1',
+          order: { issue: 11 },
+          routeBy: '2026-12-31T00:00:00.000Z',
+        }),
+      );
     });
   };
 

@@ -17,6 +17,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 
 const root = join('/work', 'acme.api', 'attempts', '12-1');
@@ -280,35 +281,40 @@ const worktree = (stepId: string, commit: string) => ({
 });
 
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l' }),
 ];
 /** The Gauger's attempt `attempt`, succeeded, its tip recorded. */
 const gauged = (attempt: number, from: string, tip: string): Event[] => {
   const ids = { batchId: '12-1', stepId: 'gauge', attempt };
   return [
-    { type: 'step.scheduled', ...ids, deadlineAt },
-    { type: 'step.started', at, ...ids, worktree: worktree('gauge', from) },
-    { type: 'step.finished', at, ...ids, outcome: { kind: 'succeeded', output: null }, tip },
+    eventBuilders['step.scheduled']({ ...ids, deadlineAt }),
+    eventBuilders['step.started']({ at, ...ids, worktree: worktree('gauge', from) }),
+    eventBuilders['step.finished']({
+      at,
+      ...ids,
+      outcome: { kind: 'succeeded', output: null },
+      tip,
+    }),
   ];
 };
 /** The implementing attempt, started at `start`. */
 const implementing = (start: string, attempt = 1): Event[] => [
-  { type: 'step.scheduled', ...ref, attempt, deadlineAt },
-  { type: 'step.started', at, ...ref, attempt, worktree: worktree('implement', start) },
+  eventBuilders['step.scheduled']({ ...ref, attempt, deadlineAt }),
+  eventBuilders['step.started']({ at, ...ref, attempt, worktree: worktree('implement', start) }),
 ];
 /** The merge of the base the attempt's own start made, recorded as the driver does. */
-const merged = (base: string, commit: string): Event => ({
-  type: 'effect.applied',
-  key: effectKey.encode(baseMergeKey(ref)),
-  result: { base, merged: commit },
-});
+const merged = (base: string, commit: string): Event =>
+  eventBuilders['effect.applied']({
+    key: effectKey.encode(baseMergeKey(ref)),
+    result: { base, merged: commit },
+  });
 /** The merge that kept a conflict for the brewer to resolve. */
-const kept = (base: string): Event => ({
-  type: 'effect.applied',
-  key: effectKey.encode(baseMergeKey(ref)),
-  result: { base, kept: { files: [{ path: SRC, status: 'both modified' }], more: 0 } },
-});
+const kept = (base: string): Event =>
+  eventBuilders['effect.applied']({
+    key: effectKey.encode(baseMergeKey(ref)),
+    result: { base, kept: { files: [{ path: SRC, status: 'both modified' }], more: 0 } },
+  });
 
 const testMap: MapRead = {
   kind: 'map',
@@ -409,20 +415,19 @@ describe('guardTests after a merge of the base that rewrote a line of the Gauger
       ...trunk,
       [MERGED_1]: { parents: [GAUGED, MAIN_1], files: mergedOnce },
     };
-    const rewound: Event = {
-      type: 'batch.rewound',
+    const rewound = eventBuilders['batch.rewound']({
       batchId: '12-1',
       toStepId: 'implement',
       by: 'maintainer',
       via: 'terminal',
       shas: { 'acme/api': GAUGED },
-    };
+    });
     const events: Event[] = [
       ...ordered,
       ...gauged(1, START, GAUGED),
       // The Gauger went on to a second attempt, whose commits the rewind dropped.
       ...gauged(2, GAUGED, DROPPED),
-      { type: 'step.scheduled', ...ref, deadlineAt },
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
       rewound,
       ...implementing(MERGED_1, 2),
     ];

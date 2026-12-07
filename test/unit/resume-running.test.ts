@@ -16,6 +16,7 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
 import { expiredLeaseReason } from '../../src/engine/supervisor.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
@@ -83,13 +84,12 @@ describe('runResumeRunning (ADR 0127)', () => {
     const path = folder();
     issue({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...brew1,
         session: { id: session, worktree: path },
         worktree: { repo: 'acme/web', path, branch: 'foedrum/12-1/brew/1', commit: FAKE_COMMIT },
-      },
+      }),
     });
     store.withTransaction((tx) => {
       const expiresAt = new Date(t0.getTime() + 60_000);
@@ -207,16 +207,18 @@ describe('runResumeRunning (ADR 0127)', () => {
     );
     assert.equal(result, 0, lines.join('\n'));
     const handover = events().find((event) => event.type === 'batch.taken_over');
-    assert.deepStrictEqual(handover, {
-      type: 'batch.taken_over',
-      batchId: '12-1',
-      by: 'ann',
-      via: 'terminal',
-      from: 'cellar',
-      to: 'resume-4242',
-      until: new Date(t0.getTime() + 60_000).toISOString(),
-      resumes: 'brew',
-    });
+    assert.deepStrictEqual(
+      handover,
+      eventBuilders['batch.taken_over']({
+        batchId: '12-1',
+        by: 'ann',
+        via: 'terminal',
+        from: 'cellar',
+        to: 'resume-4242',
+        until: new Date(t0.getTime() + 60_000).toISOString(),
+        resumes: 'brew',
+      }),
+    );
     // The resumed attempt names the session it continues, in the worktree brew#1 made.
     assert.deepStrictEqual(started, ['brew#2']);
     const resumed = events().find((event) => event.type === 'step.started' && event.attempt === 2);

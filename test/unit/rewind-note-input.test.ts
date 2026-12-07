@@ -6,42 +6,46 @@ import { describe, it } from 'node:test';
 import { MAX_ROUTE_INPUT_BYTES, rewindNoteOf } from '../../src/brewers/attempt-plan.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-10-22T13:00:00.000Z';
 const note = 'The Taster found the empty list unhandled; fix it before anything else';
 
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'label', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({
+    batchId: '12-1',
+    recipe: 'nip',
+    reason: 'label',
+    source: 'label',
+  }),
 ];
 
 /** One attempt of `stepId` from schedule to finish. */
 const attempt = (stepId: string, number: number): Event[] => {
   const ref = { batchId: '12-1', stepId, attempt: number };
   return [
-    { type: 'step.scheduled', ...ref, deadlineAt },
-    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
-    {
-      type: 'step.finished',
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
-    },
+    }),
   ];
 };
 
 /** A person's rewind to `stepId`, with its note when it has one, and the attempt it schedules. */
 const rewound = (stepId: string, number: number, text?: string): Event[] => [
-  {
-    type: 'batch.rewound',
+  eventBuilders['batch.rewound']({
     batchId: '12-1',
     toStepId: stepId,
     by: 'octocat',
     via: 'terminal',
     shas: { 'acme/api': 'a'.repeat(40) },
     ...(text === undefined ? {} : { note: text }),
-  } as Event,
-  { type: 'step.scheduled', batchId: '12-1', stepId, attempt: number, deadlineAt },
+  }),
+  eventBuilders['step.scheduled']({ batchId: '12-1', stepId, attempt: number, deadlineAt }),
 ];
 
 const inputOf = (events: readonly Event[], stepId: string, number: number) => {
@@ -82,21 +86,19 @@ describe('rewindNoteOf (ADR 0470)', () => {
       [
         ...ran,
         ...rewound('implement', 2, first),
-        {
-          type: 'step.started',
+        eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '12-1',
           stepId: 'implement',
           attempt: 2,
-        },
-        {
-          type: 'step.finished',
+        }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '12-1',
           stepId: 'implement',
           attempt: 2,
           outcome: { kind: 'succeeded', output: null },
-        },
+        }),
         ...rewound('implement', 3, note),
       ],
       'implement',
