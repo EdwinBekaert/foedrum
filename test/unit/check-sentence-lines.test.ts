@@ -28,6 +28,10 @@ describe('sentences', () => {
     assert.deepEqual(sentences('First one. Second one.'), ['First one.', 'Second one.']);
   });
 
+  it('splits a line where two spaces follow the full stop', () => {
+    assert.deepEqual(sentences('First one.  Second one.'), ['First one.', 'Second one.']);
+  });
+
   it('ends a sentence on a question mark and an exclamation mark too', () => {
     assert.deepEqual(sentences('Why? Because. Done!'), ['Why?', 'Because.', 'Done!']);
   });
@@ -100,6 +104,10 @@ describe('longLines', () => {
 
   it('leaves a list item of two sentences as one line', () => {
     assert.deepEqual(longLines('- First one. Second one.\n1. Third one. Fourth one.\n'), []);
+  });
+
+  it('leaves a numbered item written with a bracket as one line', () => {
+    assert.deepEqual(longLines('1) First one. Second one.\n2) Third one. Fourth one.\n'), []);
   });
 
   it('leaves a nested list item of two sentences as one line', () => {

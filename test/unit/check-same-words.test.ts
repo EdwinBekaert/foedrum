@@ -13,6 +13,18 @@ describe('sameWords', () => {
     assert.equal(sameWords('One two. Three four. Five.\n', 'One two.\nThree four.\nFive.\n'), true);
   });
 
+  it('is true when the page gained a final line break', () => {
+    assert.equal(sameWords('One two.', 'One two.\n'), true);
+  });
+
+  it('is true when the page lost a final line break', () => {
+    assert.equal(sameWords('One two.\n', 'One two.'), true);
+  });
+
+  it('is true when the page lost its leading blank lines', () => {
+    assert.equal(sameWords('\n\nOne two.\n', 'One two.\n'), true);
+  });
+
   it('is false when a word is changed', () => {
     assert.equal(sameWords('One two. Three.\n', 'One two.\nFour.\n'), false);
   });
@@ -43,6 +55,15 @@ describe('sameWordsArgs', () => {
 
   it('is the base commit it is given', () => {
     assert.deepEqual(sameWordsArgs([sha]), { base: sha });
+  });
+
+  it('is a SHA-256 commit id of 64 characters', () => {
+    const long = 'b'.repeat(64);
+    assert.deepEqual(sameWordsArgs([long]), { base: long });
+  });
+
+  it('throws for an id of 63 characters', () => {
+    assert.throws(() => sameWordsArgs(['b'.repeat(63)]), /full commit id/);
   });
 
   it('throws a usage line for no argument', () => {
