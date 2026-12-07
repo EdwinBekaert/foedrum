@@ -414,7 +414,7 @@ export const runResume = async (input: ResumeInput, shell: ResumeShell): Promise
     // The attempt's lease alone: the cleanup keeps its worktree, also of an ended batch
     // (worktreeClaims), a driver starts no other attempt of its step meanwhile, and a
     // second resume of the session is refused. The batch stays free for its driver.
-    const lastId = events.at(-1)?.id ?? 0;
+    const lastId = events.reduce((last, { id }) => Math.max(last, id), 0);
     const owner = `resume-${shell.pid}`;
     const key = attemptKey.encode(ref);
     const named = `attempt ${labelOf(ref)} of batch ${batchId}`;
