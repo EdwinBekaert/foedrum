@@ -132,20 +132,49 @@ describe('the default recipes that plan (ADR 0321)', () => {
       lookFor().find((bullet) => bullet.includes('`doneWhen`')) ??
       assert.fail('no "Look for" bullet reads a `doneWhen`');
 
-    it('looks for an entry whose done-when holds over files its siblings change', () => {
-      assert.match(doneWhenBullet(), /\bsiblings?\b|another entry|other entries/i);
+    /** The sentences of the bullet: a split before a capital, so "e.g. a lint rule" stays whole. */
+    const sentencesOf = (bullet: string): string[] => bullet.split(/(?<=[.!?])\s+(?=[A-Z`])/);
+    /** The first sentence of the bullet that matches every pattern, or a failure naming them. */
+    const sentenceWith = (...patterns: RegExp[]): string =>
+      sentencesOf(doneWhenBullet()).find((sentence) =>
+        patterns.every((pattern) => pattern.test(sentence)),
+      ) ?? assert.fail(`no sentence of the bullet matches ${patterns.join(' and ')}`);
+    const siblings = /\b(?:siblings?|other entries|another entry|other sub-orders?)\b/i;
+    const instruction = /\b(?:ask for|add|propose)\s+(?:a|the)\s+`code` dependency\b/i;
+
+    it("reads a done-when that holds over files the entry's siblings change, in one sentence", () => {
+      sentenceWith(/`doneWhen`/, siblings, /\b(?:change|changes|changed|move|moves|moved)\b/i);
     });
 
-    it("names the shapes of such a done-when: a lint rule, or a check across a folder's files", () => {
+    it('names the shapes of such a done-when: a lint rule, a check across files and a count', () => {
       const bullet = doneWhenBullet();
-      assert.match(bullet, /lint rule/i);
-      assert.match(bullet, /check across/i);
+      assert.match(bullet, /\blint rule\b/i);
+      assert.match(bullet, /\bcheck across\b/i);
+      assert.match(bullet, /\bcount\b/i);
     });
 
-    it('asks for a dependency on the siblings, for an entry that has none on them, and says which kind', () => {
+    it('applies to an entry with no dependency on those siblings', () => {
+      sentenceWith(
+        siblings,
+        /\b(?:with no|without a|has no|have no|does not depend on|not blocked by)\b/i,
+      );
+    });
+
+    it('tells the Taster to ask for a `code` dependency on the siblings', () => {
+      sentenceWith(siblings, instruction);
+    });
+
+    it('never tells the Taster to leave that dependency out', () => {
       const bullet = doneWhenBullet();
-      assert.match(bullet, /no dependency|without a dependency|does not depend|not blocked/i);
-      assert.match(bullet, /add (?:a|the) `code` dependency|`code` dependency/i);
+      assert.match(bullet, instruction);
+      assert.doesNotMatch(bullet, /\b(?:never|do not|don't|not)\s+(?:ask for|add|propose)\b/i);
+    });
+
+    it('counts a dependency through a chain of siblings as enough, so it asks for nothing more', () => {
+      sentenceWith(
+        /\b(?:chain|transitive|transitively|indirect|indirectly)\b/i,
+        /\b(?:no finding|counts|is enough|already|need not|nothing more)\b/i,
+      );
     });
 
     it('still takes two entries in order on one file as no finding: regression test', () => {
