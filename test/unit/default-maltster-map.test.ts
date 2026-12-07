@@ -19,6 +19,7 @@ import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
 import { serveInputs } from '../helpers/serve-brewery.ts';
 
@@ -225,9 +226,8 @@ const eventsOf = (stepId: string, mapped: boolean): Event[] => {
   const started = (step: string, path: string): Event[] => {
     const ref = { batchId: '12-1', stepId: step, attempt: 1 };
     return [
-      { type: 'step.scheduled', ...ref, deadlineAt: '2026-11-14T13:00:00.000Z' },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-11-14T13:00:00.000Z' }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session: { id: sessionId, worktree: path },
@@ -237,39 +237,36 @@ const eventsOf = (stepId: string, mapped: boolean): Event[] => {
           branch: `foedrum/12-1/${step}/1`,
           commit: 'c'.repeat(40),
         },
-      },
+      }),
     ];
   };
   return [
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: '12-1',
       order: { issue: 12 },
       routeBy: '2026-11-14T13:00:00.000Z',
-    },
-    { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+    }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l' }),
     ...(mapped
       ? [
           ...started('map', mapRoot),
-          {
-            type: 'step.finished',
+          eventBuilders['step.finished']({
             at: '2026-10-15T12:00:00.000Z',
             batchId: '12-1',
             stepId: 'map',
             attempt: 1,
             outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Mapped' } },
-          } satisfies Event,
+          }),
         ]
       : []),
     // Cellarman's and the Finer's batch skipped the Gauger: their prompts hold no tests input.
     ...(stepId === 'implement' || stepId === 'fine'
       ? [
-          {
-            type: 'step.skipped',
+          eventBuilders['step.skipped']({
             batchId: '12-1',
             stepId: 'gauge',
             when: 'recipe.testFirst',
-          } satisfies Event,
+          }),
         ]
       : []),
     ...(stepId === 'map' ? [] : started(stepId, join('/work', `${stepId}-1`))),
@@ -312,15 +309,13 @@ const planOf = async (
 
 /** The map step's own attempt, started in its worktree. */
 const startedMap = (): Event[] => [
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: 'map',
     attempt: 1,
     deadlineAt: '2026-11-14T13:00:00.000Z',
-  },
-  {
-    type: 'step.started',
+  }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'map',
@@ -332,7 +327,7 @@ const startedMap = (): Event[] => [
       branch: 'foedrum/12-1/map/1',
       commit: 'c'.repeat(40),
     },
-  },
+  }),
 ];
 
 describe("the map step's attempt and the brewers that read its map (ADR 0395)", () => {

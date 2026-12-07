@@ -10,6 +10,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { answerFindings } from '../helpers/answer-findings.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const at = '2026-10-15T12:00:00.000Z';
@@ -45,21 +46,19 @@ const onCode = {
 };
 
 const base: Event[] = [
-  { type: 'batch.ordered', batchId: 'b1', order: { issue: 100 }, routeBy: at },
-  {
-    type: 'batch.recipe_chosen',
-    batchId: 'b1',
-    recipe: 'flight',
-    reason: 'label',
-    source: 'label',
-  },
-  { type: 'step.scheduled', ...ref('implement'), deadlineAt: at },
-  { type: 'step.started', at, ...ref('implement') },
-  { type: 'step.finished', at, ...ref('implement'), outcome: { kind: 'succeeded', output: null } },
-  { type: 'step.scheduled', ...ref('correctness'), deadlineAt: at },
-  { type: 'step.scheduled', ...ref('security'), deadlineAt: at },
-  { type: 'step.started', at, ...ref('correctness') },
-  { type: 'step.started', at, ...ref('security') },
+  eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 100 }, routeBy: at }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'flight', reason: 'label' }),
+  eventBuilders['step.scheduled']({ ...ref('implement'), deadlineAt: at }),
+  eventBuilders['step.started']({ at, ...ref('implement') }),
+  eventBuilders['step.finished']({
+    at,
+    ...ref('implement'),
+    outcome: { kind: 'succeeded', output: null },
+  }),
+  eventBuilders['step.scheduled']({ ...ref('correctness'), deadlineAt: at }),
+  eventBuilders['step.scheduled']({ ...ref('security'), deadlineAt: at }),
+  eventBuilders['step.started']({ at, ...ref('correctness') }),
+  eventBuilders['step.started']({ at, ...ref('security') }),
 ];
 
 const decided = (events: readonly Event[], command: Command, rounds: number): Event[] => {

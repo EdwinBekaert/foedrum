@@ -29,6 +29,7 @@ import { PLAN_HEADING } from '../../src/engine/plan-comment.ts';
 import type { BreweryFile, BreweryFiles } from '../../src/engine/recipe-files.ts';
 import { parseJsonc } from '../../src/formats/jsonc.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const root = resolve('/repo/.claude/worktrees/193-demo');
@@ -416,37 +417,29 @@ describe('problemsOf', () => {
 
 describe('lifeEndOf', () => {
   const url = 'https://github.com/demo/web/pull/2';
-  const ordered = { type: 'batch.ordered', batchId: '1-1' };
-  const onTap = { type: 'batch.on_tap', batchId: '1-1', pullRequests: [url] };
-  const applied = (effect: string) => ({
-    type: 'effect.applied',
-    key: JSON.stringify(['1-1', effect]),
-    result: null,
-  });
-  const stuck = {
-    type: 'batch.stuck',
+  const ordered = eventBuilders['batch.ordered']({ batchId: '1-1' });
+  const onTap = eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [url] });
+  const applied = (effect: string) =>
+    eventBuilders['effect.applied']({ key: JSON.stringify(['1-1', effect]), result: null });
+  const stuck = eventBuilders['batch.stuck']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '1-1',
     reason: { kind: 'attempts_exhausted', stepId: 'brew', attempts: 2, lastReason: 'no commit' },
     options: ['retry'],
-  };
-  const resumed = { type: 'batch.resumed', batchId: '1-1', by: 'ann', via: 'cli', action: 'retry' };
-  const rewound = {
-    type: 'batch.rewound',
+  });
+  const resumed = eventBuilders['batch.resumed']({ batchId: '1-1', by: 'ann', action: 'retry' });
+  const rewound = eventBuilders['batch.rewound']({
     batchId: '1-1',
     toStepId: 'brew',
     by: 'ann',
-    via: 'cli',
     shas: {},
-  };
-  const cancelled = {
-    type: 'batch.cancelled',
+  });
+  const cancelled = eventBuilders['batch.cancelled']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '1-1',
     by: 'ann',
-    via: 'cli',
-  };
-  const of = (...events: object[]) => lifeEndOf(events.map((event) => ({ event: event as Event })));
+  });
+  const of = (...events: Event[]) => lifeEndOf(events.map((event) => ({ event })));
 
   it('goes on while the batch brews, and while the on-tap revision of its comment is not applied', () => {
     assert.equal(of(), undefined);

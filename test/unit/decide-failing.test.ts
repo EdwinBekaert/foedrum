@@ -7,7 +7,7 @@ import { describe, it } from 'node:test';
 import { admit } from '../../src/engine/admit.ts';
 import { type Command, decide, type Ending, stuckOptions } from '../../src/engine/decide.ts';
 import { emptyState, fold, type State } from '../../src/engine/fold.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const now = new Date('2026-11-06T12:00:00.000Z');
@@ -65,7 +65,10 @@ const onTap = (): State => {
   return after([
     ordered,
     routed('stout'),
-    { kind: 'record', event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref } },
+    {
+      kind: 'record',
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+    },
     { kind: 'finish', ...ref, ending },
   ]);
 };
@@ -101,7 +104,7 @@ describe('mark_failing', () => {
   it('marks a brewing batch with no running attempt alone, since a retry has nothing to schedule', () => {
     const stuck = after([{ kind: 'stop', order: { issue: 1 }, ...who }], brewing());
     const between = fold(
-      [{ type: 'batch.resumed', batchId: 'b1', action: 'answer', ...who }],
+      [eventBuilders['batch.resumed']({ batchId: 'b1', action: 'answer', ...who })],
       stuck,
     );
     assert.equal(laneOf(between)?.kind, 'brewing');
@@ -112,14 +115,13 @@ describe('mark_failing', () => {
   it("leaves an interactive session's person at work: the mark alone", () => {
     const state = fold(
       [
-        {
-          type: 'step.started',
+        eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: 'b1',
           stepId: 'plan',
           attempt: 1,
           interactiveSince: since,
-        },
+        }),
       ],
       brewing(),
     );
@@ -159,14 +161,13 @@ describe('mark_failing', () => {
 });
 
 describe('admit', () => {
-  const failing: Event = {
-    type: 'batch.failing',
+  const failing = eventBuilders['batch.failing']({
     batchId: 'b1',
     pass: 'effects',
     summary: 's',
     since,
-  };
-  const recovered: Event = { type: 'batch.recovered', batchId: 'b1' };
+  });
+  const recovered = eventBuilders['batch.recovered']({ batchId: 'b1' });
 
   it('refuses a second mark', () => {
     assert.equal(admit(after([mark], onTap()), [failing]).kind, 'refused');
@@ -205,7 +206,7 @@ describe('the mark in the fold', () => {
 
   it('goes with a recovery, and the lane stays', () => {
     const state = after(
-      [{ kind: 'record', event: { type: 'batch.recovered', batchId: 'b1' } }],
+      [{ kind: 'record', event: eventBuilders['batch.recovered']({ batchId: 'b1' }) }],
       after([mark], onTap()),
     );
     assert.equal(failingOf(state), undefined);
@@ -217,13 +218,12 @@ describe('the mark in the fold', () => {
       [
         {
           kind: 'record',
-          event: {
-            type: 'pull_request.base_checked',
+          event: eventBuilders['pull_request.base_checked']({
             batchId: 'b1',
             pullRequest: 'https://github.com/acme/api/pull/7',
             branch: 'main',
             tip: SHA,
-          },
+          }),
         },
       ],
       after([mark], onTap()),
