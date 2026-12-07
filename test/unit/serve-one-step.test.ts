@@ -5,7 +5,6 @@
 // that serve's loop joins them. No process starts.
 
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { runServe } from '../../src/cli/serve.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
@@ -50,26 +49,14 @@ describe('runServe brews one step end to end', () => {
       f.shell({
         fetch: github.fetch,
         stateBranch: (opened) => branch.handle(living, opened),
-        // The attempt asks for its plan, as the claude runner does before claude starts, then
-        // plays the scripted brewer.
-        runner: (_claude, plan) => ({
-          start: (start) => {
-            const ended = plan(start).then((made) => {
-              f.plans.push(made);
-              writeFileSync(made.settingsFile, '{}');
-              return brewers.start(start).ended;
-            });
-            return { ended, stop: () => {} };
-          },
-          progress: () => undefined,
-        }),
+        runner: (_claude, plan) => f.planningRunner(plan, (start) => brewers.start(start).ended),
         clock: () => new Date(now),
         wait: async () => {
           waits++;
           now += 5000;
           // Lets the intake's pass underway go on between ticks, as the real wait does.
-          await new Promise((resolve) => setTimeout(resolve, 1));
-          if (onTapPushed() || waits > 200) f.controller.abort();
+          await new Promise(setImmediate);
+          if (onTapPushed() || waits > 40) f.controller.abort();
         },
       }),
     );
