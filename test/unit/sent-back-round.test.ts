@@ -212,6 +212,15 @@ describe('sentBackRound for the round a rewind with a note scheduled (ADR 1639)'
     assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
   });
 
+  it('is undefined for a round a rewind with a note scheduled whose worktree is not known: regression test', () => {
+    const batch = batchOf([
+      ...attemptStartedAt('gauge', 1, base, { output: named }),
+      rewoundTo('gauge', note),
+      ...attemptOf('gauge', 2),
+    ]);
+    assert.equal(sentBackRound(batch, 'gauge', cellarman), undefined);
+  });
+
   it('is undefined for a later round of the step that no route sent, after the rewind round succeeded: regression test', () => {
     const batch = batchOf([
       ...attemptStartedAt('gauge', 1, base, { output: named }),
