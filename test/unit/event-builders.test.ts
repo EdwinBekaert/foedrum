@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
@@ -411,5 +413,23 @@ describe('event builders', () => {
       assert.equal(built.suggested, 'nip');
       assert.deepEqual(parsed(built), built);
     });
+  });
+});
+
+// biome-plugins/event-literal-in-test.grit keeps its own copy of the event types, since a Biome
+// plugin cannot read the schema: a new event type the copy misses would pass the lint as a literal.
+describe('the lint plugin that refuses an event literal in a test', () => {
+  it('names every event type, and no other', () => {
+    const file = join(
+      import.meta.dirname,
+      '..',
+      '..',
+      'biome-plugins',
+      'event-literal-in-test.grit',
+    );
+    assert.ok(existsSync(file), 'the plugin is missing');
+    const types = readFileSync(file, 'utf8').match(/\(\?:([^)]*)\)/)?.[1] ?? '';
+    const named = types.split('|').map((type) => type.replaceAll('\\', ''));
+    assert.deepEqual([...named].sort(), Object.keys(overrides).sort());
   });
 });

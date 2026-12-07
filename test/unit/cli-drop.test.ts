@@ -12,6 +12,7 @@ import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { breweryConfig } from '../helpers/brewery-config.ts';
 import { linux } from '../helpers/doctor-facts.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
 
@@ -22,9 +23,8 @@ const why = 'measured again first; any repeat still worth it becomes its own iss
 
 /** Order #136, split into #144, #147 in acme/web and #148 in acme/lib; #144's one batch was cancelled. */
 const split: Event[] = [
-  { type: 'batch.ordered', batchId: '136-1', order: { issue: 136 }, routeBy },
-  {
-    type: 'order.decomposed',
+  eventBuilders['batch.ordered']({ batchId: '136-1', order: { issue: 136 }, routeBy }),
+  eventBuilders['order.decomposed']({
     batchId: '136-1',
     subOrders: [
       { issue: 144, repo: 'acme/web' },
@@ -32,16 +32,15 @@ const split: Event[] = [
       { issue: 148, repo: 'acme/lib' },
     ],
     dependencies: [],
-  },
-  { type: 'batch.on_tap', batchId: '136-1', pullRequests: [] },
-  {
-    type: 'batch.ordered',
+  }),
+  eventBuilders['batch.on_tap']({ batchId: '136-1', pullRequests: [] }),
+  eventBuilders['batch.ordered']({
     batchId: '144-1',
     order: { issue: 144 },
     parentBatchId: '136-1',
     routeBy,
-  },
-  { type: 'batch.cancelled', batchId: '144-1', by: 'ada', via: 'terminal', at: routeBy },
+  }),
+  eventBuilders['batch.cancelled']({ batchId: '144-1', by: 'ada', via: 'terminal', at: routeBy }),
 ];
 
 describe('foedrum drop (ADR 1570)', () => {
@@ -133,13 +132,16 @@ describe('foedrum drop (ADR 1570)', () => {
 
   it("applies the closes on each order's batch when the sub-orders named are of two orders", async () => {
     store.withTransaction((tx) => {
-      tx.append({ type: 'batch.ordered', batchId: '200-1', order: { issue: 200 }, routeBy });
-      tx.append({
-        type: 'order.decomposed',
-        batchId: '200-1',
-        subOrders: [{ issue: 201, repo: 'acme/web' }],
-        dependencies: [],
-      });
+      tx.append(
+        eventBuilders['batch.ordered']({ batchId: '200-1', order: { issue: 200 }, routeBy }),
+      );
+      tx.append(
+        eventBuilders['order.decomposed']({
+          batchId: '200-1',
+          subOrders: [{ issue: 201, repo: 'acme/web' }],
+          dependencies: [],
+        }),
+      );
     });
     assert.equal((await run(['drop', '148', '201', why])).exitCode, 0);
     assert.deepEqual(applied, ['136-1', '200-1']);
@@ -147,13 +149,16 @@ describe('foedrum drop (ADR 1570)', () => {
 
   it("names the issue's close and the order's status comment as what its effects wait on, for each batch", async () => {
     store.withTransaction((tx) => {
-      tx.append({ type: 'batch.ordered', batchId: '200-1', order: { issue: 200 }, routeBy });
-      tx.append({
-        type: 'order.decomposed',
-        batchId: '200-1',
-        subOrders: [{ issue: 201, repo: 'acme/web' }],
-        dependencies: [],
-      });
+      tx.append(
+        eventBuilders['batch.ordered']({ batchId: '200-1', order: { issue: 200 }, routeBy }),
+      );
+      tx.append(
+        eventBuilders['order.decomposed']({
+          batchId: '200-1',
+          subOrders: [{ issue: 201, repo: 'acme/web' }],
+          dependencies: [],
+        }),
+      );
     });
     assert.equal((await run(['drop', '148', '201', why])).exitCode, 0);
     assert.deepEqual(named, [
@@ -177,13 +182,14 @@ describe('foedrum drop (ADR 1570)', () => {
 
   it('refuses a sub-order with a live batch, with the line that ends it', async () => {
     store.withTransaction((tx) => {
-      tx.append({
-        type: 'batch.ordered',
-        batchId: '147-1',
-        order: { issue: 147 },
-        parentBatchId: '136-1',
-        routeBy,
-      });
+      tx.append(
+        eventBuilders['batch.ordered']({
+          batchId: '147-1',
+          order: { issue: 147 },
+          parentBatchId: '136-1',
+          routeBy,
+        }),
+      );
     });
     const result = await run(['drop', '147', why]);
     assert.equal(result.exitCode, 1);

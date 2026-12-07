@@ -12,6 +12,7 @@ import { pullRequestText, stepReports } from '../../src/engine/pull-request.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { FiningOutDoc, PolishingOutDoc } from '../../src/schemas/out-doc.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-12-06T13:00:00.000Z';
 const closes = { repo: 'acme/brewery', issue: 30 };
@@ -20,35 +21,32 @@ const closes = { repo: 'acme/brewery', issue: 30 };
 const polished = (attempt: number, fields: Record<string, unknown>): Event[] => {
   const ref = { batchId: '30-1', stepId: 'polish', attempt };
   return [
-    { type: 'step.scheduled', ...ref, deadlineAt },
-    { type: 'step.started', at: '2026-12-06T12:00:00.000Z', ...ref },
-    {
-      type: 'step.finished',
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({ at: '2026-12-06T12:00:00.000Z', ...ref }),
+    eventBuilders['step.finished']({
       at: '2026-12-06T12:30:00.000Z',
       ...ref,
       outcome: {
         kind: 'succeeded',
         output: { status: 'done', summary: `Polished ${attempt}`, assumptions: [], ...fields },
       },
-    },
+    }),
   ];
 };
 
 const batchOf = (...events: Event[][]) => {
   const state = fold([
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: '30-1',
       order: { issue: 30 },
       routeBy: deadlineAt,
-    },
-    {
-      type: 'batch.recipe_chosen',
+    }),
+    recipeChosenBy.label({
       batchId: '30-1',
       recipe: 'dry-hop',
       reason: 'label',
       source: 'label',
-    },
+    }),
     ...events.flat(),
   ]);
   return state.batches.get('30-1') ?? assert.fail('no batch 30-1');

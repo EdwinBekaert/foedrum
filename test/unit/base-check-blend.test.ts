@@ -7,6 +7,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { blenderRecipes } from '../helpers/blend-recipe.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import {
   baseChecked,
@@ -28,15 +29,24 @@ const onTap = (checked: Event, passedOver = true): Event[] =>
     scheduledOf('b1', 'implement', 1),
     ...stepOf('b1', 'implement', 1),
     ...(passedOver
-      ? [{ type: 'step.skipped', batchId: 'b1', stepId: 'blend', when: 'it runs only when sent' }]
+      ? [
+          eventBuilders['step.skipped']({
+            batchId: 'b1',
+            stepId: 'blend',
+            when: 'it runs only when sent',
+          }),
+        ]
       : []),
     scheduledOf('b1', 'green', 1),
     ...stepOf('b1', 'green', 1),
     scheduledOf('b1', OPEN, 1),
     pushed('b1', firstHead),
-    { type: 'effect.applied', key: JSON.stringify(['b1', 'pull_request']), result: fixPullRequest },
+    eventBuilders['effect.applied']({
+      key: JSON.stringify(['b1', 'pull_request']),
+      result: fixPullRequest,
+    }),
     ...stepOf('b1', OPEN, 1, { pullRequest: fixPullRequest }),
-    { type: 'batch.on_tap', batchId: 'b1', pullRequests: [fixPullRequest] },
+    eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [fixPullRequest] }),
     checked,
   ] as Event[];
 
