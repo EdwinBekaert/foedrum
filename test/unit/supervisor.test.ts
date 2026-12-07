@@ -496,6 +496,84 @@ describe('planTick: a stop longer than a deadline (ADR 1613, amending ADR 0529)'
     );
     assert.deepStrictEqual(tick, { commands: [], releaseLeases: [lease.attemptKey] });
   });
+
+  // Two children of a parallel group, both started: a lost one left to the next tick would sit
+  // past its deadline until then.
+  const tasting = (deadlineAt: string): Event[] => {
+    const child = (stepId: string): Event[] => [
+      eventBuilders['step.scheduled']({ batchId: 'b1', stepId, attempt: 1, deadlineAt }),
+      eventBuilders['step.started']({ batchId: 'b1', stepId, attempt: 1, at: startedAt }),
+    ];
+    return [
+      eventBuilders['batch.ordered'](orderOf('b1')),
+      recipeChosenBy.label({ batchId: 'b1', recipe: 'flight', reason: 'feature label' }),
+      ...child('security'),
+      ...child('style'),
+    ];
+  };
+  const flight = fakeRecipes({
+    flight: fakeRecipe({ steps: ['tasting'], groups: { tasting: ['security', 'style'] } }),
+  });
+  const childLease = (stepId: string, expiresAt?: string): Lease =>
+    leaseOf({ batchId: 'b1', stepId, attempt: 1 }, expiresAt);
+  const childLost = (stepId: string, expiresAt = '2026-10-15T11:59:00.000Z') =>
+    ({
+      kind: 'lose',
+      batchId: 'b1',
+      stepId,
+      attempt: 1,
+      reason: `the lease of runner-1 expired at ${expiresAt}`,
+    }) as const;
+
+  it('loses both parallel children of a batch whose leases this start expired, past their deadline, in one tick', () => {
+    const security = childLease('security');
+    const style = childLease('style');
+    const tick = planTick({
+      ...input(tasting(past), {
+        due: [dueAt('b1')],
+        expiredLeases: [security, style],
+        expiredAtStart: atStart(security, style),
+      }),
+      recipes: flight,
+    });
+    assert.deepStrictEqual(tick, {
+      commands: [childLost('security'), childLost('style')],
+      releaseLeases: [security.attemptKey, style.attemptKey],
+    });
+  });
+
+  it('loses the child this start expired in the tick that loses a sibling whose lease ran out earlier', () => {
+    const earlierAt = '2026-10-15T11:30:00.000Z';
+    const security = childLease('security', earlierAt);
+    const style = childLease('style');
+    const tick = planTick({
+      ...input(tasting(ahead), {
+        expiredLeases: [security, style],
+        expiredAtStart: atStart(style),
+      }),
+      recipes: flight,
+    });
+    assert.deepStrictEqual(tick, {
+      commands: [childLost('security', earlierAt), childLost('style')],
+      releaseLeases: [security.attemptKey, style.attemptKey],
+    });
+  });
+
+  it('keeps for the next tick the lease of a lost child this start did not expire, behind one it did: regression test', () => {
+    const style = childLease('style');
+    const security = childLease('security', '2026-10-15T11:30:00.000Z');
+    const tick = planTick({
+      ...input(tasting(ahead), {
+        expiredLeases: [style, security],
+        expiredAtStart: atStart(style),
+      }),
+      recipes: flight,
+    });
+    assert.deepStrictEqual(tick, {
+      commands: [childLost('style')],
+      releaseLeases: [style.attemptKey],
+    });
+  });
 });
 
 describe('planTick: stalls (ADR 0027)', () => {
