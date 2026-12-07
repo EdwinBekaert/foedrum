@@ -10,6 +10,7 @@ import type { CommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event, HeadCheck } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { judgedLog, judgedNow, recorded, tickOf } from '../helpers/judged-checks-log.ts';
 import {
   checksFinished,
@@ -57,13 +58,15 @@ describe('a failing check that never ran the tests, at its edges (#1373, ADR 053
       checksFinished('b1', firstHead, [cancelled, passedCheck]),
     ]);
     const rerun = issued(log).find((event) => event.type === 'pull_request.checks_rerun');
-    assert.deepStrictEqual(rerun, {
-      type: 'pull_request.checks_rerun',
-      batchId: 'b1',
-      pullRequest: fixPullRequest,
-      head: firstHead,
-      never: ['ci / test'],
-    });
+    assert.deepStrictEqual(
+      rerun,
+      eventBuilders['pull_request.checks_rerun']({
+        batchId: 'b1',
+        pullRequest: fixPullRequest,
+        head: firstHead,
+        never: ['ci / test'],
+      }),
+    );
   });
 
   it('counts a round for a cancelled job with no Actions run to run again', () => {
@@ -102,13 +105,12 @@ describe('a failing check that never ran the tests, at its edges (#1373, ADR 053
     const log = logOf([
       ...openedOnTap(),
       checksFinished('b1', firstHead, [cancelled, passedCheck]),
-      {
-        type: 'pull_request.checks_rerun',
+      eventBuilders['pull_request.checks_rerun']({
         batchId: 'b1',
         pullRequest: fixPullRequest,
         head: firstHead,
         never: ['ci / test'],
-      },
+      }),
       checksPending('b1', firstHead),
       ...fixRound('b1', firstHead, secondHead),
       checksFinished('b1', secondHead, [cancelled, passedCheck]),

@@ -9,6 +9,7 @@ import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { answeredRound, checksRoute, doneWith } from '../helpers/answered-round.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
   checksFinished,
@@ -84,7 +85,7 @@ describe('decide on a pull request that a wind-down holds (#1239, ADR 0472)', ()
     const log = logOf([
       ...failed,
       windDownStarted(),
-      { type: 'order.paused', by: 'ann', via: 'terminal' },
+      eventBuilders['order.paused']({ by: 'ann', via: 'terminal' }),
     ]);
     assert.equal(
       reasonOf(log.issue(fix, now)),

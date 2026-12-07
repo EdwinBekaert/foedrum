@@ -8,6 +8,7 @@ import { checkSlots, runningChecks } from '../../src/engine/check-slots.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { createMergedChecks, type MergedCheckEnd } from '../../src/engine/merged-checks.ts';
 import { checkRecipes } from '../helpers/check-batches.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { judgedLog, judgedNow } from '../helpers/judged-checks-log.ts';
 import { firstHead, fixPullRequest, openedOnTap } from '../helpers/open-pull-request.ts';
 
@@ -45,13 +46,14 @@ describe('the slot of a run whose batch was cancelled (ADR 1468)', () => {
     merged.poll(live);
     assert.equal(runningChecks(opened.log.state(), slots), 1);
     opened.store.withTransaction((tx) => {
-      tx.append({
-        type: 'batch.cancelled',
-        batchId: 'm1',
-        by: 'ann',
-        via: 'terminal',
-        at: judgedNow.toISOString(),
-      });
+      tx.append(
+        eventBuilders['batch.cancelled']({
+          batchId: 'm1',
+          by: 'ann',
+          via: 'terminal',
+          at: judgedNow.toISOString(),
+        }),
+      );
     });
     return { merged, calls, slots, log: opened.log, store: opened.store };
   };
@@ -73,13 +75,12 @@ describe('the slot of a run whose batch was cancelled (ADR 1468)', () => {
     const decision = log.issue(
       {
         kind: 'record',
-        event: {
-          type: 'pull_request.base_check_slot',
+        event: eventBuilders['pull_request.base_check_slot']({
           batchId: 'm1',
           pullRequest: fixPullRequest,
           phase: 'released',
           deadlineAt: '2026-10-15T12:55:00.000Z',
-        },
+        }),
       },
       judgedNow,
     );

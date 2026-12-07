@@ -21,6 +21,7 @@ import {
 } from '../../src/engine/order-changes.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -263,7 +264,10 @@ describe('an order whose issue changed after its approval (ADR 0368)', () => {
     assert.equal(answer('continue'), 'accepted');
     const types = store.eventsAfter(0).map(({ event }) => event);
     const approval = types.find((event) => event.type === 'order.approved');
-    assert.deepStrictEqual(approval, { type: 'order.approved', batchId, upTo: after, ...by });
+    assert.deepStrictEqual(
+      approval,
+      eventBuilders['order.approved']({ batchId, upTo: after, ...by }),
+    );
     await driver.tick();
     assert.equal(started.length, 1);
     const [first] = started;
@@ -293,7 +297,7 @@ describe('an order whose issue changed after its approval (ADR 0368)', () => {
       .map(({ event }) => event)
       .filter((event) => event.type === 'batch.cancelled');
     assert.deepStrictEqual(cancelled, [
-      { type: 'batch.cancelled', at: t0.toISOString(), batchId, ...by },
+      eventBuilders['batch.cancelled']({ at: t0.toISOString(), batchId, ...by }),
     ]);
     await driver.tick();
     assert.deepStrictEqual(started, []);
