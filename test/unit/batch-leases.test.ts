@@ -7,6 +7,7 @@ import { holdBatch, releaseBatch, takeOver } from '../../src/engine/batch-leases
 import { type CommandLog, createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
 
 const t0 = new Date('2026-10-15T12:00:00.000Z');
@@ -106,15 +107,14 @@ describe('takeOver (ADR 0124)', () => {
 
   it("puts another driver's live lease to the new owner and records whose it was until when", () => {
     lease('cellar', at(3));
-    const handover = {
-      type: 'batch.taken_over',
+    const handover = eventBuilders['batch.taken_over']({
       batchId: 'b1',
       by: 'ada',
       via: 'terminal',
       from: 'cellar',
       to: 'session-7',
       until: at(3).toISOString(),
-    } as const;
+    });
     assert.deepStrictEqual(takeOverAt(at(1)), { kind: 'accepted', events: [handover] });
     assert.deepStrictEqual(takeovers(), [handover]);
     assert.deepStrictEqual(store.batchLeases(at(1)), [

@@ -13,6 +13,7 @@ import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { mergedOf, readySubOrders, releaseWaits } from '../../src/engine/ready-set.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 
@@ -24,39 +25,15 @@ const now = new Date('2026-12-06T12:00:00.000Z');
 const byHand = 'https://github.com/acme/web/pull/1489';
 const batchPull = 'https://github.com/acme/web/pull/31';
 
-const ordered = (batchId: string, issue: number, parentBatchId?: string): Event => ({
-  type: 'batch.ordered',
-  batchId,
-  order: { issue },
-  ...(parentBatchId === undefined ? {} : { parentBatchId }),
-  routeBy,
-});
-const cancelled = (batchId: string): Event => ({
-  type: 'batch.cancelled',
-  batchId,
-  by: 'ada',
-  via: 'terminal',
-  at: '2026-12-06T11:00:00.000Z',
-});
-const opened = (batchId: string, url: string): Event[] => [
-  { type: 'effect.applied', key: effectKey.encode(pullRequestKey(batchId)), result: url },
-  { type: 'batch.on_tap', batchId, pullRequests: [url] },
-];
-const ended = (batchId: string, pullRequest: string, state: 'merged' | 'closed'): Event => ({
-  type: 'pull_request.ended',
-  batchId,
-  pullRequest,
-  state,
-});
+const cancelledAt = '2026-12-06T11:00:00.000Z';
 /**
  * Order #136, planned by batch 136-1, split into #144 (count), #145 blocked by its code, #146
  * blocked by its release, and #147, all in acme/web; #148 in acme/lib. #144's batch 144-1 was
  * cancelled.
  */
 const split: Event[] = [
-  ordered('136-1', 136),
-  {
-    type: 'order.decomposed',
+  eventBuilders['batch.ordered']({ batchId: '136-1', order: { issue: 136 }, routeBy }),
+  eventBuilders['order.decomposed']({
     batchId: '136-1',
     subOrders: [
       { issue: 144, repo: web },
@@ -69,10 +46,36 @@ const split: Event[] = [
       { subOrder: 145, blockedBy: 144, kind: 'code' },
       { subOrder: 146, blockedBy: 144, kind: 'release' },
     ],
-  },
-  { type: 'batch.on_tap', batchId: '136-1', pullRequests: [] },
-  ordered('144-1', 144, '136-1'),
-  cancelled('144-1'),
+  }),
+  eventBuilders['batch.on_tap']({ batchId: '136-1', pullRequests: [] }),
+  eventBuilders['batch.ordered']({
+    batchId: '144-1',
+    order: { issue: 144 },
+    parentBatchId: '136-1',
+    routeBy,
+  }),
+  eventBuilders['batch.cancelled']({
+    batchId: '144-1',
+    by: 'ada',
+    via: 'terminal',
+    at: cancelledAt,
+  }),
+];
+/** #147's batch 147-1, ordered from 136-1. */
+const ordered147 = eventBuilders['batch.ordered']({
+  batchId: '147-1',
+  order: { issue: 147 },
+  parentBatchId: '136-1',
+  routeBy,
+});
+/** Batch 147-1 on tap, with the pull request it opened. */
+const openedFor147: Event[] = [
+  ordered147,
+  eventBuilders['effect.applied']({
+    key: effectKey.encode(pullRequestKey('147-1')),
+    result: batchPull,
+  }),
+  eventBuilders['batch.on_tap']({ batchId: '147-1', pullRequests: [batchPull] }),
 ];
 
 describe('foedrum merged in the engine (ADR 1496)', () => {
@@ -138,11 +141,14 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
   });
 
   it("readies a release dependant only on a release recorded after the merge, as a batch's", () => {
-    append([...split, { type: 'release.observed', repo: web, package: 'web', version: 'v1.0.0' }]);
+    append([
+      ...split,
+      eventBuilders['release.observed']({ repo: web, package: 'web', version: 'v1.0.0' }),
+    ]);
     merged([144]);
     assert.ok(!readySubOrders(state()).some(({ issue }) => issue === 146), 'an earlier release');
     assert.deepEqual(releaseWaits(state()), [{ repo: web, blockers: [[byHand]] }]);
-    append([{ type: 'release.observed', repo: web, package: 'web', version: 'v1.1.0' }]);
+    append([eventBuilders['release.observed']({ repo: web, package: 'web', version: 'v1.1.0' })]);
     assert.ok(
       readySubOrders(state()).some(({ issue }) => issue === 146),
       'a later release',
@@ -153,11 +159,34 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
   it('accepts a sub-order whose latest batch was cancelled after an earlier one’s pull request closed', () => {
     append([
       ...split,
-      ordered('144-2', 144, '136-1'),
-      ...opened('144-2', batchPull),
-      ended('144-2', batchPull, 'closed'),
-      ordered('144-3', 144, '136-1'),
-      cancelled('144-3'),
+      eventBuilders['batch.ordered']({
+        batchId: '144-2',
+        order: { issue: 144 },
+        parentBatchId: '136-1',
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(pullRequestKey('144-2')),
+        result: batchPull,
+      }),
+      eventBuilders['batch.on_tap']({ batchId: '144-2', pullRequests: [batchPull] }),
+      eventBuilders['pull_request.ended']({
+        batchId: '144-2',
+        pullRequest: batchPull,
+        state: 'closed',
+      }),
+      eventBuilders['batch.ordered']({
+        batchId: '144-3',
+        order: { issue: 144 },
+        parentBatchId: '136-1',
+        routeBy,
+      }),
+      eventBuilders['batch.cancelled']({
+        batchId: '144-3',
+        by: 'ada',
+        via: 'terminal',
+        at: cancelledAt,
+      }),
     ]);
     assert.equal(merged([144]).kind, 'accepted');
     assert.deepEqual(mergedOf(state(), 144), [byHand]);
@@ -166,9 +195,12 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
   it('accepts a sub-order whose latest batch is on tap with its pull request closed', () => {
     append([
       ...split,
-      ordered('147-1', 147, '136-1'),
-      ...opened('147-1', batchPull),
-      ended('147-1', batchPull, 'closed'),
+      ...openedFor147,
+      eventBuilders['pull_request.ended']({
+        batchId: '147-1',
+        pullRequest: batchPull,
+        state: 'closed',
+      }),
     ]);
     assert.equal(merged([147]).kind, 'accepted');
   });
@@ -193,9 +225,12 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
   it('refuses a sub-order one of whose batches merged a pull request', () => {
     append([
       ...split,
-      ordered('147-1', 147, '136-1'),
-      ...opened('147-1', batchPull),
-      ended('147-1', batchPull, 'merged'),
+      ...openedFor147,
+      eventBuilders['pull_request.ended']({
+        batchId: '147-1',
+        pullRequest: batchPull,
+        state: 'merged',
+      }),
     ]);
     assert.match(
       refusal([147]),
@@ -212,27 +247,26 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
   it("refuses a sub-order its order's latest breakdown left out", () => {
     append([
       ...split,
-      ordered('136-2', 136),
-      {
-        type: 'order.decomposed',
+      eventBuilders['batch.ordered']({ batchId: '136-2', order: { issue: 136 }, routeBy }),
+      eventBuilders['order.decomposed']({
         batchId: '136-2',
         subOrders: [
           { issue: 144, repo: web },
           { issue: 145, repo: web },
         ],
         dependencies: [],
-      },
+      }),
     ]);
     assert.match(refusal([147]), /#147 was left out of its order's latest breakdown/);
   });
 
   it('refuses a sub-order whose latest batch is ordered and not ended, with the line that ends it', () => {
-    append([...split, ordered('147-1', 147, '136-1')]);
+    append([...split, ordered147]);
     assert.match(refusal([147]), /#147 has a live batch .*: end it first: foedrum cancel 147/);
   });
 
   it('refuses a sub-order on tap whose pull request is still open: it could still merge', () => {
-    append([...split, ordered('147-1', 147, '136-1'), ...opened('147-1', batchPull)]);
+    append([...split, ...openedFor147]);
     assert.match(refusal([147]), /#147 has a live batch .*: end it first: foedrum cancel 147/);
   });
 
@@ -246,13 +280,12 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
 
   it("refuses a person's entry, which has no pull request in the order's end (ADR 1266)", () => {
     append([
-      ordered('150-1', 150),
-      {
-        type: 'order.decomposed',
+      eventBuilders['batch.ordered']({ batchId: '150-1', order: { issue: 150 }, routeBy }),
+      eventBuilders['order.decomposed']({
         batchId: '150-1',
         subOrders: [{ issue: 151, repo: web, touches: ['.claude/rules/house.md'] }],
         dependencies: [],
-      },
+      }),
     ]);
     assert.match(refusal([151]), /#151 is a person's entry/);
   });
@@ -273,16 +306,15 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
     append(split);
     merged([144]);
     append([
-      ordered('136-2', 136),
-      {
-        type: 'order.decomposed',
+      eventBuilders['batch.ordered']({ batchId: '136-2', order: { issue: 136 }, routeBy }),
+      eventBuilders['order.decomposed']({
         batchId: '136-2',
         subOrders: [
           { issue: 144, repo: web },
           { issue: 145, repo: web },
         ],
         dependencies: [{ subOrder: 145, blockedBy: 144, kind: 'code' }],
-      },
+      }),
     ]);
     assert.deepEqual(mergedOf(state(), 144), [byHand]);
     assert.equal(state().subOrders.get(144)?.merged?.closeOn, '136-1');
@@ -291,13 +323,12 @@ describe('foedrum merged in the engine (ADR 1496)', () => {
   it("records it under the order's latest batch, which a later breakdown made", () => {
     append([
       ...split,
-      ordered('136-2', 136),
-      {
-        type: 'order.decomposed',
+      eventBuilders['batch.ordered']({ batchId: '136-2', order: { issue: 136 }, routeBy }),
+      eventBuilders['order.decomposed']({
         batchId: '136-2',
         subOrders: [{ issue: 144, repo: web }],
         dependencies: [],
-      },
+      }),
     ]);
     merged([144]);
     const [record] = events().filter(({ type }) => type === 'sub_order.merged');
@@ -355,7 +386,7 @@ describe('the fold of sub_order.merged (ADR 1496)', () => {
     const second = fold([
       ...split,
       subOrderMerged(144, byHand, '136-1'),
-      { type: 'release.observed', repo: web, package: 'web', version: 'v2.0.0' },
+      eventBuilders['release.observed']({ repo: web, package: 'web', version: 'v2.0.0' }),
       subOrderMerged(147, byHand, '136-1'),
     ]);
     assert.equal(second.merges.get(byHand), first.merges.get(byHand));

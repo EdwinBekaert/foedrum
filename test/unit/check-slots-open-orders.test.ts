@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { checkSlots, queuedForSlot, waitsForSlot } from '../../src/engine/check-slots.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { checkRecipes, stepBatch } from '../helpers/check-batches.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 3, 12, minute)).toISOString();
 const green = (batchId: string) => ({ batchId, stepId: 'green', attempt: 1 });
@@ -17,9 +18,9 @@ const green = (batchId: string) => ({ batchId, stepId: 'green', attempt: 1 });
 const waitingFirst = () =>
   fold([
     ...stepBatch('b1', { deadlineAt: at(30) }),
-    { type: 'order.paused', order: { issue: 1 }, by: 'ann', via: 'terminal' },
+    eventBuilders['order.paused']({ order: { issue: 1 }, by: 'ann', via: 'terminal' }),
     ...stepBatch('b2', { deadlineAt: at(45) }),
-    { type: 'order.continued', order: { issue: 1 }, by: 'ann', via: 'terminal' },
+    eventBuilders['order.continued']({ order: { issue: 1 }, by: 'ann', via: 'terminal' }),
   ]);
 
 describe('check slots under the open-order limit', () => {

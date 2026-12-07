@@ -12,6 +12,7 @@ import {
   doneWith,
   reviewRoundEvents,
 } from '../helpers/answered-round.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type FakeApiIssue, fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import {
   checksFinished,
@@ -84,12 +85,11 @@ describe('foedrum serve: the effects of a pull request round (#1177, ADR 0432)',
         ...openedOnTap(),
         checksFinished('b1', firstHead),
         ...answeredRound(checksRoute(), judged),
-        {
-          type: 'pull_request.checks_rerun',
+        eventBuilders['pull_request.checks_rerun']({
           batchId: 'b1',
           pullRequest: fixPullRequest,
           head: firstHead,
-        },
+        }),
       ]),
     );
     assert.deepEqual(

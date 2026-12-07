@@ -7,6 +7,7 @@ import { boardRow, statusRow } from '../../src/cli/status.ts';
 import { checkSlots } from '../../src/engine/check-slots.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
 import { checkRecipes, gatedBatch, stepBatch } from '../helpers/check-batches.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import {
   firstHead,
   fixPullRequest,
@@ -50,7 +51,7 @@ describe('a check that waits for a slot (ADR 0526)', () => {
     const paused = fold([
       ...stepBatch('b1', { deadlineAt: later, startedAt: now.toISOString() }),
       ...stepBatch('b2', { deadlineAt: later }),
-      { type: 'order.paused', order: { issue: 2 }, by: 'ann', via: 'terminal' },
+      eventBuilders['order.paused']({ order: { issue: 2 }, by: 'ann', via: 'terminal' }),
     ]);
     const batch = paused.batches.get('b2') ?? assert.fail('b2 is ordered');
     const row = statusRow(paused, batch, new Map(), now, checkSlots(checkRecipes, 1));
@@ -151,7 +152,11 @@ describe('the check of a merged tree that waits for a slot (ADR 0539)', () => {
       ...stepBatch('c1', { deadlineAt: later, startedAt: now.toISOString() }),
       ...openedOnTap('m1'),
       slotRecord('m1', 'waits', later),
-      { type: 'pull_request.ended', batchId: 'm1', pullRequest: fixPullRequest, state: 'merged' },
+      eventBuilders['pull_request.ended']({
+        batchId: 'm1',
+        pullRequest: fixPullRequest,
+        state: 'merged',
+      }),
     ]);
     const row = rowOf(state, 'm1', 1);
     assert.ok((row[3] ?? '').includes(`merged: ${fixPullRequest}`), row[3]);
