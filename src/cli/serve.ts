@@ -151,6 +151,9 @@ export const INTERVAL_MS = 5000;
 /** How long `foedrum serve` is quiet before it says it still runs. */
 const ALIVE_MS = 60_000;
 
+/** How long a busy database goes on before serve says again that it waits. */
+const BUSY_REMINDER_MS = 5 * 60_000;
+
 /** A command as a notice names it: its kind, and its batch when it has one. */
 const commandName = (command: EngineCommand): string => {
   const batchId =
@@ -320,16 +323,31 @@ export const runServe = async (setup: ServeSetup, shell: ServeShell): Promise<nu
   // The driver's state, once it is wired: a cleanup notice names its batch's pull request from it.
   let stateOf: () => State;
   // A command holds the store's write lock for a moment: a write of serve's own that finds it taken
-  // says so, waits a pass and goes again, never ends serve (ADR 1623). False when a stop ended the
-  // retry: the write is lost, and the next serve finds it undone.
+  // says so once, waits a pass and goes again, never ends serve (ADR 1623); a spell that lasts says
+  // so again every BUSY_REMINDER_MS. False when a stop ended the retry: the write is lost, and the
+  // next serve finds it undone.
   const whenFree = async (write: () => void): Promise<boolean> => {
+    let busySince: number | undefined;
+    let reminded = 0;
     for (;;) {
       try {
         write();
         return true;
       } catch (error) {
         if (!isSqliteBusy(error)) throw error;
-        say('the database is busy, another command holds its write lock; trying again');
+        const now = clock().getTime();
+        if (busySince === undefined) {
+          busySince = now;
+          say('the database is busy, another command holds its write lock; trying again');
+        } else {
+          const due = Math.floor((now - busySince) / BUSY_REMINDER_MS);
+          if (due > reminded) {
+            reminded = due;
+            say(
+              `the database is busy for ${(reminded * BUSY_REMINDER_MS) / 60_000} minutes, another command holds its write lock; still trying`,
+            );
+          }
+        }
         await wait(intervalMs, signal);
         if (signal.aborted) return false;
       }
