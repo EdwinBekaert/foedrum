@@ -12,8 +12,8 @@ No unit test ran the two together: the runner's own git dependencies, `realRunne
 
 ## Decision
 - **The refresh runs through `realRunnerDeps` on git's recorded answers.** `test/unit/claude-runner-lockfile.test.ts` gives the real runner's dependencies a git that answers from `test/fixtures/git/lockfile-refresh/release-bump.json`, recorded once by hand with fixed dates, its `README.md` saying how; only claude's stream (the recorded `success.jsonl`), the attempt's files and npm are fakes.
-  It checks that the attempt succeeds, that npm runs once in the scratch tree with no install scripts, that the blob committed is the text npm wrote, that Foedrum's commit has the bump as parent and the branch moves from the bump to it, that every git call had a recorded answer and every recorded call was made, and that the scratch tree is gone.
-- **Foedrum as the commit's author stays `merge-tree-git.test.ts`'s**, which asserts the commit's `GIT_AUTHOR_NAME`; a replay answers by the call's arguments and does not see its environment.
+  It checks that the attempt succeeds, that npm runs once in the scratch tree as `npm install --package-lock-only --ignore-scripts`, that git hashes the lockfile npm wrote, that Foedrum authors the commit, that Foedrum's commit has the bump as parent and the branch moves from the bump to it, that every git call had a recorded answer and every recorded call was made, and that the scratch tree is gone.
+- **What a replay cannot see is read around it.** A recorded git answers by a call's folder, arguments and input, whatever the files hold or the environment says, so the test reads the lockfile when git is asked to hash it, and the author `commit-tree` is given, Foedrum.
 - `test/integration/claude-runner-lockfile.test.ts` is deleted.
   `test/integration/fake-messages-api.ts` stays: the other real-claude tests import it.
   The pull request lists each assertion of the deleted file with the test that holds it, or says it is not run any more.
