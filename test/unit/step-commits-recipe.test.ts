@@ -9,18 +9,13 @@ import { describe, it } from 'node:test';
 import { sentBackByCellarman } from '../../src/checks/step-commits.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { recipeChosenBy } from '../helpers/events.ts';
 import { attemptOf, orderedEvents } from '../helpers/rewind-events.ts';
 
 const [ordering] = orderedEvents;
 assert.ok(ordering !== undefined);
-const chosen = (recipe: string): Event => ({
-  type: 'batch.recipe_chosen',
-  batchId: '12-1',
-  recipe,
-  reason: 'label',
-  source: 'label',
-});
-const nip = chosen('nip');
+const nip = recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label' });
+const deepBrew = recipeChosenBy.label({ batchId: '12-1', recipe: 'deep-brew', reason: 'label' });
 
 describe("sentBackByCellarman asks a failed route's step under the recipe the round was scheduled under (ADR 0528)", () => {
   const handedOver = attemptOf('gauge', 2, { route: { from: 'implement', why: 'failed' } });
@@ -37,7 +32,7 @@ describe("sentBackByCellarman asks a failed route's step under the recipe the ro
   };
 
   it("when the batch has left the attempt's own recipe since", () => {
-    assert.equal(sentBack([nip, ...handedOver, chosen('deep-brew')]), true);
+    assert.equal(sentBack([nip, ...handedOver, deepBrew]), true);
   });
 
   it('when the attempt recorded no recipe and the batch has one', () => {
@@ -45,7 +40,7 @@ describe("sentBackByCellarman asks a failed route's step under the recipe the ro
   });
 
   it("is false when the attempt's own recipe is not the one that names the Cellarman, though the batch has since moved to it: regression test", () => {
-    assert.equal(sentBack([chosen('deep-brew'), ...handedOver, nip]), false);
+    assert.equal(sentBack([deepBrew, ...handedOver, nip]), false);
   });
 });
 
@@ -59,7 +54,7 @@ describe('sentBackByCellarman is true for a findings round whatever recipe it wa
   };
 
   it("when the batch has left the attempt's own recipe since", () => {
-    assert.equal(sentBack([nip, ...round, chosen('deep-brew')]), true);
+    assert.equal(sentBack([nip, ...round, deepBrew]), true);
   });
 
   it('when the attempt recorded no recipe and the batch has one', () => {

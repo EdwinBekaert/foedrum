@@ -41,8 +41,10 @@ import { serveSetup } from '../../src/cli/serve-config.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { parseJsonc } from '../../src/formats/jsonc.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, Receipt } from '../../src/schemas/events.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
+import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { nipBreweryFiles } from '../helpers/nip-fixture.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
@@ -131,29 +133,32 @@ const finding = (why: string) => ({
   introduced: true,
 });
 
-/** An event of a run's store, with only the fields the record reads. */
-const event = (fields: Record<string, unknown>) => ({ event: fields as unknown as Event });
+/** An event as a run's store holds it. */
+const stored = (event: Event) => ({ event });
 
 /** One Taster's two events, in a session named after it. */
-const tasted = (stepId: string, output: Record<string, unknown>) => [
-  event({
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '1-1',
-    stepId,
-    attempt: 1,
-    session: { id: `session-${stepId}`, worktree: WORKTREE },
-  }),
-  event({
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '1-1',
-    stepId,
-    attempt: 1,
-    outcome: { kind: 'succeeded', output },
-    usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4 },
-    receipt: { turns: 5, durationMs: 6, models: [{ model: 'claude-sonnet-5-5' }] },
-  }),
+const tasted = (stepId: string, output: unknown) => [
+  stored(
+    eventBuilders['step.started']({
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '1-1',
+      stepId,
+      attempt: 1,
+      session: { id: `session-${stepId}`, worktree: WORKTREE },
+    }),
+  ),
+  stored(
+    eventBuilders['step.finished']({
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '1-1',
+      stepId,
+      attempt: 1,
+      outcome: { kind: 'succeeded', output: output as null },
+      usage: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheWriteTokens: 4 },
+      // The record reads only these of a receipt.
+      receipt: { turns: 5, durationMs: 6, models: [{ model: 'claude-sonnet-5-5' }] } as Receipt,
+    }),
+  ),
 ];
 
 /** A record of `setup`'s `run`, with one Taster finding `why`. */
@@ -485,14 +490,15 @@ describe('tasting-compare --real', () => {
     });
 
     it('an attempt that failed by itself stops nothing, though its transcript says nothing', () => {
-      const failed = event({
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '1-1',
-        stepId: 'security',
-        attempt: 1,
-        outcome: { kind: 'failed', retryable: false, reason: 'it stalled' },
-      });
+      const failed = stored(
+        eventBuilders['step.finished']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '1-1',
+          stepId: 'security',
+          attempt: 1,
+          outcome: { kind: 'failed', retryable: false, reason: 'it stalled' },
+        }),
+      );
       assert.equal(
         comparisonStop({ setup: '855-reads', ...realRecordOf([failed], () => undefined) }),
         undefined,
@@ -627,14 +633,15 @@ describe('tasting-compare --real', () => {
     });
 
     it('an earlier failure of the attempt stays its reason', () => {
-      const failed = event({
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '1-1',
-        stepId: 'security',
-        attempt: 1,
-        outcome: { kind: 'failed', retryable: false, reason: 'it stalled' },
-      });
+      const failed = stored(
+        eventBuilders['step.finished']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '1-1',
+          stepId: 'security',
+          attempt: 1,
+          outcome: { kind: 'failed', retryable: false, reason: 'it stalled' },
+        }),
+      );
       const [taster] = realRecordOf([failed], () => undefined).attempts;
       assert.match(taster?.failure ?? '', /it stalled/);
     });
@@ -674,36 +681,45 @@ describe('tasting-compare --real', () => {
     });
 
     it('reads each attempt in its own session, an implementer and a second attempt around it', () => {
-      const started = (stepId: string, attempt: number, id: string, worktree: string) =>
-        event({
-          type: 'step.started',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId: '1-1',
-          stepId,
-          attempt,
-          session: { id, worktree },
-        });
-      const ended = (stepId: string, attempt: number) =>
-        event({
-          type: 'step.finished',
-          at: '2026-10-15T12:00:00.000Z',
-          batchId: '1-1',
-          stepId,
-          attempt,
-          outcome: { kind: 'succeeded', output: { findings: [] } },
-        });
+      const ref = (stepId: string, attempt: number) => ({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '1-1',
+        stepId,
+        attempt,
+      });
+      const noFindings: StepOutcome = { kind: 'succeeded', output: { findings: [] } };
       const other = `${WORKTREE}-second`;
       const asked: string[] = [];
       const { attempts } = realRecordOf(
         [
-          started('implement', 1, 'session-implement', WORKTREE),
-          ended('implement', 1),
-          started('security', 1, 'session-first', WORKTREE),
-          started('acceptance', 1, 'session-acceptance', WORKTREE),
-          ended('security', 1),
-          ended('acceptance', 1),
-          started('security', 2, 'session-second', other),
-          ended('security', 2),
+          stored(
+            eventBuilders['step.started']({
+              ...ref('implement', 1),
+              session: { id: 'session-implement', worktree: WORKTREE },
+            }),
+          ),
+          stored(eventBuilders['step.finished']({ ...ref('implement', 1), outcome: noFindings })),
+          stored(
+            eventBuilders['step.started']({
+              ...ref('security', 1),
+              session: { id: 'session-first', worktree: WORKTREE },
+            }),
+          ),
+          stored(
+            eventBuilders['step.started']({
+              ...ref('acceptance', 1),
+              session: { id: 'session-acceptance', worktree: WORKTREE },
+            }),
+          ),
+          stored(eventBuilders['step.finished']({ ...ref('security', 1), outcome: noFindings })),
+          stored(eventBuilders['step.finished']({ ...ref('acceptance', 1), outcome: noFindings })),
+          stored(
+            eventBuilders['step.started']({
+              ...ref('security', 2),
+              session: { id: 'session-second', worktree: other },
+            }),
+          ),
+          stored(eventBuilders['step.finished']({ ...ref('security', 2), outcome: noFindings })),
         ],
         (id, worktree) => {
           asked.push(`${id} ${worktree}`);
@@ -724,15 +740,16 @@ describe('tasting-compare --real', () => {
     });
 
     it('reads how the batch ended, and only the Tasters', () => {
-      const implement = event({
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '1-1',
-        stepId: 'implement',
-        attempt: 1,
-        outcome: { kind: 'succeeded', output: {} },
-      });
-      const onTap = event({ type: 'batch.on_tap', batchId: '1-1', pullRequests: [] });
+      const implement = stored(
+        eventBuilders['step.finished']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '1-1',
+          stepId: 'implement',
+          attempt: 1,
+          outcome: { kind: 'succeeded', output: {} },
+        }),
+      );
+      const onTap = stored(eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }));
       const { ended, attempts } = realRecordOf(
         [implement, ...tasted('security', { findings: [] }), onTap],
         () => transcript(outDoc),

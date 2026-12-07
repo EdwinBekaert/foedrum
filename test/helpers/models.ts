@@ -1,5 +1,5 @@
 // The agent a test's attempts resolve their brewers through: the merged block of the agent the
-// Brewery names (ADR 0153, ADR 0397, ADR 1597).
+// Brewery names.
 
 import type { Agent, ModelLevel } from '../../src/schemas/models.ts';
 

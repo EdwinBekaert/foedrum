@@ -1,4 +1,4 @@
-// A fake of a repository's branch push for tests (ADR 0021): the task tree at FAKE_COMMIT, the
+// A fake of a repository's branch push for tests: the task tree at FAKE_COMMIT, the
 // base elsewhere, no remote branch, nothing that looks like a secret, no file. A test gives only
 // the members it needs to differ.
 

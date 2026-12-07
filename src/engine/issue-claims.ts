@@ -263,6 +263,8 @@ export interface ClaimedBatch {
    * that was not split. Such a batch opens no pull request, so its claim waits for them.
    */
   splitMerged?: boolean | undefined;
+  /** Whether every sub-order of it was dropped: the claim then ends without a pull request. */
+  splitDropped?: boolean | undefined;
 }
 
 /** What an effect of a claim does on the code host. */
@@ -286,7 +288,7 @@ type Release = 'cancelled' | 'merged' | 'closed' | 'no_pull_request';
 
 // Why the claim ends now, or undefined while the batch is live or a pull request of it is open.
 const releaseOf = (
-  { lane, splitMerged }: ClaimedBatch,
+  { lane, splitMerged, splitDropped }: ClaimedBatch,
   pullRequest: (url: string) => PullRequestState,
 ): Release | undefined => {
   switch (lane.kind) {
@@ -300,8 +302,10 @@ const releaseOf = (
     case 'on_tap': {
       const states = lane.pullRequests.map(pullRequest);
       // A split batch has none of its own: its sub-orders' pull requests are its work.
-      if (states.length === 0 && splitMerged !== undefined)
-        return splitMerged ? 'merged' : undefined;
+      if (states.length === 0 && splitMerged !== undefined) {
+        if (!splitMerged) return undefined;
+        return splitDropped ? 'no_pull_request' : 'merged';
+      }
       // `every` holds for no pull requests at all, which merged nothing.
       if (states.length === 0) return 'no_pull_request';
       if (states.includes('open')) return undefined;

@@ -1,5 +1,5 @@
 // A git over commits held in memory as whole file snapshots, for engine tests that run brewers who
-// commit files, without a process (ADR 0021): a fake brewer commits the files it writes, and the
+// commit files, without a process: a fake brewer commits the files it writes, and the
 // red proof, the testsUnchanged guard and the test map read them back through the commands below,
 // with the diffs worked out from the snapshots. Any other command, option or form of revision
 // throws, naming the command, so a test through this fake learns at once when the engine starts
@@ -7,7 +7,7 @@
 //
 // Beside commitGraphGit (commit-graph-git.ts), which holds each commit's diff as text: there each
 // fake brewer would write its diff by hand beside its files, and a diff over several commits lists a
-// file once per commit, where git lists it once (ADR 0550).
+// file once per commit, where git lists it once.
 //
 // What it understands, after any `-c key=value` pairs and `--literal-pathspecs`:
 // - a revision as a commit id, `refs/heads/<branch>`, `<rev>^` or `<rev>:<path>` (cat-file);

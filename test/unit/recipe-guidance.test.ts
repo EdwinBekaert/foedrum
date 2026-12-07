@@ -14,6 +14,7 @@ import {
   type LoadedRecipes,
   loadRecipes,
 } from '../../src/engine/recipe-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 
 // The defaults under a Brewery with no files of its own.
@@ -58,12 +59,11 @@ const stout = (fields: Record<string, unknown> = {}): BreweryFile => ({
 const innkeeperRecipes = (loaded: Extract<LoadedRecipes, { valid: true }>): string => {
   const step = loaded.brewers.find('mash-in', 'innkeep') ?? assert.fail('mash-in has no innkeep');
   const batch = fold([
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: '12-1',
       order: { issue: 12 },
       routeBy: '2026-11-11T12:00:00.000Z',
-    },
+    }),
   ]).batches.get('12-1');
   assert.ok(batch !== undefined);
   const inputs = inputsOf(

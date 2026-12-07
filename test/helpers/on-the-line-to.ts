@@ -1,6 +1,6 @@
-// A fake git whose answer to "is this commit on the line to that head" depends on the head (ADR 0452,
-// ADR 0488): a reader that asks about another head than the one it should get the opposite answer, so
-// it fails the test that expects the right one.
+// A fake git whose answer to "is this commit on the line to that head" depends on the head: a
+// reader that asks about another head than the one it should get the opposite answer, so it fails
+// the test that expects the right one.
 
 import type { Git } from '../../src/workspace/git.ts';
 

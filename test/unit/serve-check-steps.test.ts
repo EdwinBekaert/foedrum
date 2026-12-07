@@ -14,6 +14,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import { StateBranchStopError } from '../../src/engine/state-branch.ts';
 import type { ExecOptions, ExecProcess } from '../../src/platform/processes.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { FAKE_COMMIT, fakeWorktreeMerge } from '../helpers/fake-worktrees.ts';
 import { clone, config, home, local, serveInputs } from '../helpers/serve-brewery.ts';
@@ -689,8 +690,7 @@ describe('runServe', () => {
         (event) => event.type === 'step.finished' && event.stepId === 'green',
       );
       assert.deepStrictEqual(finished, [
-        {
-          type: 'step.finished',
+        eventBuilders['step.finished']({
           at: t0.toISOString(),
           batchId: '13-1',
           stepId: 'green',
@@ -708,7 +708,7 @@ describe('runServe', () => {
               tail: 'ok 1\n',
             },
           ],
-        },
+        }),
       ]);
     });
 

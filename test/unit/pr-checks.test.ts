@@ -21,12 +21,12 @@ import { checkLines, renderStatus } from '../../src/engine/status-comment.ts';
 import {
   type CheckConclusion,
   type CheckLog,
-  type Event,
   MAX_HEAD_CHECKS,
   MAX_LOG_UNREAD_LENGTH,
   MOST_FAILED_CHECKS,
 } from '../../src/schemas/events.ts';
 import type { PushResult } from '../../src/schemas/store.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
 const web = 'acme/web';
@@ -115,7 +115,7 @@ describe('recordChecks', () => {
   const ledger = (key: Parameters<typeof effectKey.encode>[0], result: unknown): void =>
     accept({
       kind: 'record',
-      event: { type: 'effect.applied', key: effectKey.encode(key), result },
+      event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
     });
   /** `web-7` on tap with the pull request its ledger opened and the commit its push recorded. */
   const onTap = (batchId = 'web-7', issue = 7): void => {
@@ -124,7 +124,7 @@ describe('recordChecks', () => {
     const ref = { batchId, stepId: 'plan', attempt: 1 };
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
     });
     accept({ kind: 'finish', ...ref, ending: succeeded });
     const pushed: PushResult = { branch: 'foedrum/x/acme.web', commit: head, from: 'start' };
@@ -319,7 +319,11 @@ describe('recordChecks', () => {
     await pass(fakeReader({ [head]: [running('build')] }).reader);
     accept({
       kind: 'record',
-      event: { type: 'pull_request.ended', batchId: 'web-7', pullRequest, state: 'merged' },
+      event: eventBuilders['pull_request.ended']({
+        batchId: 'web-7',
+        pullRequest,
+        state: 'merged',
+      }),
     });
     assert.deepStrictEqual(checkLines(log.state(), batch()), []);
   });
@@ -358,18 +362,21 @@ describe('recordChecks', () => {
     onTap('web-8', 8);
     accept({
       kind: 'record',
-      event: { type: 'pull_request.ended', batchId: 'web-7', pullRequest, state: 'closed' },
+      event: eventBuilders['pull_request.ended']({
+        batchId: 'web-7',
+        pullRequest,
+        state: 'closed',
+      }),
     });
     accept({
       kind: 'record',
-      event: {
-        type: 'pull_request.base_checked',
+      event: eventBuilders['pull_request.base_checked']({
         batchId: 'web-8',
         pullRequest,
         branch: 'main',
         tip: 'c'.repeat(40),
         branchMoved: moved,
-      },
+      }),
     });
     const { reader, calls } = fakeReader({ [head]: [passed('build')] });
     await pass(reader);
@@ -460,20 +467,18 @@ describe('recordChecks', () => {
 
   it('refuses a record of a head that says what its latest record says', () => {
     onTap();
-    const finished = {
-      type: 'pull_request.checks_finished',
+    const finished = eventBuilders['pull_request.checks_finished']({
       batchId: 'web-7',
       pullRequest,
       head,
       checks: [],
-    } satisfies Extract<Event, { type: 'pull_request.checks_finished' }>;
-    const pending = {
-      type: 'pull_request.checks_pending',
+    });
+    const pending = eventBuilders['pull_request.checks_pending']({
       batchId: 'web-7',
       pullRequest,
       head,
       since: first.toISOString(),
-    } satisfies Extract<Event, { type: 'pull_request.checks_pending' }>;
+    });
     accept({ kind: 'record', event: pending });
     assert.equal(log.issue({ kind: 'record', event: pending }, now).kind, 'refused');
     accept({ kind: 'record', event: finished });
@@ -768,14 +773,13 @@ describe('recordChecks', () => {
     await pass(fakeReader({ [head]: [running('build')] }).reader);
     accept({
       kind: 'record',
-      event: {
-        type: 'pull_request.base_checked',
+      event: eventBuilders['pull_request.base_checked']({
         batchId: 'web-7',
         pullRequest,
         branch: 'main',
         tip: 'c'.repeat(40),
         branchMoved: moved,
-      },
+      }),
     });
     assert.deepStrictEqual(checkLines(log.state(), batch()), []);
   });

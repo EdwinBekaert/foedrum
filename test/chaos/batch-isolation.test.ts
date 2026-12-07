@@ -1,9 +1,6 @@
-// One batch's error stops no other's work (#870, ADR 0328): batches brew on one driver while some
-// throw at its sites for a while (the deadline's reading, the drive, an attempt's start, the effects'
-// reading), the clock jumps past deadlines, and the driver is killed and started again. No tick
-// rejects, a batch that reads meets its deadlines (I5, I1), one attempt holds a step's lease (I2), the
-// log stays one the guard accepts, an effect lands once (I4), each failure is said once per pass, and
-// once the throws stop a person's retries bring every batch on tap. The run count is FOEDRUM_RUNS.
+// One batch's error stops no other's work: batches throw at a driver's sites for a while, under kills
+// and clock jumps, and the others still meet their deadlines. What it checks and why:
+// docs/design/testing/chaos.md. The run count is FOEDRUM_RUNS.
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
@@ -93,7 +90,7 @@ const run = async (seed: number): Promise<void> => {
       effects,
       report: (notice) => {
         notices.push(notice);
-        // Said once until its message changes or it recovers (ADR 0328).
+        // Said once until its message changes or it recovers.
         if (notice.kind === 'batch_recovered') {
           lastSaid.delete(`${notice.batchId} ${notice.pass}`);
           return;

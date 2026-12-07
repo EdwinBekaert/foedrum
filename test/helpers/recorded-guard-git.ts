@@ -1,6 +1,6 @@
 // What git answered the testsUnchanged guard and its test map, recorded once from real repositories
 // (test/fixtures/git/tests-guard/, whose README says how), for the guard's tests on git's own diff
-// and commit graph without a process (ADR 0021, ADR 0556).
+// and commit graph without a process (docs/design/testing/integration.md).
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

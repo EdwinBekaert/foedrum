@@ -27,6 +27,7 @@ import { MAX_RISK_LEFT, MOST_RISKS_LEFT, TastingOutDoc } from '../../src/schemas
 import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { onTheLineTo } from '../helpers/on-the-line-to.ts';
@@ -135,11 +136,12 @@ const brew = async (
     // The fake runner plays the openPullRequest action; the ledger has the pull request it opened,
     // as the driver records it, without which decide keeps the batch from going on tap.
     store.withTransaction((tx) => {
-      tx.append({
-        type: 'effect.applied',
-        key: effectKey.encode(pullRequestKey('b1')),
-        result: PULL_REQUEST,
-      });
+      tx.append(
+        eventBuilders['effect.applied']({
+          key: effectKey.encode(pullRequestKey('b1')),
+          result: PULL_REQUEST,
+        }),
+      );
     });
     assert.ok(
       brewing.command({ kind: 'route', batchId: 'b1', recipe, reason: 'label', source: 'label' }),
@@ -317,36 +319,26 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     commit,
   });
   const events: Event[] = [
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: '12-1',
       order: { issue: 12 },
       routeBy: '2026-10-23T13:00:00.000Z',
-    },
-    {
-      type: 'batch.recipe_chosen',
-      batchId: '12-1',
-      recipe: 'amber',
-      reason: 'label',
-      source: 'label',
-    },
-    {
-      type: 'step.scheduled',
+    }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'amber', reason: 'label' }),
+    eventBuilders['step.scheduled']({
       batchId: '12-1',
       stepId: 'implement',
       attempt: 1,
       deadlineAt: '2026-10-23T13:00:00.000Z',
-    },
-    {
-      type: 'step.started',
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'implement',
       attempt: 1,
       worktree: worktree('implement-1', base),
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'implement',
@@ -355,10 +347,9 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
         kind: 'succeeded',
         output: { status: 'done', summary: 'Done', assumptions: [] },
       },
-    },
-    { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-23T13:00:00.000Z' },
-    {
-      type: 'step.started',
+    }),
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-10-23T13:00:00.000Z' }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       session: {
@@ -366,7 +357,7 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
         worktree: join('/work', 'correctness-1'),
       },
       worktree: worktree('correctness-1', 'b'.repeat(40)),
-    },
+    }),
   ];
   /** The Taster's prompt, planned with `git` answering the change, and the git calls it made. */
   const planTaster = async (git: Git, files: BreweryFiles = room, more: readonly Event[] = []) => {
@@ -648,27 +639,24 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     // The green check merged the base, at `merged`, into the task tree the Taster starts at.
     const green = { batchId: '12-1', stepId: 'green', attempt: 1 };
     const checked: Event[] = [
-      { type: 'step.scheduled', ...green, deadlineAt: '2026-10-23T13:00:00.000Z' },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...green, deadlineAt: '2026-10-23T13:00:00.000Z' }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...green,
         worktree: worktree('green-1', base),
-      },
-      {
-        type: 'effect.applied',
+      }),
+      eventBuilders['effect.applied']({
         key: '["12-1","green",1,"merge_base"]',
         result: { base: merged, merged: head },
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...green,
         outcome: {
           kind: 'succeeded',
           output: { status: 'done', summary: 'Green', assumptions: [] },
         },
-      },
+      }),
     ];
     // The Taster commits nothing: its head is the commit its worktree is at, and no other head
     // has the merge on its line.
@@ -694,24 +682,21 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     // A green attempt merged the base and failed; the Taster's task tree never held its merge.
     const green = { batchId: '12-1', stepId: 'green', attempt: 1 };
     const failed: Event[] = [
-      { type: 'step.scheduled', ...green, deadlineAt: '2026-10-23T13:00:00.000Z' },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...green, deadlineAt: '2026-10-23T13:00:00.000Z' }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...green,
         worktree: worktree('green-1', base),
-      },
-      {
-        type: 'effect.applied',
+      }),
+      eventBuilders['effect.applied']({
         key: '["12-1","green",1,"merge_base"]',
         result: { base: merged, merged: mergeCommit },
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...green,
         outcome: { kind: 'failed', retryable: true, reason: 'the check "test" failed' },
-      },
+      }),
     ];
     // Off the line to the commit the Taster's worktree is at, and on the line to any other head.
     const offLine = onTheLineTo(answers, head, [mergeCommit]);
@@ -733,27 +718,24 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
     const mergeCommit = 'd'.repeat(40);
     const green = { batchId: '12-1', stepId: 'green', attempt: 1 };
     const checked: Event[] = [
-      { type: 'step.scheduled', ...green, deadlineAt: '2026-10-23T13:00:00.000Z' },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...green, deadlineAt: '2026-10-23T13:00:00.000Z' }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...green,
         worktree: worktree('green-1', base),
-      },
-      {
-        type: 'effect.applied',
+      }),
+      eventBuilders['effect.applied']({
         key: '["12-1","green",1,"merge_base"]',
         result: { base: 'c'.repeat(40), merged: mergeCommit },
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...green,
         outcome: {
           kind: 'succeeded',
           output: { status: 'done', summary: 'Green', assumptions: [] },
         },
-      },
+      }),
     ];
     const { plan, calls } = await planTaster(onTheLineTo(answers, 'b'.repeat(40)), room, checked);
     await plan;
@@ -773,19 +755,17 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
       regressionTests: ['returns once merged', 'polls every second'],
     };
     const gauged: Event[] = [
-      { type: 'step.scheduled', ...gauge, deadlineAt: '2026-10-23T13:00:00.000Z' },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...gauge, deadlineAt: '2026-10-23T13:00:00.000Z' }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...gauge,
         worktree: worktree('gauge-1', base),
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...gauge,
         outcome: { kind: 'succeeded', output },
-      },
+      }),
     ];
     const { plan } = await planTaster(answers, room, gauged);
     const { prompt } = await plan;
@@ -808,19 +788,17 @@ describe('the default Taster (defaults/brewers/taster.md)', () => {
       regressionTests: ['returns\n  once merged'],
     };
     const named = await planTaster(answers, room, [
-      { type: 'step.scheduled', ...gauge, deadlineAt: '2026-10-23T13:00:00.000Z' },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...gauge, deadlineAt: '2026-10-23T13:00:00.000Z' }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...gauge,
         worktree: worktree('gauge-1', base),
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...gauge,
         outcome: { kind: 'succeeded', output },
-      },
+      }),
     ]);
     assert.match((await named.plan).prompt, /\n- returns once merged\n\nTheir diff:\n/);
   });
@@ -1084,11 +1062,12 @@ describe('the tasting room in one parallel group (#428, ADR 0168)', () => {
       );
       assert.ok(killed.command({ kind: 'order', batchId: 'b1', order: { issue: 1 } }));
       store.withTransaction((tx) => {
-        tx.append({
-          type: 'effect.applied',
-          key: effectKey.encode(pullRequestKey('b1')),
-          result: PULL_REQUEST,
-        });
+        tx.append(
+          eventBuilders['effect.applied']({
+            key: effectKey.encode(pullRequestKey('b1')),
+            result: PULL_REQUEST,
+          }),
+        );
       });
       assert.ok(
         killed.command({

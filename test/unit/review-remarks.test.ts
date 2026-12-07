@@ -25,6 +25,7 @@ import {
   reviewRoute,
   reviewsRead,
 } from '../helpers/answered-round.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import {
   baseTip,
   checksFinished,
@@ -223,16 +224,20 @@ describe('the route input of a failing-check round (#1177, ADR 0432)', () => {
 describe('the next round of a Taster after a review round (#1177, ADR 0191, ADR 0432)', () => {
   const later = '2026-10-15T12:30:00.000Z';
   const tasted = (attempt: number, output: unknown): Event[] => [
-    { type: 'step.scheduled', batchId: 'b1', stepId: 'taste', attempt, deadlineAt: later },
-    { type: 'step.started', at: later, batchId: 'b1', stepId: 'taste', attempt },
-    {
-      type: 'step.finished',
+    eventBuilders['step.scheduled']({
+      batchId: 'b1',
+      stepId: 'taste',
+      attempt,
+      deadlineAt: later,
+    }),
+    eventBuilders['step.started']({ at: later, batchId: 'b1', stepId: 'taste', attempt }),
+    eventBuilders['step.finished']({
       at: later,
       batchId: 'b1',
       stepId: 'taste',
       attempt,
       outcome: { kind: 'succeeded', output: output as null },
-    },
+    }),
   ];
   const approval = {
     status: 'done',
@@ -252,7 +257,12 @@ describe('the next round of a Taster after a review round (#1177, ADR 0191, ADR 
       ...opened.slice(at),
       reviewsRead(),
       ...answeredRound(reviewRoute([81]), doneWith(dispositions)),
-      { type: 'step.scheduled', batchId: 'b1', stepId: 'taste', attempt: 2, deadlineAt: later },
+      eventBuilders['step.scheduled']({
+        batchId: 'b1',
+        stepId: 'taste',
+        attempt: 2,
+        deadlineAt: later,
+      }),
     ] as Event[];
     const batch = batchOf(events);
     const rounds = earlierRoundsOf(batch, { batchId: 'b1', stepId: 'taste', attempt: 2 });

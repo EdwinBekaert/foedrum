@@ -195,8 +195,9 @@ function rule(state: State, event: Event): string | undefined {
     case 'wind_down.ended':
     // decide refuses a rank of an order that left the queue.
     case 'order.ranked':
-    // decide refuses a record of what is no sub-order, or merged already.
+    // decide refuses a record of what is no sub-order, or merged or dropped already.
     case 'sub_order.merged':
+    case 'sub_order.dropped':
       return undefined;
     case 'step.rescheduled':
       return lanes(state, event, ['brewing']);

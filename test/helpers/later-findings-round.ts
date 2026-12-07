@@ -1,5 +1,5 @@
 // The events of a review round whose dismissal a Taster contested, so a later round of the same
-// step went back along the findings route before the round's push (#1323, ADR 0432): what the
+// step went back along the findings route before the round's push: what the
 // reply on the pull request and the next Taster read the last disposition of each remark from.
 
 import type { Event } from '../../src/schemas/events.ts';

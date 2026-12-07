@@ -779,6 +779,20 @@ export interface SubOrder {
   plan?: PlanOrigin;
   /** A person's record that its work merged in a pull request no batch of it opened. */
   merged?: MergedByHand;
+  /** A person's record that it is not built (ADR 1570). */
+  dropped?: DroppedByHand;
+}
+
+/**
+ * A person's record that a sub-order is not built (`foedrum drop`, ADR 1570): why, who and from
+ * where; `closeOn`: the order's latest batch when it was recorded, whose effects close the
+ * sub-order's Brewery issue.
+ */
+export interface DroppedByHand {
+  reason: string;
+  by: string;
+  via: Surface;
+  closeOn: string;
 }
 
 /**
@@ -1371,8 +1385,9 @@ function apply(state: State, event: Event): State {
           order: issue,
           batchIds: earlier?.batchIds ?? [],
           cancelled: false,
-          // A person's record of its merge outlives a later breakdown.
+          // A person's record of its merge or drop outlives a later breakdown.
           ...(earlier?.merged === undefined ? {} : { merged: earlier.merged }),
+          ...(earlier?.dropped === undefined ? {} : { dropped: earlier.dropped }),
           ...(entry === undefined || event.plan === undefined
             ? {}
             : { plan: { batchId: event.batchId, ...event.plan, entry } }),
@@ -1729,6 +1744,9 @@ function apply(state: State, event: Event): State {
       if (subOrder.merged !== undefined) {
         throw reject(`sub-order ${issue} was recorded merged already`);
       }
+      if (subOrder.dropped !== undefined) {
+        throw reject(`sub-order ${issue} was recorded dropped`);
+      }
       // Its Brewery issue's close goes on the batch it names, one of its order's, never a later one.
       if (!(state.orders.get(subOrder.order)?.batchIds.includes(closeOn) ?? false)) {
         throw reject(`batch ${closeOn} is no batch of sub-order ${issue}'s order`);
@@ -1743,6 +1761,24 @@ function apply(state: State, event: Event): State {
         ...state,
         subOrders: merged,
         merges: put(state.merges, pullRequest, nextPosition(state)),
+      };
+    }
+    case 'sub_order.dropped': {
+      const { batchId: closeOn, issue, reason, by, via } = event;
+      const subOrder = state.subOrders.get(issue);
+      if (subOrder === undefined) throw reject(`issue ${issue} is no sub-order`);
+      if (subOrder.dropped !== undefined || subOrder.merged !== undefined) {
+        throw reject(`sub-order ${issue} was recorded dropped or merged already`);
+      }
+      if (!(state.orders.get(subOrder.order)?.batchIds.includes(closeOn) ?? false)) {
+        throw reject(`batch ${closeOn} is no batch of sub-order ${issue}'s order`);
+      }
+      return {
+        ...state,
+        subOrders: put(state.subOrders, issue, {
+          ...subOrder,
+          dropped: { reason, by, via, closeOn },
+        }),
       };
     }
     default:

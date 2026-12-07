@@ -1,5 +1,5 @@
 // A fake `fetch` for the GitHub client's tests: it answers each request with the next canned
-// answer and records what it was asked. No network (ADR 0021).
+// answer and records what it was asked. No network.
 
 export interface FetchRequest {
   method: string;

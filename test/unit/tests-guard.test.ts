@@ -17,6 +17,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitOptions, GitResult } from '../../src/workspace/git.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 
 const root = join('/work', 'acme.api', 'attempts', '12-1');
@@ -35,37 +36,34 @@ const worktree = (stepId: string, commit: string) => ({
   commit,
 });
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l' }),
 ];
 const gauged: Event[] = [
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'gauge', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
+  eventBuilders['step.scheduled']({ batchId: '12-1', stepId: 'gauge', attempt: 1, deadlineAt }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'gauge',
     attempt: 1,
     worktree: worktree('gauge', gaugeStart),
-  },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'gauge',
     attempt: 1,
     outcome: { kind: 'succeeded', output: null },
     tip: gaugeTip,
-  },
+  }),
 ];
 const implementing: Event[] = [
-  { type: 'step.scheduled', ...ref, deadlineAt },
-  {
-    type: 'step.started',
+  eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...ref,
     worktree: worktree('implement', implementStart),
-  },
+  }),
 ];
 
 const gaugeDiff = [
@@ -262,35 +260,31 @@ describe('guardTests (ADR 0078)', () => {
     const resumedOnce = (stepId: string, start: string): Event[] => {
       const at = (attempt: number) => ({ batchId: '12-1', stepId, attempt });
       return [
-        { type: 'step.scheduled', ...at(1), deadlineAt },
-        {
-          type: 'step.started',
+        eventBuilders['step.scheduled']({ ...at(1), deadlineAt }),
+        eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           ...at(1),
           session: session(stepId),
           worktree: worktree(stepId, start),
-        },
-        {
-          type: 'step.finished',
+        }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           ...at(1),
           outcome: crashed,
           claude,
-        },
-        { type: 'step.scheduled', ...at(2), deadlineAt, retry: true },
-        {
-          type: 'step.started',
+        }),
+        eventBuilders['step.scheduled']({ ...at(2), deadlineAt, retry: true }),
+        eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           ...at(2),
           session: { ...session(stepId), resumes: `${stepId}-session` },
-        },
+        }),
       ];
     };
     const events: Event[] = [
       ...ordered,
       ...resumedOnce('gauge', gaugeStart),
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'gauge',
@@ -298,7 +292,7 @@ describe('guardTests (ADR 0078)', () => {
         outcome: { kind: 'succeeded', output: null },
         claude,
         tip: gaugeTip,
-      },
+      }),
       ...resumedOnce('implement', implementStart),
     ];
     const { calls, runner } = setup({ events });
@@ -622,11 +616,10 @@ describe('guardTests: regression tests', () => {
 
   it("reads the base's map where the batch's latest merge of the base brought it in (ADR 0164)", async () => {
     const moved = 'd'.repeat(40);
-    const merged: Event = {
-      type: 'effect.applied',
+    const merged = eventBuilders['effect.applied']({
       key: effectKey.encode(baseMergeKey(ref)),
       result: { base: moved, merged: 'e'.repeat(40) },
-    };
+    });
     const events = [...ordered, ...gauged, ...implementing, merged];
     // Only the moved base has the map: read at the batch's start, nothing would be guarded by it.
     const maps = { [moved]: mapOf('test/**') };
@@ -646,11 +639,10 @@ describe('guardTests: regression tests', () => {
   it("reads the map at where the batch started when the latest merge of the base is not on the attempt's branch (ADR 0452)", async () => {
     const moved = 'd'.repeat(40);
     const mergeCommit = 'e'.repeat(40);
-    const merged: Event = {
-      type: 'effect.applied',
+    const merged = eventBuilders['effect.applied']({
       key: effectKey.encode(baseMergeKey(ref)),
       result: { base: moved, merged: mergeCommit },
-    };
+    });
     // Only the batch's start has the map: read at the merged base, nothing would be guarded by it.
     const { runner, mapReads } = setup({
       events: [...ordered, ...gauged, ...implementing, merged],
@@ -669,11 +661,10 @@ describe('guardTests: regression tests', () => {
   it("asks git whether the batch's merge of the base is on the line to the attempt's branch, not to the commit it started at: regression test", async () => {
     const moved = 'd'.repeat(40);
     const mergeCommit = 'e'.repeat(40);
-    const merged: Event = {
-      type: 'effect.applied',
+    const merged = eventBuilders['effect.applied']({
       key: effectKey.encode(baseMergeKey(ref)),
       result: { base: moved, merged: mergeCommit },
-    };
+    });
     const { calls, runner } = setup({
       events: [...ordered, ...gauged, ...implementing, merged],
       maps: { [moved]: mapOf('test/**') },
@@ -733,13 +724,12 @@ describe('guardTests: regression tests', () => {
     const events: Event[] = [
       ...ordered,
       ...gauged,
-      { type: 'step.scheduled', ...fine, deadlineAt },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...fine, deadlineAt }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...fine,
         worktree: worktree('fine', fineStart),
-      },
+      }),
     ];
     const { runner, calls } = setup({ events, maps: { [gaugeStart]: mapOf('test/**') } });
     const end = await runner.start({ ref: fine, limits: defaultLimits }).ended;
@@ -824,11 +814,10 @@ describe('guardTests on the test files the base holds (ADR 0358)', () => {
   it("reads the attempt's change from its start merge, against the moved base (ADR 0244)", async () => {
     const moved = 'd'.repeat(40);
     const mergedAt = 'e'.repeat(40);
-    const merged: Event = {
-      type: 'effect.applied',
+    const merged = eventBuilders['effect.applied']({
       key: effectKey.encode(baseMergeKey(ref)),
       result: { base: moved, merged: mergedAt },
-    };
+    });
     const { calls, runner } = setup({
       events: [...ordered, ...gauged, ...implementing, merged],
       maps: { [moved]: mapOf('test/**') },
@@ -869,14 +858,13 @@ describe('guardTests on the test files the base holds (ADR 0358)', () => {
   it("reads the attempt's change after the merge it concluded, when its start merge kept a conflict (ADR 0244)", async () => {
     const moved = 'd'.repeat(40);
     const concluded = 'f'.repeat(40);
-    const kept: Event = {
-      type: 'effect.applied',
+    const kept = eventBuilders['effect.applied']({
       key: effectKey.encode(baseMergeKey(ref)),
       result: {
         base: moved,
         kept: { files: [{ path: 'src/add.mjs', status: 'both modified' }], more: 0 },
       },
-    };
+    });
     const calls: string[] = [];
     const git: Git = (_cwd, args) => {
       calls.push(args.join(' '));
@@ -928,14 +916,13 @@ describe('guardTests after a start merge that kept a conflict (ADR 0358, ADR 024
   const moved = 'd'.repeat(40);
   const flags =
     '-c core.quotePath=false diff --no-color --no-ext-diff --no-textconv --text --no-renames --unified=0 --src-prefix=a/ --dst-prefix=b/';
-  const kept: Event = {
-    type: 'effect.applied',
+  const kept = eventBuilders['effect.applied']({
     key: effectKey.encode(baseMergeKey(ref)),
     result: {
       base: moved,
       kept: { files: [{ path: 'src/add.mjs', status: 'both modified' }], more: 0 },
     },
-  };
+  });
   /** A clone whose rev-list answers `revList`, and whose diffs from `from` list `older`. */
   const cloneWith = (revList: GitResult, olderFrom: string) => {
     const calls: string[] = [];
@@ -1012,34 +999,30 @@ describe('guardTests after a start merge that kept a conflict (ADR 0358, ADR 024
     const merge = 'f'.repeat(40);
     const session = { id: 'implement-session', worktree: join(root, 'implement', '1') };
     const resumed: Event[] = [
-      { type: 'step.scheduled', ...ref, deadlineAt },
-      {
-        type: 'step.started',
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         session,
         worktree: worktree('implement', implementStart),
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
         claude: { version: '2.1.301', model: 'claude-sonnet-5-5' },
-      },
-      { type: 'step.scheduled', ...ref, attempt: 2, deadlineAt, retry: true },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 2, deadlineAt, retry: true }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         session: { ...session, resumes: session.id },
-      },
-      {
-        type: 'effect.applied',
+      }),
+      eventBuilders['effect.applied']({
         key: effectKey.encode(baseMergeKey({ ...ref, attempt: 2 })),
         result: { base: moved, merged: merge },
-      },
+      }),
     ];
     const { git } = cloneWith(ok(`${merge} ${implementStart} ${moved}\n`), implementStart);
     const maps = { [moved]: mapOf('test/**') };

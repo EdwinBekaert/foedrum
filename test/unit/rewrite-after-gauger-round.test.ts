@@ -18,6 +18,7 @@ import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
 import { askedReview, reviewRoute } from '../helpers/answered-round.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { commitGraphGit, type GraphCommit } from '../helpers/commit-graph-git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { fixPullRequest } from '../helpers/open-pull-request.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
@@ -177,16 +178,15 @@ const BATCH = '12-1';
 const at = (stepId: string, attempt: number) => ({ batchId: BATCH, stepId, attempt });
 const pathOf = (stepId: string, attempt: number) => join('/work', `${stepId}-${attempt}`);
 
-const scheduled = (stepId: string, attempt: number, more: object = {}): Event => ({
-  type: 'step.scheduled',
+/** The fields of `stepId`#`attempt` as it is scheduled, with `more`. */
+const toRun = (stepId: string, attempt: number, more: object = {}) => ({
   ...at(stepId, attempt),
   deadlineAt: DEADLINE,
   ...more,
 });
 
-/** An attempt whose worktree started at commit `letter`. */
-const started = (stepId: string, attempt: number, letter: string): Event => ({
-  type: 'step.started',
+/** The fields of an attempt whose worktree started at commit `letter`. */
+const inTree = (stepId: string, attempt: number, letter: string) => ({
   at: NOW,
   ...at(stepId, attempt),
   session: { id: SESSION, worktree: pathOf(stepId, attempt) },
@@ -198,49 +198,39 @@ const started = (stepId: string, attempt: number, letter: string): Event => ({
   },
 });
 
-/** The end of an attempt that succeeded, with the tip of its branch `tip` when it committed. */
-const succeeded = (stepId: string, attempt: number, tip?: string, output: object = {}): Event => ({
-  type: 'step.finished',
+/** The fields of the end of an attempt that succeeded, with the tip of its branch `tip` when it committed. */
+const doneAt = (stepId: string, attempt: number, tip?: string, output: object = {}) => ({
   at: NOW,
   ...at(stepId, attempt),
   outcome: {
-    kind: 'succeeded',
+    kind: 'succeeded' as const,
     output: { status: 'done', summary: 'Done', assumptions: [], ...output },
   },
   ...(tip === undefined ? {} : { tip: sha(tip) }),
 });
 
-/** The end of a round blocked by findings, with the findings its event records, when it has any. */
-const blocked = (stepId: string, attempt: number, kept?: readonly TastingFinding[]): Event => ({
-  type: 'step.finished',
+/** The fields of the end of a round blocked by findings, with the findings its event records, when it has any. */
+const changesAsked = (stepId: string, attempt: number, kept?: readonly TastingFinding[]) => ({
   at: NOW,
   ...at(stepId, attempt),
   outcome: {
-    kind: 'failed',
+    kind: 'failed' as const,
     retryable: false,
     reason: 'blocked (findings): the step asks for changes',
   },
   ...(kept === undefined ? {} : { findings: { kept: [...kept], more: 0 } }),
 });
 
-const crashed = (stepId: string, attempt: number): Event => ({
-  type: 'step.finished',
-  at: NOW,
-  ...at(stepId, attempt),
-  outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-});
-
 const routedBy = (from: string) => ({ route: { from, why: 'findings' } });
 
 const ORDERED: Event[] = [
-  { type: 'batch.ordered', batchId: BATCH, order: { issue: 12 }, routeBy: DEADLINE },
-  {
-    type: 'batch.recipe_chosen',
+  eventBuilders['batch.ordered']({ batchId: BATCH, order: { issue: 12 }, routeBy: DEADLINE }),
+  recipeChosenBy.label({
     batchId: BATCH,
     recipe: 'stout',
     reason: 'label',
     source: 'label',
-  },
+  }),
 ];
 
 /**
@@ -249,55 +239,64 @@ const ORDERED: Event[] = [
  */
 const TESTS_ONLY: Event[] = [
   ...ORDERED,
-  scheduled('gauge', 1),
-  started('gauge', 1, BASE),
-  succeeded('gauge', 1, G1, { tests: ['waits'] }),
-  scheduled('taste-tests', 1),
-  started('taste-tests', 1, G1),
-  blocked('taste-tests', 1, [unpinned]),
-  scheduled('gauge', 2, routedBy('taste-tests')),
-  started('gauge', 2, G1),
-  succeeded('gauge', 2, G2, { tests: ['waits', 'gives up'] }),
-  scheduled('taste-tests', 2),
-  started('taste-tests', 2, G2),
-  succeeded('taste-tests', 2, undefined, { verdict: 'approve', findings: [] }),
+  eventBuilders['step.scheduled'](toRun('gauge', 1)),
+  eventBuilders['step.started'](inTree('gauge', 1, BASE)),
+  eventBuilders['step.finished'](doneAt('gauge', 1, G1, { tests: ['waits'] })),
+  eventBuilders['step.scheduled'](toRun('taste-tests', 1)),
+  eventBuilders['step.started'](inTree('taste-tests', 1, G1)),
+  eventBuilders['step.finished'](changesAsked('taste-tests', 1, [unpinned])),
+  eventBuilders['step.scheduled'](toRun('gauge', 2, routedBy('taste-tests'))),
+  eventBuilders['step.started'](inTree('gauge', 2, G1)),
+  eventBuilders['step.finished'](doneAt('gauge', 2, G2, { tests: ['waits', 'gives up'] })),
+  eventBuilders['step.scheduled'](toRun('taste-tests', 2)),
+  eventBuilders['step.started'](inTree('taste-tests', 2, G2)),
+  eventBuilders['step.finished'](
+    doneAt('taste-tests', 2, undefined, { verdict: 'approve', findings: [] }),
+  ),
 ];
 
 /** The first code and what the Taster's findings brought back: implement#1 to #3, then taste#3. */
 const TASTED: Event[] = [
-  scheduled('implement', 1),
-  started('implement', 1, G2),
-  succeeded('implement', 1, I1),
-  scheduled('taste', 1),
-  started('taste', 1, I1),
-  blocked('taste', 1, [deadline, cap]),
+  eventBuilders['step.scheduled'](toRun('implement', 1)),
+  eventBuilders['step.started'](inTree('implement', 1, G2)),
+  eventBuilders['step.finished'](doneAt('implement', 1, I1)),
+  eventBuilders['step.scheduled'](toRun('taste', 1)),
+  eventBuilders['step.started'](inTree('taste', 1, I1)),
+  eventBuilders['step.finished'](changesAsked('taste', 1, [deadline, cap])),
   // The attempt merged the base after the commit it started at.
-  scheduled('implement', 2, routedBy('taste')),
-  started('implement', 2, I1),
-  succeeded('implement', 2, I2, { dispositions: [fixed, dismissed] }),
-  scheduled('taste', 2),
-  started('taste', 2, I2),
-  blocked('taste', 2, [log]),
-  scheduled('implement', 3, routedBy('taste')),
-  started('implement', 3, I2),
-  succeeded('implement', 3, I3, { dispositions: [fixedLog] }),
-  scheduled('taste', 3),
-  started('taste', 3, I3),
-  succeeded('taste', 3, undefined, { verdict: 'approve', findings: [loop] }),
+  eventBuilders['step.scheduled'](toRun('implement', 2, routedBy('taste'))),
+  eventBuilders['step.started'](inTree('implement', 2, I1)),
+  eventBuilders['step.finished'](doneAt('implement', 2, I2, { dispositions: [fixed, dismissed] })),
+  eventBuilders['step.scheduled'](toRun('taste', 2)),
+  eventBuilders['step.started'](inTree('taste', 2, I2)),
+  eventBuilders['step.finished'](changesAsked('taste', 2, [log])),
+  eventBuilders['step.scheduled'](toRun('implement', 3, routedBy('taste'))),
+  eventBuilders['step.started'](inTree('implement', 3, I2)),
+  eventBuilders['step.finished'](doneAt('implement', 3, I3, { dispositions: [fixedLog] })),
+  eventBuilders['step.scheduled'](toRun('taste', 3)),
+  eventBuilders['step.started'](inTree('taste', 3, I3)),
+  eventBuilders['step.finished'](
+    doneAt('taste', 3, undefined, { verdict: 'approve', findings: [loop] }),
+  ),
 ];
 
 /** Brett's surviving mutants went back to the Gauger, which started at its own success. */
 const MUTANTS_ROUND: Event[] = [
-  scheduled('mutants', 1),
-  started('mutants', 1, I3),
-  blocked('mutants', 1),
-  scheduled('gauge', 3, routedBy('mutants')),
-  started('gauge', 3, G2),
-  succeeded('gauge', 3, G3, { tests: ['waits', 'gives up', 'backs off'] }),
+  eventBuilders['step.scheduled'](toRun('mutants', 1)),
+  eventBuilders['step.started'](inTree('mutants', 1, I3)),
+  eventBuilders['step.finished'](changesAsked('mutants', 1)),
+  eventBuilders['step.scheduled'](toRun('gauge', 3, routedBy('mutants'))),
+  eventBuilders['step.started'](inTree('gauge', 3, G2)),
+  eventBuilders['step.finished'](
+    doneAt('gauge', 3, G3, { tests: ['waits', 'gives up', 'backs off'] }),
+  ),
 ];
 
 /** The Cellarman's attempt after the round: it started at the Gauger's tip, without the code. */
-const REWRITING: Event[] = [scheduled('implement', 4), started('implement', 4, G3)];
+const REWRITING: Event[] = [
+  eventBuilders['step.scheduled'](toRun('implement', 4)),
+  eventBuilders['step.started'](inTree('implement', 4, G3)),
+];
 
 const AFTER_ONE_ROUND: Event[] = [...TESTS_ONLY, ...TASTED, ...MUTANTS_ROUND, ...REWRITING];
 
@@ -306,17 +305,19 @@ const SECOND_ROUND: Event[] = [
   ...TESTS_ONLY,
   ...TASTED,
   ...MUTANTS_ROUND,
-  scheduled('implement', 4),
-  started('implement', 4, G3),
-  succeeded('implement', 4, I4),
-  scheduled('mutants', 2),
-  started('mutants', 2, I4),
-  blocked('mutants', 2),
-  scheduled('gauge', 4, routedBy('mutants')),
-  started('gauge', 4, G3),
-  succeeded('gauge', 4, G4, { tests: ['waits', 'gives up', 'backs off', 'logs'] }),
-  scheduled('implement', 5),
-  started('implement', 5, G4),
+  eventBuilders['step.scheduled'](toRun('implement', 4)),
+  eventBuilders['step.started'](inTree('implement', 4, G3)),
+  eventBuilders['step.finished'](doneAt('implement', 4, I4)),
+  eventBuilders['step.scheduled'](toRun('mutants', 2)),
+  eventBuilders['step.started'](inTree('mutants', 2, I4)),
+  eventBuilders['step.finished'](changesAsked('mutants', 2)),
+  eventBuilders['step.scheduled'](toRun('gauge', 4, routedBy('mutants'))),
+  eventBuilders['step.started'](inTree('gauge', 4, G3)),
+  eventBuilders['step.finished'](
+    doneAt('gauge', 4, G4, { tests: ['waits', 'gives up', 'backs off', 'logs'] }),
+  ),
+  eventBuilders['step.scheduled'](toRun('implement', 5)),
+  eventBuilders['step.started'](inTree('implement', 5, G4)),
 ];
 
 const GAUGE_DOCS: Record<string, string> = Object.fromEntries(
@@ -533,11 +534,15 @@ describe('a Cellarman that writes the code again after a Gauger round gets the e
       ...TESTS_ONLY,
       ...TASTED,
       ...MUTANTS_ROUND,
-      scheduled('implement', 4),
-      started('implement', 4, G3),
-      crashed('implement', 4),
-      scheduled('implement', 5, { retry: true }),
-      started('implement', 5, G3),
+      eventBuilders['step.scheduled'](toRun('implement', 4)),
+      eventBuilders['step.started'](inTree('implement', 4, G3)),
+      eventBuilders['step.finished']({
+        at: NOW,
+        ...at('implement', 4),
+        outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
+      }),
+      eventBuilders['step.scheduled'](toRun('implement', 5, { retry: true })),
+      eventBuilders['step.started'](inTree('implement', 5, G3)),
     ];
     const retry = await planRound(events, 'implement', 5);
     const first = await planRound(AFTER_ONE_ROUND, 'implement', 4);
@@ -552,14 +557,16 @@ describe('a Cellarman that writes the code again after a Gauger round gets the e
     const events: Event[] = [
       ...TESTS_ONLY,
       ...TASTED,
-      scheduled('implement', 4),
-      started('implement', 4, I3),
-      blocked('implement', 4),
-      scheduled('gauge', 3, routedBy('implement')),
-      started('gauge', 3, G2),
-      succeeded('gauge', 3, G3, { tests: ['waits', 'gives up', 'is exact'] }),
-      scheduled('implement', 5),
-      started('implement', 5, G3),
+      eventBuilders['step.scheduled'](toRun('implement', 4)),
+      eventBuilders['step.started'](inTree('implement', 4, I3)),
+      eventBuilders['step.finished'](changesAsked('implement', 4)),
+      eventBuilders['step.scheduled'](toRun('gauge', 3, routedBy('implement'))),
+      eventBuilders['step.started'](inTree('gauge', 3, G2)),
+      eventBuilders['step.finished'](
+        doneAt('gauge', 3, G3, { tests: ['waits', 'gives up', 'is exact'] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('implement', 5)),
+      eventBuilders['step.started'](inTree('implement', 5, G3)),
     ];
     const prompt = await planRound(events, 'implement', 5);
     assert.equal(inputText(prompt, 'earlierFindings'), EARLIER_ROUNDS);
@@ -586,47 +593,46 @@ describe('the earlier rounds a rewriting Cellarman is given are those of the cur
   // A run before a recipe was chosen again: its tests, code and a finding fixed in it.
   const OLD_RUN: Event[] = [
     ...ORDERED,
-    scheduled('gauge', 1),
-    started('gauge', 1, BASE),
-    succeeded('gauge', 1, O1, { tests: ['is old'] }),
-    scheduled('implement', 1),
-    started('implement', 1, O1),
-    succeeded('implement', 1, O2),
-    scheduled('taste', 1),
-    started('taste', 1, O2),
-    blocked('taste', 1, [stale]),
-    scheduled('implement', 2, routedBy('taste')),
-    started('implement', 2, O2),
-    succeeded('implement', 2, O2, { dispositions: [fixedStale] }),
-    {
-      type: 'batch.recipe_chosen',
+    eventBuilders['step.scheduled'](toRun('gauge', 1)),
+    eventBuilders['step.started'](inTree('gauge', 1, BASE)),
+    eventBuilders['step.finished'](doneAt('gauge', 1, O1, { tests: ['is old'] })),
+    eventBuilders['step.scheduled'](toRun('implement', 1)),
+    eventBuilders['step.started'](inTree('implement', 1, O1)),
+    eventBuilders['step.finished'](doneAt('implement', 1, O2)),
+    eventBuilders['step.scheduled'](toRun('taste', 1)),
+    eventBuilders['step.started'](inTree('taste', 1, O2)),
+    eventBuilders['step.finished'](changesAsked('taste', 1, [stale])),
+    eventBuilders['step.scheduled'](toRun('implement', 2, routedBy('taste'))),
+    eventBuilders['step.started'](inTree('implement', 2, O2)),
+    eventBuilders['step.finished'](doneAt('implement', 2, O2, { dispositions: [fixedStale] })),
+    recipeChosenBy.label({
       batchId: BATCH,
       recipe: 'stout',
       reason: 'label',
       source: 'label',
-    },
+    }),
   ];
   const NEW_RUN: Event[] = [
-    scheduled('gauge', 2),
-    started('gauge', 2, BASE),
-    succeeded('gauge', 2, N1, { tests: ['is new'] }),
-    scheduled('implement', 3),
-    started('implement', 3, N1),
-    succeeded('implement', 3, N2),
-    scheduled('taste', 2),
-    started('taste', 2, N2),
-    blocked('taste', 2, [log]),
-    scheduled('implement', 4, routedBy('taste')),
-    started('implement', 4, N2),
-    succeeded('implement', 4, N3, { dispositions: [fixedLog] }),
-    scheduled('mutants', 1),
-    started('mutants', 1, N3),
-    blocked('mutants', 1),
-    scheduled('gauge', 3, routedBy('mutants')),
-    started('gauge', 3, N1),
-    succeeded('gauge', 3, N4, { tests: ['is new', 'survives'] }),
-    scheduled('implement', 5),
-    started('implement', 5, N4),
+    eventBuilders['step.scheduled'](toRun('gauge', 2)),
+    eventBuilders['step.started'](inTree('gauge', 2, BASE)),
+    eventBuilders['step.finished'](doneAt('gauge', 2, N1, { tests: ['is new'] })),
+    eventBuilders['step.scheduled'](toRun('implement', 3)),
+    eventBuilders['step.started'](inTree('implement', 3, N1)),
+    eventBuilders['step.finished'](doneAt('implement', 3, N2)),
+    eventBuilders['step.scheduled'](toRun('taste', 2)),
+    eventBuilders['step.started'](inTree('taste', 2, N2)),
+    eventBuilders['step.finished'](changesAsked('taste', 2, [log])),
+    eventBuilders['step.scheduled'](toRun('implement', 4, routedBy('taste'))),
+    eventBuilders['step.started'](inTree('implement', 4, N2)),
+    eventBuilders['step.finished'](doneAt('implement', 4, N3, { dispositions: [fixedLog] })),
+    eventBuilders['step.scheduled'](toRun('mutants', 1)),
+    eventBuilders['step.started'](inTree('mutants', 1, N3)),
+    eventBuilders['step.finished'](changesAsked('mutants', 1)),
+    eventBuilders['step.scheduled'](toRun('gauge', 3, routedBy('mutants'))),
+    eventBuilders['step.started'](inTree('gauge', 3, N1)),
+    eventBuilders['step.finished'](doneAt('gauge', 3, N4, { tests: ['is new', 'survives'] })),
+    eventBuilders['step.scheduled'](toRun('implement', 5)),
+    eventBuilders['step.started'](inTree('implement', 5, N4)),
   ];
 
   it("gives only the Taster's rounds of the run the Cellarman is in", async () => {
@@ -649,15 +655,14 @@ describe('the earlier rounds a rewriting Cellarman is given are those of the cur
     const reviewed: Event[] = [
       // The batch's order and recipe, the old run's tests, and its first code.
       ...OLD_RUN.slice(0, 8),
-      {
-        type: 'pull_request.reviews_read',
+      eventBuilders['pull_request.reviews_read']({
         batchId: BATCH,
         pullRequest: fixPullRequest,
         reviews: [askedReview],
-      },
-      scheduled('implement', 2, { route: reviewRoute([81]) }),
-      started('implement', 2, O2),
-      succeeded('implement', 2, O2),
+      }),
+      eventBuilders['step.scheduled'](toRun('implement', 2, { route: reviewRoute([81]) })),
+      eventBuilders['step.started'](inTree('implement', 2, O2)),
+      eventBuilders['step.finished'](doneAt('implement', 2, O2)),
       ...OLD_RUN.slice(-1),
     ];
     const text = inputText(
@@ -687,7 +692,12 @@ describe('the earlier rounds a rewriting Cellarman is given are those of the cur
 describe("a Taster's later round is told a fixed finding missing again is a regression (#1305, ADR 0500)", () => {
   it('says that after a rewrite a fixed finding missing again is named with the old one, as a regression, not as new', async () => {
     const prompt = await planRound(
-      [...TESTS_ONLY, ...TASTED.slice(0, -3), scheduled('taste', 3), started('taste', 3, I3)],
+      [
+        ...TESTS_ONLY,
+        ...TASTED.slice(0, -3),
+        eventBuilders['step.scheduled'](toRun('taste', 3)),
+        eventBuilders['step.started'](inTree('taste', 3, I3)),
+      ],
       'taste',
       3,
     );
@@ -704,7 +714,11 @@ describe('a Cellarman with no earlier round gets nothing new (#1305, ADR 0500)',
   it('gives the first code after the tests neither the earlier findings, the left-out commits nor the text', async () => {
     // The Gauger already had a round, which the Taster of the tests sent back: no code came before it.
     const prompt = await planRound(
-      [...TESTS_ONLY, scheduled('implement', 1), started('implement', 1, G2)],
+      [
+        ...TESTS_ONLY,
+        eventBuilders['step.scheduled'](toRun('implement', 1)),
+        eventBuilders['step.started'](inTree('implement', 1, G2)),
+      ],
       'implement',
       1,
     );
@@ -717,14 +731,14 @@ describe('a Cellarman with no earlier round gets nothing new (#1305, ADR 0500)',
   it("lists no left-out commits when a Taster's findings sent the code back to the Cellarman, which keeps its own", async () => {
     const events: Event[] = [
       ...TESTS_ONLY,
-      scheduled('implement', 1),
-      started('implement', 1, G2),
-      succeeded('implement', 1, I1),
-      scheduled('taste', 1),
-      started('taste', 1, I1),
-      blocked('taste', 1, [deadline, cap]),
-      scheduled('implement', 2, routedBy('taste')),
-      started('implement', 2, I1),
+      eventBuilders['step.scheduled'](toRun('implement', 1)),
+      eventBuilders['step.started'](inTree('implement', 1, G2)),
+      eventBuilders['step.finished'](doneAt('implement', 1, I1)),
+      eventBuilders['step.scheduled'](toRun('taste', 1)),
+      eventBuilders['step.started'](inTree('taste', 1, I1)),
+      eventBuilders['step.finished'](changesAsked('taste', 1, [deadline, cap])),
+      eventBuilders['step.scheduled'](toRun('implement', 2, routedBy('taste'))),
+      eventBuilders['step.started'](inTree('implement', 2, I1)),
     ];
     const prompt = await planRound(events, 'implement', 2);
     assert.ok(hasInput(prompt, 'route'), "the Taster's findings come as the route");

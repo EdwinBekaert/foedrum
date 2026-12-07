@@ -8,6 +8,7 @@ import { settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { fold } from '../../src/engine/fold.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import { recipeChoiceOutDocOf } from '../../src/schemas/recipe-choice.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 
 const choices = [
@@ -122,12 +123,11 @@ describe("attemptLimits: a recipe choice's question (ADR 0232)", () => {
 describe('inputsOf: the recipes a step may offer (ADR 0232)', () => {
   it('names each choice on a line of its own, from the engine', () => {
     const batch = fold([
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '12-1',
         order: { issue: 12 },
         routeBy: '2026-10-28T12:00:00.000Z',
-      },
+      }),
     ]).batches.get('12-1');
     assert.ok(batch !== undefined);
     const [, recipes] = inputsOf(

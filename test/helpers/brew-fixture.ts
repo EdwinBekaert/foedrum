@@ -1,7 +1,7 @@
-// The setup `foedrum brew`'s tests share (ADR 0123): an in-memory store, a fake GitHub with the
+// The setup `foedrum brew`'s tests share: an in-memory store, a fake GitHub with the
 // Brewery's issues, and serve's shell over fake worktrees and the scripted runner. `brewFixture`
 // registers the hooks in the describe that calls it, and its fields hold the current test's state,
-// so a test reads them through the object. No process starts (ADR 0021).
+// so a test reads them through the object. No process starts.
 
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -130,8 +130,8 @@ export const brewFixture = (): BrewFixture => {
       exec: () => Promise.reject(new Error('no check step runs here')),
       setup: () => Promise.reject(new Error('no repository setup runs here')),
       gh: ghOver(f.api.fetch).exec,
-      // A check step looks for the test map (ADR 0274): the clone has none. It asks whether a
-      // recorded merge is on the line to its tip (ADR 0452): it is.
+      // A check step looks for the test map: the clone has none. It asks whether a recorded
+      // merge is on the line to its tip: it is.
       git: (_cwd, args) =>
         args[0] === 'ls-tree' || args[0] === 'merge-base'
           ? Promise.resolve({ code: 0, stdout: '', stderr: '' })

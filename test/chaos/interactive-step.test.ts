@@ -1,9 +1,7 @@
-// An interactive step (ADR 0222) under kills: `foedrum brew` on a terminal (a driver that opens
-// sessions, which retries a batch waiting for one at its start) and `foedrum serve` (one that opens
-// none and parks the step) on one store, with brew killed while the session is open, after claude
-// exited but before its end was recorded, and between serve's park and brew's retry, once and twice,
-// then brewed again until it no longer waits for a session. In every run the step never runs
-// headless, no attempt finishes twice, and the batch ends on tap after exactly one success of the step.
+// An interactive step under kills: `foedrum brew` (which opens sessions) and `foedrum serve` (which
+// parks the step) on one store, brew killed once or twice around the session. The step never runs
+// headless, no attempt finishes twice, and the batch ends on tap after one success of the step.
+// The step's rules: docs/design/recipes/interactive-steps.md.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -46,7 +44,7 @@ const handRunner = (sessions: boolean, starts: Started[]) => {
       const key = attemptKey.encode(ref);
       starts.push({ key, sessions });
       const ended = new Promise<AttemptEnd>((resolve) => running.set(key, resolve));
-      // A stop does not end a person's session (ADR 0127): only the test ends it.
+      // A stop does not end a person's session: only the test ends it.
       return { ended, stop: () => {} };
     },
     progress: (ref) =>
@@ -93,7 +91,7 @@ const process = async (
     const now = lane(store);
     if (sessions && now?.kind === 'stuck' && now.reason.kind === 'waiting_for_session') {
       if (kill === 'parked') return;
-      // A batch serve parked is held by serve's lease: brew --take takes it (ADR 0124).
+      // A batch serve parked is held by serve's lease: brew --take takes it.
       const held = store.batchLeases(t0).find((lease) => lease.batchId === '12-1');
       if (held !== undefined && held.owner !== 'ann') {
         const handover = { batchId: '12-1', owner: 'ann', by: 'ann', via: 'terminal' } as const;

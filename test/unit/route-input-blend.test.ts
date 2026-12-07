@@ -9,6 +9,7 @@ import { routeOf } from '../../src/brewers/attempt-plan.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { KeptFile, MergeResult } from '../../src/schemas/store.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-10-22T13:00:00.000Z';
 const tip = 'e'.repeat(40);
@@ -18,8 +19,8 @@ const pullRequest = 'https://github.com/acme/api/pull/12';
 const OPEN = 'open-pull-request';
 
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'label', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label', source: 'label' }),
 ];
 
 /** One finished attempt of `stepId` in a worktree of its own. */
@@ -30,9 +31,8 @@ const attempt = (
 ): Event[] => {
   const ref = { batchId: '12-1', stepId, attempt: number };
   return [
-    { type: 'step.scheduled', ...ref, deadlineAt },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       worktree: {
@@ -41,14 +41,13 @@ const attempt = (
         branch: `foedrum/12-1/${stepId}-${number}`,
         commit: 'c'.repeat(40),
       },
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       ...finished,
-    },
+    }),
   ];
 };
 
@@ -69,14 +68,13 @@ const outDocOf = (stepId: string): string | undefined =>
 
 /** The route input of the Blender's attempt 1, sent from green's conflict. */
 const fromGreen = (merge: MergeResult | undefined) => {
-  const sent: Event = {
-    type: 'step.scheduled',
+  const sent: Event = eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: 'blend',
     attempt: 1,
     deadlineAt,
     route: { from: 'green', why: 'failed', cause: { kind: 'conflict', tip } },
-  };
+  });
   const conflicted = attempt('green', 1, {
     outcome: { kind: 'failed', retryable: false, reason: 'conflicts with main in src/a.ts' },
   });
@@ -90,23 +88,21 @@ const fromGreen = (merge: MergeResult | undefined) => {
 
 /** The route input of the Blender's attempt 1, sent from the open pull request's conflict. */
 const fromPullRequest = (merge: MergeResult | undefined) => {
-  const sent = {
-    type: 'step.scheduled',
+  const sent = eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: 'blend',
     attempt: 1,
     deadlineAt,
     route: { from: OPEN, why: 'pull_request', pullRequest, head, cause: 'conflict', tip },
-  } as Event;
-  const checked: Event = {
-    type: 'pull_request.base_checked',
+  }) as Event;
+  const checked: Event = eventBuilders['pull_request.base_checked']({
     batchId: '12-1',
     pullRequest,
     branch: 'main',
     tip,
     head,
     conflicts: ['src/a.ts'],
-  };
+  });
   return routeOf(
     batchOf([...attempt('implement', 1), ...attempt(OPEN, 1), checked, sent]),
     { batchId: '12-1', stepId: 'blend', attempt: 1 },

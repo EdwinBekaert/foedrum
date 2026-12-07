@@ -1,5 +1,5 @@
 // What `node --test` wrote as TAP, recorded once from real runs (test/fixtures/node-test-tap/), for
-// the tests whose check steps run a target's tests without a process (ADR 0021, ADR 0550).
+// the tests whose check steps run a target's tests without a process.
 
 import { readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';

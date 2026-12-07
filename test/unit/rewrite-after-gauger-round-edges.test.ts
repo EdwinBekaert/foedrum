@@ -15,6 +15,7 @@ import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { askedReview, reviewRoute } from '../helpers/answered-round.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
 import { commitGraphGit, type GraphCommit } from '../helpers/commit-graph-git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { fixPullRequest } from '../helpers/open-pull-request.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
@@ -125,15 +126,15 @@ const NOW = '2026-10-15T12:00:00.000Z';
 const at = (stepId: string, attempt: number) => ({ batchId: BATCH, stepId, attempt });
 const pathOf = (stepId: string, attempt: number) => join('/work', `${stepId}-${attempt}`);
 
-const scheduled = (stepId: string, attempt: number, more: object = {}): Event => ({
-  type: 'step.scheduled',
+/** The fields of `stepId`#`attempt` as it is scheduled, with `more`. */
+const toRun = (stepId: string, attempt: number, more: object = {}) => ({
   ...at(stepId, attempt),
   deadlineAt: '2026-10-25T13:00:00.000Z',
   ...more,
 });
 
-const started = (stepId: string, attempt: number, letter: string): Event => ({
-  type: 'step.started',
+/** The fields of `stepId`#`attempt` as it starts in its worktree at the commit of `letter`. */
+const inTree = (stepId: string, attempt: number, letter: string) => ({
   at: NOW,
   ...at(stepId, attempt),
   session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: pathOf(stepId, attempt) },
@@ -145,23 +146,23 @@ const started = (stepId: string, attempt: number, letter: string): Event => ({
   },
 });
 
-const succeeded = (stepId: string, attempt: number, tip: string, output: object = {}): Event => ({
-  type: 'step.finished',
+/** The fields of `stepId`#`attempt` as it succeeds at the tip of `tip`, its out doc with `output`. */
+const doneAt = (stepId: string, attempt: number, tip: string, output: object = {}) => ({
   at: NOW,
   ...at(stepId, attempt),
   outcome: {
-    kind: 'succeeded',
+    kind: 'succeeded' as const,
     output: { status: 'done', summary: 'Done', assumptions: [], ...output },
   },
   tip: sha(tip),
 });
 
-const blocked = (stepId: string, attempt: number, kept?: readonly TastingFinding[]): Event => ({
-  type: 'step.finished',
+/** The fields of `stepId`#`attempt` as it ends asking for changes, with the findings `kept`. */
+const changesAsked = (stepId: string, attempt: number, kept?: readonly TastingFinding[]) => ({
   at: NOW,
   ...at(stepId, attempt),
   outcome: {
-    kind: 'failed',
+    kind: 'failed' as const,
     retryable: false,
     reason: 'blocked (findings): the step asks for changes',
   },
@@ -169,30 +170,28 @@ const blocked = (stepId: string, attempt: number, kept?: readonly TastingFinding
 });
 
 const ORDERED: Event[] = [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: BATCH,
     order: { issue: 12 },
     routeBy: '2026-10-25T13:00:00.000Z',
-  },
-  {
-    type: 'batch.recipe_chosen',
+  }),
+  recipeChosenBy.label({
     batchId: BATCH,
     recipe: 'stout',
     reason: 'label',
     source: 'label',
-  },
+  }),
 ];
 
 /** The tests, then the first code, which a Gauger round then leaves off the branch. */
 const CODED: Event[] = [
   ...ORDERED,
-  scheduled('gauge', 1),
-  started('gauge', 1, BASE),
-  succeeded('gauge', 1, G1, { tests: ['waits'], regressionTests: [] }),
-  scheduled('implement', 1),
-  started('implement', 1, G1),
-  succeeded('implement', 1, I1),
+  eventBuilders['step.scheduled'](toRun('gauge', 1)),
+  eventBuilders['step.started'](inTree('gauge', 1, BASE)),
+  eventBuilders['step.finished'](doneAt('gauge', 1, G1, { tests: ['waits'], regressionTests: [] })),
+  eventBuilders['step.scheduled'](toRun('implement', 1)),
+  eventBuilders['step.started'](inTree('implement', 1, G1)),
+  eventBuilders['step.finished'](doneAt('implement', 1, I1)),
 ];
 
 const GAUGE_DOCS = new Set([1, 2].map((attempt) => join(pathOf('gauge', attempt), 'gauge.md')));
@@ -243,14 +242,18 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
   it('gives the left-out commits and the text, but no earlier findings, when no Taster tasted yet', async () => {
     const events: Event[] = [
       ...CODED,
-      scheduled('implement', 2),
-      started('implement', 2, I1),
-      blocked('implement', 2),
-      scheduled('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
-      started('gauge', 2, G1),
-      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
-      scheduled('implement', 3),
-      started('implement', 3, G2),
+      eventBuilders['step.scheduled'](toRun('implement', 2)),
+      eventBuilders['step.started'](inTree('implement', 2, I1)),
+      eventBuilders['step.finished'](changesAsked('implement', 2)),
+      eventBuilders['step.scheduled'](
+        toRun('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('gauge', 2, G1)),
+      eventBuilders['step.finished'](
+        doneAt('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('implement', 3)),
+      eventBuilders['step.started'](inTree('implement', 3, G2)),
     ];
     const prompt = await planPrompt(events, 'implement', 3);
     assert.ok(inputText(prompt, 'leftOut').includes(short(I1)));
@@ -261,19 +264,25 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
   it("gives nothing to a round after the rewrite, though the first code's tip is still off its branch", async () => {
     const events: Event[] = [
       ...CODED,
-      scheduled('implement', 2),
-      started('implement', 2, I1),
-      blocked('implement', 2),
-      scheduled('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
-      started('gauge', 2, G1),
-      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      eventBuilders['step.scheduled'](toRun('implement', 2)),
+      eventBuilders['step.started'](inTree('implement', 2, I1)),
+      eventBuilders['step.finished'](changesAsked('implement', 2)),
+      eventBuilders['step.scheduled'](
+        toRun('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('gauge', 2, G1)),
+      eventBuilders['step.finished'](
+        doneAt('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      ),
       // The rewrite, which starts at the Gauger's tip and ends at I3.
-      scheduled('implement', 3),
-      started('implement', 3, G2),
-      succeeded('implement', 3, I3),
+      eventBuilders['step.scheduled'](toRun('implement', 3)),
+      eventBuilders['step.started'](inTree('implement', 3, G2)),
+      eventBuilders['step.finished'](doneAt('implement', 3, I3)),
       // A Taster's findings sent the batch back to the Cellarman, which starts at the rewrite's tip.
-      scheduled('implement', 4, { route: { from: 'taste', why: 'findings' } }),
-      started('implement', 4, I3),
+      eventBuilders['step.scheduled'](
+        toRun('implement', 4, { route: { from: 'taste', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('implement', 4, I3)),
     ];
     const prompt = await planPrompt(events, 'implement', 4);
     assert.ok(!hasInput(prompt, 'leftOut'));
@@ -281,7 +290,11 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     assert.doesNotMatch(prompt, MUST_HOLD);
     // The same rewrite, a start at the Gauger's tip instead, is given the first code's commit.
     const again = await planPrompt(
-      [...events.slice(0, -2), scheduled('implement', 4), started('implement', 4, G2)],
+      [
+        ...events.slice(0, -2),
+        eventBuilders['step.scheduled'](toRun('implement', 4)),
+        eventBuilders['step.started'](inTree('implement', 4, G2)),
+      ],
       'implement',
       4,
     );
@@ -292,16 +305,22 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
   it("names the earlier findings after the Taster's step, not the Cellarman's", async () => {
     const events: Event[] = [
       ...CODED,
-      scheduled('taste', 1),
-      started('taste', 1, I1),
-      blocked('taste', 1, [
-        { severity: 'major', why: 'The poll has no deadline', introduced: true },
-      ]),
-      scheduled('implement', 2, { route: { from: 'taste', why: 'findings' } }),
-      started('implement', 2, I1),
-      succeeded('implement', 2, F1, { dispositions: [{ disposition: 'fixed' }] }),
-      scheduled('implement', 3),
-      started('implement', 3, G2),
+      eventBuilders['step.scheduled'](toRun('taste', 1)),
+      eventBuilders['step.started'](inTree('taste', 1, I1)),
+      eventBuilders['step.finished'](
+        changesAsked('taste', 1, [
+          { severity: 'major', why: 'The poll has no deadline', introduced: true },
+        ]),
+      ),
+      eventBuilders['step.scheduled'](
+        toRun('implement', 2, { route: { from: 'taste', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('implement', 2, I1)),
+      eventBuilders['step.finished'](
+        doneAt('implement', 2, F1, { dispositions: [{ disposition: 'fixed' }] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('implement', 3)),
+      eventBuilders['step.started'](inTree('implement', 3, G2)),
     ];
     const prompt = await planPrompt(events, 'implement', 3);
     assert.ok(hasInput(prompt, 'earlierFindings'));
@@ -313,29 +332,47 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     const finding = (why: string): TastingFinding => ({ severity: 'major', why, introduced: true });
     const events: Event[] = [
       ...CODED,
-      scheduled('taste', 1),
-      started('taste', 1, I1),
-      blocked('taste', 1, [finding('The poll has no deadline')]),
-      scheduled('implement', 2, { route: { from: 'taste', why: 'findings' } }),
-      started('implement', 2, I1),
-      succeeded('implement', 2, F1, { dispositions: [{ disposition: 'fixed' }] }),
-      scheduled('taste-security', 1),
-      started('taste-security', 1, F1),
-      blocked('taste-security', 1, [finding('The bottle name reaches a command')]),
-      scheduled('implement', 3, { route: { from: 'taste-security', why: 'findings' } }),
-      started('implement', 3, F1),
-      succeeded('implement', 3, I3, { dispositions: [{ disposition: 'fixed' }] }),
-      scheduled('taste', 2),
-      started('taste', 2, I3),
-      blocked('taste', 2, [finding('The wait is not exact')]),
-      scheduled('implement', 4, { route: { from: 'taste', why: 'findings' } }),
-      started('implement', 4, I3),
-      blocked('implement', 4),
-      scheduled('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
-      started('gauge', 2, G1),
-      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
-      scheduled('implement', 5),
-      started('implement', 5, G2),
+      eventBuilders['step.scheduled'](toRun('taste', 1)),
+      eventBuilders['step.started'](inTree('taste', 1, I1)),
+      eventBuilders['step.finished'](
+        changesAsked('taste', 1, [finding('The poll has no deadline')]),
+      ),
+      eventBuilders['step.scheduled'](
+        toRun('implement', 2, { route: { from: 'taste', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('implement', 2, I1)),
+      eventBuilders['step.finished'](
+        doneAt('implement', 2, F1, { dispositions: [{ disposition: 'fixed' }] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('taste-security', 1)),
+      eventBuilders['step.started'](inTree('taste-security', 1, F1)),
+      eventBuilders['step.finished'](
+        changesAsked('taste-security', 1, [finding('The bottle name reaches a command')]),
+      ),
+      eventBuilders['step.scheduled'](
+        toRun('implement', 3, { route: { from: 'taste-security', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('implement', 3, F1)),
+      eventBuilders['step.finished'](
+        doneAt('implement', 3, I3, { dispositions: [{ disposition: 'fixed' }] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('taste', 2)),
+      eventBuilders['step.started'](inTree('taste', 2, I3)),
+      eventBuilders['step.finished'](changesAsked('taste', 2, [finding('The wait is not exact')])),
+      eventBuilders['step.scheduled'](
+        toRun('implement', 4, { route: { from: 'taste', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('implement', 4, I3)),
+      eventBuilders['step.finished'](changesAsked('implement', 4)),
+      eventBuilders['step.scheduled'](
+        toRun('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('gauge', 2, G1)),
+      eventBuilders['step.finished'](
+        doneAt('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('implement', 5)),
+      eventBuilders['step.started'](inTree('implement', 5, G2)),
     ];
     const text = inputText(await planPrompt(events, 'implement', 5), 'earlierFindings');
     const places = ['Round taste#1:', 'Round taste-security#1:', 'Round taste#2:'].map((round) =>
@@ -358,32 +395,46 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
       ...ORDERED.map((event) =>
         event.type === 'batch.recipe_chosen' ? { ...event, recipe: 'porter' } : event,
       ),
-      scheduled('gauge', 1),
-      started('gauge', 1, BASE),
-      succeeded('gauge', 1, G1, { tests: ['waits'], regressionTests: [] }),
-      scheduled('implement', 1),
-      started('implement', 1, G1),
-      succeeded('implement', 1, I1),
-      scheduled('correctness', 1),
-      started('correctness', 1, I1),
-      blocked('correctness', 1, [finding('The poll has no deadline')]),
-      scheduled('security', 1),
-      started('security', 1, I1),
-      blocked('security', 1, [finding('The bottle name reaches a command')]),
+      eventBuilders['step.scheduled'](toRun('gauge', 1)),
+      eventBuilders['step.started'](inTree('gauge', 1, BASE)),
+      eventBuilders['step.finished'](
+        doneAt('gauge', 1, G1, { tests: ['waits'], regressionTests: [] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('implement', 1)),
+      eventBuilders['step.started'](inTree('implement', 1, G1)),
+      eventBuilders['step.finished'](doneAt('implement', 1, I1)),
+      eventBuilders['step.scheduled'](toRun('correctness', 1)),
+      eventBuilders['step.started'](inTree('correctness', 1, I1)),
+      eventBuilders['step.finished'](
+        changesAsked('correctness', 1, [finding('The poll has no deadline')]),
+      ),
+      eventBuilders['step.scheduled'](toRun('security', 1)),
+      eventBuilders['step.started'](inTree('security', 1, I1)),
+      eventBuilders['step.finished'](
+        changesAsked('security', 1, [finding('The bottle name reaches a command')]),
+      ),
       // The group's route comes from its first blocked child; the other's finding is named by its step.
-      scheduled('implement', 2, { route: { from: 'correctness', why: 'findings' } }),
-      started('implement', 2, I1),
-      succeeded('implement', 2, F1, {
-        dispositions: [{ disposition: 'fixed' }, { step: 'security', disposition: 'fixed' }],
-      }),
-      scheduled('implement', 3),
-      started('implement', 3, F1),
-      blocked('implement', 3),
-      scheduled('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
-      started('gauge', 2, G1),
-      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
-      scheduled('implement', 4),
-      started('implement', 4, G2),
+      eventBuilders['step.scheduled'](
+        toRun('implement', 2, { route: { from: 'correctness', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('implement', 2, I1)),
+      eventBuilders['step.finished'](
+        doneAt('implement', 2, F1, {
+          dispositions: [{ disposition: 'fixed' }, { step: 'security', disposition: 'fixed' }],
+        }),
+      ),
+      eventBuilders['step.scheduled'](toRun('implement', 3)),
+      eventBuilders['step.started'](inTree('implement', 3, F1)),
+      eventBuilders['step.finished'](changesAsked('implement', 3)),
+      eventBuilders['step.scheduled'](
+        toRun('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('gauge', 2, G1)),
+      eventBuilders['step.finished'](
+        doneAt('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('implement', 4)),
+      eventBuilders['step.started'](inTree('implement', 4, G2)),
     ];
     const prompt = await planPrompt(events, 'implement', 4);
     const text = inputText(prompt, 'earlierFindings');
@@ -399,31 +450,47 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
       ...ORDERED.map((event) =>
         event.type === 'batch.recipe_chosen' ? { ...event, recipe: 'porter' } : event,
       ),
-      scheduled('gauge', 1),
-      started('gauge', 1, BASE),
-      succeeded('gauge', 1, G1, { tests: ['waits'], regressionTests: [] }),
-      scheduled('implement', 1),
-      started('implement', 1, G1),
-      succeeded('implement', 1, I1),
-      scheduled('correctness', 1),
-      started('correctness', 1, I1),
-      blocked('correctness', 1, [finding('The poll has no deadline')]),
-      scheduled('security', 1),
-      started('security', 1, I1),
-      blocked('security', 1, [finding('The bottle name reaches a command')]),
-      scheduled('implement', 2, { route: { from: 'correctness', why: 'findings' } }),
-      started('implement', 2, I1),
-      succeeded('implement', 2, F1, {
-        dispositions: [{ disposition: 'fixed' }, { step: 'security', disposition: 'fixed' }],
-      }),
-      scheduled('taste-late', 1),
-      started('taste-late', 1, F1),
-      blocked('taste-late', 1, [finding('The page about the wait is out of date')]),
-      scheduled('gauge', 2, { route: { from: 'taste-late', why: 'findings' } }),
-      started('gauge', 2, G1),
-      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
-      scheduled('implement', 3),
-      started('implement', 3, G2),
+      eventBuilders['step.scheduled'](toRun('gauge', 1)),
+      eventBuilders['step.started'](inTree('gauge', 1, BASE)),
+      eventBuilders['step.finished'](
+        doneAt('gauge', 1, G1, { tests: ['waits'], regressionTests: [] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('implement', 1)),
+      eventBuilders['step.started'](inTree('implement', 1, G1)),
+      eventBuilders['step.finished'](doneAt('implement', 1, I1)),
+      eventBuilders['step.scheduled'](toRun('correctness', 1)),
+      eventBuilders['step.started'](inTree('correctness', 1, I1)),
+      eventBuilders['step.finished'](
+        changesAsked('correctness', 1, [finding('The poll has no deadline')]),
+      ),
+      eventBuilders['step.scheduled'](toRun('security', 1)),
+      eventBuilders['step.started'](inTree('security', 1, I1)),
+      eventBuilders['step.finished'](
+        changesAsked('security', 1, [finding('The bottle name reaches a command')]),
+      ),
+      eventBuilders['step.scheduled'](
+        toRun('implement', 2, { route: { from: 'correctness', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('implement', 2, I1)),
+      eventBuilders['step.finished'](
+        doneAt('implement', 2, F1, {
+          dispositions: [{ disposition: 'fixed' }, { step: 'security', disposition: 'fixed' }],
+        }),
+      ),
+      eventBuilders['step.scheduled'](toRun('taste-late', 1)),
+      eventBuilders['step.started'](inTree('taste-late', 1, F1)),
+      eventBuilders['step.finished'](
+        changesAsked('taste-late', 1, [finding('The page about the wait is out of date')]),
+      ),
+      eventBuilders['step.scheduled'](
+        toRun('gauge', 2, { route: { from: 'taste-late', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('gauge', 2, G1)),
+      eventBuilders['step.finished'](
+        doneAt('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('implement', 3)),
+      eventBuilders['step.started'](inTree('implement', 3, G2)),
     ];
     const text = inputText(await planPrompt(events, 'implement', 3), 'earlierFindings');
     assert.ok(text.includes('The bottle name reaches a command'), text);
@@ -433,23 +500,26 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
   it("names the earlier findings after the step a person's review went back to when no Taster's round is among them", async () => {
     const events: Event[] = [
       ...CODED,
-      {
-        type: 'pull_request.reviews_read',
+      eventBuilders['pull_request.reviews_read']({
         batchId: BATCH,
         pullRequest: fixPullRequest,
         reviews: [askedReview],
-      },
-      scheduled('implement', 2, { route: reviewRoute([81]) }),
-      started('implement', 2, I1),
-      succeeded('implement', 2, F1),
-      scheduled('implement', 3),
-      started('implement', 3, F1),
-      blocked('implement', 3),
-      scheduled('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
-      started('gauge', 2, G1),
-      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
-      scheduled('implement', 4),
-      started('implement', 4, G2),
+      }),
+      eventBuilders['step.scheduled'](toRun('implement', 2, { route: reviewRoute([81]) })),
+      eventBuilders['step.started'](inTree('implement', 2, I1)),
+      eventBuilders['step.finished'](doneAt('implement', 2, F1)),
+      eventBuilders['step.scheduled'](toRun('implement', 3)),
+      eventBuilders['step.started'](inTree('implement', 3, F1)),
+      eventBuilders['step.finished'](changesAsked('implement', 3)),
+      eventBuilders['step.scheduled'](
+        toRun('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('gauge', 2, G1)),
+      eventBuilders['step.finished'](
+        doneAt('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('implement', 4)),
+      eventBuilders['step.started'](inTree('implement', 4, G2)),
     ];
     const prompt = await planPrompt(events, 'implement', 4);
     assert.ok(inputText(prompt, 'earlierFindings').includes('Review round implement#2:'), prompt);
@@ -461,23 +531,37 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     const finding = (why: string): TastingFinding => ({ severity: 'major', why, introduced: true });
     const events: Event[] = [
       ...CODED,
-      scheduled('fine', 1),
-      started('fine', 1, I1),
-      blocked('fine', 1, [finding('The wait could be simpler')]),
-      scheduled('implement', 2, { route: { from: 'fine', why: 'findings' } }),
-      started('implement', 2, I1),
-      succeeded('implement', 2, F1, { dispositions: [{ disposition: 'fixed' }] }),
-      scheduled('taste', 1),
-      started('taste', 1, F1),
-      blocked('taste', 1, [finding('The poll has no deadline')]),
-      scheduled('implement', 3, { route: { from: 'taste', why: 'findings' } }),
-      started('implement', 3, F1),
-      blocked('implement', 3),
-      scheduled('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
-      started('gauge', 2, G1),
-      succeeded('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
-      scheduled('implement', 4),
-      started('implement', 4, G2),
+      eventBuilders['step.scheduled'](toRun('fine', 1)),
+      eventBuilders['step.started'](inTree('fine', 1, I1)),
+      eventBuilders['step.finished'](
+        changesAsked('fine', 1, [finding('The wait could be simpler')]),
+      ),
+      eventBuilders['step.scheduled'](
+        toRun('implement', 2, { route: { from: 'fine', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('implement', 2, I1)),
+      eventBuilders['step.finished'](
+        doneAt('implement', 2, F1, { dispositions: [{ disposition: 'fixed' }] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('taste', 1)),
+      eventBuilders['step.started'](inTree('taste', 1, F1)),
+      eventBuilders['step.finished'](
+        changesAsked('taste', 1, [finding('The poll has no deadline')]),
+      ),
+      eventBuilders['step.scheduled'](
+        toRun('implement', 3, { route: { from: 'taste', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('implement', 3, F1)),
+      eventBuilders['step.finished'](changesAsked('implement', 3)),
+      eventBuilders['step.scheduled'](
+        toRun('gauge', 2, { route: { from: 'implement', why: 'findings' } }),
+      ),
+      eventBuilders['step.started'](inTree('gauge', 2, G1)),
+      eventBuilders['step.finished'](
+        doneAt('gauge', 2, G2, { tests: ['waits', 'is exact'], regressionTests: [] }),
+      ),
+      eventBuilders['step.scheduled'](toRun('implement', 4)),
+      eventBuilders['step.started'](inTree('implement', 4, G2)),
     ];
     const text = inputText(await planPrompt(events, 'implement', 4), 'earlierFindings');
     assert.ok(text.includes('The poll has no deadline'), text);
@@ -488,10 +572,10 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
     const events: Event[] = [
       ...CODED,
       // Abandoned while it ran: no end, no tip, and so no commit to list.
-      scheduled('implement', 2),
-      started('implement', 2, I1),
-      scheduled('implement', 3),
-      started('implement', 3, G2),
+      eventBuilders['step.scheduled'](toRun('implement', 2)),
+      eventBuilders['step.started'](inTree('implement', 2, I1)),
+      eventBuilders['step.scheduled'](toRun('implement', 3)),
+      eventBuilders['step.started'](inTree('implement', 3, G2)),
     ];
     const text = inputText(await planPrompt(events, 'implement', 3), 'leftOut');
     assert.equal(text.match(/^commit /gm)?.length, 1, text);
@@ -501,12 +585,12 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
   it('lists no commit of an earlier attempt whose tip its branch holds, as it lists the one it does not', async () => {
     const events: Event[] = [
       ...CODED,
-      scheduled('implement', 2),
-      started('implement', 2, I1),
-      succeeded('implement', 2, F1),
+      eventBuilders['step.scheduled'](toRun('implement', 2)),
+      eventBuilders['step.started'](inTree('implement', 2, I1)),
+      eventBuilders['step.finished'](doneAt('implement', 2, F1)),
       // Starts over the first code's tip, which holds it, and not over the second attempt's.
-      scheduled('implement', 3),
-      started('implement', 3, H1),
+      eventBuilders['step.scheduled'](toRun('implement', 3)),
+      eventBuilders['step.started'](inTree('implement', 3, H1)),
     ];
     const text = inputText(await planPrompt(events, 'implement', 3), 'leftOut');
     assert.equal(text.match(/^commit /gm)?.length, 1, text);
@@ -518,11 +602,11 @@ describe('the edges of what a rewriting Cellarman is given (#1305, ADR 0500)', (
   it("gives a brewer that is no Cellarman nothing, though its earlier attempt's commit is off its branch", async () => {
     const events: Event[] = [
       ...CODED,
-      scheduled('fine', 1),
-      started('fine', 1, I1),
-      succeeded('fine', 1, F1),
-      scheduled('fine', 2),
-      started('fine', 2, G2),
+      eventBuilders['step.scheduled'](toRun('fine', 1)),
+      eventBuilders['step.started'](inTree('fine', 1, I1)),
+      eventBuilders['step.finished'](doneAt('fine', 1, F1)),
+      eventBuilders['step.scheduled'](toRun('fine', 2)),
+      eventBuilders['step.started'](inTree('fine', 2, G2)),
     ];
     const prompt = await planPrompt(events, 'fine', 2);
     assert.ok(!hasInput(prompt, 'leftOut'));

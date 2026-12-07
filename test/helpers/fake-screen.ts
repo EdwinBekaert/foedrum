@@ -1,4 +1,4 @@
-// A fake terminal for the tests of `foedrum brew`'s live line (ADR 0174), with what those tests read
+// A fake terminal for the tests of `foedrum brew`'s live line, with what those tests read
 // off a line it drew.
 
 import assert from 'node:assert/strict';
@@ -14,7 +14,7 @@ export const aborted = (signal: AbortSignal): Promise<void> =>
   });
 
 /**
- * A terminal over a fake screen (ADR 0174): it keeps what the live line shows now, every call and
+ * A terminal over a fake screen: it keeps what the live line shows now, every call and
  * every lasting line in order, and the lasting lines printed while the live line was on screen.
  */
 export const fakeScreen = (width: number | 'unknown', marks: readonly string[] = SPINNER) => {
@@ -61,7 +61,7 @@ export const fakeScreen = (width: number | 'unknown', marks: readonly string[] =
       columns = to;
       for (const handler of [...resizers]) handler();
     },
-    /** The live lines drawn, each without its spinner and the batch's number and time (ADR 0456). */
+    /** The live lines drawn, each without its spinner and the batch's number and time. */
     texts: (): string[] =>
       rewrites().map((text) => {
         assert.ok(SPINNER.includes(text[0] ?? ''), `a spinner starts ${JSON.stringify(text)}`);
@@ -74,7 +74,7 @@ export const fakeScreen = (width: number | 'unknown', marks: readonly string[] =
 
 /**
  * The batch's number and brewed time that lead a live line after its spinner, and the ` / ` after
- * them (ADR 0456): `#34 brewed 24m 54s`, or `#34 brewed 1h 12m` from an hour.
+ * them: `#34 brewed 24m 54s`, or `#34 brewed 1h 12m` from an hour.
  */
 const BATCH_TIME = /^\S*#\d+ brewed (?:\d+h \d+m|(?:\d+m )?\d+s) \/ /;
 

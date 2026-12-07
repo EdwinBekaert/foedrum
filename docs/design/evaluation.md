@@ -191,7 +191,8 @@ A dry run keeps its records in a `dry-run/` folder of their own, inside the fold
   - a cheaper level that might be enough: a step whose entry on the model in use did no worse than its baseline, with the level below never tasted for that brewer, recipe and effort.
 
   `tastingSuggestions` in `src/engine/tasting-suggestions.ts` builds the list, which `foedrum taste` (#1143) is to show whole; until it comes, the line says that a Flight tastes a model as this page describes ([ADR 0438](../adr/0438-doctor-reports-the-brewery-files-the-brew-setup-refuses-and-reads-an-older-event-log-as-what-it-is.md)).
-  Rack keeps a finished batch in the store until its group's newest attempt's deadline is 30 days old, so the 30 days hold after a rack run; an event log doctor cannot read is named on the line instead, and the rest of the report goes on. An event log in an older format is named by its schema version: the next `foedrum brew` or `foedrum serve` upgrades it, and it is no problem.
+  Rack keeps a finished batch in the store until its group's newest attempt's deadline is 30 days old, so the 30 days hold after a rack run; an event log doctor cannot read is named on the line instead, and the rest of the report goes on.
+An event log in an older format is named by its schema version: the next `foedrum brew` or `foedrum serve` upgrades it, and it is no problem.
 
 ## Not built yet
 

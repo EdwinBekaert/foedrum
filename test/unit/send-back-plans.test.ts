@@ -19,6 +19,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { ownGitDirsRoot } from '../../src/workspace/attempt-worktrees.ts';
 import type { Git, GitResult } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 
 const noFiles = readBreweryFiles(join(FOEDRUM_DEFAULTS, 'no-such-brewery'));
@@ -50,41 +51,40 @@ const sessions: Record<string, string> = {
 };
 const at = (stepId: string): AttemptRef => ({ batchId: '12-1', stepId, attempt: 1 });
 const started = (stepId: string, commit: string): Event[] => [
-  { type: 'step.scheduled', ...at(stepId), deadlineAt: deadlineAt(stepId) },
-  {
-    type: 'step.started',
+  eventBuilders['step.scheduled']({ ...at(stepId), deadlineAt: deadlineAt(stepId) }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...at(stepId),
     session: { id: sessions[stepId] ?? '', worktree: worktree(stepId, commit).path },
     worktree: worktree(stepId, commit),
-  },
+  }),
 ];
-const ordered: Event[] = [
-  {
-    type: 'batch.ordered',
+/** Batch 12-1 ordered, a sub-order of `parentBatchId` when given, with its map finished. */
+const orderedIn = (parentBatchId?: string): Event[] => [
+  eventBuilders['batch.ordered']({
     batchId: '12-1',
     order: { issue: 12 },
     routeBy: '2026-10-18T14:00:00.000Z',
-  },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+    ...(parentBatchId === undefined ? {} : { parentBatchId }),
+  }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l' }),
   // The Maltster's map, which the Gauger, Cellarman and the Finer read.
   ...started('map', gaugeStart),
-  {
-    type: 'step.finished',
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('map'),
     outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Mapped', assumptions: [] } },
-  },
+  }),
 ];
+const ordered = orderedIn();
 const gauged: Event[] = [
   ...started('gauge', gaugeStart),
-  {
-    type: 'step.finished',
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     ...at('gauge'),
     outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Red', tests: ['adds'] } },
     tip: gaugeTip,
-  },
+  }),
 ];
 
 // The Gauger's commits: a test file in the map's test area, and a fixture outside it.
@@ -222,12 +222,9 @@ describe('createAttemptPlans: the checks before the end (ADR 0381)', () => {
 
   it('holds no red tests when the batch has no red step', async () => {
     // Nip without test-first skips its survey, its Gauger and its red proof.
-    const skipped: Event[] = ['survey', 'survey-check', 'gauge', 'red'].map((stepId) => ({
-      type: 'step.skipped',
-      batchId: '12-1',
-      stepId,
-      when: 'recipe.testFirst',
-    }));
+    const skipped: Event[] = ['survey', 'survey-check', 'gauge', 'red'].map((stepId) =>
+      eventBuilders['step.skipped']({ batchId: '12-1', stepId, when: 'recipe.testFirst' }),
+    );
     const events = [...ordered, ...skipped, ...started('implement', 'c'.repeat(40))];
     const plan = await plansOf(events).plan(startOf('implement'));
     assert.deepEqual(plan.sendBack?.checks, sendBackChecks(checks, 'linux'));
@@ -279,35 +276,30 @@ describe('createAttemptPlans: the lockfile refresh after a release bump (ADR 041
   const lib = 'https://github.com/acme/lib/pull/5';
   /** Order #1: #12 in acme/api waits on #11 in acme/lib by `kind`; #11 merged, v1.4.0 released. */
   const subOrder = (kind: 'code' | 'release'): Event[] => [
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: '1-1',
       order: { issue: 1 },
       routeBy: '2026-10-18T14:00:00.000Z',
-    },
-    {
-      type: 'order.decomposed',
+    }),
+    eventBuilders['order.decomposed']({
       batchId: '1-1',
       subOrders: [
         { issue: 11, repo: 'acme/lib' },
         { issue: 12, repo: 'acme/api' },
       ],
       dependencies: [{ subOrder: 12, blockedBy: 11, kind }],
-    },
-    { type: 'batch.on_tap', batchId: '1-1', pullRequests: [] },
-    {
-      type: 'batch.ordered',
+    }),
+    eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
+    eventBuilders['batch.ordered']({
       batchId: '11-1',
       order: { issue: 11 },
       parentBatchId: '1-1',
       routeBy: '2026-10-18T14:00:00.000Z',
-    },
-    { type: 'batch.on_tap', batchId: '11-1', pullRequests: [lib] },
-    { type: 'pull_request.ended', batchId: '11-1', pullRequest: lib, state: 'merged' },
-    { type: 'release.observed', repo: 'acme/lib', package: 'lib', version: 'v1.4.0' },
-    ...ordered.map((event) =>
-      event.type === 'batch.ordered' ? { ...event, parentBatchId: '1-1' } : event,
-    ),
+    }),
+    eventBuilders['batch.on_tap']({ batchId: '11-1', pullRequests: [lib] }),
+    eventBuilders['pull_request.ended']({ batchId: '11-1', pullRequest: lib, state: 'merged' }),
+    eventBuilders['release.observed']({ repo: 'acme/lib', package: 'lib', version: 'v1.4.0' }),
+    ...orderedIn('1-1'),
     ...gauged,
   ];
 

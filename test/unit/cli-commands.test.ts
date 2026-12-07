@@ -296,6 +296,8 @@ describe('foedrum: commands that change state', () => {
       cancel: ['cancel', '23'],
       // Sub-order #91 of order #90, never brewed, merged by hand.
       merged: ['merged', '91', 'https://github.com/acme/app/pull/5'],
+      // Sub-order #92 of order #90, never brewed, left out.
+      drop: ['drop', '92', 'not worth building'],
       pause: ['pause', '21'],
       continue: ['continue', '21'],
       // 22-1 brews again after the retry above; cancel ended 23-1.
@@ -356,7 +358,10 @@ describe('foedrum: commands that change state', () => {
       tx.append(
         eventBuilders['order.decomposed']({
           batchId: '90-1',
-          subOrders: [{ issue: 91, repo: 'acme/app' }],
+          subOrders: [
+            { issue: 91, repo: 'acme/app' },
+            { issue: 92, repo: 'acme/app' },
+          ],
           dependencies: [],
         }),
       );

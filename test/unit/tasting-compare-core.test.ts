@@ -33,9 +33,10 @@ import { settleAttempt } from '../../src/engine/brewer-runner.ts';
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { parseJsonc } from '../../src/formats/jsonc.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, Receipt, StuckReason } from '../../src/schemas/events.ts';
 import type { TastingFinding } from '../../src/schemas/out-doc.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { scriptedOutDoc } from '../helpers/nip-fixture.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
@@ -344,22 +345,24 @@ describe('attemptsOf', () => {
 });
 
 describe('recordOf', () => {
-  /** An event of a run's store, with only the fields recordOf reads. */
-  const event = (fields: Record<string, unknown>) => ({ event: fields as unknown as Event });
-  const tasted = event({
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '1-1',
-    stepId: 'taste',
-    attempt: 1,
-    outcome: { kind: 'succeeded', output: { findings: [finding('src/a.ts', 3)] } },
-    usage: USAGE,
-    receipt: { turns: 4, durationMs: 9_000 },
-  });
+  /** An event as a run's store holds it. */
+  const stored = (event: Event) => ({ event });
+  const tasted = stored(
+    eventBuilders['step.finished']({
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '1-1',
+      stepId: 'taste',
+      attempt: 1,
+      outcome: { kind: 'succeeded', output: { findings: [finding('src/a.ts', 3)] } },
+      usage: USAGE,
+      // The record reads only these of a receipt.
+      receipt: { turns: 4, durationMs: 9_000 } as Receipt,
+    }),
+  );
 
   it("reads a batch on tap, and its Tasters' attempts", () => {
     const record = recordOf(
-      [tasted, event({ type: 'batch.on_tap', batchId: '1-1', pullRequests: [] })],
+      [tasted, stored(eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }))],
       'together-7',
     );
     assert.equal(record.ended, 'on_tap');
@@ -370,49 +373,51 @@ describe('recordOf', () => {
   });
 
   it('reads a Stuck batch by its reason, and one that never ended as not ended', () => {
-    const stuck = event({
-      type: 'batch.stuck',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '1-1',
-      reason: { kind: 'attempts_exhausted' },
-    });
+    const stuck = stored(
+      eventBuilders['batch.stuck']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '1-1',
+        // The record reads only the kind of a reason.
+        reason: { kind: 'attempts_exhausted' } as StuckReason,
+      }),
+    );
     assert.equal(recordOf([tasted, stuck], 'together-7').ended, 'stuck: attempts_exhausted');
     assert.equal(recordOf([tasted], 'together-7').ended, 'not ended');
-    const cancelled = event({
-      type: 'batch.cancelled',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '1-1',
-    });
+    const cancelled = stored(
+      eventBuilders['batch.cancelled']({ at: '2026-10-15T12:00:00.000Z', batchId: '1-1' }),
+    );
     assert.equal(recordOf([cancelled], 'together-7').ended, 'cancelled');
   });
 
   it('reads a run its scripted step ended after the first tasting round as after round 1 (ADR 0354)', () => {
     const blocked = (summary: string) =>
-      event({
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '1-1',
-        reason: { kind: 'blocked', stepId: 'implement', blockerKind: 'environment', summary },
-      });
+      stored(
+        eventBuilders['batch.stuck']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '1-1',
+          reason: { kind: 'blocked', stepId: 'implement', blockerKind: 'environment', summary },
+        }),
+      );
     assert.equal(recordOf([tasted, blocked(ROUND_ONE_END)], 'together-7').ended, 'after round 1');
     assert.equal(recordOf([tasted, blocked('No disk left')], 'together-7').ended, 'stuck: blocked');
   });
 
   it("reads a Taster blocked by its findings as an attempt that reviewed, its findings from the event's record (ADR 0354)", () => {
     const blocked = (more: number) =>
-      event({
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '1-1',
-        stepId: 'taste',
-        attempt: 1,
-        outcome: {
-          kind: 'failed',
-          retryable: false,
-          reason: 'blocked (findings): the Taster asks for changes: One finding',
-        },
-        findings: { kept: [finding('src/a.ts', 3)], more },
-      });
+      stored(
+        eventBuilders['step.finished']({
+          at: '2026-10-15T12:00:00.000Z',
+          batchId: '1-1',
+          stepId: 'taste',
+          attempt: 1,
+          outcome: {
+            kind: 'failed',
+            retryable: false,
+            reason: 'blocked (findings): the Taster asks for changes: One finding',
+          },
+          findings: { kept: [finding('src/a.ts', 3)], more },
+        }),
+      );
     const [read] = recordOf([blocked(0)], 'together-7').attempts;
     assert.deepEqual(read?.findings, [finding('src/a.ts', 3)]);
     assert.equal(read?.failure, undefined);
@@ -449,13 +454,15 @@ describe('recordOf', () => {
   });
 
   it('reads the last end of a batch that was resumed after it was Stuck', () => {
-    const stuck = event({
-      type: 'batch.stuck',
-      at: '2026-10-15T12:00:00.000Z',
-      batchId: '1-1',
-      reason: { kind: 'attempts_exhausted' },
-    });
-    const onTap = event({ type: 'batch.on_tap', batchId: '1-1', pullRequests: [] });
+    const stuck = stored(
+      eventBuilders['batch.stuck']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId: '1-1',
+        // The record reads only the kind of a reason.
+        reason: { kind: 'attempts_exhausted' } as StuckReason,
+      }),
+    );
+    const onTap = stored(eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }));
     assert.equal(recordOf([stuck, tasted, onTap], 'together-7').ended, 'on_tap');
   });
 });

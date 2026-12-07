@@ -30,7 +30,7 @@ import { claudeArgs } from '../../src/brewers/claude-command.ts';
 import { serveSetup } from '../../src/cli/serve-config.ts';
 import { readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { parseJsonc } from '../../src/formats/jsonc.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { nipBreweryFiles } from '../helpers/nip-fixture.ts';
 import { makeTempDir } from '../helpers/temp-dir.ts';
 
@@ -339,24 +339,22 @@ describe('tasting-compare --real --brewer taster (ADR 0402)', () => {
     it("a settings run's record keeps its settings, which its stop asks by", () => {
       const events = [
         {
-          event: {
-            type: 'step.started',
+          event: eventBuilders['step.started']({
             at: '2026-10-15T12:00:00.000Z',
             batchId: '1-1',
             stepId: 'together',
             attempt: 1,
             session: { id: 'session-together', worktree: 'w' },
-          } as unknown as Event,
+          }),
         },
         {
-          event: {
-            type: 'step.finished',
+          event: eventBuilders['step.finished']({
             at: '2026-10-15T12:00:00.000Z',
             batchId: '1-1',
             stepId: 'together',
             attempt: 1,
             outcome: { kind: 'succeeded', output: { findings: [] } },
-          } as unknown as Event,
+          }),
         },
       ];
       const record = realRecordOf(

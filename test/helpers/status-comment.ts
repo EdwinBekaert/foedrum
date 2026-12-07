@@ -25,7 +25,7 @@ export interface StatusCommentOptions {
   /** How the comment's `Next:` line names the batch's work. */
   called?: Arguments[14];
   filed?: Arguments[15];
-  /** The gh login of the driver that writes the comment, which names who answered or stopped (ADR 0497). */
+  /** The gh login of the driver that writes the comment, which names who answered or stopped. */
   login?: Arguments[16];
 }
 

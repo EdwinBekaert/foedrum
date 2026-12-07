@@ -8,6 +8,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Event, StuckReason } from '../../src/schemas/events.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import {
   baseChecked,
   baseTip,
@@ -77,15 +78,21 @@ describe("decide: a person's retry of a pull request Stuck on its conflict (#140
     ...stepOf('b1', 'implement', 1),
     scheduledOf('b1', 'green', 1),
     ...stepOf('b1', 'green', 1),
-    { type: 'step.skipped', batchId: 'b1', stepId: 'blend', when: 'it runs only when sent' },
+    eventBuilders['step.skipped']({
+      batchId: 'b1',
+      stepId: 'blend',
+      when: 'it runs only when sent',
+    }),
     scheduledOf('b1', OPEN, 1),
     pushed('b1', firstHead),
-    { type: 'effect.applied', key: JSON.stringify(['b1', 'pull_request']), result: fixPullRequest },
+    eventBuilders['effect.applied']({
+      key: JSON.stringify(['b1', 'pull_request']),
+      result: fixPullRequest,
+    }),
     ...stepOf('b1', OPEN, 1, { pullRequest: fixPullRequest }),
-    { type: 'batch.on_tap', batchId: 'b1', pullRequests: [fixPullRequest] },
+    eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [fixPullRequest] }),
     baseChecked('b1', firstHead, baseTip, { conflicts: ['src/a.ts'] }),
-    {
-      type: 'batch.stuck',
+    eventBuilders['batch.stuck']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: 'b1',
       reason: {
@@ -100,7 +107,7 @@ describe("decide: a person's retry of a pull request Stuck on its conflict (#140
       },
       options: ['retry'],
       remindAt: '2026-10-17T12:00:00.000Z',
-    } as Event,
+    }) as Event,
   ];
   const retry: Command = { kind: 'retry', batchId: 'b1', ...by };
 

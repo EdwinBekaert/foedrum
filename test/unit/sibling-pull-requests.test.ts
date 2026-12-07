@@ -21,6 +21,7 @@ import {
 } from '../../src/engine/sibling-pull-requests.ts';
 import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
 import { subOrderMerged } from '../helpers/sub-order-merged.ts';
 
@@ -33,22 +34,28 @@ const routeBy = '2026-10-31T13:00:00.000Z';
 /** Every target repository public, as an order of public repositories only reads. */
 const allPublic: VisibilityOf = () => 'public';
 
-const ordered = (batchId: string, issue: number, parentBatchId?: string): Event => ({
-  type: 'batch.ordered',
-  batchId,
-  order: { issue },
-  ...(parentBatchId === undefined ? {} : { parentBatchId }),
+// Order #1, and its sub-orders #2 and #3 brewed as batches under it.
+const ordered1 = eventBuilders['batch.ordered']({ batchId: '1-1', order: { issue: 1 }, routeBy });
+const ordered2 = eventBuilders['batch.ordered']({
+  batchId: '2-1',
+  order: { issue: 2 },
+  parentBatchId: '1-1',
+  routeBy,
+});
+const ordered3 = eventBuilders['batch.ordered']({
+  batchId: '3-1',
+  order: { issue: 3 },
+  parentBatchId: '1-1',
   routeBy,
 });
 /** The ledger's open of `batchId`'s pull request, and the batch on tap with it. */
 const opened = (batchId: string, url: string): Event[] => [
-  { type: 'effect.applied', key: effectKey.encode(pullRequestKey(batchId)), result: url },
-  { type: 'batch.on_tap', batchId, pullRequests: [url] },
+  eventBuilders['effect.applied']({ key: effectKey.encode(pullRequestKey(batchId)), result: url }),
+  eventBuilders['batch.on_tap']({ batchId, pullRequests: [url] }),
 ];
-const merged = (batchId: string, pullRequest: string): Event => ({
-  type: 'pull_request.ended',
-  batchId,
-  pullRequest,
+const libMerges = eventBuilders['pull_request.ended']({
+  batchId: '2-1',
+  pullRequest: libPull,
   state: 'merged',
 });
 
@@ -57,19 +64,18 @@ const merged = (batchId: string, pullRequest: string): Event => ({
  * release of: the merge order is the dependencies', not the plan's.
  */
 const decomposed: Event[] = [
-  ordered('1-1', 1),
-  {
-    type: 'order.decomposed',
+  ordered1,
+  eventBuilders['order.decomposed']({
     batchId: '1-1',
     subOrders: [
       { issue: 3, repo: web },
       { issue: 2, repo: lib },
     ],
     dependencies: [{ subOrder: 3, blockedBy: 2, kind: 'release' }],
-  },
-  { type: 'batch.on_tap', batchId: '1-1', pullRequests: [] },
-  ordered('2-1', 2, '1-1'),
-  ordered('3-1', 3, '1-1'),
+  }),
+  eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
+  ordered2,
+  ordered3,
 ];
 
 /** The body Foedrum opened `batchId`'s pull request with, from its sub-order #`issue`. */
@@ -113,7 +119,7 @@ const pass = async (
       const found = await effects.target.find(text);
       const result = found === undefined ? await effects.target.apply(text) : found.result;
       if (found === undefined && killAfter !== undefined && ++applied > killAfter) return current;
-      current = fold([{ type: 'effect.applied', key: text, result }], current);
+      current = fold([eventBuilders['effect.applied']({ key: text, result })], current);
     }
   }
   return current;
@@ -128,7 +134,7 @@ describe('sibling pull requests (ADR 0292)', () => {
     const before = await pass(effects, libOnly, ['2-1', '3-1']);
     assert.doesNotMatch(bodies[libPull] ?? '', /acme\/web#12/);
     bodies[webPull] = openedBody('3-1', 3);
-    const libMerged = fold([merged('2-1', libPull), ...opened('3-1', webPull)], before);
+    const libMerged = fold([libMerges, ...opened('3-1', webPull)], before);
     await pass(effects, libMerged, ['2-1', '3-1']);
     assert.match(bodies[libPull] ?? '', /acme\/web#12/);
     assert.match(bodies[webPull] ?? '', /acme\/lib-core#7/);
@@ -196,7 +202,7 @@ describe('sibling pull requests (ADR 0292)', () => {
       ['2-1'],
     );
     updates.length = 0;
-    const both = fold([merged('2-1', libPull), ...opened('3-1', webPull)], libOpen);
+    const both = fold([libMerges, ...opened('3-1', webPull)], libOpen);
     const settled = await pass(siblingEffects({ host, visibility: allPublic }), both, [
       '2-1',
       '3-1',
@@ -205,7 +211,16 @@ describe('sibling pull requests (ADR 0292)', () => {
     updates.length = 0;
     await pass(
       siblingEffects({ host, visibility: allPublic }),
-      fold([merged('3-1', webPull)], settled),
+      fold(
+        [
+          eventBuilders['pull_request.ended']({
+            batchId: '3-1',
+            pullRequest: webPull,
+            state: 'merged',
+          }),
+        ],
+        settled,
+      ),
       ['2-1', '3-1'],
     );
     // The merged lib-core body names every sibling already, so a later end leaves it as it is.
@@ -213,7 +228,7 @@ describe('sibling pull requests (ADR 0292)', () => {
   });
 
   it('leaves a merged body it never revised as it is, as one merged before this change', async () => {
-    const libMerged = fold([...decomposed, ...opened('2-1', libPull), merged('2-1', libPull)]);
+    const libMerged = fold([...decomposed, ...opened('2-1', libPull), libMerges]);
     const opening = openedBody('2-1', 2);
     const { host, updates } = fakeHost({ [libPull]: opening });
     const effects = siblingEffects({ host, visibility: allPublic });
@@ -228,7 +243,12 @@ describe('sibling pull requests (ADR 0292)', () => {
     const state = fold([
       ...decomposed,
       ...opened('2-1', libPull),
-      ordered('2-2', 2, '1-1'),
+      eventBuilders['batch.ordered']({
+        batchId: '2-2',
+        order: { issue: 2 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
       ...opened('2-2', newer),
     ]);
     assert.equal(siblingSection(state, '2-1', allPublic), undefined);
@@ -263,7 +283,7 @@ describe('sibling pull requests (ADR 0292)', () => {
     const settled = await pass(effects, both, ['2-1', '3-1']);
     assert.match(bodies[webPull] ?? '', /acme\/lib-core#7[^\n]*open/);
     updates.length = 0;
-    await pass(effects, fold([merged('2-1', libPull)], settled), ['2-1', '3-1']);
+    await pass(effects, fold([libMerges], settled), ['2-1', '3-1']);
     // Only the open one: a merged pull request's body is the merge commit's already.
     assert.deepEqual(
       updates.map(({ url }) => url),
@@ -332,7 +352,7 @@ describe('sibling pull requests (ADR 0292)', () => {
   });
 
   it("lists the sub-orders' pull requests with their state in the order's status comment", async () => {
-    const state = fold([...decomposed, ...opened('2-1', libPull), merged('2-1', libPull)]);
+    const state = fold([...decomposed, ...opened('2-1', libPull), libMerges]);
     const created: string[] = [];
     const comments: StatusComments = {
       find: async () => undefined,
@@ -362,21 +382,23 @@ describe('sibling pull requests (ADR 0292)', () => {
 
   it('gives an order with one sub-order no sibling section (regression test)', () => {
     const state = fold([
-      ordered('1-1', 1),
-      {
-        type: 'order.decomposed',
+      ordered1,
+      eventBuilders['order.decomposed']({
         batchId: '1-1',
         subOrders: [{ issue: 2, repo: lib }],
         dependencies: [],
-      },
-      ordered('2-1', 2, '1-1'),
+      }),
+      ordered2,
       ...opened('2-1', libPull),
     ]);
     assert.equal(siblingSection(state, '2-1', allPublic), undefined);
   });
 
   it('gives a plain order with no plan no sibling section (regression test)', () => {
-    const state = fold([ordered('5-1', 5), ...opened('5-1', libPull)]);
+    const state = fold([
+      eventBuilders['batch.ordered']({ batchId: '5-1', order: { issue: 5 }, routeBy }),
+      ...opened('5-1', libPull),
+    ]);
     assert.equal(siblingSection(state, '5-1', allPublic), undefined);
   });
 
@@ -386,7 +408,7 @@ describe('sibling pull requests (ADR 0292)', () => {
     const { host, bodies } = fakeHost({ [libPull]: openedBody('2-1', 2), [webPull]: opening });
     const effects = siblingEffects({ host, visibility: allPublic });
     const settled = await pass(effects, both, ['2-1', '3-1']);
-    await pass(effects, fold([merged('2-1', libPull)], settled), ['3-1']);
+    await pass(effects, fold([libMerges], settled), ['3-1']);
     const body = bodies[webPull] ?? '';
     assert.equal(body.split('## Pull requests of this order').length, 2, body);
     assert.match(body, /acme\/lib-core#7: merged/);
@@ -445,9 +467,14 @@ describe('sibling pull requests (ADR 0292)', () => {
       repo: `acme/${'r'.repeat(90)}${at}`,
     }));
     const state = fold([
-      ordered('1-1', 1),
-      { type: 'order.decomposed', batchId: '1-1', subOrders: many, dependencies: [] },
-      ordered('10-1', 10, '1-1'),
+      ordered1,
+      eventBuilders['order.decomposed']({ batchId: '1-1', subOrders: many, dependencies: [] }),
+      eventBuilders['batch.ordered']({
+        batchId: '10-1',
+        order: { issue: 10 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
     ]);
     const section = siblingSection(state, '10-1', allPublic) ?? assert.fail('no section');
     assert.ok(section.length <= MAX_SIBLINGS, String(section.length));
@@ -458,8 +485,7 @@ describe('sibling pull requests (ADR 0292)', () => {
   });
 
   it('leaves out a cancelled sub-order, and gives a cancelled one no section (regression test)', () => {
-    const three: Event = {
-      type: 'order.decomposed',
+    const three = eventBuilders['order.decomposed']({
       batchId: '1-1',
       subOrders: [
         { issue: 2, repo: lib },
@@ -467,20 +493,26 @@ describe('sibling pull requests (ADR 0292)', () => {
         { issue: 4, repo: 'acme/cli' },
       ],
       dependencies: [],
-    };
-    const two: Event = {
-      ...three,
+    });
+    const two = eventBuilders['order.decomposed']({
+      batchId: '1-1',
       subOrders: [
         { issue: 2, repo: lib },
         { issue: 3, repo: web },
       ],
-    };
+      dependencies: [],
+    });
     const state = fold([
-      ordered('1-1', 1),
+      ordered1,
       three,
-      ordered('4-1', 4, '1-1'),
+      eventBuilders['batch.ordered']({
+        batchId: '4-1',
+        order: { issue: 4 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
       two,
-      ordered('2-1', 2, '1-1'),
+      ordered2,
     ]);
     assert.doesNotMatch(
       siblingSection(state, '2-1', allPublic) ?? assert.fail('no section'),
@@ -492,7 +524,7 @@ describe('sibling pull requests (ADR 0292)', () => {
   it("gives a claimed issue's batch no section, though its number is a sub-order's (regression test)", () => {
     const state = fold([
       ...decomposed,
-      { type: 'batch.ordered', batchId: '9-1', order: { issue: 2, repo: lib }, routeBy },
+      eventBuilders['batch.ordered']({ batchId: '9-1', order: { issue: 2, repo: lib }, routeBy }),
     ]);
     assert.notEqual(siblingSection(state, '2-1', allPublic), undefined);
     assert.equal(siblingSection(state, '9-1', allPublic), undefined);
@@ -500,9 +532,8 @@ describe('sibling pull requests (ADR 0292)', () => {
 
   it("keeps the plan's order where no dependency orders sub-orders (regression test)", () => {
     const state = fold([
-      ordered('1-1', 1),
-      {
-        type: 'order.decomposed',
+      ordered1,
+      eventBuilders['order.decomposed']({
         batchId: '1-1',
         subOrders: [
           { issue: 3, repo: web },
@@ -510,7 +541,7 @@ describe('sibling pull requests (ADR 0292)', () => {
           { issue: 4, repo: 'acme/cli' },
         ],
         dependencies: [],
-      },
+      }),
     ]);
     assert.deepEqual(
       subOrderPullRequests(state, 1).map(({ subOrder }) => subOrder),
@@ -519,8 +550,7 @@ describe('sibling pull requests (ADR 0292)', () => {
   });
 
   it('places a sub-order whose blocker the latest breakdown cancelled, in the plan order (regression test)', () => {
-    const first: Event = {
-      type: 'order.decomposed',
+    const first = eventBuilders['order.decomposed']({
       batchId: '1-1',
       subOrders: [
         { issue: 3, repo: web },
@@ -528,16 +558,16 @@ describe('sibling pull requests (ADR 0292)', () => {
         { issue: 2, repo: lib },
       ],
       dependencies: [{ subOrder: 3, blockedBy: 4, kind: 'code' }],
-    };
-    const again: Event = {
-      ...first,
+    });
+    const again = eventBuilders['order.decomposed']({
+      batchId: '1-1',
       subOrders: [
         { issue: 3, repo: web },
         { issue: 2, repo: lib },
       ],
       dependencies: [{ subOrder: 3, blockedBy: 4, kind: 'code' }],
-    };
-    const state = fold([ordered('1-1', 1), first, again]);
+    });
+    const state = fold([ordered1, first, again]);
     assert.deepEqual(
       subOrderPullRequests(state, 1).map(({ subOrder }) => subOrder),
       [3, 2],
@@ -551,7 +581,13 @@ describe('sibling pull requests (ADR 0292)', () => {
       [webPull]: openedBody('3-1', 3),
     });
     const closed = fold(
-      [{ type: 'pull_request.ended', batchId: '2-1', pullRequest: libPull, state: 'closed' }],
+      [
+        eventBuilders['pull_request.ended']({
+          batchId: '2-1',
+          pullRequest: libPull,
+          state: 'closed',
+        }),
+      ],
       both,
     );
     const effects = siblingEffects({ host, visibility: allPublic });
@@ -566,9 +602,8 @@ describe('sibling pull requests (ADR 0292)', () => {
   it("names five of a line's blockers and counts the rest (regression test)", () => {
     const others = [2, 3, 4, 5, 6, 7];
     const state = fold([
-      ordered('1-1', 1),
-      {
-        type: 'order.decomposed',
+      ordered1,
+      eventBuilders['order.decomposed']({
         batchId: '1-1',
         subOrders: [
           ...others.map((issue) => ({ issue, repo: `acme/lib${issue}` })),
@@ -579,8 +614,13 @@ describe('sibling pull requests (ADR 0292)', () => {
           blockedBy,
           kind: 'code' as const,
         })),
-      },
-      ordered('8-1', 8, '1-1'),
+      }),
+      eventBuilders['batch.ordered']({
+        batchId: '8-1',
+        order: { issue: 8 },
+        parentBatchId: '1-1',
+        routeBy,
+      }),
     ]);
     const own = (siblingSection(state, '8-1', allPublic) ?? '')
       .split('\n')
@@ -594,20 +634,23 @@ describe('sibling pull requests (ADR 0292)', () => {
   it('words a code dependency, no dependency and a closed sibling (regression test)', () => {
     const split = (dependencies: Extract<Event, { type: 'order.decomposed' }>['dependencies']) =>
       fold([
-        ordered('1-1', 1),
-        {
-          type: 'order.decomposed',
+        ordered1,
+        eventBuilders['order.decomposed']({
           batchId: '1-1',
           subOrders: [
             { issue: 2, repo: lib },
             { issue: 3, repo: web },
           ],
           dependencies,
-        },
-        ordered('2-1', 2, '1-1'),
-        ordered('3-1', 3, '1-1'),
+        }),
+        ordered2,
+        ordered3,
         ...opened('2-1', libPull),
-        { type: 'pull_request.ended', batchId: '2-1', pullRequest: libPull, state: 'closed' },
+        eventBuilders['pull_request.ended']({
+          batchId: '2-1',
+          pullRequest: libPull,
+          state: 'closed',
+        }),
       ]);
     const lines = (state: State) =>
       (siblingSection(state, '3-1', allPublic) ?? '').split('\n').slice(2, 4);
@@ -631,19 +674,18 @@ const billingPull = 'https://github.com/acme/internal-billing/pull/4';
  */
 const billed = (more: Event[] = []): State =>
   fold([
-    ordered('1-1', 1),
-    {
-      type: 'order.decomposed',
+    ordered1,
+    eventBuilders['order.decomposed']({
       batchId: '1-1',
       subOrders: [
         { issue: 3, repo: web },
         { issue: 2, repo: billing },
       ],
       dependencies: [{ subOrder: 3, blockedBy: 2, kind: 'release' }],
-    },
-    { type: 'batch.on_tap', batchId: '1-1', pullRequests: [] },
-    ordered('2-1', 2, '1-1'),
-    ordered('3-1', 3, '1-1'),
+    }),
+    eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
+    ordered2,
+    ordered3,
     ...opened('2-1', billingPull),
     ...more,
   ]);
@@ -722,9 +764,8 @@ describe('a sibling in a private repository (ADR 0300)', () => {
 
   it('numbers two private siblings apart, and hides one not opened yet', () => {
     const state = fold([
-      ordered('1-1', 1),
-      {
-        type: 'order.decomposed',
+      ordered1,
+      eventBuilders['order.decomposed']({
         batchId: '1-1',
         subOrders: [
           { issue: 3, repo: web },
@@ -735,9 +776,9 @@ describe('a sibling in a private repository (ADR 0300)', () => {
           { subOrder: 3, blockedBy: 2, kind: 'code' },
           { subOrder: 3, blockedBy: 4, kind: 'code' },
         ],
-      },
-      ordered('2-1', 2, '1-1'),
-      ordered('3-1', 3, '1-1'),
+      }),
+      ordered2,
+      ordered3,
       ...opened('2-1', billingPull),
       ...opened('3-1', webPull),
     ]);
