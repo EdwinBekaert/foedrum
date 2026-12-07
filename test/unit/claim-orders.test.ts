@@ -17,70 +17,94 @@ import {
 import { effectKey } from '../../src/engine/effect-key.ts';
 import { fold, type State } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const routeBy = '2026-10-23T10:00:00.000Z';
-const ordered = (batchId: string, issue: number, repo?: string): Event => ({
-  type: 'batch.ordered',
-  batchId,
-  order: repo === undefined ? { issue } : { issue, repo },
-  routeBy,
-});
-const applied = (batchId: string, effect: string, result: unknown = null): Event => ({
-  type: 'effect.applied',
-  key: effectKey.encode({ batchId, effect }),
-  result,
-});
-const cancelled = (batchId: string): Event => ({
-  type: 'batch.cancelled',
-  at: '2026-10-23T09:00:00.000Z',
-  batchId,
-  by: 'ann',
-  via: 'terminal',
-});
+const keyOf = (batchId: string, effect: string): string => effectKey.encode({ batchId, effect });
+const cancelledAt = '2026-10-23T09:00:00.000Z';
 const stateOf = (...events: Event[]): State => fold(events);
 
 describe('claimOrderOf', () => {
   it('has none for a batch of a Brewery issue, or one never ordered', () => {
-    const state = stateOf(ordered('7-1', 7));
+    const state = stateOf(
+      eventBuilders['batch.ordered']({ batchId: '7-1', order: { issue: 7 }, routeBy }),
+    );
     assert.deepStrictEqual(claimOrderOf(state, '7-1'), {});
     assert.deepStrictEqual(claimOrderOf(state, 'web-7'), {});
   });
 
   it('has none until the batch opened its Brewery issue, then that one', () => {
-    const before = stateOf(ordered('web-7', 7, 'acme/web'));
+    const before = stateOf(
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+    );
     assert.deepStrictEqual(claimOrderOf(before, 'web-7'), {});
-    const after = fold([applied('web-7', 'order.issue', 200)], before);
+    const after = fold(
+      [eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 })],
+      before,
+    );
     assert.deepStrictEqual(claimOrderOf(after, 'web-7'), { issue: 200 });
   });
 
   it('gives a batch ordered again the Brewery issue an earlier batch of the issue opened', () => {
     const state = stateOf(
-      ordered('web-7', 7, 'acme/web'),
-      applied('web-7', 'order.issue', 200),
-      ordered('web-7-2', 7, 'Acme/Web'),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7-2',
+        order: { issue: 7, repo: 'Acme/Web' },
+        routeBy,
+      }),
     );
     assert.deepStrictEqual(claimOrderOf(state, 'web-7-2'), { earlier: { issue: 200 }, issue: 200 });
   });
 
   it('keeps it through the releases that closed it and the batches that reopened it', () => {
     const state = stateOf(
-      ordered('web-7', 7, 'acme/web'),
-      applied('web-7', 'order.issue', 200),
-      applied('web-7', 'release.order'),
-      ordered('web-7-2', 7, 'acme/web'),
-      applied('web-7-2', 'order.reopen'),
-      applied('web-7-2', 'release.order'),
-      ordered('web-7-3', 7, 'acme/web'),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'release.order') }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7-2',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7-2', 'order.reopen') }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7-2', 'release.order') }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7-3',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
     );
     assert.deepStrictEqual(claimOrderOf(state, 'web-7-3'), { earlier: { issue: 200 }, issue: 200 });
   });
 
   it('forgets one whose close found it gone, so the next batch opens its own', () => {
     const state = stateOf(
-      ordered('web-7', 7, 'acme/web'),
-      applied('web-7', 'order.issue', 200),
-      applied('web-7', 'release.order', 'gone'),
-      ordered('web-7-2', 7, 'acme/web'),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'release.order'), result: 'gone' }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7-2',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
     );
     assert.deepStrictEqual(claimOrderOf(state, 'web-7'), { issue: 200 });
     assert.deepStrictEqual(claimOrderOf(state, 'web-7-2'), {});
@@ -88,11 +112,19 @@ describe('claimOrderOf', () => {
 
   it('forgets one a cancel closed, so the next batch opens its own (ADR 0466)', () => {
     const state = stateOf(
-      ordered('web-7', 7, 'acme/web'),
-      applied('web-7', 'order.issue', 200),
-      cancelled('web-7'),
-      applied('web-7', 'release.order'),
-      ordered('web-7-2', 7, 'acme/web'),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 }),
+      eventBuilders['batch.cancelled']({ batchId: 'web-7', by: 'ann', at: cancelledAt }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'release.order') }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7-2',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
     );
     assert.deepStrictEqual(claimOrderOf(state, 'web-7'), { issue: 200 });
     assert.deepStrictEqual(claimOrderOf(state, 'web-7-2'), {});
@@ -101,12 +133,24 @@ describe('claimOrderOf', () => {
 
   it('forgets the one a cancel closed through the batches that came after it', () => {
     const state = stateOf(
-      ordered('web-7', 7, 'acme/web'),
-      applied('web-7', 'order.issue', 200),
-      cancelled('web-7'),
-      applied('web-7', 'release.order'),
-      ordered('web-7-2', 7, 'acme/web'),
-      ordered('web-7-3', 7, 'acme/web'),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 }),
+      eventBuilders['batch.cancelled']({ batchId: 'web-7', by: 'ann', at: cancelledAt }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'release.order') }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7-2',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7-3',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
     );
     assert.deepStrictEqual(claimOrderOf(state, 'web-7-3'), {});
   });
@@ -114,28 +158,51 @@ describe('claimOrderOf', () => {
   it('keeps the one a merge closed, to reopen: regression test', () => {
     const pullRequest = 'https://github.com/acme/web/pull/12';
     const state = stateOf(
-      ordered('web-7', 7, 'acme/web'),
-      applied('web-7', 'order.issue', 200),
-      { type: 'batch.on_tap', batchId: 'web-7', pullRequests: [pullRequest] },
-      { type: 'pull_request.ended', batchId: 'web-7', pullRequest, state: 'merged' },
-      applied('web-7', 'release.order'),
-      ordered('web-7-2', 7, 'acme/web'),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 }),
+      eventBuilders['batch.on_tap']({ batchId: 'web-7', pullRequests: [pullRequest] }),
+      eventBuilders['pull_request.ended']({ batchId: 'web-7', pullRequest, state: 'merged' }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'release.order') }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7-2',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
     );
     assert.deepStrictEqual(claimOrderOf(state, 'web-7-2'), { earlier: { issue: 200 }, issue: 200 });
   });
 
   it('says when the batch found the earlier one gone, and takes the one it opened instead', () => {
     const found = stateOf(
-      ordered('web-7', 7, 'acme/web'),
-      applied('web-7', 'order.issue', 200),
-      ordered('web-7-2', 7, 'acme/web'),
-      applied('web-7-2', 'order.reopen', 'gone'),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7-2',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7-2', 'order.reopen'), result: 'gone' }),
     );
     assert.deepStrictEqual(claimOrderOf(found, 'web-7-2'), {
       earlier: { issue: 200, gone: true },
     });
     const replaced = fold(
-      [applied('web-7-2', 'order.issue', 201), ordered('web-7-3', 7, 'acme/web')],
+      [
+        eventBuilders['effect.applied']({ key: keyOf('web-7-2', 'order.issue'), result: 201 }),
+        eventBuilders['batch.ordered']({
+          batchId: 'web-7-3',
+          order: { issue: 7, repo: 'acme/web' },
+          routeBy,
+        }),
+      ],
       found,
     );
     assert.deepStrictEqual(claimOrderOf(replaced, 'web-7-2'), {
@@ -152,11 +219,23 @@ describe('claimOrderOf', () => {
 
   it('counts only the batches of the same issue in the same repository', () => {
     const state = stateOf(
-      ordered('api-7', 7, 'acme/api'),
-      applied('api-7', 'order.issue', 300),
-      ordered('web-8', 8, 'acme/web'),
-      applied('web-8', 'order.issue', 301),
-      ordered('web-7', 7, 'acme/web'),
+      eventBuilders['batch.ordered']({
+        batchId: 'api-7',
+        order: { issue: 7, repo: 'acme/api' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('api-7', 'order.issue'), result: 300 }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-8',
+        order: { issue: 8, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('web-8', 'order.issue'), result: 301 }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
     );
     assert.deepStrictEqual(claimOrderOf(state, 'web-7'), {});
   });
@@ -164,15 +243,26 @@ describe('claimOrderOf', () => {
   for (const result of ['200', 0, -1, 1.5, 2 ** 53, null]) {
     it(`ignores a recorded result that is no positive integer: ${String(result)}`, () => {
       const state = stateOf(
-        ordered('web-7', 7, 'acme/web'),
-        applied('web-7', 'order.issue', result),
+        eventBuilders['batch.ordered']({
+          batchId: 'web-7',
+          order: { issue: 7, repo: 'acme/web' },
+          routeBy,
+        }),
+        eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result }),
       );
       assert.deepStrictEqual(claimOrderOf(state, 'web-7'), {});
     });
   }
 
   it('takes the smallest issue number there is', () => {
-    const state = stateOf(ordered('web-7', 7, 'acme/web'), applied('web-7', 'order.issue', 1));
+    const state = stateOf(
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 1 }),
+    );
     assert.deepStrictEqual(claimOrderOf(state, 'web-7'), { issue: 1 });
   });
 });
@@ -180,10 +270,18 @@ describe('claimOrderOf', () => {
 describe('claimOfOrder', () => {
   it('finds the latest claimed batch whose order is the Brewery issue', () => {
     const state = stateOf(
-      ordered('web-7', 7, 'acme/web'),
-      applied('web-7', 'order.issue', 200),
-      ordered('web-7-2', 7, 'Acme/Web'),
-      ordered('12-1', 12),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7',
+        order: { issue: 7, repo: 'acme/web' },
+        routeBy,
+      }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 }),
+      eventBuilders['batch.ordered']({
+        batchId: 'web-7-2',
+        order: { issue: 7, repo: 'Acme/Web' },
+        routeBy,
+      }),
+      eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
     );
     assert.equal(claimOfOrder(state, 200)?.id, 'web-7-2');
     assert.equal(claimOfOrder(state, 12), undefined);
@@ -193,13 +291,29 @@ describe('claimOfOrder', () => {
 
 describe('orderName', () => {
   const state = stateOf(
-    ordered('12-1', 12),
-    ordered('web-7', 7, 'acme/web'),
-    applied('web-7', 'order.issue', 200),
-    ordered('api-9', 9, 'acme/api'),
-    ordered('web-7-2', 7, 'acme/web'),
+    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+    eventBuilders['batch.ordered']({
+      batchId: 'web-7',
+      order: { issue: 7, repo: 'acme/web' },
+      routeBy,
+    }),
+    eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 }),
+    eventBuilders['batch.ordered']({
+      batchId: 'api-9',
+      order: { issue: 9, repo: 'acme/api' },
+      routeBy,
+    }),
+    eventBuilders['batch.ordered']({
+      batchId: 'web-7-2',
+      order: { issue: 7, repo: 'acme/web' },
+      routeBy,
+    }),
     // An id targetBatchId never makes, as a test or an older log may hold.
-    ordered('claimed', 4, 'acme/app'),
+    eventBuilders['batch.ordered']({
+      batchId: 'claimed',
+      order: { issue: 4, repo: 'acme/app' },
+      routeBy,
+    }),
   );
   const name = (batchId: string): string => {
     const batch = state.batches.get(batchId);
@@ -231,13 +345,29 @@ describe('orderName', () => {
 // or not, and `<alias>#<n>` until the Brewery issue is open.
 describe('how a line names a batch', () => {
   const state = stateOf(
-    ordered('12-1', 12),
-    ordered('12-2', 12),
-    ordered('web-7', 7, 'acme/web'),
-    applied('web-7', 'order.issue', 200),
-    ordered('web-7-2', 7, 'acme/web'),
-    ordered('api-9', 9, 'acme/api'),
-    ordered('api-9-2', 9, 'acme/api'),
+    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+    eventBuilders['batch.ordered']({ batchId: '12-2', order: { issue: 12 }, routeBy }),
+    eventBuilders['batch.ordered']({
+      batchId: 'web-7',
+      order: { issue: 7, repo: 'acme/web' },
+      routeBy,
+    }),
+    eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 }),
+    eventBuilders['batch.ordered']({
+      batchId: 'web-7-2',
+      order: { issue: 7, repo: 'acme/web' },
+      routeBy,
+    }),
+    eventBuilders['batch.ordered']({
+      batchId: 'api-9',
+      order: { issue: 9, repo: 'acme/api' },
+      routeBy,
+    }),
+    eventBuilders['batch.ordered']({
+      batchId: 'api-9-2',
+      order: { issue: 9, repo: 'acme/api' },
+      routeBy,
+    }),
   );
   const batch = (batchId: string) => {
     const found = state.batches.get(batchId);
@@ -292,12 +422,24 @@ describe('how a line names a batch', () => {
 
 describe('namedBatchId', () => {
   const state = stateOf(
-    ordered('12-1', 12),
-    ordered('12-2', 12),
-    ordered('web-7', 7, 'acme/web'),
-    applied('web-7', 'order.issue', 200),
-    ordered('web-7-2', 7, 'acme/web'),
-    ordered('api-9', 9, 'acme/api'),
+    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+    eventBuilders['batch.ordered']({ batchId: '12-2', order: { issue: 12 }, routeBy }),
+    eventBuilders['batch.ordered']({
+      batchId: 'web-7',
+      order: { issue: 7, repo: 'acme/web' },
+      routeBy,
+    }),
+    eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 }),
+    eventBuilders['batch.ordered']({
+      batchId: 'web-7-2',
+      order: { issue: 7, repo: 'acme/web' },
+      routeBy,
+    }),
+    eventBuilders['batch.ordered']({
+      batchId: 'api-9',
+      order: { issue: 9, repo: 'acme/api' },
+      routeBy,
+    }),
   );
 
   it("refuses a Brewery issue's batch id with the number of its issue", () => {
@@ -345,13 +487,26 @@ describe('the Brewery issue of a target issue that a cancel closed (ADR 0466)', 
   const pullRequest = 'https://github.com/acme/web/pull/12';
   const target = { issue: 7, repo: 'acme/web' };
   const repoOf = (alias: string): string | undefined => (alias === 'web' ? 'acme/web' : undefined);
-  const live = stateOf(ordered('web-7', 7, 'acme/web'), applied('web-7', 'order.issue', 200));
-  const cancelClosed = fold([cancelled('web-7'), applied('web-7', 'release.order')], live);
+  const live = stateOf(
+    eventBuilders['batch.ordered']({
+      batchId: 'web-7',
+      order: { issue: 7, repo: 'acme/web' },
+      routeBy,
+    }),
+    eventBuilders['effect.applied']({ key: keyOf('web-7', 'order.issue'), result: 200 }),
+  );
+  const cancelClosed = fold(
+    [
+      eventBuilders['batch.cancelled']({ batchId: 'web-7', by: 'ann', at: cancelledAt }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'release.order') }),
+    ],
+    live,
+  );
   const mergeClosed = fold(
     [
-      { type: 'batch.on_tap', batchId: 'web-7', pullRequests: [pullRequest] },
-      { type: 'pull_request.ended', batchId: 'web-7', pullRequest, state: 'merged' },
-      applied('web-7', 'release.order'),
+      eventBuilders['batch.on_tap']({ batchId: 'web-7', pullRequests: [pullRequest] }),
+      eventBuilders['pull_request.ended']({ batchId: 'web-7', pullRequest, state: 'merged' }),
+      eventBuilders['effect.applied']({ key: keyOf('web-7', 'release.order') }),
     ],
     live,
   );

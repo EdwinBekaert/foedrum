@@ -17,6 +17,7 @@ import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import { breweryConfig } from '../helpers/brewery-config.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
 import { linux } from '../helpers/doctor-facts.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { continueCommand, pauseCommand } from '../helpers/pause-commands.ts';
@@ -58,7 +59,7 @@ describe('the orders a continue makes wait for a slot (ADR 0464)', () => {
   const start = (batchId: string): void =>
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: t0.toISOString(), batchId, stepId: 'plan', attempt: 1 },
+      event: eventBuilders['step.started']({ at: t0.toISOString(), batchId, stepId: 'plan' }),
     });
   const waiting = (): readonly string[] | undefined => log.state().pauses.continued;
 

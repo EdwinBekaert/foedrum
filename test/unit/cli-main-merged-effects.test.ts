@@ -13,6 +13,7 @@ import type { ExecProcess } from '../../src/platform/processes.ts';
 import { removeTree } from '../../src/platform/remove.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { cannedGhLogin, MADE_UP_GH, MADE_UP_HOST, noDenylist } from '../helpers/canned-gh.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -51,14 +52,16 @@ describe('foedrum merged applies the close effects through serve’s setup (ADR 
     );
     const writer = openSqliteEventStore(join(brewery.path, '.foedrum', 'index.db'));
     writer.withTransaction((tx) => {
-      tx.append({ type: 'batch.ordered', batchId: '136-1', order: { issue: 136 }, routeBy });
-      tx.append({
-        type: 'order.decomposed',
-        batchId: '136-1',
-        subOrders: [{ issue: 144, repo: 'acme/web' }],
-        dependencies: [],
-      });
-      tx.append({ type: 'batch.on_tap', batchId: '136-1', pullRequests: [] });
+      tx.append(
+        eventBuilders['batch.ordered']({ batchId: '136-1', order: { issue: 136 }, routeBy }),
+      );
+      tx.append(
+        eventBuilders['order.decomposed']({
+          batchId: '136-1',
+          subOrders: [{ issue: 144, repo: 'acme/web' }],
+        }),
+      );
+      tx.append(eventBuilders['batch.on_tap']({ batchId: '136-1' }));
     });
     writer.close();
   });
