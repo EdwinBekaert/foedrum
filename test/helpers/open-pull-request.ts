@@ -34,7 +34,7 @@ export const mergedFailure: GravityReading = {
 
 /**
  * The record of a check of the merged tree of `head` with `main` at `tip`, failed by default; with
- * no `head`, as a log of an older Foedrum has it.
+ * no `head`, a record that names none, which the fold counts for any head of the pull request.
  */
 export const baseChecked = (
   batchId: string,
