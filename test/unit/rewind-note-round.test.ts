@@ -1,5 +1,5 @@
-// Which attempts get the note of a rewind (ADR 0470): the round the rewind scheduled, a fresh retry
-// or answer of it included, and no other. Pure: the events are folded.
+// Which attempts get the note of a rewind (ADR 0470, amended by ADR 1638): the attempt the rewind
+// scheduled and every later attempt of that step, until a later rewind. Pure: the events are folded.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -35,7 +35,19 @@ const implementAt = (number: number) => ({
   attempt: number,
 });
 
-describe('the attempts that get the note of a rewind (ADR 0470)', () => {
+/** implement#2, the rewind's round, ended well. */
+const rewoundAndEnded = [
+  ...rewound,
+  eventBuilders['step.started'](implementAt(2)),
+  eventBuilders['step.finished']({
+    ...implementAt(2),
+    outcome: { kind: 'succeeded', output: null },
+  }),
+];
+/** The route a failed check of green sends implement back by. */
+const viaGreen = { from: 'green', why: 'failed' } as const;
+
+describe('the attempts that get the note of a rewind (ADR 0470, ADR 1638)', () => {
   it('gives the attempt the rewind scheduled its note', () => {
     assert.equal(noteAt(rewound, 'implement', 2), note);
   });
@@ -62,27 +74,71 @@ describe('the attempts that get the note of a rewind (ADR 0470)', () => {
     assert.equal(noteAt(events, 'implement', 4), note);
   });
 
-  it('gives a later round of the step, a route to it, no note', () => {
-    const events = [
-      ...rewound,
-      eventBuilders['step.started'](implementAt(2)),
-      eventBuilders['step.finished']({
-        ...implementAt(2),
-        outcome: { kind: 'succeeded', output: null },
-      }),
-      ...attempt('implement', 3),
-    ];
-    assert.equal(noteAt(events, 'implement', 3), undefined);
+  it('gives a later round of the step, a route to it, the note too (ADR 1638)', () => {
+    const events = [...rewoundAndEnded, ...attempt('implement', 3, { route: viaGreen })];
+    assert.equal(noteAt(events, 'implement', 3), note);
   });
 
-  it('keeps the note for the attempt the rewind scheduled, whatever a recipe choice resets', () => {
+  it('gives every later round of the step the note, however many rounds ran (ADR 1638)', () => {
+    const events = [
+      ...rewoundAndEnded,
+      ...attempt('implement', 3, { route: viaGreen }),
+      ...attempt('implement', 4, { route: viaGreen }),
+      ...attempt('implement', 5, { route: viaGreen }),
+    ];
+    assert.equal(noteAt(events, 'implement', 4), note);
+    assert.equal(noteAt(events, 'implement', 5), note);
+  });
+
+  it('gives a fresh retry and a fresh answer of a later round the note (ADR 1638)', () => {
+    const events = [
+      ...rewoundAndEnded,
+      ...attempt('implement', 3, { route: viaGreen }, lost),
+      ...attempt('implement', 4, { retry: true }, lost),
+      ...attempt('implement', 5, { answered: true }),
+    ];
+    assert.equal(noteAt(events, 'implement', 4), note);
+    assert.equal(noteAt(events, 'implement', 5), note);
+  });
+
+  it('gives a later round the note of a later rewind to the step, never the earlier one (ADR 1638)', () => {
+    const again = 'Start from the order again';
     const events: Event[] = [
-      ...rewound,
-      eventBuilders['step.started'](implementAt(2)),
-      eventBuilders['step.finished']({
-        ...implementAt(2),
-        outcome: { kind: 'succeeded', output: null },
-      }),
+      ...rewoundAndEnded,
+      ...attempt('implement', 3, { route: viaGreen }),
+      rewoundTo('implement', again),
+      ...attempt('implement', 4),
+      ...attempt('implement', 5, { route: viaGreen }),
+    ];
+    assert.equal(noteAt(events, 'implement', 4), again);
+    assert.equal(noteAt(events, 'implement', 5), again);
+  });
+
+  it('gives a later round no note once a later rewind to the step gave none: regression test', () => {
+    const events: Event[] = [
+      ...rewoundAndEnded,
+      rewoundTo('implement'),
+      ...attempt('implement', 3),
+      ...attempt('implement', 4, { route: viaGreen }),
+    ];
+    assert.equal(noteAt(events, 'implement', 3), undefined);
+    assert.equal(noteAt(events, 'implement', 4), undefined);
+  });
+
+  it('gives the step no note once a rewind went to another step, as it names the latest: regression test', () => {
+    const events: Event[] = [
+      ...rewoundAndEnded,
+      rewoundTo('plan', 'Plan it again'),
+      ...attempt('plan', 2),
+      ...attempt('implement', 3, { route: viaGreen }),
+    ];
+    assert.equal(noteAt(events, 'implement', 3), undefined);
+    assert.equal(noteAt(events, 'plan', 2), 'Plan it again');
+  });
+
+  it('gives a later round of the step the note, whatever a recipe choice resets (ADR 1638)', () => {
+    const events: Event[] = [
+      ...rewoundAndEnded,
       recipeChosenBy.label({
         batchId: '12-1',
         recipe: 'deep-brew',
@@ -92,7 +148,7 @@ describe('the attempts that get the note of a rewind (ADR 0470)', () => {
       ...attempt('implement', 3),
     ];
     assert.equal(noteAt(events, 'implement', 2), note);
-    assert.equal(noteAt(events, 'implement', 3), undefined);
+    assert.equal(noteAt(events, 'implement', 3), note);
   });
 
   it('gives a step that ran the same number the rewind scheduled, no note', () => {
@@ -103,12 +159,7 @@ describe('the attempts that get the note of a rewind (ADR 0470)', () => {
 
   it('gives the attempt a later rewind with no note scheduled nothing, not the earlier note', () => {
     const events: Event[] = [
-      ...rewound,
-      eventBuilders['step.started'](implementAt(2)),
-      eventBuilders['step.finished']({
-        ...implementAt(2),
-        outcome: { kind: 'succeeded', output: null },
-      }),
+      ...rewoundAndEnded,
       rewoundTo('implement'),
       ...attempt('implement', 3),
     ];
