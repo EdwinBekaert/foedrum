@@ -1,8 +1,9 @@
 // What git answered a shell over git, recorded once from real repositories in a folder under
 // test/fixtures/git/ (attempt-worktrees/ for the attempt worktree manager and changedPaths,
 // cleanup/ for the cleanup scripts, state-branch/ for the state branch's shell, commit-reads/ for
-// the shells that read a commit in the clone, each with a README that says how), for its tests on
-// git's own output without a process (docs/design/testing/integration.md).
+// the shells that read a commit in the clone, lockfile-refresh/ for the claude runner's lockfile
+// refresh, each with a README that says how), for its tests on git's own output without a process
+// (docs/design/testing/integration.md).
 
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
