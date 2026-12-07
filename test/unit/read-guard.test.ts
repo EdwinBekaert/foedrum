@@ -1,7 +1,8 @@
 // The read guard's decisions on the hook input, with the path resolver injected, for both path
-// styles on every platform. Real links and junctions are in test/unit/real-path.test.ts; what only
-// the operating system shows, a real short name and bash or claude running the hook, no test runs
-// (ADR 1595).
+// styles on every platform, and its entry on a machine the test gives it; this machine's resolver
+// is checked on one real link here, the rest of real links and junctions in
+// test/unit/real-path.test.ts. What only the operating system shows, a real short name and bash or
+// claude running the hook, no test runs (ADR 1595).
 
 import assert from 'node:assert/strict';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, symlinkSync } from 'node:fs';
@@ -502,6 +503,53 @@ describe('runReadGuardWhenMain', () => {
     );
     assert.equal(exitCode, 2);
     assert.match(written.join(''), /resolves to/);
+  });
+
+  // A machine whose platform is not the host's on any leg: /repo is a path without a drive on
+  // Windows, D:\repo is relative elsewhere.
+  it("reads paths in the machine's platform, not the host's", async () => {
+    const posix = process.platform !== 'win32';
+    const at: ReadGuardMachine = {
+      env: { CLAUDE_PROJECT_DIR: posix ? 'D:\\repo' : '/repo' },
+      platform: posix ? 'win32' : 'linux',
+      load: async () => ({ homedir: posix ? 'C:\\Users\\u' : '/home/u', realPath: (path) => path }),
+    };
+    const file_path = posix ? 'D:\\repo\\a.ts' : '/repo/a.ts';
+    assert.deepEqual(
+      await run(hookInput('Read', { file_path }, posix ? 'D:\\repo' : '/repo'), at),
+      {
+        written: [],
+        exitCode: 0,
+      },
+    );
+  });
+
+  it('loads nothing for a tool it does not guard', async () => {
+    const at: ReadGuardMachine = {
+      env: inCheckout,
+      platform: 'linux',
+      load: async () => assert.fail('loaded for Bash'),
+    };
+    assert.deepEqual(await run(hookInput('Bash', { command: 'ls' }), at), {
+      written: [],
+      exitCode: 0,
+    });
+  });
+
+  // The one call no test can run, since an imported module is not the hook: pinned as text, so a
+  // call that passed another exit or no import.meta.main fails here.
+  it("is the module's one call at its end, with import.meta.main, stdin, stderr and process", () => {
+    const text = readFileSync(join(root, 'scripts', 'read-guard.ts'), 'utf8').replace(
+      /\r\n/g,
+      '\n',
+    );
+    assert.ok(
+      text.endsWith(
+        '\nawait runReadGuardWhenMain(\n  import.meta.main,\n  readStdin,\n  readGuardMachine(),\n  process.stderr.write.bind(process.stderr),\n  process,\n);\n',
+      ),
+      text.slice(-300),
+    );
+    assert.equal(text.match(/runReadGuardWhenMain\(/g)?.length, 1);
   });
 
   it('does nothing when it is not run as the hook', async () => {
