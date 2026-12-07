@@ -8,7 +8,7 @@ Foedrum is a GitHub-native orchestrator that runs Claude agents (brewers) throug
 - Decisions: `docs/adr/` — read the relevant ADR before changing a design decision; a change of mind is a new ADR
 - Plan: `ROADMAP.md` and the GitHub milestones/issues
 - Dependencies: `DEPENDENCIES.md`, `.npmrc`
-- Lint plugins: `biome-plugins/` (one GritQL pattern per file, run over `src/**/*.ts` by `biome.json`'s override; each message names the helper to use; [ADR 0299](docs/adr/0299-a-structural-rule-becomes-a-biome-gritql-plugin-whose-message-names-the-fix.md))
+- Lint plugins: `biome-plugins/` (one GritQL pattern per file, run over `src/**/*.ts`, and `event-literal-in-test.grit` over `test/**/*.ts`, by `biome.json`'s overrides; each message names the helper to use; [ADR 0299](docs/adr/0299-a-structural-rule-becomes-a-biome-gritql-plugin-whose-message-names-the-fix.md))
 - Code: where a feature's code lives is in the **Code, …:** lines of its design page, reached from `docs/architecture.md`; a change that moves that code updates the line
 - Rules by area: `.claude/rules/`, each file loaded when a session works on the paths its `paths:` names; `hand-sessions.md` has none and loads in every session
 
