@@ -20,6 +20,7 @@ import { resumeOf } from '../../src/engine/session-resume.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -78,17 +79,21 @@ describe('stop (ADR 0205)', () => {
   const start = (batchId: string, stepId = 'plan', attempt = 1) =>
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
+      event: eventBuilders['step.started']({
+        at: '2026-10-15T12:00:00.000Z',
+        batchId,
+        stepId,
+        attempt,
+      }),
     });
   const decompose = () => {
     accept({
       kind: 'record',
-      event: {
-        type: 'order.decomposed',
+      event: eventBuilders['order.decomposed']({
         batchId: 'b12',
         subOrders: [{ issue: 30, repo: 'acme/api' }],
         dependencies: [],
-      },
+      }),
     });
     accept({ kind: 'order', batchId: 'b30', order: { issue: 30 }, parentBatchId: 'b12' });
     accept({ kind: 'route', batchId: 'b30', recipe: 'pint', reason: 'label', source: 'label' });
@@ -99,14 +104,13 @@ describe('stop (ADR 0205)', () => {
     start('b12');
     const events = accept({ kind: 'stop', order: { issue: 12 }, ...who, why: 'wrong way' });
     assert.deepStrictEqual(events, [
-      {
-        type: 'batch.stuck',
+      eventBuilders['batch.stuck']({
         at: t0.toISOString(),
         batchId: 'b12',
         reason: { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal', why: 'wrong way' },
         options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
         remindAt: new Date(t0.getTime() + defaultReminderMs).toISOString(),
-      },
+      }),
     ]);
     const attempt = batch('b12').steps.get('plan')?.attempts.get(1);
     assert.equal(attempt?.phase === 'started' && attempt.abandoned, true);
@@ -184,7 +188,7 @@ describe('stop (ADR 0205)', () => {
     const batchId = order(7, 'pint', 'acme/web');
     accept({
       kind: 'record',
-      event: { type: 'effect.applied', key: `["${batchId}","order.issue"]`, result: 40 },
+      event: eventBuilders['effect.applied']({ key: `["${batchId}","order.issue"]`, result: 40 }),
     });
     refuse(
       { kind: 'stop', order: { issue: 40 }, ...who },
@@ -219,15 +223,14 @@ describe('stop (ADR 0205)', () => {
     const startSession = (where: 'worktree' | 'checkouts' = 'worktree') =>
       accept({
         kind: 'record',
-        event: {
-          type: 'step.started',
+        event: eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: 'b12',
           stepId: 'plan',
           attempt: 1,
           session: { id: sessionId, worktree: worktree.path },
           ...(where === 'worktree' ? { worktree } : { checkouts }),
-        },
+        }),
       });
     const finish = (
       attempt: number,
@@ -249,8 +252,7 @@ describe('stop (ADR 0205)', () => {
       assert.deepStrictEqual(decision, {
         kind: 'accepted',
         events: [
-          {
-            type: 'step.finished',
+          eventBuilders['step.finished']({
             at: t0.toISOString(),
             batchId: 'b12',
             stepId: 'plan',
@@ -258,7 +260,7 @@ describe('stop (ADR 0205)', () => {
             outcome: cancelled,
             claude,
             stopped: true,
-          },
+          }),
         ],
       });
       assert.equal(reason()?.kind, 'stopped');
@@ -353,15 +355,14 @@ describe('stop (ADR 0205)', () => {
     describe('admitted with stopped', () => {
       const record = (outcome: StepOutcome, attempt = 1) =>
         admit(log.state(), [
-          {
-            type: 'step.finished',
+          eventBuilders['step.finished']({
             at: '2026-10-15T12:00:00.000Z',
             batchId: 'b12',
             stepId: 'plan',
             attempt,
             outcome,
             stopped: true,
-          },
+          }),
         ]);
 
       it('is admitted for the cancelled end of the attempt a stop abandoned', () => {
@@ -475,8 +476,7 @@ describe('stop (ADR 0205)', () => {
         assert.deepStrictEqual(finish(1, cancelled, { claude, paused: true }), {
           kind: 'accepted',
           events: [
-            {
-              type: 'step.finished',
+            eventBuilders['step.finished']({
               at: t0.toISOString(),
               batchId: 'b12',
               stepId: 'plan',
@@ -484,7 +484,7 @@ describe('stop (ADR 0205)', () => {
               outcome: cancelled,
               claude,
               stopped: true,
-            },
+            }),
           ],
         });
         assert.equal(reason()?.kind, 'stopped');
@@ -517,15 +517,14 @@ describe('stop (ADR 0205)', () => {
         stop();
         finish(1, cancelled, { claude });
         const decision = admit(log.state(), [
-          {
-            type: 'step.finished',
+          eventBuilders['step.finished']({
             at: '2026-10-15T12:00:00.000Z',
             batchId: 'b12',
             stepId: 'plan',
             attempt: 1,
             outcome: cancelled,
             stopped: true,
-          },
+          }),
         ]);
         assert.equal(decision.kind, 'refused');
         if (decision.kind === 'refused') assert.match(decision.reason, /was already finished/);
@@ -581,14 +580,16 @@ describe('stop (ADR 0205)', () => {
         events.map((event) => event.type),
         ['batch.resumed', 'step.scheduled'],
       );
-      assert.deepStrictEqual(events[1], {
-        type: 'step.scheduled',
-        batchId: 'b12',
-        stepId: 'plan',
-        attempt: 2,
-        deadlineAt: new Date(t0.getTime() + 60 * minute).toISOString(),
-        retry: true,
-      });
+      assert.deepStrictEqual(
+        events[1],
+        eventBuilders['step.scheduled']({
+          batchId: 'b12',
+          stepId: 'plan',
+          attempt: 2,
+          deadlineAt: new Date(t0.getTime() + 60 * minute).toISOString(),
+          retry: true,
+        }),
+      );
       assert.equal(batch('b12').lane.kind, 'brewing');
     });
 
