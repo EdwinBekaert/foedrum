@@ -2058,7 +2058,7 @@ describe('goOn: what a resumed attempt is told', () => {
   it('adds what the comments are after the words of a stopped session', () => {
     assert.equal(
       goOn('brew.md', 'stopped', 'order'),
-      `${goOn('brew.md', 'stopped')} The inputs named order below are comments made on the order's issue since this session last read them, each source saying who wrote it: they are part of the order.`,
+      `Foedrum was stopped while this step ran, so your last action may not have finished. Run \`git status\` to see what the worktree holds, then go on with the step where it stopped and write brew.md as your instructions say. The inputs named order below are comments made on the order's issue since this session last read them, each source saying who wrote it: they are part of the order.`,
     );
   });
 
