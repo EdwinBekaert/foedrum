@@ -254,7 +254,13 @@ describe('execProcess in a Job Object', { skip: process.platform !== 'win32' }, 
     );
     for (const env of [
       caller,
-      { ...caller, PSModulePath: 'C:\\only\\mine', FOEDRUM_PROBE: 'José ✓ "quoted" = sign' },
+      // An empty value too: a brewer's forced git settings clear credential.helper with one.
+      {
+        ...caller,
+        PSModulePath: 'C:\\only\\mine',
+        FOEDRUM_PROBE: 'José ✓ "quoted" = sign',
+        FOEDRUM_PROBE_EMPTY: '',
+      },
     ]) {
       const result = await execProcess(process.execPath, ['-e', script], {
         cwd: dir.path,
