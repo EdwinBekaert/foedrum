@@ -1810,18 +1810,21 @@ describe('processSpawner', () => {
   });
 
   it('runs the git on an absolute PATH folder, not a git.exe or git.com planted in the working directory or a relative PATH folder', () => {
-    const planted = join(dir.path, 'repo');
+    // The working directory and a folder below it each hold a planted git, so `.` and `repo`
+    // each point at one.
     const bin = join(dir.path, 'bin');
-    mkdirSync(planted);
+    mkdirSync(join(dir.path, 'repo'));
     mkdirSync(bin);
-    for (const name of ['git', 'git.exe', 'git.com']) {
-      writeFileSync(join(planted, name), '');
-      chmodSync(join(planted, name), 0o755);
+    for (const folder of [dir.path, join(dir.path, 'repo')]) {
+      for (const name of ['git', 'git.exe', 'git.com']) {
+        writeFileSync(join(folder, name), '');
+        chmodSync(join(folder, name), 0o755);
+      }
     }
     const installed = join(bin, process.platform === 'win32' ? 'git.exe' : 'git');
     writeFileSync(installed, '');
     chmodSync(installed, 0o755);
-    process.chdir(planted);
+    process.chdir(dir.path);
     for (const PATH of [bin, `.${delimiter}${bin}`, `repo${delimiter}${bin}`]) {
       const env = { PATH, PATHEXT: '.COM;.EXE' };
       assert.equal(processSpawner.resolve?.('git', env), installed, PATH);

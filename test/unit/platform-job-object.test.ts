@@ -192,10 +192,11 @@ describe('jobObjectCommand', () => {
   it('hands PowerShell a script that turns module autoloading off first and calls no cmdlet', () => {
     const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
     assert.equal(text.split('\n')[0], "$PSModuleAutoLoadingPreference = 'None'");
-    const own = [...text.matchAll(/^function ([\w-]+)/gm)].map(([, name]) => name);
-    const cmdlets = [...text.matchAll(/(?<![\w$.:'-])([A-Z][a-z]+-[A-Z][A-Za-z]+)\b/g)]
-      .map(([, name]) => name)
-      .filter((name) => !own.includes(name));
+    // PowerShell finds a command whatever its case.
+    const own = [...text.matchAll(/^function ([\w-]+)/gm)].map(([, name]) => name.toLowerCase());
+    const cmdlets = [...text.matchAll(/(?<![\w$.:'-])([A-Za-z]+-[A-Za-z]+)\b/g)]
+      .map(([, name = '']) => name)
+      .filter((name) => !own.includes(name.toLowerCase()));
     assert.deepEqual(cmdlets, []);
   });
 
