@@ -8,7 +8,8 @@ import {
   toolchainOf,
   writeAttemptSettings,
 } from '../../src/brewers/attempt-settings.ts';
-import { AttemptSettings } from '../../src/schemas/attempt-settings.ts';
+import { brewerForcedEnv } from '../../src/engine/brewer-env.ts';
+import { AgentSettings, AttemptSettings } from '../../src/schemas/attempt-settings.ts';
 import { withinCeiling } from '../../src/schemas/primitives.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
@@ -1251,6 +1252,76 @@ describe('attemptSettings: the extra settings of the agent in use (ADR 1597)', (
   it('refuses a reserved env name beside the login variables, which alone are accepted', () => {
     const env = { ANTHROPIC_API_KEY: 'placeholder', [['GH', 'TOKEN'].join('_')]: 'x' };
     assert.throws(() => attemptSettings({ ...base, agentSettings: { env } }), /at env\.GH_TOKEN\b/);
+  });
+
+  it('refuses every variable the runner forces on a brewer, so a new forced one cannot pass', () => {
+    const accepted = Object.keys(brewerForcedEnv()).filter(
+      (name) => AgentSettings.safeParse({ env: { [name]: 'x' } }).success,
+    );
+    assert.deepEqual(accepted, []);
+  });
+
+  it('still refuses the forced variables the reserved list already caught: regression test', () => {
+    for (const name of [
+      'npm_config_ignore_scripts',
+      'CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC',
+      'GIT_TERMINAL_PROMPT',
+      'GIT_CONFIG_COUNT',
+      'GIT_CONFIG_KEY_0',
+      'GIT_CONFIG_VALUE_0',
+    ]) {
+      assert.throws(
+        () => attemptSettings({ ...base, agentSettings: { env: { [name]: 'x' } } }),
+        new RegExp(`at env\\.${name}\\b`),
+        name,
+      );
+    }
+  });
+
+  // The names of the brewer's minimal base: claude applies a settings file's env over them too, and
+  // an agent that moves the temp folder or the user's folders moves the brewer's.
+  for (const name of [
+    'WINDIR',
+    'TEMP',
+    'TMP',
+    'TMPDIR',
+    'LOCALAPPDATA',
+    'SYSTEMDRIVE',
+    'PROGRAMFILES',
+    'PROGRAMDATA',
+    'HOMEDRIVE',
+    'HOMEPATH',
+    'USER',
+    'LOGNAME',
+    'DISABLE_AUTOUPDATER',
+  ]) {
+    it(`refuses ${name}, in any case, at the name and with the runner as the reason`, () => {
+      for (const spelled of [name, name.toLowerCase()]) {
+        const result = AgentSettings.safeParse({ env: { [spelled]: 'x' } });
+        assert.equal(result.success, false, `${spelled} was accepted`);
+        const issue = result.error?.issues[0];
+        assert.deepEqual(issue?.path, ['env', spelled]);
+        assert.match(issue?.message ?? '', /runner/i, spelled);
+        assert.doesNotMatch(issue?.message ?? '', /GitHub token/, spelled);
+      }
+    });
+  }
+
+  it('refuses a name the runner sets beside the login variables, which alone are accepted', () => {
+    const env = { ANTHROPIC_API_KEY: 'placeholder', TEMP: 'C:\\elsewhere' };
+    assert.throws(() => attemptSettings({ ...base, agentSettings: { env } }), /at env\.TEMP\b/);
+  });
+
+  it('accepts names that only look like one the runner sets: regression test', () => {
+    const env = {
+      TEMPLATE: 'x',
+      TMPFILE: 'x',
+      USERNAME: 'x',
+      LOGNAMES: 'x',
+      DISABLE_TELEMETRY: '1',
+    };
+    const settings = attemptSettings({ ...base, agentSettings: { env } });
+    assert.deepEqual((settings as typeof settings & { env?: unknown }).env, env);
   });
 
   it('refuses an extra setting that is no setting an agent may add', () => {
