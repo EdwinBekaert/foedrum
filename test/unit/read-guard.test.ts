@@ -1,6 +1,7 @@
 // The read guard's decisions on the hook input, with the path resolver injected, for both path
-// styles on every platform. Real links, junctions and short names are in test/unit/real-path.test.ts
-// and test/integration/read-guard.test.ts.
+// styles on every platform. Real links and junctions are in test/unit/real-path.test.ts; what only
+// the operating system shows, a real short name and bash or claude running the hook, no test runs
+// (ADR 1595).
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -338,6 +339,30 @@ describe('readGuard: Windows paths', () => {
       ...win,
       links: { 'D:\\repo\\junction': 'C:\\Users\\u\\.config\\gh' },
     }));
+
+  it('blocks a junction inside that leads out on the same drive, and says where it leads', () =>
+    blocks(
+      winInput('Read', { file_path: 'D:\\repo\\home\\.config\\gh\\hosts.yml' }),
+      /"D:\\\\repo\\\\home\\\\.config\\\\gh\\\\hosts.yml" resolves to "D:\\\\Users\\\\u\\\\.config\\\\gh\\\\hosts.yml", outside the checkout/,
+      { ...win, links: { 'D:\\repo\\home': 'D:\\Users\\u' } },
+    ));
+
+  // A short (8.3) name is a second spelling of a long one, which only the resolver expands.
+  it('blocks a short name that leads outside, and says where it leads', () =>
+    blocks(
+      winInput('Read', { file_path: 'D:\\PROGRA~1\\x.txt' }),
+      /"D:\\\\PROGRA~1\\\\x.txt" resolves to "D:\\\\Program Files\\\\x.txt", outside the checkout/,
+      { ...win, links: { 'D:\\PROGRA~1': 'D:\\Program Files' } },
+    ));
+
+  it('allows a short name of a folder inside the checkout, resolved', async () => {
+    const { exitCode, stderr, calls } = await guard(
+      winInput('Read', { file_path: 'D:\\repo\\AFOLDE~1\\a.txt' }),
+      { ...win, links: { 'D:\\repo\\AFOLDE~1': 'D:\\repo\\a folder with a long name' } },
+    );
+    assert.deepEqual({ exitCode, stderr }, { exitCode: 0, stderr: '' });
+    assert.deepEqual(calls, ['D:\\repo', 'D:\\repo\\AFOLDE~1\\a.txt']);
+  });
 });
 
 describe('readGuard: what it cannot check', () => {
