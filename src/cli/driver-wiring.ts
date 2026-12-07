@@ -6,6 +6,7 @@
 import { dirname, join } from 'node:path';
 import { createAttemptPlans } from '../brewers/attempt-plans.ts';
 import { attemptSettingsCleaner } from '../brewers/attempt-settings-cleanup.ts';
+import { olderTestsReader } from '../brewers/older-tests-at.ts';
 import { type CheckTree, createCheckRunner } from '../checks/check-runner.ts';
 import { markGaugerFindings } from '../checks/kept-findings.ts';
 import { keptTestsReader } from '../checks/kept-tests-read.ts';
@@ -447,6 +448,8 @@ export const wireDriver = async (
         say(`the system map of ${event.repo} was not recorded: ${decision.reason}`);
     },
     testMapAt: mapAt,
+    // The Gauger is told which older test files its change reaches.
+    olderTestsAt: olderTestsReader({ git: shell.git, clone, testMap: mapAt }),
     mapUnread: (repo, reason) => say(`the system map of ${repo} was not read: ${reason}`),
     // A brewer that asks for house yeast gets the rules that match its change.
     houseYeast: {

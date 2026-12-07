@@ -139,6 +139,11 @@ describe('BrewerFrontmatter', () => {
     assert.equal(accepted({ ...taster, inputs }), true);
   });
 
+  it('accepts an input from the older test files the change reaches (#1612)', () => {
+    const inputs = [{ name: 'olderTests', from: 'older-tests' }];
+    assert.equal(accepted({ ...taster, inputs }), true);
+  });
+
   it('names the plan entry and the release among the sources when it refuses an unknown one (ADR 0290, ADR 0291)', () => {
     const read = BrewerFrontmatter.safeParse({
       ...taster,
@@ -147,7 +152,7 @@ describe('BrewerFrontmatter', () => {
     assert.equal(read.success, false);
     assert.match(
       read.error?.issues[0]?.message ?? '',
-      /"plan", "plan-entry", "release", "checks", "test-line", "test-changed", "step:<step id>"/,
+      /"plan", "plan-entry", "release", "checks", "test-line", "test-changed", "older-tests", "step:<step id>"/,
     );
   });
 

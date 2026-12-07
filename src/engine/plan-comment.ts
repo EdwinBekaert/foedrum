@@ -134,12 +134,13 @@ const alternativesOf = (alternatives: PlanAlternatives, told: Told): string[] =>
 ];
 
 /**
- * The text of the plan entry `origin` names, for a sub-order's brewers: its section as the plan
- * comment shows it, with what it depends on, then the plan's alternatives. Read from the attempt's
- * recorded out doc, which the approval signed, never from a worktree; throws when that attempt
- * wrote no plan holding the entry.
+ * The plan entry `origin` names, with its plan, read from the attempt's recorded out doc, which the
+ * approval signed, never from a worktree; throws when that attempt wrote no plan holding the entry.
  */
-export const planEntryText = (state: State, origin: PlanOrigin): string => {
+const planEntryOf = (
+  state: State,
+  origin: PlanOrigin,
+): { plan: PlanReport; subOrder: PlannedSubOrder } => {
   const { batchId, stepId, attempt, entry } = origin;
   const ended = state.batches.get(batchId)?.steps.get(stepId)?.attempts.get(attempt);
   const plan =
@@ -152,6 +153,20 @@ export const planEntryText = (state: State, origin: PlanOrigin): string => {
       `the plan of batch ${batchId}, step ${stepId}#${attempt}, holds no entry ${entry}`,
     );
   }
+  return { plan, subOrder };
+};
+
+/** The paths the plan entry `origin` names touches. */
+export const planEntryPaths = (state: State, origin: PlanOrigin): string[] =>
+  planEntryOf(state, origin).subOrder.touches.map(({ path }) => path);
+
+/**
+ * The text of the plan entry `origin` names, for a sub-order's brewers: its section as the plan
+ * comment shows it, with what it depends on, then the plan's alternatives.
+ */
+export const planEntryText = (state: State, origin: PlanOrigin): string => {
+  const { batchId, stepId } = origin;
+  const { plan, subOrder } = planEntryOf(state, origin);
   const isCommit = knownCommits(state, batchId);
   const told: Told = (text) => withoutSecrets(text, stepId, isCommit);
   const { alternatives } = plan;

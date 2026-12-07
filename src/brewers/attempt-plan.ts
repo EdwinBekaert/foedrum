@@ -480,6 +480,8 @@ export function inputsOf(
     (from === 'earlier-sections' && earlierSections === undefined) ||
     (from === 'test-line' && testLine === undefined) ||
     (from === 'test-changed' && testChanged === undefined) ||
+    // Read after the out doc of the map it lists the tests of, so the caller adds it.
+    from === 'older-tests' ||
     (from.startsWith('step:') && stepLeftOut(from.slice('step:'.length)));
   return inputs
     .filter(({ from }) => !skipped(from))
