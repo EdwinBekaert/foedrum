@@ -13,6 +13,7 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import type { EventStoreTransaction as Transaction } from '../../src/engine/event-store.ts';
 import type { Question } from '../../src/schemas/step-outcome.ts';
 import { brewFixture, request, t0 } from '../helpers/brew-fixture.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Behaviour, behave, fakeBrewerRunner } from '../helpers/fake-brewer-runner.ts';
 import { fakeGitHubApi } from '../helpers/fake-github-api.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
@@ -227,7 +228,7 @@ describe('runBrew', () => {
       const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
       for (const command of [
         { kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } },
-        { kind: 'record', event: { type: 'effect.applied', key, result: 40 } },
+        { kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) },
         { kind: 'route', batchId: 'web-7', recipe: 'mash', reason: 'label', source: 'label' },
       ] as const) {
         const decision = claimedLog.issue(command, t0);
@@ -283,7 +284,10 @@ describe('runBrew', () => {
       });
       log().issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } }, t0);
       const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-      log().issue({ kind: 'record', event: { type: 'effect.applied', key, result: 40 } }, t0);
+      log().issue(
+        { kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) },
+        t0,
+      );
       const claimed = mashSetup({ config: config({}, web) });
       const asks = shell(behave.needInput([which(40)]));
       assert.equal(await runBrew(claimed, asks, mash(40)), 4, f.lines.join('\n'));
@@ -363,7 +367,10 @@ describe('runBrew', () => {
       });
       log().issue({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: 'acme/web' } }, t0);
       const key = effectKey.encode({ batchId: 'web-7', effect: 'order.issue' });
-      log().issue({ kind: 'record', event: { type: 'effect.applied', key, result: 40 } }, t0);
+      log().issue(
+        { kind: 'record', event: eventBuilders['effect.applied']({ key, result: 40 }) },
+        t0,
+      );
       const claimed = mashSetup({ config: config({}, web) });
       assert.equal(await runBrew(claimed, shell(behave.needInput([which(40)])), mash(40)), 4);
       const answers = [{ q: which(40).q, answer: 'stout' }];
@@ -487,36 +494,27 @@ describe('runBrew', () => {
       it('foedrum mash --override on a batch waiting for a session asks the Innkeeper, not the session', async () => {
         const at = new Date(t0.getTime() + 3_600_000).toISOString();
         f.store.withTransaction((tx) => {
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: at });
-          tx.append({
-            type: 'batch.recipe_chosen',
-            batchId: '12-1',
-            recipe: 'stout',
-            reason: 'label',
-            source: 'label',
-          });
-          tx.append({
-            type: 'step.scheduled',
-            batchId: '12-1',
-            stepId: 'brew',
-            attempt: 1,
-            deadlineAt: at,
-          });
-          tx.append({
-            type: 'step.started',
-            at: '2026-10-15T12:00:00.000Z',
-            batchId: '12-1',
-            stepId: 'brew',
-            attempt: 1,
-          });
-          tx.append({
-            type: 'batch.stuck',
-            at: '2026-10-15T12:00:00.000Z',
-            batchId: '12-1',
-            reason: { kind: 'waiting_for_session', stepId: 'brew' },
-            options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
-            remindAt: at,
-          });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: at }),
+          );
+          tx.append(recipeChosenBy.label({ batchId: '12-1', recipe: 'stout', reason: 'label' }));
+          tx.append(
+            eventBuilders['step.scheduled']({
+              batchId: '12-1',
+              stepId: 'brew',
+              attempt: 1,
+              deadlineAt: at,
+            }),
+          );
+          tx.append(eventBuilders['step.started']({ batchId: '12-1', stepId: 'brew', attempt: 1 }));
+          tx.append(
+            eventBuilders['batch.stuck']({
+              batchId: '12-1',
+              reason: { kind: 'waiting_for_session', stepId: 'brew' },
+              options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+              remindAt: at,
+            }),
+          );
         });
         const asks = steps(12, blocked);
         assert.equal(await runBrew(mashSetup(), asks, override(12)), 4, f.lines.join('\n'));
@@ -587,29 +585,36 @@ describe('runBrew', () => {
       /** Order #12 on tap with an approved plan's sub-orders, as `then` leaves them. */
       const planned = (subOrders: readonly number[], then: (tx: Transaction) => void) =>
         f.store.withTransaction((tx) => {
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
-          tx.append({
-            type: 'order.decomposed',
-            batchId: '12-1',
-            subOrders: subOrders.map((issue) => ({ issue, repo: 'acme/web' })),
-            dependencies: [],
-          });
-          tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [] });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(
+            eventBuilders['order.decomposed']({
+              batchId: '12-1',
+              subOrders: subOrders.map((issue) => ({ issue, repo: 'acme/web' })),
+              dependencies: [],
+            }),
+          );
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [] }));
           then(tx);
         });
+      /** Records the order of #12's sub-order `issue`, as the intake orders it. */
       const subOrdered = (tx: Transaction, issue: number) =>
-        tx.append({
-          type: 'batch.ordered',
-          batchId: `${issue}-1`,
-          order: { issue },
-          parentBatchId: '12-1',
-          routeBy,
-        });
+        tx.append(
+          eventBuilders['batch.ordered']({
+            batchId: `${issue}-1`,
+            order: { issue },
+            parentBatchId: '12-1',
+            routeBy,
+          }),
+        );
 
       it('foedrum mash --override refuses an issue on tap whose pull request is open, ordering nothing', async () => {
         f.store.withTransaction((tx) => {
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
-          tx.append({ type: 'batch.on_tap', batchId: '12-1', pullRequests: [pull] });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [pull] }));
         });
         assert.equal(await runBrew(mashSetup(), steps(12, blocked), override(12)), 5);
         assert.deepStrictEqual([...log().state().batches.keys()], ['12-1']);
@@ -624,7 +629,7 @@ describe('runBrew', () => {
         planned([30, 31], (tx) => {
           subOrdered(tx, 30);
           subOrdered(tx, 31);
-          tx.append({ type: 'batch.on_tap', batchId: '31-1', pullRequests: [] });
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '31-1', pullRequests: [] }));
         });
         assert.equal(await runBrew(mashSetup(), steps(12, blocked), override(12)), 5);
         assert.deepStrictEqual([...log().state().batches.keys()], ['12-1', '30-1', '31-1']);
@@ -637,7 +642,7 @@ describe('runBrew', () => {
       it('foedrum mash --override refuses an order whose sub-order has an open pull request, naming it', async () => {
         planned([30], (tx) => {
           subOrdered(tx, 30);
-          tx.append({ type: 'batch.on_tap', batchId: '30-1', pullRequests: [pull] });
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '30-1', pullRequests: [pull] }));
         });
         assert.equal(await runBrew(mashSetup(), steps(12, blocked), override(12)), 5);
         assert.deepStrictEqual([...log().state().batches.keys()], ['12-1', '30-1']);
@@ -650,7 +655,7 @@ describe('runBrew', () => {
       it('foedrum mash --override plans an order again whose sub-orders all ended', async () => {
         planned([30], (tx) => {
           subOrdered(tx, 30);
-          tx.append({ type: 'batch.on_tap', batchId: '30-1', pullRequests: [] });
+          tx.append(eventBuilders['batch.on_tap']({ batchId: '30-1', pullRequests: [] }));
         });
         const asks = steps(12, blocked);
         assert.equal(await runBrew(mashSetup(), asks, override(12)), 4, f.lines.join('\n'));
@@ -660,13 +665,9 @@ describe('runBrew', () => {
       it('foedrum mash --override plans an order again whose sub-order was cancelled: regression test', async () => {
         planned([30], (tx) => {
           subOrdered(tx, 30);
-          tx.append({
-            type: 'batch.cancelled',
-            at: '2026-10-15T12:00:00.000Z',
-            batchId: '30-1',
-            by: 'ann',
-            via: 'terminal',
-          });
+          tx.append(
+            eventBuilders['batch.cancelled']({ batchId: '30-1', by: 'ann', via: 'terminal' }),
+          );
         });
         const asks = steps(12, blocked);
         assert.equal(await runBrew(mashSetup(), asks, override(12)), 4, f.lines.join('\n'));
@@ -691,20 +692,17 @@ describe('runBrew', () => {
 
       it('foedrum mash --override restarts a Conditioning batch on mash-in, ordering no second batch: regression test', async () => {
         f.store.withTransaction((tx) => {
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
-          tx.append({
-            type: 'batch.recipe_chosen',
-            batchId: '12-1',
-            recipe: 'stout',
-            reason: 'label',
-            source: 'label',
-          });
-          tx.append({
-            type: 'batch.waiting',
-            batchId: '12-1',
-            on: { kind: 'merge', pullRequest: pull },
-            remindAt: routeBy,
-          });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(recipeChosenBy.label({ batchId: '12-1', recipe: 'stout', reason: 'label' }));
+          tx.append(
+            eventBuilders['batch.waiting']({
+              batchId: '12-1',
+              on: { kind: 'merge', pullRequest: pull },
+              remindAt: routeBy,
+            }),
+          );
         });
         assert.equal(log().state().batches.get('12-1')?.lane.kind, 'conditioning');
         const asks = steps(12, blocked);
@@ -715,42 +713,33 @@ describe('runBrew', () => {
 
       it('foedrum mash --override refuses a batch Stuck on a changed order, which offers no recipe: regression test', async () => {
         f.store.withTransaction((tx) => {
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
-          tx.append({
-            type: 'batch.recipe_chosen',
-            batchId: '12-1',
-            recipe: 'stout',
-            reason: 'label',
-            source: 'label',
-          });
-          tx.append({
-            type: 'step.scheduled',
-            batchId: '12-1',
-            stepId: 'brew',
-            attempt: 1,
-            deadlineAt: routeBy,
-          });
-          tx.append({
-            type: 'step.started',
-            at: '2026-10-15T12:00:00.000Z',
-            batchId: '12-1',
-            stepId: 'brew',
-            attempt: 1,
-          });
-          tx.append({
-            type: 'batch.stuck',
-            at: '2026-10-15T12:00:00.000Z',
-            batchId: '12-1',
-            reason: {
-              kind: 'order_changed',
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(recipeChosenBy.label({ batchId: '12-1', recipe: 'stout', reason: 'label' }));
+          tx.append(
+            eventBuilders['step.scheduled']({
+              batchId: '12-1',
               stepId: 'brew',
-              changes: [{ what: 'title', at: routeBy }],
-              more: 0,
-              upTo: routeBy,
-            },
-            options: ['answer', 'cancel'],
-            remindAt: routeBy,
-          });
+              attempt: 1,
+              deadlineAt: routeBy,
+            }),
+          );
+          tx.append(eventBuilders['step.started']({ batchId: '12-1', stepId: 'brew', attempt: 1 }));
+          tx.append(
+            eventBuilders['batch.stuck']({
+              batchId: '12-1',
+              reason: {
+                kind: 'order_changed',
+                stepId: 'brew',
+                changes: [{ what: 'title', at: routeBy }],
+                more: 0,
+                upTo: routeBy,
+              },
+              options: ['answer', 'cancel'],
+              remindAt: routeBy,
+            }),
+          );
         });
         assert.equal(await runBrew(mashSetup(), steps(12, blocked), override(12)), 5);
         assert.deepStrictEqual(f.started, []);
@@ -760,43 +749,35 @@ describe('runBrew', () => {
 
       it("foedrum mash --override refuses an order whose batch is Stuck after its plan's breakdown while a sub-order is not ended: regression test", async () => {
         f.store.withTransaction((tx) => {
-          tx.append({ type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy });
-          tx.append({
-            type: 'batch.recipe_chosen',
-            batchId: '12-1',
-            recipe: 'stout',
-            reason: 'label',
-            source: 'label',
-          });
-          tx.append({
-            type: 'order.decomposed',
-            batchId: '12-1',
-            subOrders: [{ issue: 30, repo: 'acme/web' }],
-            dependencies: [],
-          });
+          tx.append(
+            eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy }),
+          );
+          tx.append(recipeChosenBy.label({ batchId: '12-1', recipe: 'stout', reason: 'label' }));
+          tx.append(
+            eventBuilders['order.decomposed']({
+              batchId: '12-1',
+              subOrders: [{ issue: 30, repo: 'acme/web' }],
+              dependencies: [],
+            }),
+          );
           subOrdered(tx, 30);
-          tx.append({
-            type: 'step.scheduled',
-            batchId: '12-1',
-            stepId: 'brew',
-            attempt: 1,
-            deadlineAt: routeBy,
-          });
-          tx.append({
-            type: 'step.started',
-            at: '2026-10-15T12:00:00.000Z',
-            batchId: '12-1',
-            stepId: 'brew',
-            attempt: 1,
-          });
-          tx.append({
-            type: 'batch.stuck',
-            at: '2026-10-15T12:00:00.000Z',
-            batchId: '12-1',
-            reason: { kind: 'waiting_for_session', stepId: 'brew' },
-            options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
-            remindAt: routeBy,
-          });
+          tx.append(
+            eventBuilders['step.scheduled']({
+              batchId: '12-1',
+              stepId: 'brew',
+              attempt: 1,
+              deadlineAt: routeBy,
+            }),
+          );
+          tx.append(eventBuilders['step.started']({ batchId: '12-1', stepId: 'brew', attempt: 1 }));
+          tx.append(
+            eventBuilders['batch.stuck']({
+              batchId: '12-1',
+              reason: { kind: 'waiting_for_session', stepId: 'brew' },
+              options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
+              remindAt: routeBy,
+            }),
+          );
         });
         assert.equal(log().state().batches.get('12-1')?.lane.kind, 'stuck');
         assert.equal(await runBrew(mashSetup(), steps(12, blocked), override(12)), 5);
@@ -813,12 +794,13 @@ describe('runBrew', () => {
           subOrdered(tx, 31);
           // A later breakdown of the same plan leaves #31 out: it is marked cancelled, and the
           // order's sub-orders are the latest breakdown's.
-          tx.append({
-            type: 'order.decomposed',
-            batchId: '12-1',
-            subOrders: [{ issue: 30, repo: 'acme/web' }],
-            dependencies: [],
-          });
+          tx.append(
+            eventBuilders['order.decomposed']({
+              batchId: '12-1',
+              subOrders: [{ issue: 30, repo: 'acme/web' }],
+              dependencies: [],
+            }),
+          );
         });
         assert.equal(log().state().subOrders.get(31)?.cancelled, true);
         const asks = steps(12, blocked);

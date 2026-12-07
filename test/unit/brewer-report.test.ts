@@ -14,6 +14,7 @@ import {
 import { fold } from '../../src/engine/fold.ts';
 import type { StepBrewer } from '../../src/engine/recipe-files.ts';
 import type { Event, Usage } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
 const deadlineAt = '2026-10-23T10:00:00.000Z';
@@ -48,29 +49,12 @@ const source: BrewerSource = {
 };
 
 const ordered = (batchId: string, issue: number, recipe?: string): Event[] => [
-  { type: 'batch.ordered', batchId, order: { issue }, routeBy: deadlineAt },
-  ...(recipe === undefined
-    ? []
-    : [
-        {
-          type: 'batch.recipe_chosen',
-          batchId,
-          recipe,
-          reason: 'label',
-          source: 'label',
-        } satisfies Event,
-      ]),
+  eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: deadlineAt }),
+  ...(recipe === undefined ? [] : [recipeChosenBy.label({ batchId, recipe, reason: 'label' })]),
 ];
-const scheduled = (batchId: string, stepId: string, attempt: number): Event => ({
-  type: 'step.scheduled',
-  batchId,
-  stepId,
-  attempt,
-  deadlineAt,
-});
 const started = (batchId: string, stepId: string, attempt: number): Event[] => [
-  scheduled(batchId, stepId, attempt),
-  { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId, stepId, attempt },
+  eventBuilders['step.scheduled']({ batchId, stepId, attempt, deadlineAt }),
+  eventBuilders['step.started']({ batchId, stepId, attempt }),
 ];
 const finished = (
   batchId: string,
@@ -80,15 +64,13 @@ const finished = (
   spent?: Usage,
 ): Event[] => [
   ...started(batchId, stepId, attempt),
-  {
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
+  eventBuilders['step.finished']({
     batchId,
     stepId,
     attempt,
     outcome,
     ...(spent === undefined ? {} : { usage: spent }),
-  },
+  }),
 ];
 const question = {
   q: 'Keep the v1 endpoint?',
@@ -116,14 +98,12 @@ const events: Event[] = [
     { kind: 'needs_input', questions: [question] },
     usage(5, 5, 5, 5),
   ),
-  {
-    type: 'batch.stuck',
-    at: '2026-10-15T12:00:00.000Z',
+  eventBuilders['batch.stuck']({
     batchId: 'b1',
     reason: { kind: 'needs_input', stepId: 'implement', questions: [question] },
     options: ['answer', 'retry', 'skip', 'recipe', 'rewind', 'cancel'],
     remindAt,
-  },
+  }),
   // b2: plan runs now.
   ...ordered('b2', 2, 'pint'),
   ...started('b2', 'plan', 1),
@@ -137,9 +117,7 @@ const events: Event[] = [
     retryable: false,
     reason: 'blocked (environment): no network',
   }),
-  {
-    type: 'batch.stuck',
-    at: '2026-10-15T12:00:00.000Z',
+  eventBuilders['batch.stuck']({
     batchId: 'b4',
     reason: {
       kind: 'blocked',
@@ -149,28 +127,24 @@ const events: Event[] = [
     },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
     remindAt,
-  },
+  }),
   // b5: implement's attempt never started before its deadline.
   ...ordered('b5', 5, 'pint'),
-  scheduled('b5', 'implement', 1),
-  {
-    type: 'batch.stuck',
-    at: '2026-10-15T12:00:00.000Z',
+  eventBuilders['step.scheduled']({ batchId: 'b5', stepId: 'implement', attempt: 1, deadlineAt }),
+  eventBuilders['batch.stuck']({
     batchId: 'b5',
     reason: { kind: 'deadline_passed', stepId: 'implement', deadlineAt },
     options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
     remindAt,
-  },
+  }),
   // b6: never routed, so Stuck at no step and with no recipe.
   ...ordered('b6', 6),
-  {
-    type: 'batch.stuck',
-    at: '2026-10-15T12:00:00.000Z',
+  eventBuilders['batch.stuck']({
     batchId: 'b6',
     reason: { kind: 'routing', deadlineAt },
     options: ['retry', 'recipe', 'cancel'],
     remindAt,
-  },
+  }),
 ];
 
 describe('brewerReport', () => {
@@ -262,9 +236,7 @@ describe('brewerReport', () => {
           { kind: 'failed', retryable: true, reason: 'tests' },
           usage(0, 1, 0, 0),
         ),
-        {
-          type: 'batch.stuck',
-          at: '2026-10-15T12:00:00.000Z',
+        eventBuilders['batch.stuck']({
           batchId: 'b8',
           reason: {
             kind: 'attempts_exhausted',
@@ -274,16 +246,14 @@ describe('brewerReport', () => {
           },
           options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
           remindAt,
-        },
-        {
-          type: 'batch.recipe_chosen',
+        }),
+        recipeChosenBy.human({
           batchId: 'b8',
           recipe: 'stout',
           reason: 'start over',
-          source: 'human',
           by: 'ada',
           via: 'terminal',
-        },
+        }),
         ...finished('b8', 'plan', 2, { kind: 'succeeded', output: {} }, usage(0, 0, 1, 0)),
       ],
       both,
@@ -304,14 +274,12 @@ describe('brewerReport', () => {
     const routing = report([
       ...ordered('b9', 9, 'pint'),
       ...finished('b9', 'plan', 1, { kind: 'succeeded', output: {} }),
-      {
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['batch.stuck']({
         batchId: 'b9',
         reason: { kind: 'routing', deadlineAt },
         options: ['retry', 'recipe', 'cancel'],
         remindAt,
-      },
+      }),
     ]);
     assert.deepStrictEqual(
       routing.brewers.flatMap(({ stuck }) => stuck),
@@ -375,9 +343,7 @@ describe('brewerReport', () => {
     const atCheck = report([
       ...ordered('b1', 1, 'pint'),
       ...finished('b1', 'test', 1, { kind: 'failed', retryable: true, reason: 'tests fail' }),
-      {
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['batch.stuck']({
         batchId: 'b1',
         reason: {
           kind: 'attempts_exhausted',
@@ -387,7 +353,7 @@ describe('brewerReport', () => {
         },
         options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
         remindAt,
-      },
+      }),
     ]);
     assert.deepStrictEqual(
       atCheck.brewers.flatMap(({ stuck }) => stuck),
@@ -409,14 +375,12 @@ describe('brewerReport', () => {
     const abandoned = report([
       ...ordered('b7', 7, 'pint'),
       ...started('b7', 'plan', 1),
-      {
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['batch.stuck']({
         batchId: 'b7',
         reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt },
         options: ['retry', 'skip', 'recipe', 'rewind', 'cancel'],
         remindAt,
-      },
+      }),
     ]);
     const planner = abandoned.brewers.find(({ name }) => name === 'planner');
     assert.deepStrictEqual(planner?.outcomes, { ...none, unfinished: 1 });

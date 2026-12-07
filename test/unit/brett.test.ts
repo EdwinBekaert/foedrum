@@ -17,6 +17,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import { MOST_MUTANTS, MutantsOutDoc, mutantsOf } from '../../src/schemas/out-doc.ts';
 import type { Git } from '../../src/workspace/git.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { mutantEdit } from '../helpers/mutant-edit.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
@@ -153,57 +154,33 @@ describe('the default Brett (defaults/brewers/brett.md)', () => {
       branch: `foedrum/12-1/${name}`,
       commit,
     });
+    const implement = { batchId: '12-1', stepId: 'implement', attempt: 1 };
+    const deadlineAt = '2026-10-24T13:00:00.000Z';
     const events: Event[] = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '12-1',
         order: { issue: 12 },
-        routeBy: '2026-10-24T13:00:00.000Z',
-      },
-      {
-        type: 'batch.recipe_chosen',
-        batchId: '12-1',
-        recipe: 'amber',
-        reason: 'label',
-        source: 'label',
-      },
-      {
-        type: 'step.scheduled',
-        batchId: '12-1',
-        stepId: 'implement',
-        attempt: 1,
-        deadlineAt: '2026-10-24T13:00:00.000Z',
-      },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '12-1',
-        stepId: 'implement',
-        attempt: 1,
-        worktree: worktree('implement-1', start),
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: '12-1',
-        stepId: 'implement',
-        attempt: 1,
+        routeBy: deadlineAt,
+      }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'amber', reason: 'label' }),
+      eventBuilders['step.scheduled']({ ...implement, deadlineAt }),
+      eventBuilders['step.started']({ ...implement, worktree: worktree('implement-1', start) }),
+      eventBuilders['step.finished']({
+        ...implement,
         outcome: {
           kind: 'succeeded',
           output: { status: 'done', summary: 'Done', assumptions: [] },
         },
-      },
-      { type: 'step.scheduled', ...ref, deadlineAt: '2026-10-24T13:00:00.000Z' },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      }),
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+      eventBuilders['step.started']({
         ...ref,
         session: {
           id: '0f8fad5b-d9cb-469f-a165-70867728950e',
           worktree: join('/work', 'mutate-1'),
         },
         worktree: worktree('mutate-1', 'b'.repeat(40)),
-      },
+      }),
     ];
     const git: Git = async (_cwd, args) => ({
       code: 0,

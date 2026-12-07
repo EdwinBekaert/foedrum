@@ -408,6 +408,10 @@ const killableStore = (inner: EventStore, life: Life, watch: StoreWatch): EventS
       life.point('in a transaction');
       tx.putServeSeen(at);
     },
+    putSlowLoop: (loop) => {
+      life.point('in a transaction');
+      tx.putSlowLoop(loop);
+    },
     recordEffect: (key, result) => {
       life.point('in a transaction');
       tx.recordEffect(key, result);
@@ -445,6 +449,7 @@ const killableStore = (inner: EventStore, life: Life, watch: StoreWatch): EventS
     expiredLeases: reading(inner.expiredLeases),
     batchLeases: reading(inner.batchLeases),
     serveSeen: reading(inner.serveSeen),
+    slowLoop: reading(inner.slowLoop),
     replay: reading(inner.replay),
     eventCount: reading(inner.eventCount),
     lastEventId: reading(inner.lastEventId),

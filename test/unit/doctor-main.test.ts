@@ -177,6 +177,31 @@ describe('doctorFromCheckout: the models brewer attempts reported (ADR 0419)', (
     }
   });
 
+  it("reads the last slow serve loop from the Brewery's store (#1566)", async () => {
+    const brewery = makeTempDir('doctor-main-slow-loop');
+    try {
+      mkdirSync(join(brewery.path, '.foedrum'));
+      const slow = {
+        at: new Date('2026-12-06T15:26:40.000Z'),
+        ms: 61_000,
+        slowest: [
+          { part: 'tick' as const, ms: 61_000 },
+          { part: 'drive' as const, batchId: '12-1', ms: 60_000 },
+        ],
+      };
+      const store = openSqliteEventStore(storePath(brewery.path));
+      try {
+        store.withTransaction((tx) => tx.putSlowLoop(slow));
+      } finally {
+        store.close();
+      }
+      const facts = await doctorFromCheckout(brewery.path, options);
+      assert.deepEqual(facts.slowLoop, slow);
+    } finally {
+      brewery.remove();
+    }
+  });
+
   it('reads none, and makes no event log, where the Brewery has none yet', async () => {
     const brewery = makeTempDir('doctor-main-no-store');
     try {

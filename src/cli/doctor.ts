@@ -5,6 +5,7 @@
 import { assembleBrewerPrompt } from '../brewers/prompt.ts';
 import { commandLine, testGateOf } from '../checks/gravity.ts';
 import { readTestLine } from '../checks/test-line.ts';
+import type { SlowLoop } from '../engine/event-store.ts';
 import {
   type BreweryFile,
   type BreweryFiles,
@@ -31,6 +32,7 @@ import { columns } from './columns.ts';
 import type { DoctorMapRepository } from './doctor-map.ts';
 import { printable } from './run.ts';
 import { breweryFileProblems, githubHostname, mergedModels } from './serve-config.ts';
+import { lastSlowLoopLine } from './serve-slow-loop.ts';
 
 /** The tools doctor looks for on PATH. */
 export type ToolName =
@@ -96,6 +98,8 @@ export interface DoctorFacts {
   modelsUnreadable?: string | undefined;
   /** The brewer attempts of the event log that reported a model, and when doctor read them. */
   tasting?: TastingFact | undefined;
+  /** The last serve loop that took longer than 60 s, from the Brewery's store; absent when none did. */
+  slowLoop?: SlowLoop | undefined;
 }
 
 /** The models brewer attempts reported, as the event log holds them, read `at`. */
@@ -109,6 +113,8 @@ export interface TastingFact {
    * serve upgrades by itself.
    */
   olderSchema?: number;
+  /** The last serve loop that took longer than 60 s, read from the same log. */
+  slowLoop?: SlowLoop;
 }
 
 /** The denylist's state as doctor reports it: its path, never its words or their count. */
@@ -171,6 +177,8 @@ export interface Diagnosis {
   keepAwake?: AwakeMechanism;
   /** What could be tasted next, in one line, when doctor read the event log. */
   tasting?: string;
+  /** The last serve loop that took long, in one line, when the store holds one; never a problem. */
+  serve?: string;
   isolation: { level: IsolationLevel; why: string };
   advice: readonly string[];
   problems: readonly Problem[];
@@ -882,6 +890,9 @@ export const diagnose = (facts: DoctorFacts): Diagnosis => {
     ...(facts.denylist === undefined ? {} : { denylist: facts.denylist }),
     ...(facts.keepAwake === undefined ? {} : { keepAwake: facts.keepAwake }),
     ...(tasting === undefined ? {} : { tasting }),
+    ...(facts.slowLoop === undefined
+      ? {}
+      : { serve: `Serve: ${lastSlowLoopLine(facts.slowLoop)}` }),
     ...(facts.systemMap === undefined || facts.systemMap.length === 0
       ? {}
       : { systemMap: systemMapLines(facts.systemMap) }),
@@ -1005,6 +1016,7 @@ export const formatDiagnosis = ({
   denylist,
   keepAwake,
   tasting,
+  serve,
   systemMap = [],
   testGates = [],
   checkConcurrency,
@@ -1040,6 +1052,7 @@ export const formatDiagnosis = ({
     ...(keepAwake === undefined ? [] : [keepAwakeLine(keepAwake)]),
     ...(checkConcurrency === undefined ? [] : [checkConcurrency]),
     ...(tasting === undefined ? [] : [tasting]),
+    ...(serve === undefined ? [] : [serve]),
     '',
   ];
   if (prompts.length > 0) {

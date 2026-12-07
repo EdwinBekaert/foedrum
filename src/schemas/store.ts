@@ -302,6 +302,18 @@ export const PushedThrough = z.strictObject({ eventId: z.int().nonnegative(), co
 export type PushedThrough = z.infer<typeof PushedThrough>;
 
 /**
+ * The slowest parts of the last serve loop that took long, as the store keeps them. Kept in the
+ * store's slow loop table, never in the log, so it has no JSON Schema file.
+ */
+export const LoopParts = z.array(
+  z.strictObject({
+    part: z.enum(['intake poll', 'rack poll', 'merged checks poll', 'tick', 'drive']),
+    batchId: Filled.exactOptional(),
+    ms: z.int().nonnegative(),
+  }),
+);
+
+/**
  * Which driver drives a batch until when: alive while `expiresAt` is in the future. The owner is
  * the driver's lock owner. Kept in the store's batch leases table, never in the log, so it has no
  * JSON Schema file.

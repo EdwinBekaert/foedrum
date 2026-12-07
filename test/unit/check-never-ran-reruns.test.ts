@@ -19,6 +19,7 @@ import {
   MOST_FAILED_CHECKS,
 } from '../../src/schemas/events.ts';
 import { answeredRound, checksRoute, doneWith } from '../helpers/answered-round.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { judgedLog, judgedNow, recorded, tickOf } from '../helpers/judged-checks-log.ts';
 import {
   checksFinished,
@@ -37,13 +38,7 @@ const cancelledBuild: HeadCheck = {
   conclusion: 'cancelled',
   url: 'https://github.com/acme/api/actions/runs/3/job/4',
 };
-const rerunEvent = (never?: string[]): Event => ({
-  type: 'pull_request.checks_rerun',
-  batchId: 'b1',
-  pullRequest: fixPullRequest,
-  head: firstHead,
-  ...(never === undefined ? {} : { never }),
-});
+const rerun = { batchId: 'b1', pullRequest: fixPullRequest, head: firstHead };
 const keyOf = (effect: string) => effectKey.encode({ batchId: 'b1', effect });
 
 describe('the effect of a head rerun more than once (#1373, ADR 0530)', () => {
@@ -61,11 +56,11 @@ describe('the effect of a head rerun more than once (#1373, ADR 0530)', () => {
     const log: Event[] = [
       ...openedOnTap(),
       checksFinished('b1', firstHead, [cancelledTest, passedCheck]),
-      rerunEvent([cancelledTest.name]),
-      { type: 'effect.applied', key: first, result: [1] },
+      eventBuilders['pull_request.checks_rerun']({ ...rerun, never: [cancelledTest.name] }),
+      eventBuilders['effect.applied']({ key: first, result: [1] }),
       checksPending('b1', firstHead),
       checksFinished('b1', firstHead, [{ ...failedCheck, conclusion: 'success' }, cancelledBuild]),
-      rerunEvent([cancelledBuild.name]),
+      eventBuilders['pull_request.checks_rerun']({ ...rerun, never: [cancelledBuild.name] }),
     ];
     assert.deepStrictEqual(
       effects.due(fold(log), 'b1').map((key) => effectKey.encode(key)),
@@ -237,7 +232,7 @@ describe('a judged rerun after a rerun for checks that never ran the tests (#137
     const batch = fold([
       ...openedOnTap(),
       checksFinished('b1', firstHead, [cancelledTest, passedCheck]),
-      rerunEvent([cancelledTest.name]),
+      eventBuilders['pull_request.checks_rerun']({ ...rerun, never: [cancelledTest.name] }),
       checksPending('b1', firstHead),
       checksFinished('b1', firstHead),
     ]).batches.get('b1');
