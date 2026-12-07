@@ -8,6 +8,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { withoutSecrets } from '../../src/engine/out-doc-text.ts';
 import { knownCommits } from '../../src/engine/pull-request.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 // Built at run time, so no scanner takes this file for one that holds a token.
 const token = ['ghp', 'A1b2'.repeat(9)].join('_');
@@ -55,29 +56,30 @@ describe('knownCommits', () => {
   const refused = 'd'.repeat(40);
   const elsewhere = 'e'.repeat(40);
   const events = (batchId: string, commit: string): Event[] => [
-    { type: 'batch.ordered', batchId, order: { issue: 12 }, routeBy: '2026-12-31T00:00:00.000Z' },
-    { type: 'batch.recipe_chosen', batchId, recipe: 'ale', reason: 'label', source: 'label' },
-    {
-      type: 'step.scheduled',
+    eventBuilders['batch.ordered']({
+      batchId,
+      order: { issue: 12 },
+      routeBy: '2026-12-31T00:00:00.000Z',
+    }),
+    recipeChosenBy.label({ batchId, recipe: 'ale', reason: 'label' }),
+    eventBuilders['step.scheduled']({
       batchId,
       stepId: 'brew',
       attempt: 1,
       deadlineAt: '2026-10-15T13:00:00.000Z',
-    },
-    {
-      type: 'step.started',
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId,
       stepId: 'brew',
       attempt: 1,
       worktree: { repo: 'acme/api', path: '/work/brew/1', branch: 'foedrum/brew/1', commit },
-    },
+    }),
   ];
   const state = fold([
     ...events('12-1', started),
     ...events('13-1', elsewhere),
-    {
-      type: 'effect.applied',
+    eventBuilders['effect.applied']({
       key: effectKey.encode({ batchId: '12-1', effect: 'push' }),
       result: {
         branch: 'foedrum/acme.brewery/12-1/acme.api',
@@ -85,18 +87,17 @@ describe('knownCommits', () => {
         from: 'refs/heads/foedrum/12-1/brew/1',
         refused: [{ commit: refused, place: 'notes.txt', kind: 'GitHub token' }],
       },
-    },
+    }),
   ]);
   const withRewind = fold([
     ...events('12-1', started),
-    {
-      type: 'batch.rewound',
+    eventBuilders['batch.rewound']({
       batchId: '12-1',
       toStepId: 'brew',
       by: 'alice',
       via: 'terminal',
       shas: { 'acme/api': rewound },
-    },
+    }),
   ]);
 
   it("knows the batch's worktree commits, and the commits its push recorded or refused", () => {
@@ -109,16 +110,14 @@ describe('knownCommits', () => {
     const moved = '2'.repeat(40);
     const later = fold([
       ...events('12-1', started),
-      {
-        type: 'effect.applied',
+      eventBuilders['effect.applied']({
         key: effectKey.encode({ batchId: '12-1', effect: 'push' }),
         result: { branch: 'foedrum/acme.brewery/12-1/acme.api', commit: pushed, from: 'start' },
-      },
-      {
-        type: 'effect.applied',
+      }),
+      eventBuilders['effect.applied']({
         key: effectKey.encode({ batchId: '12-1', effect: 'push.2' }),
         result: { branch: 'foedrum/acme.brewery/12-1/acme.api', commit: fixed, from: 'fix', moved },
-      },
+      }),
     ]);
     const isCommit = knownCommits(later, '12-1');
     for (const sha of [pushed, fixed, moved]) assert.equal(isCommit(sha), true, sha);
@@ -128,8 +127,7 @@ describe('knownCommits', () => {
     const held = 'f'.repeat(40);
     const stopped = fold([
       ...events('12-1', started),
-      {
-        type: 'effect.applied',
+      eventBuilders['effect.applied']({
         key: effectKey.encode({ batchId: '12-1', effect: 'push' }),
         result: {
           branch: 'foedrum/acme.brewery/12-1/acme.api',
@@ -137,7 +135,7 @@ describe('knownCommits', () => {
           from: 'start',
           held: { tip: held, pullRequest: 'https://github.com/acme/api/pull/8' },
         },
-      },
+      }),
     ]);
     const isCommit = knownCommits(stopped, '12-1');
     assert.equal(isCommit(held), true);
@@ -148,8 +146,7 @@ describe('knownCommits', () => {
     const replaced = 'b'.repeat(40);
     const over = fold([
       ...events('12-1', started),
-      {
-        type: 'effect.applied',
+      eventBuilders['effect.applied']({
         key: effectKey.encode({ batchId: '12-1', effect: 'push' }),
         result: {
           branch: 'foedrum/acme.brewery/12-1/acme.api',
@@ -157,7 +154,7 @@ describe('knownCommits', () => {
           from: 'start',
           replaced,
         },
-      },
+      }),
     ]);
     const isCommit = knownCommits(over, '12-1');
     assert.equal(isCommit(replaced), true);

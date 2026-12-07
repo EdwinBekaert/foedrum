@@ -8,7 +8,7 @@ import { fold } from '../../src/engine/fold.ts';
 import { createGitHubClient } from '../../src/github/client.ts';
 import { githubOrderActivity, githubOrderApproval } from '../../src/github/order-activity.ts';
 import { createGitHubReads } from '../../src/github/reads.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type Answer, fakeFetch } from '../helpers/fake-fetch.ts';
 import { ghOver } from '../helpers/fake-gh.ts';
 
@@ -186,8 +186,8 @@ describe('githubOrderApproval reads the approval as the order check does (ADR 03
   const batchOf = (order: { issue: number; repo?: string }) => {
     const batchId = order.repo === undefined ? `${order.issue}-1` : 'web-7';
     const events = [
-      { type: 'batch.ordered', batchId, order, routeBy, at: '2026-11-10T12:00:00.000Z' },
-    ] as Event[];
+      eventBuilders['batch.ordered']({ batchId, order, routeBy, at: '2026-11-10T12:00:00.000Z' }),
+    ];
     const batch = fold(events).batches.get(batchId);
     assert.ok(batch !== undefined);
     return batch;

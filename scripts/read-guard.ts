@@ -206,25 +206,55 @@ export const readGuard = async (
   return PASS;
 };
 
+/** What the entry reads of the machine: the checkout comes from `env.CLAUDE_PROJECT_DIR`. */
+export interface ReadGuardMachine {
+  env: NodeJS.ProcessEnv;
+  platform: NodeJS.Platform;
+  /** The home folder and the resolver, loaded only for a tool the guard checks. */
+  load: () => Promise<{ homedir: string; realPath: (path: string) => string }>;
+}
+
+/** This process's machine. */
+export const readGuardMachine = (): ReadGuardMachine => ({
+  env: process.env,
+  platform: process.platform,
+  load: async () => {
+    const [{ homedir }, { realPath }] = await Promise.all([
+      import('node:os'),
+      import('../src/platform/real-path.ts'),
+    ]);
+    return { homedir: homedir(), realPath: (path) => realPath(path) };
+  },
+});
+
+/** The entry: when run as the hook, guards the input and writes stderr and the exit code. */
+export const runReadGuardWhenMain = async (
+  isMain: boolean,
+  readInput: () => Promise<string>,
+  machine: ReadGuardMachine,
+  write: (text: string) => unknown,
+  exit: { exitCode?: number | string | null | undefined },
+): Promise<void> => {
+  if (!isMain) return;
+  const { exitCode, stderr } = await readGuard(await readInput(), async () => ({
+    root: machine.env.CLAUDE_PROJECT_DIR,
+    platform: machine.platform,
+    ...(await machine.load()),
+  }));
+  if (stderr !== '') write(stderr);
+  exit.exitCode = exitCode;
+};
+
 const readStdin = async (): Promise<string> => {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
   return Buffer.concat(chunks).toString('utf8');
 };
 
-if (import.meta.main) {
-  const { exitCode, stderr } = await readGuard(await readStdin(), async () => {
-    const [{ homedir }, { realPath }] = await Promise.all([
-      import('node:os'),
-      import('../src/platform/real-path.ts'),
-    ]);
-    return {
-      root: process.env.CLAUDE_PROJECT_DIR,
-      platform: process.platform,
-      homedir: homedir(),
-      realPath: (path) => realPath(path),
-    };
-  });
-  if (stderr !== '') process.stderr.write(stderr);
-  process.exitCode = exitCode;
-}
+await runReadGuardWhenMain(
+  import.meta.main,
+  readStdin,
+  readGuardMachine(),
+  process.stderr.write.bind(process.stderr),
+  process,
+);
