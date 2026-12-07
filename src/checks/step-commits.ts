@@ -2,7 +2,14 @@
 // changed, and the testsUnchanged guard keeps the lines it added. The rules are
 // docs/design/checks/red-proof.md's.
 
-import { type Attempt, type Batch, roundRouteOf, roundStartOf, type Step } from '../engine/fold.ts';
+import {
+  type Attempt,
+  type Batch,
+  inRewindRound,
+  roundRouteOf,
+  roundStartOf,
+  type Step,
+} from '../engine/fold.ts';
 import { inCurrentRun } from '../engine/task-tree.ts';
 import { type DiffFile, parseDiff } from '../formats/unified-diff.ts';
 import { lastLine } from '../platform/errors.ts';
@@ -70,21 +77,25 @@ export function sentBackByCellarman(
 
 /**
  * The round of step `stepId` its latest success ends, when it was sent back
- * (`sentBackByCellarman`), with the first round's red tests and commits; else undefined.
+ * (`sentBackByCellarman`), with the first round's red tests and commits; or the round a rewind with
+ * a note scheduled (ADR 1639), with the red tests of the run before and no first round, since it
+ * rewrites that run's tests; else undefined.
  */
 export function sentBackRound(
   batch: Batch,
   stepId: string,
   byCellarman: (stepId: string, recipe: string) => boolean,
-): { from: string; redTests: readonly string[]; first: { from: string; to: string } } | undefined {
+): { from: string; redTests: readonly string[]; first?: { from: string; to: string } } | undefined {
   const step = batch.steps.get(stepId);
   if (step === undefined) return undefined;
   const wins = [...step.attempts.values()].filter(succeeded);
   // The first round of the batch's current run: a success before a rewind belongs to the run before.
   const first = wins.find(({ attempt }) => inCurrentRun(batch, stepId, attempt));
   const done = wins.at(-1);
-  // A round that is its own first round has no red tests before it to keep.
-  if (first === undefined || done === undefined || first.attempt === done.attempt) return undefined;
+  if (first === undefined || done === undefined) return undefined;
+  // A round that is its own first round has no red tests before it to keep, but a rewound one's run
+  // before.
+  if (first.attempt === done.attempt) return rewoundRound(batch, step, wins, done);
   if (!sentBackByCellarman(batch, stepId, done.attempt, byCellarman)) return undefined;
   const from = startOf(step, done.attempt);
   const firstFrom = startOf(step, first.attempt);
@@ -96,6 +107,24 @@ export function sentBackRound(
     first: { from: firstFrom, to: first.tip },
   };
 }
+
+/**
+ * The round `done` ends, when a rewind with a note scheduled it, with the red tests of the latest
+ * success of the run before; else undefined.
+ */
+const rewoundRound = (
+  batch: Batch,
+  step: Step,
+  wins: readonly Succeeded[],
+  done: Succeeded,
+): { from: string; redTests: readonly string[] } | undefined => {
+  const before = wins.findLast(({ attempt }) => !inCurrentRun(batch, step.id, attempt));
+  const from = startOf(step, done.attempt);
+  if (before === undefined || from === undefined) return undefined;
+  if (batch.rewinds.at(-1)?.note === undefined) return undefined;
+  if (!inRewindRound(batch, step.id, done.attempt)) return undefined;
+  return { from, redTests: gaugeOf(before.outcome.output)?.tests ?? [] };
+};
 
 /** The commit the worktree of the round attempt `attempt` of `step` is in started at. */
 const startOf = (step: Step, attempt: number): string | undefined => {

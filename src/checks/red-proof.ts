@@ -61,8 +61,8 @@ function loadError(text: string): string | undefined {
 export type MappedReport = TestReport & { module?: string };
 
 /**
- * A Gauger round a findings route or the Cellarman's hand-over sent back, which the red proof may
- * prove by a run that shows no failing test when it only updated older tests.
+ * A Gauger round a findings route, the Cellarman's hand-over or a rewind with a note sent back,
+ * which the red proof may prove by a run that shows no failing test when it only updated older tests.
  */
 export interface SentBackRound {
   /** The round's own change: its commits from where its worktree started to its success. */
