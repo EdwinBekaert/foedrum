@@ -48,6 +48,16 @@
         "./biome-plugins/caught-shape-cast.grit",
         "./biome-plugins/lookup-cast.grit"
       ]
+    },
+    {
+      "includes": [
+        "test/**/*.ts",
+        "!test/helpers/events.ts",
+        "!test/unit/event-builders.test.ts",
+        "!test/unit/event-builder-defaults.test.ts",
+        "!test/unit/events.test.ts"
+      ],
+      "plugins": ["./biome-plugins/event-literal-in-test.grit"]
     }
   ],
   "assist": {

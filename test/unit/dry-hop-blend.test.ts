@@ -11,6 +11,7 @@ import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import type { Recipe } from '../../src/engine/recipes.ts';
 import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import { attemptEvents } from '../helpers/attempt-events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import {
   baseChecked,
   baseTip,
@@ -127,15 +128,22 @@ describe("decide: a conflict on dry-hop's open pull request goes to the Blender 
     ...stepOf('b1', 'map', 1),
     scheduledOf('b1', 'polish', 1),
     ...stepOf('b1', 'polish', 1),
-    { type: 'step.skipped', batchId: 'b1', stepId: 'blend', when: 'it runs only when sent' },
+    eventBuilders['step.skipped']({
+      batchId: 'b1',
+      stepId: 'blend',
+      when: 'it runs only when sent',
+    }),
     scheduledOf('b1', 'green', 1),
     ...stepOf('b1', 'green', 1),
     ...TASTERS.flatMap((taster) => [scheduledOf('b1', taster, 1), ...stepOf('b1', taster, 1)]),
     scheduledOf('b1', OPEN, 1),
     pushed('b1', firstHead),
-    { type: 'effect.applied', key: JSON.stringify(['b1', 'pull_request']), result: fixPullRequest },
+    eventBuilders['effect.applied']({
+      key: JSON.stringify(['b1', 'pull_request']),
+      result: fixPullRequest,
+    }),
     ...stepOf('b1', OPEN, 1, { pullRequest: fixPullRequest }),
-    { type: 'batch.on_tap', batchId: 'b1', pullRequests: [fixPullRequest] },
+    eventBuilders['batch.on_tap']({ batchId: 'b1', pullRequests: [fixPullRequest] }),
     baseChecked('b1', firstHead, baseTip, { conflicts: ['test/a.test.ts'] }),
   ];
 

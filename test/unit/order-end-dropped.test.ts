@@ -15,6 +15,7 @@ import { pullRequestKey } from '../../src/engine/pull-request.ts';
 import { type StatusComments, statusEffects } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { PlannedSubOrder } from '../../src/schemas/plan.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipes } from '../helpers/fake-recipes.ts';
 import { subOrderDropped } from '../helpers/sub-order-dropped.ts';
@@ -42,44 +43,43 @@ const entry = (id: string, repo: string, more: Partial<PlannedSubOrder> = {}): P
   ...more,
 });
 
-const ordered = (batchId: string, issue: number, parentBatchId?: string): Event => ({
-  type: 'batch.ordered',
-  batchId,
-  order: { issue },
-  ...(parentBatchId === undefined ? {} : { parentBatchId }),
-  routeBy,
-});
-const brewing = (batchId: string): Event => ({
-  type: 'step.scheduled',
-  batchId,
-  stepId: 'build',
-  attempt: 1,
-  deadlineAt: routeBy,
-});
+const ordered = (batchId: string, issue: number, parentBatchId?: string): Event =>
+  eventBuilders['batch.ordered']({
+    batchId,
+    order: { issue },
+    ...(parentBatchId === undefined ? {} : { parentBatchId }),
+    routeBy,
+  });
+const brewing = (batchId: string): Event =>
+  eventBuilders['step.scheduled']({
+    batchId,
+    stepId: 'build',
+    attempt: 1,
+    deadlineAt: routeBy,
+  });
 const opened = (batchId: string, url: string): Event[] => [
-  { type: 'effect.applied', key: effectKey.encode(pullRequestKey(batchId)), result: url },
-  { type: 'batch.on_tap', batchId, pullRequests: [url] },
+  eventBuilders['effect.applied']({ key: effectKey.encode(pullRequestKey(batchId)), result: url }),
+  eventBuilders['batch.on_tap']({ batchId, pullRequests: [url] }),
 ];
-const ended = (batchId: string, pullRequest: string, state: 'merged' | 'closed'): Event => ({
-  type: 'pull_request.ended',
-  batchId,
-  pullRequest,
-  state,
-});
-const cancelledBatch = (batchId: string): Event => ({
-  type: 'batch.cancelled',
-  at: '2026-10-15T12:00:00.000Z',
-  batchId,
-  by: 'ann',
-  via: 'terminal',
-});
-const released: Event = {
-  type: 'release.observed',
+const ended = (batchId: string, pullRequest: string, state: 'merged' | 'closed'): Event =>
+  eventBuilders['pull_request.ended']({
+    batchId,
+    pullRequest,
+    state,
+  });
+const cancelledBatch = (batchId: string): Event =>
+  eventBuilders['batch.cancelled']({
+    at: '2026-10-15T12:00:00.000Z',
+    batchId,
+    by: 'ann',
+    via: 'terminal',
+  });
+const released: Event = eventBuilders['release.observed']({
   repo: lib,
   package: '@acme/lib',
   version: 'v1.4.0',
   url: libRelease,
-};
+});
 
 /**
  * Order #1, planned by batch 1-1 and split into #2 in acme/lib and #3 in acme/web, which waits for
@@ -104,16 +104,19 @@ const split = (more: { issue: number; entry: PlannedSubOrder }[] = []): Event[] 
   );
   return [
     ordered('1-1', 1),
-    {
-      type: 'batch.recipe_chosen',
+    recipeChosenBy.label({
       batchId: '1-1',
       recipe: 'mash',
       reason: 'label',
       source: 'label',
-    },
-    { type: 'step.scheduled', batchId: '1-1', stepId: 'plan', attempt: 1, deadlineAt: routeBy },
-    {
-      type: 'step.started',
+    }),
+    eventBuilders['step.scheduled']({
+      batchId: '1-1',
+      stepId: 'plan',
+      attempt: 1,
+      deadlineAt: routeBy,
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'plan',
@@ -124,23 +127,21 @@ const split = (more: { issue: number; entry: PlannedSubOrder }[] = []): Event[] 
         branch: 'foedrum/1-1/plan/1',
         commit: 'c'.repeat(40),
       },
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '1-1',
       stepId: 'plan',
       attempt: 1,
       outcome: { kind: 'succeeded', output },
-    },
-    {
-      type: 'order.decomposed',
+    }),
+    eventBuilders['order.decomposed']({
       batchId: '1-1',
       subOrders: entries.map(({ issue, entry: { id, repo } }) => ({ issue, repo, entry: id })),
       dependencies: [{ subOrder: 3, blockedBy: 2, kind: 'release' }],
       plan: { stepId: 'plan', attempt: 1 },
-    },
-    { type: 'batch.on_tap', batchId: '1-1', pullRequests: [] },
+    }),
+    eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
   ];
 };
 
@@ -164,8 +165,7 @@ const notReady = [
   { issue: 4, entry: entry('docs', 'acme/docs', { ready: false, refinement: 'which pages' }) },
 ];
 /** A second breakdown of order #1 that lists #2, #3 and #4 again. */
-const secondBreakdown: Event = {
-  type: 'order.decomposed',
+const secondBreakdown: Event = eventBuilders['order.decomposed']({
   batchId: '1-1',
   subOrders: [
     { issue: 2, repo: lib },
@@ -173,7 +173,7 @@ const secondBreakdown: Event = {
     { issue: 4, repo: 'acme/docs' },
   ],
   dependencies: [{ subOrder: 3, blockedBy: 2, kind: 'release' }],
-};
+});
 /** The row of #4 in the status comment's lines, or undefined. */
 const rowOf4 = (lines: readonly string[]): string | undefined =>
   lines.find((line) => line.startsWith('- #4 in acme/docs: dropped'));
@@ -481,11 +481,12 @@ describe('the Brewery issue of a dropped sub-order (ADR 1570)', () => {
   it("says the order's batch has a close still due until the sub-order's close is applied", () => {
     const merged = [...split(notReady), ...bothMerged, subOrderDropped(4, why, '1-1')];
     const applied = (...effects: string[]): Event[] =>
-      effects.map((effect) => ({
-        type: 'effect.applied',
-        key: effectKey.encode({ batchId: '1-1', effect }),
-        result: null,
-      }));
+      effects.map((effect) =>
+        eventBuilders['effect.applied']({
+          key: effectKey.encode({ batchId: '1-1', effect }),
+          result: null,
+        }),
+      );
     // The order's own close went out; its sub-order's did not.
     const orderClosed = fold([...merged, ...applied('close.comment', 'close.issue')]);
     assert.equal(closeStillDue(orderClosed, batchOf(orderClosed)), true);
@@ -520,12 +521,11 @@ describe('foedrum status of an order with a sub-order dropped (ADR 1570)', () =>
       ...split(notReady),
       subOrderDropped(4, why, '1-1'),
       ordered('9-1', 9),
-      {
-        type: 'order.decomposed',
+      eventBuilders['order.decomposed']({
         batchId: '9-1',
         subOrders: [{ issue: 10, repo: web }],
         dependencies: [],
-      },
+      }),
       subOrderDropped(10, 'a reason of its own', '9-1'),
     ]);
     const text = formatOrderStatus(state, [batchOf(state)], new Map());
