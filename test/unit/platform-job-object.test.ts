@@ -1,6 +1,6 @@
 // The Job Object helper's command (ADR 0039) as plain data: how a command becomes the
-// command line CreateProcess gets, and how PowerShell is started with it. The helper itself runs
-// in test/integration/processes.test.ts.
+// command line CreateProcess gets, how PowerShell is started with it, and the script it runs.
+// Windows running the script is the operating system's part, which no test runs (ADR 1631).
 
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -185,6 +185,44 @@ describe('jobObjectCommand', () => {
     const { file, args } = jobObjectCommand(git, 'D:\\work\\tree');
     const length = [file, ...args].join(' ').length;
     assert.ok(length < 12_000, `the helper's command line takes ${length} characters`);
+  });
+
+  // With autoloading on, a cmdlet's first call scans every module on the module path, seconds on
+  // each start, and a module there could run its own code in the helper (#177).
+  it('hands PowerShell a script that turns module autoloading off first and calls no cmdlet', () => {
+    const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
+    assert.equal(text.split('\n')[0], "$PSModuleAutoLoadingPreference = 'None'");
+    const own = [...text.matchAll(/^function ([\w-]+)/gm)].map(([, name]) => name);
+    const cmdlets = [...text.matchAll(/(?<![\w$.:'-])([A-Z][a-z]+-[A-Z][A-Za-z]+)\b/g)]
+      .map(([, name]) => name)
+      .filter((name) => !own.includes(name));
+    assert.deepEqual(cmdlets, []);
+  });
+
+  // Constrained Language Mode forbids the .NET calls that make the job: the helper refuses first.
+  it('hands PowerShell a script that refuses another language mode before its inputs and its first kernel32 call', () => {
+    const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
+    const check = text.indexOf(
+      "if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {\nFail ",
+    );
+    assert.ok(check > 0);
+    assert.ok(check < text.indexOf('function Read-Input'));
+    assert.ok(check < text.indexOf('$k::'));
+  });
+
+  // A program created suspended and in no job would hold the output open: the helper ends it.
+  it('hands PowerShell a script that ends a program it could not put in the job or let run, before it says so', () => {
+    const text = script(jobObjectCommand(git, 'D:\\work\\tree').args);
+    assert.match(
+      text,
+      /^function Abandon\(\$why\) \{ \[void\]\$k::TerminateProcess\(\$process, 1\); Fail \$why \}$/m,
+    );
+    assert.match(text, /\$k::AssignProcessToJobObject\(.*\n.*\{ Abandon /);
+    assert.match(text, /\$k::ResumeThread\(.*\n.*\{ Abandon /);
+    assert.match(
+      text,
+      /\} catch \{\nif \(\$process -ne \[IntPtr\]::Zero\) \{ \[void\]\$k::TerminateProcess\(\$process, 1\) \}\nFail /,
+    );
   });
 });
 
