@@ -156,6 +156,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     'ANTHROPIC_BASE_URL',
     shell.platform,
   );
+  const tasting = shell.tasting?.();
   return {
     platform: shell.platform,
     kernelRelease: shell.kernelRelease,
@@ -180,6 +181,7 @@ export const gatherDoctorFacts = async (shell: DoctorShell): Promise<DoctorFacts
     ...(modelBaseUrl === undefined ? {} : { modelBaseUrl }),
     ...(models === undefined ? {} : { models }),
     ...(modelsUnreadable === undefined ? {} : { modelsUnreadable }),
-    ...(shell.tasting === undefined ? {} : { tasting: shell.tasting() }),
+    ...(tasting === undefined ? {} : { tasting }),
+    ...(tasting?.slowLoop === undefined ? {} : { slowLoop: tasting.slowLoop }),
   };
 };
