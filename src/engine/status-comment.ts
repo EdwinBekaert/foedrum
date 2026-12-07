@@ -47,7 +47,7 @@ import { keptRound } from './lens-rounds.ts';
 import { briefLine } from './merge-brief.ts';
 import { unreportedLine, unreportedOf } from './named-tests.ts';
 import { changesText, issueUrl } from './order-changes.ts';
-import { batchRows, droppedOf, orderEnd, type SubOrderRow } from './order-end.ts';
+import { batchRows, orderEnd, type SubOrderRow } from './order-end.ts';
 import { withoutSecrets } from './out-doc-text.ts';
 import { stopAtText } from './pauses.ts';
 import { allSubIssues, atGate, planApproval } from './plan-applied.ts';
@@ -941,10 +941,9 @@ const nextLines = (
       `Next: see to what keeps the order open (${issueNumbers(end.left.map(({ subOrder }) => subOrder))}).`,
     ];
   }
-  const dropped = droppedOf(rows);
   const numbers =
     rows.length > 0
-      ? rows.map(({ subOrder }) => subOrder).filter((subOrder) => !dropped.includes(subOrder))
+      ? rows.filter(({ state }) => state !== 'dropped').map(({ subOrder }) => subOrder)
       : (subIssues ?? []);
   const named = numbers.length === 0 ? '' : ` (${issueNumbers(numbers)})`;
   return [
