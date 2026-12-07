@@ -14,6 +14,7 @@ import {
   reviewRoute,
   reviewsRead,
 } from '../helpers/answered-round.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { judgedLog, judgedNow, recorded, tickOf } from '../helpers/judged-checks-log.ts';
 import {
   checksFinished,
@@ -156,42 +157,29 @@ describe('what makes a failing check go back for another round instead of a reru
   });
 
   it('reruns the check when the judging attempt was the retry of a failed one, which carries no route', () => {
+    const ref = { batchId: 'b1', stepId: 'plan', attempt: 2 };
     const lost: Event[] = [
-      {
-        type: 'step.scheduled',
-        batchId: 'b1',
-        stepId: 'plan',
-        attempt: 2,
+      eventBuilders['step.scheduled']({
+        ...ref,
         deadlineAt: '2026-10-15T13:00:00.000Z',
         route: checksRoute(),
-      },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: 'b1',
-        stepId: 'plan',
-        attempt: 2,
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        batchId: 'b1',
-        stepId: 'plan',
-        attempt: 2,
+      }),
+      eventBuilders['step.started'](ref),
+      eventBuilders['step.finished']({
+        ...ref,
         outcome: { kind: 'failed', retryable: true, reason: 'the brewer was lost' },
-      },
+      }),
     ];
     const retry = answeredRound(checksRoute(), notOurs, firstHead, 3).map(
       (event): Event =>
         event.type === 'step.scheduled' && event.stepId === 'plan'
-          ? {
-              type: 'step.scheduled',
+          ? eventBuilders['step.scheduled']({
               batchId: 'b1',
               stepId: 'plan',
               attempt: 3,
               deadlineAt: event.deadlineAt,
               retry: true,
-            }
+            })
           : event,
     );
     const kinds = kindsAfter([

@@ -12,6 +12,7 @@ import type { StepChecks } from '../../src/engine/recipe-files.ts';
 import { parseLcov } from '../../src/formats/lcov.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { Git } from '../../src/workspace/git.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { attemptBranch, worktreeAttempt } from '../helpers/worktree-attempt-events.ts';
 
 const start = 'a'.repeat(40);
@@ -27,13 +28,12 @@ const gaugeTip = 'e'.repeat(40);
  * commit is `gauged`. The earlier green's record names `earlier` as not proven when given.
  */
 const eventsOf = (tests?: string[], earlier?: string[], gauged?: string): Event[] => [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: '12-1',
     order: { issue: 12 },
     routeBy: '2026-12-06T12:30:00.000Z',
-  },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'pale', reason: 'l', source: 'label' },
+  }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'l' }),
   ...worktreeAttempt(
     'gauge',
     1,
@@ -257,15 +257,14 @@ describe('createCheckRunner: the uncovered-line check of a green after one that 
       tests: string[],
       earlier?: string[],
     ): string[] | undefined => {
-      const finished: Event = {
-        type: 'step.finished',
+      const finished = eventBuilders['step.finished']({
         batchId: '12-1',
         stepId: 'green',
         attempt: 2,
         at: '2026-12-06T12:00:00.000Z',
         outcome: passed,
         ...(end.unreported === undefined ? {} : { unreported: end.unreported }),
-      };
+      });
       const state = fold([...eventsOf(tests, earlier, gauged), finished]);
       const found = unreportedOf(foldedBatch(state, '12-1'));
       return found?.unreported.tests.toSorted();
