@@ -45,9 +45,9 @@ const loaded = loadRecipes({
 assert.ok(loaded.valid);
 
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
   recipeChosenBy.label({ batchId: '12-1', recipe: 'pale', reason: 'label' }),
-  { type: 'step.scheduled', ...ref, deadlineAt },
+  eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
 ];
 const started = eventBuilders['step.started']({
   at: '2026-10-15T12:00:00.000Z',
@@ -72,13 +72,12 @@ const crashed = eventBuilders['step.finished']({
   outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
 });
 const retried: Event[] = [
-  { type: 'step.scheduled', ...second, deadlineAt, retry: true },
-  {
-    type: 'step.started',
+  eventBuilders['step.scheduled']({ ...second, deadlineAt, retry: true }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...second,
     session: { id: sessionId, resumes: sessionId, worktree },
-  },
+  }),
 ];
 
 /** The plan of brew#2 after `events`, with the settings of brew#1 where its runner kept a copy. */
