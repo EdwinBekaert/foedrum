@@ -300,6 +300,24 @@ describe('a sub-order a person dropped, in the end of its order (ADR 1570)', () 
     assert.equal(github.issue(brewery, 1).state, undefined);
   });
 
+  it('asks a person to see to a sub-order held behind a dropped one, in its comment and foedrum status', async () => {
+    const state = fold([...split(), subOrderDropped(2, why, '1-1')]);
+    const lines = await statusLines(state);
+    assert.ok(
+      lines.includes('Keeps the order open: #3 (waits for a dropped sub-order)'),
+      lines.join('\n'),
+    );
+    assert.ok(
+      lines.includes('🔔 **Waiting for you**: see to what keeps the order open'),
+      lines.join('\n'),
+    );
+    assert.ok(!lines.some((line) => line.includes('the sub-orders brew')), lines.join('\n'));
+    assert.deepEqual(statusRow(state, batchOf(state)).slice(2), [
+      'waiting for you',
+      'see to what keeps the order open (#3)',
+    ]);
+  });
+
   it('closes the order, naming the pull requests that merged, once every other sub-order merged', async () => {
     const github = fakeGitHub();
     const closes = breweryCloseEffects({ marks: github.marks('alice'), brewery, login: 'alice' });
