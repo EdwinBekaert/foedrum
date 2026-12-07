@@ -1,6 +1,6 @@
-// How the state machine asks a recipe where a batch goes next (architecture §4.3, ADR 0025).
+// How the state machine asks a recipe where a batch goes next (docs/design/recipes/recipes.md).
 // The state machine handles every outcome and blocker kind itself; a recipe only answers these
-// questions, so recipe files (#52) can change without touching the lifecycle.
+// questions, so recipe files can change without touching the lifecycle.
 
 import type { ScheduleRoute } from '../schemas/events.ts';
 import type { ChosenBy, RecipeType } from '../schemas/recipe.ts';
@@ -9,15 +9,15 @@ import type { Batch } from './fold.ts';
 /** Why a route sends a batch back; `conflict` is the `onConflict` route's. */
 export type RouteWhy = ScheduleRoute['why'] | 'conflict';
 
-/** What `skip` answers for a step that only a route sends the batch to (ADR 1402). */
+/** What `skip` answers for a step that only a route sends the batch to. */
 export const ONLY_WHEN_SENT = 'it runs only when a route sends the batch to it';
 
-/** A person's choice that schedules a step of its own (ADR 0286). */
+/** A person's choice that schedules a step of its own. */
 export type ChosenOption = ChosenBy;
 
 /**
- * An action step the engine runs itself, never a brewer (brewers-and-recipes §1, ADR 0071): rack's
- * three, and a `gate: "human"` step, whose attempt ends at once and waits for approve (ADR 0383).
+ * An action step the engine runs itself, never a brewer: rack's three, and a `gate: "human"` step,
+ * whose attempt ends at once and waits for approve.
  */
 export type RecipeAction =
   | 'openPullRequest'
@@ -26,7 +26,7 @@ export type RecipeAction =
   | 'deleteArchives'
   | 'deleteTemporary';
 
-/** What a human gate's attempt ends with: no plan, a go to wait for (ADR 0383). */
+/** What a human gate's attempt ends with: no plan, a go to wait for. */
 export const GATE_OUTPUT = { gate: 'human' } as const;
 
 /** What follows a step that succeeded or was skipped. */
@@ -35,73 +35,70 @@ export type Continuation =
   /**
    * The recipe is done: the batch goes on tap with these pull requests, and with the one its step
    * `opens` opened, when the recipe has an openPullRequest step that the batch did not skip by its
-   * `when` (ADR 0071).
+   * `when`.
    */
   | { kind: 'done'; pullRequests: readonly string[]; opens?: string };
 
 /**
  * When a running attempt counts as stalled: a hung process, with no line from its stream for
- * `minutes` minutes (brewers-and-recipes §1, ADR 0457).
+ * `minutes` minutes.
  */
 export interface Stall {
   minutes: number;
 }
 
 export interface Recipe {
-  /** What kind of work it does: `mash` chooses a recipe or makes a plan, `brew` builds (ADR 0365). */
+  /** What kind of work it does: `mash` chooses a recipe or makes a plan, `brew` builds. */
   readonly type: RecipeType;
-  /** How many of its batches may brew at once (ADR 0217); absent when it has no limit of its own. */
+  /** How many of its batches may brew at once; absent when it has no limit of its own. */
   readonly concurrency?: number;
   /** The step a batch starts with. */
   readonly firstStep: string;
   /**
    * Its step ids in the order the recipe lists them, a parallel group's children in its place: what
-   * the status comment shows (ADR 0072, ADR 0168).
+   * the status comment shows.
    */
   readonly steps: readonly string[];
   /** Whether the recipe has a step `stepId`: a parallel group, or a child of one, too. */
   has(stepId: string): boolean;
   /**
    * The children of `stepId`, in the recipe's order, when it is a parallel group, whose attempts
-   * run side by side (ADR 0168); `undefined` for any other step.
+   * run side by side; `undefined` for any other step.
    */
   children(stepId: string): readonly string[] | undefined;
-  /** The parallel group `stepId` is a child of, or `undefined` when it is none's (ADR 0168). */
+  /** The parallel group `stepId` is a child of, or `undefined` when it is none's. */
   group(stepId: string): string | undefined;
   /**
    * Whether the child `stepId` of a parallel group runs again after every round back along the
-   * group's findings route, whatever it found (`everyRound`, ADR 0357).
+   * group's findings route, whatever it found (`everyRound`).
    */
   everyRound(stepId: string): boolean;
   /**
    * Whether `stepId` is an interactive brewer step: its attempts run as a person's session, which
-   * only a driver with a terminal opens (ADR 0222).
+   * only a driver with a terminal opens.
    */
   interactive(stepId: string): boolean;
-  /**
-   * Whether the answer to the question of `stepId` chooses the batch's recipe (`chooses: "recipe"`,
-   * ADR 0232).
-   */
+  /** Whether the answer to the question of `stepId` chooses the batch's recipe (`chooses: "recipe"`). */
   choosesRecipe(stepId: string): boolean;
   /**
-   * The step a person's `option` schedules (`chosenBy`, ADR 0286), or `undefined` when the recipe
-   * has none; no step continues to it.
+   * The step a person's `option` schedules (`chosenBy`), or `undefined` when the recipe has none;
+   * no step continues to it.
    */
   chosen(option: ChosenOption): string | undefined;
   /** The action `stepId` is, which the engine runs itself; `undefined` for any other step. */
   action(stepId: string): RecipeAction | undefined;
-  /** Whether `stepId` is a check step, whose checks the engine runs (ADR 0069). */
+  /** Whether `stepId` is a check step, whose checks the engine runs. */
   check(stepId: string): boolean;
-  /** How old, in milliseconds, what the delete action `stepId` removes is (ADR 0383). */
+  /** How old, in milliseconds, what the delete action `stepId` removes is. */
   olderThan(stepId: string): number | undefined;
   /**
    * Whether an attempt at `stepId` merges the base into its worktree before it runs: the recipe's
-   * last check step that expects to pass, when an openPullRequest step follows it (ADR 0164).
+   * last check step that expects to pass, when an openPullRequest step follows it.
    */
   mergesBase(stepId: string): boolean;
   /**
    * Whether `stepId` is the step the recipe's first red proof proves: an attempt at it after its
-   * success starts where that success ended, before the later steps' commits (ADR 0358).
+   * success starts where that success ended, before the later steps' commits.
    */
   proven(stepId: string): boolean;
   /** How long an attempt at `stepId` may take, in milliseconds. */
@@ -117,7 +114,7 @@ export interface Recipe {
   after(batch: Batch, stepId: string): Continuation;
   /** Whether `stepId` gets another attempt after a failed or cancelled one (`maxAttempts`). */
   mayRetry(batch: Batch, stepId: string): boolean;
-  /** How many attempts `stepId` has had in the round its latest attempt ends in (ADR 0325). */
+  /** How many attempts `stepId` has had in the round its latest attempt ends in. */
   roundAttempts(batch: Batch, stepId: string): number;
   /**
    * The step the `why` route of `stepId` sends `batch` back to, or `undefined` when it has no such
@@ -128,10 +125,10 @@ export interface Recipe {
   routesTo(stepId: string, why: RouteWhy): string | undefined;
   /**
    * How many rounds the `why` route of `stepId` has sent `batch` back, or `undefined` when the step
-   * has no such route (ADR 0064, ADR 0192).
+   * has no such route.
    */
   rounds(batch: Batch, stepId: string, why: RouteWhy): number | undefined;
-  /** How many rounds the `why` route of `stepId` may take, or `undefined` without one (ADR 0226). */
+  /** How many rounds the `why` route of `stepId` may take, or `undefined` without one. */
   maxRounds(stepId: string, why: RouteWhy): number | undefined;
 }
 

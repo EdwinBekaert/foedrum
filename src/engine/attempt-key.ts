@@ -1,5 +1,5 @@
-// The canonical text of an attempt: the `attemptKey` of its lease (ADR 0027), so the supervisor can
-// tell which attempt a lease holds.
+// The canonical text of an attempt: the `attemptKey` of its lease, so the supervisor can tell which
+// attempt a lease holds.
 
 import { AttemptKeyParts } from '../schemas/store.ts';
 

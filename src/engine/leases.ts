@@ -1,4 +1,5 @@
-// What a driver does with the leases its earlier run left when it starts again (ADR 0033).
+// What a driver does with the leases its earlier run left when it starts again
+// (docs/design/engine/leases.md).
 
 import type { EventStore } from './event-store.ts';
 
@@ -7,7 +8,7 @@ import type { EventStore } from './event-store.ts';
  * died with it (architecture §5: no "maybe alive"), so the supervisor's next tick loses their
  * attempts. Leases of other owners stay as they are. Returns the attempt keys it expired.
  *
- * A driver calls it through `startDriver`, which refuses unless the driver's lock is held (ADR 0037).
+ * A driver calls it through `startDriver`, which refuses unless the driver's lock is held.
  */
 export const expireOwnLeases = (store: EventStore, owner: string, now: Date): string[] => {
   const left = store.currentLeases(now).filter((lease) => lease.owner === owner);

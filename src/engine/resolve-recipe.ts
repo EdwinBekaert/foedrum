@@ -1,4 +1,4 @@
-// A recipe file as a batch uses it (ADR 0017): settings the schema leaves unset are decided here,
+// A recipe file as a batch uses it: settings the schema leaves unset are decided here,
 // from the brewers the recipe uses, so an unset testFirst never reaches the engine as off.
 
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';

@@ -1,7 +1,7 @@
-// What a Stuck batch says to a person in full (ADR 0467), after the sentence of what happened: what
-// the person decides, each option the stop offers with its command and what it does, and what
-// Foedrum recommends from the facts it recorded (ADR 0494) or that it cannot tell which option is
-// right, with what to read. `foedrum stuck` and the status comment write these lines each in their
+// What a Stuck batch says to a person in full, after the sentence of what happened: what the person
+// decides, each option the stop offers with its command and what it does, and what Foedrum
+// recommends from the facts it recorded or that it cannot tell which option is right, with what to
+// read (docs/design/humans/states.md). `foedrum stuck` and the status comment write these lines each in their
 // own markup.
 
 import { allInClaudeFolder } from '../schemas/claude-folder.ts';
@@ -14,23 +14,23 @@ import { plainReason } from './supervisor.ts';
 
 /**
  * What a person types after `foedrum answer <n>` to answer the open findings of a findings stop,
- * each finding by its number in exactly one of the two lists (ADR 0469).
+ * each finding by its number in exactly one of the two lists.
  */
 export const FINDINGS_ANSWER = 'fix <numbers> ignore <numbers>';
 
 /**
- * What heads the open findings of a findings stop that lists only findings under `.claude/`
- * (ADR 1266): no brewer may change a file there, so another round would not help.
+ * What heads the open findings of a findings stop that lists only findings under `.claude/`: no
+ * brewer may change a file there, so another round would not help.
  */
 export const FOR_A_PERSON = 'Left for a person: no brewer can change a file under .claude/';
 
-/** Whether a findings stop lists only findings under `.claude/` (ADR 1266). */
+/** Whether a findings stop lists only findings under `.claude/`. */
 export const leftForPerson = ({ open, more }: RoundsOut): boolean =>
   more === 0 && allInClaudeFolder(open);
 
 type Moving = Exclude<StuckOption, 'answer'>;
 
-/** What each option that is not an answer does (ADR 0428). */
+/** What each option that is not an answer does. */
 export const OPTION_DOES: Readonly<Record<Moving, string>> = {
   approve: 'sign off the plan, or give your go at a gate',
   lauter: 'correct the plan in a session',
@@ -41,13 +41,13 @@ export const OPTION_DOES: Readonly<Record<Moving, string>> = {
   cancel: 'end the batch',
 };
 
-/** What `retry` and `recipe` do for a batch no recipe was chosen for: it has no step and no recipe yet (ADR 0032). */
+/** What `retry` and `recipe` do for a batch no recipe was chosen for: it has no step and no recipe yet. */
 export const ROUTING_DOES = {
   retry: 'route it again, by a new deadline',
   recipe: 'brew it with this recipe, from the first step',
 } as const;
 
-/** What `retry` does at a stop on a push the remote refused (ADR 0543). */
+/** What `retry` does at a stop on a push the remote refused. */
 export const PUSH_AGAIN = 'push the branch once more';
 
 /** What an option does in a stop where it does not do what it does in the others. */
@@ -71,8 +71,8 @@ const TAKES: Readonly<Record<Moving, string>> = {
 /**
  * What `option` takes after the batch's number at a stop of `reason`: a rewind at a pull request that
  * failed its checks has its repository and the full commit of the head recorded, so only the step is
- * left to choose (ADR 0467); every other stop leaves the repository and the commit to the person. The
- * `Next:` line of the status comment fills in the same (ADR 0505).
+ * left to choose; every other stop leaves the repository and the commit to the person. The `Next:`
+ * line of the status comment fills in the same.
  */
 export const takes = (reason: StuckReason, option: Moving): string =>
   option === 'rewind' && reason.kind === 'pull_request_failed'
@@ -151,7 +151,7 @@ const answerLines = (reason: StuckReason, called: string): StuckLine[] => {
 
 /**
  * Why `batch` takes no answer, when it is at a findings stop that lists only some of its open
- * findings, and the commands to type instead (ADR 0491); undefined at any other stop.
+ * findings, and the commands to type instead; undefined at any other stop.
  */
 export const whyNoAnswer = (batch: Batch, called: string): string | undefined => {
   const { lane } = batch;
@@ -196,8 +196,8 @@ export const latestFirst = (batch: Batch, stepId: string): Attempt[] =>
 
 /**
  * How an attempt of a step failed, when it finished failed; undefined for any other attempt, and for
- * one its outcome marks as killed at the step's deadline (`timedOut`, ADR 0511): its reason reads the
- * same each time, though a retry with a new deadline can pass (ADR 0494).
+ * one its outcome marks as killed at the step's deadline (`timedOut`): its reason reads the same
+ * each time, though a retry with a new deadline can pass.
  */
 const failedFor = (attempt: Attempt | undefined): string | undefined => {
   if (attempt?.phase !== 'finished' || attempt.outcome.kind !== 'failed') return undefined;
@@ -206,7 +206,7 @@ const failedFor = (attempt: Attempt | undefined): string | undefined => {
 
 /**
  * The reason the last two attempts of the step an exhausted stop is at both failed for, in the run
- * since its latest rewind or recipe choice (`runStarts`, ADR 0369); undefined when they did not fail
+ * since its latest rewind or recipe choice (`runStarts`); undefined when they did not fail
  * for one reason, a kill at the step's deadline excepted. A parallel group's children each have
  * their own attempts, so each counts alone.
  */
@@ -219,7 +219,7 @@ const repeatedReason = (batch: Batch, reason: Exhausted): string | undefined => 
 
 /**
  * What Foedrum recommends from the facts it recorded, by a fixed list of rules that never asks a
- * model (ADR 0494), or that it cannot tell which option is right, and what to read: `command` writes
+ * model, or that it cannot tell which option is right, and what to read: `command` writes
  * a command or a link as the reader shows it, and `told` writes a failure reason as the reader
  * shows one. The one rule: retry is not recommended when the step's last two attempts failed for the
  * same reason, since it runs the same step on the same code.

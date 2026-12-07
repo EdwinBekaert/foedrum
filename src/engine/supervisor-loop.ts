@@ -1,5 +1,5 @@
-// The supervisor's thin shell (ADR 0021, ADR 0027): one tick, which the commands that run the
-// driver call on their own interval. It reads the store, asks the core (supervisor.ts) for
+// The supervisor's thin shell: one tick, which the commands that run the driver call on their own
+// interval. It reads the store, asks the core (supervisor.ts) for
 // commands, has the command log decide and append them, releases expired leases and retries the
 // state branch's flush. The clock and store are injected.
 
@@ -14,7 +14,7 @@ import { StateBranchStopError } from './state-branch.ts';
 import type { FlushResult, StateBranch } from './state-branch-git.ts';
 import { type FlushWatch, type ProgressSource, planTick, watchFlush } from './supervisor.ts';
 
-/** The passes over the batches in a driver's tick that one batch can fail in (ADR 0328). */
+/** The passes over the batches in a driver's tick that one batch can fail in. */
 export type FailurePass = 'supervisor' | 'runs' | 'drive' | 'cleanup';
 
 /** What the supervisor reports instead of failing: it keeps running. */
@@ -26,17 +26,17 @@ export type Notice =
   | { kind: 'refused'; command: EngineCommand; reason: string }
   /**
    * Deciding or appending a command threw; the tick goes on with the other commands. A driver also
-   * reports a finish it recorded this way when the read of the state after it throws (#289).
+   * reports a finish it recorded this way when the read of the state after it throws.
    */
   | { kind: 'command_failed'; command: EngineCommand; error: unknown }
   /**
    * One batch threw outside any one command, in the named pass over the batches: the others go on,
-   * and the next tick tries it again (ADR 0328).
+   * and the next tick tries it again.
    */
   | { kind: 'batch_failed'; batchId: string; pass: FailurePass; error: unknown }
   /** The flush of the state branch failed; the next tick retries it. */
   | { kind: 'flush_failed'; reason: string }
-  /** The flushes have failed since `since`, for longer than the flush deadline (ADR 0024 as amended by ADR 0027). */
+  /** The flushes have failed since `since`, for longer than the flush deadline. */
   | { kind: 'flush_overdue'; since: Date }
   /** A tick threw; the next tick runs anyway. */
   | { kind: 'tick_failed'; error: unknown };
@@ -49,23 +49,23 @@ export interface SupervisorOptions {
   clock: () => Date;
   /** Time between Conditioning and Stuck reminders; default 2 days (architecture §4.3). */
   reminderMs?: number;
-  /** How long an Ordered batch may wait to be routed; default 1 hour (ADR 0032). */
+  /** How long an Ordered batch may wait to be routed; default 1 hour. */
   routingMs?: number;
   /** How long flushes may fail before the supervisor reports it; default 10 minutes. */
   flushDeadlineMs?: number;
   report?: (notice: Notice) => void;
   /**
    * Whether the supervisor acts on a batch now: a driver's own batches and the free ones, never one
-   * another driver holds (ADR 0019). Default every batch.
+   * another driver holds. Default every batch.
    */
   acts?: (batchId: string) => boolean;
-  /** The open-order limit a continued order waits for a slot under (ADR 0464). Default none. */
+  /** The open-order limit a continued order waits for a slot under. Default none. */
   openOrders?: number;
-  /** The Brewery's cap on check steps, if it sets one: a check that waits for it does not expire (ADR 0526). */
+  /** The Brewery's cap on check steps, if it sets one: a check that waits for it does not expire. */
   checkSlots?: CheckSlots;
-  /** Whether the driver gave a check its slot already (ADR 0526). */
+  /** Whether the driver gave a check its slot already. */
   slotGiven?: (ref: AttemptRef) => boolean;
-  /** Whether a driver would start a scheduled attempt (ADR 0526). */
+  /** Whether a driver would start a scheduled attempt. */
   starts?: Starts;
 }
 
@@ -172,9 +172,9 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
         ...(options.slotGiven === undefined ? {} : { slotGiven: options.slotGiven }),
         ...(options.starts === undefined ? {} : { starts: options.starts }),
       });
-      // Before the batches' commands, which were planned while the window was closed (ADR 0206).
+      // Before the batches' commands, which were planned while the window was closed.
       if (reopen === true) appended += apply({ kind: 'reopen' }, now) ?? 0;
-      // Another driver's batch is its own supervisor's to say (ADR 0328).
+      // Another driver's batch is its own supervisor's to say.
       for (const { batchId, error } of failed) {
         if (acts(batchId)) report({ kind: 'batch_failed', batchId, pass: 'supervisor', error });
       }
@@ -195,7 +195,7 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
     } catch (error) {
       failure = { error };
     }
-    // Unpushed events never wait for a tick that works (ADR 0024).
+    // Unpushed events never wait for a tick that works.
     const flushed = await flush(now);
     if (failure !== undefined) throw failure.error;
     return { appended, flush: flushed };
