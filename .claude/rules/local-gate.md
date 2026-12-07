@@ -10,7 +10,6 @@ paths:
   - "**/test/unit/precheck*.test.ts"
   - "**/test/unit/denylist*.test.ts"
   - "**/test/unit/startup-warnings.test.ts"
-  - "**/test/integration/precheck.test.ts"
   - "**/test/fixtures/denylist/**"
   - "**/.claude/settings.json"
 ---

@@ -1,6 +1,6 @@
 // The deps:sync shell with fake files and a fake process runner, and outOfDate on the
-// files a real npm ci wrote. The staleness decisions are in deps-sync-core.test.ts; the script
-// itself runs in test/integration.
+// files a real npm ci wrote. The staleness decisions are in deps-sync-core.test.ts; what the script
+// prints is in deps-sync-report.test.ts.
 
 import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

@@ -7,9 +7,9 @@
 
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { whyKilled } from '../src/platform/processes.ts';
+import { stopOnSignals, whyKilled } from '../src/platform/processes.ts';
 import { staleReason } from './deps-sync/core.ts';
-import type { RunProcess } from './process-runner.ts';
+import { type RunProcess, spawnProcess } from './process-runner.ts';
 
 // The text of a file, or undefined when it cannot be read.
 export type ReadText = (path: string) => Promise<string | undefined>;
@@ -77,20 +77,56 @@ export const syncDeps = async (
   return [`${what}; npm ci failed (${code}), run it yourself:\n${tail}`];
 };
 
-if (import.meta.main) {
+const failedLine = (error: unknown): string => `deps:sync failed: ${String(error)}`;
+
+// What `npm run deps:sync` prints, one line each: syncDeps's lines under the `deps:sync: ` prefix,
+// or the one `deps:sync failed: ` line when syncDeps throws. It never rejects.
+export const syncReport = async (
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  execPath: string,
+  runProcess: RunProcess,
+  read: ReadText,
+  stop?: AbortSignal,
+): Promise<string[]> => {
   try {
-    const { spawnProcess } = await import('./process-runner.ts');
-    const { stopOnSignals } = await import('../src/platform/processes.ts');
-    const lines = await syncDeps(
-      process.cwd(),
-      process.env,
-      process.execPath,
-      spawnProcess,
-      readText,
-      stopOnSignals(),
-    );
-    for (const line of lines) console.log(`deps:sync: ${line}`);
+    const lines = await syncDeps(cwd, env, execPath, runProcess, read, stop);
+    return lines.map((line) => `deps:sync: ${line}`);
   } catch (error) {
-    console.log(`deps:sync failed: ${String(error)}`);
+    return [failedLine(error)];
   }
-}
+};
+
+/**
+ * Prints `syncReport` only when the file is the script run (`isMain`), so the script's last line has
+ * no branch of its own and both cases run under a test. `stop` is a function so that no signal
+ * handler is installed when the file is only imported, and so that its failure is reported too.
+ */
+export const printSyncWhenMain = async (
+  isMain: boolean,
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  execPath: string,
+  runProcess: RunProcess,
+  read: ReadText,
+  stop: () => AbortSignal,
+  print: (line: string) => unknown,
+): Promise<void> => {
+  if (!isMain) return;
+  try {
+    for (const line of await syncReport(cwd, env, execPath, runProcess, read, stop())) print(line);
+  } catch (error) {
+    print(failedLine(error));
+  }
+};
+
+await printSyncWhenMain(
+  import.meta.main,
+  process.cwd(),
+  process.env,
+  process.execPath,
+  spawnProcess,
+  readText,
+  stopOnSignals,
+  console.log,
+);
