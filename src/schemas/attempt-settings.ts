@@ -2,6 +2,7 @@
 // (ADR 0046). claude drops a file that fails its own validation silently, deny rules
 // included, so only the keys the runner uses exist here, strictly.
 
+import { isRunnerSetName } from '../engine/brewer-env.ts';
 import { isRunnerEnvName } from './brewer.ts';
 import {
   BrewerAllowedTool,
@@ -111,7 +112,14 @@ export const AgentSettings = z.strictObject({
     .superRefine((env, context) => {
       for (const name of Object.keys(env)) {
         const login = /^anthropic_/i.test(name) && !/^anthropic_model$/i.test(name);
-        if (isRunnerEnvName(name) && !login) {
+        if (login) continue;
+        if (isRunnerSetName(name)) {
+          context.addIssue({
+            code: 'custom',
+            path: [name],
+            message: 'Reserved: the brewer runner sets this variable',
+          });
+        } else if (isRunnerEnvName(name)) {
           context.addIssue({
             code: 'custom',
             path: [name],
