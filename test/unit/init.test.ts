@@ -320,10 +320,9 @@ describe('foedrum init (ADR 0199)', () => {
     assert.equal(web.source, 'managed');
     assert.equal(web.base, 'trunk');
     assert.deepStrictEqual(web.setup, { command: 'npm ci', timeout: '10m' });
-    assert.deepStrictEqual(parsed(clone, 'models.jsonc', ModelsConfig).claude, {
-      models: {},
-      efforts: {},
-      tasted: [],
+    // The agent every Brewery runs on by default, with no level or effort of its own (ADR 1597).
+    assert.deepStrictEqual(parsed(clone, 'models.jsonc', ModelsConfig), {
+      claude_sub: { kind: 'claude', models: {}, efforts: {}, tasted: [] },
     });
     assert.deepStrictEqual(parsed(clone, '.claude/settings.json', BreweryClaudeSettings), {
       enabledPlugins: { 'foedrum@foedrum': true },

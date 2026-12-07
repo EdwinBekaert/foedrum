@@ -10,7 +10,6 @@ import {
   answersOf,
   attemptLimits,
   changeStart,
-  familyOfBrewer,
   gitRulesOf,
   inputsOf,
   modelOf,
@@ -29,7 +28,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { BrewerOnStep, StepBrewer } from '../../src/engine/recipe-files.ts';
 import { BrewerFrontmatter } from '../../src/schemas/brewer.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { Effort, ModelLevel, type ModelsConfig } from '../../src/schemas/models.ts';
+import { type Agent, Effort, ModelLevel } from '../../src/schemas/models.ts';
 import { OutDocFrontmatter, readOutDoc } from '../../src/schemas/out-doc.ts';
 import { BrewerAllowedTool } from '../../src/schemas/primitives.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
@@ -59,7 +58,7 @@ const brewer = (fields: Record<string, unknown> = {}): BrewerOnStep => {
   };
 };
 
-const models: ModelsConfig = claudeModels({
+const models: Agent = claudeModels({
   standard: 'claude-sonnet-5-5',
   light: 'claude-haiku-5-5',
 });
@@ -760,24 +759,6 @@ describe('modelOf (models.jsonc)', () => {
   });
 });
 
-describe('familyOfBrewer (ADR 0215)', () => {
-  const families: ModelsConfig = claudeModels({
-    standard: 'claude-sonnet-5-5',
-    strong: 'opus',
-    light: 'claude-haiku-5-5',
-  });
-
-  it("is the family of the model behind the brewer's level", () => {
-    assert.equal(familyOfBrewer(families, brewer()), 'Sonnet');
-    assert.equal(familyOfBrewer(families, brewer({ model: 'strong' })), 'Opus');
-  });
-
-  it('cannot tell a family no Opus or Sonnet limit names, nor a level without a model', () => {
-    assert.equal(familyOfBrewer(families, brewer({ model: 'light' })), undefined);
-    assert.equal(familyOfBrewer(models, brewer({ model: 'strong' })), undefined);
-  });
-});
-
 describe('toolsOf', () => {
   it('is the tool of each rule, once each, in the order first named', () => {
     assert.deepEqual(
@@ -1462,6 +1443,47 @@ describe('planAttempt', () => {
     const base = { PATH: '/usr/bin', HOME: '/home/brewer' };
     const plan = planAttempt({ ...facts(), env: { base, forced: {}, platform: 'linux' as const } });
     assert.deepEqual(plan.permissions.agentKeys, []);
+  });
+
+  describe('the extra settings of the agent in use (ADR 1597)', () => {
+    const extra = {
+      apiKeyHelper: '/home/ann/bin/anthropic-key-helper',
+      env: { ANTHROPIC_BASE_URL: 'https://gateway.example' },
+    };
+
+    it('hands the attempt settings the agent’s extra settings as written, beside its other permissions', () => {
+      const plan = planAttempt({ ...facts(), models: { ...models, settings: extra } });
+      assert.deepEqual(plan.permissions.agentSettings, extra);
+      assert.deepEqual(plan.permissions.deny, ['Read(.env)']);
+      assert.equal(plan.permissions.sandbox, true);
+    });
+
+    it('hands the attempt settings no extra settings when the agent names none', () => {
+      const plan = planAttempt(facts());
+      assert.equal('agentSettings' in plan.permissions, false);
+    });
+
+    it('hands the same extra settings to every attempt, a resumed one too', () => {
+      const given = { ...facts(), models: { ...models, settings: extra } };
+      assert.deepEqual(
+        planAttempt({ ...given, resumes: 'retry' }).permissions.agentSettings,
+        extra,
+      );
+      assert.deepEqual(
+        planAttempt({ ...given, interactive: { prompt: 'Plan it.' } }).permissions.agentSettings,
+        extra,
+      );
+    });
+
+    it('runs the call on the model and effort of the agent in use, not another’s', () => {
+      const other: Agent = {
+        ...claudeModels({ standard: 'claude-opus-5-5' }),
+        efforts: { larger: 'max' },
+      };
+      const plan = planAttempt({ ...facts(), models: other });
+      assert.equal(plan.call.model, 'claude-opus-5-5');
+      assert.equal(plan.call.effort, 'max');
+    });
   });
 
   describe('an interactive step (ADR 0222)', () => {

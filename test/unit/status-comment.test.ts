@@ -127,51 +127,6 @@ describe('renderStatus', () => {
     assert.doesNotMatch(renderStatus(batch(), steps), /Paused/);
   });
 
-  it('says the usage window is closed, which limit, its reset and when brewers start again (ADR 0206)', () => {
-    const closed = {
-      limit: 'weekly',
-      resets: 'Mon 12:00am',
-      reopensAt: '2026-10-25T23:05:00.000Z',
-      read: true,
-    } as const;
-    const lines = renderStatus(batch(), steps, undefined, undefined, undefined, {
-      all: closed,
-    }).split('\n');
-    const lane = lines.indexOf('🍺 **Running**');
-    assert.ok(lane > 0);
-    assert.equal(
-      lines[lane + 1],
-      '⏳ Usage window closed: claude hit its weekly limit, which resets Mon 12:00am; brewers wait until 23:05 UTC, 25 October.',
-    );
-    const unread = renderStatus(batch(), steps, undefined, undefined, undefined, {
-      all: { ...closed, resets: 'soon <b>', read: false },
-    });
-    assert.match(
-      unread,
-      /⏳ Usage window closed: claude hit its weekly limit, which resets soon &lt;b&gt;; brewers try again at 23:05 UTC, 25 October\./,
-    );
-    assert.doesNotMatch(
-      renderStatus(ordered(), undefined, undefined, undefined, undefined, { all: closed }),
-      /Usage window/,
-    );
-    assert.doesNotMatch(renderStatus(batch(), steps), /Usage window/);
-  });
-
-  it('says which family window is closed, each on its own line, every brewer first (ADR 0215)', () => {
-    const window = { resets: '3:45pm', reopensAt: '2026-10-25T23:05:00.000Z', read: true } as const;
-    const lines = renderStatus(batch(), steps, undefined, undefined, undefined, {
-      Sonnet: { ...window, limit: 'Sonnet' },
-      all: { ...window, limit: 'session' },
-      Opus: { ...window, limit: 'Opus' },
-    }).split('\n');
-    const lane = lines.indexOf('🍺 **Running**');
-    assert.deepStrictEqual(lines.slice(lane + 1, lane + 4), [
-      '⏳ Usage window closed: claude hit its session limit, which resets 3:45pm; brewers wait until 23:05 UTC, 25 October.',
-      '⏳ Opus usage window closed: claude hit its Opus limit, which resets 3:45pm; brewers on Opus wait until 23:05 UTC, 25 October.',
-      '⏳ Sonnet usage window closed: claude hit its Sonnet limit, which resets 3:45pm; brewers on Sonnet wait until 23:05 UTC, 25 October.',
-    ]);
-  });
-
   it("escapes a pause's reason as any text an issue wrote (ADR 0202)", () => {
     const text = renderStatus(batch(), steps, undefined, {
       by: 'ada',
@@ -2538,7 +2493,6 @@ describe('statusEffects', () => {
       undefined,
       undefined,
       undefined,
-      {},
       undefined,
       undefined,
       undefined,
@@ -2619,7 +2573,7 @@ describe('statusEffects', () => {
     assert.doesNotMatch(only().body, /Paused/);
   });
 
-  it('edits the comment of a brewing batch to say the usage window is closed (ADR 0206)', async () => {
+  it('edits the comment of a batch that hit a usage limit to say it waits for the engineer, with what to do (ADR 1597)', async () => {
     order();
     const driver = await open();
     await driver.tick();
@@ -2632,18 +2586,18 @@ describe('statusEffects', () => {
       ending: {
         kind: 'blocked',
         blockerKind: 'environment',
-        summary: 'claude hit its session limit, which resets 3:45pm',
+        summary:
+          'claude hit its session limit, which resets 3:45pm: no request goes through until then, so switch the agent or wait, then retry the step',
         usageLimit: { limit: 'session', resets: '3:45pm' },
       },
-      reopensAt: { at: new Date('2026-10-18T14:50:00.000Z'), read: true },
     });
     later(minute);
-    // The retry of plan waits for the reopen: the runner starts nothing.
     await driver.tick();
     assert.match(
       only().body,
-      /Usage window closed: claude hit its session limit, which resets 3:45pm; brewers wait until 14:50 UTC, 18 October\./,
+      /`plan` is blocked \(environment\): claude hit its session limit, which resets 3:45pm: no request goes through until then, so switch the agent or wait, then retry the step/,
     );
+    assert.doesNotMatch(only().body, /Usage window/);
   });
 
   it('edits nothing while the text stays the same', async () => {
@@ -3175,17 +3129,9 @@ describe('renderStatus: an open pull request with no merge brief (ADR 0229)', ()
   const notReady = `- <${pr}> is not ready to merge yet: no merge brief`;
 
   it('says the open pull request has no merge brief', () => {
-    const text = renderStatus(
-      onTap,
-      steps,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      {
-        pullRequest: pr,
-      },
-    );
+    const text = renderStatus(onTap, steps, undefined, undefined, undefined, {
+      pullRequest: pr,
+    });
     assert.ok(text.split('\n').includes(notReady));
   });
 
@@ -3196,7 +3142,7 @@ describe('renderStatus: an open pull request with no merge brief (ADR 0229)', ()
       head: 'a'.repeat(40),
       digest: '0123456789abcdef',
     };
-    const text = renderStatus(onTap, steps, undefined, undefined, undefined, {}, brief);
+    const text = renderStatus(onTap, steps, undefined, undefined, undefined, brief);
     assert.ok(text.includes(`- <${pr}> is ready to merge on \`aaaaaaaa\`: <${pr}#issuecomment-9>`));
     assert.doesNotMatch(text, /not ready to merge/);
   });
@@ -3205,7 +3151,7 @@ describe('renderStatus: an open pull request with no merge brief (ADR 0229)', ()
 describe('renderStatus: a body the latest round left as it is (ADR 0227)', () => {
   const onTap = batch({ lane: { kind: 'on_tap', pullRequests: [pr] } });
   const render = (left?: { pullRequest: string; left: 'edited' | 'unmarked' }) =>
-    renderStatus(onTap, steps, undefined, undefined, undefined, {}, undefined, left);
+    renderStatus(onTap, steps, undefined, undefined, undefined, undefined, left);
 
   const lines = (text: string) => text.split('\n');
 
@@ -3234,15 +3180,7 @@ describe('renderStatus: a line per pull request, with all it says of it (#662)',
     text.slice(text.indexOf('**Pull requests**')).split('\n');
 
   it('names an open pull request with no merge brief once', () => {
-    const text = renderStatus(
-      onTap,
-      steps,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      { pullRequest: pr },
-    );
+    const text = renderStatus(onTap, steps, undefined, undefined, undefined, { pullRequest: pr });
     assert.deepEqual(section(text), [
       '**Pull requests**',
       `- <${pr}> is not ready to merge yet: no merge brief`,
@@ -3251,7 +3189,7 @@ describe('renderStatus: a line per pull request, with all it says of it (#662)',
 
   it('joins its merge brief and the body left as it is on its one line', () => {
     const brief = { comment: 9, pullRequest: pr, head: 'a'.repeat(40), digest: '0123456789abcdef' };
-    const text = renderStatus(onTap, steps, undefined, undefined, undefined, {}, brief, {
+    const text = renderStatus(onTap, steps, undefined, undefined, undefined, brief, {
       pullRequest: pr,
       left: 'edited',
     });
@@ -3263,17 +3201,9 @@ describe('renderStatus: a line per pull request, with all it says of it (#662)',
 
   it('keeps a line of a pull request the lane does not list on its own, after the others (regression test)', () => {
     const other = 'https://github.com/alice/web/pull/9';
-    const text = renderStatus(
-      onTap,
-      steps,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      {
-        pullRequest: other,
-      },
-    );
+    const text = renderStatus(onTap, steps, undefined, undefined, undefined, {
+      pullRequest: other,
+    });
     assert.deepEqual(section(text), [
       '**Pull requests**',
       `- <${pr}>`,
@@ -3298,7 +3228,6 @@ describe('renderStatus: a line per pull request, with all it says of it (#662)',
       undefined,
       undefined,
       undefined,
-      {},
       undefined,
       undefined,
       { url: pr, head },
@@ -3481,7 +3410,6 @@ describe("renderStatus and statusEffects: a link to the plan's out doc (#659)", 
       undefined,
       undefined,
       undefined,
-      {},
       undefined,
       undefined,
       undefined,
@@ -3626,7 +3554,6 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
       undefined,
       undefined,
       undefined,
-      {},
       undefined,
       undefined,
       undefined,
@@ -3755,7 +3682,6 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
         undefined,
         undefined,
         undefined,
-        {},
         undefined,
         undefined,
         undefined,
@@ -3803,7 +3729,6 @@ describe('renderStatus: a plan that waits for its review (#658)', () => {
       undefined,
       undefined,
       undefined,
-      {},
       undefined,
       undefined,
       undefined,
@@ -4126,7 +4051,6 @@ describe('the Next line of a status comment that waits on the person (#777)', ()
       undefined,
       undefined,
       undefined,
-      {},
       undefined,
       undefined,
       undefined,
@@ -4376,10 +4300,10 @@ describe('the Next line of a pull request follows its merge brief (#940)', () =>
   });
   const render = (
     rendered: Batch,
-    brief?: Parameters<typeof renderStatus>[6],
-    open?: Parameters<typeof renderStatus>[8],
+    brief?: Parameters<typeof renderStatus>[5],
+    open?: Parameters<typeof renderStatus>[7],
   ): string =>
-    renderStatus(rendered, steps, undefined, undefined, undefined, {}, brief, undefined, open);
+    renderStatus(rendered, steps, undefined, undefined, undefined, brief, undefined, open);
   /** The last line of the comment's first block, the lane's, which a cut never drops. */
   const nextOf = (text: string): string | undefined => text.split('\n\n')[1]?.split('\n').at(-1);
   const waits = (url: string): string =>
@@ -4946,7 +4870,6 @@ describe('renderStatus: what follows a failed check, and a Stuck batch, in plain
         undefined,
         undefined,
         undefined,
-        {},
         undefined,
         undefined,
         {
@@ -5139,7 +5062,6 @@ describe('renderStatus: the order of the step lines, and the report a failed ste
       undefined,
       undefined,
       undefined,
-      {},
       undefined,
       undefined,
       undefined,

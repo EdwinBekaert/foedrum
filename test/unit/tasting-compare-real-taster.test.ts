@@ -312,11 +312,12 @@ describe('tasting-compare --real --brewer taster (ADR 0402)', () => {
 
   describe('the model stop', () => {
     const DEFAULTS = parseJsonc(readFileSync(join(root, 'defaults', 'models.jsonc'), 'utf8')) as {
-      claude: { models: Record<string, string> };
+      claude_sub: { models: Record<string, string> };
     };
-    const families = Object.entries(DEFAULTS.claude.models);
 
     it("a run on a level asks for that level's default family, as defaults/models.jsonc names it", () => {
+      // The default agent, claude_sub, maps each level to a family.
+      const families = Object.entries(DEFAULTS.claude_sub.models);
       assert.equal(families.length, 4);
       for (const [level, family] of families) {
         const other = families.find(([, each]) => each !== family)?.[1] ?? '';

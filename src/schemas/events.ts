@@ -861,18 +861,6 @@ const recipeChosen = z.discriminatedUnion('source', [
   }),
 ]);
 
-/** The usage windows of a Claude subscription that claude names when one runs out. */
-export const UsageLimitName = z.enum(['session', 'weekly', 'Opus', 'Sonnet']);
-export type UsageLimitName = z.infer<typeof UsageLimitName>;
-/**
- * Whose brewers a closed usage window holds: `all` for a session or weekly limit, a
- * model family for an Opus or Sonnet limit.
- */
-export const UsageScope = z.enum(['all', 'Opus', 'Sonnet']);
-export type UsageScope = z.infer<typeof UsageScope>;
-/** claude's reset text is cut to 200 characters and an ellipsis, as any text its stream gives. */
-const MAX_RESETS_LENGTH = 201;
-
 export const Event = z.discriminatedUnion('type', [
   z
     .strictObject({
@@ -963,9 +951,6 @@ export const Event = z.discriminatedUnion('type', [
     // The cancelled end of an attempt a person's stop abandoned, recorded while its batch stays
     // Stuck: it counts against no retry, and a retry resumes its session.
     stopped: z.literal(true).optional(),
-    // Ended as claude hit a usage limit: it counts against no retry, and its step runs again once
-    // the usage window reopens.
-    usageLimited: z.literal(true).optional(),
     // A routed Taster's findings, whatever its verdict.
     findings: RecordedFindings.optional(),
     // A check step's: the test map it found stale without failing for it.
@@ -1302,22 +1287,5 @@ export const Event = z.discriminatedUnion('type', [
   // A scheduled attempt that had not started when its batch was paused gets a new deadline as
   // its pause is lifted.
   z.strictObject({ type: z.literal('step.rescheduled'), ...step, deadlineAt: Timestamp }),
-  // A brewer's attempt ended as claude hit a usage limit: no brewer attempt starts
-  // until `reopensAt`, the reset claude wrote (`resets`) read in the machine's zone with a margin,
-  // or an hour on when it could not be `read`.
-  z.strictObject({
-    type: z.literal('usage.window_closed'),
-    limit: UsageLimitName,
-    resets: z.string().min(1).max(MAX_RESETS_LENGTH),
-    reopensAt: Timestamp,
-    read: z.boolean(),
-  }),
-  // The usage window of `scope` reopened at `at`: its brewer attempts start again. Without a
-  // scope, every closed window opened.
-  z.strictObject({
-    type: z.literal('usage.window_opened'),
-    at: Timestamp,
-    scope: UsageScope.optional(),
-  }),
 ]);
 export type Event = z.infer<typeof Event>;

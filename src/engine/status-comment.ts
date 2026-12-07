@@ -40,7 +40,6 @@ import {
   pauseOf,
   type State,
   stuckOnFailing,
-  type UsageWindows,
 } from './fold.ts';
 import { handoversOf } from './handover.ts';
 import { keptRound } from './lens-rounds.ts';
@@ -88,7 +87,6 @@ import {
 } from './stuck-text.ts';
 import { plainReason } from './supervisor.ts';
 import { mutantLines, unjudgedTexts } from './survivors.ts';
-import { usageWindowsText } from './usage-window.ts';
 import { utcMinute } from './wall-clock.ts';
 
 /**
@@ -1008,12 +1006,6 @@ const pauseText = ({ via, why, stopAt }: Pause, login: string | undefined): stri
   return `⏸️ **Paused** by ${person(login)} (${via})${reason}. Nothing new starts; what runs ends at its next convenient point${stopped}.`;
 };
 
-/** What a brewing batch shows while a usage window is closed, a line each. */
-const usageWindowLines = (batch: Batch, windows: UsageWindows): string[] =>
-  batch.lane.kind !== 'brewing'
-    ? []
-    : usageWindowsText(windows).map((text) => `⏳ ${plain(text)}.`);
-
 /** Whether the person agreed with the recipe the Innkeeper suggested, when a question did. */
 const agreementText = (recipe: { name: string; suggested?: string }): string => {
   if (recipe.suggested === undefined) return '';
@@ -1627,7 +1619,6 @@ export const renderStatus = (
   isCommit: IsCommit = () => false,
   paused?: Pause,
   sensitive?: SensitiveFiles,
-  usageWindows: UsageWindows = {},
   brief?: BriefLine,
   left?: LeftBody,
   /**
@@ -1676,7 +1667,6 @@ export const renderStatus = (
       ...orderEndLines(subOrderPulls),
       ...subOrderPulls.map((row) => subOrderPullLine(row, login)),
       ...(paused === undefined ? [] : [pauseText(paused, login)]),
-      ...usageWindowLines(batch, usageWindows),
       ...nextLines(batch, subIssues, subOrderPulls, called, brief, open),
     ],
     ...(stuck.length === 0 ? [] : [stuck]),
@@ -1820,7 +1810,6 @@ const statusDue = (
     knownCommits(state, batchId),
     paused,
     pushed?.sensitive,
-    state.usageWindows,
     briefLine(state, batch),
     leftBody(state, batch),
     openOf(state, batch),

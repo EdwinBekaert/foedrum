@@ -101,7 +101,11 @@ const copyOf = (files: Record<string, string>, recipe: string): string => {
 const mappedLevels = (files: Record<string, string>) => {
   const text = files['models.jsonc'];
   assert.ok(text !== undefined, 'no models.jsonc');
-  return (parseJsonc(text) as { claude: { models: Record<string, string> } }).claude.models;
+  const agents = parseJsonc(text) as {
+    claude_sub: { kind: string; models: Record<string, string> };
+  };
+  assert.equal(agents.claude_sub.kind, 'claude');
+  return agents.claude_sub.models;
 };
 
 /** An order with a base, a solution that adds code and a test, and hidden tests. */

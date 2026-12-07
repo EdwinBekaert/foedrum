@@ -99,14 +99,14 @@ describe('readBreweryFiles', () => {
     });
   });
 
-  it("has a defaults/models.jsonc in Foedrum's install whose claude block maps each level to a family and each effort to Claude Code's word (ADR 0153, ADR 0397)", () => {
+  it("has a defaults/models.jsonc in Foedrum's install whose claude_sub agent maps each level to a family and each effort to Claude Code's word (ADR 0153, ADR 0397, ADR 1597)", () => {
     const found = readBreweryFiles(brewery.path).defaults?.models;
     assert.ok(found !== undefined && 'text' in found, 'no defaults/models.jsonc was read');
     assert.equal(found.path, 'defaults/models.jsonc');
     const read = readJsonc(found.text, ModelsConfig);
     assert.ok(read.valid, read.valid ? '' : read.reason);
     // The tasted list grows with each Flight's pull request, so only the mapping is pinned.
-    const { models, efforts } = read.value.claude;
+    const { models, efforts } = read.value.claude_sub ?? assert.fail('no claude_sub agent');
     assert.deepEqual(
       { models, efforts },
       {

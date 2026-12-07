@@ -24,6 +24,7 @@ import { readDoc } from '../../src/schemas/read.ts';
 import { breweryConfig, repositoryChecks, repositoryConfig } from '../helpers/brewery-config.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
 import { linux, loggedIn, macos, ran, windows } from '../helpers/doctor-facts.ts';
+import { agentsFile } from '../helpers/models.ts';
 import { brewerStep, checkStep } from '../helpers/recipe-steps.ts';
 import { config, models, serveInputs } from '../helpers/serve-brewery.ts';
 
@@ -783,7 +784,8 @@ describe('diagnose: the Brewery files the brew setup refuses (#1163)', () => {
     assert.equal(result.kind, 'refused', 'the setup refuses these files');
     return result.kind === 'refused' ? [...result.problems].sort() : [];
   };
-  const unrecognized = '{ "models": { "builder": "claude-sonnet-5-5" } }';
+  // The old form: a claude block, which names no kind (ADR 1597).
+  const unrecognized = '{ "claude": { "models": { "standard": "claude-sonnet-5-5" } } }';
   const at = new Date('2026-11-30T12:00:00.000Z');
 
   it('is ok with a Brewery the setup accepts', () => {
@@ -796,12 +798,12 @@ describe('diagnose: the Brewery files the brew setup refuses (#1163)', () => {
   it('reports a models.jsonc of the old form with the setup’s line, and does not end well', () => {
     const files = brewery({ models: unrecognized });
     const [line = ''] = setupLines(files);
-    assert.match(line, /^models\.jsonc: .*Unrecognized key: "models"/);
+    assert.match(line, /^models\.jsonc: .*at claude\.kind/);
     assert.deepEqual(doctorLines(factsOf(files)), [line]);
     const diagnosis = diagnose(factsOf(files));
     assert.equal(diagnosis.ok, false);
     const report = formatDiagnosis(diagnosis);
-    assert.match(report, /Unrecognized key: "models"/);
+    assert.match(report, /at claude\.kind/);
     assert.doesNotMatch(report, /Foedrum has everything it needs\./);
     assert.match(report, /Foedrum cannot run brewers until the required problems are fixed\./);
   });
@@ -823,7 +825,34 @@ describe('diagnose: the Brewery files the brew setup refuses (#1163)', () => {
     assert.equal(lines.length, 2, lines.join('\n'));
     assert.match(
       lines.join('\n'),
-      /names the level "light", which models\.jsonc has no claude model for/,
+      /names the level "light", which the agent "claude_sub" in models\.jsonc has no model for/,
+    );
+    assert.deepEqual(doctorLines(factsOf(files)), lines);
+  });
+
+  it('reports an agent foedrum.jsonc names that models.jsonc does not define, as the setup does (ADR 1597)', () => {
+    const files = brewery({ config: config({ agent: 'claude_api' }) });
+    const lines = setupLines(files);
+    assert.equal(lines.length, 1, lines.join('\n'));
+    assert.match(lines[0] ?? '', /^foedrum\.jsonc: .*"claude_api".*claude_sub/);
+    assert.deepEqual(doctorLines(factsOf(files)), lines);
+  });
+
+  it('reports a step whose level only another agent maps, as the setup does (ADR 1597)', () => {
+    const mapped = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
+    const files = brewery({
+      config: config({ agent: 'claude_api' }),
+      models: agentsFile({ claude_sub: mapped, claude_api: { models: { strong: 'opus' } } }),
+    });
+    const lines = setupLines(files);
+    assert.equal(lines.length, 4, lines.join('\n'));
+    assert.match(
+      lines.join('\n'),
+      /names the level "light", which the agent "claude_api" in models\.jsonc has no model for/,
+    );
+    assert.match(
+      lines.join('\n'),
+      /names the effort "small", which the agent "claude_api" in models\.jsonc has no effort for/,
     );
     assert.deepEqual(doctorLines(factsOf(files)), lines);
   });
@@ -1054,7 +1083,7 @@ describe("formatDiagnosis: Foedrum's defaults in use (ADR 0098)", () => {
             lenses: [replaced],
             models: {
               path: 'defaults/models.jsonc',
-              text: '{ "claude": { "models": { "standard": "sonnet" } } }',
+              text: '{ "claude_sub": { "kind": "claude", "models": { "standard": "sonnet" } } }',
             },
           },
         },
@@ -1073,7 +1102,7 @@ describe("formatDiagnosis: Foedrum's defaults in use (ADR 0098)", () => {
     });
     const models = {
       path: 'defaults/models.jsonc',
-      text: '{ "claude": { "models": { "standard": "sonnet" } } }',
+      text: '{ "claude_sub": { "kind": "claude", "models": { "standard": "sonnet" } } }',
     };
     assert.match(
       formatDiagnosis(
@@ -1582,8 +1611,8 @@ describe("diagnose: whether a test-first recipe's test line saves a report (ADR 
       }),
     );
   // The recipes' steps are on standard at moderate, which the Brewery's models.jsonc maps.
-  const models = JSON.stringify({
-    claude: { models: { standard: 'sonnet' }, efforts: { moderate: 'medium' } },
+  const models = agentsFile({
+    claude_sub: { models: { standard: 'sonnet' }, efforts: { moderate: 'medium' } },
   });
   const facts = (test: unknown, recipes = [recipe('nip')]) => ({
     ...linux(),
@@ -1816,6 +1845,38 @@ describe("formatDiagnosis: where brewers' model traffic goes (ADR 0063, ADR 0087
   });
 });
 
+describe('formatDiagnosis: the agent in use (ADR 1597)', () => {
+  const light = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
+  const agents = agentsFile({ claude_sub: light, claude_api: light });
+  const report = (agent?: string) =>
+    formatDiagnosis(
+      diagnose({
+        ...linux(),
+        config: config(agent === undefined ? {} : { agent }),
+        models: agents,
+        brewery: serveInputs().files.brewery,
+      }),
+    );
+  const lineOf = (text: string): string | undefined =>
+    text.split('\n').find((line) => line.startsWith('Agent:'));
+
+  it('names the agent foedrum.jsonc names', () => {
+    assert.match(lineOf(report('claude_api')) ?? '', /^Agent: claude_api\b/);
+  });
+
+  it('names claude_sub when foedrum.jsonc names no agent', () => {
+    assert.match(lineOf(report()) ?? '', /^Agent: claude_sub\b/);
+  });
+
+  it('names no agent where there is no foedrum.jsonc to read it from: regression test', () => {
+    assert.equal(lineOf(formatDiagnosis(diagnose(linux()))), undefined);
+  });
+
+  it('is no problem: the report still has everything it needs', () => {
+    assert.match(report('claude_api'), /Foedrum has everything it needs\./);
+  });
+});
+
 describe('diagnose: what could be tasted next (ADR 0419)', () => {
   const at = new Date('2026-11-30T12:00:00.000Z');
   const brewers = ['cellarman', 'gauger', 'maltster'].map((name) => ({
@@ -1850,7 +1911,7 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
     tokensPerOrderSplit: { output: 12000, cacheRead: 380000, cacheWrite: 19000, input: 1000 },
     date: '2026-11-20',
   });
-  const models = (...entries: unknown[]) => JSON.stringify({ claude: { tasted: entries } });
+  const models = (...entries: unknown[]) => agentsFile({ claude_sub: { tasted: entries } });
   const lineOf = (facts: Partial<DoctorFacts>): string | undefined =>
     formatDiagnosis(diagnose({ ...linux(), brewery, ...facts }))
       .split('\n')
@@ -1877,6 +1938,26 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
     assert.equal(
       lineOf({ tasting, models: models(tasted('gauger', 'claude-opus-5-7', 'strong', 'larger')) }),
       'Tasting: 2 models in use were never tasted (claude-opus-5-6 for cellarman and gauger, claude-sonnet-5-6 for maltster) and 1 step may do on a cheaper level (gauger in nip on standard); docs/design/evaluation.md says how a Flight tastes them.',
+    );
+  });
+
+  it('reads the tasted list of the agent foedrum.jsonc names, never another agent’s (ADR 1597)', () => {
+    const tasting = { used: [used('gauger', 'claude-opus-5-7')], at };
+    const entry = tasted('gauger', 'claude-opus-5-7', 'strong', 'larger');
+    const light = { models: { light: 'claude-haiku-5-5' }, efforts: { small: 'low' } };
+    const both = agentsFile({
+      claude_sub: { ...light, tasted: [entry] },
+      claude_api: { ...light, tasted: [] },
+    });
+    const on = (agent: string) =>
+      lineOf({ tasting, models: both, config: config({ agent }), brewery });
+    assert.equal(
+      on('claude_sub'),
+      'Tasting: 1 step may do on a cheaper level (gauger in nip on standard); docs/design/evaluation.md says how a Flight tastes it.',
+    );
+    assert.equal(
+      on('claude_api'),
+      'Tasting: 1 model in use was never tasted (claude-opus-5-7 for gauger); docs/design/evaluation.md says how a Flight tastes it.',
     );
   });
 
@@ -1921,7 +2002,10 @@ describe('diagnose: what could be tasted next (ADR 0419)', () => {
 
   it('names the models.jsonc problem in place of suggestions when the file does not load', () => {
     const tasting = { used: [used('cellarman', 'claude-opus-5-6')], at };
-    const line = lineOf({ tasting, models: '{ "claude": { "tasted": [{}] } }' });
+    const line = lineOf({
+      tasting,
+      models: '{ "claude_sub": { "kind": "claude", "tasted": [{}] } }',
+    });
     assert.match(line ?? '', /^Tasting: models\.jsonc: /);
   });
 

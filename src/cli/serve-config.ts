@@ -30,7 +30,14 @@ import {
   type TestReportConfig,
 } from '../schemas/brewery-config.ts';
 import { LocalConfig } from '../schemas/local-config.ts';
-import { ModelsConfig, tastedKey } from '../schemas/models.ts';
+import {
+  type Agent,
+  type Agents,
+  agentOf,
+  DEFAULT_AGENT,
+  ModelsConfig,
+  tastedKey,
+} from '../schemas/models.ts';
 import { durationMs } from '../schemas/primitives.ts';
 import { readJsonc } from '../schemas/read.ts';
 import type { z } from '../schemas/zod.ts';
@@ -141,7 +148,10 @@ export interface ServeSetup {
   /** The state branch's worktree: `<workRoot>/state`. */
   stateWorktree: string;
   repositories: readonly ServeRepository[];
-  models: ModelsConfig;
+  /** The name of the agent every brewer step runs on: `agent` of foedrum.jsonc (ADR 1597). */
+  agent: string;
+  /** That agent as models.jsonc defines it, read once here: a restart is the switch. */
+  models: Agent;
   recipes: Recipes;
   /** What `foedrum brew` runs for an issue with no recipe label: foedrum.jsonc's, else mash-in. */
   defaultRecipe: string;
@@ -230,20 +240,37 @@ const read = <T>(
   return undefined;
 };
 
+/** `own` over `base` entry by entry: its settings, models and efforts, and its tasted combinations. */
+const mergedAgent = (base: Agent, own: Agent | undefined): Agent => {
+  if (own === undefined) return base;
+  const settings = own.settings ?? base.settings;
+  return {
+    kind: own.kind,
+    ...(settings === undefined ? {} : { settings }),
+    models: { ...base.models, ...own.models },
+    efforts: { ...base.efforts, ...own.efforts },
+    // A Brewery's entry takes the place of the default of its combination.
+    tasted: [
+      ...new Map(
+        [...base.tasted, ...own.tasted].map((entry) => [tastedKey(entry), entry]),
+      ).values(),
+    ],
+  };
+};
+
 /**
- * The models, efforts and tasted list a step can resolve: Foedrum's
- * default `claude` block with the Brewery's over it, entry by entry. Undefined, with the problems added,
- * when a file does not pass.
+ * The agents a step can resolve: each of Foedrum's default agents with the Brewery's of the same
+ * name over it, entry by entry, and the Brewery's own others whole. Undefined, with the problems
+ * added, when a file does not pass.
  */
 export const mergedModels = (
   own: string | undefined,
   defaults: BreweryFile | undefined,
   problems: string[],
-): ModelsConfig | undefined => {
-  const none: ModelsConfig = { claude: { models: {}, efforts: {}, tasted: [] } };
+): Agents | undefined => {
   // A default that does not load is Foedrum's defect, named by its defaults/ path.
   const readDefaults = (): ModelsConfig | undefined => {
-    if (defaults === undefined) return none;
+    if (defaults === undefined) return {};
     if ('text' in defaults) {
       return read(defaults.path, defaults.text, ModelsConfig, undefined, problems);
     }
@@ -252,23 +279,17 @@ export const mergedModels = (
   };
   const fromDefaults = readDefaults();
   const fromBrewery =
-    own === undefined ? none : read('models.jsonc', own, ModelsConfig, undefined, problems);
+    own === undefined ? {} : read('models.jsonc', own, ModelsConfig, undefined, problems);
   if (fromDefaults === undefined || fromBrewery === undefined) return undefined;
-  return {
-    claude: {
-      models: { ...fromDefaults.claude.models, ...fromBrewery.claude.models },
-      efforts: { ...fromDefaults.claude.efforts, ...fromBrewery.claude.efforts },
-      // A Brewery's entry takes the place of the default of its combination.
-      tasted: [
-        ...new Map(
-          [...fromDefaults.claude.tasted, ...fromBrewery.claude.tasted].map((entry) => [
-            tastedKey(entry),
-            entry,
-          ]),
-        ).values(),
-      ],
-    },
-  };
+  const agentsIn = (config: ModelsConfig): Agents =>
+    Object.fromEntries(
+      Object.entries(config).filter((entry): entry is [string, Agent] => entry[0] !== '$schema'),
+    );
+  const mine = agentsIn(fromBrewery);
+  const merged = Object.entries(agentsIn(fromDefaults)).map(
+    ([name, base]) => [name, mergedAgent(base, agentOf(mine, name))] as const,
+  );
+  return { ...mine, ...Object.fromEntries(merged) };
 };
 
 /** What a command that needs the Brewery's name says when foedrum.jsonc has none. */
@@ -349,16 +370,24 @@ export const stateWorktreeOf = (
  * The Brewery-file checks serve, brew and resume refuse by and `foedrum doctor` reports, with the
  * same line, added to `problems` all at once: models.jsonc, what foedrum.jsonc must
  * name, the default recipe and each step's level and effort. `config` is foedrum.jsonc as it was
- * read, undefined when it did not pass, which is its reader's problem to say. Returns the merged
- * models, undefined when a models file did not pass.
+ * read, undefined when it did not pass, which is its reader's problem to say. Returns the agent
+ * foedrum.jsonc names with its name, undefined when a models file did not pass or none defines it.
  */
 export const breweryFileProblems = (
   config: BreweryConfig | undefined,
   files: Pick<ServeInputs['files'], 'models' | 'brewery'>,
   loaded: ReturnType<typeof loadRecipes>,
   problems: string[],
-): ModelsConfig | undefined => {
-  const models = mergedModels(files.models, files.brewery.defaults?.models, problems);
+): { name: string; agent: Agent } | undefined => {
+  const agents = mergedModels(files.models, files.brewery.defaults?.models, problems);
+  const name = config?.agent ?? DEFAULT_AGENT;
+  const agent = agents === undefined ? undefined : agentOf(agents, name);
+  if (config !== undefined && agents !== undefined && agent === undefined) {
+    const defined = Object.keys(agents).sort().join(', ');
+    problems.push(
+      `foedrum.jsonc: the agent "${name}" is not defined: models.jsonc defines ${defined === '' ? 'no agent' : defined}`,
+    );
+  }
   if (config !== undefined && Object.keys(config.repositories).length === 0) {
     problems.push(
       'foedrum.jsonc: list at least one repository under "repositories" for foedrum serve',
@@ -378,22 +407,19 @@ export const breweryFileProblems = (
     : undefined;
   if (defaulted !== undefined) problems.push(`${defaulted.what}: ${defaulted.fix}`);
   // Every step's level and effort has a translation, so no attempt finds out only when it starts.
-  if (models !== undefined) {
+  if (agent !== undefined) {
     for (const step of loaded.valid ? loaded.catalog.stepLevels : []) {
       const named = `${step.path}: step "${step.stepId}" of the brewer "${step.brewer}" names`;
-      if (!Object.hasOwn(models.claude.models, step.model)) {
-        problems.push(
-          `${named} the level "${step.model}", which models.jsonc has no claude model for`,
-        );
+      const which = `which the agent "${name}" in models.jsonc has no`;
+      if (!Object.hasOwn(agent.models, step.model)) {
+        problems.push(`${named} the level "${step.model}", ${which} model for`);
       }
-      if (!Object.hasOwn(models.claude.efforts, step.effort)) {
-        problems.push(
-          `${named} the effort "${step.effort}", which models.jsonc has no claude effort for`,
-        );
+      if (!Object.hasOwn(agent.efforts, step.effort)) {
+        problems.push(`${named} the effort "${step.effort}", ${which} effort for`);
       }
     }
   }
-  return models;
+  return agent === undefined ? undefined : { name, agent };
 };
 
 /** What the Brewery's own files give serve's setup, and the problems they have, all at once. */
@@ -410,7 +436,7 @@ const readSetupFiles = ({ root, files }: Pick<ServeInputs, 'root' | 'files'>) =>
   // Without the file, every default applies.
   const local = read('.foedrum/local.jsonc', files.local ?? '{}', LocalConfig, undefined, problems);
   const loaded = loadRecipes(files.brewery);
-  const models = breweryFileProblems(config, files, loaded, problems);
+  const resolved = breweryFileProblems(config, files, loaded, problems);
   if (!loaded.valid) problems.push(invalidRecipes(loaded.problems));
 
   const repositories = Object.entries(config?.repositories ?? {}).map(
@@ -443,7 +469,7 @@ const readSetupFiles = ({ root, files }: Pick<ServeInputs, 'root' | 'files'>) =>
       };
     },
   );
-  return { problems, config, local, loaded, models, repositories };
+  return { problems, config, local, loaded, resolved, repositories };
 };
 
 /**
@@ -457,7 +483,7 @@ export const setupFileProblems = (inputs: Pick<ServeInputs, 'root' | 'files'>): 
 /** Everything serve sets up, or one line per problem, all of them at once. */
 export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   const { root, home, platform, env, files, diagnosis } = inputs;
-  const { problems, config, local, loaded, models, repositories } = readSetupFiles(inputs);
+  const { problems, config, local, loaded, resolved, repositories } = readSetupFiles(inputs);
 
   for (const { required, what, fix } of diagnosis.problems) {
     if (required) problems.push(`${what}: ${fix}`);
@@ -492,7 +518,7 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
   if (
     problems.length > 0 ||
     config?.brewery === undefined ||
-    models === undefined ||
+    resolved === undefined ||
     !loaded.valid ||
     claude === undefined
   ) {
@@ -508,7 +534,8 @@ export const serveSetup = (inputs: ServeInputs): ServeSetupResult => {
       store: storePath(root),
       stateWorktree: stateWorktreePath(workRoot),
       repositories,
-      models,
+      agent: resolved.name,
+      models: resolved.agent,
       recipes: loaded.recipes,
       defaultRecipe: config.defaultRecipe ?? MASH_IN,
       brewers: loaded.brewers,

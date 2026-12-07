@@ -43,12 +43,11 @@ import { followsAnswer, followsResumedAnswer, ranIn } from '../engine/session-re
 import { outDocPath } from '../engine/state-branch.ts';
 import { cappedMap, type MappedRepository, mapLines } from '../engine/system-map.ts';
 import { inCurrentRun, sameRepo } from '../engine/task-tree.ts';
-import { familyOf, type ModelFamily } from '../engine/usage-window.ts';
 import { findSecrets } from '../formats/secrets.ts';
 import type { BrewerFrontmatter } from '../schemas/brewer.ts';
 import { findingInClaudeFolder } from '../schemas/claude-folder.ts';
 import type { GravityReading, HeadCheck, OpenFinding, ScheduleRoute } from '../schemas/events.ts';
-import type { ClaudeEffort, ModelsConfig } from '../schemas/models.ts';
+import type { Agent, ClaudeEffort } from '../schemas/models.ts';
 import {
   type Disposition,
   FINING,
@@ -112,7 +111,8 @@ export interface PlanFacts {
   worktree: string;
   /** The brewer's inputs with their text, in its order. */
   inputs: readonly PromptInput[];
-  models: ModelsConfig;
+  /** The agent the brewer's step runs on: its login settings and its levels and efforts. */
+  models: Agent;
   /** The repository's toolchain rules (`foedrum.jsonc`). */
   repoTools: readonly string[];
   /** Whether the isolation level relies on Claude Code's sandbox. */
@@ -202,12 +202,12 @@ export function attemptLimits(
   };
 }
 
-/** The model id behind the level of the brewer's step for `claude`; throws when models.jsonc has none. */
+/** The model id behind the level of the brewer's step on `agent`; throws when models.jsonc has none. */
 export function modelOf(
-  models: ModelsConfig,
+  agent: Pick<Agent, 'models'>,
   brewer: Pick<BrewerOnStep, 'name' | 'model'>,
 ): string {
-  const model = own(models.claude.models, brewer.model);
+  const model = own(agent.models, brewer.model);
   if (model === undefined) {
     throw new Error(
       `models.jsonc has no claude model for the level "${brewer.model}" of the brewer "${brewer.name}"`,
@@ -216,12 +216,12 @@ export function modelOf(
   return model;
 }
 
-/** The word `claude --effort` gets for the effort of the brewer's step; throws when models.jsonc has none. */
+/** The word `claude --effort` gets for the effort of the brewer's step on `agent`; throws when models.jsonc has none. */
 export function effortOf(
-  models: ModelsConfig,
+  agent: Pick<Agent, 'efforts'>,
   brewer: Pick<BrewerOnStep, 'name' | 'effort'>,
 ): ClaudeEffort {
-  const effort = own(models.claude.efforts, brewer.effort);
+  const effort = own(agent.efforts, brewer.effort);
   if (effort === undefined) {
     throw new Error(
       `models.jsonc has no claude effort for the effort "${brewer.effort}" of the brewer "${brewer.name}"`,
@@ -233,24 +233,6 @@ export function effortOf(
 // Own entries only: a name such as "constructor" is a property of every object.
 const own = <V>(record: Readonly<Partial<Record<string, V>>>, key: string): V | undefined =>
   Object.hasOwn(record, key) ? record[key] : undefined;
-
-/**
- * The model family the brewer runs on, read from the level of its step as its attempt runs it;
- * undefined when it cannot be told, also when models.jsonc has no model for its level.
- */
-export function familyOfBrewer(
-  models: ModelsConfig,
-  brewer: Pick<BrewerOnStep, 'name' | 'model'>,
-): ModelFamily | undefined {
-  let model: string;
-  try {
-    model = modelOf(models, brewer);
-  } catch {
-    // Its plan fails the attempt with the reason; until then every limit holds it.
-    return undefined;
-  }
-  return familyOf(model);
-}
 
 /**
  * The git rules `git.commit: true` grants: fixed subcommands that never push, in Bash, `git rm`
@@ -2264,12 +2246,16 @@ export function attemptSystemPrompt(
   return { file: systemPromptFileOf(settingsFile), text };
 }
 
-/** What an attempt of `brewer` may do: the permissions its settings file is written from. */
+/**
+ * What an attempt of `brewer` may do: the permissions its settings file is written from, with the
+ * extra settings of the agent it runs on.
+ */
 export function attemptPermissions(
   brewer: BrewerFrontmatter,
   repoTools: readonly string[],
   sandbox: boolean,
   base: Env,
+  agent: Pick<Agent, 'settings'>,
 ): AttemptPermissions {
   const allow = [...new Set([...brewer.tools.allow, ...gitRulesOf(brewer), ...repoTools])];
   return {
@@ -2280,6 +2266,7 @@ export function attemptPermissions(
     toolchain: toolchainOf(base),
     // The agent keys the base passes to claude, which sandboxed commands lose.
     agentKeys: Object.keys(base).filter(isAgentVariable),
+    ...(agent.settings === undefined ? {} : { agentSettings: agent.settings }),
   };
 }
 
@@ -2319,7 +2306,7 @@ function goOnWith(doc: string, why: Resumed): string {
 /** The plan of one attempt; throws when its prompt cannot be assembled. */
 export function planAttempt(facts: PlanFacts): ClaudeAttemptPlan {
   const { brewer, worktree, models, env, sessionId, resumes, outDocFrom } = facts;
-  const granted = attemptPermissions(brewer, facts.repoTools, facts.sandbox, env.base);
+  const granted = attemptPermissions(brewer, facts.repoTools, facts.sandbox, env.base, models);
   // An interactive session reads its prompt from its file beside the settings, and no other file
   // outside the worktree.
   const promptFile = facts.interactive && promptFileOf(facts.settingsFile);

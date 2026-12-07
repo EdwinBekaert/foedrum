@@ -21,6 +21,7 @@ import { OutDocFrontmatter } from '../../src/schemas/out-doc.ts';
 import { createBrewing, defaultLimits } from '../helpers/brewing.ts';
 import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { type Behaviour, behave, fakeBrewerRunner, outDoc } from '../helpers/fake-brewer-runner.ts';
+import { agentsFile } from '../helpers/models.ts';
 import { serveInputs } from '../helpers/serve-brewery.ts';
 
 // A Brewery with no recipes/, brewers/ or lenses/ of its own: only Foedrum's defaults load.
@@ -347,11 +348,11 @@ describe("the map step's attempt and the brewers that read its map (ADR 0395)", 
   });
 
   it("puts the map step on another model when the Brewery's models.jsonc maps light to it", async () => {
-    const setup = setupWith(JSON.stringify({ claude: { models: { light: 'claude-sonnet-5-5' } } }));
+    const setup = setupWith(agentsFile({ claude_sub: { models: { light: 'claude-sonnet-5-5' } } }));
     const plan = await planOf('map', { models: setup.models });
     assert.equal(plan.call.model, 'claude-sonnet-5-5');
     // The other levels keep Foedrum's defaults.
-    assert.equal(setup.models.claude.models.standard, 'sonnet');
+    assert.equal(setup.models.models.standard, 'sonnet');
   });
 
   for (const [stepId, brewer] of [

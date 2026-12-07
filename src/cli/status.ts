@@ -37,7 +37,6 @@ import { issueNumbers, refusedLines, sessionCommand, shortSha } from '../engine/
 import { oneLine } from '../engine/stuck-text.ts';
 import { plainReason } from '../engine/supervisor.ts';
 import { sameRepo } from '../engine/task-tree.ts';
-import { usageWindowsText } from '../engine/usage-window.ts';
 import { utcMinute } from '../engine/wall-clock.ts';
 import { windDownLine } from '../engine/wind-down.ts';
 import { firstLineOf, messageOf } from '../platform/errors.ts';
@@ -473,14 +472,9 @@ export const formatStatus = (
   slots?: CheckSlots,
 ): string => {
   const batches = [...state.batches.values()];
-  // Above the board: each holds every batch's brewers, or those of its family, then each limit
-  // that holds what the intake starts.
+  // Above the board: a wind-down, then each limit that holds what the intake starts.
   const winding = windDownLine(state, openOrders);
-  const lines = [
-    ...(winding === undefined ? [] : [winding]),
-    ...usageWindowsText(state.usageWindows),
-    ...held,
-  ];
+  const lines = [...(winding === undefined ? [] : [winding]), ...held];
   const window = lines.length === 0 ? [] : [...lines, ''];
   if (batches.length === 0) return `${[...window, 'No batches.'].join('\n')}\n`;
   const rows = batches.map((batch) => statusRow(state, batch, interactive, now, slots));

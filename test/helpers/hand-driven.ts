@@ -62,7 +62,7 @@ export interface HandDrivenOptions {
   /** When the run starts. */
   t0: Date;
   recipes: Recipes;
-  /** More options of each driver it opens, such as its zone or model family. */
+  /** More options of each driver it opens, such as its limits or which attempts run a brewer. */
   driver?: Partial<DriverOptions>;
 }
 

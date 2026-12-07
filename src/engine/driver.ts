@@ -71,7 +71,6 @@ import type { StateBranch } from './state-branch-git.ts';
 import type { AttemptProgress } from './supervisor.ts';
 import { createSupervisor, type FailurePass, type Notice } from './supervisor-loop.ts';
 import { attemptStart, sameRepo } from './task-tree.ts';
-import { type ModelFamily, type Reopen, reopenOf, windowHolds } from './usage-window.ts';
 import type { OutDocOf } from './worktree-claims.ts';
 import { batchIsOver, createWorktreeCleanup, endedBatches } from './worktree-cleanup.ts';
 
@@ -201,15 +200,6 @@ export interface DriverOptions {
    * brewer of the attempt's step.
    */
   resumes?: (attempt: AttemptRef) => boolean;
-  /**
-   * The model family a brewer attempt runs on, to know which closed usage window holds it;
-   * undefined, which every closed window holds, by default.
-   */
-  family?: (attempt: AttemptRef) => ModelFamily | undefined;
-  /**
-   * The IANA time zone claude's usage-limit reset is read in; default the machine's.
-   */
-  zone?: () => string;
   /** The id of a new session; default `randomUUID`. */
   sessionId?: () => string;
   /**
@@ -373,7 +363,6 @@ const finishOf = (
   ref: AttemptRef,
   end: AttemptEnd,
   paused: boolean,
-  reopensAt: Reopen | undefined,
   tip: string | undefined,
 ): EngineCommand => {
   const { session, receipt, ...rest } = end;
@@ -389,8 +378,6 @@ const finishOf = (
     ...(took.success ? { receipt: took.data } : {}),
     // Stopped as its batch's pause reached its stopAt: no retry is spent on it.
     ...(paused && end.ending.kind === 'cancelled' ? { paused: true as const } : {}),
-    // Its usage window reopens at the reset claude named, read in the machine's zone.
-    ...(reopensAt === undefined ? {} : { reopensAt }),
   };
 };
 
@@ -462,10 +449,8 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
     outDoc,
     worktrees = [],
     brews = () => true,
-    family = () => undefined,
     resumes = () => false,
     reads = () => false,
-    zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone,
     sessionId = randomUUID,
     drivesOn = () => true,
     holds = () => true,
@@ -570,16 +555,9 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
   // The checks this driver gave their slot and their deadline from it: once per attempt, so a
   // start that keeps failing still runs out the deadline it got.
   const slotted = new Set<string>();
-  // No brewer starts while a usage window that holds its family is closed; a check or an action
-  // does.
-  const heldByWindow = (ref: AttemptRef): boolean =>
-    brews(ref) &&
-    windowHolds(log.state().usageWindows, family(ref)) &&
-    actionOf(log.state(), recipes, ref) === undefined;
-  // Whether a driver would start the scheduled attempt: it holds the batch with a live lease,
-  // and no closed window holds it, so a check waits behind no Brett step a closed window holds.
+  // Whether a driver would start the scheduled attempt: it holds the batch with a live lease.
   const starts = (ref: AttemptRef): boolean =>
-    store.batchLeases(clock()).some((lease) => lease.batchId === ref.batchId) && !heldByWindow(ref);
+    store.batchLeases(clock()).some((lease) => lease.batchId === ref.batchId);
   const supervisor = createSupervisor({
     store,
     stateBranch,
@@ -1276,7 +1254,6 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
       if (!claim(batch.id)) continue;
       taken.add(batch.id);
       const ref = { batchId: batch.id, stepId, attempt: latest.attempt };
-      if (heldByWindow(ref)) continue;
       const key = attemptKey.encode(ref);
       if (refused.has(key)) continue;
       // Under the Brewery's cap, a check waits while the slots are full or taken by the checks
@@ -1396,9 +1373,7 @@ export const openDriver = async (options: DriverOptions): Promise<Driver> => {
         const paused = stoppedByPause.delete(key);
         let command: EngineCommand | undefined;
         try {
-          const limit = end.ending.kind === 'blocked' ? end.ending.usageLimit : undefined;
-          const reopensAt = limit && reopenOf(limit.resets, clock(), zone());
-          command = finishOf(ref, end, paused, reopensAt, await tipOf(ref, end));
+          command = finishOf(ref, end, paused, await tipOf(ref, end));
           if (!issue(command, (tx) => tx.releaseLease(key))) releaseAttempt(key);
           // An attempt of an ended batch held its worktree until now.
           if (cleaners.length > 0 && batchIsOver(log.state(), ref.batchId)) {

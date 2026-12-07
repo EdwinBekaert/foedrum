@@ -17,10 +17,11 @@ import { parseJsonc } from '../../src/formats/jsonc.ts';
 const HEADER =
   "// What Foedrum's model levels and efforts are for each agent.\n// A second line.\n";
 
-/** A defaults/models.jsonc with a header of two lines and a field besides the claude block. */
+/** A defaults/models.jsonc with a header of two lines and a field besides the claude_sub agent. */
 const MODELS = `${HEADER}{
   "$schema": "../schemas/models.json",
-  "claude": {
+  "claude_sub": {
+    "kind": "claude",
     "models": { "light": "haiku", "strong": "opus" },
     "efforts": { "small": "low", "larger": "high" }
   }
@@ -787,7 +788,7 @@ describe("the Flight report's tasted entry (ADR 0416)", () => {
     return result.kind === 'written' ? result : assert.fail(result.why);
   };
   const entriesOf = (models: string) =>
-    (parseJsonc(models) as { claude: { tasted: (typeof ENTRY)[] } }).claude.tasted;
+    (parseJsonc(models) as { claude_sub: { tasted: (typeof ENTRY)[] } }).claude_sub.tasted;
   /** `records` with `flight` changed by `change`. */
   const changed = (
     records: readonly FlightRecord[],
@@ -829,7 +830,8 @@ describe("the Flight report's tasted entry (ADR 0416)", () => {
       models,
       `${HEADER}{
   "$schema": "../schemas/models.json",
-  "claude": {
+  "claude_sub": {
+    "kind": "claude",
     "models": {
       "light": "haiku",
       "strong": "opus"

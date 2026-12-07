@@ -14,7 +14,7 @@ import { type SandboxedChecksOptions, sandboxedChecks } from '../../src/platform
 import { firstLineOf, messageOf } from '../../src/platform/errors.ts';
 import type { Killed } from '../../src/platform/processes.ts';
 import type { Event } from '../../src/schemas/events.ts';
-import { type Effort, ModelLevel } from '../../src/schemas/models.ts';
+import { DEFAULT_AGENT, type Effort, ModelLevel } from '../../src/schemas/models.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
 import { PushResult } from '../../src/schemas/store.ts';
 import type { Scripted } from '../../test/helpers/nip-fixture.ts';
@@ -252,7 +252,11 @@ export const flightBreweryFiles = (
 ${json(copy)}`,
     ...(swap === undefined || level === swap.model
       ? {}
-      : { 'models.jsonc': json({ claude: { models: { [String(level)]: swap.model } } }) }),
+      : {
+          'models.jsonc': json({
+            [DEFAULT_AGENT]: { kind: 'claude', models: { [String(level)]: swap.model } },
+          }),
+        }),
   };
 };
 

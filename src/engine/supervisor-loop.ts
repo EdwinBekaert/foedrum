@@ -155,7 +155,6 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
       const {
         commands,
         releaseLeases,
-        reopen,
         failed = [],
       } = planTick({
         state: log.state(),
@@ -172,8 +171,6 @@ export const createSupervisor = (options: SupervisorOptions): Supervisor => {
         ...(options.slotGiven === undefined ? {} : { slotGiven: options.slotGiven }),
         ...(options.starts === undefined ? {} : { starts: options.starts }),
       });
-      // Before the batches' commands, which were planned while the window was closed.
-      if (reopen === true) appended += apply({ kind: 'reopen' }, now) ?? 0;
       // Another driver's batch is its own supervisor's to say.
       for (const { batchId, error } of failed) {
         if (acts(batchId)) report({ kind: 'batch_failed', batchId, pass: 'supervisor', error });

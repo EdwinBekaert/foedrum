@@ -40,6 +40,29 @@ const succeeded = {
   output: { status: 'done', summary: 'Planned', assumptions: [] },
 };
 
+/**
+ * A usage limit blocks the step on the environment for the engineer: its summary names the limit
+ * and its reset, then says what the engineer does, which is to switch the agent or wait, then retry
+ * (ADR 1597).
+ */
+const assertUsageEnding = (
+  ending: Ending,
+  usageLimit: { limit: string; resets: string },
+  why = '',
+): void => {
+  assert.equal(ending.kind, 'blocked', why);
+  if (ending.kind !== 'blocked') return;
+  assert.equal(ending.blockerKind, 'environment', why);
+  assert.deepStrictEqual(ending.usageLimit, usageLimit, why);
+  const { limit, resets } = usageLimit;
+  assert.ok(
+    ending.summary.startsWith(`claude hit its ${limit} limit, which resets ${resets}`),
+    ending.summary,
+  );
+  assert.match(ending.summary, /switch the agent/, why);
+  assert.match(ending.summary, /retry the step/, why);
+};
+
 describe('noteDenial', () => {
   it('counts every denial and keeps each tool once, in the order first denied', () => {
     const tools = ['WebFetch', 'Bash(npm test)', 'WebFetch', 'Edit', 'Bash(npm test)'];
@@ -104,8 +127,8 @@ describe('settleAttempt', () => {
   });
 
   // claude refuses every request until the window resets, so another attempt now would be refused
-  // too. The engine holds the brewers until the reset claude named.
-  it('blocks on the environment when a usage window ran out, naming the limit and its reset', () => {
+  // too. The engineer decides: switch the agent, or wait for the reset, then retry (ADR 1597).
+  it('blocks on the environment when a usage window ran out, naming the limit, its reset and what the engineer does', () => {
     for (const { limit, resets } of documentedUsageLimits) {
       const ending = settleAttempt(
         facts({
@@ -118,12 +141,7 @@ describe('settleAttempt', () => {
         }),
         limits,
       );
-      assert.deepStrictEqual(ending, {
-        kind: 'blocked',
-        blockerKind: 'environment',
-        summary: `claude hit its ${limit} limit, which resets ${resets}`,
-        usageLimit: { limit, resets },
-      });
+      assertUsageEnding(ending, { limit, resets });
     }
   });
 
@@ -140,12 +158,7 @@ describe('settleAttempt', () => {
         facts({ exit, usageLimit: { limit: 'Opus', resets: '3:45pm' }, outDoc: undefined }),
         limits,
       );
-      assert.deepStrictEqual(ending, {
-        kind: 'blocked',
-        blockerKind: 'environment',
-        summary: 'claude hit its Opus limit, which resets 3:45pm',
-        usageLimit: { limit: 'Opus', resets: '3:45pm' },
-      });
+      assertUsageEnding(ending, { limit: 'Opus', resets: '3:45pm' }, exit.kind);
     }
   });
 
@@ -206,12 +219,7 @@ describe('settleAttempt', () => {
   it('puts a usage or spend limit before a session claude could not resume (review of #371)', () => {
     const unresumed = 'You have hit your limit';
     const usageLimit = { limit: 'session', resets: '3:45pm' } as const;
-    assert.deepStrictEqual(settleAttempt(facts({ unresumed, usageLimit }), limits), {
-      kind: 'blocked',
-      blockerKind: 'environment',
-      summary: 'claude hit its session limit, which resets 3:45pm',
-      usageLimit,
-    });
+    assertUsageEnding(settleAttempt(facts({ unresumed, usageLimit }), limits), usageLimit);
     const spendLimit = { kind: 'credit' } as const;
     const ending = settleAttempt(facts({ unresumed, spendLimit }), limits);
     assert.equal(ending.kind === 'blocked' && ending.blockerKind, 'environment');
@@ -225,12 +233,7 @@ describe('settleAttempt', () => {
       summary: 'claude did not set up the session the runner asked for: no init',
     });
     const usageLimit = { limit: 'session', resets: '3:45pm' } as const;
-    assert.deepStrictEqual(settleAttempt(facts({ usageLimit, spendLimit }), limits), {
-      kind: 'blocked',
-      blockerKind: 'environment',
-      summary: 'claude hit its session limit, which resets 3:45pm',
-      usageLimit,
-    });
+    assertUsageEnding(settleAttempt(facts({ usageLimit, spendLimit }), limits), usageLimit);
   });
 
   it('puts a session that is not what was asked before a usage limit', () => {
