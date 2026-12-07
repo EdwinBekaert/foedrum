@@ -80,7 +80,7 @@ export interface TickInput {
 type BatchCommand = Extract<EngineCommand, { batchId: string }>;
 
 export interface TickPlan {
-  /** At most one per batch, to decide in this order. */
+  /** At most one per batch, but for the lose of each child of a parallel group this start expired. */
   commands: BatchCommand[];
   /** Every expired lease but those of lost attempts it leaves to the next tick. */
   releaseLeases: string[];
@@ -148,25 +148,31 @@ export const planTick = (input: TickInput): TickPlan => {
   }
   // The expired leases of lost attempts this tick leaves to the next: a batch's other children
   // of a parallel group, or one of a batch that threw, which would otherwise wait out their
-  // deadline with no lease.
+  // deadline with no lease. A child whose lease this start expired is lost now: its deadline may
+  // be past, and the next tick would find it due.
   const kept = new Set<string>();
-  for (const { attemptKey: key, owner, expiresAt } of expiredLeases) {
+  const siblingsLost: BatchCommand[] = [];
+  for (const lease of expiredLeases) {
+    const { attemptKey: key, owner, expiresAt } = lease;
     const ref = attemptKey.decode(key);
     const batch = ref && state.batches.get(ref.batchId);
     const lost = batch && running(batch).find((attempt) => isSame(attempt, ref));
     if (lost?.phase !== 'started') continue;
-    if (commands.get(lost.batchId)?.kind === 'lose' || failed.has(lost.batchId)) {
+    const loses = commands.get(lost.batchId)?.kind === 'lose';
+    const atStart = input.expiredAtStart?.(lease) === true;
+    if (failed.has(lost.batchId) || (loses && !atStart)) {
       kept.add(key);
       continue;
     }
-    const reason = expiredLeaseReason(owner, expiresAt);
-    issue({
+    const command: BatchCommand = {
       kind: 'lose',
       batchId: lost.batchId,
       stepId: lost.stepId,
       attempt: lost.attempt,
-      reason,
-    });
+      reason: expiredLeaseReason(owner, expiresAt),
+    };
+    if (loses) siblingsLost.push(command);
+    else issue(command);
   }
   for (const batch of state.batches.values()) {
     reading(batch.id, () => stallCommand(batch, progress, recipes, now));
@@ -180,7 +186,7 @@ export const planTick = (input: TickInput): TickPlan => {
     (window) => Date.parse(window.reopensAt) <= now.getTime(),
   );
   return {
-    commands: [...commands.values()],
+    commands: [...commands.values(), ...siblingsLost],
     releaseLeases: expiredLeases.map((lease) => lease.attemptKey).filter((key) => !kept.has(key)),
     ...(reopen ? { reopen: true as const } : {}),
     ...(failed.size === 0
