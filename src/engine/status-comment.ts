@@ -24,6 +24,7 @@ import {
   type DoneHow,
   readyWords,
   stateWords,
+  subOrdersDoneWords,
   waitingWords,
 } from './batch-state.ts';
 import type { MarkedComment } from './claim-effects.ts';
@@ -695,11 +696,13 @@ const checkLine = (batch: Batch, url: string): string | undefined => {
 
 /**
  * A sub-order of the batch's order: its pull request by its state, and the release after its
- * merge; before it has one, its state, or that its plan entry needs refinement.
+ * merge; before it has one, its state, or that its plan entry needs refinement; or why a person
+ * dropped it (ADR 1570), never who: the terminal's user name stays out of public text.
  */
 const subOrderPullLine = (row: SubOrderRow, login: string | undefined): string => {
-  const { subOrder, repo, pullRequest, state, now, release, left, byHand } = row;
+  const { subOrder, repo, pullRequest, state, now, release, left, byHand, dropped } = row;
   const where = `- #${subOrder} in ${plain(repo)}`;
+  if (dropped !== undefined) return `${where}: dropped, ${plain(dropped.reason)}`;
   if (pullRequest === undefined) {
     if (now !== undefined) return `${where}: ${stateWords[now.kind]}, no pull request yet`;
     return `${where}: ${left === 'needs refinement' ? left : 'not ordered yet'}`;
@@ -848,7 +851,7 @@ const doneWords = (how: DoneHow, login: string | undefined): string => {
           : [`closed without merging ${how.closed.map(link).join(', ')}`]),
       ].join('; ');
     case 'sub_orders':
-      return 'every sub-order merged';
+      return subOrdersDoneWords(how.dropped);
     case 'no_pull_request':
       return 'no pull request';
     case 'cancelled':

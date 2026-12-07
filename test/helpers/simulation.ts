@@ -1,4 +1,4 @@
-// Runs engine scenarios (#14) through the real engine pieces: decide and the guard, the fold, the
+// Runs engine scenarios through the real engine pieces: decide and the guard, the fold, the
 // supervisor's ticks and the fake brewer runner, driven by test/helpers/brewing.ts against an
 // in-memory event store, with a clock that only the scenario moves.
 

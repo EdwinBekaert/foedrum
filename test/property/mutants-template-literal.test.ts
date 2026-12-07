@@ -1,4 +1,4 @@
-// The replacement rule over generated template literals (ADR 0341): a replacement with a name in
+// The replacement rule over generated template literals: a replacement with a name in
 // its code that the original's code lacks is never valid. The oracle takes the code's names from
 // the generated line, not from the check's reading of it, so text moved into code counts as new.
 

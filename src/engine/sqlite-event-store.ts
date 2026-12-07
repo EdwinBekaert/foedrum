@@ -402,6 +402,7 @@ export const openSqliteEventStore = (
       case 'order.approved':
       case 'push.allowed':
       case 'sub_order.merged':
+      case 'sub_order.dropped':
         return;
       default: {
         const unhandled: never = event;

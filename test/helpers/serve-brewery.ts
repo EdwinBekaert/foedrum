@@ -1,4 +1,4 @@
-// A throwaway Brewery's files for `foedrum serve`'s tests (ADR 0063): one target repository, a
+// A throwaway Brewery's files for `foedrum serve`'s tests: one target repository, a
 // recipe whose brewer reads the order and commits, the same with a test check after it, each
 // opening its pull request, and the inputs `serveSetup` reads them from.
 
@@ -38,8 +38,8 @@ export const models = (level = 'light') =>
     claude: { models: { [level]: 'claude-haiku-5-5' }, efforts: { small: 'low' } },
   });
 
-// Its brewer commits with no red proof before it, so it says testFirst: false (ADR 0064), and
-// the commits go into a pull request (ADR 0084).
+// Its brewer commits with no red proof before it, so it says testFirst: false, and the commits go
+// into a pull request.
 export const recipe = JSON.stringify({
   name: 'stout',
   type: 'brew',
@@ -52,7 +52,7 @@ export const recipe = JSON.stringify({
   testFirst: false,
 });
 // The cellarman brews, then the repository's test check reads the task tree; a failing test sends
-// the batch back to the cellarman once (ADR 0069).
+// the batch back to the cellarman once.
 export const porter = JSON.stringify({
   name: 'porter',
   type: 'brew',
@@ -66,7 +66,7 @@ export const porter = JSON.stringify({
   testFirst: false,
 });
 // As the docs' example brewer: it produces commits with Read, Write and git.commit, which gives it
-// git status, add and commit (ADR 0074).
+// git status, add and commit.
 export const brewer = `---
 {
   "name": "cellarman",

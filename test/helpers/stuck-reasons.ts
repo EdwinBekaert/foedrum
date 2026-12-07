@@ -1,6 +1,6 @@
-// A Stuck batch of every reason the engine records, for tests of what a person reads of a stop
-// (ADR 0467): the batch, the options its stop offers, and what its text must say of it. The options
-// are those `stuckOptions` gives each reason (src/engine/decide.ts), written out here.
+// A Stuck batch of every reason the engine records, for tests of what a person reads of a stop:
+// the batch, the options its stop offers, and what its text must say of it. The options are those
+// `stuckOptions` gives each reason (src/engine/decide.ts), written out here.
 
 import type { Batch, State } from '../../src/engine/fold.ts';
 import { emptyState } from '../../src/engine/fold.ts';
@@ -134,7 +134,7 @@ export const stuckCases: StuckCase[] = [
       },
       withoutAnswer,
     ),
-    // A stall is a hung process, with no turn count (ADR 0457).
+    // A stall is a hung process, with no turn count.
     facts: ['implement', '2026-11-27 19:55 UTC'],
     reads: 'foedrum replay 41',
   },
@@ -185,7 +185,7 @@ export const stuckCases: StuckCase[] = [
       withoutAnswer,
     ),
     // Who stopped it is named by each surface in its own way: `foedrum stuck` by the recorded
-    // `ann`, the status comment by the gh login (ADR 0497), so it is not a shared fact.
+    // `ann`, the status comment by the gh login, so it is not a shared fact.
     facts: ['implement', 'terminal', 'lunch'],
     reads: 'foedrum replay 41',
   },

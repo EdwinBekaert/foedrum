@@ -145,7 +145,8 @@ That rule is coarser than today's `DECLARATIONS`/`ASSERTIONS` filter: an edited 
 
 ### Cost
 
-Wall time in ms, three runs each. The machine was busy: 8 Claude sessions and 32 node processes.
+Wall time in ms, three runs each.
+The machine was busy: 8 Claude sessions and 32 node processes.
 
 | Run | off | on |
 |---|---|---|
@@ -160,7 +161,8 @@ Of about 36 instrumented .NET runs, one failed on the application-control block 
 
 ## A reader, sketched
 
-A throwaway sketch, not wired in. It returns `file → line → hits` from the formats as captured:
+A throwaway sketch, not wired in.
+It returns `file → line → hits` from the formats as captured:
 
 ```js
 // LCOV: SF starts a file, DA:<line>,<hits>, end_of_record ends it.

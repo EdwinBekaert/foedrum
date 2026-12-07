@@ -1,11 +1,7 @@
-// The chaos harness (#15, architecture §9): engine scenarios (test/helpers/simulation.ts) played
-// against the real driver (`openDriver`, ADR 0044) on an event store in a file, with the driver
-// killed at random points of its run's seed, inside transactions and between them, and restarted
-// on the same file (ADR 0033). A kill ends everything that lived in the driver's memory: the
-// driver, its supervisor, its fake runner and every attempt it ran, and its lock, which the
-// operating system releases (ADR 0037). What survives is the database and the code host the
-// effects went to. No process is started or killed: the driver is this test's own code, and a
-// kill is an exception it cannot catch.
+// The chaos harness: engine scenarios (test/helpers/simulation.ts) played against the real driver
+// (`openDriver`), killed at random points of its run's seed and restarted on the same store. What
+// survives a kill is the database and the code host; no process is started or killed, since a
+// kill is an exception the driver cannot catch. The rest: docs/design/testing/chaos.md.
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,7 +45,7 @@ import {
 import { fakeBrewerRunner } from './fake-brewer-runner.ts';
 import { behaviourOf, isLive, recipes, reminderMs, routingMs, t0 } from './simulation.ts';
 
-/** What claude's init reports in a run with worktrees: a session a retry may resume (ADR 0117). */
+/** What claude's init reports in a run with worktrees: a session a retry may resume. */
 const chaosSession = { sessionId: 'chaos', model: 'claude-chaos', claudeVersion: '2.1.301' };
 
 export const killPoints = [
@@ -86,7 +82,7 @@ export interface Interjected {
   batchId: string;
 }
 
-/** A takeover the terminal issues as a driver begins a transaction (ADR 0124). */
+/** A takeover the terminal issues as a driver begins a transaction. */
 export interface Handover {
   batchId: string;
   /** The driver it hands the batch to. */
@@ -108,7 +104,7 @@ export type FaultKind =
  * site that removing another move leaves where it is. A site is the move, by its number in the
  * run as first played, the driver, and how many decisions of that kind for that driver came
  * before it in that move. A count over the whole run would move every later fault when a move
- * goes, and a run shrunk that way keeps none of the faults it failed by (#150).
+ * goes, and a run shrunk that way keeps none of the faults it failed by.
  */
 export interface Fault {
   /** 0 before the first move. */
@@ -140,7 +136,7 @@ export interface Faults {
   /**
    * The batch, of `leased` (the live batch leases), that the terminal hands from its holder to
    * another of `drivers` as `driver` begins a transaction: between that driver's read and its
-   * append, also while the holder applies an effect (ADR 0124).
+   * append, also while the holder applies an effect.
    */
   takeOver(
     driver: string,
@@ -175,7 +171,7 @@ const sites = () => {
 /**
  * The faults `plan` draws from random streams of its seed: kills at each kill point and, with
  * several drivers, the order they play a move in, pauses at the code host, drivers that stay down
- * after a kill or stall, and terminal commands mid-tick (ADR 0051).
+ * after a kill or stall, and terminal commands mid-tick.
  */
 export const drawnFaults = (plan: KillPlan, several: boolean): Faults => {
   const killing = seededRandom(plan.seed ^ 0x5eed_c4a0);
@@ -183,16 +179,16 @@ export const drawnFaults = (plan: KillPlan, several: boolean): Faults => {
   // event loop, so their passes interleave.
   const interleaving = several ? seededRandom(plan.seed ^ 0x1e_a5ed) : undefined;
   // A killed driver stays down for a few moves now and then, so the other takes its batches over
-  // once their leases expired, while its brewers may still run (ADR 0044).
+  // once their leases expired, while its brewers may still run.
   const downtime = several ? seededRandom(plan.seed ^ 0xd0_3e) : undefined;
   // A live driver stalls for a few moves now and then, more often while its brewers run: its
-  // leases expire, the other takes its batch, and it finds that out when it goes on (ADR 0044).
+  // leases expire, the other takes its batch, and it finds that out when it goes on.
   const stalling = several ? seededRandom(plan.seed ^ 0x57_a11) : undefined;
   // The terminal now and then issues a human command on a live batch as a driver begins a
-  // transaction: after it read the events and before it appends (ADR 0044).
+  // transaction: after it read the events and before it appends.
   const interjecting = several ? seededRandom(plan.seed ^ 0x7e_a1) : undefined;
-  // Now and then the terminal hands a batch from the driver that begins a transaction to another
-  // (ADR 0124). A stream of its own, so the other faults of a seed stay where they were.
+  // Now and then the terminal hands a batch from the driver that begins a transaction to another: a
+  // stream of its own, so the other faults of a seed stay where they were.
   const handing = several ? seededRandom(plan.seed ^ 0x7a_c3) : undefined;
   const site = sites();
   const made: Fault[] = [];
@@ -465,7 +461,7 @@ const killableStore = (inner: EventStore, life: Life, watch: StoreWatch): EventS
 };
 
 /**
- * The drivers' locks (ADR 0037): one per owner, refused to a second process while its holder
+ * The drivers' locks: one per owner, refused to a second process while its holder
  * lives. A kill frees it, as the operating system frees the file lock of a process that died.
  */
 const fakeLocks = () => {
@@ -686,7 +682,7 @@ export interface ChaosOptions {
   stateBranch?: boolean;
   /**
    * With `stateBranch`: each process's runner keeps the out docs its attempts end with
-   * (`keepOutDocs`), and the state branch's flush writes them (ADR 0103).
+   * (`keepOutDocs`), and the state branch's flush writes them.
    */
   outDocs?: boolean;
   /** The moves a seed's run plays (`trialChaos`); default its generated scenario. */
@@ -751,7 +747,7 @@ export interface ChaosEngine {
   readonly faults: readonly Fault[];
   /**
    * The attempt leases that were live as the last tick began, with their owners: a driver that
-   * drives first may wait for one that another lets go later in the tick (#464).
+   * drives first may wait for one that another lets go later in the tick.
    */
   leasedAtTick(): readonly { attemptKey: string; owner: string }[];
   /** The drivers that did not run in the last move: down after a kill, or stalled. */
@@ -848,7 +844,7 @@ export const openChaosEngine = async (
   const outside = withEventCache(openSqliteEventStore(path, { openDatabase }));
   const terminal: CommandLog = createCommandLog({ store: outside, recipes, reminderMs, routingMs });
   // Batches taken over from a driver since its last transaction began, as `owner batch`: what it
-  // does with one until its next read was decided under its lease (ADR 0124).
+  // does with one until its next read was decided under its lease.
   const unread = new Set<string>();
   const holds = (owner: string, batchId: string): boolean =>
     unread.has(`${owner} ${batchId}`) ||
@@ -864,7 +860,7 @@ export const openChaosEngine = async (
     interjections.push({ move, driver, batchId, command, accepted });
   };
   // A takeover from the driver that begins a transaction, recorded as an interjection of the
-  // command the terminal issued (ADR 0124).
+  // command the terminal issued.
   const handOver = (driver: string): void => {
     const handover = faults.takeOver(driver, () => outside.batchLeases(now), drivers);
     if (handover === undefined) return;
@@ -891,7 +887,7 @@ export const openChaosEngine = async (
    * the attempts that run, by key.
    */
   const runnerOf = (life: Life): BrewerRunner & { running: Map<string, AttemptRef> } => {
-    // With worktrees, claude's init reports a session, which a retry resumes (ADR 0117).
+    // With worktrees, claude's init reports a session, which a retry resumes.
     const runner = fakeBrewerRunner(({ ref }) => behaviourOf(plays(ref), now), {
       ...(clone === undefined ? {} : { session: () => chaosSession }),
     });
@@ -977,7 +973,7 @@ export const openChaosEngine = async (
         .batchLeases(now)
         .filter((lease) => lease.owner === owner)
         .map((lease) => lease.batchId);
-      // The terminal may hand a batch to or from it as the driver starts (ADR 0124): such a batch
+      // The terminal may hand a batch to or from it as the driver starts: such a batch
       // counts on neither side.
       const interjectedBefore = interjections.length;
       const takenFrom = (): Set<string> =>
@@ -1220,7 +1216,7 @@ const maxSettleTicks = 100;
 const brewing = (state: State): string[] =>
   [...state.batches.values()].filter((b) => b.lane.kind === 'brewing').map((b) => b.id);
 
-/** The batches whose effects wait for the lease a takeover took (ADR 0124). */
+/** The batches whose effects wait for the lease a takeover took. */
 const handingOver = (state: State, now: Date): string[] =>
   [...state.batches.values()]
     .filter((b) => b.takeover !== undefined && Date.parse(b.takeover.until) > now.getTime())

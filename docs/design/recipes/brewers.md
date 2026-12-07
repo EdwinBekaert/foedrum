@@ -91,7 +91,8 @@ There is no `noPush` guard: a brewer that names it fails the load, and a brewer'
 
 ## The Cellarman's tests of its own
 
-The Cellarman's prompt asks for a failing test of its own, in a test file the batch added, before any line or branch the Gauger's tests do not reach (a fallback, an extra branch, a fix round's new code), then the code, and leaves the line out otherwise; a test that belongs in an older test file stays a finding for the Gauger. It also says to run the `testChanged` input after its last code commit and fix each untested line it prints before it ends: `scripts/test-changed.ts` prints the changed lines no test ran, in green's words, and exits as the run does ([ADR 0541](../../adr/0541-the-cellarman-writes-a-failing-test-before-code-the-gauger-s-tests-do-not-reach-and-runs-testchanged-before-it-ends.md)).
+The Cellarman's prompt asks for a failing test of its own, in a test file the batch added, before any line or branch the Gauger's tests do not reach (a fallback, an extra branch, a fix round's new code), then the code, and leaves the line out otherwise; a test that belongs in an older test file stays a finding for the Gauger.
+It also says to run the `testChanged` input after its last code commit and fix each untested line it prints before it ends: `scripts/test-changed.ts` prints the changed lines no test ran, in green's words, and exits as the run does ([ADR 0541](../../adr/0541-the-cellarman-writes-a-failing-test-before-code-the-gauger-s-tests-do-not-reach-and-runs-testchanged-before-it-ends.md)).
 
 ## Prompt assembly
 

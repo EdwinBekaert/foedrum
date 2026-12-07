@@ -2,7 +2,8 @@
 // Brewery issue, so no `Closes` line closes it on the merge; the engine does, through the ledger,
 // once every pull request of the issue's batch merged. What is due comes from the recorded events
 // alone (`pull_request.ended`); each effect is found by its key before it is applied. A claimed
-// batch's Brewery issue closes with its claim's release instead (claim-effects.ts).
+// batch's Brewery issue closes with its claim's release instead (claim-effects.ts). A split
+// order's issue closes once every sub-order its latest breakdown keeps merged or was dropped.
 
 import { pullRequestOf } from '../schemas/events.ts';
 import type { BatchEffectKey } from '../schemas/store.ts';
@@ -12,8 +13,9 @@ import type { DriverEffects } from './driver.ts';
 import { effectKey } from './effect-key.ts';
 import type { EffectTarget } from './effects.ts';
 import type { Batch, State } from './fold.ts';
-import { orderEnd, subOrderRows } from './order-end.ts';
+import { droppedOf, orderEnd, subOrderRows } from './order-end.ts';
 import { answerer } from './pull-request.ts';
+import { plain } from './status-comment.ts';
 
 export interface BreweryClosesOptions {
   marks: Pick<IssueMarks, 'findComment' | 'comment' | 'issueState' | 'setIssueState'>;
@@ -57,10 +59,24 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
   if (issue === undefined || !latestOf(state, batch, issue)) return undefined;
   // A split order's batch opened no pull request: its sub-orders' are its work.
   if (batch.decomposed === true) {
-    const end = orderEnd(subOrderRows(state, batch.issue));
+    const rows = subOrderRows(state, batch.issue);
+    const end = orderEnd(rows);
     if (batch.lane.kind !== 'on_tap' || end?.kind !== 'done') return undefined;
+    const dropped = droppedOf(rows)
+      .map((subOrder) => `#${subOrder}`)
+      .join(', ');
+    if (end.pullRequests.length === 0) {
+      return {
+        issue,
+        body: `Every sub-order was dropped, not built: ${dropped}. Foedrum closes this order.`,
+      };
+    }
     const names = namesOf(end.pullRequests).join(', ');
-    return { issue, body: `Every sub-order merged: ${names}. Foedrum closes this order.` };
+    const merged = `Every sub-order merged: ${names}. Foedrum closes this order.`;
+    return {
+      issue,
+      body: dropped === '' ? merged : `${merged}\n\nDropped, not built: ${dropped}.`,
+    };
   }
   // Rack ran to its end, with no pull request: its issue is closed, so the next opens.
   const { lane } = batch;
@@ -71,6 +87,20 @@ const dueClose = (state: State, batch: Batch): DueClose | undefined => {
   if (merged.length === 0) return undefined;
   return { issue, body: `Merged as ${namesOf(merged).join(', ')}; Foedrum closes this issue.` };
 };
+
+/** The comment and the close of sub-order `issue`'s Brewery issue on `batch`, keyed by what the person recorded. */
+const byHandClose = (
+  batch: Batch,
+  recorded: 'merged' | 'dropped',
+  issue: number,
+  body: string,
+): { keys: BatchEffectKey[]; close: DueClose } => ({
+  keys: ['comment', 'issue'].map((part) => ({
+    batchId: batch.id,
+    effect: `${recorded}.${issue}.${part}`,
+  })),
+  close: { issue, body },
+});
 
 /**
  * The closes due on `batch` for the sub-orders a person recorded merged while it was their order's
@@ -88,23 +118,39 @@ const mergedByHandCloses = (
     const [name] = namesOf([merged.pullRequest]);
     const who = `${answerer(login)} via ${merged.via}`;
     const body = `Merged as ${name}, recorded by ${who}; Foedrum closes this issue.`;
-    const keys = ['comment', 'issue'].map((part) => ({
-      batchId: batch.id,
-      effect: `merged.${issue}.${part}`,
-    }));
-    return [{ keys, close: { issue, body } }];
+    return [byHandClose(batch, 'merged', issue, body)];
   });
 
 /**
- * Whether the close of `batch`'s Brewery issue, or of a sub-order merged by hand it carries, is due
- * and not all applied: rack keeps the batch until it is.
+ * The closes due on `batch` for the sub-orders a person dropped while it was their order's latest
+ * batch: each one's Brewery issue, with a comment that says why and who recorded it, as
+ * `mergedByHandCloses` does.
+ */
+const droppedCloses = (
+  state: State,
+  batch: Batch,
+  login: string | undefined,
+): { keys: BatchEffectKey[]; close: DueClose }[] =>
+  [...state.subOrders.values()].flatMap(({ issue, dropped }) => {
+    if (dropped === undefined || dropped.closeOn !== batch.id) return [];
+    const who = `${answerer(login)} via ${dropped.via}`;
+    const body = `Dropped, not built: ${plain(dropped.reason)}; recorded by ${who}; Foedrum closes this issue.`;
+    return [byHandClose(batch, 'dropped', issue, body)];
+  });
+
+/**
+ * Whether the close of `batch`'s Brewery issue, or of a sub-order merged or dropped by hand it
+ * carries, is due and not all applied: rack keeps the batch until it is.
  */
 export const closeStillDue = (state: State, batch: Batch): boolean => {
   const applied = (effect: string) =>
     state.effects.has(effectKey.encode({ batchId: batch.id, effect }));
   const own = dueClose(state, batch) !== undefined && !Object.values(closeEffects).every(applied);
   // Who the comment names does not change which keys are due.
-  const byHand = mergedByHandCloses(state, batch, undefined).flatMap(({ keys }) => keys);
+  const byHand = [
+    ...mergedByHandCloses(state, batch, undefined),
+    ...droppedCloses(state, batch, undefined),
+  ].flatMap(({ keys }) => keys);
   return own || !byHand.every(({ effect }) => applied(effect));
 };
 
@@ -148,7 +194,7 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
       return null;
     },
   };
-  // Every close's comment, its own issue's or a sub-order's merged by hand, ends in `.comment`.
+  // Every close's comment, its own issue's or a sub-order's merged or dropped by hand, ends in `.comment`.
   const targetOf = (key: string): EffectTarget =>
     effectKey.decode(key).effect.endsWith('.comment') ? comment : close;
   return {
@@ -169,6 +215,7 @@ export const breweryCloseEffects = (options: BreweryClosesOptions): DriverEffect
               },
             ]),
         ...mergedByHandCloses(state, batch, login),
+        ...droppedCloses(state, batch, login),
       ];
       for (const { keys, close } of closes) {
         for (const key of keys) due.set(effectKey.encode(key), close);

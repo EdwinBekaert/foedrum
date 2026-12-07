@@ -1,10 +1,9 @@
-// An in-memory state branch for the chaos harness (#144, ADR 0011, ADR 0024): the state worktree's
-// files, its local commits and the remote branch, which outlive every driver process as a disk and
-// a remote do. A driver process's handle does what the shell (state-branch-git.ts) does at its
-// start and at a flush, in the same order, with the pure core deciding (`decideStart`,
-// `planFlush`, `mergeLogs`, `planCatchUp`) and the store keeping the pushed-through marker, and a
-// kill point between the steps that a crash could fall between. No git runs (ADR 0021): the
-// shell's git calls are what the state branch's integration tests cover.
+// An in-memory state branch for the chaos harness: the state worktree's files, its local commits
+// and the remote branch, which outlive every driver process as a disk and a remote do. A driver
+// process's handle does what the shell (state-branch-git.ts) does at its start and at a flush, in
+// the same order, with the pure core deciding and a kill point between the steps that a crash
+// could fall between. No git runs: the shell's git calls are tested on recorded git output. The
+// branch's rules: docs/design/engine/state-branch.md.
 
 import type { EventStore, KeptOutDoc } from '../../src/engine/event-store.ts';
 import {
@@ -25,7 +24,7 @@ export const stateBranchKillPoints = [
   'while writing the log',
   'before the push reached the remote',
   'after the push reached the remote',
-  // Between an attempt's out doc kept in the store and its step.finished (ADR 0103).
+  // Between an attempt's out doc kept in the store and its step.finished.
   'after an out doc was kept',
 ] as const;
 export type StateBranchKillPoint = (typeof stateBranchKillPoints)[number];
@@ -46,7 +45,7 @@ export interface BranchLine {
 
 /**
  * `lastKill`: the kill point of the run's last kill so far, if any. `outDocs`: a flush also writes
- * the out docs the store kept, as the shell does (ADR 0103).
+ * the out docs the store kept, as the shell does.
  */
 export const fakeStateBranch = (
   lastKill: () => string | undefined,
@@ -181,7 +180,7 @@ export const fakeStateBranch = (
       }
     };
     return {
-      // A start brings the store and the branch in line (ADR 0024): what was committed before it
+      // A start brings the store and the branch in line: what was committed before it
       // is on the remote once it is done.
       start: async () => {
         const last = store.lastEventId();
@@ -198,7 +197,7 @@ export const fakeStateBranch = (
 
   /**
    * The store a driver process of `life` keeps out docs through: each one it committed is noted
-   * in `kept`, also when the process dies right after, and the process may die then (ADR 0103).
+   * in `kept`, also when the process dies right after, and the process may die then.
    * `committed` reads the store as a process beside the drivers sees it.
    */
   const keeping = (

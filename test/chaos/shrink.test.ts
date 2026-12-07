@@ -1,4 +1,4 @@
-// Shrinking a failing chaos run (#144): a run that fails ends at a smallest schedule that still
+// Shrinking a failing chaos run: a run that fails ends at a smallest schedule that still
 // fails the same way, every fault of it at the site it had, and its report names the seed. The
 // failures here come from checks that fail on purpose, at faults of each kind a schedule holds.
 
@@ -25,10 +25,9 @@ const dozen = 12;
 
 /**
  * The runs this file plays: FOEDRUM_RUNS where it is set, as on CI's Linux leg, or a few in
- * npm run check, where the chaos layer has a time ceiling (ADR 0243). From a dozen on it runs
- * in full: the replay plays its dozen seeds, and a failure is found and shrunk in the forty moves
- * every chaos run plays. Below, the replay plays the last of the dozen, and a failure is found in
- * twelve moves, which hold fewer faults to shrink and still fail in both ways.
+ * npm run check, where the chaos layer has a time ceiling. Below a dozen runs a failure is found
+ * in twelve moves, which hold fewer faults to shrink and still fail in both ways
+ * (docs/design/testing/chaos.md).
  */
 const runs = runsIn(process.env, 3);
 

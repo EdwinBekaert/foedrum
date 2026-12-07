@@ -1,5 +1,5 @@
 // The events of batch 12-1 of acme/api whose implement step succeeded and whose open-pull-request
-// step has started, folded: what the openPullRequest action's `due` reads (ADR 0071).
+// step has started, folded: what the openPullRequest action's `due` reads.
 
 import { fold, type State } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';

@@ -1,5 +1,5 @@
 // Synthetic lines of claude's stream-json output, in the shape of the captured streams under
-// test/fixtures/claude-stream/ (ADR 0042): the tests of the stream reader build a run from them.
+// test/fixtures/claude-stream/: the tests of the stream reader build a run from them.
 
 /** The id of the `n`th session a test names. */
 export const streamSession = (n: number): string =>

@@ -215,6 +215,15 @@ export const eventBuilders: EventBuilders = {
     at,
     ...overrides,
   }),
+  'sub_order.dropped': (overrides) => ({
+    type: 'sub_order.dropped',
+    batchId: 'b1',
+    issue: 2,
+    reason: 'measured again first',
+    ...who,
+    at,
+    ...overrides,
+  }),
   'pull_request.ended': (overrides) => ({
     type: 'pull_request.ended',
     batchId: 'b1',

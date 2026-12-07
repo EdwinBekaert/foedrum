@@ -261,7 +261,7 @@ describe('the scenarios', () => {
   });
 });
 
-// A file that runs a count of its own reads it as every property does (ADR 0243).
+// A file that runs a count of its own reads it as every property does.
 describe('runsIn', () => {
   it("gives the file's own count when FOEDRUM_RUNS is unset", () => {
     assert.equal(runsIn({}, 3), 3);

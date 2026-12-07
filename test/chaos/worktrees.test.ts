@@ -1,8 +1,7 @@
-// The attempt worktrees across kills (#144, ADR 0037): the driver makes each attempt's worktree in
-// an in-memory clone, records it, and cleans an ended batch's, killed while it makes, records and
-// cleans them. No attempt runs without its worktree, nothing a live batch or a running attempt
-// claims is removed, and nothing of an ended batch but its task tree's branch is left once the run
-// is at rest. The run count is FOEDRUM_RUNS, as for restarts.test.ts.
+// The attempt worktrees across kills, in an in-memory clone: no attempt runs without its worktree,
+// nothing claimed is removed, and nothing of an ended batch but its task tree's branch is left at
+// rest. What it checks and why: docs/design/testing/chaos.md. The run count is FOEDRUM_RUNS, as for
+// restarts.test.ts.
 
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -22,10 +21,10 @@ import { running } from '../helpers/simulation.ts';
 
 /**
  * `seed`'s generated scenario, in which the terminal now and then cancels a batch while an attempt
- * of it runs, as ADR 0037 has a case for. Left alone, a run seldom does: an attempt that runs on
- * between moves hangs, and it is mostly Stuck before a cancel comes. A rewind of a batch that is no
- * sub-order names the clone's repository at a commit the clone has, so the next attempt starts
- * there (ADR 0066); the scenario's own rewinds name other repositories.
+ * of it runs. Left alone, a run seldom does: an attempt that runs on between moves hangs, and it
+ * is mostly Stuck before a cancel comes. A rewind of a batch that is no sub-order names the clone's
+ * repository at a commit the clone has, so the next attempt starts there; the scenario's own
+ * rewinds name other repositories.
  */
 const cancelling = (seed: number): MoveSource => {
   const scenario = generateScenario(seed);
@@ -64,7 +63,7 @@ const keptItsClaims = ({ engine }: ChaosRun): void => {
 /**
  * Nothing is left in the clone of a batch that has ended, or that the state does not know, but
  * the branch of its task tree: no push recorded it, since the runs open no pull request, and every
- * fake brewer commits, so that branch is the only ref to its commits (ADR 0084).
+ * fake brewer commits, so that branch is the only ref to its commits.
  */
 const nothingLeftOfEnded = ({ engine }: ChaosRun): void => {
   const clone = cloneOf(engine);
@@ -90,7 +89,7 @@ const nothingLeftOfEnded = ({ engine }: ChaosRun): void => {
 
 /**
  * Every attempt starts at the commits of the attempts that succeeded before it in its batch, or of
- * the rewind after them, across kills: none of them is lost, none added twice (ADR 0066). The
+ * the rewind after them, across kills: none of them is lost, none added twice. The
  * checks' own rule, read from the events in order, not the fold's.
  */
 const startsAtTheTaskTree = ({ engine }: ChaosRun): void => {
@@ -102,7 +101,7 @@ const startsAtTheTaskTree = ({ engine }: ChaosRun): void => {
     switch (event.type) {
       case 'step.started': {
         const { batchId, stepId, attempt } = event;
-        // A resumed attempt goes on in the worktree it continues, at its branch's tip (ADR 0117).
+        // A resumed attempt goes on in the worktree it continues, at its branch's tip.
         if (event.worktree === undefined) {
           if (event.session?.resumes !== undefined) {
             withWorktree.add(attemptKey.encode({ batchId, stepId, attempt }));
@@ -157,13 +156,13 @@ const killedAt = (engine: ChaosEngine, point: string): boolean =>
 /** What the runs with worktrees must reach between them, each asked of one finished run. */
 const goals: Readonly<Record<string, (engine: ChaosEngine) => boolean>> = {
   'killed while making a worktree': (engine) => killedAt(engine, 'while making a worktree'),
-  // The attempt stays scheduled, and its next start reuses the untouched worktree (ADR 0037).
+  // The attempt stays scheduled, and its next start reuses the untouched worktree.
   'killed between making a worktree and recording it, which the next start reused': (engine) =>
     killedAt(engine, 'after a worktree was made') &&
     cloneOf(engine).made.some(({ how }) => how === 'reused'),
   'killed while cleaning worktrees': (engine) => killedAt(engine, 'while cleaning worktrees'),
   // A kill between two steps: the next step starts at the commits a brewer of the killed driver
-  // made (ADR 0066).
+  // made.
   // A rewind of the clone's repository: the next attempt starts at its commit.
   'an attempt started at the commit of a rewind': (engine) => {
     const rewound = new Set<string>();
@@ -181,7 +180,7 @@ const goals: Readonly<Record<string, (engine: ChaosEngine) => boolean>> = {
   // A kill between a batch's end and its cleanup, or part-way through one: the start repairs it.
   'what a kill left of an ended batch removed by the repair at the next start': (engine) =>
     cloneOf(engine).cleaned.some(({ batchId, done }) => batchId === undefined && done.length > 0),
-  // A retry goes on in the session and worktree of the attempt before it (ADR 0117).
+  // A retry goes on in the session and worktree of the attempt before it.
   'a retry resumed the session of the attempt before it, in the worktree that attempt made': (
     engine,
   ) =>

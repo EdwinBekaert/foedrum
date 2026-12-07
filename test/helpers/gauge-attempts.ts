@@ -4,7 +4,7 @@ import type { Event, ScheduleRoute } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { eventBuilders } from './events.ts';
 
-/** The tip attempt `attempt` records when it succeeds (ADR 0478): a sha unlike any start commit. */
+/** The tip attempt `attempt` records when it succeeds: a sha unlike any start commit. */
 export const tipOf = (attempt: number): string => String(attempt).repeat(40);
 
 /**

@@ -1,8 +1,5 @@
-// The limits on what the intake starts (ADR 0217) over generated states and listings, through the
-// intake's own pass: it never orders past the free capacity, a recipe's concurrency or the
-// open-order limit, its routing never brews a recipe past its concurrency, and it orders every
-// entry of its queue within the limits while a slot is free. The oracle counts from the generated
-// plan, not the fold.
+// The limits on what the intake starts (docs/design/intake/limits.md) over generated states and
+// listings, through the intake's own pass. The oracle counts from the generated plan, not the fold.
 
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
@@ -137,7 +134,7 @@ it('a pass orders and routes within every limit, and every entry within them whi
       const free = random.int(7);
       const limits: Limits = { openOrders: 1 + random.int(5), recipe: (name) => concurrency[name] };
 
-      // The queue the pass walks, in its rank order, with the addings it reads (ADR 0359).
+      // The queue the pass walks, in its rank order, with the addings it reads.
       const before = log.state();
       const read = targets.map((each) => ({
         ...each,
