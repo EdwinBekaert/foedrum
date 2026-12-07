@@ -94,12 +94,6 @@ jobs:
             '  include if exists <local/bwrap>' '}' | sudo tee /etc/apparmor.d/bwrap > /dev/null
           sudo systemctl reload apparmor
 
-      # Short (8.3) names are off on the runner's checkout drive, and read-guard's test of a short
-      # name inside the checkout needs one for the folder it makes (ADR 0399).
-      - name: Short names on the checkout drive
-        if: ${{ matrix.os == 'windows-latest' }}
-        run: fsutil 8dot3name set "${GITHUB_WORKSPACE:0:2}" 0
-
       # Tests against the real tools, kept out of npm run check (ADR 0021). The nightly run is
       # this same job, so they run there on every leg too.
       - name: npm run test:integration
