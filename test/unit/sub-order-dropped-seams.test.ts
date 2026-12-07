@@ -24,17 +24,16 @@ const pullRequest = 'https://github.com/acme/web/pull/1489';
 
 /** Order #136, planned by batch 136-1, split into #147 and #148, both in acme/web. */
 const split: Event[] = [
-  { type: 'batch.ordered', batchId: '136-1', order: { issue: 136 }, routeBy },
-  {
-    type: 'order.decomposed',
+  eventBuilders['batch.ordered']({ batchId: '136-1', order: { issue: 136 }, routeBy }),
+  eventBuilders['order.decomposed']({
     batchId: '136-1',
     subOrders: [
       { issue: 147, repo: 'acme/web' },
       { issue: 148, repo: 'acme/web' },
     ],
     dependencies: [],
-  },
-  { type: 'batch.on_tap', batchId: '136-1', pullRequests: [] },
+  }),
+  eventBuilders['batch.on_tap']({ batchId: '136-1', pullRequests: [] }),
 ];
 
 const batchOf = (state: State) => state.batches.get('136-1') ?? assert.fail('no batch 136-1');

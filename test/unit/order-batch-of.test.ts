@@ -6,20 +6,20 @@ import { describe, it } from 'node:test';
 import { orderBatchOf } from '../../src/engine/decide.ts';
 import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 
 const routeBy = '2026-12-06T13:00:00.000Z';
 
 /** Order #136, planned by batch 136-1, split into #148; a second breakdown by batch 136-2 keeps it. */
 const events: Event[] = [
-  { type: 'batch.ordered', batchId: '136-1', order: { issue: 136 }, routeBy },
-  {
-    type: 'order.decomposed',
+  eventBuilders['batch.ordered']({ batchId: '136-1', order: { issue: 136 }, routeBy }),
+  eventBuilders['order.decomposed']({
     batchId: '136-1',
     subOrders: [{ issue: 148, repo: 'acme/web' }],
     dependencies: [],
-  },
-  { type: 'batch.on_tap', batchId: '136-1', pullRequests: [] },
-  { type: 'batch.ordered', batchId: '136-2', order: { issue: 136 }, routeBy },
+  }),
+  eventBuilders['batch.on_tap']({ batchId: '136-1', pullRequests: [] }),
+  eventBuilders['batch.ordered']({ batchId: '136-2', order: { issue: 136 }, routeBy }),
 ];
 
 describe('the batch a sub-order record goes under', () => {
