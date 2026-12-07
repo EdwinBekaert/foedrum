@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { jobObjectCommand } from '../../src/platform/job-object.ts';
@@ -13,6 +15,7 @@ import {
   killProcessTree,
   nicedCommand,
   nodeSpawnOptions,
+  processSpawner,
   runProcessThrough,
   type Spawner,
   shellCommand,
@@ -24,6 +27,7 @@ import {
   whyKilled,
 } from '../../src/platform/processes.ts';
 import { FakeExitChild, fakeSpawner } from '../helpers/fake-spawner.ts';
+import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
 const failingWith =
   (code: string): Kill =>
@@ -235,6 +239,15 @@ describe('execProcessWith', () => {
       stderr: 'two\n',
       output: 'one\ntwo\nthree\n',
     });
+  });
+
+  // Windows reports a crash as an exit code above 2^31, which the Job Object helper passes on.
+  it('passes on an exit code above 2^31 as it came', async () => {
+    const child = new FakeExitChild();
+    const { exec } = fakeRunner(child);
+    const done = exec('node', ['-e', ''], { cwd: '/work/tree', jobObject: true });
+    child.close(3221225786);
+    assert.equal((await done).exitCode, 3221225786);
   });
 
   it('writes its input to stdin and closes it, asking for a pipe only then', async () => {
@@ -1776,5 +1789,42 @@ describe('shellCommand', () => {
   it('refuses a line break, which would end the command early', () => {
     assert.throws(() => shellCommand('npm test\nrm -rf /', 'linux', env), /one line/);
     assert.throws(() => shellCommand('npm test\r\ncalc', 'win32', env), /one line/);
+  });
+});
+
+// The real spawner is what every runner starts through: its kill is the tree kill, and its lookup
+// never takes a repository's own git from the working directory or a relative PATH folder (#12).
+describe('processSpawner', () => {
+  let dir: TempDir;
+  const home = process.cwd();
+  beforeEach(() => {
+    dir = makeTempDir('spawner');
+  });
+  afterEach(() => {
+    process.chdir(home);
+    dir.remove();
+  });
+
+  it('kills a tree with killProcessTree', () => {
+    assert.equal(processSpawner.killTree, killProcessTree);
+  });
+
+  it('runs the git on an absolute PATH folder, not a git.exe or git.com planted in the working directory or a relative PATH folder', () => {
+    const planted = join(dir.path, 'repo');
+    const bin = join(dir.path, 'bin');
+    mkdirSync(planted);
+    mkdirSync(bin);
+    for (const name of ['git', 'git.exe', 'git.com']) {
+      writeFileSync(join(planted, name), '');
+      chmodSync(join(planted, name), 0o755);
+    }
+    const installed = join(bin, process.platform === 'win32' ? 'git.exe' : 'git');
+    writeFileSync(installed, '');
+    chmodSync(installed, 0o755);
+    process.chdir(planted);
+    for (const PATH of [bin, `.${delimiter}${bin}`, `repo${delimiter}${bin}`]) {
+      const env = { PATH, PATHEXT: '.COM;.EXE' };
+      assert.equal(processSpawner.resolve?.('git', env), installed, PATH);
+    }
   });
 });
