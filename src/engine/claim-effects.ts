@@ -16,7 +16,7 @@ import {
   releaseClaim,
   same,
 } from './issue-claims.ts';
-import { splitMerged } from './order-end.ts';
+import { splitDropped, splitMerged } from './order-end.ts';
 import { recipeLabels } from './recipe-labels.ts';
 
 /**
@@ -249,6 +249,7 @@ export const claimEffects = (options: ClaimEffectsOptions): DriverEffects => {
           order,
           intakeLabel: intakeLabel(batch.repo),
           splitMerged: splitMerged(state, batch),
+          splitDropped: splitDropped(state, batch),
         },
         claimant,
         (url) => ends[url] ?? 'open',

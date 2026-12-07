@@ -25,7 +25,7 @@ type Ranks = ReadonlyMap<string, Rank>;
 
 /**
  * Whether a sub-order of the latest breakdown of `order` has no batch yet. A person's entry never
- * gets one, so it is none that is left.
+ * gets one, so it is none that is left, and none is a dropped one.
  */
 export const hasSubOrdersLeft = (state: State, order: OrderRef): boolean => {
   // A claimed order's breakdown is kept under its Brewery issue's number.
@@ -34,7 +34,11 @@ export const hasSubOrdersLeft = (state: State, order: OrderRef): boolean => {
     kept !== undefined &&
     (state.orders.get(kept)?.subOrders ?? []).some((issue) => {
       const subOrder = state.subOrders.get(issue);
-      return subOrder?.batchIds.length === 0 && !forAPerson(subOrder.touches);
+      return (
+        subOrder?.batchIds.length === 0 &&
+        !forAPerson(subOrder.touches) &&
+        subOrder.dropped === undefined
+      );
     })
   );
 };
