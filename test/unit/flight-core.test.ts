@@ -31,8 +31,9 @@ import { effectKey } from '../../src/engine/effect-key.ts';
 import { pushKey } from '../../src/engine/pull-request.ts';
 import { parseJsonc } from '../../src/formats/jsonc.ts';
 import type { ExecOptions, ExecResult } from '../../src/platform/processes.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Event, Receipt } from '../../src/schemas/events.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const DEFAULTS = join(import.meta.dirname, '..', '..', 'defaults', 'recipes');
@@ -117,37 +118,16 @@ const ORDER: FlightOrder = readOrder('post-slugs', {
   'hidden/test/hidden/slug.test.mjs': "import 'node:test';\n",
 });
 
-/** An event of a run's store, with only the fields the record reads. */
-const event = (fields: Record<string, unknown>) => ({ event: fields as unknown as Event });
-const started = (stepId: string, attempt: number, more: Record<string, unknown> = {}) =>
-  event({
-    type: 'step.started',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '1-1',
-    stepId,
-    attempt,
-    ...more,
-  });
-const finished = (stepId: string, attempt: number, more: Record<string, unknown> = {}) =>
-  event({
-    type: 'step.finished',
-    at: '2026-10-15T12:00:00.000Z',
-    batchId: '1-1',
-    stepId,
-    attempt,
-    outcome: { kind: 'succeeded', output: {} },
-    ...more,
-  });
+/** An event as a run's store holds it. */
+const stored = (event: Event) => ({ event });
+const at = '2026-10-15T12:00:00.000Z';
+const succeeded = { kind: 'succeeded', output: {} } as const;
 const session = (id: string) => ({ session: { id, worktree: `work-${id}` } });
 const greenRead = (commit: string, path = 'w') => ({
   worktree: { repo: TARGET, path, branch: 'b', commit },
 });
-const pushed = (round: number, commit: string) =>
-  event({
-    type: 'effect.applied',
-    key: effectKey.encode(pushKey('1-1', round)),
-    result: { branch: 'foedrum/1', commit, from: 'c'.repeat(40) },
-  });
+const pushOf = (round: number) => effectKey.encode(pushKey('1-1', round));
+const pushResult = (commit: string) => ({ branch: 'foedrum/1', commit, from: 'c'.repeat(40) });
 const usage = (input: number) => ({
   inputTokens: input,
   outputTokens: 2,
@@ -439,9 +419,21 @@ describe('the Flight (ADR 0409)', () => {
     it("the pull request's latest push is the head", () => {
       assert.deepEqual(
         headOf([
-          started('green', 1, greenRead(GREEN_READ)),
-          pushed(1, FIRST_PUSH),
-          pushed(2, SECOND_PUSH),
+          stored(
+            eventBuilders['step.started']({
+              at,
+              batchId: '1-1',
+              stepId: 'green',
+              attempt: 1,
+              ...greenRead(GREEN_READ),
+            }),
+          ),
+          stored(
+            eventBuilders['effect.applied']({ key: pushOf(1), result: pushResult(FIRST_PUSH) }),
+          ),
+          stored(
+            eventBuilders['effect.applied']({ key: pushOf(2), result: pushResult(SECOND_PUSH) }),
+          ),
         ]),
         { head: SECOND_PUSH, headFrom: 'pull request' },
       );
@@ -450,31 +442,68 @@ describe('the Flight (ADR 0409)', () => {
     it('with no pull request, the commit the green step read last is the head, in the worktree it read it in', () => {
       assert.deepEqual(
         headOf([
-          started('green', 1, greenRead(FIRST_PUSH, 'green-1')),
-          started('green', 2, greenRead(GREEN_READ, 'green-2')),
+          stored(
+            eventBuilders['step.started']({
+              at,
+              batchId: '1-1',
+              stepId: 'green',
+              attempt: 1,
+              ...greenRead(FIRST_PUSH, 'green-1'),
+            }),
+          ),
+          stored(
+            eventBuilders['step.started']({
+              at,
+              batchId: '1-1',
+              stepId: 'green',
+              attempt: 2,
+              ...greenRead(GREEN_READ, 'green-2'),
+            }),
+          ),
         ]),
         { head: GREEN_READ, headFrom: 'green', headTree: 'green-2' },
       );
     });
 
     it("a later round's push is the head even when its event comes first", () => {
-      assert.deepEqual(headOf([pushed(2, SECOND_PUSH), pushed(1, FIRST_PUSH)]), {
-        head: SECOND_PUSH,
-        headFrom: 'pull request',
-      });
+      assert.deepEqual(
+        headOf([
+          stored(
+            eventBuilders['effect.applied']({ key: pushOf(2), result: pushResult(SECOND_PUSH) }),
+          ),
+          stored(
+            eventBuilders['effect.applied']({ key: pushOf(1), result: pushResult(FIRST_PUSH) }),
+          ),
+        ]),
+        { head: SECOND_PUSH, headFrom: 'pull request' },
+      );
     });
 
     it('an effect of the batch that is no push gives no head, whatever its result holds', () => {
-      const opened = event({
-        type: 'effect.applied',
-        key: effectKey.encode({ batchId: '1-1', effect: 'pull_request' }),
-        result: { branch: 'foedrum/1', commit: FIRST_PUSH, from: 'c'.repeat(40) },
-      });
+      const opened = stored(
+        eventBuilders['effect.applied']({
+          key: effectKey.encode({ batchId: '1-1', effect: 'pull_request' }),
+          result: pushResult(FIRST_PUSH),
+        }),
+      );
       assert.deepEqual(headOf([opened]), {});
     });
 
     it('a batch with neither has no head', () => {
-      assert.deepEqual(headOf([started('implement', 1, session('s'))]), {});
+      assert.deepEqual(
+        headOf([
+          stored(
+            eventBuilders['step.started']({
+              at,
+              batchId: '1-1',
+              stepId: 'implement',
+              attempt: 1,
+              ...session('s'),
+            }),
+          ),
+        ]),
+        {},
+      );
     });
   });
 
@@ -691,15 +720,29 @@ describe('the Flight (ADR 0409)', () => {
   });
 
   describe("a run's record", () => {
+    const step = { batchId: '1-1', attempt: 1, at };
     const events = [
-      started('implement', 1, session('impl')),
-      finished('implement', 1, { usage: usage(10), receipt: { turns: 4, durationMs: 2_000 } }),
-      started('correctness', 1, session('taste')),
-      finished('correctness', 1, { usage: usage(5), receipt: { turns: 2, durationMs: 1_000 } }),
-      started('green', 1, greenRead(GREEN_READ)),
-      finished('green', 1),
-      event({ type: 'batch.on_tap', batchId: '1-1', pullRequests: [] }),
-    ];
+      eventBuilders['step.started']({ ...step, stepId: 'implement', ...session('impl') }),
+      eventBuilders['step.finished']({
+        ...step,
+        stepId: 'implement',
+        outcome: succeeded,
+        usage: usage(10),
+        // The record reads only these of a receipt.
+        receipt: { turns: 4, durationMs: 2_000 } as Receipt,
+      }),
+      eventBuilders['step.started']({ ...step, stepId: 'correctness', ...session('taste') }),
+      eventBuilders['step.finished']({
+        ...step,
+        stepId: 'correctness',
+        outcome: succeeded,
+        usage: usage(5),
+        receipt: { turns: 2, durationMs: 1_000 } as Receipt,
+      }),
+      eventBuilders['step.started']({ ...step, stepId: 'green', ...greenRead(GREEN_READ) }),
+      eventBuilders['step.finished']({ ...step, stepId: 'green', outcome: succeeded }),
+      eventBuilders['batch.on_tap']({ batchId: '1-1', pullRequests: [] }),
+    ].map(stored);
     const asked = () => askedModels(SHIPPED, NIP);
 
     it('holds how the batch ended, its head, each step and the models each brewer step named', () => {

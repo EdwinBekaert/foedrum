@@ -9,6 +9,7 @@ import { type GaugerSources, gaugerFixes } from '../../src/cli/gauger-findings.t
 import { fold } from '../../src/engine/fold.ts';
 import type { Event, OpenFinding } from '../../src/schemas/events.ts';
 import type { GitResult } from '../../src/workspace/git.ts';
+import { recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import {
   onTest,
@@ -92,13 +93,12 @@ describe('which fixes are about a test file the Gauger committed (ADR 0506)', ()
     reads = [];
     const [ordered, chosen, scheduled, started, finished, ...rest] = stopAfterGauger({ from, tip });
     assert.ok(ordered && chosen && scheduled && started && finished);
-    const left: Event = {
-      type: 'batch.recipe_chosen',
+    const left = recipeChosenBy.label({
       batchId: 'b1',
       recipe: 'ale',
       reason: 'a person chose it',
       source: 'label',
-    };
+    });
     const state = stateOf([ordered, chosen, scheduled, started, finished, left, ...rest]);
     const recipes = fakeRecipes({ stout: withGauger, ale: withoutGauger });
     assert.deepStrictEqual(await fixed(open, all, { recipes }, state), [1, 2, 3]);

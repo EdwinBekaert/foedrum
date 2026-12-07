@@ -17,6 +17,7 @@ import { renderStatus } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { OutDocFrontmatter, readOutDoc, TastingOutDoc } from '../../src/schemas/out-doc.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -258,8 +259,8 @@ describe('an unaccepted proposal and later prompts', () => {
   const brewTree = join('/work', 'brew-1');
   const gauge = { batchId: '12-1', stepId: 'gauge', attempt: 1 };
   const brew = { batchId: '12-1', stepId: 'brew', attempt: 1 };
-  const inTree = (at: typeof gauge, path: string): Event => ({
-    type: 'step.started',
+  /** The fields of the start of attempt `at` in its own worktree at `path`. */
+  const inTree = (at: typeof gauge, path: string) => ({
     at: '2026-10-15T12:00:00.000Z',
     ...at,
     session: { id: sessionId, worktree: path },
@@ -271,17 +272,16 @@ describe('an unaccepted proposal and later prompts', () => {
     },
   });
   const gauged: Event[] = [
-    { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-    { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'ale', reason: 'l', source: 'label' },
-    { type: 'step.scheduled', ...gauge, deadlineAt },
-    inTree(gauge, gaugeTree),
-    {
-      type: 'step.finished',
+    eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+    recipeChosenBy.label({ batchId: '12-1', recipe: 'ale', reason: 'l', source: 'label' }),
+    eventBuilders['step.scheduled']({ ...gauge, deadlineAt }),
+    eventBuilders['step.started'](inTree(gauge, gaugeTree)),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...gauge,
       outcome: { kind: 'succeeded', output: done },
       handover: [LESSON],
-    },
+    }),
   ];
   const promptOf = async (
     events: Event[],
@@ -318,8 +318,8 @@ describe('an unaccepted proposal and later prompts', () => {
   it('an unaccepted proposal reaches no later prompt', async () => {
     const events: Event[] = [
       ...gauged,
-      { type: 'step.scheduled', ...brew, deadlineAt },
-      inTree(brew, brewTree),
+      eventBuilders['step.scheduled']({ ...brew, deadlineAt }),
+      eventBuilders['step.started'](inTree(brew, brewTree)),
     ];
     const prompt = await promptOf(events, gaugeDoc);
     // The input was read: its body and the rest of its frontmatter are there.
@@ -332,8 +332,12 @@ describe('an unaccepted proposal and later prompts', () => {
     const routed = { batchId: '12-1', stepId: 'fix', attempt: 1 };
     const events: Event[] = [
       ...gauged,
-      { type: 'step.scheduled', ...routed, deadlineAt, route: { from: 'gauge', why: 'findings' } },
-      inTree(routed, join('/work', 'fix-1')),
+      eventBuilders['step.scheduled']({
+        ...routed,
+        deadlineAt,
+        route: { from: 'gauge', why: 'findings' },
+      }),
+      eventBuilders['step.started'](inTree(routed, join('/work', 'fix-1'))),
     ];
     const prompt = await promptOf(events, gaugeDoc, routed);
     assert.match(prompt, /Its out doc:/);
@@ -383,24 +387,21 @@ describe('an unaccepted proposal and later prompts', () => {
       ],
     };
     const events: Event[] = [
-      { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-      {
-        type: 'batch.recipe_chosen',
+      eventBuilders['batch.ordered']({
         batchId: '12-1',
-        recipe: 'amber',
-        reason: 'l',
-        source: 'label',
-      },
-      { type: 'step.scheduled', ...plan, deadlineAt },
-      inTree(plan, planTree),
-      {
-        type: 'step.finished',
+        order: { issue: 12 },
+        routeBy: deadlineAt,
+      }),
+      recipeChosenBy.label({ batchId: '12-1', recipe: 'amber', reason: 'l', source: 'label' }),
+      eventBuilders['step.scheduled']({ ...plan, deadlineAt }),
+      eventBuilders['step.started'](inTree(plan, planTree)),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...plan,
         outcome: { kind: 'succeeded', output: planned },
-      },
-      { type: 'step.scheduled', ...taste, deadlineAt },
-      inTree(taste, join('/work', 'taste-1')),
+      }),
+      eventBuilders['step.scheduled']({ ...taste, deadlineAt }),
+      eventBuilders['step.started'](inTree(taste, join('/work', 'taste-1'))),
     ];
     const prompt = await promptOf(
       events,
@@ -415,8 +416,8 @@ describe('an unaccepted proposal and later prompts', () => {
   it('fails the attempt with a reason when a step input cannot be read without it', async () => {
     const events: Event[] = [
       ...gauged,
-      { type: 'step.scheduled', ...brew, deadlineAt },
-      inTree(brew, brewTree),
+      eventBuilders['step.scheduled']({ ...brew, deadlineAt }),
+      eventBuilders['step.started'](inTree(brew, brewTree)),
     ];
     const changed = `---\n{ "handover": ["${LESSON}"], nope\n---\nBody\n`;
     await assert.rejects(
@@ -429,8 +430,12 @@ describe('an unaccepted proposal and later prompts', () => {
     const routed = { batchId: '12-1', stepId: 'fix', attempt: 1 };
     const events: Event[] = [
       ...gauged,
-      { type: 'step.scheduled', ...routed, deadlineAt, route: { from: 'gauge', why: 'findings' } },
-      inTree(routed, join('/work', 'fix-1')),
+      eventBuilders['step.scheduled']({
+        ...routed,
+        deadlineAt,
+        route: { from: 'gauge', why: 'findings' },
+      }),
+      eventBuilders['step.started'](inTree(routed, join('/work', 'fix-1'))),
     ];
     const changed = `---\n{ "handover": ["${LESSON}"], nope\n---\nBody\n`;
     const prompt = await promptOf(
@@ -468,15 +473,14 @@ describe('an unaccepted proposal and later prompts', () => {
     const retried = { ...gauge, attempt: 2 };
     const events: Event[] = [
       ...gauged,
-      { type: 'step.scheduled', ...retried, deadlineAt },
-      inTree(retried, join('/work', 'gauge-2')),
-      {
-        type: 'step.finished',
+      eventBuilders['step.scheduled']({ ...retried, deadlineAt }),
+      eventBuilders['step.started'](inTree(retried, join('/work', 'gauge-2'))),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...retried,
         outcome: { kind: 'succeeded', output: done },
         handover: ['Another', 'And another'],
-      },
+      }),
     ];
     const batch = fold(events).batches.get('12-1');
     assert.ok(batch !== undefined);
@@ -489,24 +493,27 @@ describe('an unaccepted proposal and later prompts', () => {
 
 describe('handoversOf', () => {
   const finished = (stepId: string, attempt: number, handover?: string[]): Event[] => [
-    { type: 'step.scheduled', batchId: '12-1', stepId, attempt, deadlineAt },
-    { type: 'step.started', at: '2026-10-15T12:00:00.000Z', batchId: '12-1', stepId, attempt },
-    {
-      type: 'step.finished',
+    eventBuilders['step.scheduled']({ batchId: '12-1', stepId, attempt, deadlineAt }),
+    eventBuilders['step.started']({
+      at: '2026-10-15T12:00:00.000Z',
+      batchId: '12-1',
+      stepId,
+      attempt,
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId,
       attempt,
       outcome: { kind: 'failed', retryable: true, reason: 'tests fail' },
       ...(handover === undefined ? {} : { handover }),
-    },
+    }),
   ];
-  const ordered: Event = {
-    type: 'batch.ordered',
+  const ordered = eventBuilders['batch.ordered']({
     batchId: '12-1',
     order: { issue: 12 },
     routeBy: deadlineAt,
-  };
+  });
   const of = (events: Event[]) => {
     const batch = fold([ordered, ...events]).batches.get('12-1');
     assert.ok(batch !== undefined);

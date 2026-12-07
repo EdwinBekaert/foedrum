@@ -9,6 +9,7 @@ import { createCommandLog } from '../../src/engine/command-log.ts';
 import type { EventStore } from '../../src/engine/event-store.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { linux } from '../helpers/doctor-facts.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
 const cwd = join(sep, 'work', 'brewery');
@@ -30,13 +31,12 @@ describe('the line that nothing runs the batch', () => {
       issue({ kind: 'route', batchId, recipe: 'pint', reason: 'label', source: 'label' });
       issue({
         kind: 'record',
-        event: {
-          type: 'step.started',
+        event: eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           batchId,
           stepId: 'plan',
           attempt: 1,
-        },
+        }),
       });
     }
     issue({
