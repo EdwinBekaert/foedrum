@@ -24,6 +24,7 @@ import type { VisibilityOf } from '../../src/engine/sibling-pull-requests.ts';
 import { renderStatus, sensitiveLine } from '../../src/engine/status-comment.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { ScanFinding } from '../../src/schemas/store.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes, hour } from '../helpers/fake-recipes.ts';
 
 const tip = 'c'.repeat(40);
@@ -150,23 +151,19 @@ const fakeHost = (
   return { host, requests, updates, bodies };
 };
 
-const ordered = (order: { issue: number; repo?: string }): Event => ({
-  type: 'batch.ordered',
-  batchId: '12-1',
-  order,
-  routeBy: '2026-12-31T00:00:00.000Z',
-});
+/** The fields of the order of batch 12-1, but for the order itself. */
+const order12 = { batchId: '12-1', routeBy: '2026-12-31T00:00:00.000Z' };
+/** Batch 12-1, ordered from the Brewery issue #12. */
+const ordered = eventBuilders['batch.ordered']({ ...order12, order: { issue: 12 } });
 const brewed: Event[] = [
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'ale', reason: 'label', source: 'label' },
-  {
-    type: 'step.scheduled',
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'ale', reason: 'label' }),
+  eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
     deadlineAt: '2026-10-15T13:00:00.000Z',
-  },
-  {
-    type: 'step.started',
+  }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'implement',
@@ -177,9 +174,8 @@ const brewed: Event[] = [
       branch: 'foedrum/12-1/implement/1',
       commit: other,
     },
-  },
-  {
-    type: 'step.finished',
+  }),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'implement',
@@ -188,25 +184,22 @@ const brewed: Event[] = [
       kind: 'succeeded',
       output: { status: 'done', summary: 'Added --json', assumptions: [] },
     },
-  },
+  }),
 ];
 const opening: Event[] = [
-  {
-    type: 'step.scheduled',
+  eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: 'open-pull-request',
     attempt: 1,
     deadlineAt: '2026-10-15T14:00:00.000Z',
-  },
-  {
-    type: 'step.started',
+  }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'open-pull-request',
     attempt: 1,
-  },
+  }),
 ];
-const applied = (key: string, result: unknown): Event => ({ type: 'effect.applied', key, result });
 
 const actionsWith = (
   options: {
@@ -271,7 +264,8 @@ const actionsWith = (
   });
   return { actions, ...pushed, ...code, titles };
 };
-const brewing = (order = { issue: 12 }): State => fold([ordered(order), ...brewed, ...opening]);
+const brewing = (order = { issue: 12 }): State =>
+  fold([eventBuilders['batch.ordered']({ ...order12, order }), ...brewed, ...opening]);
 const keysOf = (state: State, actions: ReturnType<typeof actionsWith>['actions']) =>
   actions.due(state, action).map((key) => effectKey.encode(key));
 
@@ -283,7 +277,7 @@ describe('pullRequestActions: what the action calls for', () => {
 
   it('calls for nothing when no attempt that succeeded made a worktree: there is nothing to push', () => {
     const { actions } = actionsWith();
-    const state = fold([ordered({ issue: 12 }), brewed[0] as Event, ...opening]);
+    const state = fold([ordered, brewed[0] as Event, ...opening]);
     assert.deepEqual(actions.due(state, action), []);
   });
 });
@@ -321,7 +315,7 @@ describe("pullRequestActions: the bottle branch an earlier batch's name left (AD
   const declined = '! [remote rejected] cccc -> foedrum/x (pre-receive hook declined)';
   const stale = '! [rejected] cccc -> foedrum/x (stale info)';
   const pushedAs = (result: unknown) =>
-    fold([ordered({ issue: 12 }), ...brewed, ...opening, applied(push, result)]);
+    fold([ordered, ...brewed, ...opening, eventBuilders['effect.applied']({ key: push, result })]);
 
   it('pushes over the branch of an ended batch, whose pull request is closed, with a lease on that exact tip, and records the tip it replaced', async () => {
     const { actions, pushes, replaces, remote } = actionsWith({
@@ -524,7 +518,12 @@ describe('pullRequestActions: a retry of a push the remote refused', () => {
 
   /** The ledger of a batch whose open attempt recorded `result` for its push, and is Stuck on it. */
   const stuckOn = (result: unknown): Event[] => {
-    const events = [ordered({ issue: 12 }), ...brewed, ...opening, applied(push, result)];
+    const events = [
+      ordered,
+      ...brewed,
+      ...opening,
+      eventBuilders['effect.applied']({ key: push, result }),
+    ];
     const { actions } = actionsWith();
     const ending = actions.ending(fold(events), action);
     return [
@@ -561,7 +560,7 @@ describe('pullRequestActions: a retry of a push the remote refused', () => {
     const result = await actions.target.apply(again);
     assert.deepEqual(result, rejectedPush(raced));
     assert.deepEqual(pushes, [`${tip} ${branch}`]);
-    const state = fold([...retriedEvents, applied(again, result)]);
+    const state = fold([...retriedEvents, eventBuilders['effect.applied']({ key: again, result })]);
     assert.deepEqual(actions.due(state, second), []);
     const ending = actions.ending(state, second);
     assert.equal(ending.kind, 'blocked');
@@ -610,23 +609,21 @@ describe('pullRequestActions: the pull request', () => {
   it("opens a sub-order's pull request with the section that names its order's other pull requests (ADR 0292)", async () => {
     const { actions, requests } = actionsWith();
     const split: Event[] = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '1-1',
         order: { issue: 1 },
         routeBy: '2026-12-31T00:00:00.000Z',
-      },
-      {
-        type: 'order.decomposed',
+      }),
+      eventBuilders['order.decomposed']({
         batchId: '1-1',
         subOrders: [
           { issue: 12, repo: 'acme/api' },
           { issue: 13, repo: 'acme/web' },
         ],
         dependencies: [{ subOrder: 13, blockedBy: 12, kind: 'code' }],
-      },
+      }),
     ];
-    keysOf(fold([...split, ordered({ issue: 12 }), ...brewed, ...opening]), actions);
+    keysOf(fold([...split, ordered, ...brewed, ...opening]), actions);
     await actions.target.apply(open);
     const body = requests[0]?.request.body ?? '';
     assert.match(body, /^## Pull requests of this order\n/);
@@ -638,23 +635,21 @@ describe('pullRequestActions: the pull request', () => {
       visibility: (repo) => (repo === 'acme/api' ? 'public' : 'private'),
     });
     const split: Event[] = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '1-1',
         order: { issue: 1 },
         routeBy: '2026-12-31T00:00:00.000Z',
-      },
-      {
-        type: 'order.decomposed',
+      }),
+      eventBuilders['order.decomposed']({
         batchId: '1-1',
         subOrders: [
           { issue: 12, repo: 'acme/api' },
           { issue: 13, repo: 'acme/web' },
         ],
         dependencies: [{ subOrder: 13, blockedBy: 12, kind: 'code' }],
-      },
+      }),
     ];
-    keysOf(fold([...split, ordered({ issue: 12 }), ...brewed, ...opening]), actions);
+    keysOf(fold([...split, ordered, ...brewed, ...opening]), actions);
     await actions.target.apply(open);
     const body = requests[0]?.request.body ?? '';
     assert.match(body, /A pull request in a private repository: not opened yet/);
@@ -664,23 +659,21 @@ describe('pullRequestActions: the pull request', () => {
   it("names no Brewery issue in a sub-order's pull request body (ADR 0296)", async () => {
     const { actions, requests } = actionsWith();
     const split: Event[] = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '1-1',
         order: { issue: 1 },
         routeBy: '2026-12-31T00:00:00.000Z',
-      },
-      {
-        type: 'order.decomposed',
+      }),
+      eventBuilders['order.decomposed']({
         batchId: '1-1',
         subOrders: [
           { issue: 12, repo: 'acme/api' },
           { issue: 13, repo: 'acme/web' },
         ],
         dependencies: [{ subOrder: 13, blockedBy: 12, kind: 'code' }],
-      },
+      }),
     ];
-    keysOf(fold([...split, ordered({ issue: 12 }), ...brewed, ...opening]), actions);
+    keysOf(fold([...split, ordered, ...brewed, ...opening]), actions);
     await actions.target.apply(open);
     const body = requests[0]?.request.body ?? '';
     assert.match(body, /\nBrewed by Foedrum with the recipe ale\.\n/);
@@ -697,7 +690,7 @@ describe('pullRequestActions: the pull request', () => {
       const chosen = brewed.map((event) =>
         event.type === 'batch.recipe_chosen' ? { ...event, recipe } : event,
       );
-      keysOf(fold([ordered({ issue: 12 }), ...chosen, ...opening]), actions);
+      keysOf(fold([ordered, ...chosen, ...opening]), actions);
       await actions.target.apply(open);
       return requests[0]?.request.body ?? '';
     };
@@ -715,17 +708,15 @@ describe('pullRequestActions: the pull request', () => {
 
     it('names the brewer of the recipe a later choice moved the batch to, not of its first', async () => {
       const { actions, requests } = actionsWith({ writerOf });
-      const later: Event = {
-        type: 'batch.recipe_chosen',
+      const later = recipeChosenBy.label({
         batchId: '12-1',
         recipe: 'dry-hop',
         reason: 'a person chose it',
-        source: 'label',
-      };
+      });
       const chosen = brewed.map((event) =>
         event.type === 'batch.recipe_chosen' ? { ...event, recipe: 'nip' } : event,
       );
-      keysOf(fold([ordered({ issue: 12 }), ...chosen, later, ...opening]), actions);
+      keysOf(fold([ordered, ...chosen, later, ...opening]), actions);
       await actions.target.apply(open);
       const body = requests[0]?.request.body ?? '';
       assert.match(body, /\nNo How it works: the Finer wrote none\.\n/);
@@ -747,7 +738,7 @@ describe('pullRequestActions: the pull request', () => {
         },
       });
       const unchosen = brewed.filter((event) => event.type !== 'batch.recipe_chosen');
-      keysOf(fold([ordered({ issue: 12 }), ...unchosen, ...opening]), actions);
+      keysOf(fold([ordered, ...unchosen, ...opening]), actions);
       await actions.target.apply(open);
       const body = requests[0]?.request.body ?? '';
       assert.match(body, /\nNo How it works\.\n/);
@@ -760,25 +751,22 @@ describe('pullRequestActions: the pull request', () => {
     const { actions, requests } = actionsWith();
     // Batch web-3 brews acme/web#3, whose order is the Brewery issue 20, split into #12.
     const split: Event[] = [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: 'web-3',
         order: { issue: 3, repo: 'acme/web' },
         routeBy: '2026-12-31T00:00:00.000Z',
-      },
-      {
-        type: 'effect.applied',
+      }),
+      eventBuilders['effect.applied']({
         key: effectKey.encode({ batchId: 'web-3', effect: 'order.issue' }),
         result: 20,
-      },
-      {
-        type: 'order.decomposed',
+      }),
+      eventBuilders['order.decomposed']({
         batchId: 'web-3',
         subOrders: [{ issue: 12, repo: 'acme/api' }],
         dependencies: [],
-      },
+      }),
     ];
-    keysOf(fold([...split, ordered({ issue: 12 }), ...brewed, ...opening]), actions);
+    keysOf(fold([...split, ordered, ...brewed, ...opening]), actions);
     await actions.target.apply(open);
     const body = requests[0]?.request.body ?? '';
     assert.match(body, /\nBrewed by Foedrum with the recipe ale\.\n/);
@@ -805,28 +793,24 @@ describe('pullRequestActions: the pull request', () => {
       ready: true,
     };
     return [
-      {
-        type: 'batch.ordered',
+      eventBuilders['batch.ordered']({
         batchId: '1-1',
         order: { issue: 1 },
         routeBy: '2026-12-31T00:00:00.000Z',
-      },
-      {
-        type: 'step.scheduled',
+      }),
+      eventBuilders['step.scheduled']({
         batchId: '1-1',
         stepId: 'plan',
         attempt: 1,
         deadlineAt: '2026-10-15T13:00:00.000Z',
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '1-1',
         stepId: 'plan',
         attempt: 1,
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '1-1',
         stepId: 'plan',
@@ -835,15 +819,13 @@ describe('pullRequestActions: the pull request', () => {
           kind: 'succeeded',
           output: { status: 'done', summary: 'A plan', assumptions: [], subOrders: [entry] },
         },
-      },
-      {
-        type: 'batch.ordered',
-        batchId: '12-1',
+      }),
+      eventBuilders['batch.ordered']({
+        ...order12,
         order: { issue: 12 },
-        routeBy: '2026-12-31T00:00:00.000Z',
         parentBatchId: '1-1',
         plan: { batchId: '1-1', stepId: 'plan', attempt: 1, entry: 'api' },
-      },
+      }),
     ];
   };
   /** The body batch 12-1 opens with after `planned`, its recipe skipping `skips`. */
@@ -851,13 +833,8 @@ describe('pullRequestActions: the pull request', () => {
     const { actions, requests } = actionsWith();
     const [chosen, ...rest] = brewed;
     assert.ok(chosen);
-    const skipped = skips.map(
-      (stepId): Event => ({
-        type: 'step.skipped',
-        batchId: '12-1',
-        stepId,
-        when: 'recipe.testFirst',
-      }),
+    const skipped = skips.map((stepId) =>
+      eventBuilders['step.skipped']({ batchId: '12-1', stepId, when: 'recipe.testFirst' }),
     );
     keysOf(fold([...planned, chosen, ...skipped, ...rest, ...opening]), actions);
     await actions.target.apply(open);
@@ -902,13 +879,12 @@ describe('pullRequestActions: the pull request', () => {
     const { actions, requests } = actionsWith();
     const [chosen, ...rest] = brewed;
     assert.ok(chosen);
-    const skipped: Event = {
-      type: 'step.skipped',
+    const skipped = eventBuilders['step.skipped']({
       batchId: '12-1',
       stepId: 'gauge',
       when: 'recipe.testFirst',
-    };
-    keysOf(fold([ordered({ issue: 12 }), chosen, skipped, ...rest, ...opening]), actions);
+    });
+    keysOf(fold([ordered, chosen, skipped, ...rest, ...opening]), actions);
     await actions.target.apply(open);
     assert.doesNotMatch(requests[0]?.request.body ?? '', /Test-first was off/);
   });
@@ -926,31 +902,28 @@ describe('pullRequestActions: the pull request', () => {
   it('opens it without what the brewers handed over: the status comment names the command (ADR 0340, #1200)', async () => {
     const { actions, requests } = actionsWith();
     const handed: Event[] = [
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.scheduled']({
         batchId: '12-1',
         stepId: 'taste',
         attempt: 1,
         deadlineAt: '2026-10-15T13:00:00.000Z',
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'taste',
         attempt: 1,
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'taste',
         attempt: 1,
         outcome: { kind: 'failed', retryable: true, reason: 'it failed' },
         handover: ['Only a handover says this'],
-      },
+      }),
     ];
-    keysOf(fold([ordered({ issue: 12 }), ...brewed, ...handed, ...opening]), actions);
+    keysOf(fold([ordered, ...brewed, ...handed, ...opening]), actions);
     await actions.target.apply(open);
     const body = requests[0]?.request.body ?? '';
     assert.match(body, /\nBrewed by Foedrum with the recipe ale\.\n/);
@@ -1009,7 +982,7 @@ describe('pullRequestActions: the pull request', () => {
           }
         : event,
     );
-    keysOf(fold([ordered({ issue: 12 }), ...receipted, ...opening]), actions);
+    keysOf(fold([ordered, ...receipted, ...opening]), actions);
     await actions.target.apply(open);
     assert.match(
       requests[0]?.request.body ?? '',
@@ -1036,22 +1009,19 @@ describe('pullRequestActions: the pull request', () => {
         : event,
     );
     const tasted: Event[] = [
-      {
-        type: 'step.scheduled',
+      eventBuilders['step.scheduled']({
         batchId: '12-1',
         stepId: 'taste',
         attempt: 1,
         deadlineAt: '2026-10-15T13:30:00.000Z',
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'taste',
         attempt: 1,
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'taste',
@@ -1066,9 +1036,9 @@ describe('pullRequestActions: the pull request', () => {
             findings: [],
           },
         },
-      },
+      }),
     ];
-    keysOf(fold([ordered({ issue: 12 }), ...written, ...tasted, ...opening]), actions);
+    keysOf(fold([ordered, ...written, ...tasted, ...opening]), actions);
     await actions.target.apply(open);
     // Its merge brief marks it ready, once its checks passed.
     assert.equal(requests[0]?.request.draft, true);
@@ -1100,7 +1070,7 @@ describe('pullRequestActions: the pull request', () => {
           }
         : event,
     );
-    keysOf(fold([ordered({ issue: 12 }), ...reported, ...opening]), actions);
+    keysOf(fold([ordered, ...reported, ...opening]), actions);
     await actions.target.apply(open);
     const body = requests[0]?.request.body ?? '';
     assert.match(
@@ -1132,10 +1102,10 @@ describe('pullRequestActions: the pull request', () => {
   describe("the pull requests an earlier batch's name left on the branch (ADR 0507)", () => {
     const earlier = 'https://github.com/acme/api/pull/7';
     const pushedState = fold([
-      ordered({ issue: 12 }),
+      ordered,
       ...brewed,
       ...opening,
-      applied(push, { branch, commit: tip, from }),
+      eventBuilders['effect.applied']({ key: push, result: { branch, commit: tip, from } }),
     ]);
 
     it("does not find a closed pull request of an ended batch as the batch's own, and opens a new one", async () => {
@@ -1212,11 +1182,11 @@ describe('pullRequestActions: how the attempt ends', () => {
   it('succeeds with the pull request the ledger recorded', () => {
     const { actions } = actionsWith();
     const state = fold([
-      ordered({ issue: 12 }),
+      ordered,
       ...brewed,
       ...opening,
-      applied(push, { branch, commit: tip, from }),
-      applied(open, url),
+      eventBuilders['effect.applied']({ key: push, result: { branch, commit: tip, from } }),
+      eventBuilders['effect.applied']({ key: open, result: url }),
     ]);
     assert.deepEqual(actions.ending(state, action), {
       kind: 'succeeded',
@@ -1227,10 +1197,10 @@ describe('pullRequestActions: how the attempt ends', () => {
   it('fails retryably while the ledger has no pull request yet', () => {
     const { actions } = actionsWith();
     const state = fold([
-      ordered({ issue: 12 }),
+      ordered,
       ...brewed,
       ...opening,
-      applied(push, { branch, commit: tip, from }),
+      eventBuilders['effect.applied']({ key: push, result: { branch, commit: tip, from } }),
     ]);
     assert.deepEqual(actions.ending(state, action), {
       kind: 'failed',
@@ -1241,7 +1211,7 @@ describe('pullRequestActions: how the attempt ends', () => {
 
   it('fails for good when there was nothing to push', () => {
     const { actions } = actionsWith();
-    const state = fold([ordered({ issue: 12 }), brewed[0] as Event, ...opening]);
+    const state = fold([ordered, brewed[0] as Event, ...opening]);
     assert.deepEqual(actions.ending(state, action), {
       kind: 'failed',
       retryable: false,
@@ -1270,7 +1240,12 @@ describe('pullRequestActions: a push that cannot carry the batch (review of #198
     assert.deepEqual(await actions.target.find(push), { result: nothing });
     assert.deepEqual(await actions.target.apply(push), nothing);
     assert.deepEqual(pushes, []);
-    const state = fold([ordered({ issue: 12 }), ...brewed, ...opening, applied(push, nothing)]);
+    const state = fold([
+      ordered,
+      ...brewed,
+      ...opening,
+      eventBuilders['effect.applied']({ key: push, result: nothing }),
+    ]);
     assert.deepEqual(actions.due(state, action), []);
     assert.deepEqual(actions.ending(state, action), {
       kind: 'failed',
@@ -1283,10 +1258,13 @@ describe('pullRequestActions: a push that cannot carry the batch (review of #198
     const { actions } = actionsWith();
     const earlier = 'refs/heads/foedrum/12-1/plan/1';
     const state = fold([
-      ordered({ issue: 12 }),
+      ordered,
       ...brewed,
       ...opening,
-      applied(push, { branch, commit: other, from: earlier }),
+      eventBuilders['effect.applied']({
+        key: push,
+        result: { branch, commit: other, from: earlier },
+      }),
     ]);
     assert.deepEqual(actions.due(state, action), []);
     assert.deepEqual(actions.ending(state, action), {
@@ -1301,7 +1279,12 @@ describe('pullRequestActions: the recorded push is read by its schema (review of
   it('fails for good on a recorded push that is not one the engine records', () => {
     for (const result of [{ from: 5 }, { branch, commit: 'HEAD', from }, 'pushed']) {
       const { actions } = actionsWith();
-      const state = fold([ordered({ issue: 12 }), ...brewed, ...opening, applied(push, result)]);
+      const state = fold([
+        ordered,
+        ...brewed,
+        ...opening,
+        eventBuilders['effect.applied']({ key: push, result }),
+      ]);
       assert.deepEqual(actions.due(state, action), []);
       assert.deepEqual(actions.ending(state, action), {
         kind: 'failed',
@@ -1379,15 +1362,14 @@ describe('pullRequestActions: the secret scan before the push (ADR 0079)', () =>
   it('still scans from the base, not from the start of the attempt whose own scan passed, and refuses what it finds (ADR 0187)', async () => {
     const { actions, pushes, scans } = actionsWith({ found });
     // implement#1's commits held a secret, and implement#2, its retry, passed its own scan.
-    const [chosen, scheduled, started, finished] = brewed as [Event, Event, Event, Event];
+    const [chosen, scheduled, started] = brewed as [Event, Event, Event];
     const retry = { batchId: '12-1', stepId: 'implement', attempt: 2 };
     const state = fold([
-      ordered({ issue: 12 }),
+      ordered,
       chosen,
       scheduled,
       started,
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'implement',
@@ -1398,10 +1380,13 @@ describe('pullRequestActions: the secret scan before the push (ADR 0079)', () =>
           reason: `the attempt's commits hold what looks like a secret, or what the scan cannot read (ADR 0187): commit ${tip.slice(0, 12)}, GitHub token in message`,
           secrets: true,
         },
-      },
-      { type: 'step.scheduled', ...retry, deadlineAt: '2026-10-15T13:00:00.000Z', retry: true },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.scheduled']({
+        ...retry,
+        deadlineAt: '2026-10-15T13:00:00.000Z',
+        retry: true,
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...retry,
         worktree: {
@@ -1410,8 +1395,15 @@ describe('pullRequestActions: the secret scan before the push (ADR 0079)', () =>
           branch: 'foedrum/12-1/implement/2',
           commit: other,
         },
-      },
-      { ...(finished as Event & { type: 'step.finished' }), attempt: 2 },
+      }),
+      eventBuilders['step.finished']({
+        at: '2026-10-15T12:00:00.000Z',
+        ...retry,
+        outcome: {
+          kind: 'succeeded',
+          output: { status: 'done', summary: 'Added --json', assumptions: [] },
+        },
+      }),
       ...opening,
     ]);
     keysOf(state, actions);
@@ -1446,10 +1438,13 @@ describe('pullRequestActions: the secret scan before the push (ADR 0079)', () =>
   it('blocks the attempt on its environment for good, naming each commit, place and kind, and opens no pull request', () => {
     const { actions } = actionsWith();
     const state = fold([
-      ordered({ issue: 12 }),
+      ordered,
       ...brewed,
       ...opening,
-      applied(push, { branch, commit: tip, from, refused: found }),
+      eventBuilders['effect.applied']({
+        key: push,
+        result: { branch, commit: tip, from, refused: found },
+      }),
     ]);
     assert.deepEqual(actions.due(state, action), []);
     assert.deepEqual(actions.ending(state, action), {
@@ -1467,10 +1462,13 @@ describe('pullRequestActions: the secret scan before the push (ADR 0079)', () =>
       { commit: tip, place: 'logo.png', kind: 'binary file' },
     ];
     const state = fold([
-      ordered({ issue: 12 }),
+      ordered,
       ...brewed,
       ...opening,
-      applied(push, { branch, commit: tip, from, refused: kept }),
+      eventBuilders['effect.applied']({
+        key: push,
+        result: { branch, commit: tip, from, refused: kept },
+      }),
     ]);
     const ending = actions.ending(state, action);
     assert.deepEqual(ending.kind === 'blocked' ? ending.refused : undefined, {
@@ -1487,10 +1485,13 @@ describe('pullRequestActions: the secret scan before the push (ADR 0079)', () =>
       kind: 'GitHub token',
     }));
     const state = fold([
-      ordered({ issue: 12 }),
+      ordered,
       ...brewed,
       ...opening,
-      applied(push, { branch, commit: tip, from, refused: five }),
+      eventBuilders['effect.applied']({
+        key: push,
+        result: { branch, commit: tip, from, refused: five },
+      }),
     ]);
     const ending = actions.ending(state, action);
     assert.equal(ending.kind, 'blocked');
@@ -1509,10 +1510,13 @@ describe('pullRequestActions: the secret scan before the push (ADR 0079)', () =>
       kind: 'GitHub token',
     }));
     const state = fold([
-      ordered({ issue: 12 }),
+      ordered,
       ...brewed,
       ...opening,
-      applied(push, { branch, commit: tip, from, refused: named }),
+      eventBuilders['effect.applied']({
+        key: push,
+        result: { branch, commit: tip, from, refused: named },
+      }),
     ]);
     const ending = actions.ending(state, action);
     const stopped = ending.kind === 'blocked' ? ending.summary : '';
@@ -1530,27 +1534,28 @@ describe('pullRequestActions: the push of a commit a person allowed (ADR 0420)',
   /** The push of `tip` refused, then allowed for `commit`, and the step's second attempt started. */
   const allowedFor = (commit: string, ...ledger: Event[]): State =>
     fold([
-      ordered({ issue: 12 }),
+      ordered,
       ...brewed,
       ...opening,
-      applied(push, { branch, commit: tip, from, refused: found }),
-      {
-        type: 'step.finished',
+      eventBuilders['effect.applied']({
+        key: push,
+        result: { branch, commit: tip, from, refused: found },
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...action,
         outcome: { kind: 'failed', retryable: false, reason: 'the push was refused' },
-      },
-      {
-        type: 'push.allowed',
+      }),
+      eventBuilders['push.allowed']({
         batchId: '12-1',
         stepId: 'open-pull-request',
         commit,
         why: 'a fake token built in a test fixture',
         by: 'ada',
         via: 'terminal',
-      },
-      { type: 'step.scheduled', ...again, deadlineAt: '2026-10-15T15:00:00.000Z' },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...again },
+      }),
+      eventBuilders['step.scheduled']({ ...again, deadlineAt: '2026-10-15T15:00:00.000Z' }),
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...again }),
       ...ledger,
     ]);
 
@@ -1593,7 +1598,13 @@ describe('pullRequestActions: the push of a commit a person allowed (ADR 0420)',
   });
 
   it("reads the allowed key's push before the refused one: the push went", () => {
-    const state = allowedFor(tip, applied(allowedPush(), { branch, commit: tip, from }));
+    const state = allowedFor(
+      tip,
+      eventBuilders['effect.applied']({
+        key: allowedPush(),
+        result: { branch, commit: tip, from },
+      }),
+    );
     assert.deepEqual(latestPush(state, '12-1'), { branch, commit: tip, from });
   });
 
@@ -1602,7 +1613,10 @@ describe('pullRequestActions: the push of a commit a person allowed (ADR 0420)',
     const refusedAgain = [{ commit: other, place: 'a.txt', kind: 'GitHub token' }];
     const state = allowedFor(
       tip,
-      applied(allowedPush(), { branch, commit: other, from, refused: refusedAgain }),
+      eventBuilders['effect.applied']({
+        key: allowedPush(),
+        result: { branch, commit: other, from, refused: refusedAgain },
+      }),
     );
     const ending = actions.ending(state, again);
     assert.deepEqual(ending.kind === 'blocked' ? ending.refused : undefined, {
@@ -2139,11 +2153,11 @@ describe('pullRequestActions: where the sensitive-path diff starts, and when it 
       baseMergeKey({ batchId: '12-1', stepId: 'implement', attempt: 1 }),
     );
     const state = fold([
-      ordered({ issue: 12 }),
+      ordered,
       ...brewed,
       ...opening,
       // The merge is the commit the push publishes, so it is on the line to it.
-      applied(mergeKey, { base: merged, merged: tip }),
+      eventBuilders['effect.applied']({ key: mergeKey, result: { base: merged, merged: tip } }),
     ]);
     const { actions, diffs } = actionsWith({ sensitivePaths, touched });
     keysOf(state, actions);
@@ -2157,11 +2171,14 @@ describe('pullRequestActions: where the sensitive-path diff starts, and when it 
       baseMergeKey({ batchId: '12-1', stepId: 'implement', attempt: 1 }),
     );
     const state = fold([
-      ordered({ issue: 12 }),
+      ordered,
       ...brewed,
       ...opening,
       // The merge commit is one the pushed commit does not hold: its branch never reached the push.
-      applied(mergeKey, { base: merged, merged: 'f'.repeat(40) }),
+      eventBuilders['effect.applied']({
+        key: mergeKey,
+        result: { base: merged, merged: 'f'.repeat(40) },
+      }),
     ]);
     const { actions, diffs } = actionsWith({ sensitivePaths, touched });
     keysOf(state, actions);
@@ -2224,32 +2241,29 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
   const from2 = 'refs/heads/foedrum/12-1/implement/2';
   const action2 = { ...action, attempt: 2 };
   const onTap: Event[] = [
-    ordered({ issue: 12 }),
+    ordered,
     ...brewed,
     ...opening,
-    applied(push, { branch, commit: tip, from }),
-    applied(open, url),
-    {
-      type: 'step.finished',
+    eventBuilders['effect.applied']({ key: push, result: { branch, commit: tip, from } }),
+    eventBuilders['effect.applied']({ key: open, result: url }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'open-pull-request',
       attempt: 1,
       outcome: { kind: 'succeeded', output: { pullRequest: url } },
-    },
-    { type: 'batch.on_tap', batchId: '12-1', pullRequests: [url] },
+    }),
+    eventBuilders['batch.on_tap']({ batchId: '12-1', pullRequests: [url] }),
   ];
   const round: Event[] = [
-    {
-      type: 'step.scheduled',
+    eventBuilders['step.scheduled']({
       batchId: '12-1',
       stepId: 'implement',
       attempt: 2,
       deadlineAt: '2026-10-15T15:00:00.000Z',
       route: { from: 'open-pull-request', why: 'pull_request', pullRequest: url, head: tip },
-    },
-    {
-      type: 'step.started',
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'implement',
@@ -2260,9 +2274,8 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
         branch: 'foedrum/12-1/implement/2',
         commit: tip,
       },
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'implement',
@@ -2271,21 +2284,19 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
         kind: 'succeeded',
         output: { status: 'done', summary: 'Fixed the test', assumptions: [] },
       },
-    },
-    {
-      type: 'step.scheduled',
+    }),
+    eventBuilders['step.scheduled']({
       batchId: '12-1',
       stepId: 'open-pull-request',
       attempt: 2,
       deadlineAt: '2026-10-15T16:00:00.000Z',
-    },
-    {
-      type: 'step.started',
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       batchId: '12-1',
       stepId: 'open-pull-request',
       attempt: 2,
-    },
+    }),
   ];
   const second = fold([...onTap, ...round]);
   const withRemote = (remote: Record<string, string>) =>
@@ -2301,23 +2312,25 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
     const allowedAgain: Event[] = [
       ...onTap,
       ...round,
-      applied(push2, {
-        branch,
-        commit: fixed,
-        from: from2,
-        refused: [{ commit: fixed, place: 'a.txt', kind: 'GitHub token' }],
+      eventBuilders['effect.applied']({
+        key: push2,
+        result: {
+          branch,
+          commit: fixed,
+          from: from2,
+          refused: [{ commit: fixed, place: 'a.txt', kind: 'GitHub token' }],
+        },
       }),
-      {
-        type: 'push.allowed',
+      eventBuilders['push.allowed']({
         batchId: '12-1',
         stepId: 'open-pull-request',
         commit: fixed,
         why: 'a fake token built in a test fixture',
         by: 'ada',
         via: 'terminal',
-      },
-      { type: 'step.scheduled', ...action3, deadlineAt: '2026-10-15T17:00:00.000Z' },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...action3 },
+      }),
+      eventBuilders['step.scheduled']({ ...action3, deadlineAt: '2026-10-15T17:00:00.000Z' }),
+      eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...action3 }),
     ];
     const allowed2 = effectKey.encode({ batchId: '12-1', effect: 'push.2.allowed' });
     const state = fold(allowedAgain);
@@ -2326,7 +2339,13 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
     assert.deepEqual(went, { branch, commit: fixed, from: from2 });
     assert.deepEqual(scans, []);
     assert.deepEqual(pushes, [`${fixed} ${branch}`]);
-    assert.deepEqual(latestPush(fold([...allowedAgain, applied(allowed2, went)]), '12-1'), went);
+    assert.deepEqual(
+      latestPush(
+        fold([...allowedAgain, eventBuilders['effect.applied']({ key: allowed2, result: went })]),
+        '12-1',
+      ),
+      went,
+    );
   });
 
   it("scans round 2's new commit under push.2 after round 1's allowance (ADR 0420)", async () => {
@@ -2341,22 +2360,27 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
     const allowedFirst: Event[] = [
       order as Event,
       ...rest.slice(0, went),
-      applied(push, {
-        branch,
-        commit: tip,
-        from,
-        refused: [{ commit: tip, place: 'b.txt', kind: 'GitHub token' }],
+      eventBuilders['effect.applied']({
+        key: push,
+        result: {
+          branch,
+          commit: tip,
+          from,
+          refused: [{ commit: tip, place: 'b.txt', kind: 'GitHub token' }],
+        },
       }),
-      {
-        type: 'push.allowed',
+      eventBuilders['push.allowed']({
         batchId: '12-1',
         stepId: 'open-pull-request',
         commit: tip,
         why: 'a fake token built in a test fixture',
         by: 'ada',
         via: 'terminal',
-      },
-      applied(effectKey.encode(allowedPushKey('12-1')), { branch, commit: tip, from }),
+      }),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(allowedPushKey('12-1')),
+        result: { branch, commit: tip, from },
+      }),
       ...rest.slice(went + 1),
       ...round,
     ];
@@ -2383,22 +2407,27 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
     const state = fold([
       order as Event,
       ...rest.slice(0, went),
-      applied(push, {
-        branch,
-        commit: tip,
-        from,
-        refused: [{ commit: tip, place: 'b.txt', kind: 'GitHub token' }],
+      eventBuilders['effect.applied']({
+        key: push,
+        result: {
+          branch,
+          commit: tip,
+          from,
+          refused: [{ commit: tip, place: 'b.txt', kind: 'GitHub token' }],
+        },
       }),
-      {
-        type: 'push.allowed',
+      eventBuilders['push.allowed']({
         batchId: '12-1',
         stepId: 'open-pull-request',
         commit: tip,
         why: 'a fake token built in a test fixture',
         by: 'ada',
         via: 'terminal',
-      },
-      applied(effectKey.encode(allowedPushKey('12-1')), { branch, commit: other, from }),
+      }),
+      eventBuilders['effect.applied']({
+        key: effectKey.encode(allowedPushKey('12-1')),
+        result: { branch, commit: other, from },
+      }),
       ...rest.slice(went + 1),
       ...round,
     ]);
@@ -2482,7 +2511,11 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
       { branch, commit: fixed, from: from2 },
       { branch, commit: fixed, from: from2, moved: person },
     ]) {
-      const state = fold([...onTap, ...round, applied(push2, result)]);
+      const state = fold([
+        ...onTap,
+        ...round,
+        eventBuilders['effect.applied']({ key: push2, result }),
+      ]);
       // A round that went renders the body again; one that found the branch moved does not.
       const body = 'moved' in result ? [] : [body2];
       assert.deepEqual(actions.due(state, action2).map(effectKey.encode), [push2, open, ...body]);
@@ -2494,12 +2527,11 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
   });
 
   it('pushes nothing once the pull request ended during the fix, and ends with it', () => {
-    const ended: Event = {
-      type: 'pull_request.ended',
+    const ended = eventBuilders['pull_request.ended']({
       batchId: '12-1',
       pullRequest: url,
       state: 'merged',
-    };
+    });
     const { actions } = withRemote({ [branch]: tip });
     const state = fold([...onTap, round[0] as Event, ended, ...round.slice(1)]);
     assert.deepEqual(keysOf(state, actions), [open]);
@@ -2510,14 +2542,16 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
   });
 
   it("keeps the round's push it recorded before the pull request ended", () => {
-    const ended: Event = {
-      type: 'pull_request.ended',
+    const ended = eventBuilders['pull_request.ended']({
       batchId: '12-1',
       pullRequest: url,
       state: 'merged',
-    };
+    });
     const { actions } = withRemote({ [branch]: fixed });
-    const recorded = applied(push2, { branch, commit: fixed, from: from2 });
+    const recorded = eventBuilders['effect.applied']({
+      key: push2,
+      result: { branch, commit: fixed, from: from2 },
+    });
     const state = fold([...onTap, ...round, recorded, ended]);
     // Nor a body: the pull request ended before it was rendered again.
     assert.deepEqual(keysOf(state, actions), [push2, open]);
@@ -2539,7 +2573,11 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
 
   describe('the body is rendered again (ADR 0227)', () => {
     const went = { branch, commit: fixed, from: from2 };
-    const pushedRound = fold([...onTap, ...round, applied(push2, went)]);
+    const pushedRound = fold([
+      ...onTap,
+      ...round,
+      eventBuilders['effect.applied']({ key: push2, result: went }),
+    ]);
     const marker2 = /\n\n<!-- foedrum:\["12-1","body\.2"\] sha256:([0-9a-f]{16}) -->$/;
     /** The body the open wrote, as round 1 left it on the code host. */
     const openedBody = async (): Promise<string> => {
@@ -2630,7 +2668,11 @@ describe('pullRequestActions: a later round pushes to the same pull request (ADR
         { ...went, refused: [finding] },
       ]) {
         const { actions } = onHost('');
-        const state = fold([...onTap, ...round, applied(push2, result)]);
+        const state = fold([
+          ...onTap,
+          ...round,
+          eventBuilders['effect.applied']({ key: push2, result }),
+        ]);
         assert.ok(!keysOf(state, actions).includes(body2), JSON.stringify(result));
       }
     });

@@ -24,6 +24,7 @@ import {
   toolResultLine,
   toolUse,
 } from '../helpers/claude-stream-lines.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { outDoc } from '../helpers/fake-brewer-runner.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
@@ -49,16 +50,15 @@ const read = (lines: readonly (readonly [string, Date])[]) => {
 
 const deadlineAt = '2026-11-27T12:00:00.000Z';
 const events: Event[] = [
-  { type: 'batch.ordered', batchId: 'b1', order: { issue: 1214 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: 'b1', recipe: 'pint', reason: 'label', source: 'label' },
-  { type: 'step.scheduled', batchId: 'b1', stepId: 'implement', attempt: 1, deadlineAt },
-  {
-    type: 'step.started',
+  eventBuilders['batch.ordered']({ batchId: 'b1', order: { issue: 1214 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: 'b1', recipe: 'pint', reason: 'label' }),
+  eventBuilders['step.scheduled']({ batchId: 'b1', stepId: 'implement', attempt: 1, deadlineAt }),
+  eventBuilders['step.started']({
     at: started.toISOString(),
     batchId: 'b1',
     stepId: 'implement',
     attempt: 1,
-  },
+  }),
 ];
 
 /** The commands one tick issues at `now` for the attempt whose stream `reader` reads. */

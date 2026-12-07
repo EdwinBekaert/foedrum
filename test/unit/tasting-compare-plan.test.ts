@@ -30,9 +30,10 @@ import {
 import { FOEDRUM_DEFAULTS, readBreweryFiles } from '../../src/engine/brewery-files.ts';
 import { loadRecipes } from '../../src/engine/recipe-files.ts';
 import { parseJsonc } from '../../src/formats/jsonc.ts';
-import type { Event } from '../../src/schemas/events.ts';
+import type { Receipt, StuckReason } from '../../src/schemas/events.ts';
 import { type PlannedSubOrder, PlanOutDoc } from '../../src/schemas/plan.ts';
 import { Recipe } from '../../src/schemas/recipe.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
 const USAGE = { inputTokens: 100, outputTokens: 20, cacheReadTokens: 1000, cacheWriteTokens: 300 };
@@ -453,26 +454,31 @@ describe('scoring a plan run', () => {
   describe('a scripted plan run', () => {
     /** A run's events: the plan step, each scripted Taster as it finished, and the review. */
     const eventsOf = (setup: PlanSetupName) => {
-      const finished = (stepId: string, output: unknown) => ({
-        event: {
-          type: 'step.finished',
-          at: '2026-10-15T12:00:00.000Z',
-          stepId,
-          attempt: 1,
-          outcome: { kind: 'succeeded', output },
-          usage: USAGE,
-          receipt: { turns: 3, durationMs: 5_000 },
-        } as unknown as Event,
+      /** The fields of the end of `stepId`'s attempt that succeeded with `output` (ADR 1249m). */
+      const succeededWith = (stepId: string, output: unknown) => ({
+        at: '2026-10-15T12:00:00.000Z',
+        stepId,
+        attempt: 1,
+        outcome: { kind: 'succeeded', output: output as null } as const,
+        usage: USAGE,
+        // The record reads only these of a receipt.
+        receipt: { turns: 3, durationMs: 5_000 } as Receipt,
       });
       const tasters = Object.entries(scriptedPlanTastings(setup, plantedKey())).map(
-        ([stepId, turns]) => finished(stepId, turns[0]?.tasting),
+        ([stepId, turns]) => ({
+          event: eventBuilders['step.finished'](succeededWith(stepId, turns[0]?.tasting)),
+        }),
       );
-      const stuck = {
-        type: 'batch.stuck',
+      const stuck = eventBuilders['batch.stuck']({
         at: '2026-10-15T12:00:00.000Z',
-        reason: { kind: 'plan_review' },
-      } as unknown as Event;
-      return [finished('plan', {}), ...tasters, { event: stuck }];
+        // The record reads only the kind of a reason.
+        reason: { kind: 'plan_review' } as StuckReason,
+      });
+      return [
+        { event: eventBuilders['step.finished'](succeededWith('plan', {})) },
+        ...tasters,
+        { event: stuck },
+      ];
     };
     const scripted = (setup: PlanSetupName, number = 1): PlanRunRecord => ({
       setup,

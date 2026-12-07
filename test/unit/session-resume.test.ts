@@ -8,6 +8,7 @@ import { expiredLeaseReason, lostReason } from '../../src/engine/supervisor.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import type { StepOutcome } from '../../src/schemas/step-outcome.ts';
 import { guardRefusedOutcome } from '../helpers/commit-round-events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import {
   batchOf,
   claude,
@@ -42,7 +43,7 @@ describe('resumeOf', () => {
         },
       ],
     };
-    const answered: Event = { type: 'step.scheduled', ...plan(2), deadlineAt, answered: true };
+    const answered = eventBuilders['step.scheduled']({ ...plan(2), deadlineAt, answered: true });
     assert.deepStrictEqual(resumeOf(batchOf([...fresh(1, asked), answered]), plan(2)), {
       kind: 'resume',
       session: id(1),
@@ -73,9 +74,9 @@ describe('resumeOf', () => {
 
   it('has nothing to resume when the attempt before it ran no session, as a check step', () => {
     const noSession: Event[] = [
-      { type: 'step.scheduled', ...plan(1), deadlineAt },
-      { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan(1), worktree: worktree(1) },
-      { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(1), outcome: crashed },
+      eventBuilders['step.scheduled']({ ...plan(1), deadlineAt }),
+      eventBuilders['step.started']({ ...plan(1), worktree: worktree(1) }),
+      eventBuilders['step.finished']({ ...plan(1), outcome: crashed }),
       scheduled(2),
     ];
     assert.equal(resumeOf(batchOf(noSession), plan(2)), undefined);
@@ -85,14 +86,12 @@ describe('resumeOf', () => {
     const abandoned: Event[] = [
       fresh(1)[0] as Event,
       fresh(1)[1] as Event,
-      {
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['batch.stuck']({
         batchId: 'b1',
         reason: { kind: 'stopped', stepId: 'plan', by: 'ada', via: 'terminal' },
         options: ['retry'],
         remindAt: deadlineAt,
-      },
+      }),
       scheduled(2),
     ];
     assert.deepStrictEqual(resumeOf(batchOf(abandoned), plan(2)), {
@@ -115,13 +114,11 @@ describe('resumeOf', () => {
         },
       ],
     };
-    const answered = (n: number): Event => ({
-      type: 'step.scheduled',
-      ...plan(n),
-      deadlineAt,
-      answered: true,
-    });
-    const events = [...fresh(1, asked), answered(2), answered(3)];
+    const events = [
+      ...fresh(1, asked),
+      eventBuilders['step.scheduled']({ ...plan(2), deadlineAt, answered: true }),
+      eventBuilders['step.scheduled']({ ...plan(3), deadlineAt, answered: true }),
+    ];
     assert.deepStrictEqual(resumeOf(batchOf(events), plan(3)), {
       kind: 'resume',
       session: id(1),
@@ -142,14 +139,12 @@ describe('resumeOf', () => {
     const limitStop = (reason: Extract<Event, { type: 'batch.stuck' }>['reason']): Event[] => [
       fresh(1)[0] as Event,
       fresh(1)[1] as Event,
-      {
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['batch.stuck']({
         batchId: 'b1',
         reason,
         options: ['retry'],
         remindAt: deadlineAt,
-      },
+      }),
       scheduled(2),
     ];
     const resumed = {
@@ -178,36 +173,29 @@ describe('resumeOf', () => {
     // no claude report with it. A session the attempt never set up has nothing to continue, and one
     // with no worktree anywhere has no folder to continue in: the retry starts fresh, never by resume.
     const stopWith = (started: Event): Event[] => [
-      { type: 'step.scheduled', ...plan(1), deadlineAt },
+      eventBuilders['step.scheduled']({ ...plan(1), deadlineAt }),
       started,
-      {
-        type: 'batch.stuck',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['batch.stuck']({
         batchId: 'b1',
         reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt },
         options: ['retry'],
         remindAt: deadlineAt,
-      },
+      }),
       scheduled(2),
     ];
 
     it('has nothing to resume when the stopped attempt had no session', () => {
-      const events = stopWith({
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
-        ...plan(1),
-        worktree: worktree(1),
-      });
+      const events = stopWith(eventBuilders['step.started']({ ...plan(1), worktree: worktree(1) }));
       assert.equal(resumeOf(batchOf(events), plan(2)), undefined);
     });
 
     it('starts fresh when no attempt of the stopped attempt’s session has a worktree', () => {
-      const events = stopWith({
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
-        ...plan(1),
-        session: { id: id(1), resumes: id(1), worktree: 'w' },
-      });
+      const events = stopWith(
+        eventBuilders['step.started']({
+          ...plan(1),
+          session: { id: id(1), resumes: id(1), worktree: 'w' },
+        }),
+      );
       assert.deepStrictEqual(resumeOf(batchOf(events), plan(2)), {
         kind: 'fresh',
         why: `no attempt of session ${id(1)} has a worktree`,
@@ -219,14 +207,12 @@ describe('resumeOf', () => {
         ...fresh(1),
         fresh(2)[0] as Event,
         fresh(2)[1] as Event,
-        {
-          type: 'batch.stuck',
-          at: '2026-10-15T12:00:00.000Z',
+        eventBuilders['batch.stuck']({
           batchId: 'b1',
           reason: { kind: 'deadline_passed', stepId: 'plan', deadlineAt },
           options: ['retry'],
           remindAt: deadlineAt,
-        },
+        }),
         scheduled(3),
       ];
       assert.deepStrictEqual(resumeOf(batchOf(events), plan(3)), {
@@ -267,14 +253,12 @@ describe('resumeOf', () => {
 
     it('resumes the session again after a second restart, in the worktree its first attempt made', () => {
       const resumed: Event[] = [
-        { type: 'step.scheduled', ...plan(2), deadlineAt, retry: true },
-        {
-          type: 'step.started',
-          at: '2026-10-15T12:00:00.000Z',
+        eventBuilders['step.scheduled']({ ...plan(2), deadlineAt, retry: true }),
+        eventBuilders['step.started']({
           ...plan(2),
           session: { id: id(1), resumes: id(1), worktree: worktree(1).path },
-        },
-        { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(2), outcome: stopped },
+        }),
+        eventBuilders['step.finished']({ ...plan(2), outcome: stopped }),
       ];
       const events = [...cutOff(1), ...resumed, scheduled(3)];
       assert.deepStrictEqual(resumeOf(batchOf(events), plan(3)), {
@@ -287,14 +271,12 @@ describe('resumeOf', () => {
 
     it('starts fresh, saying why, when no attempt of its session has a worktree', () => {
       const events: Event[] = [
-        { type: 'step.scheduled', ...plan(1), deadlineAt },
-        {
-          type: 'step.started',
-          at: '2026-10-15T12:00:00.000Z',
+        eventBuilders['step.scheduled']({ ...plan(1), deadlineAt }),
+        eventBuilders['step.started']({
           ...plan(1),
           session: { id: id(1), resumes: id(1), worktree: 'w' },
-        },
-        { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(1), outcome: stopped },
+        }),
+        eventBuilders['step.finished']({ ...plan(1), outcome: stopped }),
         scheduled(2),
       ];
       assert.deepStrictEqual(resumeOf(batchOf(events), plan(2)), {
@@ -305,9 +287,9 @@ describe('resumeOf', () => {
 
     it('has nothing to resume when the attempt ran no session, as a check step (regression test)', () => {
       const events: Event[] = [
-        { type: 'step.scheduled', ...plan(1), deadlineAt },
-        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...plan(1) },
-        { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...plan(1), outcome: stopped },
+        eventBuilders['step.scheduled']({ ...plan(1), deadlineAt }),
+        eventBuilders['step.started'](plan(1)),
+        eventBuilders['step.finished']({ ...plan(1), outcome: stopped }),
         scheduled(2),
       ];
       assert.equal(resumeOf(batchOf(events), plan(2)), undefined);
@@ -362,20 +344,12 @@ describe('resumeOf', () => {
 
   it('starts fresh when no attempt of the session it would resume has a worktree', () => {
     const resumedOnly: Event[] = [
-      { type: 'step.scheduled', ...plan(1), deadlineAt },
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['step.scheduled']({ ...plan(1), deadlineAt }),
+      eventBuilders['step.started']({
         ...plan(1),
         session: { id: id(1), resumes: id(1), worktree: 'w' },
-      },
-      {
-        type: 'step.finished',
-        at: '2026-10-15T12:00:00.000Z',
-        ...plan(1),
-        outcome: crashed,
-        claude,
-      },
+      }),
+      eventBuilders['step.finished']({ ...plan(1), outcome: crashed, claude }),
       scheduled(2),
     ];
     assert.deepStrictEqual(resumeOf(batchOf(resumedOnly), plan(2)), {
@@ -392,12 +366,10 @@ describe('ranIn', () => {
       ...fresh(1),
       ...fresh(2),
       scheduled(3),
-      {
-        type: 'step.started',
-        at: '2026-10-15T12:00:00.000Z',
+      eventBuilders['step.started']({
         ...plan(3),
         session: { id: id(2), resumes: id(2), worktree: 'w' },
-      },
+      }),
     ]);
     const step = batch.steps.get('plan');
     assert.ok(step !== undefined);

@@ -17,6 +17,7 @@ import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { linux } from '../helpers/doctor-facts.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { blockOf, partsOf } from '../helpers/stuck-reasons.ts';
@@ -68,7 +69,10 @@ describe('one number per piece of work (ADR 0329)', () => {
   const record = (batchId: string, effect: string, result: number | string) =>
     issue({
       kind: 'record',
-      event: { type: 'effect.applied', key: effectKey.encode({ batchId, effect }), result },
+      event: eventBuilders['effect.applied']({
+        key: effectKey.encode({ batchId, effect }),
+        result,
+      }),
     });
 
   /** A claimed batch of web#`number`, its Brewery issue `order`, its plan step started. */
@@ -78,13 +82,12 @@ describe('one number per piece of work (ADR 0329)', () => {
     issue({ kind: 'route', batchId, recipe, reason: 'label', source: 'label' });
     issue({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId,
         stepId: 'plan',
         attempt: 1,
-      },
+      }),
     });
   };
   /** The effects of the release of a cancelled claimed batch whose Brewery issue is open. */
@@ -284,12 +287,13 @@ describe('one number per piece of work (ADR 0329)', () => {
   it("foedrum stuck offers an older batch's options by no id", async () => {
     // A batch on tap can come back Stuck past a later batch of its issue.
     store.withTransaction((tx) =>
-      tx.append({
-        type: 'batch.ordered',
-        batchId: 'web-8-2',
-        order: { issue: 8, repo: WEB },
-        routeBy: t0.toISOString(),
-      }),
+      tx.append(
+        eventBuilders['batch.ordered']({
+          batchId: 'web-8-2',
+          order: { issue: 8, repo: WEB },
+          routeBy: t0.toISOString(),
+        }),
+      ),
     );
     const { stdout } = await run(['stuck']);
     const lines = stdout.split('\n');

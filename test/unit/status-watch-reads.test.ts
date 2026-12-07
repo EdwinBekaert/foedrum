@@ -15,10 +15,11 @@ import { removeTree } from '../../src/platform/remove.ts';
 import { BreweryConfig } from '../../src/schemas/brewery-config.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { breweryConfig } from '../helpers/brewery-config.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { makeTempDir, type TempDir } from '../helpers/temp-dir.ts';
 
-const ordered = (issue: number): Event => ({
-  type: 'batch.ordered',
+/** The fields of the order of `issue`'s first batch (ADR 1249m). */
+const orderOf = (issue: number) => ({
   batchId: `${issue}-1`,
   order: { issue },
   routeBy: '2026-12-31T00:00:00.000Z',
@@ -54,10 +55,14 @@ describe('the state the watch board keeps (ADR 1523)', () => {
   it('reads the events after the last one it folded, once at each of ten boards, and never from the first after the first board', () => {
     const watched = counting(store);
     const state = boardState(watched.store);
-    append(store, ordered(11), ordered(12));
+    append(
+      store,
+      eventBuilders['batch.ordered'](orderOf(11)),
+      eventBuilders['batch.ordered'](orderOf(12)),
+    );
     for (let board = 1; board <= 10; board++) {
       // One more event arrives before the third board; the others see none.
-      if (board === 3) append(store, ordered(13));
+      if (board === 3) append(store, eventBuilders['batch.ordered'](orderOf(13)));
       state();
     }
     assert.deepEqual(watched.after, [0, 2, 2, 3, 3, 3, 3, 3, 3, 3]);
@@ -66,25 +71,41 @@ describe('the state the watch board keeps (ADR 1523)', () => {
   it('holds the state of every event stored, folded from the first', () => {
     const watched = counting(store);
     const state = boardState(watched.store);
-    append(store, ordered(11));
+    append(store, eventBuilders['batch.ordered'](orderOf(11)));
     state();
-    append(store, ordered(12), ordered(13));
+    append(
+      store,
+      eventBuilders['batch.ordered'](orderOf(12)),
+      eventBuilders['batch.ordered'](orderOf(13)),
+    );
     state();
-    append(store, ordered(14));
-    assert.deepEqual(state(), fold([ordered(11), ordered(12), ordered(13), ordered(14)]));
+    append(store, eventBuilders['batch.ordered'](orderOf(14)));
+    assert.deepEqual(
+      state(),
+      fold([
+        eventBuilders['batch.ordered'](orderOf(11)),
+        eventBuilders['batch.ordered'](orderOf(12)),
+        eventBuilders['batch.ordered'](orderOf(13)),
+        eventBuilders['batch.ordered'](orderOf(14)),
+      ]),
+    );
   });
 
   it('folds again from the first after a forget of this connection, then reads after the last again', () => {
     const watched = counting(store);
     const state = boardState(watched.store);
-    append(store, ordered(11), ordered(12));
+    append(
+      store,
+      eventBuilders['batch.ordered'](orderOf(11)),
+      eventBuilders['batch.ordered'](orderOf(12)),
+    );
     state();
     store.forget(['11-1']);
     const after = state();
     assert.deepEqual([...after.batches.keys()], ['12-1']);
     assert.ok(watched.after.slice(1).includes(0), 'the board after the forget read from the first');
     const reads = watched.after.length;
-    append(store, ordered(13));
+    append(store, eventBuilders['batch.ordered'](orderOf(13)));
     assert.deepEqual([...state().batches.keys()], ['12-1', '13-1']);
     assert.deepEqual(watched.after.slice(reads), [2]);
   });
@@ -92,11 +113,17 @@ describe('the state the watch board keeps (ADR 1523)', () => {
   it('keeps its state when a read fails, and folds each event once when it reads again', () => {
     const watched = counting(store, new Set([2]));
     const state = boardState(watched.store);
-    append(store, ordered(11));
+    append(store, eventBuilders['batch.ordered'](orderOf(11)));
     state();
-    append(store, ordered(12));
+    append(store, eventBuilders['batch.ordered'](orderOf(12)));
     assert.throws(() => state(), /database is locked/);
-    assert.deepEqual(state(), fold([ordered(11), ordered(12)]));
+    assert.deepEqual(
+      state(),
+      fold([
+        eventBuilders['batch.ordered'](orderOf(11)),
+        eventBuilders['batch.ordered'](orderOf(12)),
+      ]),
+    );
     assert.deepEqual(watched.after, [0, 1, 1]);
   });
 });
@@ -112,14 +139,20 @@ describe('the state the watch board keeps of a store another process forgets in 
     const path = join(dir.path, 'index.db');
     const rack = openSqliteEventStore(path);
     // The batch rack forgets has events before and after those of the one that stays.
-    append(rack, ordered(11), ordered(12));
-    append(rack, {
-      type: 'step.scheduled',
-      batchId: '11-1',
-      stepId: 'plan',
-      attempt: 1,
-      deadlineAt: '2026-12-31T00:00:00.000Z',
-    });
+    append(
+      rack,
+      eventBuilders['batch.ordered'](orderOf(11)),
+      eventBuilders['batch.ordered'](orderOf(12)),
+    );
+    append(
+      rack,
+      eventBuilders['step.scheduled']({
+        batchId: '11-1',
+        stepId: 'plan',
+        attempt: 1,
+        deadlineAt: '2026-12-31T00:00:00.000Z',
+      }),
+    );
     const board = openSqliteEventStore(path, { readOnly: true });
     try {
       const state = boardState(board);
@@ -127,7 +160,7 @@ describe('the state the watch board keeps of a store another process forgets in 
       rack.forget(['11-1']);
       assert.equal(board.forgotten(), 0, 'the board made no forget itself');
       assert.deepEqual([...state().batches.keys()], ['12-1']);
-      append(rack, ordered(14));
+      append(rack, eventBuilders['batch.ordered'](orderOf(14)));
       assert.deepEqual([...state().batches.keys()], ['12-1', '14-1']);
     } finally {
       board.close();
@@ -149,16 +182,10 @@ describe('the check slots of the watch board (ADR 1523, ADR 1399)', () => {
   const mutating = (issue: number): Event[] => {
     const batchId = `${issue}-1`;
     return [
-      { type: 'batch.ordered', batchId, order: { issue }, routeBy: deadlineAt },
-      {
-        type: 'batch.recipe_chosen',
-        batchId,
-        recipe: 'deep-brew',
-        reason: 'label',
-        source: 'label',
-      },
-      { type: 'step.scheduled', batchId, stepId: 'mutants', attempt: 1, deadlineAt },
-      { type: 'step.started', at: startedAt, batchId, stepId: 'mutants', attempt: 1 },
+      eventBuilders['batch.ordered']({ batchId, order: { issue }, routeBy: deadlineAt }),
+      recipeChosenBy.label({ batchId, recipe: 'deep-brew', reason: 'label' }),
+      eventBuilders['step.scheduled']({ batchId, stepId: 'mutants', attempt: 1, deadlineAt }),
+      eventBuilders['step.started']({ at: startedAt, batchId, stepId: 'mutants', attempt: 1 }),
     ];
   };
 

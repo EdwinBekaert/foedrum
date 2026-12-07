@@ -14,6 +14,7 @@ import {
 } from '../../src/engine/pre-existing-issues.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Disposition, TastingFinding } from '../../src/schemas/out-doc.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 
 const brewery = 'alice/brewery';
@@ -77,7 +78,7 @@ const approvedWith = (findings: TastingFinding[]): Ending => ({
 const run = (log: CommandLog, stepId: string, ending: Ending): void => {
   const attempts = log.state().batches.get('12-1')?.steps.get(stepId)?.attempts;
   const ref = { batchId: '12-1', stepId, attempt: Math.max(...(attempts?.keys() ?? [])) };
-  const started = { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref } as const;
+  const started = eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref });
   assert.equal(log.issue({ kind: 'record', event: started }, now).kind, 'accepted');
   const finished = log.issue({ kind: 'finish', ...ref, ending }, now);
   assert.equal(finished.kind, 'accepted', JSON.stringify(finished));
@@ -109,7 +110,11 @@ const issuesAfter = async (
     run(log, 'audit', approvedWith([]));
     accept({
       kind: 'record',
-      event: { type: 'pull_request.ended', batchId: '12-1', pullRequest: web, state: 'merged' },
+      event: eventBuilders['pull_request.ended']({
+        batchId: '12-1',
+        pullRequest: web,
+        state: 'merged',
+      }),
     });
     const opened: { key: string; body: string }[] = [];
     const host: PreExistingHost = {

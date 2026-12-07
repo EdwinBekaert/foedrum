@@ -13,8 +13,14 @@ import {
   routeOf,
 } from '../../src/brewers/attempt-plan.ts';
 import { fold } from '../../src/engine/fold.ts';
-import { type Event, type GravityReading, MAX_TAIL_LENGTH } from '../../src/schemas/events.ts';
+import {
+  type Event,
+  type GravityReading,
+  MAX_TAIL_LENGTH,
+  type ScheduleRoute,
+} from '../../src/schemas/events.ts';
 import type { KeptFile, MergeResult } from '../../src/schemas/store.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-10-22T13:00:00.000Z';
 const worktreeOf = (name: string) => ({
@@ -31,8 +37,8 @@ const testException =
   "Every conflicting file is resolved in the merge commit, a test file included, since the tests guard does not read what a merge resolves; only a test the batch's own change breaks goes to the Gauger.";
 
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'label', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label' }),
 ];
 
 /** One attempt of `stepId` from schedule to finish, in a worktree of its own. */
@@ -44,20 +50,22 @@ const attempt = (
 ): Event[] => {
   const ref = { batchId: '12-1', stepId, attempt: number };
   return [
-    { type: 'step.scheduled', ...ref, deadlineAt, ...(route === undefined ? {} : { route }) },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({
+      ...ref,
+      deadlineAt,
+      ...(route === undefined ? {} : { route }),
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       worktree: worktreeOf(`${stepId}-${number}`),
-    },
-    {
-      type: 'step.finished',
+    }),
+    eventBuilders['step.finished']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       outcome: { kind: 'succeeded', output: null },
       ...finished,
-    },
+    }),
   ];
 };
 
@@ -290,14 +298,13 @@ describe('routeOf', () => {
     const route = planned(
       [
         ...attempt('gauge', 1),
-        { type: 'step.scheduled', ...ref, deadlineAt },
-        { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
-        {
-          type: 'step.finished',
+        eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+        eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           ...ref,
           outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): Wrong' },
-        },
+        }),
         ...routed('gauge', 2, 'implement', 'findings'),
       ],
       'gauge',
@@ -337,7 +344,7 @@ describe('routeOf', () => {
 
   it('gives a fresh retry of an attempt a findings route scheduled what sent it back', () => {
     const route = planned(
-      [...blockedGauge, { type: 'step.scheduled', ...third, deadlineAt, retry: true }],
+      [...blockedGauge, eventBuilders['step.scheduled']({ ...third, deadlineAt, retry: true })],
       'gauge',
       3,
     );
@@ -352,7 +359,7 @@ describe('routeOf', () => {
 
   it('gives an attempt that answers after a route what sent the round back', () => {
     const route = planned(
-      [...blockedGauge, { type: 'step.scheduled', ...third, deadlineAt, answered: true }],
+      [...blockedGauge, eventBuilders['step.scheduled']({ ...third, deadlineAt, answered: true })],
       'gauge',
       3,
     );
@@ -363,15 +370,18 @@ describe('routeOf', () => {
     const route = planned(
       [
         ...blockedGauge,
-        { type: 'step.scheduled', ...third, deadlineAt, retry: true },
-        {
-          type: 'step.started',
+        eventBuilders['step.scheduled']({ ...third, deadlineAt, retry: true }),
+        eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           ...third,
           worktree: worktreeOf('gauge-3'),
-        },
-        { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...third, ...failedOnce },
-        { type: 'step.scheduled', ...third, attempt: 4, deadlineAt, retry: true },
+        }),
+        eventBuilders['step.finished']({
+          at: '2026-10-15T12:00:00.000Z',
+          ...third,
+          ...failedOnce,
+        }),
+        eventBuilders['step.scheduled']({ ...third, attempt: 4, deadlineAt, retry: true }),
       ],
       'gauge',
       4,
@@ -381,7 +391,7 @@ describe('routeOf', () => {
 
   it('gives an attempt nothing that neither a route nor a retry of one scheduled: regression test', () => {
     const route = planned(
-      [...blockedGauge, { type: 'step.scheduled', ...third, deadlineAt }],
+      [...blockedGauge, eventBuilders['step.scheduled']({ ...third, deadlineAt })],
       'gauge',
       3,
     );
@@ -426,33 +436,29 @@ describe('routeOf', () => {
     const route = planned(
       [
         ...attempt('gauge', 1),
-        { type: 'step.scheduled', ...first, deadlineAt },
-        {
-          type: 'step.started',
+        eventBuilders['step.scheduled']({ ...first, deadlineAt }),
+        eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           ...first,
           session: { id, worktree: ran },
           worktree: worktreeOf('implement-1'),
-        },
-        {
-          type: 'step.finished',
+        }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           ...first,
           outcome: { kind: 'failed', retryable: true, reason: 'crashed' },
-        },
-        { type: 'step.scheduled', ...second, deadlineAt, retry: true },
-        {
-          type: 'step.started',
+        }),
+        eventBuilders['step.scheduled']({ ...second, deadlineAt, retry: true }),
+        eventBuilders['step.started']({
           at: '2026-10-15T12:00:00.000Z',
           ...second,
           session: { id, resumes: id, worktree: ran },
-        },
-        {
-          type: 'step.finished',
+        }),
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           ...second,
           outcome: { kind: 'failed', retryable: false, reason: 'blocked (findings): Wrong slug' },
-        },
+        }),
         ...routed('gauge', 2, 'implement', 'findings'),
       ],
       'gauge',
@@ -471,12 +477,23 @@ describe('routeOf: a check that failed before on the same tree (#1469, ADR 1415)
     number: number,
     commit: string,
     finished: Partial<Extract<Event, { type: 'step.finished' }>>,
-  ): Event[] =>
-    attempt('green', number, finished).map((event) =>
-      event.type === 'step.started'
-        ? { ...event, worktree: { ...worktreeOf(`green-${number}`), commit } }
-        : event,
-    );
+  ): Event[] => {
+    const ref = { batchId: '12-1', stepId: 'green', attempt: number };
+    return [
+      eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+      eventBuilders['step.started']({
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        worktree: { ...worktreeOf(`green-${number}`), commit },
+      }),
+      eventBuilders['step.finished']({
+        at: '2026-10-15T12:00:00.000Z',
+        ...ref,
+        outcome: { kind: 'succeeded', output: null },
+        ...finished,
+      }),
+    ];
+  };
 
   const killed: Partial<Extract<Event, { type: 'step.finished' }>> = {
     ...greenFailed('ran out of time'),
@@ -628,22 +645,20 @@ describe('routeOf: a pull request that failed its checks (ADR 0219)', () => {
   const status = { name: 'deploy', kind: 'status', conclusion: 'error' } as const;
   const passed = { name: 'ci / lint', kind: 'check_run', conclusion: 'success' } as const;
   const record = (checks: readonly unknown[], more?: number, of = head): Event =>
-    ({
-      type: 'pull_request.checks_finished',
+    eventBuilders['pull_request.checks_finished']({
       batchId: '12-1',
       pullRequest,
       head: of,
-      checks,
+      checks: checks as Extract<Event, { type: 'pull_request.checks_finished' }>['checks'],
       ...(more === undefined ? {} : { more }),
-    }) as Event;
-  const sentBack: Event = {
-    type: 'step.scheduled',
+    });
+  const sentBack = eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: 'implement',
     attempt: 2,
     deadlineAt,
     route: { from: open, why: 'pull_request', pullRequest, head },
-  };
+  });
   const opened = [...attempt('implement', 1), ...attempt(open, 1)];
   const told =
     "You cannot open these links. The recipe's own checks run on your change after this step.";
@@ -767,7 +782,7 @@ describe('routeOf: a pull request that fails its checks on the merged tree (ADR 
   const head = 'c'.repeat(40);
   const tip = 'e'.repeat(40);
   const open = 'open-pull-request';
-  const reading: GravityReading = {
+  const reading: Extract<GravityReading, { result: 'exited' }> = {
     result: 'exited',
     durationMs: 0,
     check: 'test',
@@ -775,8 +790,8 @@ describe('routeOf: a pull request that fails its checks on the merged tree (ADR 
     exitCode: 1,
     tail: 'not ok 1 - adds\n# fail 1',
   };
-  const checked = (of = head, at = tip): Event => ({
-    type: 'pull_request.base_checked',
+  /** The fields of the check of the pull request's head `of` merged with main at `at`, which failed. */
+  const checked = (of = head, at = tip) => ({
     batchId: '12-1',
     pullRequest,
     branch: 'main',
@@ -784,14 +799,13 @@ describe('routeOf: a pull request that fails its checks on the merged tree (ADR 
     head: of,
     failed: reading,
   });
-  const sentBack: Event = {
-    type: 'step.scheduled',
+  const sentBack = eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: 'implement',
     attempt: 2,
     deadlineAt,
     route: { from: open, why: 'pull_request', pullRequest, head, cause: 'merged_check', tip },
-  };
+  });
   const opened = [...attempt('implement', 1), ...attempt(open, 1)];
   const source = {
     kind: 'route',
@@ -803,7 +817,11 @@ describe('routeOf: a pull request that fails its checks on the merged tree (ADR 
   } as const;
 
   it('names the check that failed on the merged tree, its tail, and that the base is merged in', () => {
-    const route = planned([...opened, checked(), sentBack], 'implement', 2);
+    const route = planned(
+      [...opened, eventBuilders['pull_request.base_checked'](checked()), sentBack],
+      'implement',
+      2,
+    );
     assert.deepEqual(route, {
       source,
       text: [
@@ -815,10 +833,10 @@ describe('routeOf: a pull request that fails its checks on the merged tree (ADR 
   });
 
   it('the route input after a failing merged-tree check names the failing tests: regression test', () => {
-    const named: Event = {
+    const named = eventBuilders['pull_request.base_checked']({
       ...checked(),
       failed: { ...reading, tail: '', failing: { tests: ['adds', 'prints usage'], more: 2 } },
-    } as Event;
+    });
     const route = planned([...opened, named, sentBack], 'implement', 2);
     assert.equal(
       route?.text.split('\n\n')[1],
@@ -827,17 +845,25 @@ describe('routeOf: a pull request that fails its checks on the merged tree (ADR 
   });
 
   it("names the route's tip's check when the same head failed again at another tip", () => {
-    const later: Event = {
+    const later = eventBuilders['pull_request.base_checked']({
       ...checked(head, 'f'.repeat(40)),
       failed: { ...reading, tail: 'not ok 2 - later' },
-    } as Event;
-    const route = planned([...opened, checked(), later, sentBack], 'implement', 2);
+    });
+    const route = planned(
+      [...opened, eventBuilders['pull_request.base_checked'](checked()), later, sentBack],
+      'implement',
+      2,
+    );
     assert.match(route?.text ?? '', /not ok 1 - adds/);
     assert.doesNotMatch(route?.text ?? '', /not ok 2 - later/);
   });
 
   it('says so in one line when no check of that head and tip failed', () => {
-    const route = planned([...opened, checked('d'.repeat(40)), sentBack], 'implement', 2);
+    const route = planned(
+      [...opened, eventBuilders['pull_request.base_checked'](checked('d'.repeat(40))), sentBack],
+      'implement',
+      2,
+    );
     assert.deepEqual(route, {
       source,
       text: `Pull request ${pullRequest} failed its checks on the merged tree with main at ${tip}; the record of it is no longer there.`,
@@ -851,24 +877,29 @@ describe('routeOf: a pull request that conflicts with the moved base (ADR 0244)'
   const tip = 'e'.repeat(40);
   const newer = 'f'.repeat(40);
   const open = 'open-pull-request';
-  const checked: Event = {
-    type: 'pull_request.base_checked',
+  const checked = eventBuilders['pull_request.base_checked']({
     batchId: '12-1',
     pullRequest,
     branch: 'main',
     tip,
     head,
     conflicts: ['src/a.ts', 'logo.png'],
+  });
+  const route: Extract<ScheduleRoute, { why: 'pull_request' }> = {
+    from: open,
+    why: 'pull_request',
+    pullRequest,
+    head,
+    cause: 'conflict',
+    tip,
   };
-  const route = { from: open, why: 'pull_request', pullRequest, head, cause: 'conflict', tip };
-  const sentBack: Event = {
-    type: 'step.scheduled',
+  const sentBack = eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: 'implement',
     attempt: 2,
     deadlineAt,
     route,
-  } as Event;
+  });
   const opened = [...attempt('implement', 1), ...attempt(open, 1), checked];
   const source = {
     kind: 'route',
@@ -945,9 +976,12 @@ describe('routeOf: a pull request that conflicts with the moved base (ADR 0244)'
   });
 
   it('says the same to a merged-tree route whose start merge kept a conflict (#1267)', () => {
-    const failed: Event = {
-      ...checked,
-      conflicts: undefined,
+    const failed = eventBuilders['pull_request.base_checked']({
+      batchId: '12-1',
+      pullRequest,
+      branch: 'main',
+      tip,
+      head,
       failed: {
         result: 'exited',
         durationMs: 0,
@@ -956,8 +990,14 @@ describe('routeOf: a pull request that conflicts with the moved base (ADR 0244)'
         exitCode: 1,
         tail: 'not ok',
       },
-    } as Event;
-    const merged = { ...sentBack, route: { ...route, cause: 'merged_check' } } as Event;
+    });
+    const merged = eventBuilders['step.scheduled']({
+      batchId: '12-1',
+      stepId: 'implement',
+      attempt: 2,
+      deadlineAt,
+      route: { ...route, cause: 'merged_check' },
+    });
     const got = routeOf(
       batchOf([...attempt('implement', 1), ...attempt(open, 1), failed, merged]),
       { batchId: '12-1', stepId: 'implement', attempt: 2 },
@@ -971,29 +1011,26 @@ describe('routeOf: a pull request that conflicts with the moved base (ADR 0244)'
     const merge = { base: newer, kept: { files: files.slice(0, 1), more: 0 } };
     const retried: Event[] = [
       sentBack,
-      {
-        type: 'step.started',
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'implement',
         attempt: 2,
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'implement',
         attempt: 2,
         outcome: { kind: 'failed', retryable: true, reason: 'claude crashed' },
-      },
-      {
-        type: 'step.scheduled',
+      }),
+      eventBuilders['step.scheduled']({
         batchId: '12-1',
         stepId: 'implement',
         attempt: 3,
         deadlineAt,
         retry: true,
-      },
+      }),
     ];
     const got = routeOf(
       batchOf([...opened, ...retried]),
@@ -1006,9 +1043,12 @@ describe('routeOf: a pull request that conflicts with the moved base (ADR 0244)'
   });
 
   it('adds the kept files to a merged-tree route whose start merge conflicted', () => {
-    const failed: Event = {
-      ...checked,
-      conflicts: undefined,
+    const failed = eventBuilders['pull_request.base_checked']({
+      batchId: '12-1',
+      pullRequest,
+      branch: 'main',
+      tip,
+      head,
       failed: {
         result: 'exited',
         durationMs: 0,
@@ -1017,8 +1057,14 @@ describe('routeOf: a pull request that conflicts with the moved base (ADR 0244)'
         exitCode: 1,
         tail: 'not ok',
       },
-    } as Event;
-    const merged = { ...sentBack, route: { ...route, cause: 'merged_check' } } as Event;
+    });
+    const merged = eventBuilders['step.scheduled']({
+      batchId: '12-1',
+      stepId: 'implement',
+      attempt: 2,
+      deadlineAt,
+      route: { ...route, cause: 'merged_check' },
+    });
     const got = routeOf(
       batchOf([...attempt('implement', 1), ...attempt(open, 1), failed, merged]),
       { batchId: '12-1', stepId: 'implement', attempt: 2 },
@@ -1062,15 +1108,14 @@ describe("routeOf: a conflict at a check step's base merge (#1223)", () => {
   const tip = 'e'.repeat(40);
   const newer = 'f'.repeat(40);
   // The check step's route, whose cause is the conflict at the tip it merged.
-  const route = { from: 'green', why: 'failed', cause: { kind: 'conflict', tip } };
-  const sentBack: Event = {
-    type: 'step.scheduled',
+  const route: ScheduleRoute = { from: 'green', why: 'failed', cause: { kind: 'conflict', tip } };
+  const sentBack = eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: 'implement',
     attempt: 2,
     deadlineAt,
     route,
-  } as Event;
+  });
   const conflicted = attempt('green', 1, {
     outcome: {
       kind: 'failed',
@@ -1159,15 +1204,14 @@ describe("routeOf: a conflict at a check step's base merge (#1223)", () => {
 
 describe("routeOf: a check step's failed run names the base the round's start merged (#1307)", () => {
   const newer = 'f'.repeat(40);
-  const failed = { from: 'green', why: 'failed' };
-  const sentBack: Event = {
-    type: 'step.scheduled',
+  const failed: ScheduleRoute = { from: 'green', why: 'failed' };
+  const sentBack = eventBuilders['step.scheduled']({
     batchId: '12-1',
     stepId: 'implement',
     attempt: 2,
     deadlineAt,
     route: failed,
-  } as Event;
+  });
   const plannedWith = (merge: MergeResult | undefined) =>
     routeOf(
       batchOf([
@@ -1410,14 +1454,13 @@ describe("routeOf: every finding of a parallel group's round (#938, ADR 0349)", 
         ...advised('acceptance', 1, [acceptanceFinding]),
         ...advised('design', 1, [finding('docs/status.md', 3, 'The page says text only')]),
         ...routed('implement', 2, 'correctness', 'findings'),
-        {
-          type: 'step.finished',
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '12-1',
           stepId: 'implement',
           attempt: 2,
           outcome: { kind: 'succeeded', output: null },
-        },
+        }),
         // The second round: design tasted again, acceptance not, when correctness sends it back.
         ...blocked('correctness', 2, [finding('src/wait.ts', 14, 'Still no deadline')]),
         ...advised('design', 2, [finding('docs/status.md', 5, 'The page names no flag')]),
@@ -1543,14 +1586,13 @@ describe("routeOf: every finding of a parallel group's round (#938, ADR 0349)", 
         ...advised('acceptance', 1, []),
         ...advised('design', 1, []),
         ...routed('implement', 2, 'correctness', 'findings'),
-        {
-          type: 'step.finished',
+        eventBuilders['step.finished']({
           at: '2026-10-15T12:00:00.000Z',
           batchId: '12-1',
           stepId: 'implement',
           attempt: 2,
           outcome: { kind: 'succeeded', output: null },
-        },
+        }),
         ...blocked('correctness', 2, [finding('src/wait.ts', 14, 'Still no deadline')]),
         ...advised('design', 2, [finding('docs/status.md', 5, 'The page names no flag')]),
         ...advised('acceptance', 2, [acceptanceFinding]),

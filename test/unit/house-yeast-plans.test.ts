@@ -18,6 +18,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { Git, GitOptions } from '../../src/workspace/git.ts';
 import { suiteFolders } from '../helpers/attempt-worktrees.ts';
 import { brewerText, recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 import { gitOnRecording } from '../helpers/recorded-worktree-git.ts';
@@ -55,15 +56,15 @@ const worktree = (name: string, commit: string, repo = 'acme/api') => ({
   branch: `foedrum/12-1/${name}`,
   commit,
 });
-const scheduled = (stepId: string, attempt = 1): Event => ({
-  type: 'step.scheduled',
+/** The fields of the schedule of `stepId`'s attempt `attempt`. */
+const due = (stepId: string, attempt = 1) => ({
   batchId: '12-1',
   stepId,
   attempt,
   deadlineAt: '2026-10-24T13:00:00.000Z',
 });
-const startedAt = (stepId: string, commit: string, repo?: string): Event => ({
-  type: 'step.started',
+/** The fields of the start of `stepId`'s first attempt, in its own worktree at `commit`. */
+const inTree = (stepId: string, commit: string, repo?: string) => ({
   at: '2026-10-15T12:00:00.000Z',
   batchId: '12-1',
   stepId,
@@ -72,35 +73,27 @@ const startedAt = (stepId: string, commit: string, repo?: string): Event => ({
   worktree: worktree(stepId, commit, repo),
 });
 const ordered: Event[] = [
-  {
-    type: 'batch.ordered',
+  eventBuilders['batch.ordered']({
     batchId: '12-1',
     order: { issue: 12 },
     routeBy: '2026-10-24T13:00:00.000Z',
-  },
-  {
-    type: 'batch.recipe_chosen',
-    batchId: '12-1',
-    recipe: 'amber',
-    reason: 'label',
-    source: 'label',
-  },
+  }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'amber', reason: 'label', source: 'label' }),
 ];
 /** The events up to `next`'s attempt, after `done`'s commits from `base` to `head`. */
 const after = (done: string, next: string): Event[] => [
   ...ordered,
-  scheduled(done),
-  startedAt(done, base),
-  {
-    type: 'step.finished',
+  eventBuilders['step.scheduled'](due(done)),
+  eventBuilders['step.started'](inTree(done, base)),
+  eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: done,
     attempt: 1,
     outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', assumptions: [] } },
-  },
-  scheduled(next),
-  startedAt(next, head),
+  }),
+  eventBuilders['step.scheduled'](due(next)),
+  eventBuilders['step.started'](inTree(next, head)),
 ];
 /** The Taster's attempt, after Cellarman's commits. */
 const tasting = after('implement', 'correctness');
@@ -282,7 +275,11 @@ describe('createAttemptPlans: house yeast (#434, ADR 0169)', () => {
   });
 
   it('gives no rules to a brewer that does not ask for them, and reads none', async () => {
-    const events = [...ordered, scheduled('note'), startedAt('note', base)];
+    const events = [
+      ...ordered,
+      eventBuilders['step.scheduled'](due('note')),
+      eventBuilders['step.started'](inTree('note', base)),
+    ];
     const { plan, calls } = await planOf(repository('M\tsrc/wait.ts\n'), 'note', events);
     const { prompt, houseYeast } = await plan;
     assert.ok(!prompt.includes('name="houseYeast"'));
@@ -324,7 +321,7 @@ describe('createAttemptPlans: house yeast (#434, ADR 0169)', () => {
     );
     const events: Event[] = [
       ...tasting.slice(0, -2),
-      { type: 'effect.applied', key, result: { base: merged, merged: 'd'.repeat(40) } },
+      eventBuilders['effect.applied']({ key, result: { base: merged, merged: 'd'.repeat(40) } }),
       ...tasting.slice(-2),
     ];
     const { plan, calls } = await planOf(repository('M\tsrc/wait.ts\n'), 'correctness', events);
@@ -338,23 +335,21 @@ describe('createAttemptPlans: house yeast (#434, ADR 0169)', () => {
     const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
     const events: Event[] = [
       ...tasting,
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'correctness',
         attempt: 1,
         outcome: { kind: 'failed', retryable: true, reason: 'claude exited' },
-      },
-      scheduled('correctness', 2),
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.scheduled'](due('correctness', 2)),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'correctness',
         attempt: 2,
         session: { id, resumes: id, worktree: join('/work', 'correctness') },
-      },
+      }),
     ];
     const { plan, calls } = await planOf(
       repository('M\tsrc/wait.ts\n'),
@@ -500,7 +495,11 @@ describe('createAttemptPlans: house yeast of the brewers that write the change (
   });
 
   it("gives the Gauger's first attempt, which changed nothing, the rules that name no file, of every lens (regression test, review of #682)", async () => {
-    const events = [...ordered, scheduled('gauge'), startedAt('gauge', base)];
+    const events = [
+      ...ordered,
+      eventBuilders['step.scheduled'](due('gauge')),
+      eventBuilders['step.started'](inTree('gauge', base)),
+    ];
     const files = [
       {
         path: 'house-yeast/everywhere.md',
@@ -548,24 +547,23 @@ describe("createAttemptPlans: the git reads of a parallel group's Tasters at one
   assert.ok(grouped.valid, grouped.valid ? '' : grouped.problems.join('\n'));
   const brewers = grouped.valid ? grouped.brewers : assert.fail();
   const EVERYWHERE = rule('everywhere', { globs: ['src/**'] }, 'Name things plainly.');
-  const finished: Event = {
-    type: 'step.finished',
+  const finished = eventBuilders['step.finished']({
     at: '2026-10-15T12:00:00.000Z',
     batchId: '12-1',
     stepId: 'implement',
     attempt: 1,
     outcome: { kind: 'succeeded', output: { status: 'done', summary: 'Done', assumptions: [] } },
-  };
+  });
   /** Cellarman's commits from `base`, then the group's Tasters, each started at the commit given. */
   const groupAt = (correctness: string, security = correctness): Event[] => [
     ...ordered,
-    scheduled('implement'),
-    startedAt('implement', base),
+    eventBuilders['step.scheduled'](due('implement')),
+    eventBuilders['step.started'](inTree('implement', base)),
     finished,
-    scheduled('correctness'),
-    startedAt('correctness', correctness),
-    scheduled('security'),
-    startedAt('security', security),
+    eventBuilders['step.scheduled'](due('correctness')),
+    eventBuilders['step.started'](inTree('correctness', correctness)),
+    eventBuilders['step.scheduled'](due('security')),
+    eventBuilders['step.started'](inTree('security', security)),
   ];
   const planGroup = (git: Git, events: Event[], houseYeast?: AttemptPlansOptions['houseYeast']) => {
     const { plans, calls } = plansOf(git, events, houseYeast, brewers);
@@ -756,7 +754,7 @@ describe("createAttemptPlans: the git reads of a parallel group's Tasters at one
   it('reads the change once for Tasters whose worktrees name the repository in different letter cases', async () => {
     const events: Event[] = [
       ...groupAt(head).slice(0, -1),
-      startedAt('security', head, 'ACME/Api'),
+      eventBuilders['step.started'](inTree('security', head, 'ACME/Api')),
     ];
     const { plan, calls } = planGroup(repository(changed, rules), events);
     const first = await plan('correctness');
@@ -776,10 +774,9 @@ describe("createAttemptPlans: a repository's house-yeast rules on git's recorded
     const { base: from = '', head: to = '' } = recorded.commits;
     const events: Event[] = [
       ...ordered,
-      scheduled('implement'),
-      startedAt('implement', from),
-      {
-        type: 'step.finished',
+      eventBuilders['step.scheduled'](due('implement')),
+      eventBuilders['step.started'](inTree('implement', from)),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'implement',
@@ -788,9 +785,9 @@ describe("createAttemptPlans: a repository's house-yeast rules on git's recorded
           kind: 'succeeded',
           output: { status: 'done', summary: 'Done', assumptions: [] },
         },
-      },
-      scheduled('correctness'),
-      startedAt('correctness', to),
+      }),
+      eventBuilders['step.scheduled'](due('correctness')),
+      eventBuilders['step.started'](inTree('correctness', to)),
     ];
     const plans = createAttemptPlans({
       state: () => fold(events),

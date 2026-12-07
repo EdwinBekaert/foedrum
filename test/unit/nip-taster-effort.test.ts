@@ -17,6 +17,7 @@ import {
 import type { Event } from '../../src/schemas/events.ts';
 import type { ModelsConfig } from '../../src/schemas/models.ts';
 import { recipeText } from '../helpers/brewery-files.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { CLAUDE_EFFORTS, claudeModels } from '../helpers/models.ts';
 import { brewerStep } from '../helpers/recipe-steps.ts';
 
@@ -60,16 +61,14 @@ const eventsOf = (recipe: string, stepId: string): Event[] => {
   const ref = { batchId: '12-1', stepId, attempt: 1 };
   const path = join('/work', `${stepId}-1`);
   return [
-    {
-      type: 'batch.ordered',
+    eventBuilders['batch.ordered']({
       batchId: '12-1',
       order: { issue: 12 },
       routeBy: '2026-11-08T13:00:00.000Z',
-    },
-    { type: 'batch.recipe_chosen', batchId: '12-1', recipe, reason: 'label', source: 'label' },
-    { type: 'step.scheduled', ...ref, deadlineAt: '2026-11-08T13:00:00.000Z' },
-    {
-      type: 'step.started',
+    }),
+    recipeChosenBy.label({ batchId: '12-1', recipe, reason: 'label' }),
+    eventBuilders['step.scheduled']({ ...ref, deadlineAt: '2026-11-08T13:00:00.000Z' }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       session: { id: '0f8fad5b-d9cb-469f-a165-70867728950e', worktree: path },
@@ -79,7 +78,7 @@ const eventsOf = (recipe: string, stepId: string): Event[] => {
         branch: `foedrum/12-1/${stepId}/1`,
         commit: 'c'.repeat(40),
       },
-    },
+    }),
   ];
 };
 

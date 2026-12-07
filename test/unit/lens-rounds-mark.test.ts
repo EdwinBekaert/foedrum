@@ -8,11 +8,12 @@ import { fold } from '../../src/engine/fold.ts';
 import { answeredAt, leftByMark, lensRounds } from '../../src/engine/lens-rounds.ts';
 import { pullRequestText, stepReports } from '../../src/engine/pull-request.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const deadlineAt = '2026-11-08T13:00:00.000Z';
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'label', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'label', source: 'label' }),
 ];
 
 /** One attempt of `stepId`, from schedule to its `outcome`. */
@@ -24,9 +25,12 @@ const attempt = (
 ): Event[] => {
   const ref = { batchId: '12-1', stepId, attempt: number };
   return [
-    { type: 'step.scheduled', ...ref, deadlineAt, ...(route === undefined ? {} : { route }) },
-    {
-      type: 'step.started',
+    eventBuilders['step.scheduled']({
+      ...ref,
+      deadlineAt,
+      ...(route === undefined ? {} : { route }),
+    }),
+    eventBuilders['step.started']({
       at: '2026-10-15T12:00:00.000Z',
       ...ref,
       worktree: {
@@ -35,8 +39,8 @@ const attempt = (
         branch: `foedrum/12-1/${stepId}/${number}`,
         commit: 'c'.repeat(40),
       },
-    },
-    { type: 'step.finished', at: '2026-10-15T12:00:00.000Z', ...ref, outcome },
+    }),
+    eventBuilders['step.finished']({ at: '2026-10-15T12:00:00.000Z', ...ref, outcome }),
   ];
 };
 

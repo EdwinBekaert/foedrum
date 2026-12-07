@@ -11,6 +11,7 @@ import { fold, type State } from '../../src/engine/fold.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import { createWorktreeCleanup, endedBatches } from '../../src/engine/worktree-cleanup.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeWorktrees } from '../helpers/fake-worktrees.ts';
 
@@ -20,23 +21,12 @@ const routeBy = '2026-10-16T13:00:00.000Z';
 const pullRequest = 'https://github.com/acme/app/pull/7';
 const by = { by: 'edwin', via: 'terminal' } as const;
 
-const ordered = (batchId: string): Event => ({
-  type: 'batch.ordered',
-  batchId,
-  order: { issue: 1 },
-  routeBy,
-});
-const onTap = (batchId: string): Event => ({
-  type: 'batch.on_tap',
-  batchId,
-  pullRequests: [pullRequest],
-});
-const cancelled = (batchId: string): Event => ({
-  type: 'batch.cancelled',
-  at: '2026-10-15T12:00:00.000Z',
-  batchId,
-  ...by,
-});
+const ordered = (batchId: string): Event =>
+  eventBuilders['batch.ordered']({ batchId, order: { issue: 1 }, routeBy });
+const onTap = (batchId: string): Event =>
+  eventBuilders['batch.on_tap']({ batchId, pullRequests: [pullRequest] });
+const cancelled = (batchId: string): Event =>
+  eventBuilders['batch.cancelled']({ at: '2026-10-15T12:00:00.000Z', batchId, ...by });
 
 // b-live is Ordered, b-tap on tap, b-off cancelled.
 const state: State = fold([
@@ -102,7 +92,12 @@ describe('createWorktreeCleanup', () => {
     const app = fakeWorktrees();
     const withSteps = fold([
       ordered('b-tap'),
-      { type: 'step.scheduled', batchId: 'b-tap', stepId: 'brew', attempt: 1, deadlineAt: routeBy },
+      eventBuilders['step.scheduled']({
+        batchId: 'b-tap',
+        stepId: 'brew',
+        attempt: 1,
+        deadlineAt: routeBy,
+      }),
       onTap('b-tap'),
     ]);
     const cleanup = createWorktreeCleanup({

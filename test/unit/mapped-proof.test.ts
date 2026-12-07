@@ -16,6 +16,7 @@ import type { Event } from '../../src/schemas/events.ts';
 import type { TestMapModule } from '../../src/schemas/test-map.ts';
 import type { GitResult } from '../../src/workspace/git.ts';
 import { fakeGit, ok } from '../helpers/attempt-worktrees.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { attemptStartedAt, tipOf } from '../helpers/gauge-attempts.ts';
 
 const root = join('/work', 'acme.api', 'attempts', '12-1', 'red', '1');
@@ -32,8 +33,8 @@ const worktree = { repo: 'acme/api', path: root, branch: 'foedrum/12-1/red/1', c
 const whole = `${start}..${tipOf(1)}`;
 
 const ordered: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' }),
 ];
 const gauged = attemptStartedAt('gauge', 1, start);
 const redStarted = attemptStartedAt('red', 1, redStart).slice(0, 2);

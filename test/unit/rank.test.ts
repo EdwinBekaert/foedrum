@@ -24,6 +24,7 @@ import type { Event, OrderRef, RankPlace } from '../../src/schemas/events.ts';
 import { blockersNotRead } from '../helpers/blockers.ts';
 import { breweryConfig, repositoryConfig } from '../helpers/brewery-config.ts';
 import { linux } from '../helpers/doctor-facts.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { type FakeGitHub, fakeGitHub } from '../helpers/fake-github.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { addedByAuthor } from '../helpers/labels-added.ts';
@@ -82,14 +83,8 @@ const fakeTracker = (
   blockers: blockersNotRead,
 });
 
-const ranked = (order: OrderRef, place: RankPlace, why?: string): Event => ({
-  type: 'order.ranked',
-  order,
-  place,
-  by: 'ada',
-  via: 'terminal',
-  ...(why === undefined ? {} : { why }),
-});
+/** Who ranks an order in these tests, as `order.ranked` records it. */
+const byAda = { by: 'ada', via: 'terminal' } as const;
 const rank = (order: OrderRef, place: RankPlace): RankOrder => ({
   kind: 'rank',
   order,
@@ -135,8 +130,16 @@ describe('rankQueue', () => {
 
   it('puts a ranked order at its arrival, ahead of the unranked ones that share it, the lower tie ahead', () => {
     const ranks = ranksOf(
-      ranked({ issue: 3, repo: web }, position(1, at(0))),
-      ranked({ issue: 2, repo: api }, position(1, at(0), -1)),
+      eventBuilders['order.ranked']({
+        order: { issue: 3, repo: web },
+        place: position(1, at(0)),
+        ...byAda,
+      }),
+      eventBuilders['order.ranked']({
+        order: { issue: 2, repo: api },
+        place: position(1, at(0), -1),
+        ...byAda,
+      }),
     );
     assert.deepStrictEqual(names(rankQueue(queue, ranks)), [
       'acme/api#2',
@@ -149,9 +152,13 @@ describe('rankQueue', () => {
 
   it('puts the orders marked first ahead of every other, by when they were marked', () => {
     const ranks = ranksOf(
-      ranked({ issue: 3, repo: web }, position(1, at(0))),
-      ranked({ issue: 12 }, first),
-      ranked({ issue: 2, repo: api }, first),
+      eventBuilders['order.ranked']({
+        order: { issue: 3, repo: web },
+        place: position(1, at(0)),
+        ...byAda,
+      }),
+      eventBuilders['order.ranked']({ order: { issue: 12 }, place: first, ...byAda }),
+      eventBuilders['order.ranked']({ order: { issue: 2, repo: api }, place: first, ...byAda }),
     );
     assert.deepStrictEqual(names(rankQueue(queue, ranks)), [
       '#12',
@@ -164,16 +171,19 @@ describe('rankQueue', () => {
 
   it('keeps only the latest rank of an order: marked again, it goes behind the other marked ones', () => {
     const marked = [
-      ranked({ issue: 12 }, first),
-      ranked({ issue: 2, repo: api }, first),
-      ranked({ issue: 12 }, first),
+      eventBuilders['order.ranked']({ order: { issue: 12 }, place: first, ...byAda }),
+      eventBuilders['order.ranked']({ order: { issue: 2, repo: api }, place: first, ...byAda }),
+      eventBuilders['order.ranked']({ order: { issue: 12 }, place: first, ...byAda }),
     ];
     assert.deepStrictEqual(names(rankQueue(queue, ranksOf(...marked))).slice(0, 2), [
       'acme/api#2',
       '#12',
     ]);
     // Then moved behind the rest: the mark is gone.
-    const moved = ranksOf(...marked, ranked({ issue: 12 }, position(9, at(5))));
+    const moved = ranksOf(
+      ...marked,
+      eventBuilders['order.ranked']({ order: { issue: 12 }, place: position(9, at(5)), ...byAda }),
+    );
     assert.equal(moved.size, 2);
     assert.deepStrictEqual(names(rankQueue(queue, moved)), [
       'acme/api#2',
@@ -193,7 +203,13 @@ describe('rankQueue', () => {
   });
 
   it("matches an order's rank by its repository in any case", () => {
-    const ranks = ranksOf(ranked({ issue: 3, repo: 'Acme/Web' }, first));
+    const ranks = ranksOf(
+      eventBuilders['order.ranked']({
+        order: { issue: 3, repo: 'Acme/Web' },
+        place: first,
+        ...byAda,
+      }),
+    );
     assert.deepStrictEqual(names(rankQueue(queue, ranks))[0], 'acme/web#3');
   });
 
@@ -213,8 +229,12 @@ describe('rankQueue', () => {
 
     it('counts only the orders without the mark, and a ranked one by its rank and tie', () => {
       const ranks = ranksOf(
-        ranked({ issue: 1, repo: api }, first),
-        ranked({ issue: 2, repo: api }, position(1, at(0))),
+        eventBuilders['order.ranked']({ order: { issue: 1, repo: api }, place: first, ...byAda }),
+        eventBuilders['order.ranked']({
+          order: { issue: 2, repo: api },
+          place: position(1, at(0)),
+          ...byAda,
+        }),
       );
       const sorted = rankQueue(queue, ranks);
       // api#1 is marked: place 1 is api#2, ranked at 10:00 with tie 0, so it goes ahead of that.
@@ -224,13 +244,22 @@ describe('rankQueue', () => {
 
     it('puts an order between a ranked order and the order behind it that share an arrival', () => {
       // api#2 ranked at its own arrival, 10:01: api#1, api#2, #12, web#1, web#3.
-      const ranks = ranksOf(ranked({ issue: 2, repo: api }, position(2, at(1))));
+      const api2 = eventBuilders['order.ranked']({
+        order: { issue: 2, repo: api },
+        place: position(2, at(1)),
+        ...byAda,
+      });
+      const ranks = ranksOf(api2);
       const sorted = rankQueue(queue, ranks);
       const place = placeAt(sorted, ranks, order, 3, t0);
       assert.deepStrictEqual(place, { arrival: at(1), tie: 1 });
       const moved = ranksOf(
-        ranked({ issue: 2, repo: api }, position(2, at(1))),
-        ranked(order, { kind: 'position', position: 3, ...place }),
+        api2,
+        eventBuilders['order.ranked']({
+          order,
+          place: { kind: 'position', position: 3, ...place },
+          ...byAda,
+        }),
       );
       assert.deepStrictEqual(names(rankQueue(queue, moved)).slice(0, 4), [
         'acme/api#1',
@@ -256,15 +285,27 @@ describe('rankQueue', () => {
     it('puts an order halfway between two ranked orders that share an arrival', () => {
       // api#2 and web#1 ranked at 10:01 with ties 0 and 1: api#1, api#2, web#1, #12, web#3.
       const neighbours = [
-        ranked({ issue: 2, repo: api }, position(2, at(1), 0)),
-        ranked({ issue: 1, repo: web }, position(3, at(1), 1)),
+        eventBuilders['order.ranked']({
+          order: { issue: 2, repo: api },
+          place: position(2, at(1), 0),
+          ...byAda,
+        }),
+        eventBuilders['order.ranked']({
+          order: { issue: 1, repo: web },
+          place: position(3, at(1), 1),
+          ...byAda,
+        }),
       ];
       const ranks = ranksOf(...neighbours);
       const place = placeAt(rankQueue(queue, ranks), ranks, order, 3, t0);
       assert.deepStrictEqual(place, { arrival: at(1), tie: 0.5 });
       const moved = ranksOf(
         ...neighbours,
-        ranked(order, { kind: 'position', position: 3, ...place }),
+        eventBuilders['order.ranked']({
+          order,
+          place: { kind: 'position', position: 3, ...place },
+          ...byAda,
+        }),
       );
       assert.deepStrictEqual(names(rankQueue(queue, moved)), [
         'acme/api#1',
@@ -375,7 +416,14 @@ describe('the intake in rank order (ADR 0208)', () => {
     const decision = log.issue({ ...rank({ issue: 12 }, first), why: 'the release' }, t0);
     assert.deepStrictEqual(decision, {
       kind: 'accepted',
-      events: [ranked({ issue: 12 }, first, 'the release')],
+      events: [
+        eventBuilders['order.ranked']({
+          order: { issue: 12 },
+          place: first,
+          ...byAda,
+          why: 'the release',
+        }),
+      ],
     });
     assert.deepStrictEqual(log.state().ranks.get('#12'), {
       order: { issue: 12 },
@@ -465,7 +513,12 @@ describe('foedrum rank (ADR 0208)', () => {
     );
     assert.deepStrictEqual(
       last(),
-      ranked({ issue: 7, repo: web }, position(1, at(1)), 'the release'),
+      eventBuilders['order.ranked']({
+        order: { issue: 7, repo: web },
+        place: position(1, at(1)),
+        ...byAda,
+        why: 'the release',
+      }),
     );
   });
 
@@ -474,7 +527,15 @@ describe('foedrum rank (ADR 0208)', () => {
       await run(['rank', '#12', 'first'], { surface: 'plugin' }),
       ok('#12 marked to finish first: place 1 of 5 in the queue\n'),
     );
-    assert.deepStrictEqual(last(), { ...ranked({ issue: 12 }, first), via: 'plugin' });
+    assert.deepStrictEqual(
+      last(),
+      eventBuilders['order.ranked']({
+        order: { issue: 12 },
+        place: first,
+        by: 'ada',
+        via: 'plugin',
+      }),
+    );
   });
 
   it('places an order past the end of the queue at the time of the rank', async () => {
@@ -482,7 +543,14 @@ describe('foedrum rank (ADR 0208)', () => {
       await run(['rank', 'api#2', '9']),
       ok('api#2 ranked 9: place 5 of 5 in the queue\n'),
     );
-    assert.deepStrictEqual(last(), ranked({ issue: 2, repo: api }, position(9, t0.toISOString())));
+    assert.deepStrictEqual(
+      last(),
+      eventBuilders['order.ranked']({
+        order: { issue: 2, repo: api },
+        place: position(9, t0.toISOString()),
+        ...byAda,
+      }),
+    );
   });
 
   it('keeps the place asked for when the order ahead of it was ranked to the same arrival', async () => {
@@ -495,7 +563,14 @@ describe('foedrum rank (ADR 0208)', () => {
       await run(['rank', 'web#7', '3']),
       ok('web#7 ranked 3: place 3 of 5 in the queue\n'),
     );
-    assert.deepStrictEqual(last(), ranked({ issue: 7, repo: web }, position(3, at(2), 1)));
+    assert.deepStrictEqual(
+      last(),
+      eventBuilders['order.ranked']({
+        order: { issue: 7, repo: web },
+        place: position(3, at(2), 1),
+        ...byAda,
+      }),
+    );
   });
 
   it("prints an order's place in the queue and its rank, and appends nothing", async () => {
@@ -598,18 +673,17 @@ describe('foedrum rank (ADR 0208)', () => {
     accept({ kind: 'order', batchId: 'web-7', order: { issue: 7, repo: web } });
     accept({
       kind: 'record',
-      event: { type: 'effect.applied', key: '["web-7","order.issue"]', result: 12 },
+      event: eventBuilders['effect.applied']({ key: '["web-7","order.issue"]', result: 12 }),
     });
     accept({ kind: 'order', batchId: '30-1', order: { issue: 30 } });
     accept({ kind: 'route', batchId: '30-1', recipe: 'half', reason: 'label', source: 'label' });
     accept({
       kind: 'record',
-      event: {
-        type: 'order.decomposed',
+      event: eventBuilders['order.decomposed']({
         batchId: '30-1',
         subOrders: [{ issue: 31, repo: web }],
         dependencies: [],
-      },
+      }),
     });
     const before = lastId();
     assert.deepStrictEqual(
@@ -648,15 +722,14 @@ describe('foedrum rank (ADR 0208)', () => {
       accept({ kind: 'order', batchId: '30-1', order: { issue: 30 } });
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId: '30-1',
           subOrders: [
             { issue: 31, repo: web },
             { issue: 32, repo: web },
           ],
           dependencies: [{ subOrder: 32, blockedBy: 31, kind: 'code' }],
-        },
+        }),
       });
     });
 
@@ -665,7 +738,14 @@ describe('foedrum rank (ADR 0208)', () => {
         await run(['rank', '#30', '1'], queue),
         ok('#30 ranked 1: place 1 of 6 in the queue\n'),
       );
-      assert.deepStrictEqual(last(), ranked({ issue: 30 }, position(1, at(1))));
+      assert.deepStrictEqual(
+        last(),
+        eventBuilders['order.ranked']({
+          order: { issue: 30 },
+          place: position(1, at(1)),
+          ...byAda,
+        }),
+      );
     });
 
     it('accepts one whose sub-orders left wait for a blocker, placed at its arrival', async () => {
@@ -694,15 +774,14 @@ describe('foedrum rank (ADR 0208)', () => {
     it('counts an order whose two sub-orders are ready as one place of the queue', async () => {
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId: '30-1',
           subOrders: [
             { issue: 31, repo: web },
             { issue: 32, repo: web },
           ],
           dependencies: [],
-        },
+        }),
       });
       assert.deepStrictEqual(
         await run(['rank', '#30'], queue),
@@ -755,20 +834,19 @@ describe('foedrum rank (ADR 0208)', () => {
       accept({ kind: 'order', batchId: 'web-9', order: { issue: 9, repo: web } });
       accept({
         kind: 'record',
-        event: { type: 'effect.applied', key: '["web-9","order.issue"]', result: 30 },
+        event: eventBuilders['effect.applied']({ key: '["web-9","order.issue"]', result: 30 }),
       });
       accept({ kind: 'route', batchId: 'web-9', recipe: 'half', reason: 'label', source: 'label' });
       accept({
         kind: 'record',
-        event: {
-          type: 'order.decomposed',
+        event: eventBuilders['order.decomposed']({
           batchId: 'web-9',
           subOrders: [
             { issue: 31, repo: web },
             { issue: 32, repo: web },
           ],
           dependencies: [{ subOrder: 32, blockedBy: 31, kind: 'code' }],
-        },
+        }),
       });
     });
 
@@ -790,7 +868,10 @@ describe('foedrum rank (ADR 0208)', () => {
         await run(['rank', '#30', 'first'], queue),
         ok('#30 marked to finish first: place 1 of 6 in the queue\n'),
       );
-      assert.deepStrictEqual(last(), ranked({ issue: 9, repo: web }, first));
+      assert.deepStrictEqual(
+        last(),
+        eventBuilders['order.ranked']({ order: { issue: 9, repo: web }, place: first, ...byAda }),
+      );
       const queued = intakeQueue(
         log.state(),
         { brewery: withOrder()[brewery] ?? [], repositories: [] },
@@ -807,7 +888,14 @@ describe('foedrum rank (ADR 0208)', () => {
         await run(['rank', '#30', '1'], queue),
         ok('#30 ranked 1: place 1 of 6 in the queue\n'),
       );
-      assert.deepStrictEqual(last(), ranked({ issue: 9, repo: web }, position(1, at(1))));
+      assert.deepStrictEqual(
+        last(),
+        eventBuilders['order.ranked']({
+          order: { issue: 9, repo: web },
+          place: position(1, at(1)),
+          ...byAda,
+        }),
+      );
     });
   });
 

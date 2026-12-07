@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import { rewindNoteOf } from '../../src/brewers/attempt-plan.ts';
 import { roundStartOf } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 import { attemptOf as attempt, batchOf, deadlineAt, rewoundTo } from '../helpers/rewind-events.ts';
 
 const note = 'Handle the empty list first';
@@ -18,19 +19,16 @@ const rewound = [
   ...attempt('plan', 1),
   ...attempt('implement', 1),
   rewoundTo('implement', note),
-  { type: 'step.scheduled', batchId: '12-1', stepId: 'implement', attempt: 2, deadlineAt } as Event,
+  eventBuilders['step.scheduled']({
+    batchId: '12-1',
+    stepId: 'implement',
+    attempt: 2,
+    deadlineAt,
+  }),
 ];
 const lost = { kind: 'failed', reason: 'deadline', retryable: true } as const;
-const finished = (number: number): Event => ({
-  type: 'step.finished',
-  at: '2026-10-15T12:00:00.000Z',
-  batchId: '12-1',
-  stepId: 'implement',
-  attempt: number,
-  outcome: { kind: 'succeeded', output: null },
-});
-const started = (number: number): Event => ({
-  type: 'step.started',
+/** The fields of implement#`number` as it starts or ends. */
+const implementAt = (number: number) => ({
   at: '2026-10-15T12:00:00.000Z',
   batchId: '12-1',
   stepId: 'implement',
@@ -45,8 +43,8 @@ describe('the attempts that get the note of a rewind (ADR 0470)', () => {
   it('gives a fresh retry of that attempt the note, as it gets a route input (ADR 0325)', () => {
     const events = [
       ...rewound,
-      started(2),
-      { ...finished(2), outcome: lost },
+      eventBuilders['step.started'](implementAt(2)),
+      eventBuilders['step.finished']({ ...implementAt(2), outcome: lost }),
       ...attempt('implement', 3, { retry: true }),
     ];
     assert.equal(noteAt(events, 'implement', 3), note);
@@ -55,8 +53,8 @@ describe('the attempts that get the note of a rewind (ADR 0470)', () => {
   it('gives a fresh answer of that attempt, and a retry of the answer, the note', () => {
     const events = [
       ...rewound,
-      started(2),
-      { ...finished(2), outcome: lost },
+      eventBuilders['step.started'](implementAt(2)),
+      eventBuilders['step.finished']({ ...implementAt(2), outcome: lost }),
       ...attempt('implement', 3, { answered: true }),
       ...attempt('implement', 4, { retry: true }),
     ];
@@ -65,22 +63,32 @@ describe('the attempts that get the note of a rewind (ADR 0470)', () => {
   });
 
   it('gives a later round of the step, a route to it, no note', () => {
-    const events = [...rewound, started(2), finished(2), ...attempt('implement', 3)];
+    const events = [
+      ...rewound,
+      eventBuilders['step.started'](implementAt(2)),
+      eventBuilders['step.finished']({
+        ...implementAt(2),
+        outcome: { kind: 'succeeded', output: null },
+      }),
+      ...attempt('implement', 3),
+    ];
     assert.equal(noteAt(events, 'implement', 3), undefined);
   });
 
   it('keeps the note for the attempt the rewind scheduled, whatever a recipe choice resets', () => {
     const events: Event[] = [
       ...rewound,
-      started(2),
-      finished(2),
-      {
-        type: 'batch.recipe_chosen',
+      eventBuilders['step.started'](implementAt(2)),
+      eventBuilders['step.finished']({
+        ...implementAt(2),
+        outcome: { kind: 'succeeded', output: null },
+      }),
+      recipeChosenBy.label({
         batchId: '12-1',
         recipe: 'deep-brew',
         reason: 'a person chose it',
         source: 'label',
-      },
+      }),
       ...attempt('implement', 3),
     ];
     assert.equal(noteAt(events, 'implement', 2), note);
@@ -96,8 +104,11 @@ describe('the attempts that get the note of a rewind (ADR 0470)', () => {
   it('gives the attempt a later rewind with no note scheduled nothing, not the earlier note', () => {
     const events: Event[] = [
       ...rewound,
-      started(2),
-      finished(2),
+      eventBuilders['step.started'](implementAt(2)),
+      eventBuilders['step.finished']({
+        ...implementAt(2),
+        outcome: { kind: 'succeeded', output: null },
+      }),
       rewoundTo('implement'),
       ...attempt('implement', 3),
     ];

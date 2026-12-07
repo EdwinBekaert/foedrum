@@ -12,6 +12,7 @@ import { fold } from '../../src/engine/fold.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { readOutDoc, SurveyOutDoc } from '../../src/schemas/out-doc.ts';
 import type { TestMap } from '../../src/schemas/test-map.ts';
+import { eventBuilders, recipeChosenBy } from '../helpers/events.ts';
 
 const worktree = join('/work', 'acme.api', 'attempts', '12-1', 'survey', '1');
 const clone = join('/work', 'acme.api', 'clone.git');
@@ -20,15 +21,14 @@ const deadlineAt = '2026-10-31T12:30:00.000Z';
 const base = 'a'.repeat(40);
 
 const events: Event[] = [
-  { type: 'batch.ordered', batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt },
-  { type: 'batch.recipe_chosen', batchId: '12-1', recipe: 'nip', reason: 'l', source: 'label' },
-  { type: 'step.scheduled', ...ref, deadlineAt },
-  {
-    type: 'step.started',
+  eventBuilders['batch.ordered']({ batchId: '12-1', order: { issue: 12 }, routeBy: deadlineAt }),
+  recipeChosenBy.label({ batchId: '12-1', recipe: 'nip', reason: 'l' }),
+  eventBuilders['step.scheduled']({ ...ref, deadlineAt }),
+  eventBuilders['step.started']({
     at: '2026-10-15T12:00:00.000Z',
     ...ref,
     worktree: { repo: 'acme/api', path: worktree, branch: 'foedrum/12-1/survey/1', commit: base },
-  },
+  }),
 ];
 
 const map: TestMap = {
@@ -168,37 +168,37 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
     const tip = 'c'.repeat(40);
     const back: Event[] = [
       ...events,
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         outcome: proposed.ending as never,
-      },
-      { type: 'step.scheduled', batchId: '12-1', stepId: 'survey-check', attempt: 1, deadlineAt },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.scheduled']({
+        batchId: '12-1',
+        stepId: 'survey-check',
+        attempt: 1,
+        deadlineAt,
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'survey-check',
         attempt: 1,
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'survey-check',
         attempt: 1,
         outcome: { kind: 'failed', retryable: false, reason: 'the map disagrees' },
-      },
-      {
-        type: 'step.scheduled',
+      }),
+      eventBuilders['step.scheduled']({
         ...ref,
         attempt: 2,
         deadlineAt,
         route: { from: 'survey-check', why: 'failed' },
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
@@ -208,7 +208,7 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
           branch: 'foedrum/12-1/survey/2',
           commit: tip,
         },
-      },
+      }),
     ];
     // Its worktree holds the map survey #1 proposed, which its manifests match.
     const { run, started } = setup({ read: { kind: 'map', map }, started: back });
@@ -221,37 +221,37 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
     const tip = 'c'.repeat(40);
     const retried: Event[] = [
       ...events,
-      {
-        type: 'step.finished',
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         outcome: proposed.ending as never,
-      },
-      { type: 'step.scheduled', batchId: '12-1', stepId: 'survey-check', attempt: 1, deadlineAt },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.scheduled']({
+        batchId: '12-1',
+        stepId: 'survey-check',
+        attempt: 1,
+        deadlineAt,
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'survey-check',
         attempt: 1,
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         batchId: '12-1',
         stepId: 'survey-check',
         attempt: 1,
         outcome: { kind: 'failed', retryable: false, reason: 'the map disagrees' },
-      },
-      {
-        type: 'step.scheduled',
+      }),
+      eventBuilders['step.scheduled']({
         ...ref,
         attempt: 2,
         deadlineAt,
         route: { from: 'survey-check', why: 'failed' },
-      },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
@@ -261,17 +261,15 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
           branch: 'foedrum/12-1/survey/2',
           commit: tip,
         },
-      },
-      {
-        type: 'step.finished',
+      }),
+      eventBuilders['step.finished']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 2,
         outcome: { kind: 'failed', retryable: true, reason: 'the guard testMapOnly: …' },
-      },
-      { type: 'step.scheduled', ...ref, attempt: 3, deadlineAt, retry: true },
-      {
-        type: 'step.started',
+      }),
+      eventBuilders['step.scheduled']({ ...ref, attempt: 3, deadlineAt, retry: true }),
+      eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         ...ref,
         attempt: 3,
@@ -281,7 +279,7 @@ describe('surveyed: the Maltster runs only for a missing or stale map (ADR 0298)
           branch: 'foedrum/12-1/survey/3',
           commit: tip,
         },
-      },
+      }),
     ];
     // Its worktree holds the map survey #1 proposed, which its manifests match.
     const { run, started } = setup({ read: { kind: 'map', map }, started: retried });

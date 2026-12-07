@@ -25,6 +25,7 @@ import { checkPairs } from '../../src/engine/pull-request-pairs.ts';
 import { openSqliteEventStore } from '../../src/engine/sqlite-event-store.ts';
 import type { Event } from '../../src/schemas/events.ts';
 import { defaultLimits } from '../helpers/brewing.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeBranchPush } from '../helpers/fake-branch-push.ts';
 import { fakeLock } from '../helpers/fake-lock.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
@@ -346,13 +347,12 @@ const fixRun = async (kills: readonly KillPoint[]) => {
       }
       if (!failed && driver.state().batches.get('12-1')?.lane.kind === 'on_tap') {
         // The intake reads the pull request's checks: the first round's head failed.
-        const event: Extract<Event, { type: 'pull_request.checks_finished' }> = {
-          type: 'pull_request.checks_finished',
+        const event = eventBuilders['pull_request.checks_finished']({
           batchId: '12-1',
           pullRequest: 'https://github.com/acme/app/pull/1',
           head: FAKE_COMMIT,
           checks: [{ name: 'ci / test', kind: 'check_run', conclusion: 'failure' }],
-        };
+        });
         assert.equal(
           createCommandLog({ store, recipes: fixing }).issue({ kind: 'record', event }, t0).kind,
           'accepted',
@@ -466,13 +466,12 @@ const briefRun = async (kills: readonly BriefPoint[], late = false, later = fals
   };
   const worktrees = fakeWorktrees();
   const record = (checks: Extract<Event, { type: 'pull_request.checks_finished' }>['checks']) => {
-    const event: Extract<Event, { type: 'pull_request.checks_finished' }> = {
-      type: 'pull_request.checks_finished',
+    const event = eventBuilders['pull_request.checks_finished']({
       batchId: '12-1',
       pullRequest: 'https://github.com/acme/app/pull/1',
       head: FAKE_COMMIT,
       checks,
-    };
+    });
     assert.equal(
       createCommandLog({ store, recipes }).issue({ kind: 'record', event }, t0).kind,
       'accepted',
@@ -759,8 +758,7 @@ const mergedRun = async (kills: readonly AnyPoint[]) => {
       }
       if (!failed && driver.state().batches.get('12-1')?.lane.kind === 'on_tap') {
         // The merged-check run: the first round's head fails on the merged tree with main at TIP.
-        const event: Extract<Event, { type: 'pull_request.base_checked' }> = {
-          type: 'pull_request.base_checked',
+        const event = eventBuilders['pull_request.base_checked']({
           batchId: '12-1',
           pullRequest: 'https://github.com/acme/app/pull/1',
           branch: 'main',
@@ -774,7 +772,7 @@ const mergedRun = async (kills: readonly AnyPoint[]) => {
             exitCode: 1,
             tail: 'not ok 1',
           },
-        };
+        });
         assert.equal(
           createCommandLog({ store, recipes: mergedFixing }).issue({ kind: 'record', event }, t0)
             .kind,
@@ -877,7 +875,7 @@ describe('chaos: the pair check of open pull requests killed between its records
         const ref = { batchId: `b${batchId}`, stepId: 'plan', attempt: 1 };
         accept({
           kind: 'record',
-          event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref },
+          event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref }),
         });
         accept({ kind: 'finish', ...ref, ending: { kind: 'succeeded', output: null } });
         const pushed = { branch: `foedrum/${i}/acme.api`, commit: headOf(i), from: 'start' };
@@ -887,7 +885,10 @@ describe('chaos: the pair check of open pull requests killed between its records
         ] as const) {
           accept({
             kind: 'record',
-            event: { type: 'effect.applied', key: JSON.stringify([`b${batchId}`, effect]), result },
+            event: eventBuilders['effect.applied']({
+              key: JSON.stringify([`b${batchId}`, effect]),
+              result,
+            }),
           });
         }
       }

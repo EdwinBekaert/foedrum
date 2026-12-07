@@ -37,6 +37,7 @@ import type {
   PushResult,
   SensitiveFiles,
 } from '../../src/schemas/store.ts';
+import { eventBuilders } from '../helpers/events.ts';
 import { fakeRecipe, fakeRecipes } from '../helpers/fake-recipes.ts';
 import { notCovered } from '../helpers/not-covered.ts';
 
@@ -241,7 +242,7 @@ describe('the merge brief (ADR 0225)', () => {
   const ledger = (key: Parameters<typeof effectKey.encode>[0], result: unknown): void =>
     accept({
       kind: 'record',
-      event: { type: 'effect.applied', key: effectKey.encode(key), result },
+      event: eventBuilders['effect.applied']({ key: effectKey.encode(key), result }),
     });
   /** The scheduled attempt of `stepId`, started (in a worktree at `commit`) and ended with `ending`. */
   const run = (
@@ -270,7 +271,7 @@ describe('the merge brief (ADR 0225)', () => {
         : { worktree: { repo: 'acme/web', path: `/w/${stepId}`, branch: stepId, commit } };
     accept({
       kind: 'record',
-      event: { type: 'step.started', at: '2026-10-15T12:00:00.000Z', ...ref, ...worktree },
+      event: eventBuilders['step.started']({ at: '2026-10-15T12:00:00.000Z', ...ref, ...worktree }),
     });
     accept({
       kind: 'finish',
@@ -302,13 +303,12 @@ describe('the merge brief (ADR 0225)', () => {
     const attempt = Math.max(...(attempts?.keys() ?? []));
     accept({
       kind: 'record',
-      event: {
-        type: 'step.started',
+      event: eventBuilders['step.started']({
         at: '2026-10-15T12:00:00.000Z',
         batchId,
         stepId: OPEN,
         attempt,
-      },
+      }),
     });
     ledger(pushKey(batchId, round), pushed);
     if (round === 1) ledger(pullRequestKey(batchId), url);
@@ -348,25 +348,23 @@ describe('the merge brief (ADR 0225)', () => {
   const finished = (checks: HeadCheck[], on = head, more?: number, batchId = 'web-7'): void =>
     accept({
       kind: 'record',
-      event: {
-        type: 'pull_request.checks_finished',
+      event: eventBuilders['pull_request.checks_finished']({
         batchId,
         pullRequest: url,
         head: on,
         checks,
         ...(more === undefined ? {} : { more }),
-      },
+      }),
     });
   const pending = (on = head, batchId = 'web-7'): void =>
     accept({
       kind: 'record',
-      event: {
-        type: 'pull_request.checks_pending',
+      event: eventBuilders['pull_request.checks_pending']({
         batchId,
         pullRequest: url,
         head: on,
         since: now.toISOString(),
-      },
+      }),
     });
   const baseChecked = (found: {
     head?: string;
@@ -377,14 +375,13 @@ describe('the merge brief (ADR 0225)', () => {
   }): void =>
     accept({
       kind: 'record',
-      event: {
-        type: 'pull_request.base_checked',
+      event: eventBuilders['pull_request.base_checked']({
         batchId: 'web-7',
         pullRequest: url,
         branch: 'main',
         tip,
         ...found,
-      },
+      }),
     });
   const batch = (batchId = 'web-7') => {
     const found = log.state().batches.get(batchId);
@@ -400,7 +397,10 @@ describe('the merge brief (ADR 0225)', () => {
       const encoded = effectKey.encode(key);
       const found = await effects.target.find(encoded);
       const result = found === undefined ? await effects.target.apply(encoded) : found.result;
-      accept({ kind: 'record', event: { type: 'effect.applied', key: encoded, result } });
+      accept({
+        kind: 'record',
+        event: eventBuilders['effect.applied']({ key: encoded, result }),
+      });
     }
     return keys.map(({ effect }) => effect);
   };
@@ -462,7 +462,11 @@ describe('the merge brief (ADR 0225)', () => {
       finished([passed('ci/build')]);
       accept({
         kind: 'record',
-        event: { type: 'pull_request.ended', batchId: 'web-7', pullRequest: url, state: 'merged' },
+        event: eventBuilders['pull_request.ended']({
+          batchId: 'web-7',
+          pullRequest: url,
+          state: 'merged',
+        }),
       });
       assert.deepStrictEqual(await post(effectsOf(fakeHost().host)), []);
     });
@@ -557,12 +561,11 @@ describe('the merge brief (ADR 0225)', () => {
       const review = { id: 81, by: 'ann', body: 'Name the flag.', comments: [] };
       accept({
         kind: 'record',
-        event: {
-          type: 'pull_request.reviews_read',
+        event: eventBuilders['pull_request.reviews_read']({
           batchId: 'web-7',
           pullRequest: url,
           reviews: [review],
-        },
+        }),
       });
       accept({
         kind: 'fix_pull_request',
@@ -2270,7 +2273,11 @@ describe('the merge brief (ADR 0225)', () => {
         assert.deepStrictEqual(await post(effects), ['brief.1']);
         accept({
           kind: 'record',
-          event: { type: 'pull_request.ended', batchId: 'web-7', pullRequest: url, state: end },
+          event: eventBuilders['pull_request.ended']({
+            batchId: 'web-7',
+            pullRequest: url,
+            state: end,
+          }),
         });
         // Even a push the ledger recorded after the end hides nothing.
         ledger(pushKey('web-7', 2), {
@@ -2508,7 +2515,11 @@ describe('the merge brief (ADR 0225)', () => {
       );
       accept({
         kind: 'record',
-        event: { type: 'pull_request.ended', batchId: 'web-7', pullRequest: url, state: 'merged' },
+        event: eventBuilders['pull_request.ended']({
+          batchId: 'web-7',
+          pullRequest: url,
+          state: 'merged',
+        }),
       });
       assert.doesNotMatch(await statusText(), /merge brief/);
     });
@@ -2764,12 +2775,11 @@ describe('the merge brief (ADR 0225)', () => {
       const review = { id: 81, by: 'ann', body: 'Name the flag.', comments: [] };
       accept({
         kind: 'record',
-        event: {
-          type: 'pull_request.reviews_read',
+        event: eventBuilders['pull_request.reviews_read']({
           batchId: 'web-7',
           pullRequest: url,
           reviews: [review],
-        },
+        }),
       });
       accept({
         kind: 'fix_pull_request',
@@ -2792,7 +2802,11 @@ describe('the merge brief (ADR 0225)', () => {
       assert.deepStrictEqual(await both(drafts), ['brief.1', 'brief.1.ready.1']);
       accept({
         kind: 'record',
-        event: { type: 'pull_request.ended', batchId: 'web-7', pullRequest: url, state: 'merged' },
+        event: eventBuilders['pull_request.ended']({
+          batchId: 'web-7',
+          pullRequest: url,
+          state: 'merged',
+        }),
       });
       assert.deepStrictEqual(await post(readyForReviewEffects({ host: drafts })), []);
       assert.deepStrictEqual(asked, [`isDraft ${url}`, `markReady ${url}`]);
